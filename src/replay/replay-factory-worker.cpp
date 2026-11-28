@@ -1,4 +1,5 @@
 #include "replay-factory-worker.h"
+#include "utils/thread-name.h"
 
 #include <cstdio>
 #include <functional>
@@ -53,6 +54,7 @@ size_t ReplaySaveWorker::queueDepth() const
 
 void ReplaySaveWorker::threadLoop()
 {
+    mimita::threads::ThreadNameGuard threadName("replay-save-worker");
     {
         printf("[REPLAY WORKER] thread=%zx started\n",
                std::hash<std::thread::id>{}(std::this_thread::get_id()));

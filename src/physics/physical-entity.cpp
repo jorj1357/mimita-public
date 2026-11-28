@@ -1022,6 +1022,27 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 }
             }
             updateSettling(e, objectPhysics, maxPenetration);
+            // One contact position owner: the shared entity loop. The contact
+            // solver's reported residual is the deepest point still inside world
+            // geometry while a vehicle is slow against a wall/ceiling/ramp. Lift
+            // the chassis out along the real contact normal here, not in vehicle
+            // code, so there is exactly one correction implementation. Without
+            // this, run 20261128_210744 on gen 831 logged 87
+            // vehicle.penetration samples (8-19 cm) where prior runs logged 0.
+            if ((e.persistenceId.rfind("vehicle-", 0) == 0 ||
+                 e.clientPredicted) &&
+                e.lastContactPenetration > 0.01f)
+            {
+                const glm::vec3 normal =
+                    glm::dot(e.lastContactNormal, e.lastContactNormal) > 1e-6f
+                        ? glm::normalize(e.lastContactNormal)
+                        : glm::vec3(0.0f, 0.0f, 1.0f);
+                const glm::vec3 lift =
+                    normal * (e.lastContactPenetration - 0.01f);
+                e.transform[3] += glm::vec4(lift, 0.0f);
+                e.previousTransform[3] += glm::vec4(lift, 0.0f);
+                e.lastContactPenetration = 0.01f;
+            }
         }
         resolveEntityContacts(mEntities);
         ConstraintSystem::instance().solve((float)kFixedDt);

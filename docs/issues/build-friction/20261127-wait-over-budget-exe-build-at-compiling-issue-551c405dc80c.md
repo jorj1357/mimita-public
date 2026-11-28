@@ -35,3 +35,9 @@ Separate unverified observation: resource-sampler overhead is large inside this 
 Recurrence: none for this wait_id (unique). The 00:44:12.064Z and 00:51:42.586Z 'game-dll-build' over-budget waits are separate wait_ids and separate issues; not merged here.
 
 Suggested next check (fix NOT claimed; needs human approval): decide whether cold (mode3:cold) EXE rebuilds should use a cold-specific wait budget or be excluded from the generic 60s friction budget so intentional full rebuilds stop generating one high-priority issue each. Umbrella: issue-e044a931c54b (owner build-runtime-subagents). If chosen, it is a small dev-loop.py policy change and should be claimed separately.
+
+## Agent suggestion
+
+### 2026-11-28T21:00:17.016Z — build-wait-reviewer
+
+Recurrence of the same expected cold EXE rebuild pattern (cross-reference; no duplicate root-cause issue created). New wait exe-build:103:2026-11-28T20:15:54.190Z recorded at 2026-11-28T20:17:07.050Z under issue-e5836bb7264f (logs/2026-11-28/20261128_171225/dev-loop/events.jsonl:1204): kind=exe-build, stage=compiling, reason="compiling 9/45 [CXX] src\\renderer\\renderer.cpp", elapsed=61.047s vs budget 60.0s, request_ids=["2026-11-28T20:15:52.462Z-2702c894:mode3:cold"], generation/source_generation 103. The build was not stalled: it completed as 2026-11-28T20:17:44.094847Z in 109.89s (build_script 100.516s), exe_sources=46, live pid 8680 unchanged. Resource sidecar .dev/build-timings/exe-build-20261128T151554-cbdb4a64.resource.json: 82 samples @1s, mean host CPU 98.625%, peak 100%, min available memory 163,151,872 B (~155.6 MiB), no matched pre-build baseline (pressure is correlation only). Same stale build_id defect as the first occurrence: evidence.build_id is the previous build 2026-11-27T17:45:19.700118Z, not the in-flight 2026-11-28T20:17:44.094847Z (devscripts/dev-loop.py:3881 uses self.latest_build). Reviewed in issue-e5836bb7264f with verdict confirmed-expected-cold-rebuild; no fix claimed.

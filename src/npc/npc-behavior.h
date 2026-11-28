@@ -133,6 +133,18 @@ struct BehaviorProfileDefinition
     float focusReacquireSeconds = 5.0f;      // decay before focus is area-only
     float slotStickiness = 0.8f;             // resistance to slot changes [0,1]
 
+    // ── Ultra-elite knowledge and aggression (TDM opt-in) ─────────────────
+    // Default off. These are gameplay-cheat style advantages for NPCs only.
+    bool sharedEnemyKnowledge = false;       // publish the team's living enemy set
+    bool enemyPositionsThroughWalls = false; // exact positions for target/route
+    bool directRush = false;                 // suppress orbit/pacing while closing
+    bool dashToTarget = false;               // dash toward the focus/slot when far
+    bool stuckRecovery = false;              // stronger no-progress recovery
+    bool pacingPenalty = false;              // penalize zero net movement
+    bool symmetricAwareness = false;         // if the player sees me, I see them
+    float awarenessRadiusMeters = 0.0f;      // guarantee awareness inside this range
+    bool fastestKillWeapon = false;          // score weapons by expected DPS
+
     // Navigation backend for this actor: "custom" | "compare" | "recast".
     // Empty/"custom" preserves the current authoritative custom planner.
     std::string navigationBackend = "custom";
@@ -225,6 +237,16 @@ struct NpcBehaviorTuning
     float rallyDistanceMeters = 8.0f;
     float focusReacquireSeconds = 5.0f;
     float slotStickiness = 0.8f;
+    // Ultra-elite knowledge and aggression. Default off; TDM opts in.
+    bool sharedEnemyKnowledge = false;
+    bool enemyPositionsThroughWalls = false;
+    bool directRush = false;
+    bool dashToTarget = false;
+    bool stuckRecovery = false;
+    bool pacingPenalty = false;
+    bool symmetricAwareness = false;
+    float awarenessRadiusMeters = 0.0f;
+    bool fastestKillWeapon = false;
     // Navigation backend for this actor: "custom" | "compare" | "recast".
     std::string navigationBackend = "custom";
 };

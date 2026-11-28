@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -145,8 +146,14 @@ std::string tickText() {
 }  // namespace
 
 struct HotStatusTips::Impl {
-    JsonFileWatch watch{{"build/game", "build/hot-reload"},
-                        std::chrono::milliseconds(250)};
+    // Build status is four files. The previous JsonFileWatch recursively walked
+    // build/game (11,570 files with generations and object caches) every 250 ms,
+    // which per-thread CPU attribution measured at up to 0.33 of a core for this
+    // watcher alone. Poll the four files at 1 Hz instead; the gameplay thread
+    // still only consumes a parsed snapshot.
+    std::uint64_t nextPollMs = 0;
+    std::int64_t stamps[4] = {-1, -1, -1, -1};
+    bool dirty = true;
     std::mutex mutex;
     BuildStatus pending;
     bool hasPending = false;
@@ -198,7 +205,40 @@ void HotStatusTips::update() {
             },
             "2026-11-15", CommandCategory::Debug});
     }
-    if (impl_->watch.consumeDirty() && !impl_->parsing.exchange(true)) {
+    // Poll the four build-status files at 1 Hz. This replaces a recursive
+    // JsonFileWatch over build/game (11,570 files) that was measured at up to
+    // 0.33 of a core per process.
+    {
+        const auto nowMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        if (nowMs >= impl_->nextPollMs) {
+            impl_->nextPollMs = nowMs + 1000;
+            static const char* const kStatusFiles[4] = {
+                "build/game/current.json",
+                "build/game/progress.json",
+                "build/game/ready.json",
+                "build/hot-reload/change-report.json"};
+            bool changed = false;
+            for (int i = 0; i < 4; ++i) {
+                std::error_code ec;
+                const auto write = std::filesystem::last_write_time(
+                    kStatusFiles[i], ec);
+                const std::int64_t stamp = ec ? -1
+                    : static_cast<std::int64_t>(
+                          std::chrono::duration_cast<std::chrono::nanoseconds>(
+                              write.time_since_epoch()).count());
+                if (stamp != impl_->stamps[i]) {
+                    impl_->stamps[i] = stamp;
+                    changed = true;
+                }
+            }
+            if (changed) impl_->dirty = true;
+        }
+    }
+    const bool watchDirty = impl_->dirty;
+    impl_->dirty = false;
+    if (watchDirty && !impl_->parsing.exchange(true)) {
         runDetached(
             [this] {
                 BuildStatus status = readStatus();

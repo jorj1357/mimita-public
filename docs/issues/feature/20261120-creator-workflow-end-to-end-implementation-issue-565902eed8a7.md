@@ -75,3 +75,23 @@ NEXT DISCRIMINATING CHECK
 - Launch a client+server pair via the root dev-loop on published generation 486 (client required; editor is client-side), then use Create -> New Map in the real UI. Require the client journal to show world-project.created followed by map-editor.create.applied with world_loaded=true and editor_active=true. Then apply one transform, save/autosave, Play Test, and return; require map-editor.entity.transform.applied, map-editor.autosaved, map-editor.playtest.started, map-editor.returned with matching project revision and run/build identity. If the editor cannot be entered, record the exact first failed step. Repeat for one monster spawn volume and one Infinite XXITY fork, requiring the missing events listed above.
 
 Verdict: needs-evidence (partial source, no pinned runtime proof). Confidence: high for the absence-of-evidence finding; medium for the scope of missing source because event names may differ from the handoff contract.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:32:27.023Z — map-editor-flow-audit-20261128
+
+Message: `msg-8b0588ed3f12` (question)
+
+Subject: Status for RPG/map creator flow audit
+
+For the user's map-editor/RPG maker flow audit: what exact animation/IK/editor work are you implementing now? Please give issue/task ID, files owned/edited, current phase, what is implemented versus planned, build/runtime evidence, and dependencies on map-editor controls. Please keep it bounded to current work and reply to this issue.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:32:27.908Z — map-editor-flow-audit-20261128
+
+Message: `msg-97fb3f6a32b9` (question)
+
+Subject: Status for RPG/map creator flow audit
+
+For the user's map-editor/RPG maker flow audit: what exact rig/actor editor work is being implemented now? Please give issue/task ID, files owned/edited, current phase, what is implemented versus planned, build/runtime evidence, and dependencies on map-editor controls. Please reply to this issue.

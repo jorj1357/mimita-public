@@ -16,4 +16,7 @@ void registerWeaponFromJson(WeaponDefinition def, bool builtin = true);
 // constructor. Called by registerBuiltinWeapons() after the builtin list.
 void registerWeaponsFromJsonRoot();
 
+
+// Stops and joins the weapon/animation config watcher thread on unload.
+void shutdownWeaponFileWatch();
 } // namespace WeaponData

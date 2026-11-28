@@ -9,6 +9,7 @@
 */
 
 #include "network/server.h"
+#include "utils/thread-name.h"
 #include "host/abi/game-server-abi.h"
 #include "host/host-runtime.h"
 #include "host/host-session-identity.h"
@@ -136,6 +137,7 @@ public:
 private:
     void run()
     {
+        mimita::threads::ThreadNameGuard threadName("ice-coordinator-poll");
         for (;;)
         {
             std::string roomCode;

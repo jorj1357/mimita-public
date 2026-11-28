@@ -37,6 +37,7 @@
 #include <windows.h>
 #include <nlohmann/json.hpp>
 #include "engine/engine.h"
+#include "utils/thread-name.h"
 #include "world/world.h"
 #include "world/world-loader.h"
 #include "world/world-gltf-loader.h"
@@ -512,6 +513,7 @@ bool gRoomCodeShow = true;
 
 int main(int argc, char** argv)
 {
+    mimita::threads::nameCurrentThread("client-frames", "main");
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--ai-launch") == 0)
             gAiLaunchMode = true;

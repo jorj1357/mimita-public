@@ -105,6 +105,9 @@ public:
     void requestRematchWith(const std::string& opponentId);
     // Send PACKET_DUEL_REMATCH_REQUEST to skip the rematch timer (Space key).
     void requestRematchNow();
+    // Stop the generation-owned queue poll thread before a whole-game unload.
+    // Called by shutdownWholeGameEntry(); a hot reload must not leak the thread.
+    void endPolling();
     // Server broadcast the map changed live (PACKET_MAP_CHANGE).
     void onMapChange(const std::string& mapId, uint32_t duelId = 0, uint32_t mapVersion = 0);
     std::string lastOpponentId() const { return mLastOpponentId; }
@@ -120,7 +123,6 @@ private:
 
     void pollThread();
     void beginPolling();
-    void endPolling();
     void handleHostMatch();
     void handleClientMatch();
     void loadChosenMap();

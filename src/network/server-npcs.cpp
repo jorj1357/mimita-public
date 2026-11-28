@@ -2338,6 +2338,20 @@ void simulateSharedNpcs(SOCKET sock,
             }
         }
 
+        // A damage path may not have the real Npc body; pick up its queued
+        // personal retaliation here.
+        {
+            ServerGamemodeState& mode = serverGamemodeState();
+            auto pending = mode.pendingNpcRetaliation.find(n.id);
+            if (pending != mode.pendingNpcRetaliation.end()) {
+                n.retaliationTargetId = pending->second.attackerId;
+                n.retaliationUntilTick = pending->second.untilTick;
+                mode.pendingNpcRetaliation.erase(pending);
+            }
+        }
+        if (n.retaliationTargetId != 0 && tick > n.retaliationUntilTick)
+            n.retaliationTargetId = 0;
+
         const uint32_t prevTarget = n.serverTargetId;
         const char* targetReason = "host_fallback";
         std::uint32_t targetGeneration = 0;
@@ -2386,33 +2400,75 @@ void simulateSharedNpcs(SOCKET sock,
         const bool targetWasInvalidated =
             n.hasCachedServerTarget && !cachedTargetValid;
 
-        // Resolve the shared focus only after this actor's thinking cadence is
-        // known.
-        bool focusApplied = false;
-        if (thinkingDue && focusTargetId != 0) {
-            auto focusPlayerIt = players.find(focusTargetId);
-            if (focusPlayerIt != players.end() &&
-                !focusPlayerIt->second.dead && !focusPlayerIt->second.downed &&
-                !focusPlayerIt->second.connectionStale &&
-                npcTargetingIsHostile(targeting, myTeam,
-                                      playerTeamOf(focusPlayerIt->second))) {
-                nearestPlayer = &focusPlayerIt->second;
+        // Resolve a concrete hostile actor into the selection slots. Shared by
+        // personal retaliation, proximity awareness, and squad focus.
+        auto resolveHostileActor = [&](uint32_t id) -> bool {
+            if (id == 0) return false;
+            auto playerIt = players.find(id);
+            if (playerIt != players.end()) {
+                if (playerIt->second.dead || playerIt->second.downed ||
+                    playerIt->second.connectionStale)
+                    return false;
+                if (!npcTargetingIsHostile(targeting, myTeam,
+                                           playerTeamOf(playerIt->second)))
+                    return false;
+                nearestPlayer = &playerIt->second;
                 nearestNpc = nullptr;
-                focusApplied = true;
-                targetReason = "squad_focus";
-            } else {
-                for (Npc& other : npcSystem.all()) {
-                    if (other.id != focusTargetId) continue;
-                    if (other.body.dead || other.body.currentHp <= 0) break;
-                    if (!npcTargetingIsHostile(targeting, myTeam,
-                                               npcTeamOf(other))) break;
-                    nearestNpc = &other;
-                    nearestPlayer = nullptr;
-                    focusApplied = true;
-                    targetReason = "squad_focus";
-                    break;
+                return true;
+            }
+            for (Npc& other : npcSystem.all()) {
+                if (other.id != id) continue;
+                if (other.body.dead || other.body.currentHp <= 0) return false;
+                if (!npcTargetingIsHostile(targeting, myTeam,
+                                           npcTeamOf(other)))
+                    return false;
+                nearestNpc = &other;
+                nearestPlayer = nullptr;
+                return true;
+            }
+            return false;
+        };
+
+        // Target priority for ultra TDM:
+        //   1. personal retaliation (the NPC that was just damaged)
+        //   2. proximity awareness (a hostile human inside the awareness radius)
+        //   3. squad focus
+        //   4. normal selection
+        bool focusApplied = false;
+        if (thinkingDue && n.retaliationTargetId != 0 &&
+            resolveHostileActor(n.retaliationTargetId)) {
+            focusApplied = true;
+            targetReason = "retaliation";
+        }
+        if (!focusApplied && thinkingDue && n.behavior.active &&
+            n.behavior.symmetricAwareness &&
+            n.behavior.awarenessRadiusMeters > 0.0f && considerPlayers) {
+            const float radius = n.behavior.awarenessRadiusMeters;
+            float bestD2 = radius * radius;
+            ServerPlayer* closest = nullptr;
+            for (auto& kv : players) {
+                ServerPlayer& p = kv.second;
+                if (p.dead || p.downed || p.connectionStale) continue;
+                if (!npcTargetingIsHostile(targeting, myTeam,
+                                           playerTeamOf(p))) continue;
+                const glm::vec3 delta = p.pos - n.body.pos;
+                const float d2 = glm::dot(delta, delta);
+                if (d2 <= bestD2) {
+                    bestD2 = d2;
+                    closest = &p;
                 }
             }
+            if (closest) {
+                nearestPlayer = closest;
+                nearestNpc = nullptr;
+                focusApplied = true;
+                targetReason = "proximity_awareness";
+            }
+        }
+        if (!focusApplied && thinkingDue && focusTargetId != 0 &&
+            resolveHostileActor(focusTargetId)) {
+            focusApplied = true;
+            targetReason = "squad_focus";
         }
 
         const auto targetSelectionStart = std::chrono::steady_clock::now();
@@ -2989,6 +3045,10 @@ void simulateSharedNpcs(SOCKET sock,
                     damageNpc->body.currentHp = victim.health;
                     damageNpc->body.killedByWeapon = wId;
                     damageNpc->body.lastDamagedBy = n.body.username;
+                    // Personal retaliation: the victim NPC turns on this
+                    // attacker on its next decision tick.
+                    damageNpc->retaliationTargetId = n.id;
+                    damageNpc->retaliationUntilTick = tick + 300u;
                     const bool killed = victim.health <= 0;
                     if (killed)
                     {

@@ -447,6 +447,22 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
     } else if (queryLineOfSight && candidateValid) {
         npc.cachedLoSBlocked = !snap.hasLineOfSight;
     }
+    // Ultra-elite reciprocal awareness: inside the awareness radius, if the ray
+    // is clear, the NPC sees the player even if its facing cone would normally
+    // say otherwise. LOS is still required; this never grants wall vision or
+    // wall fire.
+    if (behavior.active && behavior.symmetricAwareness &&
+        behavior.awarenessRadiusMeters > 0.0f && candidateValid &&
+        snap.hasLineOfSight) {
+        const glm::vec2 delta(player.pos.x - npc.body.pos.x,
+                              player.pos.y - npc.body.pos.y);
+        const float radius = behavior.awarenessRadiusMeters;
+        if (glm::dot(delta, delta) <= radius * radius) {
+            snap.withinFov = true;
+            snap.withinRange = true;
+            snap.visible = true;
+        }
+    }
     npc.perception = snap;
 
     glm::vec3 knownPos = player.pos;
@@ -1826,6 +1842,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // starts on the following legal tick. This is the shotgun -> revolver ->
     // rocket -> reloaded-shotgun rhythm.
     const bool cycleEnabled = npc.behavior.active &&
+        !npc.behavior.fastestKillWeapon &&
         !npc.behavior.weaponCycle.empty() && npc.sensors.hasTarget;
     if (cycleEnabled && npc.weaponSwitchCooldown <= 0.0f)
     {
@@ -2183,6 +2200,14 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 const float rangeFit = 1.0f - glm::clamp(
                     std::fabs(effRange - dist) / std::max(effRange, 1.0f), 0.0f, 1.0f);
                 const float burst = def.damage * (float)std::max(1, def.pelletCount);
+                if (b.fastestKillWeapon) {
+                    // Expected burst damage per second, with a small range fit
+                    // so a melee weapon is not chosen across the room. Ammo,
+                    // reload, and cooldown stay authoritative.
+                    const float fireDelay = std::max(0.02f, def.fireDelay);
+                    const float dps = burst / fireDelay;
+                    return dps * 0.01f + rangeFit * 0.05f;
+                }
                 const float damageUtility = glm::clamp(burst / 80.0f, 0.0f, 1.0f);
                 float safety = glm::clamp(effRange / 80.0f, 0.0f, 1.0f);
                 if (def.behaviorType == WeaponBehaviorType::RocketLauncher ||
@@ -2987,6 +3012,25 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         npc.dashCooldown <= 0.0f && npc.body.dash.dashAvailable)
         dash = shouldDash(npc, difficulty01(npc.difficulty),
                           npc.sensors.targetDistance, cachedWeaponDef, false);
+
+    // Ultra TDM squad rush: no objective, so dash toward the shared focus or
+    // distributed squad slot when the route is safe and the target is far.
+    const bool squadRushNoEnemy = npc.behavior.active &&
+        npc.behavior.dashToTarget && !npc.sensors.hasTarget &&
+        (npc.utilityContext.focusKnown || npc.utilityContext.squadSlotKnown);
+    if (!dash && squadRushNoEnemy && safeObjectiveRushRoute &&
+        npc.dashCooldown <= 0.0f && npc.body.dash.dashAvailable) {
+        const glm::vec3 goal = npc.utilityContext.focusKnown
+            ? npc.utilityContext.focusPos
+            : npc.utilityContext.squadSlot;
+        const glm::vec2 planar(goal.x - npc.body.pos.x,
+                               goal.y - npc.body.pos.y);
+        const float chance = npc.behavior.dashChance >= 0.0f
+            ? npc.behavior.dashChance : 1.0f;
+        if (glm::length(planar) > 10.0f &&
+            random01(npc.rngState) < std::clamp(chance, 0.0f, 1.0f))
+            dash = true;
+    }
 
     // Cover seeking
     if (npc.sensors.hasTarget && glm::length(moveDir) > 0.001f)

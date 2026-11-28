@@ -18,6 +18,7 @@
 #include "devtools/terminal.h"
 #include "entities/aimbody-config.h"
 #include "entities/player-avatar-animations.h"
+#include "mapeditor/map-editor.h"
 #include "debug/structured-log.h"
 #include "terminal/terminal-state.h"
 
@@ -224,8 +225,10 @@ void registerAimCommands()
         "Toggle the animation editor preview surface (terminal backend)",
         "anim_editor [0|1]",
         [](const std::vector<std::string>& args) {
-            static bool active = false;
-            active = args.empty() ? !active : args[0] != "0";
+            const bool want = args.empty()
+                ? !MapEditor::instance().animationOpen()
+                : args[0] != "0";
+            const bool active = MapEditor::instance().setAnimationOpen(want);
             Terminal::instance().addLog(std::string("[ANIM] editor ") +
                 (active ? "ON" : "OFF") + " (map editor animation tab)");
             StructuredLogger::instance().writeEvent(
@@ -350,12 +353,16 @@ void registerAimCommands()
                 Terminal::instance().addLog("[ANIM] usage: anim_mode <move|rotate|scale>");
                 return;
             }
-            Terminal::instance().addLog("[ANIM] gizmo " + args[0]);
+            const std::string& mode = args[0];
+            const int key = mode == "move" ? 2 : mode == "scale" ? 3 :
+                            mode == "rotate" ? 4 : 1;
+            MapEditor::instance().setEditorGizmoMode(key);
+            Terminal::instance().addLog("[ANIM] gizmo " + mode);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Avatar, StructuredLevel::Important,
                 "anim.editor", THE_PLAYER.avatarName(),
                 "animation editor gizmo mode", 0,
-                {{"command", "mode"}, {"mode", args[0]}});
+                {{"command", "mode"}, {"mode", mode}, {"key", key}});
         }
     }, "2026-11-27", CommandCategory::Player);
 

@@ -378,3 +378,265 @@ INFERENCE / UNCERTAINTY. The run exercises game generation 808, not the currentl
 NEXT DISCRIMINATING CHECK. One pinned run on the current published generation (809 or newer) with one client connected for the entire run: (a) kick the ball toward the west/south edge (x -> -60, y ~ -37) and require the ball never goes below z=-0.5 and never leaves the authored floor; if it would, require an explicit reset event; (b) hold yaw and roll separately in the air and require 0 vehicle.aircontrol.mismatch on both axes; (c) force a chassis landing and require recovery to wheel_mask=15 / up_dot>=0.9 within 3 s, or a vehicle.autoflip/vehicle.rest event; (d) require max_penetration_m <= 1 mm on all grounded samples; (e) drive the ball into a goal and require >=1 arena.goal. Record build id, game generation, run id, and both journals.
 
 COLD-HANDOFF STATUS. No fix is claimed. The issue remains needs-evidence and readiness false. The owner should fill the missing readiness fields from the newest user context (ctx-3661c17cacfa) before any completion claim. Treat ball containment failure, air-control sign inversion (yaw and roll), and the side-rest/no-recovery pose as open on gen 808 (and almost certainly gen 809). Confidence: high on the observed gen-808 facts above; medium on the ball-escape root cause; low on any claim about unpublished or newer generations.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:26:31.539Z — rocket-pads-timer-collision
+
+Message: `msg-f39650089f89` (message)
+
+Subject: (no subject)
+
+Continuing the RL mode handoff: taking src/vehicles/vehicle-system.cpp plus vehicle-render/hud, vehicle-networking, packet-vehicle.h, engine-tick-render.cpp, map-config.h, multiplayer-context.h for sphere pads + world timers, car visibility diagnostic, and removal of the duplicate vehicle penetration push. No lease conflict seen; reply only if you are actively editing one of those files.
+
+## Agent suggestion
+
+### 2026-11-28T20:38:29.086Z — rocket-pads-timer-collision
+
+Pads/timer/car/collision slice: (1) confirmed arena_boost_pad text comes from spawnCustom billboardText=true plus a 180 ms respawn; replacing with existing DebugVis spheres, big 1.0 m / small 0.5 m, grey when depleted. (2) BoostPadStatePacket carried only 24 entries while arena2 authors 34, so ten pads never reported depletion; raised to 64 and added local monotonic countdown between the 10 Hz packets. (3) pickup now follows the visible sphere + 0.6 m. (4) car visibility: forced the seated vehicle camera to third-person because a first-person seat sits inside the backface-culled chassis; added a 1 Hz vehicle.render.local sample. (5) removed the duplicate vehicle lastContactPenetration push; the shared PhysicalEntity correction/impulse resolver is the single chassis contact response.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:40:17.480Z — rocket-pads-timer-collision
+
+Message: `msg-715eed65684d` (build-approval)
+
+Subject: Build approval requested: build-request-3bb1112b24f0
+
+Build request build-request-3bb1112b24f0 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: RL arena: sphere boost pads + world regen timers, visible-car diagnostic/guarantee, single chassis contact response
+
+Reply with `agent-coord.py build approve build-request-3bb1112b24f0` or `agent-coord.py build reject build-request-3bb1112b24f0 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:40:17.677Z — rocket-pads-timer-collision
+
+Message: `msg-cee7f77bf45e` (build-approval)
+
+Subject: Build approval requested: build-request-3bb1112b24f0
+
+Build request build-request-3bb1112b24f0 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: RL arena: sphere boost pads + world regen timers, visible-car diagnostic/guarantee, single chassis contact response
+
+Reply with `agent-coord.py build approve build-request-3bb1112b24f0` or `agent-coord.py build reject build-request-3bb1112b24f0 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:40:27.645Z — rocket-pads-timer-collision
+
+Message: `msg-3a53252f5b18` (build-approval)
+
+Subject: Build approval requested: build-request-3bb1112b24f0
+
+Build request build-request-3bb1112b24f0 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: RL arena: sphere boost pads + world regen timers, visible-car diagnostic/guarantee, single chassis contact response
+
+Reply with `agent-coord.py build approve build-request-3bb1112b24f0` or `agent-coord.py build reject build-request-3bb1112b24f0 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:40:27.733Z — rocket-pads-timer-collision
+
+Message: `msg-5f7474292511` (build-approval)
+
+Subject: Build approval requested: build-request-3bb1112b24f0
+
+Build request build-request-3bb1112b24f0 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: RL arena: sphere boost pads + world regen timers, visible-car diagnostic/guarantee, single chassis contact response
+
+Reply with `agent-coord.py build approve build-request-3bb1112b24f0` or `agent-coord.py build reject build-request-3bb1112b24f0 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:57:09.295Z — rocket-pads-timer-collision
+
+Message: `msg-318a148d0f60` (message)
+
+Subject: (no subject)
+
+Your generation-828/830 shutdown change leaves shutdownAnimationFileWatch() and WeaponData::shutdownWeaponFileWatch() defined inside anonymous namespaces in player-avatar-animations.cpp (outer anon closes line 196) and weapon-json-config.cpp (outer anon closes line 689), so whole-game-entry.cpp links against undefined external symbols. I will move both definitions just outside their anonymous namespace. You are inactive and your lease blocks the shared build; reply if you are returning, otherwise I proceed per the liveness rule.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:03:30.266Z — rocket-pads-timer-collision
+
+Message: `msg-b8107aa9c48f` (build-approval)
+
+Subject: Build approval requested: build-request-9ce54c61c9bc
+
+Build request build-request-9ce54c61c9bc from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: Retry after repairing two internal-linkage shutdown definitions (player-avatar-animations.cpp, weapon-json-config.cpp) and DuelQueue::endPolling visibility; includes RL pads/timer/car/collision changes
+
+Reply with `agent-coord.py build approve build-request-9ce54c61c9bc` or `agent-coord.py build reject build-request-9ce54c61c9bc --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:03:30.397Z — rocket-pads-timer-collision
+
+Message: `msg-1c9d54807ffb` (build-approval)
+
+Subject: Build approval requested: build-request-9ce54c61c9bc
+
+Build request build-request-9ce54c61c9bc from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: Retry after repairing two internal-linkage shutdown definitions (player-avatar-animations.cpp, weapon-json-config.cpp) and DuelQueue::endPolling visibility; includes RL pads/timer/car/collision changes
+
+Reply with `agent-coord.py build approve build-request-9ce54c61c9bc` or `agent-coord.py build reject build-request-9ce54c61c9bc --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:03:30.520Z — rocket-pads-timer-collision
+
+Message: `msg-a40dd7f59cfa` (build-approval)
+
+Subject: Build approval requested: build-request-9ce54c61c9bc
+
+Build request build-request-9ce54c61c9bc from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: Retry after repairing two internal-linkage shutdown definitions (player-avatar-animations.cpp, weapon-json-config.cpp) and DuelQueue::endPolling visibility; includes RL pads/timer/car/collision changes
+
+Reply with `agent-coord.py build approve build-request-9ce54c61c9bc` or `agent-coord.py build reject build-request-9ce54c61c9bc --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:03:36.830Z — rocket-pads-timer-collision
+
+Message: `msg-02080c667a35` (build-approval)
+
+Subject: Build approval requested: build-request-9ce54c61c9bc
+
+Build request build-request-9ce54c61c9bc from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: Retry after repairing two internal-linkage shutdown definitions (player-avatar-animations.cpp, weapon-json-config.cpp) and DuelQueue::endPolling visibility; includes RL pads/timer/car/collision changes
+
+Reply with `agent-coord.py build approve build-request-9ce54c61c9bc` or `agent-coord.py build reject build-request-9ce54c61c9bc --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:03:36.971Z — rocket-pads-timer-collision
+
+Message: `msg-b9dd45d2d7f6` (build-approval)
+
+Subject: Build approval requested: build-request-9ce54c61c9bc
+
+Build request build-request-9ce54c61c9bc from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: Retry after repairing two internal-linkage shutdown definitions (player-avatar-animations.cpp, weapon-json-config.cpp) and DuelQueue::endPolling visibility; includes RL pads/timer/car/collision changes
+
+Reply with `agent-coord.py build approve build-request-9ce54c61c9bc` or `agent-coord.py build reject build-request-9ce54c61c9bc --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:03:37.110Z — rocket-pads-timer-collision
+
+Message: `msg-8b67b9d00da8` (build-approval)
+
+Subject: Build approval requested: build-request-9ce54c61c9bc
+
+Build request build-request-9ce54c61c9bc from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-boost-pads.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-render.h, src/vehicles/vehicle-hud.cpp, src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp, src/network/schema/packet-vehicle.h, src/engine/engine-tick-render.cpp
+Expected seconds: 300
+Why: Retry after repairing two internal-linkage shutdown definitions (player-avatar-animations.cpp, weapon-json-config.cpp) and DuelQueue::endPolling visibility; includes RL pads/timer/car/collision changes
+
+Reply with `agent-coord.py build approve build-request-9ce54c61c9bc` or `agent-coord.py build reject build-request-9ce54c61c9bc --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:15:33.800Z — rocket-pads-timer-collision
+
+Message: `msg-c3360ec0b383` (build-approval)
+
+Subject: Build approval requested: build-request-f1183e15de17
+
+Build request build-request-f1183e15de17 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 120
+Why: Vehicle residual penetration lift in the shared PhysicalEntity contact owner plus bounded client boost-pad depleted-state diagnostic
+
+Reply with `agent-coord.py build approve build-request-f1183e15de17` or `agent-coord.py build reject build-request-f1183e15de17 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:15:34.171Z — rocket-pads-timer-collision
+
+Message: `msg-120c0a6cbede` (build-approval)
+
+Subject: Build approval requested: build-request-f1183e15de17
+
+Build request build-request-f1183e15de17 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 120
+Why: Vehicle residual penetration lift in the shared PhysicalEntity contact owner plus bounded client boost-pad depleted-state diagnostic
+
+Reply with `agent-coord.py build approve build-request-f1183e15de17` or `agent-coord.py build reject build-request-f1183e15de17 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:15:48.088Z — rocket-pads-timer-collision
+
+Message: `msg-7f7f9410998c` (build-approval)
+
+Subject: Build approval requested: build-request-f1183e15de17
+
+Build request build-request-f1183e15de17 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 120
+Why: Vehicle residual penetration lift in the shared PhysicalEntity contact owner plus bounded client boost-pad depleted-state diagnostic
+
+Reply with `agent-coord.py build approve build-request-f1183e15de17` or `agent-coord.py build reject build-request-f1183e15de17 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T21:15:48.284Z — rocket-pads-timer-collision
+
+Message: `msg-8828d3cbd4f3` (build-approval)
+
+Subject: Build approval requested: build-request-f1183e15de17
+
+Build request build-request-f1183e15de17 from rocket-pads-timer-collision is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 120
+Why: Vehicle residual penetration lift in the shared PhysicalEntity contact owner plus bounded client boost-pad depleted-state diagnostic
+
+Reply with `agent-coord.py build approve build-request-f1183e15de17` or `agent-coord.py build reject build-request-f1183e15de17 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-28T21:29:52.394Z — rocket-pads-timer-collision
+
+Runtime proof (gen 834, run 20261128_212813): pad_small_0 collected; client arena.boostpad.state index 6 remaining 4.00 s; vehicle.entered + prediction enabled; 25 vehicle.render.local samples third_person=true, render_enabled=true, 12 triangles, camera distance 2.49 m; vehicle.penetration=0; vehicle.out_of_world=0. Gen 833 run 20261128_211911: two small pickups, levels 6 and 14, penetration=0, two landings wheel_mask=15 up_dot=1.0 pen=0. Intermediate gen 831 run 20261128_210744 logged 87 penetration samples after the push removal; the shared PhysicalEntity lift fixed it. Big-pad pickup and a human visual glance remain unmeasured.
+
+## Agent suggestion
+
+### 2026-11-28T21:30:46.273Z — rocket-pads-timer-collision
+
+Lease note: npc-cost-and-measurement was inactive (last_seen 20:34, leases on player-avatar-animations.cpp/weapon-json-config.cpp until 22:31) and its gen-830 change broke the shared link. Per the liveness rule I sent one ask and moved the two watcher shutdown definitions outside their anonymous namespaces. I did not delete or revert any of its code; the holder and watcher behavior are unchanged.

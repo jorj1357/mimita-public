@@ -3652,13 +3652,11 @@ class CoordStore:
         if active:
             return decision("wait", "build_in_progress")
         if resource.get("over_limit"):
-            # The host can be busy with a human game or an idle/abandoned run
-            # that no agent is editing. When no peer is working and no path is
-            # held, waiting on host CPU only stalls the tree; the human owner
-            # asked for an idle host to auto-approve instead of blocking.
-            if not working and not conflicts:
-                return decision("approve", "resource_pressure_idle")
-            return decision("wait", "resource_pressure")
+            # Resource pressure is advisory only. The build worker runs with a
+            # memory-aware minimum of one job and records the pressure, so a
+            # saturated host slows the build instead of blocking the tree.
+            # Peer/path coordination below still applies.
+            pass
         if conflicts:
             return decision("ask", "path_lease")
         if working:

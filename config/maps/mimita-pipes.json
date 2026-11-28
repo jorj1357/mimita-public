@@ -29,7 +29,8 @@
       9.0,
       9.0
     ],
-    "facing_mode": "route",
+    // "facing_mode": "route",
+    "facing_mode": "fixed",
     "interaction_box": {
       "offset": [
         0.0,

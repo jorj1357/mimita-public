@@ -9,6 +9,7 @@
 */
 
 #include "network/server.h"
+#include "utils/thread-name.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-system.h"
 #include "network/net_mode.h"
@@ -741,6 +742,7 @@ bool isServerHost()
 
 int runServer(const LaunchOptions& options)
 {
+    mimita::threads::ThreadNameGuard serverThreadName("server-sim", "main");
     // A new server process/session gets exactly one host owner: its first
     // accepted player connection. Reconnects keep that player ID.
     gServerHostPlayerId = 0;
@@ -1209,6 +1211,7 @@ int runServer(const LaunchOptions& options)
             }
             registrationInFlight = true;
             registrationThread = std::thread([&]() {
+                mimita::threads::ThreadNameGuard threadName("server-room-register");
                 registrationResult.serverName = dedicatedIceState.serverName;
                 registrationResult.hostPlayerName = dedicatedIceState.hostPlayerName;
                 registrationResult.mapName = dedicatedIceState.mapName;
@@ -2497,6 +2500,7 @@ static void simulateOneServerTick(ListenServerState& state)
 // wakes are caught up on the next iteration rather than drifting forever.
 static void listenServerThreadFunc(ListenServerState& state)
 {
+    mimita::threads::ThreadNameGuard threadName("listen-server-sim");
     using namespace std::chrono;
     constexpr double kFixedDt = 1.0 / 60.0;
     constexpr auto kFixedDtNs = nanoseconds(1'000'000'000 / 60);

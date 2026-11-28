@@ -79,6 +79,24 @@ least 80% of sampled ticks, reacquisition of a respawned human within one second
 NPC-vs-NPC damage continuing across the match, and no long window where a team
 with living enemies has no target.
 
+## TDM ultra-elite profile (2026-11-28)
+
+TDM selects the code-owned `ultra_elite` behavior tier through the `tdm_ultra`
+profile. This is deliberately stronger than Fun Counter Strike's elite agents:
+200 ms acquisition, tighter aim error, faster turn/fire/weapon switching, and the
+TDM-only knowledge/aggression flags. See
+`docs/specs/npc-behavior/npc-behavior.md` section 16.
+
+- A human shot at an NPC causes that NPC to retaliate immediately; teammates
+  that see the attacker join.
+- Inside 50 m, a clear line of sight makes the NPC aware of the human regardless
+  of facing. Fire still requires the NPC's own legal line of sight.
+- The team shares exact enemy positions for target and route knowledge.
+- NPCs dash toward the focus/squad slot on a safe route and do not pace or orbit
+  while closing.
+- The missile/rocket/melee rules are unchanged; only the decision layer is
+  stronger. This is an NPC-only gameplay-cheat flag, default off outside TDM.
+
 ## Live late join
 
 A human who joins while the TDM match is in COUNTDOWN, GO, or ACTIVE is

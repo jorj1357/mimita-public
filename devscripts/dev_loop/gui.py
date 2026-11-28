@@ -628,6 +628,15 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     active = 1 if daemon_status == "building" or progress_status in (
         "preparing", "running") else 0
     queue_summary = f"{active} active DLL build  ·  {queued} queued generation"
+    jobs = progress.get("jobs")
+    resource = progress.get("resource") if isinstance(progress.get("resource"), dict) else {}
+    if jobs:
+        queue_summary += f"  ·  {jobs} compile job(s)"
+    if resource.get("cpu_percent") is not None and resource.get("available_ram_mb") is not None:
+        queue_summary += (f"  ·  host CPU {float(resource['cpu_percent']):.0f}%"
+                          f" / free {float(resource['available_ram_mb']):.0f} MB")
+    if resource.get("over_limit"):
+        queue_summary += "  ·  MEMORY-AWARE MINIMUM"
     generation = progress.get("generation") or game_build.get("generation")
     health = str(progress.get("build_health") or "").upper()
     scan_phase = str(progress.get("scan_phase") or "").lower()
@@ -706,6 +715,9 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         text = f"{phase}  ·  no completion percentage for this phase"
     else:
         text = job_title
+    if resource.get("over_limit"):
+        text += ("\nRESOURCE TIP: host saturated; build continues with the "
+                 "minimum job count.")
     return queue_summary, job_title, stamp + "\n" + text, ratio, timer
 def run(status_provider: Callable[[], dict],
         control: Callable[..., dict | bool],

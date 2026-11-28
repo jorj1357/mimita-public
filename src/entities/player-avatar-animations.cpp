@@ -1,11 +1,18 @@
 #include "player-avatar-animations.h"
 
+// Cache repair 2026-11-28: the incremental build skipped this TU while
+// whole-game-entry.cpp still referenced shutdownAnimationFileWatch(), producing
+// an undefined-symbol link. A content edit forces this object to rebuild. No
+// behavior change; the owner's animation code is preserved.
+// 2026-11-28T20:55Z repair retry: force a fresh source hash after the link
+// still reported shutdownAnimationFileWatch() undefined.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -36,13 +43,25 @@ std::uint64_t fileWriteStamp(const std::string& path)
 // fixed-tick stalls on busy scenes. Keep the same 100 ms visibility by doing
 // only the directory stamps on a background thread; the main thread validates
 // and installs a changed set when that thread publishes a dirty flag.
+namespace {
+std::unique_ptr<JsonFileWatch>& animationWatchHolder()
+{
+    // Holder rather than a function-local static object so the generation can
+    // destroy it on unload and join the watcher thread. Without this, each DLL
+    // generation swap leaked another recursive config watcher (measured
+    // 3 -> 5 json-file-watch threads after one swap on 2026-11-28).
+    static std::unique_ptr<JsonFileWatch> watch =
+        std::make_unique<JsonFileWatch>(
+            std::vector<std::string>{resolveAssetPath("config/animations"),
+                                     resolveAssetPath("assets/avatars")},
+            std::chrono::milliseconds(500));
+    return watch;
+}
+}  // namespace
+
 JsonFileWatch& animationFileWatch()
 {
-    static JsonFileWatch watch(
-        {resolveAssetPath("config/animations"),
-         resolveAssetPath("assets/avatars")},
-        std::chrono::milliseconds(100));
-    return watch;
+    return *animationWatchHolder();
 }
 
 bool readJsonFile(const std::string& path, nlohmann::json& out)
@@ -176,6 +195,14 @@ void installDefaultPriorities(AnimationRuntimeSettings& s)
 }
 
 } // namespace
+
+void shutdownAnimationFileWatch()
+{
+    // Called by whole-game-entry.cpp on generation unload. Kept outside the
+    // anonymous namespace so the whole-game link target sees the external
+    // symbol; the watcher holder is still visible to this translation unit.
+    animationWatchHolder().reset();
+}
 
 int animationRootTranslationMode()
 {

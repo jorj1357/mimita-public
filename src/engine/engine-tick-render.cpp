@@ -1015,7 +1015,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     drawPhysicalEntities(camera);
     { MIMITA_PERF_SCOPE("Rendering::VehicleWheels");
       drawVehicleWheels(camera); }
-    drawArenaBoostPads();
+    drawArenaBoostPads(camera);
     if (vehicleAxesEnabled() && VehicleSystem::instance().hasLocalDriver())
     {
         const uint32_t localId = VehicleSystem::instance().localVehicleId();

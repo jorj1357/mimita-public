@@ -39,8 +39,8 @@
 
   "local_player_reconciliation": {
     "enabled": true,
-    "correction_mode": "hard",
-    "correction_duration_ms": 100,
+    "correction_mode": "smooth",
+    "correction_duration_ms": 120,
     "hard_snap_distance": 999.0
   },
 

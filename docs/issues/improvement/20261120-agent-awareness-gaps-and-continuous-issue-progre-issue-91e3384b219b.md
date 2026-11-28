@@ -1265,3 +1265,23 @@ Smallest experiment
 ### 2026-11-28T18:20:48.127Z — tdm-npc-focus-fire
 
 CAPABILITY PROPOSAL (2026-11-28): automatic live-journal context pack. Manual evidence discovery found the user's exact live TDM run, mapped PID 31144's GUI-spawned server journal into client-01/events-0010.jsonl, and reconstructed the target-loss transition in minutes; the next agent should not have to rediscover that path. Propose one bounded tool (extend evidence-watch.py with 'context', or a devscripts/agent-context-pack.py) that on activation: (1) selects the newest human-owned or agent-owned run from evidence-watch/run manifests, including a server whose events are written into a client journal; (2) resolves mode/map/PIDs/build/generation/journals; (3) reads the last N minutes and emits a compact summary of phase, player/NPC counts, top events, errors, npc.target-changed/target-sense/focus-changed, damage/kills, npc.stuck-episode/nav-plan-failed/below-map; (4) writes .dev/evidence/current-context.json and returns the same block from agent-coord sync so it is injected at activation. Acceptance: on the next user report, an agent names the active run, mode, map, journal, and the first divergent event without running a manual discovery command; sync stays under its latency budget with a bounded 2-5 minute window and no per-tick serialization.
+
+## Agent suggestion
+
+### 2026-11-28T21:43:50.640Z — issue-review-sweeper
+
+Process/self-improvement proposal from issue-review-sweeper sweep of issue-c3ecfab72cba (2026-11-28). Evidence: 32 open/queued build-friction issues titled "Wait over budget: game-dll-build at game_build"; >=12 were auto-created on 2026-11-28 alone (08:42Z-21:34Z). Each auto-creates a fresh reviewer wake and a fresh independent review of an occurrence whose root cause is already confirmed and tracked in canonical issue-136d4553ff92 (owner build-coordinator). Two evidence-quality defects the prior 2026-11-21 review flagged (truncated evidence.reason; evidence.build_id = EXE build id instead of game-DLL attempt id) are still unfixed 7 days later, so the redundant reviews also re-discover the same gap.
+
+Repeated delay / avoidable retry / missing evidence, all observed, not inferred:
+- 32 near-identical issues + 32 reviewer wakes where one aggregate issue would carry the same information.
+- Recurring human-readable-evidence gap (truncated reason / wrong build_id) forces each reviewer to re-infer the current phase.
+
+Measurable target:
+- New "Wait over budget: game-dll-build at game_build" issue creations drop from ~12/day to <=1 aggregate issue/day while keeping the occurrence detail (wait_id list) and one reviewer wake per canonical cause, not per occurrence.
+- Redundant independent reviews of the same canonical cause: 0/day (each occurrence links to the confirmed canonical issue instead of spawning a review).
+
+Smallest experiment (proposal only; this touches shared intake authority, so do not implement without owner/human sign-off):
+- In devscripts/build_friction.py (_wait_issue / wake_reviewer), when an open same-kind+stage over-budget issue already exists whose canonical issue is confirmed, append the wait occurrence to that issue's `occurrences` and skip the per-occurrence issue + reviewer wake.
+- Run for 24h and count: issues created, reviewer wakes, reviewer-minutes, and percent of occurrences with readable phase/build_attempt_id. Compare to the 2026-11-28 baseline of 12 issues/day.
+
+Cross-links: issue-c3ecfab72cba (this run's occurrence), issue-136d4553ff92 (canonical lifecycle cause). Note: this is a proposal for review, not a code change; the 60s budget itself is out of scope here.

@@ -43,3 +43,67 @@ Your build-request-e09ce9f7ed87 shows status=approved but the dev-loop has no ac
 Reviewer: anim-socket-crouch
 
 Runtime proof at generation 801 (DLL sha256 c3d0af077262851b9fae80387a39858e1e2c05db8337433fd0a96e532d4add33). Run 20261127_180833 (Bloodtest, client-01): anim.settings.loaded root_translation_mode=2, animation_advance_mode=2, crouch_height_scale=0.5, crouch_leg_socket_lift_m=0.35, all tether budgets 0.01; anim.tether.verdict matches=true max_out_len=0.00999977 over_budget_count=0; crouch.capsule true -> capsule_height_m=1.80002 (0.5x stand 3.6), capsule_bottom_z unchanged at 731.316 vs standing 731.316; jitter.verdict matches=true actor accel_max_m=0.000983 raw_lag_max_m=0.000341 over 2028 samples; anim.editor play/stop events delivered. Run 20261127_181532 (Bloodtest with NPC): anim.npc.ticklocked clip_tick advances (e.g. walk 6->22, sprint 2->12->31->47; 131 monotonic steps of 156 samples) instead of being stuck at 1.0. Remaining not claimed: per-limb damage/hit capsules for ordinary players (spec only; current hitscan already traces part boxes for NPC/remote), full map-editor GUI/timeline/gizmo implementation (terminal backend only), weapon-pose editor, state-dwell hysteresis, and server-side crouch capsule outside projectile queries. Those stay open.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:37:21.270Z — anim-editor-impl
+
+Message: `msg-e5dea2726c5c` (build-approval)
+
+Subject: Build approval requested: build-request-da2a25369f16
+
+Build request build-request-da2a25369f16 from anim-editor-impl is waiting for a peer decision.
+
+Paths: src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp
+Expected seconds: 120
+Why: M1 animation editor shell in map editor; compile and runtime proof
+
+Reply with `agent-coord.py build approve build-request-da2a25369f16` or `agent-coord.py build reject build-request-da2a25369f16 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:37:21.527Z — anim-editor-impl
+
+Message: `msg-58b85d00e84f` (build-approval)
+
+Subject: Build approval requested: build-request-da2a25369f16
+
+Build request build-request-da2a25369f16 from anim-editor-impl is waiting for a peer decision.
+
+Paths: src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp
+Expected seconds: 120
+Why: M1 animation editor shell in map editor; compile and runtime proof
+
+Reply with `agent-coord.py build approve build-request-da2a25369f16` or `agent-coord.py build reject build-request-da2a25369f16 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:37:44.568Z — anim-editor-impl
+
+Message: `msg-12e67b0c7e41` (build-approval)
+
+Subject: Build approval requested: build-request-da2a25369f16
+
+Build request build-request-da2a25369f16 from anim-editor-impl is waiting for a peer decision.
+
+Paths: src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp
+Expected seconds: 120
+Why: M1 animation editor shell in map editor; compile and runtime proof
+
+Reply with `agent-coord.py build approve build-request-da2a25369f16` or `agent-coord.py build reject build-request-da2a25369f16 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:37:44.699Z — anim-editor-impl
+
+Message: `msg-6564508b51e9` (build-approval)
+
+Subject: Build approval requested: build-request-da2a25369f16
+
+Build request build-request-da2a25369f16 from anim-editor-impl is waiting for a peer decision.
+
+Paths: src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp
+Expected seconds: 120
+Why: M1 animation editor shell in map editor; compile and runtime proof
+
+Reply with `agent-coord.py build approve build-request-da2a25369f16` or `agent-coord.py build reject build-request-da2a25369f16 --reason "..."`.

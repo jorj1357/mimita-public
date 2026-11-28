@@ -7789,6 +7789,49 @@ void serverTeamBrainTick(ServerGamemodeState& d,
         }
     }
 
+    // Ultra TDM shared knowledge: a team whose profile opts in publishes every
+    // living enemy as an exact team report. This is target/route knowledge only;
+    // each NPC still needs its own legal line of sight to fire.
+    for (int team = 0; team < 2; ++team) {
+        bool shared = false;
+        for (const Npc& npc : npcSystem.all()) {
+            if (npc.body.dead || npc.body.currentHp <= 0) continue;
+            if (npc.body.matchTeam != team) continue;
+            if (npc.behavior.active &&
+                (npc.behavior.sharedEnemyKnowledge ||
+                 npc.behavior.enemyPositionsThroughWalls)) {
+                shared = true;
+                break;
+            }
+        }
+        if (!shared) continue;
+        TeamBrain& brain = team == 0 ? d.teamBrainA : d.teamBrainB;
+        int published = 0;
+        for (const auto& kv : players) {
+            if (kv.second.dead || kv.second.downed ||
+                kv.second.connectionStale)
+                continue;
+            const int targetTeam = objectiveActorTeam(d, kv.first);
+            if (targetTeam < 0 || targetTeam == team) continue;
+            brain.reportEnemySighting(kv.first, kv.second.pos, 1.0f, false);
+            ++published;
+        }
+        for (const auto& kv : npcs) {
+            if (kv.second.health <= 0) continue;
+            const int targetTeam = kv.second.matchTeam;
+            if (targetTeam < 0 || targetTeam == team) continue;
+            brain.reportEnemySighting(kv.first, kv.second.pos, 1.0f, false);
+            ++published;
+        }
+        if ((tick % 120u) == 0u) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.shared-knowledge", std::to_string(team), "exact_team_set",
+                tick,
+                nlohmann::json{{"team", team}, {"published", published}});
+        }
+    }
+
     // Living actors for assignment apportionment.
     std::vector<std::pair<uint32_t, int>> living;
     for (const auto& kv : players)

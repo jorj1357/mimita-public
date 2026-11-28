@@ -152,6 +152,50 @@ def build_postmortem(summary: dict) -> dict:
             "No dominant phase: keep watching slowest TUs, queue wait, header "
             "fanout, cache invalidations, and CPU/memory.")
 
+    # Failure classification for the cross-attempt ledger. The exact phase and
+    # first error line decide the class; unknown classes stay "unclassified"
+    # rather than being guessed.
+    failure_class = ""
+    if not summary.get("success", True):
+        phase = str(summary.get("failed_phase") or "")
+        errors = summary.get("errors") or []
+        error_text = " ".join(str(item) for item in errors)
+        if "undefined symbol" in error_text or "undefined reference" in error_text:
+            failure_class = "link-undefined-symbol"
+            suggestions.insert(0,
+                "Link failed on an undefined symbol. Before the next attempt, run "
+                "`python devscripts/build_preflight.py --fail-on-stale` and check "
+                "that every defining TU is scheduled; a stale object set produces "
+                "this failure after a full compile.")
+        elif phase == "link":
+            failure_class = "link-other"
+        elif phase in ("compile", "pre_worker", "changed_source_preflight"):
+            failure_class = f"{phase}-failed"
+        elif phase in ("attempt_timeout", "timeout"):
+            failure_class = "timeout"
+        else:
+            failure_class = phase or "unclassified"
+        if _number(summary.get("attempt_timeout_seconds"), 0.0) and total >= _number(
+                summary.get("attempt_timeout_seconds"), 0.0) * 0.95:
+            failure_class = "timeout"
+
+    expected_seconds = _number(note.get("expected_seconds"), 0.0)
+    changed_sources = [p for p in changed if p.endswith((".cpp", ".c", ".cc", ".cxx"))]
+    budget_source = "note" if expected_seconds > 0 else "derived"
+    budget_seconds = expected_seconds if expected_seconds > 0 else min(
+        60.0, 5.0 + 3.0 * max(1, len(changed_sources)))
+    budget_overrun = round(total - budget_seconds, 3) if budget_seconds > 0 else None
+    if budget_overrun is None:
+        budget_class = ""
+    elif budget_overrun <= 0:
+        budget_class = "under"
+    elif total > budget_seconds * 5.0:
+        budget_class = "over-5x"
+    elif total > budget_seconds * 2.0:
+        budget_class = "over-2x"
+    else:
+        budget_class = "over"
+
     return {
         "schema_version": 1,
         "why": why,
@@ -159,6 +203,19 @@ def build_postmortem(summary: dict) -> dict:
         "agent": note.get("agent") or "",
         "attempt_id": summary.get("build_attempt_id") or "",
         "generation": summary.get("generation"),
+        "success": bool(summary.get("success", True)),
+        "failed_phase": summary.get("failed_phase") or "",
+        "failure_class": failure_class,
+        "expected_seconds": expected_seconds,
+        "budget": {
+            "seconds": round(budget_seconds, 3),
+            "source": budget_source,
+            "changed_sources": len(changed_sources),
+            "overrun_seconds": budget_overrun,
+            "class": budget_class,
+        },
+        "expected_overrun_seconds": round(total - expected_seconds, 3)
+        if expected_seconds > 0 else None,
         "changed_paths": changed,
         "headers": headers,
         "header_fanout": fanout,

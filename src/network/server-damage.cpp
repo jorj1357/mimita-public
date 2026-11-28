@@ -484,10 +484,15 @@ ServerDamageResult applyActorDamage(
         // team's next stale-priority focus candidate. The rule is the same for
         // human and NPC attackers; there is no human-specific priority.
         if ((targetTeam == 0 || targetTeam == 1) && attacker.id != 0) {
+            ServerGamemodeState& mode = serverGamemodeState();
             TeamBrain& victimBrain = targetTeam == 0
-                ? serverGamemodeState().teamBrainA
-                : serverGamemodeState().teamBrainB;
+                ? mode.teamBrainA
+                : mode.teamBrainB;
             victimBrain.state().lastTargetedTick[attacker.id] = 0u;
+            // Personal retaliation: this exact NPC turns on its attacker on the
+            // next NPC tick, independent of squad focus. The window is 5 s.
+            mode.pendingNpcRetaliation[target.entityId] = {
+                attacker.id, request.serverTick + 300u};
         }
 
         const double damageLimit = NetworkingConfig::instance().data().combat.maxAuthoritativeDamage;

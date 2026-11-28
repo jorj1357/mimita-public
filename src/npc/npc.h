@@ -155,6 +155,11 @@ public:
     uint32_t movementMetricsFreezeCount = 0;
     bool movementMetricsJumpHeldLast = false;
     bool movementMetricsWasAirborne = false;
+    // Ultra-elite TDM: the actor that most recently damaged this NPC. The NPC
+    // turns and fights that attacker immediately, independent of squad focus.
+    // Cleared when the attacker dies/leaves or the window expires.
+    uint32_t retaliationTargetId = 0;
+    uint32_t retaliationUntilTick = 0;
     ActorFinalPoseState finalPose;
     uint64_t finalPoseLastPenetrationLogTick = 0;
     uint64_t finalPoseLastPushoutLogTick = 0;

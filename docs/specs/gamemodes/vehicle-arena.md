@@ -119,6 +119,12 @@ than the scoring volume; the scoring volume is the authority.
 - Car contact uses the shared physical contact path. The client may predict its
   immediate car-ball response; the server confirms the authoritative ball
   state and scoring under the networking contract.
+- Chassis-to-world contact has exactly one response owner: the shared
+  `PhysicalEntity` path collects world contacts, corrects penetration, and
+  solves one accumulated-impulse constraint set with per-contact restitution.
+  Wheel rays, suspension, tire forces, and wall adhesion are force layers over
+  that response; they are not a second contact solver. Vehicle code must not
+  apply its own penetration push or a second impulse response.
 - A player entering the arena spawns into a vehicle, not on foot. The server
   seats an active player in the nearest free authored team vehicle and selects
   the arena profile's automatic transmission/engine-on defaults. This reuses the
@@ -396,9 +402,27 @@ Boost pads are authored map data, not mode code:
 - A small pad adds 12 boost, clamped to the profile maximum.
 - A big pad sets boost to the profile maximum.
 - Pads use cooldown timers and are visible in the world with a recharge timer.
+- A pad is drawn as one sphere, never a text label. The visible radius is
+  small **0.5 m** and big **1.0 m**, independent of the authored pickup
+  `radius`; the sphere centre sits one visual radius above the authored
+  position so it rests on the floor.
+- Pickup distance is the visible radius plus 0.6 m, so a car collects the pad
+  it visibly drives over instead of grabbing from metres outside the sphere.
+- A depleted pad is grey and carries a world-anchored countdown above the
+  sphere. The server sends depleted pad state at 10 Hz; the client counts the
+  remaining seconds down locally between packets so the display is monotonic.
+  `BoostPadStatePacket` carries 64 entries because arena2 authors 34 pads.
 - The server owns pad availability; clients may predict pickup and reconcile.
 - Pad collection is logged as `arena.boostpad.collected` with pad id, kind,
   boost before/after, and tick.
+
+**Measured 2026-11-28, generation 834, run `20261128_212813`:** `pad_small_0`
+collected; the client logged `arena.boostpad.state` index 6 with 4.00 s
+remaining, which is the state that draws the grey sphere and countdown. The same
+run logged `vehicle.penetration 0` and `vehicle.out_of_world 0`. Generation 833
+run `20261128_211911` collected two small pads and landed with `wheel_mask 15`,
+`up_dot 1.0`, and zero penetration. A big-pad pickup and a human visual glance
+at the spheres/timers are still unmeasured.
 
 ## 12. Arena authoring (2026-11-05)
 

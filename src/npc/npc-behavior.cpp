@@ -142,6 +142,48 @@ void applySkillTier(const std::string& tierId, BehaviorProfileDefinition& out)
         out.weaponCycleIncludeMelee = true;
         return;
     }
+    if (tier == "ultra_elite") {
+        // TDM's top tier. Everything from elite, then tighter aim, faster
+        // firing/switching, direct travel dash, and the TDM-only knowledge
+        // cheat flags. Values stay in C++; JSON only opts the profile in.
+        applySkillTier("elite", out);
+        out.skillTier = tier;
+        out.reactionDelay = 0.20f;          // 200 ms acquisition
+        out.aimErrorDeg = 0.02f;            // tighter than FCS elite (0.06)
+        out.turnSpeedDegPerSec = 2200.0f;
+        out.fireCadenceMultiplier = 1.5f;
+        out.fireIntervalTicks = 3;          // 50 ms legal accepted-shot floor
+        out.weaponSwitchDelayMin = 0.02f;
+        out.weaponSwitchDelayMax = 0.04f;
+        out.weaponSwitchThreshold = 0.0f;
+        out.dashChance = 1.0f;
+        out.dashCooldownTicks = 3;
+        out.focusReacquireSeconds = 1.5f;
+        out.maxAttackersPerTarget = 16;
+        out.aggression = 1.0f;
+        // Direct closing: do not orbit or strafe instead of advancing. The
+        // movement commitment still checks geometry and progress.
+        out.commitmentVisibleEnemyAllowsCombatMovement = false;
+        out.commitmentMinimumProgressMeters = 1.5f;
+        out.commitmentProgressCheckSeconds = 0.5f;
+        out.commitmentTargetProgressBias = 12.0f;
+        out.commitmentForwardBias = 1.0f;
+        out.commitmentOpenDistanceBias = 2.0f;
+        out.commitmentReversePenalty = 12.0f;
+        out.repathIntervalSeconds = 0.35f;
+        out.goalMoveThresholdMeters = 1.25f;
+        // TDM-only opt-ins.
+        out.sharedEnemyKnowledge = true;
+        out.enemyPositionsThroughWalls = true;
+        out.directRush = true;
+        out.dashToTarget = true;
+        out.stuckRecovery = true;
+        out.pacingPenalty = true;
+        out.symmetricAwareness = true;
+        out.awarenessRadiusMeters = 50.0f;
+        out.fastestKillWeapon = true;
+        return;
+    }
     if (tier == "advanced") {
         out.aimErrorDeg = 1.0f;
         out.reactionDelay = 0.10f;
@@ -403,6 +445,23 @@ void readProfile(const json& j, const std::string& fallbackId,
 
     out.objectiveRush = boolOr(j, "objective_rush", out.objectiveRush);
 
+    // Ultra-elite knowledge and aggression (TDM opts in; default off).
+    out.sharedEnemyKnowledge =
+        boolOr(j, "shared_enemy_knowledge", out.sharedEnemyKnowledge);
+    out.enemyPositionsThroughWalls =
+        boolOr(j, "enemy_positions_through_walls", out.enemyPositionsThroughWalls);
+    out.directRush = boolOr(j, "direct_rush", out.directRush);
+    out.dashToTarget = boolOr(j, "dash_to_target", out.dashToTarget);
+    out.stuckRecovery = boolOr(j, "stuck_recovery", out.stuckRecovery);
+    out.pacingPenalty = boolOr(j, "pacing_penalty", out.pacingPenalty);
+    out.symmetricAwareness =
+        boolOr(j, "symmetric_awareness", out.symmetricAwareness);
+    out.awarenessRadiusMeters = clampWarn(
+        j, "awareness_radius_m", 0.0f, 500.0f,
+        out.awarenessRadiusMeters, out.id);
+    out.fastestKillWeapon =
+        boolOr(j, "fastest_kill_weapon", out.fastestKillWeapon);
+
     // General group/focus behavior (npc-group-behavior.md).
     out.focusEnabled = boolOr(j, "focus_enabled", out.focusEnabled);
     out.focusMode = j.value("focus_mode", out.focusMode);
@@ -607,6 +666,15 @@ NpcBehaviorTuning resolveNpcBehavior(const std::string& id)
     out.travelTargetReachedMeters = def->travelTargetReachedMeters;
 
     out.objectiveRush = def->objectiveRush;
+    out.sharedEnemyKnowledge = def->sharedEnemyKnowledge;
+    out.enemyPositionsThroughWalls = def->enemyPositionsThroughWalls;
+    out.directRush = def->directRush;
+    out.dashToTarget = def->dashToTarget;
+    out.stuckRecovery = def->stuckRecovery;
+    out.pacingPenalty = def->pacingPenalty;
+    out.symmetricAwareness = def->symmetricAwareness;
+    out.awarenessRadiusMeters = std::max(0.0f, def->awarenessRadiusMeters);
+    out.fastestKillWeapon = def->fastestKillWeapon;
     // General group/focus behavior.
     out.focusEnabled = def->focusEnabled;
     out.focusMode = def->focusMode;

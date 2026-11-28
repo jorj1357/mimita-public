@@ -53,6 +53,22 @@
       "weapon_cycle_include_melee": true
     },
     {
+      // Team Deathmatch top tier. Every competence value lives in the C++
+      // ultra_elite skill tier; these flags only opt into the TDM gameplay-cheat
+      // knowledge and aggression rules. NPCs only; default off elsewhere.
+      "id": "tdm_ultra",
+      "skill_tier": "ultra_elite",
+      "shared_enemy_knowledge": true,
+      "enemy_positions_through_walls": true,
+      "direct_rush": true,
+      "dash_to_target": true,
+      "stuck_recovery": true,
+      "pacing_penalty": true,
+      "symmetric_awareness": true,
+      "awareness_radius_m": 50.0,
+      "fastest_kill_weapon": true
+    },
+    {
       // Low-skill control profile for validating the tier range.
       "id": "beginner",
       "skill_tier": "beginner"

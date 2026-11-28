@@ -15,9 +15,11 @@
  */
 
 // audio.cpp
-// THIS IS THE ONL PLACE THAT MINIAUDIO_IMPLEMENTATION CAN BE DEFINED 
+// This file uses the miniaudio PUBLIC API only. The implementation lives in
+// src/audio/miniaudio-impl.cpp (the single TU allowed to define
+// MINIAUDIO_IMPLEMENTATION), so editing audio behaviour no longer recompiles
+// ~35-39 s of third-party code.
 
-#define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
 
 #include "audio.h"

@@ -1212,6 +1212,10 @@ void engineTickCamera(Engine& engine, float dt)
     } else if (VehicleSystem::instance().hasLocalDriver() &&
                !player.ragdollModeActive && !player.dead &&
                !player.voidDeathTriggered) {
+        // The arena car must be visible. A first-person seat camera sits inside
+        // the chassis collision box, where backface culling hides the whole car;
+        // the vehicle camera branch is always the 2.2 m chase view.
+        camera.thirdPerson = true;
         glm::vec3 seatPosition(0.0f);
         glm::vec3 seatForward(0.0f, 1.0f, 0.0f);
         if (VehicleSystem::instance().localSeatWorld(seatPosition, seatForward)) {

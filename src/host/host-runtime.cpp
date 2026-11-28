@@ -3,6 +3,7 @@
 // not a fallback.
 
 #include "host/host-runtime.h"
+#include "utils/thread-name.h"
 #include "renderer/renderer.h"
 #include "render/render-gl-mapping.h"
 #define GLFW_EXPOSE_NATIVE_WIN32
@@ -1607,6 +1608,7 @@ void HostRuntime::startReadyWatcher() {
         return;
     readyWatchStop_.store(false, std::memory_order_release);
     readyWatchThread_ = std::thread([this]() {
+        mimita::threads::ThreadNameGuard threadName("host-ready-watch");
         using Clock = std::chrono::steady_clock;
         auto nextPoll = Clock::now();
         while (!readyWatchStop_.load(std::memory_order_acquire)) {
@@ -3988,6 +3990,7 @@ std::uint64_t HostRuntime::jobsStartWorkerThunk(
     }
     runtime->jobsBusy_.fetch_add(1, std::memory_order_acq_rel);
     slot->thread = std::thread([runtime, slot, job, invoke, destroy] {
+        mimita::threads::ThreadNameGuard threadName("host-job");
         try {
             invoke(job);
         } catch (...) {

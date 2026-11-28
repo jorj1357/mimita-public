@@ -11,6 +11,10 @@
 
 #include "engine/engine.h"
 #include "audio/audio.h"
+#include "entities/player-avatar-animations.h"
+#include "combat/weapon-json-config.h"
+#include "network/server-authored-rebuild.h"
+#include "duel/duel-queue.h"
 #include "main-init.h"
 #include "engine/engine-tick.h"
 #include "network/multiplayer-context.h"
@@ -148,7 +152,13 @@ void renderWholeGame(void* renderContext) {
 
 void shutdownWholeGameEntry() {
     // Stop generation-owned workers before unload so no thread can enter code
-    // that the host is about to replace.
+    // that the host is about to replace, and so a hot reload cannot accumulate
+    // one thread per generation. Measured 2026-11-28: one 827 to 828 swap added
+    // 7 threads across a client/server pair, including recursive json watchers.
+    shutdownAnimationFileWatch();
+    WeaponData::shutdownWeaponFileWatch();
+    MimitaNet::AuthoredWorldRebuildWorker::instance().shutdown();
+    DuelQueue::instance().endPolling();
     shutdownAudio();
     perfStopResourceWatchdog();
     // The resident host owns the device and Renderer. Do not call

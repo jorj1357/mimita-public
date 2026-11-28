@@ -864,3 +864,23 @@ PROPOSAL (measurable, smallest experiment)
 
 UNKNOWNS / OWNERSHIP
 - Owner per board for this issue: wake-proof-wait. Scheduler behavior is shared-authority, so this is a proposal for the owner/human, not an implementation. Uncertainty: whether auto-created wait issues are intentionally kept individually reviewable; if so, the query should surface them as 'aggregated, not individually actionable' rather than treat them as defects.
+
+## Agent suggestion
+
+### 2026-11-28T20:24:57.807Z — issue-review-sweeper
+
+Process proposal from the 2026-11-28 independent review of issue-d69d22e34259 (issue-review-sweeper). Evidence of a missing-evidence gap rather than an implementation claim:
+- issue-d69d22e34259 has 3 open capability tasks (xxity-stacked-city-blocks, xxity-world-editor-settings, xxity-world-fog), all latest_proof=null and empty evidence. `agent-coord proof list` has no xxity record, so none of them appears in proof status as unproven/stale. `next --mode waiting` returned an unrelated missing-fields issue instead of flagging these no-proof tasks.
+- A 2026-11-21 entry claims "bounded first slice now adds origin/cell/radius fields, X/Y/Z repeat toggles" but the checked-in defaults were never changed and no runtime journal proves it; the claim sat 7 days without a proof record. Open tasks with zero proof records are currently invisible to the proof board, unlike stale/unproven ones.
+
+Measurable target: within one `sync`/`next --mode waiting` cycle, 100% of open tasks on capability/bug/feature issues that have a non-empty issue proof_expectation and zero proof records are listed as `missing_evidence` with task id and age (target: the 3 xxity tasks appear on the first run; existing stale/unproven counts unchanged).
+
+Smallest experiment: add a read-only query alongside `proof status`/`next --mode waiting` that joins open tasks to absent `proof_records` rows and emits them; verify it lists the 3 xxity tasks plus any other zero-proof open behavior tasks, and that claimable-task and auto-assignment behavior is unchanged. Do not auto-close or auto-exempt anything.
+
+## Occurrence
+
+### 2026-11-28T21:43:00.625Z — build-wait-reviewer
+
+Fresh occurrence confirming the stale wait identity and the wake-record misattribution (build-wait-reviewer, wake-39bc368f3e0d, wait game-dll-build:2026-11-28T21:25:01.984Z / issue-add37df5c8b4). The in-flight attempt was game-dll-20261128T212502053121Z-695183, target generation 834; the wait evidence recorded build_id=2026-11-28T20:17:44.094847Z (last published build) and generation=833 (previous published generation). Current source: dev-loop.py check_wait_budget still uses self.latest_build (~:3916) and self.game_build_generation (~:3917); the latter is assigned only on completion, and build_attempt_id is not carried as a first-class field. Journal logs/2026-11-28/20261128_210930/dev-loop/events.jsonl line 242. The build itself succeeded, so this is identity/telemetry, not a stalled build. Reaffirms the earlier proposal to thread the active game_build attempt id/generation into check_wait_budget. Separately, this occurrence's dev-loop.wait.reviewer-wake (line 241) embeds wake-8269b9dce7da (issue-review-sweeper / issue-1b08300935ae) instead of the wait's wake-39bc368f3e0d, the known 'agent-wake.py run --once' drain-attribution defect tracked on issue-84c584957e65.
+
+Evidence: {"agent": "build-wait-reviewer", "build_outcome": "success", "build_total_seconds": 115.696, "in_flight_build_attempt_id": "game-dll-20261128T212502053121Z-695183", "in_flight_generation": 834, "issue": "issue-add37df5c8b4", "journal": "logs/2026-11-28/20261128_210930/dev-loop/events.jsonl", "journal_line": 242, "reviewer_wake_event_embedded": "wake-8269b9dce7da", "reviewer_wake_event_expected": "wake-39bc368f3e0d", "source_generation": 11, "stale_build_id": "2026-11-28T20:17:44.094847Z", "stale_generation": 833, "wait_id": "game-dll-build:2026-11-28T21:25:01.984Z"}

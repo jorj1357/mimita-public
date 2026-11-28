@@ -185,6 +185,8 @@ LINK_LIBS = [
 ]
 
 PRIORITY_CLASSES = {
+    "idle": 0x00000040,
+    "below_normal": 0x00004000,
     "normal": 0x00000020,
     "high": 0x00000080,
     "realtime": 0x00000100,
@@ -362,6 +364,143 @@ def build_tool_creation_flags(level: str) -> int:
         return 0
     return (getattr(subprocess, "CREATE_NO_WINDOW", 0)
             | PRIORITY_CLASSES[level])
+
+
+def _windows_host_resource() -> tuple[float, float] | None:
+    """Return (cpu_percent, available_mb) without psutil.
+
+    The daemon may run under a Python install that does not have psutil. The
+    build still needs a real host sample so it can choose the minimum job count
+    and report pressure in the dashboard.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class FILETIME(ctypes.Structure):
+            _fields_ = [("dwLowDateTime", wintypes.DWORD),
+                        ("dwHighDateTime", wintypes.DWORD)]
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", wintypes.DWORD),
+                ("dwMemoryLoad", wintypes.DWORD),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetSystemTimes.argtypes = [
+            ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME),
+            ctypes.POINTER(FILETIME)]
+        kernel32.GetSystemTimes.restype = wintypes.BOOL
+        kernel32.GlobalMemoryStatusEx.argtypes = [
+            ctypes.POINTER(MEMORYSTATUSEX)]
+        kernel32.GlobalMemoryStatusEx.restype = wintypes.BOOL
+
+        def cpu_times() -> tuple[int, int, int] | None:
+            idle = FILETIME()
+            kernel = FILETIME()
+            user = FILETIME()
+            if not kernel32.GetSystemTimes(
+                    ctypes.byref(idle), ctypes.byref(kernel),
+                    ctypes.byref(user)):
+                return None
+            to_int = lambda ft: (int(ft.dwHighDateTime) << 32) | int(
+                ft.dwLowDateTime)
+            return (to_int(idle), to_int(kernel), to_int(user))
+
+        before = cpu_times()
+        time.sleep(0.2)
+        after = cpu_times()
+        if before is None or after is None:
+            return None
+        idle_delta = after[0] - before[0]
+        total_delta = ((after[1] + after[2]) -
+                       (before[1] + before[2]))
+        if total_delta <= 0:
+            return None
+        cpu = max(0.0, min(100.0, 100.0 * (total_delta - idle_delta) /
+                           total_delta))
+
+        memory = MEMORYSTATUSEX()
+        memory.dwLength = ctypes.sizeof(memory)
+        if not kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+            return None
+        available_mb = round(memory.ullAvailPhys / (1024 * 1024), 1)
+        return cpu, available_mb
+    except Exception:  # noqa: BLE001 - a build must still run
+        return None
+
+
+def memory_aware_jobs(requested: int) -> tuple[int, dict]:
+    """Choose compile jobs and record host pressure.
+
+    A build never stops because the host is busy. With --jobs 0 it uses
+    available memory and host CPU to choose a job count with a hard minimum of
+    one, so a saturated machine slows the build instead of blocking it.
+    """
+    logical = os.cpu_count() or 1
+    resource = {
+        "policy": "memory_aware",
+        "requested_jobs": int(requested),
+        "logical_cpus": logical,
+        "min_jobs": 1,
+        "reserve_mb": 2048,
+        "per_job_mb": 512,
+        "available_ram_mb": None,
+        "cpu_percent": None,
+        "over_limit": False,
+        "reason": "",
+    }
+    if requested > 0:
+        # --jobs is a maximum, not a demand: memory/CPU still lower it so a
+        # saturated host runs a slower build instead of refusing to build.
+        pass
+
+    cpu: float | None = None
+    available_mb: float | None = None
+    sample_error = ""
+    try:
+        import psutil  # optional local dependency
+        cpu = float(psutil.cpu_percent(interval=0.2))
+        available_mb = round(
+            psutil.virtual_memory().available / (1024 * 1024), 1)
+    except Exception as error:  # noqa: BLE001 - a build must still run
+        sample_error = str(error)
+        native = _windows_host_resource()
+        if native is not None:
+            cpu, available_mb = native
+        else:
+            jobs = max(1, min(requested if requested > 0 else 2, 2, logical))
+            resource.update({"mode": "fallback", "jobs": jobs,
+                             "reason": f"sample_failed: {sample_error}"})
+            return jobs, resource
+
+    by_ram = int((available_mb - 2048.0) // 512.0)
+    auto_jobs = max(1, min(logical, by_ram if by_ram > 0 else 1))
+    if cpu >= 85.0:
+        auto_jobs = max(1, auto_jobs // 2)
+    jobs = auto_jobs if requested <= 0 else max(1, min(requested, auto_jobs))
+    over_limit = cpu >= 85.0 or available_mb < 2048.0
+    resource.update({
+        "mode": "auto" if requested <= 0 else "capped",
+        "jobs": jobs,
+        "auto_jobs": auto_jobs,
+        "cpu_percent": round(cpu, 2),
+        "available_ram_mb": available_mb,
+        "over_limit": over_limit,
+        "reason": "host_saturated_min_jobs" if over_limit
+                  else "memory_aware_jobs",
+    })
+    return jobs, resource
 
 
 class Progress:
@@ -1414,6 +1553,118 @@ def dep_is_stale(obj: Path, dep: Path, *, use_pch: bool = True) -> bool:
     return False
 
 
+def _native_available_ram_mb():
+    """Available physical RAM in MiB via GlobalMemoryStatusEx (no psutil)."""
+    try:
+        import ctypes
+
+        class MemoryStatusEx(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        status = MemoryStatusEx()
+        status.dwLength = ctypes.sizeof(status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return status.ullAvailPhys / (1024.0 * 1024.0)
+    except Exception:
+        return None
+    return None
+
+
+def _native_host_cpu_percent(window_seconds: float = 0.4):
+    """Whole-host CPU percent from GetSystemTimes deltas (no psutil)."""
+    try:
+        import ctypes
+
+        class FileTime(ctypes.Structure):
+            _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
+
+        def read():
+            idle, kernel, user = FileTime(), FileTime(), FileTime()
+            if not ctypes.windll.kernel32.GetSystemTimes(
+                    ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                return None
+            def value(item):
+                return (int(item.high) << 32) | int(item.low)
+            return value(idle), value(kernel), value(user)
+
+        first = read()
+        if first is None:
+            return None
+        time.sleep(max(0.05, window_seconds))
+        second = read()
+        if second is None:
+            return None
+        idle_delta = second[0] - first[0]
+        total_delta = (second[1] - first[1]) + (second[2] - first[2])
+        if total_delta <= 0:
+            return None
+        return max(0.0, 100.0 * (total_delta - idle_delta) / total_delta)
+    except Exception:
+        return None
+
+
+def host_admission_sample(*, cpu_window: float = 0.4) -> dict:
+    """Cheap C5 admission evidence: RAM and host CPU.
+
+    Native Windows counters first, psutil only as a fallback (the build worker
+    may run under an interpreter without third-party packages). In warn mode the
+    caller records evidence and continues; in enforce mode a blocker fails the
+    attempt in under two seconds, before the object scan and any compile.
+    Thresholds follow docs/specs/dev-loop/build-preflight-and-admission.md and
+    are overridable with MIMITA_BUILD_MIN_RAM_MB / MIMITA_BUILD_MAX_CPU.
+    """
+    fields: dict = {"ram_available_mb": None, "host_cpu_percent": None,
+                    "admission_provider": "native"}
+    blockers: list[dict] = []
+    try:
+        min_ram_mb = float(os.environ.get("MIMITA_BUILD_MIN_RAM_MB", "1024"))
+    except ValueError:
+        min_ram_mb = 1024.0
+    try:
+        max_cpu = float(os.environ.get("MIMITA_BUILD_MAX_CPU", "90"))
+    except ValueError:
+        max_cpu = 90.0
+
+    ram_mb = _native_available_ram_mb()
+    cpu_percent = _native_host_cpu_percent(cpu_window)
+    if ram_mb is None or cpu_percent is None:
+        try:
+            import psutil  # noqa: PLC0415 - fallback only
+            if ram_mb is None:
+                ram_mb = psutil.virtual_memory().available / (1024.0 * 1024.0)
+            if cpu_percent is None:
+                cpu_percent = psutil.cpu_percent(interval=cpu_window)
+            fields["admission_provider"] = "psutil"
+        except Exception as error:
+            fields["admission_error"] = str(error)
+
+    if ram_mb is not None:
+        fields["ram_available_mb"] = round(float(ram_mb), 1)
+        if fields["ram_available_mb"] < min_ram_mb:
+            blockers.append({
+                "code": "low_ram",
+                "detail": f"{fields['ram_available_mb']:.0f} MB free < {min_ram_mb:.0f} MB"})
+    if cpu_percent is not None:
+        fields["host_cpu_percent"] = round(float(cpu_percent), 1)
+        if fields["host_cpu_percent"] > max_cpu:
+            blockers.append({
+                "code": "high_cpu",
+                "detail": f"{fields['host_cpu_percent']:.0f}% host CPU > {max_cpu:.0f}%"})
+    if ram_mb is None and cpu_percent is None:
+        fields.setdefault("admission_error", "no counters available")
+    return {"fields": fields, "blockers": blockers}
+
+
 def build(args: argparse.Namespace) -> int:
     from build_toolchain import compiler, ccache, glfw_include, glfw_lib, runtime_path, run_tool
 
@@ -1609,6 +1860,30 @@ def build(args: argparse.Namespace) -> int:
         sources = [s for s in sources
                    if s.get("path") != "src/game/probe/npc-target-probe-module.cpp"]
 
+    # ── Admission gate (C5, warn-only by default) ────────────────────────
+    # MIMITA_BUILD_GATES=off|warn|enforce. Warn records evidence and continues;
+    # enforce fails here, before the object scan and any compile, so a doomed
+    # attempt costs under two seconds instead of minutes.
+    gate_mode = os.environ.get("MIMITA_BUILD_GATES", "warn").strip().lower()
+    if gate_mode not in ("off", "warn", "enforce"):
+        gate_mode = "warn"
+    if gate_mode != "off":
+        admission = host_admission_sample()
+        admission_fields = {"admission_mode": gate_mode, **admission["fields"]}
+        admission_blockers = admission["blockers"]
+        admission_started = early_phase(
+            "admission", admission_status="block" if admission_blockers else "pass",
+            admission_blockers=admission_blockers, **admission_fields)
+        early_phase("admission", admission_started, completed=True,
+                    admission_status="block" if admission_blockers else "pass",
+                    admission_blockers=admission_blockers, **admission_fields)
+        if admission_blockers and gate_mode == "enforce":
+            reason = "; ".join(
+                f"{item['code']}: {item['detail']}" for item in admission_blockers)
+            return early_fail("admission", f"admission blocked: {reason}", 4,
+                              admission_blockers=admission_blockers,
+                              **admission_fields)
+
     toolchain_started = early_phase("toolchain_setup")
     toolchain_started_utc = str(early_progress.get("phase_started_utc") or utc_now())
     try:
@@ -1662,7 +1937,13 @@ def build(args: argparse.Namespace) -> int:
             terminate_process=terminate_compile_process)
 
     setup_started = time.monotonic()
-    jobs = args.jobs if args.jobs > 0 else (os.cpu_count() or 1)
+    jobs, job_resource = memory_aware_jobs(args.jobs)
+    if job_resource.get("over_limit") and args.priority != "below_normal":
+        # A saturated host slows the build instead of blocking it. Lower the
+        # worker and compiler priority so a live game keeps the foreground.
+        args.priority = "below_normal"
+        worker_priority = set_process_priority(args.priority)
+        compiler_creationflags = build_tool_creation_flags(args.priority)
     common_flags = [
         "-std=c++17",
         "-O2" if args.build_mode == "release" else "-Og",
@@ -1726,6 +2007,7 @@ def build(args: argparse.Namespace) -> int:
                 object_cache=object_cache_rel, seeded_objects=seeded, jobs=jobs)
     progress = Progress(out_root, revision, len(sources), jobs,
                         args.priority, object_dir, seeded, attempt_context)
+    progress.set(job_policy=job_resource, jobs=jobs, resource=job_resource)
     progress.set(worker_priority=worker_priority,
                  compiler_creationflags=compiler_creationflags)
     progress.log(
@@ -1747,10 +2029,19 @@ def build(args: argparse.Namespace) -> int:
                        object_cache=object_cache_rel,
                        seeded_objects=seeded, toolchain_seconds=toolchain_seconds)
     progress.log(f"[GAME BUILD] revision={revision} sources={len(sources)} "
-                 f"jobs={jobs} priority={args.priority} seed={seeded}")
+                 f"jobs={jobs} priority={args.priority} seed={seeded} "
+                 f"policy={job_resource.get('mode')} "
+                 f"cpu={job_resource.get('cpu_percent')} "
+                 f"ram_mb={job_resource.get('available_ram_mb')}")
+    if job_resource.get("over_limit"):
+        progress.log(
+            f"[BUILD PRESSURE] host saturated ({job_resource.get('reason')}); "
+            f"continuing with the minimum job count jobs={jobs}")
     print(f"[GAME BUILD] revision={revision} sources={len(sources)} "
           f"jobs={jobs} priority={args.priority} cache={object_cache_rel} "
-          f"seeded={seeded}", flush=True)
+          f"seeded={seeded} policy={job_resource.get('mode')} "
+          f"cpu={job_resource.get('cpu_percent')} "
+          f"ram_mb={job_resource.get('available_ram_mb')}", flush=True)
 
     entries: list[tuple[dict, Path, Path]] = []
     objects: list[Path] = []
@@ -2073,6 +2364,22 @@ def build(args: argparse.Namespace) -> int:
                 if not is_stale and object_stat.st_size == 0:
                     is_stale = True
                     stale_reason = "object file is empty"
+                if not is_stale:
+                    # The source itself must be newer-checked here, not only via
+                    # the change report. A build whose changed set came from a
+                    # stale manifest skipped two edited .cpp files whose callers
+                    # recompiled, and the link failed with undefined symbols
+                    # after 593 s of compile (attempt
+                    # game-dll-20261128T204054281833Z-f985d2). One stat per TU
+                    # closes that class permanently.
+                    try:
+                        source_stat = os.stat(ROOT / source_path)
+                        if source_stat.st_mtime >= object_stat.st_mtime:
+                            is_stale = True
+                            stale_reason = "source newer than object"
+                    except OSError:
+                        is_stale = True
+                        stale_reason = "source missing or unreadable"
                 if (not is_stale and pch_stat is not None
                         and source_uses_pch(source_path, args.pch)
                         and pch_stat.st_mtime >= object_stat.st_mtime):
@@ -2968,7 +3275,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="source diff report to attach to current/generation metadata")
     parser.add_argument("--attempt-context", default="",
                         help="dev-loop build attempt timing and annotation context")
-    parser.add_argument("--jobs", type=int, default=0, help="compile workers; 0 = all cores")
+    parser.add_argument("--jobs", type=int, default=0,
+                        help="compile workers; 0 = memory-aware auto (minimum 1)")
     parser.add_argument("--priority", choices=tuple(PRIORITY_CLASSES), default="high")
     parser.add_argument("--max-errors", type=int, default=20)
     parser.add_argument("--no-seed", action="store_true", help="do not reuse older generation objects")

@@ -80,6 +80,14 @@ public:
     bool gridVisible() const { return mGridVisible; }
     bool setMapMode(const std::string& mode);
     std::string mapMode() const;
+
+    // Animation mode shell (M1). The panel lists the local actor's clips,
+    // drives play/loop/stop/scrub, and selects the editor gizmo key (1-4).
+    bool setAnimationOpen(bool open);
+    bool animationOpen() const { return mAnimationOpen; }
+    void setEditorGizmoMode(int mode);
+    int editorGizmoMode() const { return static_cast<int>(mGizmoMode); }
+
     void focusSelection();
     void renderWorld(Camera& camera);
     void renderUI(GLFWwindow* window);
@@ -235,6 +243,28 @@ private:
         ScaleY,
         ScaleZ
     };
+
+    enum class GizmoMode {
+        Select = 1,
+        Move = 2,
+        Scale = 3,
+        Rotate = 4
+    };
+
+    GizmoMode mGizmoMode = GizmoMode::Select;
+    bool mAnimationOpen = false;
+    bool mAnimationPlaying = false;
+    bool mAnimationLoop = true;
+    std::string mAnimationClip;
+    float mAnimationScrubTick = 0.0f;
+    UIScrollState mAnimationScroll;
+
+    std::vector<std::string> animationClipIds() const;
+    int animationClipDurationTicks(const std::string& clip) const;
+    void playAnimationClip(const std::string& clip, bool loop);
+    void stopAnimationClip();
+    void scrubAnimationClip(int tick);
+    void renderAnimationPanel(GLFWwindow* window, const UIRect& rect);
 
     struct DragState {
         DragMode mode = DragMode::None;

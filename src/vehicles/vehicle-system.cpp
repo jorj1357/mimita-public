@@ -2637,6 +2637,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                     behind, glm::vec3(1.0f, 1.0f, 1.0f), 0.10f,
                     "vehicle_boost_sphere"))
             {
+                // A sphere, not the label text. spawnCustom defaults to a
+                // billboard, which is why "vehicle_boost_sphere" was visible.
+                fx->billboardText = false;
                 fx->scale = 0.45f;
                 fx->halfSize = glm::vec3(0.22f);
                 fx->alpha = 0.9f;
@@ -3583,6 +3586,9 @@ EffectPart* vehicleFeedbackBurst(const glm::vec3& position,
         position, color, lifetime, label);
     if (!fx)
         return nullptr;
+    // spawnCustom labels are billboard text by default; vehicle feedback is a
+    // soft sphere burst, never the label.
+    fx->billboardText = false;
     fx->scale = scale;
     fx->endScale = scale * 1.6f;
     fx->halfSize = glm::vec3(std::max(scale * 0.5f, 0.05f));
@@ -3713,23 +3719,11 @@ void VehicleSystem::update(float dt, const World& world)
         containArenaVehicle(state, *entity,
                             PhysicalEntitySystem::instance().simulationTick());
 
-        // A car driven hard into a wall can hold a few centimetres of floor
-        // overlap while the contact solver carries the squeeze. Lift the
-        // chassis out so no part of the car ever ends a tick below the surface.
-        // Only floor contacts are corrected here; wall overlaps stay with the
-        // generic solver.
-        if (entity->lastContactPenetration > 0.005f)
-        {
-            // Any surface, not just the floor: a car pressed into a wall or a
-            // ceiling must be pushed out the same way. The normal comes from the
-            // solver, so the correction is along the real contact direction.
-            const glm::vec3 normal = entity->lastContactNormal;
-            const float lift = entity->lastContactPenetration - 0.005f;
-            const glm::vec3 push = normal * lift;
-            entity->transform[3] += glm::vec4(push, 0.0f);
-            entity->previousTransform[3] += glm::vec4(push, 0.0f);
-            entity->lastContactPenetration = 0.005f;
-        }
+        // Contact position correction and impulse response are owned by the
+        // shared PhysicalEntity path (collectActorMeshContactsInto ->
+        // solveBatchedCorrection -> solveEntityWorldContacts). A vehicle-local
+        // "lift by lastContactPenetration" push used to run here too, so every
+        // chassis contact was corrected twice. Removed: one contact response.
 
         const uint64_t simulationTick =
             PhysicalEntitySystem::instance().simulationTick();

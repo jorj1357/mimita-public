@@ -111,19 +111,31 @@ Run cheapest first. Stop at the first failure and report the owner.
 
 ## Admission
 
-A check or build MUST start only when all are true:
+Admission has hard blockers and advisory pressure.
+
+Hard blockers (the build does not start):
 
 ```text
-free physical memory        >= 4 GB
-host CPU over the last 5 s  < 40%
-active whole-game builds    == 0
-live game runtimes          <= configured cap and all leases valid
-free disk                   >= 8 GB
+halt or freeze active
+another whole-game build active/queued/approved
+a requested path is under another agent's edit lease
+free disk below the configured minimum
 ```
 
-The thresholds are steady-state expectations, not emergency exceptions. The
-system meets them by keeping clients capped, runs leased, and jobs
-memory-aware. If admission fails, the check or build emits `admission.blocked`
+Host CPU and free RAM are **advisory**. A saturated host MUST NOT block a
+build. Instead:
+
+- record `cpu_percent`, `available_ram_mb`, logical CPU count, and the chosen
+  job count;
+- reduce compile jobs with a hard minimum of one;
+- lower compiler priority to below-normal while pressure is high;
+- emit `admission.pressure` with the measured values;
+- show the job count and a pressure tip in the dev-loop dashboard;
+- continue the build until it finishes, fails, or is explicitly cancelled.
+
+The target is steady-state headroom (`free >= 4 GB`, host CPU < 40%), but it is
+not a gate. The worker slows the build rather than stopping the tree. If the
+check or build cannot start for a hard blocker, it emits `admission.blocked`
 with the top blocker and the exact event that clears it. It does not sleep and
 retry.
 

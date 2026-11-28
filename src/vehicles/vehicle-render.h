@@ -10,7 +10,7 @@ class Camera;
 
 void drawVehicleWheels(const Camera& camera);
 
-// Arena boost pad orbs (collected = grey) and the local-car axis arrows.
-void drawArenaBoostPads();
+// Arena boost pad spheres (collected = grey) and the local-car axis arrows.
+void drawArenaBoostPads(const Camera& camera);
 void setVehicleAxesEnabled(bool enabled);
 bool vehicleAxesEnabled();

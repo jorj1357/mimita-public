@@ -31,6 +31,7 @@
 #include <unordered_map>
 
 #include "host/abi/game-host-abi.h"
+#include "utils/thread-name.h"
 
 namespace mimita::host {
 
@@ -241,6 +242,7 @@ private:
     }
 
     void workerLoop() {
+        mimita::threads::ThreadNameGuard threadName("host-barrier-worker");
         for (;;) {
             Job job;
             {

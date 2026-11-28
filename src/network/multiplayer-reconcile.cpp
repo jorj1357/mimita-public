@@ -3,6 +3,8 @@
 * Owns client local-player reconciliation against authoritative server snapshots.
 * Applies lifecycle snaps for spawn, respawn, teleport, reconnect, death, and catastrophic divergence.
 * Reports correction severity using the same movement validation thresholds as the server.
+* Eases ordinary drift/actor corrections toward authority (config-gated) so the
+* locally predicted body does not hard-snap in normal play.
 * Does NOT parse network packets, send input packets, or own server validation policy.
 * Does NOT replace local physics prediction or remote entity interpolation.
 * Does NOT smooth over authoritative lifecycle changes.
@@ -33,7 +35,6 @@ namespace MimitaNet {
 
 void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
 {
-    (void)dt;
     if (!ctx.connected || !ctx.hasLocalServerPosition)
         return;
 
@@ -44,6 +45,59 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
     if (player.seatedVehicleId != 0 ||
         VehicleSystem::instance().hasLocalDriver())
         return;
+
+    // ── Local prediction/reconciliation telemetry ─────────────────────
+    // Emits a once-per-second window so a pinned client journal can prove the
+    // locally predicted body moves smoothly: max per-frame delta, snap-frame
+    // count (delta above a visible threshold), and correction counts by mode.
+    static glm::vec3 sLastLocalPos{0.0f};
+    static bool sHasLastLocalPos = false;
+    static uint64_t sTelemetryWindowStartMs = 0;
+    static float sWindowMaxFrameDelta = 0.0f;
+    static uint32_t sWindowSnapFrames = 0;
+    static uint32_t sWindowCorrections = 0;
+    static uint32_t sWindowHardCorrections = 0;
+    static uint32_t sWindowSmoothCorrections = 0;
+    static float sWindowMaxCorrectionError = 0.0f;
+    const uint64_t telemetryNowMs = nowMs();
+    if (sTelemetryWindowStartMs == 0)
+        sTelemetryWindowStartMs = telemetryNowMs;
+    if (sHasLastLocalPos)
+    {
+        const float frameDelta = glm::length(player.pos - sLastLocalPos);
+        sWindowMaxFrameDelta = std::max(sWindowMaxFrameDelta, frameDelta);
+        constexpr float LOCAL_SNAP_FRAME_DELTA_M = 0.5f;
+        if (frameDelta > LOCAL_SNAP_FRAME_DELTA_M)
+            ++sWindowSnapFrames;
+    }
+    sLastLocalPos = player.pos;
+    sHasLastLocalPos = true;
+    if (telemetryNowMs - sTelemetryWindowStartMs >= 1000)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "local.reconcile", std::to_string(ctx.localPlayerId),
+            "client local prediction and reconciliation window",
+            ctx.latestLocalSnapshotTick,
+            nlohmann::json{
+                {"window_ms", telemetryNowMs - sTelemetryWindowStartMs},
+                {"max_frame_delta_m", sWindowMaxFrameDelta},
+                {"snap_frames", sWindowSnapFrames},
+                {"corrections", sWindowCorrections},
+                {"hard_corrections", sWindowHardCorrections},
+                {"smooth_corrections", sWindowSmoothCorrections},
+                {"max_correction_error_m", sWindowMaxCorrectionError},
+                {"movement_mode", player.rig.movement.mode},
+                {"position", {player.pos.x, player.pos.y, player.pos.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        sTelemetryWindowStartMs = telemetryNowMs;
+        sWindowMaxFrameDelta = 0.0f;
+        sWindowSnapFrames = 0;
+        sWindowCorrections = 0;
+        sWindowHardCorrections = 0;
+        sWindowSmoothCorrections = 0;
+        sWindowMaxCorrectionError = 0.0f;
+    }
 
     // ── Epoch changed: apply authoritative transform immediately ──────
     // When the server increments its epoch, the client must hard-snap
@@ -199,6 +253,16 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
         postGapResyncActive || teleportCompletionResync || epochChanged ||
         serverActorCollision || serverPositionCorrection;
 
+    const bool isLifecycleHardApply =
+        initialSpawn || serverRespawnedPlayer || catastrophicDivergence ||
+        postGapResyncActive || teleportCompletionResync || epochChanged;
+    const auto& localReconcileConfig =
+        NetworkingConfig::instance().data().localReconciliation;
+    const bool smoothCorrections =
+        localReconcileConfig.enabled &&
+        (localReconcileConfig.correctionMode == "smooth" ||
+         localReconcileConfig.correctionMode == "bounded");
+
     if (applyPosition)
     {
         ctx.teleportResync = false;
@@ -210,16 +274,64 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
         const glm::vec3 predictedPosition = player.pos;
         const bool applyEventCorrection =
             serverPositionCorrection && ctx.hasPendingServerPositionCorrection;
-        if (applyEventCorrection)
+        const glm::vec3 correctionTarget = applyEventCorrection
+            ? ctx.pendingServerPositionCorrection
+            : ctx.localServerPosition;
+        // Lifecycle snaps (spawn, respawn, teleport, reconnect, catastrophic
+        // divergence) stay immediate. Ordinary drift and actor-collision
+        // corrections may be eased so the predicted body never hard-snaps. An
+        // error beyond hard_snap_distance still takes the immediate path.
+        const bool smoothableCorrection =
+            (serverActorCollision || serverPositionCorrection) &&
+            !isLifecycleHardApply;
+        const bool hardApply =
+            !smoothCorrections || !smoothableCorrection ||
+            !(error <= correctionConfig.majorCorrectionDistance);
+
+        if (hardApply)
         {
-            player.pos = ctx.pendingServerPositionCorrection;
+            if (applyEventCorrection)
+            {
+                player.pos = correctionTarget;
+                player.lastValidWorldCollisionPosition = player.pos;
+                player.hasLastValidWorldCollisionPosition = true;
+                player.updateModelWorldTransforms();
+                ctx.hasPendingServerPositionCorrection = false;
+            }
+            else
+                mpApplyAuthoritativeTransform(ctx, player);
+        }
+        else
+        {
+            // Smooth correction: ease the predicted transform toward the
+            // authoritative target instead of teleporting in one frame.
+            // Velocity and yaw stay locally predicted, so the body and pose
+            // converge without a visible snap.
+            const double durationSeconds =
+                std::max(0.001, localReconcileConfig.correctionDurationSeconds);
+            const float frameDt = std::clamp(dt, 0.0f, 0.05f);
+            const float alpha = frameDt > 0.0f
+                ? 1.0f - std::exp(-frameDt / (float)durationSeconds)
+                : 1.0f;
+            player.pos += (correctionTarget - player.pos) * alpha;
+            if (glm::length(correctionTarget - player.pos) < 0.005f)
+                player.pos = correctionTarget;
             player.lastValidWorldCollisionPosition = player.pos;
             player.hasLastValidWorldCollisionPosition = true;
             player.updateModelWorldTransforms();
-            ctx.hasPendingServerPositionCorrection = false;
+            if (applyEventCorrection)
+                ctx.hasPendingServerPositionCorrection = false;
         }
-        else
-            mpApplyAuthoritativeTransform(ctx, player);
+        if (serverActorCollision || serverPositionCorrection)
+        {
+            ++sWindowCorrections;
+            if (hardApply)
+                ++sWindowHardCorrections;
+            else
+                ++sWindowSmoothCorrections;
+            sWindowMaxCorrectionError =
+                std::max(sWindowMaxCorrectionError, error);
+        }
         if (authoritativeEpochReady)
             ctx.lastAppliedEpoch = ctx.localServerEpoch;
 
@@ -248,8 +360,10 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
                     {"error_m", error},
                     {"predicted", {predictedPosition.x, predictedPosition.y,
                                    predictedPosition.z}},
-                    {"authoritative", {player.pos.x, player.pos.y,
-                                       player.pos.z}},
+                    {"authoritative", {correctionTarget.x, correctionTarget.y,
+                                       correctionTarget.z}},
+                    {"applied", {player.pos.x, player.pos.y, player.pos.z}},
+                    {"reconcile_mode", hardApply ? "hard" : "smooth"},
                     {"server_tick", ctx.latestLocalSnapshotTick},
                     {"transform_epoch", (uint32_t)ctx.localServerEpoch}},
                 __FILE__, __LINE__, __FUNCTION__);
@@ -265,9 +379,10 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
                     {"error_m", error},
                     {"predicted", {predictedPosition.x, predictedPosition.y,
                                    predictedPosition.z}},
-                    {"authoritative", {ctx.localServerPosition.x,
-                                       ctx.localServerPosition.y,
-                                       ctx.localServerPosition.z}},
+                    {"authoritative", {correctionTarget.x, correctionTarget.y,
+                                       correctionTarget.z}},
+                    {"applied", {player.pos.x, player.pos.y, player.pos.z}},
+                    {"reconcile_mode", hardApply ? "hard" : "smooth"},
                     {"server_tick", ctx.latestLocalSnapshotTick},
                     {"transform_epoch", (uint32_t)ctx.localServerEpoch},
                     {"geometry_revision", ctx.appliedGeometryRevision},

@@ -2,7 +2,7 @@
 
 Domain regression index. Each linked record owns its chronology and evidence.
 
-Entries: 22
+Entries: 23
 ---
 
 ## Evidence-backed recurring problems and fixes
@@ -171,3 +171,11 @@ applies to walkable slope impacts; runtime replay is still pending.
 - Status: ATTEMPTED FIX (1) — arena2 runtime evidence; full fuzz proof and multi-map check pending
 - Summary: The headless builder applied `blockTransform` (which scales a unit cube by `block.size`) to collision geometry already built at `size * 0.5` or in metres. Arena2's goal ceilings became 34 m x 318 m phantom flags at z=6.80; cars spawned at z=7.14, the ball was launched 18-24 m/s by flat floor seams, and the settle fuzz reported 41 side rests. Fixed with `blockPlacement` (no scale), a single solid arena2 floor/ceiling, reference ball friction/restitution, and analytic sphere-world contacts.
 - Detail: [static-map-double-scale-REG-2026-11-27.md](static-map-double-scale-REG-2026-11-27.md)
+
+## Entry 23 — Removing the vehicle penetration push exposed residual penetration
+
+- Recorded: 2026-11-28T21:35:00Z
+- Status: FIXED IN SESSION — generation 833/834 runtime evidence
+- Summary: Deleting the per-vehicle `lastContactPenetration` push removed the only correction for the shared solver's reported 8-19 cm chassis overlap on the arena wall/ceiling; generation 831 logged 87 `vehicle.penetration` samples where prior runs logged 0. The lift now lives in the shared `PhysicalEntity` contact loop and applies to the server chassis and the locally predicted car.
+- Detail: [vehicle-penetration-push-removal-REG-2026-11-28.md](vehicle-penetration-push-removal-REG-2026-11-28.md)
+

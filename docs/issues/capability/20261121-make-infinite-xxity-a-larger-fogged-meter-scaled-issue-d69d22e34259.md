@@ -60,3 +60,37 @@ User clarification (2026-11-28): “character is 1.8m tall pretend then that mea
 ### 2026-11-28T19:43:31.125Z — map-editor-intake-20261128
 
 A bounded independent review was queued as wake wake-9dfc9380e749 after 920 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-11-28T20:14:18.305Z — map-authored-parity
+
+A bounded independent review was queued as wake wake-a2d12a6e24ab after 922 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-11-28T20:24:27.694Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review 2026-11-28 (issue-review-sweeper). No source edit, build, run, close, or fix claimed.
+
+Observed facts
+- Readiness: issue readiness ready=true, score 8, state triaged. Three tasks remain open (xxity-stacked-city-blocks, xxity-world-editor-settings, xxity-world-fog), all with latest_proof=null and empty evidence. `proof list` contains no xxity record, so none of these appear as unproven/stale.
+- Current defaults are unchanged from the original demo: config/worldgen/infinite_xxity.json grid.cell_size [10,10,10], chunk_size [10,10,8], stream_radius [60,60,0] m, repeat_axes [1,1,0]; config/maps/infinite_xxity.json generation_zones[0] carries the same values with bounds Z -2..8. Neither file has per-project fog fields.
+- Scale is far below the requested 1.8 m-player city: config/worldgen/chunks/city_block_small.json building 3.4 x 3.4 x 3.0 m; city_block_tall.json tower 3.5 x 3.5 x 8.0 m (~1.7x and ~4.4x the 1.8 m player height), not walk-in skyscrapers.
+- The only journal that mentions infinite_xxity is run 20261128_092602 client-01: world-stream.profile reports cell_size [10,10,10], repeat_axes [1,1,0], stream_radius [60,60,0] m; world-stream.update reached 141 chunks with radius_m [60,60,0]. No vertical stacks. No scenario.finished in that run's journals.
+- `evidence-watch list` shows no live XXITY process now (live client is arena2; server is dust2cyberiav4 TDM), and the latest run 20261128_200454 is not XXITY.
+- No event containing "fog" exists in any checkout journal (scanned all events*.jsonl). config/gamemodes/connected_world.json has features.fog=true, world_streaming fog_start_m=300, fog_end_m=1000, visual_radius_m=1000, but the actual zone streams only 60 m. src/render/render-world-mesh.cpp:199-212 applies mode.features.fog; there is no journal event recording applied fog values.
+- Map Editor plumbing is partial: src/mapeditor supports zone field edits (zone_field radius/cell/axes/origin via setGenerationZone* at src/mapeditor/map-editor.cpp:2810-2917) and saveGenerationZoneProfile/syncGenerationZoneProfile writes the worldgen profile. No src/gui file references generation-zone/stream-radius/cell-size controls (rg returned none), so the "easy in-game Map Editor" GUI control required by acceptance is not demonstrated; only terminal commands exist, with no runtime transcript.
+
+Inference / uncertainty
+- None of the three acceptance criteria is demonstrated. The 2026-11-21 "bounded first slice" added editor commands/setters, but there is no runtime proof and the checked-in defaults were never changed, so the user-visible result is still the 60 m, flat, small-block city with no recorded fog.
+- Most likely reason the user sees no fog: the zone streams 60 m while fog starts at 300 m, so no geometry exists in the fog band and the generation edge stays visible. This is an inference from config + journal values, not a direct render observation. Alternate possibility: the run did not resolve connected_world (launch label was "infinite_xxity"); cannot distinguish without an applied-gamemode/fog event.
+- Uncertain whether a GUI zone panel exists outside src/gui (e.g. in-world selection transforms in map-editor.cpp); setters are reachable, but no user-facing control text was found.
+
+Contrary evidence
+- Zone setters and profile sync do exist, and devscripts/scenarios/infinite_xxity_radius_live_v1.json already describes a live 120,120,0 radius reload. The capability plumbing is partially present; it is the evidence and user-facing completion that are missing.
+
+Next discriminating check
+- Run the existing devscripts/scenarios/infinite_xxity_radius_live_v1.json (launch mode 58, map infinite_xxity) through the root dev-loop as an isolated run and capture its events.jsonl: require worldgen.profile.reloaded with 120,120,0 and world-stream.reset/profile.reloaded, then add a fog assertion (fog_start_m < loaded radius) plus scenario.finished. One run separates "plumbing broken" from "simply not exercised", and the fog_start vs stream_radius comparison tells whether fog can be visible at all.

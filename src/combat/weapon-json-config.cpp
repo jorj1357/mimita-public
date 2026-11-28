@@ -1,5 +1,8 @@
 #include "weapon-json-config.h"
 
+// 2026-11-28T20:55Z build repair: force a fresh source hash after the shared
+// link reported WeaponData::shutdownWeaponFileWatch() undefined. No behavior
+// change; the owner's weapon config code is preserved.
 #include "weapon-data.h"
 #include "weapon-registry.h"
 #include "weapon-melee-config.h"
@@ -18,6 +21,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -77,13 +81,24 @@ using AnimationFileState = std::pair<std::string, std::filesystem::file_time_typ
 std::vector<AnimationFileState> gAnimationLibraryFiles;
 bool gAnimationLibraryStateInitialized = false;
 
+namespace {
+std::unique_ptr<JsonFileWatch>& weaponWatchHolder()
+{
+    // Holder so the generation can destroy the watcher and join its thread on
+    // unload; function-local static objects leaked one watcher per swap.
+    static std::unique_ptr<JsonFileWatch> watch =
+        std::make_unique<JsonFileWatch>(
+            std::vector<std::string>{
+                resolveAssetPath("config/weapons"),
+                resolveAssetPath("config/animations/library")},
+            std::chrono::milliseconds(500));
+    return watch;
+}
+}  // namespace
+
 JsonFileWatch& weaponFileWatch()
 {
-    static JsonFileWatch watch(
-        {resolveAssetPath("config/weapons"),
-         resolveAssetPath("config/animations/library")},
-        std::chrono::milliseconds(250));
-    return watch;
+    return *weaponWatchHolder();
 }
 
 void pruneUnsetFields(json& value)
@@ -670,6 +685,14 @@ void applyWeaponJson(WeaponDefinition& def, const json& root){
 }
 
 } // namespace
+
+void shutdownWeaponFileWatch()
+{
+    // Called by whole-game-entry.cpp on generation unload. See the matching
+    // note in player-avatar-animations.cpp: skipping this TU while its caller
+    // recompiles produces an undefined-symbol link failure.
+    weaponWatchHolder().reset();
+}
 
 std::string weaponDefinitionSignature()
 {

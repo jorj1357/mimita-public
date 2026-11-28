@@ -1,4 +1,5 @@
 #include "log-manager.h"
+#include "utils/thread-name.h"
 
 #include <chrono>
 #include <cstdio>
@@ -144,6 +145,7 @@ int LogManager::fileCount() const
 
 static void captureThreadFunc(int readFd, LogManager* mgr, std::atomic<bool>& running)
 {
+    mimita::threads::ThreadNameGuard threadName("log-capture");
     char buf[4096];
     int consoleFd = mgr->savedStdoutFd();
     while (running) {

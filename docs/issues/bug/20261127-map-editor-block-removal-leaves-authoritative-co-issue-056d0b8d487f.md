@@ -175,3 +175,9 @@ Reply with `agent-coord.py build approve build-request-dcee2f56ff3e` or `agent-c
 ### 2026-11-27T18:55:52.108Z — map-authored-parity
 
 Navmesh tile + compaction work: markDirtyTiles maps a block AABB to 32m tiles; prepare/query accept explicit tiles on content change; candidates now build tiled so the path is active; one bounded in-tick tile rebuild is allowed for authored tiles. Gen 804 run 20261127_183715 proved marked=1 tile, no full bake, NPC patch 103.8ms. Gen 805 adds the bounded in-tick rebuild and published, but isolated test clients failed to connect before the navmesh_version increment check. Compaction threshold (>=1024 or >25% hidden) was not runtime-triggered. Config debuglogger and map restored.
+
+## Agent suggestion
+
+### 2026-11-28T20:13:55.871Z — map-authored-parity
+
+Continuation handoff written at docs/handoffs/2026-11-28-authored-block-collision-parity-handoff.md. Unfinished proof and all suggested optimizations are tracked in new issue issue-97cbf6d16f47. Current source is committed (33ea17d5 with later server-gamemode/map-editor work in 1357f347); gen 805 added the bounded in-tick tile rebuild. Still unproven: gen 805+ navmesh_version bump, compaction trigger, real editor UI path, remote-client delta path. Build/test friction remains in issue-393bcc508040.

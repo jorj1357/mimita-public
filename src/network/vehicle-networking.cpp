@@ -22,6 +22,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "debug/structured-log.h"
+#include "game/resident-state-module.h"
 #include "gamemode/arena-ball.h"
 #include "gamemode/gamemode.h"
 #include "gamemode/map-config.h"
@@ -32,11 +33,45 @@
 #include "physics/movement/physics-collision.h"
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
+#include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-system.h"
 #include "void-death/void-death.h"
 #include "world/world.h"
+
+namespace {
+constexpr std::size_t kMaxBoostPads = 64;
+// Wall-clock receipt time of the last pad state packet, per pad index. The
+// server sends state at 10 Hz; between packets the display counts down locally
+// so the seconds tick smoothly instead of stepping six times a second.
+double sBoostPadStateMs[kMaxBoostPads] = {};
+// Last displayed seconds per pad, for a bounded 0 -> depleted transition log.
+// Proves the client received the state that draws the grey sphere and timer.
+float sLastPadSeconds[kMaxBoostPads] = {};
+
+double boostPadNowMs()
+{
+    return (double)std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+               .count();
+}
+} // namespace
+
+float arenaBoostPadRemainingSeconds(std::size_t index)
+{
+    if (index >= kMaxBoostPads)
+        return 0.0f;
+    const MimitaNet::MultiplayerContext* ctx = ::mimita::game::mpContextPtr();
+    if (!ctx || !ctx->active)
+        return 0.0f;
+    const float base = ctx->boostPadRemainingSeconds[index];
+    if (base <= 0.01f)
+        return 0.0f;
+    const double elapsed =
+        std::max(0.0, (boostPadNowMs() - sBoostPadStateMs[index]) / 1000.0);
+    return std::max(0.0f, base - static_cast<float>(elapsed));
+}
 
 namespace MimitaNet {
 namespace {
@@ -1109,7 +1144,9 @@ void tickArenaBoostPads(ServerVehicleState& vehicleState,
                 continue;
             const glm::vec3 delta = glm::vec3(entity->transform[3]) -
                                     pad.position;
-            if (glm::length(delta) > pad.radius + 1.5f)
+            // Pickup follows the visible sphere plus the car's half-length, so
+            // a small pad is not collected from metres outside its 0.5 m ball.
+            if (glm::length(delta) > boostPadVisualRadius(pad) + 0.6f)
                 continue;
             const float before = vehicle.boostCharge;
             const float amount = pad.kind == "big" ? profile->boost.max : 12.0f;
@@ -1953,7 +1990,7 @@ void serverReplicateVehicles(SOCKET sock, ServerVehicleState& vehicleState,
             padPacket.header.type = PACKET_BOOST_PAD_STATE;
             padPacket.header.tick = tick;
             for (size_t i = 0; i < padMap.boostPads.size() &&
-                               padPacket.count < 24u;
+                               padPacket.count < 64u;
                  ++i)
             {
                 if (i >= vehicleState.boostPadReadyTick.size())
@@ -2578,16 +2615,40 @@ void mpProcessVehiclePosePacket(MultiplayerContext& ctx,
 void mpProcessBoostPadStatePacket(MultiplayerContext& ctx,
                                   const BoostPadStatePacket* event)
 {
-    for (float& seconds : ctx.boostPadRemainingSeconds)
-        seconds = 0.0f;
-    const int count = std::min<int>(24, event->count);
+    const double nowMs = boostPadNowMs();
+    for (std::size_t i = 0; i < kMaxBoostPads; ++i)
+    {
+        ctx.boostPadRemainingSeconds[i] = 0.0f;
+        sBoostPadStateMs[i] = nowMs;
+    }
+    const int count = std::min<int>(64, event->count);
     for (int i = 0; i < count; ++i)
     {
         const BoostPadStateEntry& entry = event->pads[i];
-        if (entry.index >= 64)
+        if (entry.index >= kMaxBoostPads)
             continue;
         ctx.boostPadRemainingSeconds[entry.index] =
             static_cast<float>(entry.remainingCentiseconds) * 0.01f;
+        sBoostPadStateMs[entry.index] = nowMs;
+    }
+    // One bounded transition sample per pad depletion. This is the client-side
+    // state that turns the sphere grey and starts the world countdown, so a
+    // pickup is provable without logging the 10 Hz packet itself.
+    for (std::size_t i = 0; i < kMaxBoostPads; ++i)
+    {
+        const float seconds = ctx.boostPadRemainingSeconds[i];
+        if (sLastPadSeconds[i] <= 0.01f && seconds > 0.01f)
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "arena.boostpad.state", std::to_string(i),
+                "client received depleted pad state; render grey + countdown",
+                ctx.tick,
+                {{"pad_index", i},
+                 {"remaining_seconds", seconds},
+                 {"packet_count", count}});
+        }
+        sLastPadSeconds[i] = seconds;
     }
     ++ctx.boostPadStateSerial;
 }

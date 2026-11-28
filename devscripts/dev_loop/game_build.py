@@ -1830,8 +1830,8 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         "--source-root", str(source_snapshot),
         "--out", str(output_root),
         "--revision", revision,
-        "--jobs", "10",
-        "--priority", "high",
+        "--jobs", "0",
+        "--priority", "below_normal",
         "--attempt-context", str(context_path),
     ]
     linker = str((build_metadata or {}).get("linker") or "auto").strip().lower()

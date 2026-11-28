@@ -110,3 +110,7 @@ private:
     std::unordered_map<std::string, Entry> mEntries;
     std::uint64_t mLastPollMs = 0;
 };
+
+// Stops and joins the config watcher thread. The generation calls this on
+// unload so a hot reload cannot leak another recursive watcher.
+void shutdownAnimationFileWatch();

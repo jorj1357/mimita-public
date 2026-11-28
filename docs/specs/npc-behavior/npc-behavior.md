@@ -1077,3 +1077,65 @@ Acceptance:
   the configured window while its team is in combat.
 - A dead or teamless reported actor is never retained as the focus.
 - Focus-fire does not produce a shot without legal line of sight.
+
+## 16. TDM ultra-elite knowledge and aggression (2026-11-28)
+
+Team Deathmatch may select the code-owned `ultra_elite` tier. It is a
+gameplay-cheat profile for NPCs only, default off, and must not change human
+actors. The C++ tier owns every competence value; the profile JSON only opts in
+with flags.
+
+Profile flags:
+
+```jsonc
+{
+  "shared_enemy_knowledge": true,
+  "enemy_positions_through_walls": true,
+  "direct_rush": true,
+  "dash_to_target": true,
+  "stuck_recovery": true,
+  "pacing_penalty": true,
+  "symmetric_awareness": true,
+  "awareness_radius_m": 50.0,
+  "fastest_kill_weapon": true
+}
+```
+
+Behavior:
+
+1. **Shared enemy knowledge.** The server publishes every living enemy's exact
+   position to the team's TeamBrain. This is target and route knowledge only;
+   each NPC still needs its own legal line of sight to fire.
+2. **Reciprocal awareness.** Inside `awareness_radius_m`, if the ray is clear,
+   the NPC sees the player even when its facing cone would normally disagree.
+   LOS is required; this never grants wall vision or wall fire.
+3. **Personal retaliation.** Any actor that damages an NPC becomes that NPC's
+   immediate target for a short window. If the NPC can see the attacker, it turns
+   and attacks immediately. Other teammates that can see the attacker also
+   engage. The rule is identical for human and NPC attackers.
+4. **Direct rush.** While a known hostile exists, the NPC paths directly to it
+   and does not orbit, strafe, or pace instead of closing. Zero net movement is
+   penalized and the route is re-planned.
+5. **Dash to target.** When the focus or squad slot is far, the route is safe,
+   and the shared dash ability is available, the NPC dashes toward it.
+6. **Fastest-kill weapons.** Choose the usable weapon with the highest expected
+   burst damage per second at the current range; switch as soon as a better
+   weapon is legal. Ammunition, reload, cooldown, and attack validation remain
+   authoritative.
+7. **Ultra aim and cadence.** 200 ms acquisition, tight aim error, high turn
+   rate, fast fire cadence, and fast weapon switching. The accepted-shot floor
+   remains three fixed ticks (50 ms).
+
+Acceptance:
+
+- A human shot at an NPC causes that NPC's next target change to the human and
+  the NPC holds the retaliation target while the human remains valid.
+- Every teammate with line of sight to the attacker also targets it.
+- A human inside the awareness radius is acquired without relying on the NPC's
+  facing cone when line of sight exists.
+- Shared focus still holds: at least 80% of a living squad is on one target at a
+  sampled tick.
+- Time to first contact, time to first shot after LOS, dash/min, path
+  efficiency, stationary time, and TTK are measured before and after.
+- A literal zero-second kill is not claimed; the target is the first legal shot
+  after LOS and the lowest TTK the weapon permits.

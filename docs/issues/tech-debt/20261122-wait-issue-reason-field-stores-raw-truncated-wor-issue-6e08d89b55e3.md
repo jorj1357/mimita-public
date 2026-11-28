@@ -221,3 +221,11 @@ Evidence: {"agent": "build-wait-reviewer", "build_attempt_id": "game-dll-2026112
 ### 2026-11-28T17:56:21.542Z — build-wait-reviewer
 
 Occurrence 2026-11-28T17:34:21.168Z (review issue-6ed1b2897c5b, attempt game-dll-20261128T173421264252Z-3b08fd): evidence.reason is again the last 240 chars of a [GAME_FILE]/[GAME_STAGE] progress JSON row, starting ':58250.0,"build_attempt_id":...' and ending with progress_write_ms/record_overhead_ms. Source unchanged: dev-loop.py:3112 detail=line.rstrip()[-240:], assigned :3142, read at :3912 reason=self.game_build_detail or self.last_message. Makes the wait reason unreadable even though the attempt id is embedded. Journal logs/2026-11-28/20261128_171225/dev-loop/events.jsonl line 136. No duplicate issue filed.
+
+## Occurrence
+
+### 2026-11-28T21:43:00.591Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-11-28T21:25:01.984Z (issue-add37df5c8b4): evidence.reason is a mid-JSON tail, not a readable stage summary: '0685.056,"build_attempt_id":"game-dll-20261128T212502053121Z-695183","source_generation":11,"generation":834,...,"record_overhead_ms":4.869}'. It is the last 240 chars of the [GAME_FILE] src/audio/music-manager.cpp translation_unit.completed row at wall 2026-11-28T21:25:52.814Z (row elapsed 50685.056 ms), set by dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] (~:3160) and read at check_wait_budget reason=self.game_build_detail (~:3912). The attempt succeeded as generation 834 in 115.696s. Journal logs/2026-11-28/20261128_210930/dev-loop/events.jsonl line 242.
+
+Evidence: {"agent": "build-wait-reviewer", "build_attempt_id": "game-dll-20261128T212502053121Z-695183", "generation": 834, "issue": "issue-add37df5c8b4", "journal": "logs/2026-11-28/20261128_210930/dev-loop/events.jsonl", "journal_line": 242, "reason_tail": "0685.056,\"build_attempt_id\":\"game-dll-20261128T212502053121Z-695183\"", "source": "devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] (~:3160); check_wait_budget reason=self.game_build_detail (~:3912)", "source_row": "src/audio/music-manager.cpp translation_unit.completed wall_time=2026-11-28T21:25:52.814Z", "wait_id": "game-dll-build:2026-11-28T21:25:01.984Z"}

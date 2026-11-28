@@ -84,7 +84,9 @@ struct BoostPadStatePacket
 {
     PacketHeader header;
     uint8_t count = 0;
-    BoostPadStateEntry pads[24] = {};
+    // All authored pads must fit: arena2 has 34. A 24-entry array silently
+    // starved the last ten pads, so they never turned grey or showed a timer.
+    BoostPadStateEntry pads[64] = {};
 };
 
 struct VehicleSeatRequestPacket

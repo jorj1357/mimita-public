@@ -33,6 +33,7 @@
 #include "debug/crash-handler.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "entities/player-avatar-animations.h"
 #include "game/game-state.h"
 #include "gamemode/map-config.h"
 #include "gui/gui-layout.h"
@@ -3640,6 +3641,260 @@ std::string MapEditor::mapMode() const
         ? "procedural" : "static";
 }
 
+bool MapEditor::setAnimationOpen(bool open)
+{
+    const bool hasPlayer = mimita::game::playerPtr() != nullptr;
+    if (open && !hasPlayer) {
+        notify("animation editor needs a local player");
+        return false;
+    }
+    if (mAnimationOpen == open)
+        return true;
+
+    mAnimationOpen = open;
+    if (open) {
+        mAnimationScroll.scrollY = 0.0f;
+        if (mAnimationClip.empty()) {
+            const std::vector<std::string> ids = animationClipIds();
+            if (!ids.empty()) mAnimationClip = ids.front();
+        }
+    } else {
+        stopAnimationClip();
+    }
+
+    const std::string actor = hasPlayer ? THE_PLAYER.username : std::string();
+    const std::string avatar = hasPlayer ? THE_PLAYER.avatarName() : std::string();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.open", actor,
+        open ? "animation editor opened" : "animation editor closed", 0,
+        {{"open", open}, {"actor", actor}, {"avatar", avatar},
+         {"clip", mAnimationClip}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify(open ? "animation editor open" : "animation editor closed");
+    return true;
+}
+
+void MapEditor::setEditorGizmoMode(int mode)
+{
+    const int clamped = std::clamp(mode, 1, 4);
+    mGizmoMode = static_cast<GizmoMode>(clamped);
+    const char* name = clamped == 2 ? "move" : clamped == 3 ? "scale" :
+                       clamped == 4 ? "rotate" : "select";
+    const bool hasPlayer = mimita::game::playerPtr() != nullptr;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.gizmo", hasPlayer ? THE_PLAYER.username : std::string(),
+        "editor gizmo mode changed", 0,
+        {{"mode", name}, {"key", clamped}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify(std::string("gizmo ") + name);
+}
+
+std::vector<std::string> MapEditor::animationClipIds() const
+{
+    std::vector<std::string> ids;
+    if (mimita::game::playerPtr() == nullptr) return ids;
+    const AvatarAnimationSet* set =
+        AvatarAnimationRegistry::instance().getAnimationSet(
+            THE_PLAYER.avatarName());
+    if (set == nullptr) return ids;
+    ids.reserve(set->clips.size());
+    for (const auto& entry : set->clips) ids.push_back(entry.first);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
+int MapEditor::animationClipDurationTicks(const std::string& clip) const
+{
+    if (mimita::game::playerPtr() == nullptr || clip.empty()) return 0;
+    const AvatarAnimationSet* set =
+        AvatarAnimationRegistry::instance().getAnimationSet(
+            THE_PLAYER.avatarName());
+    if (set == nullptr) return 0;
+    const auto it = set->clips.find(clip);
+    if (it == set->clips.end()) return 0;
+    return std::max(1, it->second.durationTicks);
+}
+
+void MapEditor::playAnimationClip(const std::string& clip, bool loop)
+{
+    if (mimita::game::playerPtr() == nullptr || clip.empty()) return;
+    mAnimationClip = clip;
+    mAnimationLoop = loop;
+    mAnimationPlaying = true;
+    mAnimationScrubTick = 0.0f;
+    THE_PLAYER.playOneShot(clip, loop);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.play", THE_PLAYER.username,
+        "animation editor play", 0,
+        {{"actor", THE_PLAYER.username}, {"avatar", THE_PLAYER.avatarName()},
+         {"clip", clip}, {"loop", loop},
+         {"duration_ticks", animationClipDurationTicks(clip)}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("anim play " + clip + (loop ? " loop" : " once"));
+}
+
+void MapEditor::stopAnimationClip()
+{
+    if (mimita::game::playerPtr() == nullptr) {
+        mAnimationPlaying = false;
+        return;
+    }
+    const bool wasPlaying = mAnimationPlaying;
+    THE_PLAYER.clearOneShot();
+    mAnimationPlaying = false;
+    if (!wasPlaying) return;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.stop", THE_PLAYER.username,
+        "animation editor stop", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("anim stop");
+}
+
+void MapEditor::scrubAnimationClip(int tick)
+{
+    if (mimita::game::playerPtr() == nullptr || mAnimationClip.empty()) return;
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const int clamped = std::clamp(tick, 0, std::max(0, duration - 1));
+    mAnimationScrubTick = static_cast<float>(clamped);
+    THE_PLAYER.playOneShotAtTick(mAnimationClip, clamped);
+
+    static std::int64_t lastScrubLogMs = 0;
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now - lastScrubLogMs < 120) return;
+    lastScrubLogMs = now;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Verbose,
+        "editor.anim.scrub", THE_PLAYER.username,
+        "animation editor scrub", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+         {"tick", clamped}, {"duration_ticks", duration}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& rect)
+{
+    const std::vector<std::string> ids = animationClipIds();
+    const float headerH = 78.0f;
+    const float rowH = 30.0f;
+    const float transportH = 178.0f;
+    const float contentH = headerH + std::max<std::size_t>(1, ids.size()) * rowH +
+                           transportH;
+    const glm::vec4 panel{0.03f, 0.05f, 0.08f, 0.94f};
+    const glm::vec4 text{0.92f, 0.95f, 1.0f, 1.0f};
+    const glm::vec4 dim{0.62f, 0.70f, 0.82f, 1.0f};
+    const glm::vec4 accent{0.18f, 0.38f, 0.55f, 0.95f};
+    const glm::vec4 active{0.22f, 0.52f, 0.34f, 0.95f};
+    const glm::vec4 outline{0.30f, 0.62f, 0.82f, 0.75f};
+
+    uiDrawRect(rect, panel, "map-editor-animation-panel");
+    uiDrawRectOutline(rect, outline, "map-editor-animation-panel-outline");
+    uiBeginScrollArea(window, rect, contentH, mAnimationScroll);
+
+    const float x = rect.x + 12.0f;
+    const float w = rect.w - 28.0f;
+    float y = rect.y + 10.0f;
+    char line[512];
+    const bool hasPlayer = mimita::game::playerPtr() != nullptr;
+    std::snprintf(line, sizeof(line), "ANIMATION  %s  [%s]",
+                  hasPlayer ? THE_PLAYER.username.c_str() : "-",
+                  hasPlayer ? THE_PLAYER.avatarName().c_str() : "-");
+    uiDrawText(line, x, y, 0.32f, text);
+    y += 24.0f;
+    uiDrawText("target: local player (actor picker next)", x, y, 0.23f, dim);
+    y += 22.0f;
+    std::snprintf(line, sizeof(line), "clip: %s   ticks: %d",
+                  mAnimationClip.empty() ? "-" : mAnimationClip.c_str(),
+                  animationClipDurationTicks(mAnimationClip));
+    uiDrawText(line, x, y, 0.24f, dim);
+    y += 26.0f;
+
+    if (ids.empty()) {
+        uiDrawText("no clips for this avatar", x, y, 0.24f, dim);
+        y += rowH;
+    } else {
+        for (std::size_t i = 0; i < ids.size(); ++i) {
+            const bool selected = ids[i] == mAnimationClip;
+            std::snprintf(line, sizeof(line), "%zu  %s", i + 1, ids[i].c_str());
+            char clipButtonId[64];
+            std::snprintf(clipButtonId, sizeof(clipButtonId),
+                          "map-editor-anim-clip-%zu", i);
+            if (uiButton(window, line, {x, y, w, 26.0f},
+                         selected ? active : accent,
+                         clipButtonId, nullptr, nullptr, nullptr,
+                         nullptr, 0.24f).clicked) {
+                playAnimationClip(ids[i], mAnimationLoop);
+            }
+            y += rowH;
+        }
+    }
+
+    y += 6.0f;
+    const float bw = (w - 12.0f) / 3.0f;
+    if (uiButton(window, mAnimationPlaying ? "Replay" : "Play",
+                 {x, y, bw, 30.0f}, accent, "map-editor-anim-play",
+                 nullptr, nullptr, nullptr, nullptr, 0.26f).clicked) {
+        if (mAnimationClip.empty() && !ids.empty()) mAnimationClip = ids.front();
+        playAnimationClip(mAnimationClip, mAnimationLoop);
+    }
+    if (uiButton(window, "Stop", {x + bw + 6.0f, y, bw, 30.0f}, accent,
+                 "map-editor-anim-stop", nullptr, nullptr, nullptr, nullptr,
+                 0.26f).clicked) {
+        stopAnimationClip();
+    }
+    if (uiButton(window, "Close", {x + (bw + 6.0f) * 2.0f, y, bw, 30.0f},
+                 accent, "map-editor-anim-close", nullptr, nullptr, nullptr,
+                 nullptr, 0.26f).clicked) {
+        setAnimationOpen(false);
+        uiEndScrollArea(rect, contentH, mAnimationScroll);
+        return;
+    }
+    y += 38.0f;
+
+    uiCheckbox(window, "Loop", {x, y, 110.0f, 28.0f}, &mAnimationLoop);
+    if (uiButton(window, "-1 tick", {x + 120.0f, y, 90.0f, 28.0f}, accent,
+                 "map-editor-anim-step-back", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        scrubAnimationClip(static_cast<int>(mAnimationScrubTick) - 1);
+    }
+    if (uiButton(window, "+1 tick", {x + 216.0f, y, 90.0f, 28.0f}, accent,
+                 "map-editor-anim-step-forward", nullptr, nullptr, nullptr,
+                 nullptr, 0.24f).clicked) {
+        scrubAnimationClip(static_cast<int>(mAnimationScrubTick) + 1);
+    }
+    y += 38.0f;
+
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const float maxTick = static_cast<float>(std::max(1, duration - 1));
+    if (uiSlider(window, "scrub", {x, y, w, 22.0f}, &mAnimationScrubTick,
+                 0.0f, maxTick)) {
+        scrubAnimationClip(static_cast<int>(mAnimationScrubTick));
+    }
+    y += 34.0f;
+
+    const char* gizmoLabels[4] = {"1 Select", "2 Move", "3 Scale", "4 Rotate"};
+    const float gw = (w - 18.0f) / 4.0f;
+    for (int i = 0; i < 4; ++i) {
+        const bool on = static_cast<int>(mGizmoMode) == i + 1;
+        if (uiButton(window, gizmoLabels[i],
+                     {x + i * (gw + 6.0f), y, gw, 30.0f},
+                     on ? active : accent, "map-editor-anim-gizmo",
+                     nullptr, nullptr, nullptr, nullptr, 0.23f).clicked) {
+            setEditorGizmoMode(i + 1);
+        }
+    }
+    y += 38.0f;
+    uiDrawText("1 select  2 move  3 scale  4 rotate   Space play/stop",
+               x, y, 0.22f, dim);
+
+    uiEndScrollArea(rect, contentH, mAnimationScroll);
+}
+
 void MapEditor::updateInput(GLFWwindow* window, float dt)
 {
     (void)dt;
@@ -4106,6 +4361,29 @@ bool MapEditor::handleKey(int key, int mods, int action)
                           keyName.c_str(), key, mods);
     const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
     const bool shift = (mods & GLFW_MOD_SHIFT) != 0;
+
+    if (mAnimationOpen && !wantsTextInput()) {
+        if (key >= GLFW_KEY_1 && key <= GLFW_KEY_4) {
+            setEditorGizmoMode(key - GLFW_KEY_0);
+            return true;
+        }
+        if (key == GLFW_KEY_SPACE) {
+            if (mAnimationPlaying) {
+                stopAnimationClip();
+            } else {
+                if (mAnimationClip.empty()) {
+                    const std::vector<std::string> ids = animationClipIds();
+                    if (!ids.empty()) mAnimationClip = ids.front();
+                }
+                playAnimationClip(mAnimationClip, mAnimationLoop);
+            }
+            return true;
+        }
+        if (key == GLFW_KEY_ESCAPE) {
+            setAnimationOpen(false);
+            return true;
+        }
+    }
 
     if (ctrl && key == GLFW_KEY_S) { save(); return true; }
     if (ctrl && key == GLFW_KEY_C) { copySelection(); return true; }
@@ -6132,6 +6410,20 @@ void MapEditor::renderUI(GLFWwindow* window)
             case 9: reload(); break;
             }
         }
+    }
+
+    if (uiButton(window, "Animation", {16.0f, 166.0f, 110.0f, 32.0f},
+                 mAnimationOpen ? glm::vec4{0.22f, 0.52f, 0.34f, 0.95f}
+                                : actionColor,
+                 "map-editor.animation-toggle", nullptr, nullptr, nullptr,
+                 nullptr, 0.26f).clicked) {
+        setAnimationOpen(!mAnimationOpen);
+    }
+    if (mAnimationOpen) {
+        const UIRect animRect{
+            16.0f, 204.0f, 480.0f,
+            std::max(260.0f, h - 224.0f)};
+        renderAnimationPanel(window, animRect);
     }
 
     std::vector<EditorObjectRef> objects;

@@ -229,6 +229,15 @@ struct ServerGamemodeState
     // Team assignments (persistent per match, 0=red, 1=blue)
     std::unordered_map<uint32_t, int> matchTeams;
 
+    // Ultra-elite retaliation handoff. Damage paths may not have the real Npc
+    // body, so they queue the attacker here; the next NPC tick applies it.
+    struct PendingNpcRetaliation
+    {
+        uint32_t attackerId = 0;
+        uint32_t untilTick = 0;
+    };
+    std::unordered_map<uint32_t, PendingNpcRetaliation> pendingNpcRetaliation;
+
     // The single authoritative match identity for every participant (human or
     // NPC), keyed by actor id. Assigned by assignMatchParticipants and updated
     // as actor state changes. Replicated (team/role/state) via DuelStatePacket.

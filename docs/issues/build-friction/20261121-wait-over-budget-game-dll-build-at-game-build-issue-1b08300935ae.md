@@ -38,3 +38,40 @@ ACCEPTANCE
 NEXT
 - No source edited, no build or test requested (review only). Recommend linking this issue to issue-136d4553ff92 and closing it as a duplicate symptom once the pre-worker cost and wait attribution are owned there. The default-budget question remains open (docs/specs/dev-loop/agent-build-queue.md open review questions).
 - Confidence: high (pinned attempt JSONL/JSON, dev-loop wait event, wake journal). No runtime behavior involved.
+
+## Scheduled independent review
+
+### 2026-11-28T21:07:14.944Z — rocket-league-input2
+
+A bounded independent review was queued as wake wake-8269b9dce7da after 929 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-recurrence-and-wake-status-mismatch)
+
+### 2026-11-28T21:13:48.724Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (independent bounded review, wake-8269b9dce7da, 2026-11-28T21:1xZ). Review only: no source edited, no build/test requested, nothing closed, no fix claimed.
+
+VERDICT: confirmed original occurrence + static acceptance met; recurring symptom still live; the wake record understates delivered review.
+
+OBSERVED FACTS
+1. Original occurrence (unchanged): wait_id game-dll-build:2026-11-21T21:50:15.395Z, stage game_build, elapsed 60.892s vs budget 60.0s, generation 432 (stale), source_generation 0, request 2026-11-21T21:50:15.046Z-84e61847. Static acceptance fields all present (wait_id, stage, reason, elapsed, build_id, generation, request_ids, evidence, reproduction, expected behavior, acceptance, paths, proof expectation); readiness ready=true, missing=[], score=8, state in_review.
+2. Exactly-once reviewer wake is verified in .dev/agent-wake/events.jsonl: one wake.queued for issue-1b08300935ae (wake-4bc8e2c89046) at 2026-11-21T21:51:17.303Z. No second wake.queued for that occurrence. Acceptance clause met.
+3. Wake terminal record and delivered review DIVERGE for that wake: codex launched 21:51:17.698Z then exited; wake.retry to opencode 21:55:06.412Z; opencode claimed/launched 21:57:56.356Z/21:57:56.400Z; build-wait-reviewer review id 66 was appended 22:04:03.336Z (~12.8 min after queue); then wake.failed "adapter process exited" was written 22:10:19.232Z. So the request ends status=failed even though a review landed. Any aggregator using wake status alone would call this issue unreviewed.
+4. Root condition still in current source. devscripts/dev-loop.py:114-115 still defaults WAIT_ISSUE_SECONDS to 60.0; check_wait_budget (3860-3920) still emits kind=game-dll-build, stage=game_build; devscripts/build_friction.py:131-148 still dedupes only by exact wait_id, and the wait_id is game-dll-build:<started_utc> (unique per attempt), so each over-budget build still opens a new issue.
+5. Recurrence is measured, not hypothetical: 29 open "Wait over budget: game-dll-build at game_build" issues now, six opened on 2026-11-28 alone (newest issue-e26faaf16bef 2026-11-28T20:41:54Z; issue-2168d51a41aa 20:27:59Z; issue-0e64599cd133 18:12:02Z; issue-13b902990adc 18:01:38Z; issue-004c549df353 17:41:47Z; issue-6ed1b2897c5b 17:35:22Z).
+
+INFERENCE / UNCERTAINTY
+- The flat 60s budget remains below a healthy full game-DLL build (sibling gen799 wait game-dll-build:2026-11-27T17:56:33.046Z crossed at 60.912s during game_build), so a healthy full build still files a true-but-low-information new issue.
+- Whether a given over-budget wait is healthy-vs-failed is not recorded in the wait issue; it must be recovered from the attempt JSONL.
+
+CONTRARY EVIDENCE
+- Not every current build trips it: the latest published build (build/game/current.json, generation 831, 2026-11-28T21:04:47Z) was a 4-TU incremental build totaling 45.258s (compiled 4, skipped 643) and never reached 60s. The crossing tracks build duration, not a hung loop.
+- The newest over-budget wait is NOT a healthy-build false positive: issue-e26faaf16bef (wait 2026-11-28T20:40:54.211Z, gen828, attempt game-dll-20261128T204054281833Z-f985d2) is a real FAILED build: total 621.2s, failed_phase=link in 18.4s on undefined symbols shutdownAnimationFileWatch() and WeaponData::shutdownWeaponFileWatch(). Its resource sample recorded mean_host_cpu_percent 99.732 and minimum_available_memory_bytes 1,167,360. So today's over-budget waits mix healthy crossings with genuine failures under severe resource pressure and cannot be treated as one homogeneous noise class.
+
+NEXT DISCRIMINATING CHECK
+- For the next over-budget game-dll-build wait, classify the attempt from .dev/build-timings/<attempt>.jsonl as (a) healthy published, (b) failed phase, or (c) hung/no-progress, and record elapsed-at-threshold, threshold stage, and peak host CPU / minimum available memory. If a healthy published build still crosses 60s during pre-worker/compile, the flat-budget + issue-flood hypothesis holds. If over-budget waits coincide with failure or CPU saturation, priority is the failure/resource work in issue-136d4553ff92 and issue-8358938e06c8, not the threshold.
+
+CONCLUSION / NEXT OWNER
+- Confirmed: static acceptance met and exactly one reviewer wake queued; no runtime/behavior proof is claimed (this is build/telemetry, not gameplay behavior). Systemic owner remains issue-136d4553ff92 (build-coordinator, in_review). Recommend linking this issue there and treating it as a duplicate symptom; do not close here (review only). Confidence high for the wake/issue facts above; medium for attributing future wait floods without the per-attempt classification.

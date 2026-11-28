@@ -1,4 +1,5 @@
 #include "utils/json-file-watch.h"
+#include "utils/thread-name.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -64,6 +65,7 @@ JsonFileWatch::Stamps JsonFileWatch::scan() const
 
 void JsonFileWatch::run()
 {
+    mimita::threads::ThreadNameGuard threadName("json-file-watch");
     Stamps last = scan();
     while (!mStop.load(std::memory_order_acquire)) {
         std::this_thread::sleep_for(mInterval);

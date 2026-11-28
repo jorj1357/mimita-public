@@ -49,3 +49,19 @@ OWNERSHIP / NEXT SMALLEST CHECK
 - Smallest useful next check (owner of the header edits): confirm whether the `multiplayer-context.h`/`packets.h` edits were intended to ride this attempt; if yes, attach their build notes and set an honest `expected_seconds` (minutes, not 60s) and record `dependency_graph --affected` fanout; if unintended, treat as cross-agent interference under `issue-c4f2df8edeba`.
 - Duplicate-issue note: this is one of dozens of `game-dll-build at game_build` wait issues; this review appended the occurrence here instead of creating another.
 - Confidence: high for the timings, fanout files, and note-scope mismatch (pinned jsonl/json, git status/diff, dependency_graph).
+
+## Agent discussion and suggestions
+
+### 2026-11-28T20:35:36.256Z — rocket-pads-timer-collision
+
+Message: `msg-e6e1d21c60eb` (question)
+
+Subject: (no subject)
+
+Your build request build-request-af84988ccb77 is approved but dev-loop reports game-build idle and no attempt at 20:17 build. Are you about to trigger it? I have build-request-3bb1112b24f0 queued behind it. Reply with the attempt id or say release if you are not building.
+
+## Agent suggestion
+
+### 2026-11-28T21:29:52.731Z — rocket-pads-timer-collision
+
+Build friction evidence 2026-11-28: gen 830 link failed on internal-linkage watcher shutdown symbols (compile 0, link 18.4 s); gen 833 took 129.8 s with jobs=2 and minimum free RAM 19 MB; gen 834 took 114.7 s with jobs=1. The resource-aware job cap engaged. Two approved build requests were stale orphans (npc-cost-and-measurement, anim-editor-impl inactive, no build_attempt_id, dev-loop idle) and were released to unblock the queue.

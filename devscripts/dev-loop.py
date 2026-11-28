@@ -6037,6 +6037,20 @@ class DevLoop:
     def _status_lines(self, snapshot: dict) -> list[str]:
         running = bool(snapshot.get("run_alive"))
         client_pids = snapshot.get("client_pids", [])
+        game_progress = read_json(ROOT / "build" / "game" / "progress.json")
+        game_jobs = game_progress.get("jobs")
+        game_resource = (game_progress.get("resource")
+                        if isinstance(game_progress.get("resource"), dict) else {})
+        game_cpu = game_resource.get("cpu_percent")
+        game_ram = game_resource.get("available_ram_mb")
+        game_policy = game_resource.get("mode") or "unknown"
+        game_pressure = ("  host-saturated-min-jobs"
+                         if game_resource.get("over_limit") else "")
+        game_jobs_line = (
+            f"[DEV STATUS] BUILD JOBS: {game_jobs or '-'} jobs  "
+            f"cpu={f'{float(game_cpu):.0f}%' if game_cpu is not None else '-'}  "
+            f"ram_mb={game_ram if game_ram is not None else '-'}  "
+            f"policy={game_policy}{game_pressure}")
         lines = [
             f"[DEV STATUS] MODE: {snapshot.get('launch_mode')} ({self.launch_mode.get('name', 'unnamed')})",
             f"[DEV STATUS] BUILD POLICY: {snapshot.get('build_trigger_mode', 'batch')}  "
@@ -6046,6 +6060,7 @@ class DevLoop:
             f"[DEV STATUS] BUILD: phase={snapshot.get('build_status')} detail={snapshot.get('active_build_phase') or snapshot.get('active_build_detail') or '-'} active-source={snapshot.get('active_build_generation') or '-'} latest-id={snapshot.get('latest_successful_build_id') or '-'} stale={snapshot.get('latest_build_stale')} elapsed={self._duration_text(snapshot.get('active_build_elapsed_seconds'))}",
             f"[DEV STATUS] BUILD DETAIL: {snapshot.get('active_build_detail') or snapshot.get('last_build_result') or '-'}",
             f"[DEV STATUS] GAME BUILD: phase={(snapshot.get('game_build') or {}).get('status') or '-'} detail={(snapshot.get('game_build') or {}).get('detail') or '-'} generation={(snapshot.get('game_build') or {}).get('generation') or '-'}",
+            game_jobs_line,
             f"[DEV STATUS] RUNTIME BUILD: {snapshot.get('running_build_id') or snapshot.get('running_build') or '-'} match={snapshot.get('builds_match')}",
             f"[DEV STATUS] RUN: {'RUNNING' if running else 'NOT RUNNING'} uptime={self._duration_text(snapshot.get('run_uptime_seconds'))} visibility={snapshot.get('launch_visibility')}",
             f"[DEV STATUS] PIDS: server={snapshot.get('server_pid') or '-'} client={client_pids or '-'}",
@@ -8161,6 +8176,19 @@ def _print_read_only_status(current: dict, as_json: bool,
         f"superseded={game_build.get('superseded', 0)} "
         f"detail={game_build.get('detail') or '-'}"
     )
+    game_progress = read_json(ROOT / "build" / "game" / "progress.json")
+    game_jobs = game_progress.get("jobs")
+    game_resource = (game_progress.get("resource")
+                     if isinstance(game_progress.get("resource"), dict) else {})
+    game_cpu = game_resource.get("cpu_percent")
+    game_ram = game_resource.get("available_ram_mb")
+    print(
+        f"[DEV STATUS] BUILD JOBS: {game_jobs or '-'} jobs  "
+        f"cpu={f'{float(game_cpu):.0f}%' if game_cpu is not None else '-'}  "
+        f"ram_mb={game_ram if game_ram is not None else '-'}  "
+        f"policy={game_resource.get('mode') or 'unknown'}"
+        f"{'  host-saturated-min-jobs' if game_resource.get('over_limit') else ''}"
+    )
     print(f"[DEV STATUS] events={_terminal_file_link(current.get('events_path'))}")
     effective = _effective_launch_identity(list(current.get("server_args") or []))
     print(
@@ -8437,16 +8465,16 @@ def run_control_client(args: argparse.Namespace) -> int:
         return run_scenario_file(args)
 
     if action in ("command", "scenario-file", "launch", "build", "game-dll",
-                  "batch-build", "start-server",
+                  "batch-build", "agent-build", "start-server",
                   "start-client", "stop-instance", "restart-instance",
                   "start-runtime", "stop-runtime", "reload-runtime",
                   "list-runtimes") or args.ensure_running:
-        # Control/status/command invocations are headless. Only the explicit
-        # dashboard entry point may open a visible window; recovery here must
-        # not spawn a second Python/Terminal window.
+        # Control/build/test invocations are headless. Only the explicit
+        # dashboard entry point may open a visible GUI window; recovery here
+        # must not raise the Tk dashboard over the user's foreground app.
         current, ensure_events = ensure_running(
             args.profile, args.launch_mode, visibility,
-            open_dashboard=True)
+            open_dashboard=False)
         for event in ensure_events:
             print(f"[DEV CONTROL] recovery action={event.get('action')} "
                   f"pid={event.get('pid')} ok={event.get('ok')}")

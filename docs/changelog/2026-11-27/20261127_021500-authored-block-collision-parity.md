@@ -260,6 +260,21 @@ in-place patch.
 - `config/debuglogger.json` (temporarily verbose for the tile event) and the
   test map (`blocks: []`) were restored.
 
+## Handoff and unfinished-work issue (2026-11-28)
+
+- Continuation handoff:
+  `docs/handoffs/2026-11-28-authored-block-collision-parity-handoff.md`.
+  It lists the implemented paths, the proven numbers, the remaining proof
+  (gen-805 tile rebuild `navmesh_version`, compaction trigger, editor UI and
+  remote-client paths), every suggested optimization, and the build/test
+  friction.
+- New shared-brain issue `issue-97cbf6d16f47` tracks the unfinished work so the
+  next agent can claim it. The primary record remains `issue-056d0b8d487f`.
+- Source state at handoff: implementation committed (`33ea17d5`, with later
+  `server-gamemode.cpp`/`map-editor.cpp` work in `1357f347`); current published
+  generation 827, last feature generation 805.
+
+
 - Known follow-ups: Recast targeted dirty tiles, periodic compaction of hidden
   NPC triangles, and a verified gen-799 add/delete run.
 

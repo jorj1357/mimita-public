@@ -10,12 +10,11 @@
 
 #include "debug/debug-visuals.h"
 #include "debug/structured-log.h"
-#include "game/resident-state-module.h"
 #include "gamemode/map-config.h"
 #include "gui/ui-system.h"
-#include "network/multiplayer-context.h"
 #include "physics/physical-entity.h"
 #include "terminal/terminal-state.h"
+#include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-render.h"
@@ -193,22 +192,23 @@ void drawVehicleHud()
         if (vehicleAxesEnabled())
             uiDrawText("AXES  F=red  B=blue  R=green  L=yellow  U=white  D=magenta",
                        16.0f, 16.0f, 0.26f, {0.9f, 0.9f, 0.95f, 0.9f});
-        const auto* mp = ::mimita::game::mpContextPtr();
         const MapObjectiveConfig& padMap =
             MapConfigRegistry::instance().current();
-        for (size_t i = 0; mp && mp->active &&
-                           i < padMap.boostPads.size() && i < 64;
-             ++i)
+        for (size_t i = 0; i < padMap.boostPads.size() && i < 64; ++i)
         {
-            const float remaining = mp->boostPadRemainingSeconds[i];
+            const float remaining = arenaBoostPadRemainingSeconds(i);
             if (remaining <= 0.01f)
                 continue;
             const BoostPadConfig& pad = padMap.boostPads[i];
+            // Above the sphere, not inside it. Big pads are 1.0 m radius and
+            // small pads 0.5 m, so a fixed height put the big timer inside the
+            // sphere.
+            const glm::vec3 labelPosition =
+                pad.position +
+                glm::vec3(0.0f, 0.0f, 2.0f * boostPadVisualRadius(pad) + 0.6f);
             float sx = 0.0f;
             float sy = 0.0f;
-            if (!DebugVis::projectToScreen(
-                    THE_CAMERA,
-                    pad.position + glm::vec3(0.0f, 0.0f, 2.4f), sx, sy))
+            if (!DebugVis::projectToScreen(THE_CAMERA, labelPosition, sx, sy))
                 continue;
             char timer[16];
             std::snprintf(timer, sizeof(timer), "%.2f", remaining);
