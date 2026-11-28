@@ -4,9 +4,12 @@
 * expose editor input, world overlay rendering, HUD rendering, and terminal commands
 * this file DOES NOT own authored map data, world geometry, or gameplay simulation
 */
+// 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
+// fresh whole-game revision after generation 835 no-op'd without compiling it.
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,6 +22,7 @@
 struct GLFWwindow;
 class Camera;
 struct MapGLBObject;
+struct AnimClip;
 
 enum class EditorObjectKind {
     Entity,
@@ -57,6 +61,7 @@ struct MapEditorWorldObjectView {
 class MapEditor {
 public:
     static MapEditor& instance();
+    ~MapEditor();
 
     bool active() const { return mActive; }
     bool freezeWorld() const { return mFreezeWorld; }
@@ -87,6 +92,13 @@ public:
     bool animationOpen() const { return mAnimationOpen; }
     void setEditorGizmoMode(int mode);
     int editorGizmoMode() const { return static_cast<int>(mGizmoMode); }
+
+    // Stable animation command surface shared by the panel and terminal
+    // commands so both paths emit editor.anim.play/stop/scrub.
+    bool animationPlay(const std::string& clip, bool loop = true);
+    bool animationStop();
+    bool animationScrub(int tick);
+    const std::string& animationClip() const { return mAnimationClip; }
 
     void focusSelection();
     void renderWorld(Camera& camera);
@@ -259,12 +271,42 @@ private:
     float mAnimationScrubTick = 0.0f;
     UIScrollState mAnimationScroll;
 
+    // M2 editable clip state. Heap-owned so map-editor.h does not pull the
+    // animation override/player headers into every module consumer.
+    struct AnimationEditState;
+    std::unique_ptr<AnimationEditState> mAnimationEdit;
+
     std::vector<std::string> animationClipIds() const;
     int animationClipDurationTicks(const std::string& clip) const;
     void playAnimationClip(const std::string& clip, bool loop);
     void stopAnimationClip();
     void scrubAnimationClip(int tick);
     void renderAnimationPanel(GLFWwindow* window, const UIRect& rect);
+
+    const AnimClip* editingAnimationClip() const;
+    std::vector<std::string> animationPartNames() const;
+    std::string editingAnimationPart() const;
+    int editingAnimationTick() const;
+    void refreshAnimationDraft();
+    void pushAnimationUndo();
+    bool ensureAnimationKeyAtTick();
+    void keyAnimationPart();
+    void deleteAnimationKey();
+    void nudgeAnimationChannel(int channel, int axis, float delta);
+    void cycleAnimationInterp();
+    void cycleAnimationPart();
+    void undoAnimationEdit();
+    void redoAnimationEdit();
+    bool saveAnimationOverride();
+    bool reloadAnimationOverride();
+    bool beginAnimationGizmo();
+    void updateAnimationGizmo();
+    void endAnimationGizmo(bool commit);
+    int animationGizmoAxisAtCursor() const;
+    void renderAnimationEditSection(GLFWwindow* window, float x, float& y,
+                                    float w);
+    void renderProceduralSection(GLFWwindow* window, float x, float& y,
+                                 float w);
 
     struct DragState {
         DragMode mode = DragMode::None;

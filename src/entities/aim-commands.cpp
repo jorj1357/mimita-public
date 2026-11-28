@@ -7,6 +7,8 @@
 * still works from the JSON file.
 * Does NOT own the animation math, the pose pipeline, or firing logic.
 */
+// 2026-11-28T21:45Z M1 build revision: force the animation editor command wiring
+// into a fresh whole-game revision after generation 835 no-op'd without compiling it.
 
 #include "entities/aim-commands.h"
 
@@ -23,8 +25,6 @@
 #include "terminal/terminal-state.h"
 
 namespace {
-
-std::string gAnimPreviewClip;
 
 void dumpAimbody()
 {
@@ -291,15 +291,9 @@ void registerAimCommands()
                 clip = ids[(std::size_t)index - 1];
             }
             const bool loop = args.size() < 2 || args[1] != "0";
-            gAnimPreviewClip = clip;
-            THE_PLAYER.playOneShot(clip, loop);
+            MapEditor::instance().animationPlay(clip, loop);
             Terminal::instance().addLog("[ANIM] play " + clip +
                 (loop ? " loop" : " once"));
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Avatar, StructuredLevel::Important,
-                "anim.editor", THE_PLAYER.avatarName(),
-                "animation editor play", 0,
-                {{"command", "play"}, {"clip", clip}, {"loop", loop}});
         }
     }, "2026-11-27", CommandCategory::Player);
 
@@ -308,13 +302,8 @@ void registerAimCommands()
         "Stop the animation editor preview",
         "anim_stop",
         [](const std::vector<std::string>&) {
-            THE_PLAYER.clearOneShot();
-            gAnimPreviewClip.clear();
+            MapEditor::instance().animationStop();
             Terminal::instance().addLog("[ANIM] stop");
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Avatar, StructuredLevel::Important,
-                "anim.editor", THE_PLAYER.avatarName(),
-                "animation editor stop", 0, {{"command", "stop"}});
         }
     }, "2026-11-27", CommandCategory::Player);
 
@@ -328,19 +317,14 @@ void registerAimCommands()
                 return;
             }
             const int tick = std::max(0, std::atoi(args[0].c_str()));
-            if (gAnimPreviewClip.empty()) {
+            const std::string clip = MapEditor::instance().animationClip();
+            if (clip.empty()) {
                 Terminal::instance().addLog("[ANIM] scrub: play a clip first");
                 return;
             }
-            THE_PLAYER.playOneShotAtTick(gAnimPreviewClip, tick);
-            Terminal::instance().addLog("[ANIM] scrub " + gAnimPreviewClip +
+            MapEditor::instance().animationScrub(tick);
+            Terminal::instance().addLog("[ANIM] scrub " + clip +
                 " tick " + std::to_string(tick));
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Avatar, StructuredLevel::Important,
-                "anim.editor", THE_PLAYER.avatarName(),
-                "animation editor scrub", 0,
-                {{"command", "scrub"}, {"clip", gAnimPreviewClip},
-                 {"tick", tick}});
         }
     }, "2026-11-27", CommandCategory::Player);
 

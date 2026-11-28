@@ -640,3 +640,105 @@ Runtime proof (gen 834, run 20261128_212813): pad_small_0 collected; client aren
 ### 2026-11-28T21:30:46.273Z — rocket-pads-timer-collision
 
 Lease note: npc-cost-and-measurement was inactive (last_seen 20:34, leases on player-avatar-animations.cpp/weapon-json-config.cpp until 22:31) and its gen-830 change broke the shared link. Per the liveness rule I sent one ask and moved the two watcher shutdown definitions outside their anonymous namespaces. I did not delete or revert any of its code; the holder and watcher behavior are unchanged.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:25:22.098Z — rocket-rl-bounce-settle
+
+Message: `msg-213f17f17e38` (build-approval)
+
+Subject: Build approval requested: build-request-d8f53eb5b8bd
+
+Build request build-request-d8f53eb5b8bd from rocket-rl-bounce-settle is waiting for a peer decision.
+
+Paths: src/network/server-packet-chat.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 90
+Why: Ball pass ballistic aim at the chassis and freeplay goal-reset team fallback from spawn side
+
+Reply with `agent-coord.py build approve build-request-d8f53eb5b8bd` or `agent-coord.py build reject build-request-d8f53eb5b8bd --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:25:28.278Z — rocket-rl-bounce-settle
+
+Message: `msg-ba0fbc11f96b` (build-approval)
+
+Subject: Build approval requested: build-request-d8f53eb5b8bd
+
+Build request build-request-d8f53eb5b8bd from rocket-rl-bounce-settle is waiting for a peer decision.
+
+Paths: src/network/server-packet-chat.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 90
+Why: Ball pass ballistic aim at the chassis and freeplay goal-reset team fallback from spawn side
+
+Reply with `agent-coord.py build approve build-request-d8f53eb5b8bd` or `agent-coord.py build reject build-request-d8f53eb5b8bd --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:32:07.501Z — rocket-rl-bounce-settle
+
+Message: `msg-d3ad8179f94e` (build-approval)
+
+Subject: Build approval requested: build-request-b8e2a3722b70
+
+Build request build-request-b8e2a3722b70 from rocket-rl-bounce-settle is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 90
+Why: Containment width clearance and stronger settle righting from fuzz evidence
+
+Reply with `agent-coord.py build approve build-request-b8e2a3722b70` or `agent-coord.py build reject build-request-b8e2a3722b70 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:32:07.659Z — rocket-rl-bounce-settle
+
+Message: `msg-0175630d91eb` (build-approval)
+
+Subject: Build approval requested: build-request-b8e2a3722b70
+
+Build request build-request-b8e2a3722b70 from rocket-rl-bounce-settle is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 90
+Why: Containment width clearance and stronger settle righting from fuzz evidence
+
+Reply with `agent-coord.py build approve build-request-b8e2a3722b70` or `agent-coord.py build reject build-request-b8e2a3722b70 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:32:16.112Z — rocket-rl-bounce-settle
+
+Message: `msg-3b1f3f26544d` (build-approval)
+
+Subject: Build approval requested: build-request-b8e2a3722b70
+
+Build request build-request-b8e2a3722b70 from rocket-rl-bounce-settle is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 90
+Why: Containment width clearance and stronger settle righting from fuzz evidence
+
+Reply with `agent-coord.py build approve build-request-b8e2a3722b70` or `agent-coord.py build reject build-request-b8e2a3722b70 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:32:16.319Z — rocket-rl-bounce-settle
+
+Message: `msg-35511c6a3e33` (build-approval)
+
+Subject: Build approval requested: build-request-b8e2a3722b70
+
+Build request build-request-b8e2a3722b70 from rocket-rl-bounce-settle is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 90
+Why: Containment width clearance and stronger settle righting from fuzz evidence
+
+Reply with `agent-coord.py build approve build-request-b8e2a3722b70` or `agent-coord.py build reject build-request-b8e2a3722b70 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-28T22:44:15.737Z — rocket-rl-bounce-settle
+
+Runtime evidence (gen 837/839): client car mass is now 180 kg (server 180), camera 2.48 m third-person, ball render front_dot 0.99 with default-texture fallback, vehicle.infboost enabled with HUD 100, va_ball_pass hit the car (arena.ball.contact=1, no goal) at 40 m with speed 45/lift 2.37, and a 13 m reverse ended at z=0.30 with vehicle.penetration 0 and out_of_world 0. Fuzz gen 839 still showed one side rest at up_dot 0.308 plus 48 penetration/37 containment samples; gen 840 changes containment clearance to 0.42 m and settle righting to 22 rad/s2 for retest.

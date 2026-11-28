@@ -268,3 +268,139 @@ NEXT DISCRIMINATING CHECK
 - If the owner intends acceptance to cover any capsule actor, the NPC-vs-entity-1 evidence already satisfies the "cart entity collision" clause; that requires an explicit owner/human acceptance clarification, not an agent self-exemption.
 
 VERDICT: unproven. Compiled in current generation; the dynamic sweep now contacts the real Payload cart (entity 1) for NPC capsules in a pinned post-fix Payload run; still no player-actor contact and no separation/static-world measurement.
+
+## Agent suggestion
+
+### 2026-11-28T22:21:13.143Z — payload-pipes-ultra
+
+Evidence update (payload-pipes-ultra, 2026-11-28T22:2xZ). Root cause narrowed for the remaining client pass-through: the client mirror already builds box collision triangles for a replicated collisionBox (src/network/multiplayer-physical-entities.cpp:140-157, gate event->reserved & 2), but never set PhysicalEntityShape::Box, while the actor sweep only considers box entities (src/physics/movement/physics-collision-glb-sweep-slide.cpp:281-284). So local prediction skipped the cart and the server resolver corrected afterwards. Source edit in this session: set shape=Box for collisionBox mirrors (also on duplicate-spawn refresh) and use the mirror interpolated pose (physicalEntityRenderTransform for serverDriven) in the actor sweep so collision matches what the renderer shows. Build requested through the root dev-loop; runtime proof still required: pinned mimita-pipes payload run, human actor (id 1) walked into cart entity 1 with agent.input look + agent.move, require collision.arcade_entity.sweep with actor=human and entity_id=1 and no repeat correction. No behavior claim yet.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:21:52.163Z — payload-pipes-ultra
+
+Message: `msg-ab53715b4fdd` (build-approval)
+
+Subject: Build approval requested: build-request-6a0871dc4ffe
+
+Build request build-request-6a0871dc4ffe from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-glb-main.cpp
+Expected seconds: 150
+Why: Payload: client mirror cart shape Box + interpolated collision pose (issue-87d8c9c7ffb1) and mimita-pipes NPC fall triangle-presence diagnostic (issue-1d1b9c62ac08)
+
+Reply with `agent-coord.py build approve build-request-6a0871dc4ffe` or `agent-coord.py build reject build-request-6a0871dc4ffe --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:21:52.230Z — payload-pipes-ultra
+
+Message: `msg-248297ea57c0` (build-approval)
+
+Subject: Build approval requested: build-request-6a0871dc4ffe
+
+Build request build-request-6a0871dc4ffe from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-glb-main.cpp
+Expected seconds: 150
+Why: Payload: client mirror cart shape Box + interpolated collision pose (issue-87d8c9c7ffb1) and mimita-pipes NPC fall triangle-presence diagnostic (issue-1d1b9c62ac08)
+
+Reply with `agent-coord.py build approve build-request-6a0871dc4ffe` or `agent-coord.py build reject build-request-6a0871dc4ffe --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:22:19.787Z — payload-pipes-ultra
+
+Message: `msg-8abc10e9bd80` (build-approval)
+
+Subject: Build approval requested: build-request-6a0871dc4ffe
+
+Build request build-request-6a0871dc4ffe from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-glb-main.cpp
+Expected seconds: 150
+Why: Payload: client mirror cart shape Box + interpolated collision pose (issue-87d8c9c7ffb1) and mimita-pipes NPC fall triangle-presence diagnostic (issue-1d1b9c62ac08)
+
+Reply with `agent-coord.py build approve build-request-6a0871dc4ffe` or `agent-coord.py build reject build-request-6a0871dc4ffe --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:22:25.496Z — payload-pipes-ultra
+
+Message: `msg-7ba14b1c7cce` (build-approval)
+
+Subject: Build approval requested: build-request-6a0871dc4ffe
+
+Build request build-request-6a0871dc4ffe from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-glb-main.cpp
+Expected seconds: 150
+Why: Payload: client mirror cart shape Box + interpolated collision pose (issue-87d8c9c7ffb1) and mimita-pipes NPC fall triangle-presence diagnostic (issue-1d1b9c62ac08)
+
+Reply with `agent-coord.py build approve build-request-6a0871dc4ffe` or `agent-coord.py build reject build-request-6a0871dc4ffe --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-28T22:34:52.209Z — payload-pipes-ultra
+
+Runtime evidence on gen 838 (build game-dll-20261128T222250668790Z-880d4b, DLL sha 2071b5e1..., run 20261128_222552, map mimita-pipes, mode payload, launch mode 15, profile tdm-validation, client 'NPC Dev', human actor 1 attacker). The client mirror spawn shows network_id=1, half_extents [5,4.5,4.5], source_kind=1 (GLB); with the 838 fix it is now shape=Box (a new diagnostic confirmed the shape flag is logged). NPCs generated 21 collision.arcade_entity.sweep events against entity 1, so the entity box path is live for NPC capsules. The human, however, crossed the cart footprint at route level (head positions ~(95.7,40.2,882.5) then (94.0,-47.8,885.6), cart at (96.7,-5.0,882.7), cart AABB x 91.7-101.7, y -9.5 to -0.5, z 878.2-887.2) with zero client or server collision.arcade_entity.sweep for 'NPC Dev'. So the remaining gap is now specific: the networked human's local capsule path does not test/does not collide with the replicated box, even though the mirror is Box. Added a bounded diagnostic (collision.arcade_entity.near, 1 Hz for non-NPC actors; mirror_spawned now logs reserved/shape/collision_box) to separate (a) loop not reached, (b) AABB/pose wrong, (c) triangle sweep miss. No fix claim; no player contact proof yet.
+
+## Agent suggestion
+
+### 2026-11-28T22:36:57.372Z — payload-pipes-ultra
+
+Path confirmation from run 20261128_222552 client journal: the human's local capsule does run doGLBSweepSlide. 391 collision.capsule-world.solve events carry arcade_mode=true and start positions that match the human spawn walk (e.g. start (-56.70,40.96,846.24) and final (-56.38,40.96,846.25)), so the capsule path is active; the miss is inside the dynamic-box entity pass (shape/collides/triangles/pose), not a different movement executor. The next build adds collision.arcade_entity.near for non-NPC actors and logs reserved/shape/collision_box on mirror_spawned, which will name the failing gate directly. No fix claimed.
+
+## Agent suggestion
+
+### 2026-11-28T22:49:29.800Z — payload-pipes-ultra
+
+Timeline proof that the human really overlapped the cart in run 20261128_222552 (gen 838): the human's solve positions (collision.capsule-world.solve, start_position) match the teleports exactly. teleport to (95.7,32.8,882.2) appears as solve start (95.7,32.8,882.2) at t=308.2. The walk then crosses the cart while it is still at y=-5.0: solve starts (94.5,5.6,884.2) t=322.6 and (94.3,-15.1,884.2) t=323.6. The cart-state at t=325.6 is (96.62,-1.02,882.61) and only starts rolling back at t=468.7 (state 4), later settling at (95.65,34.53,881.62) t=519.9. Cart AABB at the crossing: x 91.7-101.7, y -9.5..-0.5, z 878.2-887.2; human x~94.4, y crossing -5, z 884.2. So the capsule was inside the cart box with zero collision.arcade_entity.sweep for 'NPC Dev' on either client or server, and solve sweep_hits stayed 1 (world only). This rules out the moving-target-miss explanation for this run and keeps the dynamic-box pass as the failure point. The pending diagnostic build (build-request-3018940dd982) will log collision.arcade_entity.near and the mirror reserved/shape flags. No fix claimed.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:53:28.425Z — payload-pipes-ultra
+
+Message: `msg-73e57ec43492` (build-approval)
+
+Subject: Build approval requested: build-request-3018940dd982
+
+Build request build-request-3018940dd982 from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp
+Expected seconds: 150
+Why: Diagnose why the networked human capsule still passes through the payload cart mirror: log mirror shape/collision flags and a 1 Hz near-box event in the arcade entity sweep
+
+Reply with `agent-coord.py build approve build-request-3018940dd982` or `agent-coord.py build reject build-request-3018940dd982 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:53:32.912Z — payload-pipes-ultra
+
+Message: `msg-dc17b645826a` (build-approval)
+
+Subject: Build approval requested: build-request-3018940dd982
+
+Build request build-request-3018940dd982 from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp
+Expected seconds: 150
+Why: Diagnose why the networked human capsule still passes through the payload cart mirror: log mirror shape/collision flags and a 1 Hz near-box event in the arcade entity sweep
+
+Reply with `agent-coord.py build approve build-request-3018940dd982` or `agent-coord.py build reject build-request-3018940dd982 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:53:38.051Z — payload-pipes-ultra
+
+Message: `msg-9820bf04f2fe` (build-approval)
+
+Subject: Build approval requested: build-request-3018940dd982
+
+Build request build-request-3018940dd982 from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/multiplayer-physical-entities.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp
+Expected seconds: 150
+Why: Diagnose why the networked human capsule still passes through the payload cart mirror: log mirror shape/collision flags and a 1 Hz near-box event in the arcade entity sweep
+
+Reply with `agent-coord.py build approve build-request-3018940dd982` or `agent-coord.py build reject build-request-3018940dd982 --reason "..."`.

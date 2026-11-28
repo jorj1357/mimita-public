@@ -1406,6 +1406,20 @@ void engineTickCamera(Engine& engine, float dt)
                 camera.follow(sVehicleCameraFollowTarget, offset, stiffness);
                 camera.smoothCollision(sVehicleCameraFollowTarget, world, dt,
                     stiffness, false, true, true, 0.3f);
+                // Never let wall collision pull the chase camera inside the
+                // car. The chassis half-length is 0.59 m; 1.4 m keeps the near
+                // plane and the body clear of the camera.
+                {
+                    const glm::vec3 toCamera = camera.pos - target;
+                    const float distance = glm::length(toCamera);
+                    constexpr float kMinCarCameraDistance = 1.4f;
+                    if (distance < kMinCarCameraDistance) {
+                        const glm::vec3 direction = distance > 1e-4f
+                            ? toCamera / distance : -camera.front;
+                        camera.pos =
+                            target + direction * kMinCarCameraDistance;
+                    }
+                }
 
                 sVehicleCameraFollowLogTimer += dt;
                 if (sVehicleCameraFollowLogTimer >= 3.0f) {

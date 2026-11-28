@@ -105,6 +105,10 @@ struct PhysicalEntity {
     // The owning client simulates this body locally; the server transform is a
     // correction, not authority. Set only on a client for its own chassis.
     bool clientPredicted = false;
+    // True for a vehicle chassis. The vehicle spec owns mass, centre of mass,
+    // and damping; the shared contact loop keeps the spec COM and only lets a
+    // chassis sleep on its wheels or roof.
+    bool vehicleChassis = false;
     // Rolling resistance coefficient applied at world contacts. It opposes the
     // tangential angular velocity, which is what lets a body resting on round
     // wheel colliders stop rolling and settle. 0 disables it.

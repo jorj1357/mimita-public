@@ -815,6 +815,10 @@ void resetArenaAfterGoal(
         auto teamIt = d.communityTeams.find(driverId);
         if (teamIt != d.communityTeams.end() && teamIt->second >= 0)
             team = teamIt->second;
+        else
+            // Freeplay has no team assignment. Use the authored spawn side so
+            // the blue car returns to -40 and the orange car to +40.
+            team = vehicle.spawnOrigin.x < 0.0f ? 0 : 1;
         const uint32_t ordinal =
             team == 0 ? blueOrdinal++ : orangeOrdinal++;
         const ArenaKickoffConfig* kickoff =

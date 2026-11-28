@@ -275,6 +275,8 @@ struct VehicleState {
     float boost = 0.0f;
     // Arena boost charge. Profile data owns capacity, drain, and force.
     float boostCharge = 0.0f;
+    // Debug/validation: keep the arena boost meter at the profile maximum.
+    bool infiniteBoost = false;
     // Arena jump/flip state.
     int jumpCount = 0;
     uint64_t lastGroundedTick = 0;

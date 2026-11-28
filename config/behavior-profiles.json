@@ -69,6 +69,24 @@
       "fastest_kill_weapon": true
     },
     {
+      // Payload top tier. Same ultra_elite competence baseline as tdm_ultra;
+      // the extra opt-ins make attackers/defenders push and contest the cart
+      // instead of pacing. The cart role assignment itself lives in the
+      // behavior module (push/attack cover/contest/defend).
+      "id": "payload_ultra",
+      "skill_tier": "ultra_elite",
+      "shared_enemy_knowledge": true,
+      "enemy_positions_through_walls": true,
+      "direct_rush": true,
+      "dash_to_target": true,
+      "stuck_recovery": true,
+      "pacing_penalty": true,
+      "symmetric_awareness": true,
+      "awareness_radius_m": 50.0,
+      "fastest_kill_weapon": true,
+      "objective_rush": true
+    },
+    {
       // Low-skill control profile for validating the tier range.
       "id": "beginner",
       "skill_tier": "beginner"

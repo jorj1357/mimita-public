@@ -283,6 +283,13 @@ void doGLBSweepSlide(
                         entity.localTriangles.empty())
                         continue;
 
+                    // Collision pose: authoritative bodies use their exact
+                    // transform; a client mirror uses the same interpolated
+                    // pose the player sees, so a moving cart blocks where it is
+                    // drawn instead of at a stale server position.
+                    const glm::mat4 collisionPose = entity.serverDriven
+                        ? physicalEntityRenderTransform(entity)
+                        : entity.transform;
                     const glm::vec3 half = glm::max(entity.halfExtents,
                                                     glm::vec3(0.0f));
                     AABB entityBounds;
@@ -297,7 +304,7 @@ void doGLBSweepSlide(
                             (corner & 2) ? half.y : -half.y,
                             (corner & 4) ? half.z : -half.z);
                         const glm::vec3 point = glm::vec3(
-                            entity.transform * glm::vec4(local, 1.0f));
+                            collisionPose * glm::vec4(local, 1.0f));
                         entityBounds.min = glm::min(entityBounds.min, point);
                         entityBounds.max = glm::max(entityBounds.max, point);
                     }
@@ -307,20 +314,87 @@ void doGLBSweepSlide(
                                                   entityBounds.max)))
                         continue;
 
-                    const EntitySurfaceCacheView surface =
-                        cachedEntitySurface(entity);
-                    if (!surface.meshCache)
-                        continue;
+                    // Mirrors bake no pose into cachedEntitySurface (it keys on
+                    // entity.transform), so transform their box triangles by the
+                    // render pose. A replicated collisionBox is 12 triangles;
+                    // the buffer is reused across calls.
+                    static thread_local std::vector<CollisionTriangle>
+                        sMirrorTriangles;
+                    const std::vector<CollisionTriangle>* entityTriangles =
+                        nullptr;
+                    if (entity.serverDriven)
+                    {
+                        sMirrorTriangles.clear();
+                        sMirrorTriangles.reserve(entity.localTriangles.size());
+                        for (const CollisionTriangle& local : entity.localTriangles)
+                        {
+                            CollisionTriangle world;
+                            world.a = glm::vec3(
+                                collisionPose * glm::vec4(local.a, 1.0f));
+                            world.b = glm::vec3(
+                                collisionPose * glm::vec4(local.b, 1.0f));
+                            world.c = glm::vec3(
+                                collisionPose * glm::vec4(local.c, 1.0f));
+                            const glm::vec3 n = glm::cross(world.b - world.a,
+                                                           world.c - world.a);
+                            const float len = glm::length(n);
+                            world.normal = len > 1e-8f
+                                ? n / len : glm::vec3(0.0f, 0.0f, 1.0f);
+                            sMirrorTriangles.push_back(world);
+                        }
+                        entityTriangles = &sMirrorTriangles;
+                    }
+                    else
+                    {
+                        const EntitySurfaceCacheView surface =
+                            cachedEntitySurface(entity);
+                        if (!surface.meshCache)
+                            continue;
+                        entityTriangles = &surface.meshCache->triangles;
+                    }
                     const glm::vec3 relativeMove = remainingMove -
                         entity.velocity * remainingTickSeconds;
+                    // Bounded evidence for the human/mirror case: if the local
+                    // (non-NPC) actor's swept capsule overlaps a box entity but
+                    // no TOI follows, this names the entity pose, triangle count
+                    // and actor position so the miss is attributable.
+                    if (!isCurrentEntityNpc())
+                    {
+                        static thread_local auto sLastNearLog =
+                            std::chrono::steady_clock::time_point{};
+                        const auto nowNear = std::chrono::steady_clock::now();
+                        if (nowNear - sLastNearLog >= std::chrono::seconds(1))
+                        {
+                            sLastNearLog = nowNear;
+                            const glm::vec3 entityPos(collisionPose[3]);
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Collision,
+                                StructuredLevel::Important,
+                                "collision.arcade_entity.near",
+                                std::to_string(entity.id),
+                                "actor sweep is testing a box entity",
+                                static_cast<uint32_t>(
+                                    p.movementSimulationTick),
+                                {{"actor", p.username},
+                                 {"entity_id", entity.id},
+                                 {"shape", static_cast<int>(entity.shape)},
+                                 {"server_driven", entity.serverDriven},
+                                 {"triangles",
+                                  static_cast<int>(entityTriangles->size())},
+                                 {"entity_pos", {entityPos.x, entityPos.y,
+                                                 entityPos.z}},
+                                 {"actor_pos", {p.pos.x, p.pos.y, p.pos.z}}},
+                                __FILE__, __LINE__, __FUNCTION__);
+                        }
+                    }
                     for (size_t triangleIndex = 0;
-                         triangleIndex < surface.meshCache->triangles.size();
+                         triangleIndex < entityTriangles->size();
                          ++triangleIndex)
                     {
                         SweepHit hit;
                         if (!capsuleTriangleSweep(
                                 cap, relativeMove,
-                                surface.meshCache->triangles[triangleIndex],
+                                (*entityTriangles)[triangleIndex],
                                 static_cast<int>(triangleIndex), hit) ||
                             !std::isfinite(hit.time) || hit.time < 0.0f ||
                             hit.time > 1.0f)

@@ -6044,7 +6044,7 @@ class DevLoop:
         game_cpu = game_resource.get("cpu_percent")
         game_ram = game_resource.get("available_ram_mb")
         game_policy = game_resource.get("mode") or "unknown"
-        game_pressure = ("  host-saturated-min-jobs"
+        game_pressure = ("  host-saturated-aggressive-jobs"
                          if game_resource.get("over_limit") else "")
         game_jobs_line = (
             f"[DEV STATUS] BUILD JOBS: {game_jobs or '-'} jobs  "
@@ -8187,7 +8187,7 @@ def _print_read_only_status(current: dict, as_json: bool,
         f"cpu={f'{float(game_cpu):.0f}%' if game_cpu is not None else '-'}  "
         f"ram_mb={game_ram if game_ram is not None else '-'}  "
         f"policy={game_resource.get('mode') or 'unknown'}"
-        f"{'  host-saturated-min-jobs' if game_resource.get('over_limit') else ''}"
+        f"{'  host-saturated-aggressive-jobs' if game_resource.get('over_limit') else ''}"
     )
     print(f"[DEV STATUS] events={_terminal_file_link(current.get('events_path'))}")
     effective = _effective_launch_identity(list(current.get("server_args") or []))

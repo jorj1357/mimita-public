@@ -1139,3 +1139,23 @@ Acceptance:
   efficiency, stationary time, and TTK are measured before and after.
 - A literal zero-second kill is not claimed; the target is the first legal shot
   after LOS and the lowest TTK the weapon permits.
+
+### 16.1 Payload ultra profile (2026-11-28)
+
+Payload selects `payload_ultra` (`config/gamemodes/payload.json`
+`npc_behavior_profile`). It uses the same `ultra_elite` competence tier and the
+same knowledge flags as `tdm_ultra`, plus `objective_rush: true` so attackers
+press the cart instead of pacing. The cart role split (push, attack cover,
+contest, defend) remains owned by the behavior module `assignPayloadRole`; the
+profile does not add a second objective state machine.
+
+Flags are ordinary overrides: an explicit `false` in a profile turns an
+ultra-tier flag off, and an absent key keeps the tier value. A profile that
+needs no wall knowledge can therefore set
+`"enemy_positions_through_walls": false` without a code change.
+
+Verified activation: run `20261128_222552` (gen 838, mimita-pipes, mode payload,
+launch mode 15) logged `npc.nav.result` and `npc.target-sense` with
+`profile=payload_ultra` and 103 `npc.payload-role` assignments (push 491, attack
+cover 411, contest 82, defend 913 samples).
+

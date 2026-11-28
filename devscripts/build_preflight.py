@@ -11,6 +11,11 @@ C0  object-source freshness: every translation unit in the link target whose
 C4  symbol ownership: every undefined symbol in the object set must be defined
     by another object. Strong duplicates are reported too. This is a strong
     filter, not a proof (inline/template/weak symbols and archive order).
+    Parsed nm output is cached per object (mtime+size) in the object cache, so a
+    warm scan is a stat pass instead of one nm process per object. A stored
+    baseline records the expected external (libc/libstdc++) missing symbols; the
+    gate then fails only on *new* missing symbols, which is the repository
+    undefined-reference class that wasted a 621 s build.
 
 Read-only apart from an optional --json/--out report. Exit codes:
   0 pass, 1 findings with --fail-on-*, 2 tooling error.
@@ -167,44 +172,130 @@ def find_nm() -> str | None:
 
 NM_DEFINED = set("TDBRVWGSiC")
 NM_UNDEFINED = {"U", "w", "v"}
+STRONG_DEFINED = {"T", "D", "B", "G", "S"}
+SYMBOL_INDEX_NAME = ".symbol-index.json"
+SYMBOL_BASELINE_NAME = ".symbol-baseline.json"
+SYMBOL_INDEX_SCHEMA = 1
 
 
-def symbols(units: list[dict], nm: str) -> dict:
-    defined: dict[str, list[str]] = {}
-    undefined: dict[str, list[str]] = {}
+def read_json_quiet(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def write_json_atomic(path: Path, payload: dict) -> None:
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(payload, separators=(",", ":")),
+                         encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def parse_nm_stdout(stdout: str) -> tuple[list[list[str]], list[str]]:
+    defined: list[list[str]] = []
+    undefined: list[str] = []
+    for line in stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        name, kind = parts[0], parts[1]
+        if kind in NM_UNDEFINED:
+            undefined.append(name)
+        elif kind in NM_DEFINED:
+            defined.append([name, kind])
+    return defined, undefined
+
+
+def symbols(units: list[dict], nm: str, cache: Path) -> dict:
+    index_path = cache / SYMBOL_INDEX_NAME
+    stored = read_json_quiet(index_path)
+    objects = stored.get("objects") if isinstance(stored, dict) else None
+    if not isinstance(objects, dict):
+        objects = {}
+    defined_owner: dict[str, list[str]] = {}
+    undefined_refs: dict[str, list[str]] = {}
     duplicates: dict[str, list[str]] = {}
     failures: list[str] = []
+    refreshed: dict[str, dict] = {}
+    reused = 0
+    scanned = 0
+    scan_started = time.monotonic()
     for unit in units:
         obj = unit["object"]
         if not obj.is_file():
             continue
         try:
-            out = subprocess.run([nm, "-P", str(obj)], capture_output=True,
-                                 text=True, timeout=120)
-        except (OSError, subprocess.SubprocessError) as error:
-            failures.append(f"{unit['source']}: {error}")
+            stat = obj.stat()
+            key = str(obj.relative_to(cache)).replace("\\", "/")
+        except (OSError, ValueError):
             continue
-        if out.returncode != 0:
-            failures.append(f"{unit['source']}: nm exit {out.returncode}")
-            continue
-        for line in out.stdout.splitlines():
-            parts = line.split()
-            if len(parts) < 2:
+        entry = objects.get(key)
+        if (isinstance(entry, dict)
+                and entry.get("size") == stat.st_size
+                and entry.get("mtime_ns") == stat.st_mtime_ns
+                and isinstance(entry.get("defined"), list)
+                and isinstance(entry.get("undefined"), list)):
+            defined_pairs = entry["defined"]
+            undefined_names = entry["undefined"]
+            reused += 1
+        else:
+            try:
+                out = subprocess.run([nm, "-P", str(obj)], capture_output=True,
+                                     text=True, timeout=120)
+            except (OSError, subprocess.SubprocessError) as error:
+                failures.append(f"{unit['source']}: {error}")
                 continue
-            name, kind = parts[0], parts[1]
-            if kind in NM_UNDEFINED:
-                undefined.setdefault(name, []).append(unit["source"])
-            elif kind in NM_DEFINED:
-                defined.setdefault(name, []).append(unit["source"])
-                if len(defined[name]) > 1 and kind in ("T", "D", "B", "G", "S"):
-                    duplicates[name] = defined[name]
-    missing = {name: refs for name, refs in undefined.items() if name not in defined}
+            if out.returncode != 0:
+                failures.append(f"{unit['source']}: nm exit {out.returncode}")
+                continue
+            defined_pairs, undefined_names = parse_nm_stdout(out.stdout)
+            scanned += 1
+        refreshed[key] = {
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+            "defined": defined_pairs,
+            "undefined": undefined_names,
+        }
+        source = unit["source"]
+        for pair in defined_pairs:
+            name = pair[0]
+            kind = pair[1] if len(pair) > 1 else ""
+            defined_owner.setdefault(name, []).append(source)
+            if len(defined_owner[name]) > 1 and kind in STRONG_DEFINED:
+                duplicates[name] = defined_owner[name]
+        for name in undefined_names:
+            undefined_refs.setdefault(name, []).append(source)
+    scan_ms = round((time.monotonic() - scan_started) * 1000.0, 1)
+    if scanned or not index_path.is_file():
+        try:
+            index_path.parent.mkdir(parents=True, exist_ok=True)
+            write_json_atomic(index_path, {
+                "schema": SYMBOL_INDEX_SCHEMA,
+                "tool": "devscripts/build_preflight.py",
+                "objects": refreshed,
+            })
+            index_state = "written"
+        except OSError as error:
+            index_state = f"write-failed: {error}"
+    else:
+        index_state = "reused"
+    missing = {name: refs for name, refs in undefined_refs.items()
+               if name not in defined_owner}
     return {
-        "defined_count": len(defined),
-        "undefined_count": len(undefined),
+        "defined_count": len(defined_owner),
+        "undefined_count": len(undefined_refs),
         "missing": missing,
         "duplicates": duplicates,
         "nm_failures": failures,
+        "cache": {
+            "objects": len(refreshed),
+            "reused": reused,
+            "scanned": scanned,
+            "scan_ms": scan_ms,
+            "index_path": str(index_path),
+            "index": index_state,
+        },
     }
 
 
@@ -223,6 +314,15 @@ def main() -> int:
                         help="source path that must be reported stale if changed (repeatable)")
     parser.add_argument("--symbol-limit", type=int, default=25,
                         help="max missing symbols listed in the human output")
+    parser.add_argument("--baseline", type=Path,
+                        help="symbol-missing baseline (default: <cache>/"
+                             f"{SYMBOL_BASELINE_NAME})")
+    parser.add_argument("--accept-baseline", action="store_true",
+                        help="record the current missing set as the external baseline")
+    parser.add_argument("--fail-on-missing-symbols", action="store_true",
+                        help="exit 1 on any missing symbol (includes libc/libstdc++ noise)")
+    parser.add_argument("--fail-on-new-missing-symbols", action="store_true",
+                        help="exit 1 only on missing symbols absent from the baseline")
     args = parser.parse_args()
 
     started = time.monotonic()
@@ -234,7 +334,7 @@ def main() -> int:
                  if path.replace("\\", "/") in stale_sources]
 
     result = {
-        "schema_version": 1,
+        "schema_version": 2,
         "collector": "devscripts/build_preflight.py",
         "checked_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "object_cache": str(cache),
@@ -245,12 +345,42 @@ def main() -> int:
         "symbols": None,
         "elapsed_ms": 0.0,
     }
+    baseline_path = args.baseline or (cache / SYMBOL_BASELINE_NAME)
+    new_missing: dict[str, list[str]] = {}
+    baseline_loaded = False
     if args.symbols and not args.skip_symbols:
         nm = find_nm()
         if nm is None:
             result["symbols"] = {"error": "nm not found"}
         else:
-            result["symbols"] = symbols(units, nm)
+            sym = symbols(units, nm, cache)
+            missing = sym["missing"]
+            baseline_payload = read_json_quiet(baseline_path)
+            baseline = (set(baseline_payload.get("missing", []))
+                        if isinstance(baseline_payload, dict)
+                        and isinstance(baseline_payload.get("missing"), list)
+                        else None)
+            baseline_loaded = baseline is not None
+            new_missing = {name: refs for name, refs in missing.items()
+                           if baseline is None or name not in baseline}
+            sym["missing_count"] = len(missing)
+            sym["new_missing"] = new_missing
+            sym["new_missing_count"] = len(new_missing)
+            sym["baseline_path"] = str(baseline_path)
+            sym["baseline_loaded"] = baseline_loaded
+            if args.accept_baseline:
+                try:
+                    write_json_atomic(baseline_path, {
+                        "schema": 1,
+                        "tool": "devscripts/build_preflight.py",
+                        "missing": sorted(missing),
+                        "accepted_utc": time.strftime(
+                            "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    })
+                    sym["baseline_accepted"] = True
+                except OSError as error:
+                    sym["baseline_accepted"] = f"failed: {error}"
+            result["symbols"] = sym
     result["elapsed_ms"] = round((time.monotonic() - started) * 1000.0, 1)
 
     if args.out:
@@ -273,18 +403,30 @@ def main() -> int:
         if isinstance(sym, dict) and "missing" in sym:
             missing = sym["missing"]
             duplicates = sym["duplicates"]
+            cache_stats = sym.get("cache", {})
             log(f"symbols defined {sym['defined_count']} undefined {sym['undefined_count']} "
-                f"missing {len(missing)} duplicate-strong {len(duplicates)}")
-            for name, refs in list(missing.items())[:args.symbol_limit]:
-                log(f"  MISSING {name} referenced by {', '.join(refs[:3])}")
-            if len(missing) > args.symbol_limit:
-                log(f"  ... {len(missing) - args.symbol_limit} more missing")
+                f"missing {len(missing)} duplicate-strong {len(duplicates)} "
+                f"(reused {cache_stats.get('reused', 0)} scanned "
+                f"{cache_stats.get('scanned', 0)} in {cache_stats.get('scan_ms', 0)} ms; "
+                f"index {cache_stats.get('index', '?')})")
+            if sym.get("baseline_loaded"):
+                log(f"new-missing vs baseline {sym.get('new_missing_count', 0)}")
+            for name, refs in list(new_missing.items())[:args.symbol_limit]:
+                log(f"  NEW-MISSING {name} referenced by {', '.join(refs[:3])}")
+            if len(new_missing) > args.symbol_limit:
+                log(f"  ... {len(new_missing) - args.symbol_limit} more new-missing")
             for name, defs in list(duplicates.items())[:args.symbol_limit]:
                 log(f"  DUPLICATE {name} defined by {', '.join(defs[:3])}")
 
     if args.fail_on_stale and stale:
         return 1
     if forbidden:
+        return 1
+    sym = result["symbols"]
+    if args.fail_on_missing_symbols and isinstance(sym, dict) and sym.get("missing"):
+        return 1
+    if (args.fail_on_new_missing_symbols and isinstance(sym, dict)
+            and sym.get("baseline_loaded") and sym.get("new_missing")):
         return 1
     return 0
 

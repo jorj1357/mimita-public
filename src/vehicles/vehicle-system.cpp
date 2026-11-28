@@ -558,6 +558,39 @@ VehicleProfileRegistry::ProfilePtr VehicleSystem::profileFor(
     return VehicleProfileRegistry::instance().defaultProfile();
 }
 
+namespace {
+// One owner for the chassis physics properties. The server spawn, the client
+// mirror (replicated entity), and the local prediction switch all call this.
+// Before this helper the mirror only copied density/friction and left the
+// default 1 kg mass, which made the predicted car float and bounce.
+void applyVehicleEntitySpec(PhysicalEntity& entity, const VehicleSpec& spec)
+{
+    entity.shape = PhysicalEntityShape::Box;
+    entity.halfExtents = spec.halfExtents;
+    entity.mass = spec.massKg;
+    entity.density = spec.density;
+    entity.friction = spec.bodyFriction;
+    entity.wallFriction = spec.bodyWallFriction;
+    // World contacts must not bounce the chassis. Car-ball contact still takes
+    // max(car, ball) restitution (ball 0.6) plus the RL hit curve.
+    entity.restitution = spec.bodyRestitution;
+    entity.linearDamping = spec.linearDamping;
+    entity.angularDamping = spec.angularDamping;
+    // The shared object angular damping (1.5/s) bleeds a dodge before 360 deg.
+    entity.angularDampingOverride = 0.2f;
+    entity.rollingResistance = spec.tire.rollingResistance;
+    entity.maxAngularSpeed = spec.maxAngularSpeed;
+    entity.sleepLinearThreshold = spec.sleepLinearThreshold;
+    entity.sleepAngularThreshold = spec.sleepAngularThreshold;
+    entity.sleepRequiredTicks = spec.sleepRequiredTicks;
+    entity.vehicleChassis = true;
+    // Keep the authored low COM; refreshMassProperties preserves it for a
+    // vehicle chassis.
+    entity.centerOfMass = spec.centerOfMass;
+    refreshEntityMassProperties(entity);
+}
+} // namespace
+
 void VehicleSystem::registerFixedTick()
 {
     PhysicalEntitySystem::instance().addFixedTickCallback(&vehicleFixedTick);
@@ -616,23 +649,7 @@ uint32_t VehicleSystem::spawnInternal(const std::string& templateId,
     if (!entity)
         return 0;
 
-    entity->shape = PhysicalEntityShape::Box;
-    entity->halfExtents = spec->halfExtents;
-    entity->mass = spec->massKg;
-    entity->density = spec->density;
-    entity->friction = spec->bodyFriction;
-    entity->wallFriction = spec->bodyWallFriction;
-    entity->restitution = spec->bodyRestitution;
-    entity->linearDamping = spec->linearDamping;
-    entity->angularDamping = spec->angularDamping;
-    // The shared object angular damping (1.5/s) is for crates; applied to a car
-    // it bleeds a flip's rotation before the dodge can complete 360 degrees.
-    entity->angularDampingOverride = 0.2f;
-    entity->rollingResistance = spec->tire.rollingResistance;
-    entity->maxAngularSpeed = spec->maxAngularSpeed;
-    entity->sleepLinearThreshold = spec->sleepLinearThreshold;
-    entity->sleepAngularThreshold = spec->sleepAngularThreshold;
-    entity->sleepRequiredTicks = spec->sleepRequiredTicks;
+    applyVehicleEntitySpec(*entity, *spec);
     entity->persistenceId = "vehicle-" + std::to_string(entityId);
     entity->networkId = chassisNetworkId;
     entity->replicate = chassisNetworkId != 0;
@@ -641,8 +658,6 @@ uint32_t VehicleSystem::spawnInternal(const std::string& templateId,
     entity->texturePath = spec->bodyTexture.empty()
                               ? "assets/textureshq/240sx.png"
                               : spec->bodyTexture;
-    refreshEntityMassProperties(*entity);
-    entity->centerOfMass = spec->centerOfMass;
     entity->sleeping = false;
     entity->sleepTicks = 0;
     // Spawn at rest: a chassis that starts with angular velocity spins during the
@@ -756,6 +771,10 @@ bool VehicleSystem::spawnMirror(uint32_t vehicleId,
             entity->previousTransform = transform;
             entity->orientation =
                 glm::normalize(glm::quat_cast(glm::mat3(transform)));
+            applyVehicleEntitySpec(*entity, *spec);
+            if (entity->texturePath.empty())
+                entity->texturePath = spec->bodyTexture;
+            entity->modelPath = "generated:vehicle-box";
         }
         return true;
     }
@@ -770,6 +789,10 @@ bool VehicleSystem::spawnMirror(uint32_t vehicleId,
         entity->previousTransform = transform;
         entity->orientation =
             glm::normalize(glm::quat_cast(glm::mat3(transform)));
+        applyVehicleEntitySpec(*entity, *spec);
+        if (entity->texturePath.empty())
+            entity->texturePath = spec->bodyTexture;
+        entity->modelPath = "generated:vehicle-box";
     }
     else
     {
@@ -793,12 +816,7 @@ bool VehicleSystem::spawnMirror(uint32_t vehicleId,
         entity = entities.find(entityId);
         if (!entity)
             return false;
-        entity->halfExtents = spec->halfExtents;
-        entity->shape = PhysicalEntityShape::Box;
-        entity->density = spec->density;
-        entity->friction = spec->bodyFriction;
-        entity->wallFriction = spec->bodyWallFriction;
-        entity->restitution = spec->bodyRestitution;
+        applyVehicleEntitySpec(*entity, *spec);
         entity->texturePath = spec->bodyTexture;
         entity->modelPath = "generated:vehicle-box";
     }
@@ -965,6 +983,12 @@ bool VehicleSystem::enterLocalDriver(uint32_t vehicleId, int seat,
             chassis->sleeping = false;
             state->serverMirror = false;
             state->clientPredicted = true;
+            // The replicated mirror may have existed before this seat event with
+            // the PhysicalEntity default 1 kg mass. Re-apply the template so the
+            // predicted car is stable on its wheels.
+            if (const VehicleSpec* predictedSpec =
+                    VehicleConfigRegistry::instance().find(state->templateId))
+                applyVehicleEntitySpec(*chassis, *predictedSpec);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Network, StructuredLevel::Important,
                 "vehicle.prediction.enabled", std::to_string(vehicleId),
@@ -2593,6 +2617,56 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         }
     }
 
+    // ── Slow settle righting ────────────────────────────────────────────
+    // Below 0.5 m/s a chassis may come to rest only on its wheels or roof.
+    // If it is on a side, edge, or back, roll it toward the nearest stable
+    // face instead of letting the generic settle freeze an in-between pose.
+    {
+        const float settleSpeed = glm::length(entity.velocity);
+        const bool supportedNow = onGround || entity.lastContactedWorld;
+        if (supportedNow && !state.isJumping && !state.isFlipping &&
+            settleSpeed <= 0.5f &&
+            std::fabs(state.upDotWorldUp) < entity.restingUprightDot)
+        {
+            const glm::vec3 worldUp(0.0f, 0.0f, 1.0f);
+            const glm::vec3 targetUp =
+                state.upDotWorldUp >= 0.0f ? worldUp : -worldUp;
+            glm::vec3 axis = glm::cross(up, targetUp);
+            const float axisLength = glm::length(axis);
+            if (axisLength > 1e-4f)
+            {
+                axis /= axisLength;
+                const float invI = glm::dot(
+                    axis, physicalEntityInverseInertiaWorld(entity, axis));
+                const float inertia = invI > 1e-6f ? 1.0f / invI : 1.0f;
+                // Stronger than the roof auto-roll: this must finish from a
+                // side/edge rest, not just start a roll.
+                constexpr float kSettleRollAngularAccel = 22.0f;
+                applyPhysicalEntityAngularImpulse(
+                    entity, axis * (kSettleRollAngularAccel * inertia * dt));
+                static uint64_t sLastSettleRollLogTick = 0;
+                if (tick - sLastSettleRollLogTick >= 30u)
+                {
+                    sLastSettleRollLogTick = tick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics,
+                        StructuredLevel::Important,
+                        "vehicle.settle.roll", std::to_string(state.id),
+                        "slow car rolled toward wheels or roof", tick,
+                        {{"vehicle_id", state.id},
+                         {"up_dot_world_up", state.upDotWorldUp},
+                         {"speed_mps", settleSpeed},
+                         {"target", state.upDotWorldUp >= 0.0f ? "wheels"
+                                                               : "roof"},
+                         {"angular_accel", kSettleRollAngularAccel}},
+                        __FILE__, __LINE__, __func__);
+                }
+            }
+            entity.sleeping = false;
+            entity.sleepTicks = 0;
+        }
+    }
+
     // ── Boost: force along the car's nose ───────────────────────────────
     if (state.boostInput > 0.01f && state.boostCharge > 0.0f)
     {
@@ -2604,6 +2678,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             0.0f, state.boostCharge -
                       profile.boost.drainPerTick * tickScale *
                           state.boostInput);
+        if (state.infiniteBoost)
+            state.boostCharge = profile.boost.max;
         if (!state.boostActive)
         {
             state.boostActive = true;
@@ -3310,7 +3386,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     if (!state.wasSleeping && entity.sleeping)
     {
         state.wasSleeping = true;
-        const bool tiltedRest = state.upDotWorldUp <= 0.95f;
+        const bool roofRest = state.upDotWorldUp <= -0.95f;
+        const bool tiltedRest = state.upDotWorldUp <= 0.95f && !roofRest;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             tiltedRest ? "vehicle.rest.tilted" : "vehicle.rest",
@@ -3618,34 +3695,47 @@ void containArenaVehicle(VehicleState& state, PhysicalEntity& entity,
         goalHeight = std::max(goalHeight, goal.halfExtents.z * 2.0f);
     }
     const glm::vec3 p(entity.transform[3]);
-    // Only a real escape beyond the solid outer faces, not penetration inside
-    // the 2 m walls / 3 m floor. The solver owns internal penetration; this
-    // guard owns "the car is outside the world" and nothing else.
-    const bool inField = std::fabs(p.x) <= 53.0f &&
-                         std::fabs(p.y) <= 43.0f && p.z >= -3.0f &&
+    // Arena2 playfield: back/goal walls at x=+/-51.2, long walls at
+    // y=+/-40.96. The old guard used x 53 / y 43, which let the car sit inside
+    // the 2 m back wall (live car at x=-51.7, y=13). Keep the car's half-size
+    // clear of the inner face.
+    constexpr float kFieldHalfX = 51.2f;
+    constexpr float kFieldHalfY = 40.96f;
+    // The car's smallest half-extent (width 0.42) is the correct clearance for
+    // a car on a wall. A larger value clamped valid wall driving early.
+    constexpr float kCarHalf = 0.42f;
+    const float boundX = kFieldHalfX - kCarHalf;
+    const float boundY = kFieldHalfY - kCarHalf;
+    const bool inField = std::fabs(p.x) <= boundX &&
+                         std::fabs(p.y) <= boundY && p.z >= -3.0f &&
                          p.z <= 20.6f;
-    const bool inGoalMouth = std::fabs(p.x) <= 60.0f &&
-                             std::fabs(p.y) <= goalHalf &&
+    const bool inGoalMouth = std::fabs(p.x) <= 60.0f - kCarHalf &&
+                             std::fabs(p.y) <= goalHalf - kCarHalf &&
                              p.z <= goalHeight + 0.2f;
     if (inField || inGoalMouth)
         return;
 
     glm::vec3 clamped = p;
-    if (std::fabs(p.x) > 53.0f)
-        clamped.x = std::copysign(51.2f, p.x);
-    if (std::fabs(p.y) > 43.0f)
-        clamped.y = std::copysign(40.96f, p.y);
-    if (p.z < -3.0f)
-        clamped.z = 0.35f;
-    if (p.z > 20.6f)
-        clamped.z = 20.2f;
+    if (inGoalMouth)
+    {
+        clamped.x = std::clamp(p.x, -(60.0f - kCarHalf), 60.0f - kCarHalf);
+        clamped.y = std::clamp(p.y, -(goalHalf - kCarHalf),
+                               goalHalf - kCarHalf);
+    }
+    else
+    {
+        clamped.x = std::clamp(p.x, -boundX, boundX);
+        clamped.y = std::clamp(p.y, -boundY, boundY);
+    }
+    clamped.z = std::clamp(p.z, 0.35f, 20.2f);
+
     glm::vec3 velocity = entity.velocity;
-    if (p.x > 53.0f) velocity.x = std::min(velocity.x, 0.0f);
-    if (p.x < -53.0f) velocity.x = std::max(velocity.x, 0.0f);
-    if (p.y > 43.0f) velocity.y = std::min(velocity.y, 0.0f);
-    if (p.y < -43.0f) velocity.y = std::max(velocity.y, 0.0f);
-    if (p.z < -3.0f) velocity.z = std::max(velocity.z, 0.0f);
-    if (p.z > 20.6f) velocity.z = std::min(velocity.z, 0.0f);
+    if (clamped.x < p.x) velocity.x = std::min(velocity.x, 0.0f);
+    if (clamped.x > p.x) velocity.x = std::max(velocity.x, 0.0f);
+    if (clamped.y < p.y) velocity.y = std::min(velocity.y, 0.0f);
+    if (clamped.y > p.y) velocity.y = std::max(velocity.y, 0.0f);
+    if (clamped.z < p.z) velocity.z = std::min(velocity.z, 0.0f);
+    if (clamped.z > p.z) velocity.z = std::max(velocity.z, 0.0f);
 
     entity.transform[3] = glm::vec4(clamped, 1.0f);
     entity.previousTransform[3] = entity.transform[3];

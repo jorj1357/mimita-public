@@ -621,6 +621,46 @@ void doGLBTriangleCollisions(
         {
             lastTick = tick;
             const Capsule capsule = p.getCapsule();
+            const glm::vec3 feet(capsule.a.x, capsule.a.y,
+                                 capsule.a.z - capsule.r);
+            // Discriminator for below-map falls: is the world triangle set
+            // missing at this spot (unauthored edge) or present but not gathered
+            // (broadphase/triangle-cache miss)? Count the same swept box the
+            // gather used, the immediate foot column, and the 30 m below it.
+            static thread_local std::vector<int> sFallExact;
+            static thread_local std::vector<int> sFallColumn;
+            static thread_local std::vector<int> sFallBelow;
+            sFallExact.clear();
+            sFallColumn.clear();
+            sFallBelow.clear();
+            const AABB fallSwept = makeSweptCapsuleAABB(capsule, trace.inputMove);
+            // Match gatherGLBTriangles' extra AABB pads so exact_aabb_count is
+            // directly comparable to the trace's candidate_count.
+            AABB fallExactBounds = fallSwept;
+            fallExactBounds.min.x -= 0.2f;
+            fallExactBounds.min.y -= 0.2f;
+            fallExactBounds.max.x += 0.2f;
+            fallExactBounds.max.y += 0.2f;
+            fallExactBounds.min.z -= 0.2f;
+            fallExactBounds.max.z += 0.3f;
+            appendChunkTrianglesForAABB(
+                world, fallExactBounds,
+                CollisionConfig::instance().collisionSkin(), sFallExact,
+                "npcFallDiagExact");
+            AABB fallColumn;
+            fallColumn.min = glm::vec3(feet.x - 2.0f, feet.y - 2.0f,
+                                       feet.z - 2.0f);
+            fallColumn.max = glm::vec3(feet.x + 2.0f, feet.y + 2.0f,
+                                       feet.z + 2.0f);
+            appendChunkTrianglesForAABB(world, fallColumn, 0.0f, sFallColumn,
+                                        "npcFallDiagColumn");
+            AABB fallBelow;
+            fallBelow.min = glm::vec3(feet.x - 2.0f, feet.y - 2.0f,
+                                      feet.z - 30.0f);
+            fallBelow.max = glm::vec3(feet.x + 2.0f, feet.y + 2.0f,
+                                      feet.z - 0.5f);
+            appendChunkTrianglesForAABB(world, fallBelow, 0.0f, sFallBelow,
+                                        "npcFallDiagBelow");
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Collision, StructuredLevel::Important,
                 "npc.collision.fall-sample", p.username,
@@ -638,6 +678,14 @@ void doGLBTriangleCollisions(
                  {"world_contact", p.ground.hasWorldContact},
                  {"capsule_feet_z", capsule.a.z - capsule.r},
                  {"candidate_count", trace.initialCandidates},
+                 {"exact_aabb_count", sFallExact.size()},
+                 {"column_count", sFallColumn.size()},
+                 {"below_count", sFallBelow.size()},
+                 {"column_min", {fallColumn.min.x, fallColumn.min.y,
+                                  fallColumn.min.z}},
+                 {"column_max", {fallColumn.max.x, fallColumn.max.y,
+                                  fallColumn.max.z}},
+                 {"mesh_bounds_min_z", world.collisionMesh.boundsMin.z},
                  {"sweep_iterations", trace.sweepIterations},
                  {"sweep_hits", trace.sweepHits},
                  {"recovery_contacts", trace.maxRecoveryContacts},

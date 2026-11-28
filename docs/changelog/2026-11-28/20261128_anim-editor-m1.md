@@ -62,6 +62,8 @@
 - `anim_editor` now opens/closes the map editor animation panel instead of a
   separate static flag.
 - `anim_mode` now drives the map editor gizmo mode.
+- `config/debuglogger.json` enables the `animation` structured category at
+  `important` so `editor.anim.*` and `editor.gizmo` appear in the journal.
 
 ## Issues filed
 
@@ -81,31 +83,60 @@
   at **link**: `shutdownAnimationFileWatch()` and
   `WeaponData::shutdownWeaponFileWatch()` were undefined even though the
   definitions exist in `player-avatar-animations.cpp` and
-  `weapon-json-config.cpp`. No object in cache `b10e3a31b3ae8637` defines them.
-  This is the documented stale-object-cache link failure.
-- Minimal repair applied: content comments in both `.cpp` files force a fresh
-  source hash and object rebuild; no behavior change.
-- Retry request: `build-request-b7d828b14f6d`, status `proposed`.
-- Admission currently blocked: host CPU ~99.8%, so auto-approval waits for
-  resource pressure to clear. No build is active.
-- The M1 files have not been published or runtime-proven.
+  `weapon-json-config.cpp`. No object in cache `b10e3a31b3ae8637` defined them.
+- Minimal repair: content comments in both `.cpp` files forced a fresh source
+  hash and object rebuild; no behavior change.
+- Generation 835 was a no-op for M1 because the source revision matched.
+- A comment-only revision bump in the three M1 files forced attempt
+  `game-dll-20261128T215317795141Z-eb3629`, which published **generation 836**.
+- Generation 836:
+  - DLL: `build/game/generation-836/game-g836.dll`
+  - SHA-256: `ab0801facf9c8f6e4d7ac112476e8236c95f1e23d0ddb5ac95a4e970c1f0b022`
+  - `changed_sources`: `src/entities/aim-commands.cpp`,
+    `src/mapeditor/map-editor.cpp`
+  - `changed_headers`: `src/mapeditor/map-editor.h`
+  - compile 549.1 s, link 8.7 s, total 569.0 s
+- The resource policy worker ran generation 835 at 1 job and below-normal
+  priority under pressure; the M1 build 836 was started before the aggressive
+  job edit, so it used the prior one-job calculation.
+
+## Runtime proof
+
+Run `20261128_221052` (Bloodtest – Slaughterhouse 1 no NPC, generation 836):
+
+- `editor.anim.open` — actor `NPC Dev`, avatar `monsternormal`, clip
+  `mimita_sizing_6_crouched`, open=true.
+- `editor.anim.play` — same avatar/clip, loop=true, duration 60 ticks.
+- `editor.anim.stop` — same actor/clip.
+- `editor.gizmo` — keys 2 move, 3 scale, 4 rotate.
+- `anim.editor` — toggle, play, scrub tick 10, stop, move, scale, rotate.
+- `agent.gui.scan` — 37 widgets including clip rows 0–8, play/stop/close,
+  step buttons, and four gizmo buttons; this proves the panel rendered.
+- `agent.gui.button` — panel Play, Step forward, and Stop clicks were injected.
+- Evidence records: `evidence-e5dc4b193c00`, `evidence-6fb1c9969cd5`,
+  `evidence-bbb6f7e8db21`, `evidence-3af08a7e5416`,
+  `evidence-f74f2036850b`, `evidence-f6558cc982e6`.
+- `editor.anim.scrub` is emitted at Verbose and was filtered by the
+  Important animation category; the command-level `anim.editor` scrub event
+  and the panel Step button click are recorded instead.
+- Human visual acceptance of the panel layout is still pending.
 
 ## Validation
 
 - `git diff --check` completed without whitespace errors (CRLF warnings only).
 - No compiler was invoked directly.
 - `nm` on the failed link object confirmed the undefined references.
-- No successful build or runtime proof yet; this changelog must be updated with
-  the generation, DLL SHA, run ID, and journal after the retry build and pinned
-  run.
+- Generation 836 contains the M1 files; the pinned client journal contains the
+  editor events above.
+- The panel opens, plays, stops, steps, and switches 2/3/4 gizmo modes.
 
 ## Next
 
-1. Build the M1 change through the root dev-loop when the slot clears.
-2. Start a pinned run and drive `anim_editor 1`, `anim_list`, `anim_play 3`,
-   `anim_stop`, `anim_scrub 10`, `anim_mode move`.
-3. Verify `editor.anim.*` and `editor.gizmo` events, panel open/close, and no
-   simulation authority change.
-4. Then implement M2 (gizmos/keyframes) and M3 (procedural/IK).
-5. Do not start item 8; the probe issue owns it.
-6. Keep NPC/TDM out of this work.
+1. Implement M2: actual part gizmos, keyframes, undo, override save/reload.
+2. Make the gizmo button IDs unique (`map-editor-anim-gizmo-1..4`).
+3. Route `anim_play`/`anim_stop`/`anim_scrub` terminal commands through
+   `MapEditor` so `editor.anim.play/stop/scrub` fire from both GUI and command.
+4. Raise `editor.anim.scrub` to Important or document the Verbose requirement.
+5. Then M3 procedural/IK.
+6. Do not start item 8; the probe issue owns it.
+7. Keep NPC/TDM out of this work.

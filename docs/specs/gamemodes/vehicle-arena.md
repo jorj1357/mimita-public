@@ -513,6 +513,8 @@ arena.presentation.goal_flash
 arena.presentation.vfx
 arena.hud.snapshot
 arena.freeplay.throw
+arena.ball.pass
+arena.ball.render
 vehicle.npc.kickoff
 vehicle.npc.recover
 vehicle.camera.applied
@@ -530,9 +532,21 @@ vehicle.penetration
 vehicle.rest
 vehicle.rest.tilted
 vehicle.settle
+vehicle.settle.roll
+vehicle.infboost
+vehicle.render.local
 ```
 
 Diagnostics are categorized, bounded, and rate-limited where they can repeat.
+
+Arena test commands:
+
+- `va_infboost [1|0]` keeps the seated car's boost at the profile maximum on
+  the client and server and logs `vehicle.infboost`.
+- `va_ball_pass` throws the authored arena ball at the caller's car: horizontal
+  aim, ballistic lift at the chassis, side spin, and speed rising with distance
+  (capped at 45 m/s). It logs `arena.ball.pass` with distance, speed, lift, and
+  spin.
 
 Landing and orientation proofs read these fields:
 
@@ -577,6 +591,22 @@ profile's `ground.attitude` block owns the rule:
   wheel contact plane (`collisionCenter` in the vehicle template), so the
   wheels cannot sit below the surface at rest and the wheel mesh follows
   suspension travel instead of sinking into geometry.
+
+### 14.1 Settle contract (2026-11-28)
+
+- The client-predicted chassis copies the full vehicle template (mass, density,
+  centre of mass, friction, restitution, damping, angular cap, rolling
+  resistance, and sleep thresholds) through one helper shared by the server
+  spawn, the client mirror, and the local prediction switch.
+- A chassis may sleep only when `|up.z| >= cos(10 degrees)` (0.985): wheels or
+  roof. An in-between pose never sleeps.
+- At `speed <= 0.5 m/s` on a support, an in-between chassis rolls toward
+  wheels (`up.z >= 0`) or roof (`up.z < 0`); the righting is throttle
+  independent and resets the sleep timer.
+- World restitution for the chassis is 0. Car-ball contact still uses the
+  ball's 0.6 restitution and the shared car-to-ball impulse curve.
+- `vehicle.rest.tilted` is emitted only for a true in-between rest; a roof rest
+  is `vehicle.rest`.
 
 ## 15. Presentation preferences (2026-11-26)
 

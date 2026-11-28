@@ -32,6 +32,8 @@
 #include "combat/weapon-registry.h"
 #include "network/network-weapons.h"
 #include "physics/movement/movement-step.h"
+#include "physics/physical-entity.h"
+#include "vehicles/vehicle-system.h"
 #include "devtools/scenario-server-playback.h"
 #include "devtools/scenario-server-recorder.h"
 
@@ -641,6 +643,87 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
     {
         serverResetPlayerVehicleToKickoff(it->second, tick);
         ack(true, "applied: va_car_reset");
+        return;
+    }
+
+    // Player-owned infinite boost toggle for arena validation.
+    if (commandStr == "va_infboost" ||
+        commandStr.rfind("va_infboost ", 0) == 0)
+    {
+        const bool enabled = commandStr.find(" 1") != std::string::npos ||
+                             commandStr == "va_infboost 1";
+        if (VehicleState* vehicle =
+                VehicleSystem::instance().find(it->second.seatedVehicleId))
+            vehicle->infiniteBoost = enabled;
+        ack(true, enabled ? "applied: va_infboost 1"
+                          : "applied: va_infboost 0");
+        return;
+    }
+
+    // Player-owned ball pass: throw the authored arena ball at the caller's
+    // car. Distance owns the speed (far = harder, close = weaker) and the
+    // throw carries side spin so the ball is not a straight line.
+    if (commandStr == "va_ball_pass")
+    {
+        VehicleState* vehicle =
+            VehicleSystem::instance().find(it->second.seatedVehicleId);
+        PhysicalEntity* car =
+            vehicle ? PhysicalEntitySystem::instance().find(vehicle->entityId)
+                    : nullptr;
+        PhysicalEntity* ball = nullptr;
+        for (PhysicalEntity& candidate :
+             PhysicalEntitySystem::instance().entities())
+            if (candidate.persistenceId == "arena-ball")
+            {
+                ball = &candidate;
+                break;
+            }
+        if (!car || !ball)
+        {
+            ack(false, "rejected: no car or arena ball");
+            return;
+        }
+        const glm::vec3 carPosition(car->transform[3]);
+        const glm::vec3 ballPosition(ball->transform[3]);
+        glm::vec3 delta = carPosition - ballPosition;
+        delta.z = 0.0f;
+        const float distance = glm::length(delta);
+        if (distance < 0.01f)
+            delta = glm::vec3(1.0f, 0.0f, 0.0f);
+        const glm::vec3 direction = glm::normalize(delta);
+        const float speed = std::clamp(6.0f + distance * 1.8f, 8.0f, 45.0f);
+        // Ballistic aim at the chassis, not a straight line that arcs over it.
+        const float flightSeconds = distance / std::max(speed, 1.0f);
+        const float targetHeight = carPosition.z + 0.15f;
+        const float lift = (targetHeight - ballPosition.z +
+                            0.5f * 6.5f * flightSeconds * flightSeconds) /
+                           std::max(flightSeconds, 0.05f);
+        ball->velocity = direction * speed + glm::vec3(0.0f, 0.0f, lift);
+        glm::vec3 spinAxis =
+            glm::cross(direction, glm::vec3(0.0f, 0.0f, 1.0f));
+        if (glm::dot(spinAxis, spinAxis) < 1e-6f)
+            spinAxis = glm::vec3(0.0f, 1.0f, 0.0f);
+        ball->angularVelocity =
+            glm::normalize(spinAxis) * (3.0f + distance * 0.25f);
+        ball->sleeping = false;
+        ball->sleepTicks = 0;
+        ball->sleepAnchorValid = false;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.pass", "arena-ball",
+            "server threw the ball at the seated car", tick,
+            {{"vehicle_id", vehicle->id},
+             {"player_id", it->second.id},
+             {"distance_m", distance},
+             {"speed_mps", speed},
+             {"lift_mps", lift},
+             {"spin_rad_s", glm::length(ball->angularVelocity)},
+             {"ball_position",
+              {ballPosition.x, ballPosition.y, ballPosition.z}},
+             {"car_position",
+              {carPosition.x, carPosition.y, carPosition.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        ack(true, "applied: va_ball_pass");
         return;
     }
 

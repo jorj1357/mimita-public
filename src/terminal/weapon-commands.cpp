@@ -24,6 +24,8 @@ using json = nlohmann::json;
 #include "terminal/terminal-state.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-fire.h"
+#include "entities/animation-procedural.h"
+#include "entities/animation-procedural-solver.h"
 
 bool gRocketPreview = false;
 #include "combat/weapon-data.h"
@@ -222,6 +224,35 @@ void registerWeaponCommands()
                 MimitaMelee::requestButton(false, false);
                 emitLocalAttack("weapon_action_queued", {{"weapon", player.equippedWeaponId}});
                 return;
+            }
+            // M3 weapon clearance: a muzzle inside the ground or world geometry
+            // must not spawn a projectile or hitscan. The pose owner reports the
+            // clearance distance; this command is the single fire choke point.
+            const AnimationProceduralProfile& proceduralProfile =
+                AnimationProceduralConfig::instance().forAvatar(
+                    player.avatarName());
+            if (proceduralProfile.clearance.enabled) {
+                const AnimationProc::WeaponClearanceResult clearance =
+                    AnimationProc::checkWeaponClearance(
+                        player, world, proceduralProfile, camera.front);
+                if (clearance.blocked) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Animation, StructuredLevel::Errors,
+                        "anim.pose.weapon_blocked", player.username,
+                        "weapon muzzle blocked by world geometry; shot suppressed",
+                        0,
+                        {{"actor", player.username},
+                         {"weapon", player.equippedWeaponId},
+                         {"clearance_m", clearance.clearanceM},
+                         {"min_m", proceduralProfile.clearance.minMuzzleClearanceM},
+                         {"muzzle", {clearance.muzzle.x, clearance.muzzle.y,
+                                     clearance.muzzle.z}},
+                         {"command", "shoot"}});
+                    Terminal::instance().addLog(
+                        "[ANIM] weapon blocked: muzzle clearance " +
+                        std::to_string(clearance.clearanceM) + " m");
+                    return;
+                }
             }
             RevolverShotResult shot = weapons.fire(
                 camera, player, npcSystem, world, remotePlayers, remoteNpcs);

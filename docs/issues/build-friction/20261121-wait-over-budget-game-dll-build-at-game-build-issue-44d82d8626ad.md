@@ -35,3 +35,46 @@ Recommended fix (not applied; review-only, claim separately):
 4. Deduplicate queued auto-N requests for the same revision to cut superseded/no-op churn.
 
 Confidence: high. Evidence is the pinned attempt summary + timeline and .dev/state.json request log.
+
+## Assignment
+
+### 2026-11-28T21:57:48.260Z — cpu-investigation
+
+Owner: cpu-investigation
+
+## Scheduled independent review
+
+### 2026-11-28T22:02:24.794Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-0b83c39680f0 after 938 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-recurrence)
+
+### 2026-11-28T22:05:14.208Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded re-review by issue-review-sweeper (wake-0b83c39680f0), read-only, 2026-11-28. No source edit, build, close, or fix claimed.
+
+OBSERVED FACTS
+1. Readiness/proof: issue readiness returns ready=true, score 8, state=in_review, missing=[], tasks=0. proof status has no task record for this issue, so there is no runtime_proven claim; the proof expectation (dev-loop wait event + issue record + reviewer wake) is satisfied only by the persisted issue evidence and the 2026-11-21 build-wait-reviewer review, not by fresh evidence.
+2. The pinned 11/21 artifact has been pruned: .dev/build-timings/game-dll-20261121T215653845698Z-0e52c1.jsonl does not exist now (Test-Path False). The phase detail in review id 68 therefore cannot be re-derived; only the persisted review text and issue evidence JSON survive.
+3. Policy is unchanged in current source: flat budget WAIT_ISSUE_SECONDS = max(10, env MIMITA_WAIT_ISSUE_SECONDS or 60) at devscripts/dev-loop.py:114-115; game-DLL stage is hardcoded "game_build" at devscripts/dev-loop.py:3911; record_wait_incident dedupes only by exact wait_id at devscripts/build_friction.py:131-140 and 143-200, and wait_id embeds each attempt's start time, so every new attempt mints a new issue.
+4. Duplicate flood continues: of the 100 most recent coordinator issues, 33 are titled "Wait over budget: game-dll-build at game_build" (32 in_review, 1 new); 16 were created on 2026-11-28 alone, latest issue-ab9f665664c4 (21:54:18Z) still state=new.
+5. Fresh latency: of the last 11 completed game-DLL attempts in .dev/build-timings (2026-11-28), 6 ran >=60 s (72.0, 115.5, 124.7, 131.3, 169.9, 568.9) and 5 ran <60 s (4.9 no_op, 24.8 no_op, 34.5, 46.0, 59.1). Attempt game-dll-20261128T215317795141Z-eb3629 (gen 836) completed success/no_op=false in 568.906 s, and its wait issue ab9f fired at 60.274 s (~508 s before completion). Attempt 686e0f (gen 835) completed in 72.044 s and its wait issue 0d3d60f69a52 fired at 60.668 s (~11.4 s before completion).
+
+INFERENCE / UNCERTAINTY
+- Inferred: detect -> one issue -> one wake per wait_id is still working; the remaining defect is policy (a flat 60 s threshold below the median end-to-end increment build) plus per-attempt issue minting, not a broken hook.
+- For eb3629 the recorded stage rows end at codegen:packet_registry_codegen.py (3517 ms) before build.completed at 568906 ms, so the threshold fired inside the worker phase; the compile-vs-link split is unknown to me because I did not read its postmortem.
+- Whether ab9f's reviewer wake has actually run is unknown; it is still state=new ~8 min after creation. That is consistent with the tracked wake-latency defect issue-84c584957e65 but not attributed by this review.
+- The prior review's "p95 ~370-400 s" is stale for current samples; the distribution is bimodal (cheap increments and no-ops under 60 s vs full attempts over 100 s), so one static number is the wrong shape.
+
+CONTRARY EVIDENCE
+- Cheap attempts are now much faster than the 11/21 no-op: c101f7 was no_op in 4.9 s and d0959d was no_op in 24.8 s, versus the 377 s no-op in the original incident. The no-op short-circuit recommended in review id 68 appears materially improved for these attempts.
+- Not every over-budget wait is far over: 686e0f finished ~11.4 s after its threshold, so "60 s is always noise" is too strong; a progress-based rule might still legitimately flag it.
+
+NEXT DISCRIMINATING CHECK
+- Classify the last 20 completed game-DLL attempt postmortems into compile/link/pipeline seconds and compare p50/p95 per kind. This decides per-kind static budget vs progress-based stall detection and tests whether the bimodal split is explained by changed-source count.
+- Cheapest safe policy experiment (owner cpu-investigation / build-runtime-subagents, not this sweep): in devscripts/quality/test_build_friction.py, feed two synthetic wait payloads that share build_attempt_id/revision but differ only in wait_id and assert one issue plus two occurrences. If that passes, the live target is <=1 new same-title game-DLL wait issue/day (from 16 on 2026-11-28) with every wait still recorded.
+
+Cross-link: recurrence and wake attribution are also discussed on issue-9a4503f6ed68; reason-field truncation is tracked on issue-6e08d89b55e3.

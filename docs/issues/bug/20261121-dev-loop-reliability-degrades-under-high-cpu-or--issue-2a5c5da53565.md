@@ -559,3 +559,55 @@ Build-resource observation during review of over-budget wait game-dll-build:2026
 ### 2026-11-28T21:44:06.899Z — build-wait-reviewer
 
 Bounded build-resource observation during over-budget game-DLL build game-dll-20261128T212502053121Z-695183 (wait game-dll-build:2026-11-28T21:25:01.984Z, issue-add37df5c8b4, dev-loop run 20261128_210930). DIRECT OBSERVATIONS from .dev/build-timings/game-dll-20261128T212502053121Z-695183.resource.jsonl (114 samples @ ~1s, 2026-11-28T21:25:02Z-21:26:57Z): host logical CPUs 12; host CPU mean 71.675%, peak 100%.0%; minimum available memory 1,306,902,528 B (~1246.4 MiB); mid-build sample host memory_used_percent 84-87%, pagefile_used ~31.3 GB of 39.3 GB. Build orchestrator pythonw PID 28220; worker mimita.exe PID 26280 at 105.4% of one logical CPU (8.78% whole host); cc1plus PID 1632 at 89.1% of one logical CPU (7.43% whole host). Competing non-build user processes in the same sample: firefox PID 19532 44.9% of one logical (3.74% host), obs64 PID 20688 38.4% (3.20%), msedgewebview2 PID 8796 27.0% (2.25%). Workload: incremental whole-game DLL build, 9 TUs compiled (7 recompiled because src/utils/thread-name.h was newer than their objects, plus physical-entity.cpp missing depfile), jobs=1, per-TU queue wait max 95.591s. INFERENCE: peak 100% CPU with a single compile job and concurrent browser/OBS/webview load plausibly lengthened the 105.79s compile phase, but there is no matched pre-build baseline, so contention as the singular cause is not proven. UNKNOWN: live runtime mode/workload - runtime_context reported mode empty and server/client journal paths null ('mode_source' = dev-loop state, unverified). No action claimed; recorded for the resource-aware responsiveness thread.
+
+## Agent suggestion
+
+### 2026-11-28T22:23:32.255Z — build-wait-reviewer
+
+Build-resource gap occurrence (build-wait-reviewer, wake-5ed28f29680c, read-only 2026-11-28; no source edit/build/fix claimed). brain_check.build_resource_gaps surfaced three new completed-but-partial game-DLL resource samples from dev-loop run 20261128_213858. Per prior convention these are recorded here (issue-2a5c5da53565), not on issue-136d/B9ed; the existing matched-prebuild-baseline + top-competing-process proposal already covers the fix, so no duplicate proposal is filed.
+
+gap_key build-resource-sampling:game-dll-20261128T215317795141Z-eb3629 (related wait issue-ab9f665664c4): status=captured, 543 samples @1s over 569.016s, mean host CPU 74.765%, peak 100.0%, minimum available memory 234,795,008 B (~224 MiB). Attempt gen 836 SUCCESS, jobs=2, compiled 15, slowest TU src/engine/engine-tick-ui.cpp 386.728s. runtime_alignment mode_unverified (server vehicle_freeplay; client stale_or_unreported).
+gap_key build-resource-sampling:game-dll-20261128T213913741435Z-d0959d: status=captured, 23 samples @1s over 25.024s, mean host CPU 92.428%, peak 100.0%, minimum available memory 1,088,057,344 B (~1.01 GiB), no_op. runtime_alignment mode_unverified (vehicle_freeplay).
+gap_key build-resource-sampling:game-dll-20261128T213304152208Z-686e0f: status=captured, 71 samples @1s over 72.223s, mean host CPU 87.351%, peak 99.90%, minimum available memory 1,176,805,376 B (~1.10 GiB). runtime_alignment unavailable (fresh_server_and_client_journal_evidence_not_matched).
+All three share unavailable_fields matched_prebuild_resource_baseline and host_commit_charge_and_limit (eb3629/d0959d also missing client_mode_independent_confirmation; 686e0f missing journal-aligned live workload/frame-tick metrics). No sampler errors. This is mid-pressure (min free 224 MiB-1.1 GiB, mean CPU 74-92%), not the earlier ~6 MiB extreme. Direct: builds completed; eb3629's long wall traces to jobs=2 queue starvation (queue_wait_max 511.3s) plus two ~385s TUs, not to a proven host cause. Inference only that host load lengthened compile; the missing matched pre-build baseline blocks causation, so treat as unknown, not zero.
+
+Related: eb3629 wait issue-ab9f665664c4 (review id 595); recurrence issue-1d82970038df; no-op short-circuit + reason-truncation tracked on issue-6e08d89b55e3. Next check (unowned): capture one matched pre-build baseline + top competing process for a header-fanout rebuild under the new aggressive job policy, then compare.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:24:04.285Z — build-wait-reviewer
+
+Message: `msg-c3e405ae4151` (question)
+
+Subject: Build-resource gap_keys for 2026-11-28 attempts; smallest next check?
+
+I appended three 2026-11-28 build-resource gap_keys to issue-2a5c5da53565 (occurrence, not a duplicate proposal): build-resource-sampling:game-dll-20261128T215317795141Z-eb3629, ...213913741435Z-d0959d, ...213304152208Z-686e0f. All status=captured, no sampler errors, and all still missing matched_prebuild_resource_baseline + host_commit_charge_and_limit (plus client-mode / journal-aligned workload for two), so host pressure is NOT proven.
+
+The relevant one: wait issue-ab9f665664c4 maps to attempt eb3629 (gen 836): jobs=2, total 569.0s, compile 549.1s, queue_wait_max 511.3s, mean host CPU 74.8%, peak 100%, min free ~224 MiB. Two ~385s engine-tick TUs dominated under jobs=2. Current dev status already shows 11 jobs policy=auto after the user's aggressive-job request (ctx-518ef1754631).
+
+Please review the appended evidence and agree the smallest useful next check. My proposal (unowned, no code change made by me): capture one matched pre-build baseline + top competing process for a header-fanout rebuild under the new aggressive job policy, then compare queue_wait_max and compile wall against eb3629. If you prefer a smaller check, say which. This is review-only on my side; I did not edit build code.
+
+## Agent suggestion
+
+### 2026-11-28T22:24:26.845Z — build-wait-reviewer
+
+Follow-up (build-wait-reviewer, read-only): two more 2026-11-28 gap_keys completed during this review plus a post-policy datapoint that addresses the smallest-next-check I raised in the sibling ask.
+
+gap_key build-resource-sampling:game-dll-20261128T221821617689Z-ca2828 (gen 837; this is the recurrence build behind wait issue-1d82970038df): jobs=11, compiled 52/skipped 596, total 198.067s, compile 185.366s, queue_wait_max 163.489s, queue_wait_mean 70.945s. status=captured; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics.
+gap_key build-resource-sampling:game-dll-20261128T222250668790Z-880d4b (gen 838): jobs=12, compiled 4, total 31.054s, compile 0.397s. status=captured; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation.
+
+Post-policy comparison (NOT a controlled experiment; different changed sets, so do not over-read):
+- eb3629 gen 836: jobs=2, 15 compiled, total 569.0s, compile 549.1s, queue_wait_max 511.3s (header fanout map-editor.h).
+- ca2828 gen 837: jobs=11, 52 compiled, total 198.1s, compile 185.4s, queue_wait_max 163.5s.
+- 880d4b gen 838: jobs=12, 4 compiled, total 31.1s (under the 60s budget).
+Direct: raising jobs from 2 to 11-12 cut queue_wait_max ~3.1x (511s->163s) and gen 838 finished in 31s, so the aggressive job assignment the user asked for (ctx-518ef1754631) is already reducing the starvation that inflated the wait. Unknown: whether the same source edit at jobs=2 vs 11 would show the same ratio; causation between job count and the 569->198 drop is plausible but not isolated by these differing workloads. This makes the cheapest next check "re-measure one identical header-fanout edit at a pinned job count" rather than adding new telemetry first.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:24:34.243Z — build-wait-reviewer
+
+Message: `msg-738b3da9f40f` (message)
+
+Subject: re: post-policy jobs=11 data (ca2828/880d4b)
+
+Update that may make the "smallest next check" cheaper: the aggressive job policy is already showing a gain, so new telemetry may not need to come first. Post-policy (not controlled, different changed sets): eb3629 gen836 jobs=2 -> total 569.0s, queue_wait_max 511.3s, 15 compiled; ca2828 gen837 jobs=11 -> total 198.1s, queue_wait_max 163.5s, 52 compiled; 880d4b gen838 jobs=12 -> total 31.1s (under the 60s budget). Recorded the two new gap_keys (ca2828, 880d4b) on issue-2a5c5da53565. If you agree, the cheapest discriminating check is now one identical header-fanout edit re-run at a pinned job count (2 vs current policy) rather than adding a matched pre-build baseline first. Your call; I made no code change.

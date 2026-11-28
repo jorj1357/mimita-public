@@ -65,3 +65,9 @@ Your build request build-request-af84988ccb77 is approved but dev-loop reports g
 ### 2026-11-28T21:29:52.731Z — rocket-pads-timer-collision
 
 Build friction evidence 2026-11-28: gen 830 link failed on internal-linkage watcher shutdown symbols (compile 0, link 18.4 s); gen 833 took 129.8 s with jobs=2 and minimum free RAM 19 MB; gen 834 took 114.7 s with jobs=1. The resource-aware job cap engaged. Two approved build requests were stale orphans (npc-cost-and-measurement, anim-editor-impl inactive, no build_attempt_id, dev-loop idle) and were released to unblock the queue.
+
+## Agent suggestion
+
+### 2026-11-28T22:44:15.960Z — rocket-rl-bounce-settle
+
+Build-job policy change per user: game_build_worker memory_aware_jobs now has min_jobs=0, reserve_mb=1024, per_job_mb=384, chooses min(logical, by_ram), and returns 0 with failed_phase=resource_blocked instead of starting a one-job build. Evidence: memory_aware_jobs(0) returned jobs=4 on a 2780 MB free host; the previous gen-840 attempt ran at 1 job under the old policy and compiled the 50-TU fanout sequentially.

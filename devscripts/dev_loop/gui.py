@@ -636,7 +636,7 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         queue_summary += (f"  ·  host CPU {float(resource['cpu_percent']):.0f}%"
                           f" / free {float(resource['available_ram_mb']):.0f} MB")
     if resource.get("over_limit"):
-        queue_summary += "  ·  MEMORY-AWARE MINIMUM"
+        queue_summary += "  ·  MEMORY-AWARE AGGRESSIVE JOBS"
     generation = progress.get("generation") or game_build.get("generation")
     health = str(progress.get("build_health") or "").upper()
     scan_phase = str(progress.get("scan_phase") or "").lower()
@@ -716,8 +716,8 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     else:
         text = job_title
     if resource.get("over_limit"):
-        text += ("\nRESOURCE TIP: host saturated; build continues with the "
-                 "minimum job count.")
+        text += ("\nRESOURCE TIP: host saturated; build uses the aggressive "
+                 "memory-aware job count and continues.")
     return queue_summary, job_title, stamp + "\n" + text, ratio, timer
 def run(status_provider: Callable[[], dict],
         control: Callable[..., dict | bool],

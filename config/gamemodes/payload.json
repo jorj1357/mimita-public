@@ -270,7 +270,7 @@
   "actor_preset": "",
   "movement_preset": "",
   "vehicle_profile": "",
-  "npc_behavior_profile": "elite_squad",
+  "npc_behavior_profile": "payload_ultra",
   "npc_targeting": {
     "enabled": true,
     "mode": "opposite_team",

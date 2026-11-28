@@ -8,6 +8,10 @@
 #include <unordered_map>
 
 #include "animation-rotation.h"
+#include "animation-clip-sampling.h"
+#include "animation-overrides.h"
+#include "animation-procedural.h"
+#include "animation-procedural-solver.h"
 #include "animation-movement-state.h"
 #include "debug/structured-log.h"
 #include "combat/weapon-registry.h"
@@ -16,7 +20,9 @@
 #include "config.h"
 #include "entities/aimbody-config.h"
 #include "entities/player-avatar-animations.h"
+#include "game/resident-state-module.h"
 #include "gamemode/gamemode.h"
+#include "world/world.h"
 #include "physics/config.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
@@ -42,11 +48,7 @@ static glm::vec3 softTetherTranslation(const glm::vec3& raw, float budget)
     return raw * (outLen / len);
 }
 
-struct AnimOverlayResult {
-    glm::vec3 translation{0.0f};
-    glm::vec3 rotation{0.0f};
-    glm::vec3 scale{1.0f};
-};
+using AnimOverlayResult = AnimSampling::OverlayResult;
 
 // Presentation-only ADS body gesture state. Keeping it out of Player avoids a
 // player.h fan-out rebuild; the key is the owning Player instance. The entries
@@ -102,6 +104,20 @@ static glm::vec3 bodyPartHandWorld(const Player& player, const char* name)
     return glm::vec3(0.0f);
 }
 
+// Canonical base-clip hashes are cached per clip object. The registry replaces
+// clip storage on reload, so the pointer naturally invalidates.
+static std::unordered_map<const AnimClip*, std::string> gClipHashCache;
+static const std::string& clipBaseHash(const AnimClip& clip)
+{
+    auto it = gClipHashCache.find(&clip);
+    if (it != gClipHashCache.end())
+        return it->second;
+    if (gClipHashCache.size() > 128)
+        gClipHashCache.clear();
+    const std::string hash = AnimationOverrideRegistry::baseClipHash(clip);
+    return gClipHashCache.emplace(&clip, hash).first->second;
+}
+
 // Per-tick clip sampling must not allocate. The part names point into the
 // selected clip's keyframe maps, which stay alive for the whole sample.
 struct AnimOverlayBuffer {
@@ -114,6 +130,15 @@ struct AnimOverlayBuffer {
     int count = 0;
 
     const AnimOverlayResult* find(const std::string& name) const
+    {
+        for (int i = 0; i < count; ++i) {
+            if (*entries[i].name == name)
+                return &entries[i].value;
+        }
+        return nullptr;
+    }
+
+    AnimOverlayResult* findMutable(const std::string& name)
     {
         for (int i = 0; i < count; ++i) {
             if (*entries[i].name == name)
@@ -138,22 +163,6 @@ static glm::mat4 poseMatrix(const ProceduralPose& pose)
     m = glm::rotate(m, glm::radians(pose.rotationEuler.z), glm::vec3(0, 0, 1));
     m = glm::scale(m, pose.scale);
     return m;
-}
-
-// Per-keyframe interpolation easing (see docs/specs/animations/animations.md).
-static float applyAnimEase(float t, AnimInterp interp)
-{
-    t = std::clamp(t, 0.0f, 1.0f);
-    switch (interp) {
-        case AnimInterp::Smooth:    return t * t * (3.0f - 2.0f * t);
-        case AnimInterp::EaseIn:    return t * t;
-        case AnimInterp::EaseOut:   return 1.0f - (1.0f - t) * (1.0f - t);
-        case AnimInterp::EaseInOut: return t < 0.5f ? 2.0f * t * t
-                                                    : 1.0f - 2.0f * (1.0f - t) * (1.0f - t);
-        case AnimInterp::Step:      return 0.0f;
-        case AnimInterp::Linear:
-        default:                    return t;
-    }
 }
 
 static float mapRuntimeTickToAuthoredTick(const AnimClip& clip, float runtimeTick)
@@ -184,86 +193,32 @@ static glm::vec3 springVec3(SpringState& spring, const glm::vec3& target, float 
     return spring.value;
 }
 
-static void interpolateAnimClip(
+static float interpolateAnimClip(
     const AnimClip& clip, float timeSeconds, AnimOverlayBuffer& result,
     float speedScale = 1.0f,
     float forcedLoopedTick = -1.0f, float forcedSampleDurationTicks = -1.0f)
 {
-    if (clip.keyframes.empty()) return;
+    if (clip.keyframes.empty()) return 0.0f;
 
-    float tickTime = timeSeconds * 60.0f * speedScale;
-    float duration = forcedLoopedTick >= 0.0f && forcedSampleDurationTicks > 0.0f
-        ? forcedSampleDurationTicks : (float)clip.durationTicks;
-    if (duration <= 0.0f) duration = 1.0f;
+    const float loopedTick = AnimSampling::sampleTick(
+        clip, timeSeconds, speedScale, forcedLoopedTick,
+        forcedSampleDurationTicks);
 
-    float loopedTick;
-    if (forcedLoopedTick >= 0.0f) {
-        // Melee phase sampling: the action owner maps a phase tick to a
-        // normalized clip sample; do not advance by time or wrap.
-        loopedTick = std::clamp(forcedLoopedTick, 0.0f, duration - 1.0f);
-    } else {
-        loopedTick = clip.loop ? std::fmod(tickTime, duration)
-                               : std::min(tickTime, duration - 1.0f);
-        if (loopedTick < 0.0f) loopedTick += duration;
-    }
-
-    const AnimKeyframe* prev = &clip.keyframes[0];
-    const AnimKeyframe* next = &clip.keyframes[0];
-
-    for (size_t i = 0; i < clip.keyframes.size(); ++i) {
-        if ((float)clip.keyframes[i].tick <= loopedTick) prev = &clip.keyframes[i];
-        if ((float)clip.keyframes[i].tick >= loopedTick) { next = &clip.keyframes[i]; break; }
-    }
-
-    float range;
-    float t;
-
-    if (prev == next && clip.loop && clip.keyframes.size() > 1) {
-        const AnimKeyframe* last = &clip.keyframes.back();
-        prev = last;
-        float wrappedDist = (duration - (float)last->tick) + (float)next->tick;
-        float currentDist = loopedTick - (float)last->tick;
-        if (currentDist < 0.0f) currentDist += duration;
-        range = wrappedDist;
-        t = (range > 0.001f) ? currentDist / range : 0.0f;
-    } else {
-        range = (float)(next->tick - prev->tick);
-        t = (range > 0.001f) ? (loopedTick - (float)prev->tick) / range : 0.0f;
-    }
-    t = applyAnimEase(t, prev->interp);
-
-    auto addPart = [&](const std::string& partName) {
-        auto prevIt = prev->parts.find(partName);
-        auto nextIt = next->parts.find(partName);
-
-        const glm::vec3 prevTrans = (prevIt != prev->parts.end())
-            ? prevIt->second.translation : glm::vec3(0.0f);
-        const glm::vec3 nextTrans = (nextIt != next->parts.end())
-            ? nextIt->second.translation : glm::vec3(0.0f);
-        const glm::quat prevRot = (prevIt != prev->parts.end())
-            ? prevIt->second.rotationQuat : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-        const glm::quat nextRot = (nextIt != next->parts.end())
-            ? nextIt->second.rotationQuat : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-        const glm::vec3 prevScale = (prevIt != prev->parts.end())
-            ? prevIt->second.scale : glm::vec3(1.0f);
-        const glm::vec3 nextScale = (nextIt != next->parts.end())
-            ? nextIt->second.scale : glm::vec3(1.0f);
-
+    const std::string* names[AnimOverlayBuffer::kMaxParts];
+    const int count = AnimSampling::partNamesAtTick(
+        clip, loopedTick, names, AnimOverlayBuffer::kMaxParts);
+    for (int i = 0; i < count; ++i) {
+        AnimSampling::Sample sample;
+        if (!AnimSampling::samplePart(clip, *names[i], loopedTick, sample))
+            continue;
         AnimOverlayResult overlay;
-        overlay.translation = glm::mix(prevTrans, nextTrans, t);
+        overlay.translation = sample.translation;
         // Canonical quaternion channels interpolate with shortest-arc SLERP.
-        overlay.rotation = AnimRotation::eulerXyzDegreesFromQuat(
-            AnimRotation::slerpShortest(prevRot, nextRot, t));
-        overlay.scale = glm::mix(prevScale, nextScale, t);
-        result.add(partName, overlay);
-    };
-
-    for (const auto& p : prev->parts)
-        addPart(p.first);
-    for (const auto& p : next->parts) {
-        if (prev->parts.find(p.first) == prev->parts.end())
-            addPart(p.first);
+        overlay.rotation = AnimRotation::eulerXyzDegreesFromQuat(sample.rotation);
+        overlay.scale = sample.scale;
+        result.add(*names[i], overlay);
     }
+    return loopedTick;
 }
 
 void Player::playOneShot(const std::string& clip, bool loop)
@@ -423,6 +378,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     }
 
     syncLegacyStateToLayers();
+    const AnimationProceduralProfile& proceduralProfile =
+        AnimationProceduralConfig::instance().forAvatar(avatarName());
+    const World* proceduralWorld = mimita::game::worldPtr();
     weaponSwayTime += dt;
 
     glm::vec2 planarVel = glm::vec2(vel.x, vel.y);
@@ -1188,9 +1146,52 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 animSpeedScale, move01, (int)nowMoving);
         }
 
-        interpolateAnimClip(*activeClip, animStateTime, animOverlay,
-                            animSpeedScale, animForcedSampleTick,
-                            animForcedSampleDurationTicks);
+        const float sampledTick = interpolateAnimClip(
+            *activeClip, animStateTime, animOverlay, animSpeedScale,
+            animForcedSampleTick, animForcedSampleDurationTicks);
+
+        // Per-avatar/clip overrides are part of the base-clip layer: they
+        // replace a part's authored channel before weapon/aim/IK layers and
+        // never touch the base clip file.
+        if (const AnimationClipOverride* clipOverride =
+                AnimationOverrideRegistry::instance().activeFor(
+                    avatarName(), activeAnim)) {
+            const std::string& expected = clipBaseHash(*activeClip);
+            if (!clipOverride->baseClipSha256.empty() &&
+                clipOverride->baseClipSha256 != expected) {
+                static std::string lastBaseMismatch;
+                const std::string mismatchKey =
+                    avatarName() + "|" + activeAnim + "|" + expected;
+                if (lastBaseMismatch != mismatchKey) {
+                    lastBaseMismatch = mismatchKey;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Animation, StructuredLevel::Errors,
+                        "anim.override.base_mismatch", username,
+                        "clip override authored against a different base clip",
+                        0,
+                        {{"actor", username}, {"avatar", avatarName()},
+                         {"clip", activeAnim},
+                         {"override_base_sha256", clipOverride->baseClipSha256},
+                         {"current_base_sha256", expected}});
+                }
+            }
+            for (const auto& entry : clipOverride->tracks) {
+                if (entry.second.empty())
+                    continue;
+                AnimOverlayResult* overlayValue =
+                    animOverlay.findMutable(entry.first);
+                if (overlayValue == nullptr) {
+                    animOverlay.add(entry.first, AnimOverlayResult{});
+                    overlayValue = animOverlay.findMutable(entry.first);
+                }
+                if (overlayValue == nullptr)
+                    continue;
+                AnimationOverrideRegistry::applyToPart(
+                    *clipOverride, entry.first, sampledTick,
+                    activeClip->durationTicks, activeClip->loop,
+                    *overlayValue);
+            }
+        }
 
         if (npcTickLocked) {
             static uint64_t lastNpcTickLockedMs = 0;
@@ -1415,6 +1416,19 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     double tetherMaxBudget = 0.0;
     int tetherOverBudget = 0;
 
+    // Foot IK is solved from the actor's current world transforms once per
+    // fixed tick; the per-leg pitch delta is applied in the part loop before
+    // the tether clamp so tether remains the final translation constraint.
+    AnimationProc::FootIkResult footIk;
+    const bool localProceduralActor = mimita::game::playerPtr() == this;
+    const bool nearCameraForIk = localProceduralActor ||
+        glm::distance(pos, camPos) < 60.0f;
+    if (proceduralWorld != nullptr && proceduralProfile.footIk.enabled &&
+        !dead && !ragdollModeActive && nearCameraForIk) {
+        footIk = AnimationProc::solveFootIk(
+            *this, *proceduralWorld, proceduralProfile, dt);
+    }
+
     // === PERFECT POSE GENERATION ===
     for (PhysicalBodyPart& part : physicalBody.parts)
     {
@@ -1562,6 +1576,15 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             }
         }
 
+        // One-bone hip correction: the step comes from leg rotation, never from
+        // raising the 0.01 m tether.
+        if (!dead && !ragdollModeActive && footIk.valid) {
+            if (part.name == "leftLeg" && footIk.left.valid)
+                target.rotationEuler.x += footIk.left.deltaDeg;
+            else if (part.name == "rightLeg" && footIk.right.valid)
+                target.rotationEuler.x += footIk.right.deltaDeg;
+        }
+
         // Mode 2 tether: apply after every translation layer so the weapon,
         // reload, freeze, dash and melee poses cannot push the limb away.
         if (tetherActive || (activeClip && activeClip->rootTranslationMode == 2)) {
@@ -1626,12 +1649,45 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             const LimbAim* limb = aimBodyConfig.limb(part.name);
             const bool selectedClipAllowsAim = activeClip
                 ? activeClip->aimLayer : !meleeExclusivePose;
-            if (selectedClipAllowsAim && aimBodyConfig.enabled() && limb &&
-                (limb->pitch != 0.0f || limb->yaw != 0.0f || limb->roll != 0.0f)) {
+            const ProceduralAimConfig& aimCfg = proceduralProfile.aim;
+            float partYawWeight = 0.0f;
+            float partPitchWeight = 0.0f;
+            if (aimCfg.enabled) {
+                if (part.name == "leftArm" || part.name == "rightArm") {
+                    partYawWeight = aimCfg.armWeight;
+                    partPitchWeight = aimCfg.armWeight;
+                } else if (part.name == "head") {
+                    partYawWeight = aimCfg.headWeight;
+                    partPitchWeight = aimCfg.headWeight;
+                } else if (part.name == "torso") {
+                    partYawWeight = aimCfg.torsoYawWeight;
+                    partPitchWeight = aimCfg.torsoPitchWeight;
+                }
+            }
+            const bool hasLimbGain = limb &&
+                (limb->pitch != 0.0f || limb->yaw != 0.0f || limb->roll != 0.0f);
+            if (selectedClipAllowsAim && aimBodyConfig.enabled() && hasAimData &&
+                (hasLimbGain || partYawWeight > 0.001f ||
+                 partPitchWeight > 0.001f)) {
                 glm::mat4 q(1.0f);
-                q = glm::rotate(q, glm::radians(aimBodyPitch * limb->pitch), glm::vec3(1, 0, 0));
-                q = glm::rotate(q, glm::radians(aimBodyPitch * limb->yaw),   glm::vec3(0, 1, 0));
-                q = glm::rotate(q, glm::radians(aimBodyPitch * limb->roll),  glm::vec3(0, 0, -1));
+                if (hasLimbGain) {
+                    q = glm::rotate(q, glm::radians(aimBodyPitch * limb->pitch), glm::vec3(1, 0, 0));
+                    q = glm::rotate(q, glm::radians(aimBodyPitch * limb->yaw),   glm::vec3(0, 1, 0));
+                    q = glm::rotate(q, glm::radians(aimBodyPitch * limb->roll),  glm::vec3(0, 0, -1));
+                }
+                // Normal-movement aim: the look yaw is relative to the body yaw,
+                // so the arms/head/torso follow where the camera looks even when
+                // the actor is moving and not aiming down sights.
+                if (partYawWeight > 0.001f) {
+                    q = glm::rotate(q, glm::radians(lookYawRelDeg * partYawWeight),
+                                    glm::vec3(0, 1, 0));
+                }
+                if (partPitchWeight > 0.001f) {
+                    const float limit = aimCfg.headPitchLimitDeg;
+                    const float pitch = std::clamp(aimBodyPitch, -limit, limit);
+                    q = glm::rotate(q, glm::radians(pitch * partPitchWeight),
+                                    glm::vec3(1, 0, 0));
+                }
                 restM = restM * q;
                 aimBodyConfig.setApplied(aimBodyPitch);
             }
@@ -1762,6 +1818,59 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 {"over_budget_count", tetherOverBudget},
                 {"matches", tetherOverBudget == 0 &&
                             tetherMaxOut <= tetherMaxBudget * 1.05}});
+    }
+
+    // Foot IK and weapon clearance diagnostics are sampled at 1 Hz for the
+    // requested diagnostic actor only, so a busy scene stays bounded.
+    if (animationTetherDiagnosticActor() == username && !dead) {
+        static std::unordered_map<const Player*, std::uint64_t> lastProcDiagMs;
+        const std::uint64_t nowProc = nowMs();
+        const std::uint64_t last = lastProcDiagMs[this];
+        if (last == 0 || nowProc - last >= 1000) {
+            lastProcDiagMs[this] = nowProc;
+            if (footIk.valid) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.ik.foot", username,
+                    "one-bone foot IK verdict", 0,
+                    {{"actor", username}, {"avatar", avatarName()},
+                     {"left_valid", footIk.left.valid},
+                     {"left_grounded", footIk.left.grounded},
+                     {"left_foot_z", footIk.left.footZ},
+                     {"left_ground_z", footIk.left.groundZ},
+                     {"left_delta_deg", footIk.left.deltaDeg},
+                     {"left_behind_m", footIk.left.behindM},
+                     {"right_valid", footIk.right.valid},
+                     {"right_grounded", footIk.right.grounded},
+                     {"right_foot_z", footIk.right.footZ},
+                     {"right_ground_z", footIk.right.groundZ},
+                     {"right_delta_deg", footIk.right.deltaDeg},
+                     {"right_behind_m", footIk.right.behindM},
+                     {"max_hip_deg", proceduralProfile.footIk.maxHipAngleDeg}});
+            }
+            if (proceduralWorld != nullptr &&
+                proceduralProfile.clearance.enabled &&
+                hasValidWeapon && equippedSlot >= 1) {
+                const auto clearance = AnimationProc::checkWeaponClearance(
+                    *this, *proceduralWorld, proceduralProfile,
+                    glm::length(aimDirection) > 1e-5f ? aimDirection
+                                                      : camForward);
+                if (clearance.checked) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Animation, StructuredLevel::Important,
+                        "anim.pose.clearance", username,
+                        clearance.blocked ? "muzzle clearance blocked"
+                                          : "muzzle clearance clear",
+                        0,
+                        {{"actor", username}, {"weapon", equippedWeaponId},
+                         {"blocked", clearance.blocked},
+                         {"clearance_m", clearance.clearanceM},
+                         {"min_m", proceduralProfile.clearance.minMuzzleClearanceM},
+                         {"muzzle", {clearance.muzzle.x, clearance.muzzle.y,
+                                     clearance.muzzle.z}}});
+                }
+            }
+        }
     }
 
     if (DebugConfig::DEBUG_ANIMATION) {

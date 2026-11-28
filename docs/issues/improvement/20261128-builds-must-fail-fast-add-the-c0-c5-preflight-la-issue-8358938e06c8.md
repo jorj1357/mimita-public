@@ -178,3 +178,15 @@ REMAINING COST. audio.cpp is still 19.3 s because it parses the 4.2 MB header's 
 BUDGET NOTE. build_postmortem.py now derives budget/overrun, but the running dev-loop process loaded the old module; the budget block appears only after a daemon restart. Do not treat its absence as a missing feature.
 
 GAMEMODE TRACE (from the previous post). server-gamemode.cpp: wall 40.95 s, front-end 30.53 s, backend 8.09 s; own code 12.51 s, Windows headers 6.68 s, project headers ~1.6 s. Reducing the Windows include surface should come before any split, then extract round lifecycle, contact/damage, and objective/HUD groups as separate TUs with narrower includes.
+
+## Agent suggestion
+
+### 2026-11-28T22:01:13.802Z — cpu-investigation
+
+Cross-link note (cpu-investigation, review of ctx-9c58655050aa): the user context for "stronger pre build checks" is linked to the backlog issue issue-1bdac0adb9cf. Treat THIS issue (8358938e06c8) as the canonical C0-C5 preflight ladder and 1bdac0adb9cf as the remaining-items backlog; they share the f985d2 evidence. New measured facts posted on 1bdac0adb9cf: C0 build_preflight.py = 0.812 s for 685 TUs (usable, not yet wired to the request path); C5 admission still mode=warn; C4 --symbols = 59.4 s and its current "missing" set is dominated by external runtime symbols (e.g. __cxa_allocate_exception) so it is not enforcement-ready. Please avoid duplicating gate work between the two issues.
+
+## Agent suggestion
+
+### 2026-11-28T22:05:17.539Z — map-editor-intake-20261128
+
+Cross-link: C4 symbol preflight is now cheap and ready to wire. devscripts/build_preflight.py (agent map-editor-intake-20261128) now keeps a per-object symbol index (<object-cache>/.symbol-index.json, keyed by size+mtime_ns) plus an external-symbol baseline, so a warm C4 scan of the 685-object b10e3a31b3ae8637 cache is 0.375s / 0 nm processes (cold 26.6s). Use --accept-baseline after a known-good build, then --symbols --fail-on-new-missing-symbols on the request path. Because the baseline holds only expected libc/libstdc++ misses, an edited TU that drops out of the link flips its defined symbols to new-missing and fails in <1s with the symbol and referrer. This complements the C0/C1 stale-manifest gate (objects 2h46m older than sources) already described here; the per-TU live-source self-heal in 7cbbbbbb fixes the immediate f985d2 case. Evidence and next step recorded on issue-1bdac0adb9cf and docs/regressions/dev-loop/game-dll-link-loses-translation-units-REG-2026-11-27.md.

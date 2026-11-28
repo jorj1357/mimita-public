@@ -105,3 +105,41 @@ generation contains the intended change by checking `changed_sources` in
 
 Open. The quarantine + full rebuild was started 2026-11-27 ~04:00Z; publication
 and the input fix verification were still pending when this record was written.
+
+## Occurrence 2026-11-28 — 621 s build failed at link after a skipped TU set
+
+Same family, new attempt. `game-dll-20261128T204054281833Z-f985d2` failed at the
+link after **621.012 s** (10 min 21 s), which is the user report
+`ctx-9c58655050aa` ("10 min 21 sec build fail … stronger pre build checks").
+
+Evidence from `.dev/build-timings/game-dll-20261128T204054281833Z-f985d2.jsonl`:
+
+- compile phase `593.412 s` with `seeded=0`, `jobs=10`; per-TU
+  `queue_wait_ms` reached ~550 000 ms because the host was at
+  `mean_host_cpu_percent: 99.7` (the recompile itself was the cheap part).
+- link phase failed in `18.427 s` with
+  `undefined symbol: shutdownAnimationFileWatch()` and
+  `undefined symbol: WeaponData::shutdownWeaponFileWatch()`, both referenced by
+  `src/engine/whole-game-entry.cpp` and both **defined** in the tree
+  (`src/entities/player-avatar-animations.cpp:199`,
+  `src/combat/weapon-json-config.cpp:689`).
+- The definitions were present in the quarantined cache too, so this occurrence
+  is the same "a live TU was skipped, its callers recompiled" class: the source
+  snapshot/manifest carried a stale revision for those two TUs while the live
+  headers moved, so the link had no definition.
+
+Fix committed as `7cbbbbbb` (build worker, per-TU freshness): before deciding a
+TU is clean, `game_build_worker.py` now stats the **live** source and rebuilds
+when `source_mtime >= object_mtime`, explicitly citing `f985d2`. This rejects the
+stale-snapshot class at scan time. A 593 s compile must no longer end in a link
+failure for a TU whose source is newer than its object.
+
+Pre-build signal added 2026-11-28 in `devscripts/build_preflight.py` (C4): a
+persistent per-object symbol index (mtime+size keyed) plus a stored
+external-symbol baseline. A warm C4 scan of the 685-object cache is **0.375 s**
+(685 reused, 0 nm processes) versus 26–45 s cold, so the request path can run it
+before compile. Because the baseline holds only the expected libc/libstdc++
+missing symbols, a repository TU that disappears from the link turns a previously
+defined symbol into a **new missing** symbol, which `--fail-on-new-missing-symbols`
+reports by name and referrer instead of paying for the compile and failing at the
+link. The gate still needs wiring into the request path; the tool is ready.

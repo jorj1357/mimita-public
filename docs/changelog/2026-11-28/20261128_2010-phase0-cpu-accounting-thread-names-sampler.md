@@ -360,3 +360,33 @@ flags identity, so every including TU memory-maps it instead of parsing. If that
 is not compatible with the snapshot workflow, the fallback is an opaque bridge
 header that hides `ma_*` types from gameplay TUs.
 
+# Phase 3 - target architecture spec and open backlog (2026-11-28)
+
+Documentation-only session; no code or build state changed.
+
+- New target spec `docs/specs/performance/magic-wand-computational-architecture.md`
+  written under the magic-wand rule: one producer per fact, hard budgets,
+  sleep-by-default activity, finite named threads, compiled configuration, a
+  checked and sealed build, and always-on instrumentation. It includes a
+  falsifiable-claims table (with the measurement that would disprove each claim),
+  open questions the spec deliberately does not answer, budgets, acceptance
+  facts, and non-goals.
+- Routed from `docs/ROUTER.md` under Performance.
+- New backlog issues in the shared brain:
+  - `issue-7f4a164e195e` CPU reduction after Phase 2 (frame cap value, empty
+    server gamemode tick, NPC tiers, remaining watchers, replay/config polling,
+    release build, leak-swap verification, client-frames name).
+  - `issue-1bdac0adb9cf` build fast-fail after Phase 2 (request-path C0/C1,
+    admission enforce flip, budget activation after a daemon restart, miniaudio
+    PCH, gamemode include reduction before splitting, cached symbol index,
+    automatic trace for over-budget attempts).
+- Both issues carry an explicit debate prompt: one claim per reply, the metric
+  and threshold, the run/attempt path, and the confounder.
+
+Measured state recorded for the backlog (live run `20261128_213858`, RL free
+play, 0 NPCs, 1 player): client 73.8 % of one core with the main thread at
+71.46 % and `target_fps_max 999` (169-327 fps); json-file-watch 2.34 % per
+process; server 23.9 % with `server-sim` at 21.53 %, 14 threads, no duplicate
+named threads; server tick gamemode 2.42-4.51 ms, NPC 0.59-1.14 ms, snapshot
+max 7.09-26.58 ms.
+

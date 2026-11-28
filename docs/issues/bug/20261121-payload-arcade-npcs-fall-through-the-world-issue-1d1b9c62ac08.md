@@ -349,3 +349,21 @@ CONFIDENCE
 - Facts (readiness, no proof record, gen-819 hashes/snapshot equality, run identities, 87 below-map across 21 actors, 6802 fall-samples, descent series): high.
 - Payload-gamemode fall reproduced on the current collision source (mimita-pipes, gen 808): medium-high (identity caveat on the DLL SHA).
 - Exact issue scenario funworld3/payload: still unproven. Gather/broadphase versus unauthored floor: medium, cannot separate without a triangle-at-x,y sample.
+
+## Agent suggestion
+
+### 2026-11-28T22:21:13.137Z — payload-pipes-ultra
+
+Diagnostic proposal/implementation (payload-pipes-ultra, 2026-11-28T22:2xZ). The review's cheap discriminator is now implemented in source: npc.collision.fall-sample gains exact_aabb_count (same padded swept box and collision skin the gather uses), column_count (2 m XY, +/-2 m Z around the feet), below_count (2 m XY, 30 m below the feet), column bounds, and mesh_bounds_min_z. Interpretation on the next pinned mimita-pipes payload run: exact_aabb_count>0 while candidate_count==0 is a gather/triangle-cache miss; exact==0 with below_count>0 means the sweep box misses but geometry exists beneath (coverage/edge); below_count==0 with column_count==0 is an unauthored pipe gap or an off-edge walk. No fix claimed; one build and one pinned run are needed before classifying.
+
+## Agent suggestion
+
+### 2026-11-28T22:27:31.656Z — payload-pipes-ultra
+
+Diagnostic result (2026-11-28T22:25Z, gen 838 build game-dll-20261128T222250668790Z-880d4b, run 20261128_222552, map mimita-pipes, mode payload, profile tdm-validation, mode 15). Eleven npc.collision.fall-sample events from NPC-1000 now carry the new counters. In every sample exact_aabb_count equals candidate_count exactly (2=2, 0=0, 31=31, and so on). The direct world-tree query over the same padded swept box therefore agrees with gatherGLBTriangles, which rules out a broadphase/triangle-cache coverage miss on this run. Meanwhile column_count is 0-8 and below_count is 2-18: there is authored geometry below the actor but not at the capsule's feet when it descends. Interpretation: this run's falls are off-edge/over-gap descents, not a failed triangle query. The 87 below-map respawns in 20261128_062046 may be the same mechanism (the tower has open pipe gaps), but that run predates the counters and cannot yet be reclassified. Next: keep the counters in the next pinned payload run and check whether any actor with below_count>0 and exact_aabb_count=0 reaches below-map, or whether a fixing spawn/walkable constraint is needed. No source fix claimed.
+
+## Agent suggestion
+
+### 2026-11-28T22:30:34.355Z — payload-pipes-ultra
+
+Stronger result from the same run 20261128_222552 (gen 838): the two npc.below-map.respawned events are genuine off-map voids, not missed triangles. NPC-100019 fell from (126.05,124.35,600.74) and NPC-100005 from (82.24,-84.27,537.96) with map_floor_z=606.29. Their preceding fall-samples show column_count=0 and below_count=0 during the descent (e.g. NPC-100005 t=45.78 feet_z=829.7, t=46.52 feet_z=800.6, t=47.84 feet_z=754.1, t=50.00 feet_z=690.1, all candidate/exact/column/below 0). There is therefore no authored geometry in the 2 m column or 30 m below those actors: they ran/slid off the tower into open space. Across 1857 fall-samples, exact_aabb_count equals candidate_count in all but one (t=35.94 NPC-100005 candidate=0 exact=2), so the tree query and gather agree; the rare mismatch is worth watching but is not the main cause. Conclusion so far: the user-visible 'NPCs fall through the ground' on mimita-pipes is primarily an off-edge/void exposure problem (map geometry or NPC edge constraint), not a broadphase coverage bug. Proposed next work: constrain NPC ledge travel / add route-aware walkable limits, or add authored collision at the exposed tower edges; do not re-tune the gather without new contrary evidence. No fix claimed.

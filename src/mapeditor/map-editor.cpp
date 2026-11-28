@@ -1,4 +1,6 @@
 // 2026-10-23
+// 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
+// fresh whole-game revision after generation 835 no-op'd without compiling it.
 #include "mapeditor/map-editor.h"
 #include "game/resident-state-module.h"
 #include "debug/structured-log.h"
@@ -34,6 +36,10 @@
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "entities/player-avatar-animations.h"
+#include "entities/animation-clip-sampling.h"
+#include "entities/animation-overrides.h"
+#include "entities/animation-procedural.h"
+#include "entities/animation-rotation.h"
 #include "game/game-state.h"
 #include "gamemode/map-config.h"
 #include "gui/gui-layout.h"
@@ -312,6 +318,42 @@ MapEditor& MapEditor::instance()
 {
     static MapEditor editor;
     return editor;
+}
+
+// M2 editable clip state. Defined here so every MapEditor method in this TU
+// sees the complete type; map-editor.h only forward-declares it.
+struct MapEditor::AnimationEditState {
+    AnimationClipOverride draft;
+    bool loaded = false;
+    bool dirty = false;
+    int partIndex = 0;
+    int newKeyInterp = static_cast<int>(AnimInterp::Linear);
+    std::vector<AnimationClipOverride> undo;
+    std::vector<AnimationClipOverride> redo;
+    std::string status;
+
+    // M3 procedural profile draft for live tuning.
+    AnimationProceduralProfile procDraft;
+    bool procLoaded = false;
+    bool procDirty = false;
+    bool procOpen = false;
+
+    // Viewport part gizmo gesture. One undo snapshot is taken at gesture start.
+    bool gizmoDragging = false;
+    int gizmoAxis = -1;
+    glm::vec3 gizmoAxisWorld{0.0f};
+    glm::vec3 gizmoStartPoint{0.0f};
+    glm::vec2 gizmoStartCursor{0.0f};
+    glm::vec3 gizmoStartTranslation{0.0f};
+    glm::vec3 gizmoStartEuler{0.0f};
+    glm::vec3 gizmoStartScale{1.0f};
+    bool gizmoMoved = false;
+};
+
+MapEditor::~MapEditor()
+{
+    AnimationOverrideRegistry::instance().setPreview(nullptr);
+    AnimationProceduralConfig::instance().setPreview(nullptr);
 }
 
 bool MapEditor::setActive(bool enabled)
@@ -3658,8 +3700,15 @@ bool MapEditor::setAnimationOpen(bool open)
             const std::vector<std::string> ids = animationClipIds();
             if (!ids.empty()) mAnimationClip = ids.front();
         }
+        refreshAnimationDraft();
     } else {
         stopAnimationClip();
+        AnimationOverrideRegistry::instance().setPreview(nullptr);
+        AnimationProceduralConfig::instance().setPreview(nullptr);
+        if (mAnimationEdit) {
+            mAnimationEdit->loaded = false;
+            mAnimationEdit->procLoaded = false;
+        }
     }
 
     const std::string actor = hasPlayer ? THE_PLAYER.username : std::string();
@@ -3675,9 +3724,978 @@ bool MapEditor::setAnimationOpen(bool open)
     return true;
 }
 
-void MapEditor::setEditorGizmoMode(int mode)
+bool MapEditor::animationPlay(const std::string& clip, bool loop)
 {
-    const int clamped = std::clamp(mode, 1, 4);
+    if (mimita::game::playerPtr() == nullptr) {
+        notify("animation play needs a local player");
+        return false;
+    }
+    if (clip.empty())
+        return false;
+    playAnimationClip(clip, loop);
+    return true;
+}
+
+bool MapEditor::animationStop()
+{
+    if (mimita::game::playerPtr() == nullptr)
+        return false;
+    stopAnimationClip();
+    return true;
+}
+
+bool MapEditor::animationScrub(int tick)
+{
+    if (mimita::game::playerPtr() == nullptr || mAnimationClip.empty())
+        return false;
+    scrubAnimationClip(tick);
+    return true;
+}
+
+// ── M2 editable clip state ────────────────────────────────────────
+const AnimClip* MapEditor::editingAnimationClip() const
+{
+    if (mimita::game::playerPtr() == nullptr || mAnimationClip.empty())
+        return nullptr;
+    const AvatarAnimationSet* set =
+        AvatarAnimationRegistry::instance().getAnimationSet(
+            THE_PLAYER.avatarName());
+    if (set == nullptr)
+        return nullptr;
+    const auto it = set->clips.find(mAnimationClip);
+    return it == set->clips.end() ? nullptr : &it->second;
+}
+
+std::vector<std::string> MapEditor::animationPartNames() const
+{
+    std::vector<std::string> names;
+    if (mimita::game::playerPtr() != nullptr) {
+        names.reserve(THE_PLAYER.physicalBody.parts.size());
+        for (const PhysicalBodyPart& part : THE_PLAYER.physicalBody.parts)
+            names.push_back(part.name);
+    }
+    if (names.empty())
+        names = {"torso", "head", "leftArm", "rightArm", "leftLeg", "rightLeg"};
+    return names;
+}
+
+std::string MapEditor::editingAnimationPart() const
+{
+    if (!mAnimationEdit)
+        return std::string();
+    const std::vector<std::string> names = animationPartNames();
+    if (names.empty())
+        return std::string();
+    const int index = ((mAnimationEdit->partIndex % (int)names.size()) +
+                       (int)names.size()) % (int)names.size();
+    return names[(std::size_t)index];
+}
+
+int MapEditor::editingAnimationTick() const
+{
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const int tick = (int)std::lround(mAnimationScrubTick);
+    return std::clamp(tick, 0, std::max(0, duration - 1));
+}
+
+void MapEditor::refreshAnimationDraft()
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    AnimationEditState& state = *mAnimationEdit;
+    state.undo.clear();
+    state.redo.clear();
+    state.dirty = false;
+    state.draft = AnimationClipOverride{};
+    state.draft.avatar = mimita::game::playerPtr() ? THE_PLAYER.avatarName()
+                                                  : std::string();
+    state.draft.clip = mAnimationClip;
+    state.draft.baseClipSha256.clear();
+
+    AnimationOverrideRegistry& registry = AnimationOverrideRegistry::instance();
+    registry.setPreview(nullptr);
+    const AnimClip* clip = editingAnimationClip();
+    if (clip != nullptr && !state.draft.avatar.empty()) {
+        state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
+        registry.invalidate(state.draft.avatar, state.draft.clip);
+        if (const AnimationClipOverride* file =
+                registry.activeFor(state.draft.avatar, state.draft.clip)) {
+            state.draft = *file;
+            state.draft.avatar = THE_PLAYER.avatarName();
+            state.draft.clip = mAnimationClip;
+        }
+        registry.setPreview(&state.draft);
+    }
+    state.loaded = true;
+    state.status.clear();
+}
+
+void MapEditor::pushAnimationUndo()
+{
+    if (!mAnimationEdit)
+        return;
+    AnimationEditState& state = *mAnimationEdit;
+    state.undo.push_back(state.draft);
+    if (state.undo.size() > 64)
+        state.undo.erase(state.undo.begin());
+    state.redo.clear();
+}
+
+bool MapEditor::ensureAnimationKeyAtTick()
+{
+    const AnimClip* clip = editingAnimationClip();
+    if (!mAnimationEdit || clip == nullptr)
+        return false;
+    const std::string part = editingAnimationPart();
+    if (part.empty())
+        return false;
+    const int tick = editingAnimationTick();
+    AnimationEditState& state = *mAnimationEdit;
+    AnimOverrideTrack& track = state.draft.tracks[part];
+
+    auto hasTick = [](const std::vector<AnimOverrideKey>& keys, int at) {
+        for (const AnimOverrideKey& key : keys)
+            if (key.tick == at) return true;
+        return false;
+    };
+
+    // First edit of a part seeds its channels from the base clip so the rest
+    // of the authored motion is preserved and the override is deterministic.
+    if (track.empty() && !clip->keyframes.empty()) {
+        for (const AnimKeyframe& keyframe : clip->keyframes) {
+            AnimSampling::Sample sample;
+            if (!AnimSampling::samplePart(*clip, part, (float)keyframe.tick, sample))
+                continue;
+            const int interp = static_cast<int>(keyframe.interp);
+            if (!hasTick(track.rotation, keyframe.tick)) {
+                AnimOverrideKey key;
+                key.tick = keyframe.tick;
+                key.interp = interp;
+                key.rotation = sample.rotation;
+                track.rotation.push_back(key);
+            }
+            if (!hasTick(track.translation, keyframe.tick)) {
+                AnimOverrideKey key;
+                key.tick = keyframe.tick;
+                key.interp = interp;
+                key.translation = sample.translation;
+                track.translation.push_back(key);
+            }
+            if (!hasTick(track.scale, keyframe.tick)) {
+                AnimOverrideKey key;
+                key.tick = keyframe.tick;
+                key.interp = interp;
+                key.scale = sample.scale;
+                track.scale.push_back(key);
+            }
+        }
+    }
+
+    AnimSampling::Sample base;
+    AnimationOverrideRegistry::captureBasePart(*clip, part, (float)tick, base);
+    auto addIfMissing = [&](std::vector<AnimOverrideKey>& keys,
+                            const glm::quat& rotation,
+                            const glm::vec3& translation,
+                            const glm::vec3& scale) {
+        if (hasTick(keys, tick))
+            return;
+        AnimOverrideKey key;
+        key.tick = tick;
+        key.interp = state.newKeyInterp;
+        key.rotation = rotation;
+        key.translation = translation;
+        key.scale = scale;
+        keys.push_back(key);
+    };
+    addIfMissing(track.rotation, base.rotation, base.translation, base.scale);
+    addIfMissing(track.translation, base.rotation, base.translation, base.scale);
+    addIfMissing(track.scale, base.rotation, base.translation, base.scale);
+    for (auto* keys : {&track.rotation, &track.translation, &track.scale})
+        std::stable_sort(keys->begin(), keys->end(),
+            [](const AnimOverrideKey& a, const AnimOverrideKey& b) {
+                return a.tick < b.tick;
+            });
+    return true;
+}
+
+void MapEditor::keyAnimationPart()
+{
+    if (!mAnimationEdit || editingAnimationClip() == nullptr)
+        return;
+    pushAnimationUndo();
+    ensureAnimationKeyAtTick();
+    AnimationEditState& state = *mAnimationEdit;
+    state.dirty = true;
+    state.status = "key " + editingAnimationPart() + " @ " +
+        std::to_string(editingAnimationTick());
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.key", THE_PLAYER.username,
+        "animation keyframe added or refreshed", 0,
+        {{"actor", THE_PLAYER.username}, {"avatar", THE_PLAYER.avatarName()},
+         {"clip", mAnimationClip}, {"part", editingAnimationPart()},
+         {"tick", editingAnimationTick()}, {"dirty", state.dirty}});
+    notify(state.status);
+}
+
+void MapEditor::deleteAnimationKey()
+{
+    if (!mAnimationEdit)
+        return;
+    const std::string part = editingAnimationPart();
+    const int tick = editingAnimationTick();
+    auto it = mAnimationEdit->draft.tracks.find(part);
+    if (it == mAnimationEdit->draft.tracks.end())
+        return;
+    pushAnimationUndo();
+    auto removeTick = [tick](std::vector<AnimOverrideKey>& keys) {
+        keys.erase(std::remove_if(keys.begin(), keys.end(),
+            [tick](const AnimOverrideKey& key) { return key.tick == tick; }),
+            keys.end());
+    };
+    removeTick(it->second.rotation);
+    removeTick(it->second.translation);
+    removeTick(it->second.scale);
+    if (it->second.empty())
+        mAnimationEdit->draft.tracks.erase(it);
+    mAnimationEdit->dirty = true;
+    mAnimationEdit->status = "deleted key " + part + " @ " + std::to_string(tick);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.key_delete", THE_PLAYER.username,
+        "animation keyframe deleted", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+         {"part", part}, {"tick", tick}});
+    notify(mAnimationEdit->status);
+}
+
+void MapEditor::nudgeAnimationChannel(int channel, int axis, float delta)
+{
+    if (!mAnimationEdit || channel < 0 || channel > 2 || axis < 0 || axis > 2)
+        return;
+    if (editingAnimationClip() == nullptr)
+        return;
+    pushAnimationUndo();
+    ensureAnimationKeyAtTick();
+    const std::string part = editingAnimationPart();
+    const int tick = editingAnimationTick();
+    auto it = mAnimationEdit->draft.tracks.find(part);
+    if (it == mAnimationEdit->draft.tracks.end())
+        return;
+    AnimOverrideTrack& track = it->second;
+    std::vector<AnimOverrideKey>* keys = channel == 0 ? &track.rotation
+        : channel == 1 ? &track.translation : &track.scale;
+    for (AnimOverrideKey& key : *keys) {
+        if (key.tick != tick)
+            continue;
+        if (channel == 0) {
+            glm::vec3 euler = AnimRotation::eulerXyzDegreesFromQuat(key.rotation);
+            euler[axis] += delta;
+            key.rotation = AnimRotation::eulerXyzDegreesToQuat(euler);
+        } else if (channel == 1) {
+            key.translation[axis] += delta;
+        } else {
+            key.scale[axis] = std::max(0.01f, key.scale[axis] + delta);
+        }
+        break;
+    }
+    mAnimationEdit->dirty = true;
+    mAnimationEdit->status = std::string(channel == 0 ? "rot " :
+        channel == 1 ? "pos " : "scl ") + "xyz"[axis] + " " +
+        (delta >= 0.0f ? "+" : "") + std::to_string(delta) + " @ " +
+        std::to_string(tick);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.part", THE_PLAYER.username,
+        "animation part channel edited", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+         {"part", part}, {"tick", tick},
+         {"channel", channel == 0 ? "rotation" : channel == 1 ? "translation"
+                                                             : "scale"},
+         {"axis", axis}, {"delta", delta}, {"dirty", mAnimationEdit->dirty}});
+}
+
+void MapEditor::cycleAnimationInterp()
+{
+    if (!mAnimationEdit)
+        return;
+    mAnimationEdit->newKeyInterp =
+        (mAnimationEdit->newKeyInterp + 1) %
+        (static_cast<int>(AnimInterp::Step) + 1);
+    const std::string part = editingAnimationPart();
+    const int tick = editingAnimationTick();
+    auto it = mAnimationEdit->draft.tracks.find(part);
+    if (it != mAnimationEdit->draft.tracks.end()) {
+        pushAnimationUndo();
+        for (auto* keys : {&it->second.rotation, &it->second.translation,
+                           &it->second.scale}) {
+            for (AnimOverrideKey& key : *keys)
+                if (key.tick == tick)
+                    key.interp = mAnimationEdit->newKeyInterp;
+        }
+        mAnimationEdit->dirty = true;
+    }
+}
+
+void MapEditor::cycleAnimationPart()
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    const std::vector<std::string> names = animationPartNames();
+    if (names.empty())
+        return;
+    mAnimationEdit->partIndex =
+        (mAnimationEdit->partIndex + 1) % (int)names.size();
+}
+
+void MapEditor::undoAnimationEdit()
+{
+    if (!mAnimationEdit || mAnimationEdit->undo.empty())
+        return;
+    AnimationEditState& state = *mAnimationEdit;
+    state.redo.push_back(state.draft);
+    state.draft = state.undo.back();
+    state.undo.pop_back();
+    state.dirty = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.undo", THE_PLAYER.username,
+        "animation override edit undone", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+         {"part", editingAnimationPart()}, {"undo_depth", state.undo.size()}});
+}
+
+void MapEditor::redoAnimationEdit()
+{
+    if (!mAnimationEdit || mAnimationEdit->redo.empty())
+        return;
+    AnimationEditState& state = *mAnimationEdit;
+    state.undo.push_back(state.draft);
+    state.draft = state.redo.back();
+    state.redo.pop_back();
+    state.dirty = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.redo", THE_PLAYER.username,
+        "animation override edit redone", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+         {"part", editingAnimationPart()}, {"redo_depth", state.redo.size()}});
+}
+
+bool MapEditor::saveAnimationOverride()
+{
+    const AnimClip* clip = editingAnimationClip();
+    if (!mAnimationEdit || clip == nullptr || mAnimationClip.empty())
+        return false;
+    AnimationEditState& state = *mAnimationEdit;
+    state.draft.avatar = THE_PLAYER.avatarName();
+    state.draft.clip = mAnimationClip;
+    state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
+    std::string error;
+    if (!AnimationOverrideRegistry::instance().save(state.draft, &error)) {
+        state.status = "save failed: " + error;
+        notify(state.status);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Errors,
+            "editor.anim.save_failed", THE_PLAYER.username,
+            "animation override save failed", 0,
+            {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+             {"error", error}});
+        return false;
+    }
+    AnimationOverrideRegistry::instance().setPreview(&state.draft);
+    state.dirty = false;
+    const std::string path = AnimationOverrideRegistry::pathFor(
+        state.draft.avatar, state.draft.clip);
+    state.status = "saved " + path;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.save", THE_PLAYER.username,
+        "animation clip override saved", 0,
+        {{"actor", THE_PLAYER.username}, {"avatar", state.draft.avatar},
+         {"clip", state.draft.clip}, {"path", path},
+         {"base_clip_sha256", state.draft.baseClipSha256},
+         {"parts", state.draft.tracks.size()}});
+    notify(state.status);
+    return true;
+}
+
+bool MapEditor::reloadAnimationOverride()
+{    const AnimClip* clip = editingAnimationClip();
+    if (!mAnimationEdit || clip == nullptr || mAnimationClip.empty())
+        return false;
+    AnimationEditState& state = *mAnimationEdit;
+    AnimationOverrideRegistry& registry = AnimationOverrideRegistry::instance();
+    registry.setPreview(nullptr);
+    registry.invalidate(state.draft.avatar, state.draft.clip);
+    const AnimationClipOverride* file =
+        registry.activeFor(state.draft.avatar, state.draft.clip);
+    if (file != nullptr) {
+        state.draft = *file;
+        state.draft.avatar = THE_PLAYER.avatarName();
+        state.draft.clip = mAnimationClip;
+        state.status = "reloaded override";
+    } else {
+        state.draft = AnimationClipOverride{};
+        state.draft.avatar = THE_PLAYER.avatarName();
+        state.draft.clip = mAnimationClip;
+        state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
+        state.status = "no override file; draft reset to base";
+    }
+    registry.setPreview(&state.draft);
+    state.undo.clear();
+    state.redo.clear();
+    state.dirty = false;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "editor.anim.reload", THE_PLAYER.username,
+        "animation clip override reloaded", 0,
+        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+         {"found", file != nullptr},
+         {"path", AnimationOverrideRegistry::pathFor(
+                      THE_PLAYER.avatarName(), mAnimationClip)}});
+    notify(state.status);
+    return file != nullptr;
+}
+
+static const PhysicalBodyPart* animationPartByName(const std::string& name)
+{
+    if (mimita::game::playerPtr() == nullptr || name.empty())
+        return nullptr;
+    for (const PhysicalBodyPart& part : THE_PLAYER.physicalBody.parts)
+        if (part.name == name)
+            return &part;
+    return nullptr;
+}
+
+// Closest distance between a ray and a segment; `axisParam` is the distance
+// along the segment from `a` to the closest point.
+static float raySegmentDistance(const glm::vec3& rayOrigin,
+                               const glm::vec3& rayDir,
+                               const glm::vec3& a, const glm::vec3& b,
+                               float& axisParam)
+{
+    const glm::vec3 v = b - a;
+    const float len = glm::length(v);
+    if (len < 1e-6f) {
+        axisParam = 0.0f;
+        return glm::length(rayOrigin - a);
+    }
+    const glm::vec3 u = rayDir;
+    const glm::vec3 w0 = rayOrigin - a;
+    const float A = glm::dot(u, u);
+    const float B = glm::dot(u, v);
+    const float C = glm::dot(v, v);
+    const float D = glm::dot(u, w0);
+    const float E = glm::dot(v, w0);
+    const float denom = A * C - B * B;
+    float s = 0.0f;
+    float t = 0.0f;
+    if (std::fabs(denom) > 1e-7f) {
+        s = (B * E - C * D) / denom;
+        t = (A * E - B * D) / denom;
+    } else {
+        t = (C > 1e-7f) ? E / C : 0.0f;
+    }
+    t = glm::clamp(t, 0.0f, 1.0f);
+    s = std::max(0.0f, glm::dot(u, a + v * t - rayOrigin) /
+                           std::max(1e-7f, A));
+    axisParam = t * len;
+    return glm::length((rayOrigin + u * s) - (a + v * t));
+}
+
+int MapEditor::animationGizmoAxisAtCursor() const
+{
+    if (!mAnimationOpen || !mAnimationEdit ||
+        mGizmoMode == GizmoMode::Select)
+        return -1;
+    const PhysicalBodyPart* part =
+        animationPartByName(editingAnimationPart());
+    if (part == nullptr)
+        return -1;
+    glm::vec3 rayOrigin(0.0f);
+    glm::vec3 rayDir(0.0f);
+    if (!rayFromCursor(rayOrigin, rayDir))
+        return -1;
+    rayDir = glm::normalize(rayDir);
+    const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
+    const glm::mat3 rotation(part->worldTransform);
+    const float handleLength = 0.4f;
+    int bestAxis = -1;
+    float bestDistance = 0.08f;
+    for (int axis = 0; axis < 3; ++axis) {
+        glm::vec3 direction = rotation[axis];
+        const float len = glm::length(direction);
+        if (len < 1e-5f)
+            continue;
+        direction /= len;
+        float param = 0.0f;
+        const float distance = raySegmentDistance(
+            rayOrigin, rayDir, origin, origin + direction * handleLength,
+            param);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestAxis = axis;
+        }
+    }
+    return bestAxis;
+}
+
+bool MapEditor::beginAnimationGizmo()
+{
+    if (!mAnimationOpen || !mAnimationEdit ||
+        mGizmoMode == GizmoMode::Select)
+        return false;
+    const int axis = animationGizmoAxisAtCursor();
+    if (axis < 0)
+        return false;
+    const std::string partName = editingAnimationPart();
+    const PhysicalBodyPart* part = animationPartByName(partName);
+    if (part == nullptr || editingAnimationClip() == nullptr)
+        return false;
+
+    AnimationEditState& state = *mAnimationEdit;
+    const int tick = editingAnimationTick();
+    pushAnimationUndo();
+    ensureAnimationKeyAtTick();
+    AnimOverrideTrack& track = state.draft.tracks[partName];
+    state.gizmoStartEuler = glm::vec3(0.0f);
+    state.gizmoStartTranslation = glm::vec3(0.0f);
+    state.gizmoStartScale = glm::vec3(1.0f);
+    for (const AnimOverrideKey& key : track.rotation)
+        if (key.tick == tick)
+            state.gizmoStartEuler =
+                AnimRotation::eulerXyzDegreesFromQuat(key.rotation);
+    for (const AnimOverrideKey& key : track.translation)
+        if (key.tick == tick)
+            state.gizmoStartTranslation = key.translation;
+    for (const AnimOverrideKey& key : track.scale)
+        if (key.tick == tick)
+            state.gizmoStartScale = key.scale;
+
+    const glm::mat3 rotation(part->worldTransform);
+    glm::vec3 axisWorld = rotation[axis];
+    const float axisLength = glm::length(axisWorld);
+    if (axisLength < 1e-5f) {
+        if (!state.undo.empty())
+            state.undo.pop_back();
+        return false;
+    }
+    state.gizmoAxisWorld = axisWorld / axisLength;
+    state.gizmoStartCursor = cursorScreen(nullptr, mMouseX, mMouseY);
+
+    glm::vec3 rayOrigin(0.0f);
+    glm::vec3 rayDir(0.0f);
+    if (!rayFromCursor(rayOrigin, rayDir)) {
+        if (!state.undo.empty())
+            state.undo.pop_back();
+        return false;
+    }
+    const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
+    float param = 0.0f;
+    raySegmentDistance(rayOrigin, glm::normalize(rayDir), origin,
+                       origin + state.gizmoAxisWorld, param);
+    state.gizmoStartPoint = origin + state.gizmoAxisWorld * param;
+
+    state.gizmoAxis = axis;
+    state.gizmoDragging = true;
+    state.gizmoMoved = false;
+    return true;
+}
+
+void MapEditor::updateAnimationGizmo()
+{
+    if (!mAnimationEdit || !mAnimationEdit->gizmoDragging)
+        return;
+    AnimationEditState& state = *mAnimationEdit;
+    const std::string partName = editingAnimationPart();
+    const PhysicalBodyPart* part = animationPartByName(partName);
+    const AnimClip* clip = editingAnimationClip();
+    if (part == nullptr || clip == nullptr) {
+        endAnimationGizmo(false);
+        return;
+    }
+    const int tick = editingAnimationTick();
+    auto trackIt = state.draft.tracks.find(partName);
+    if (trackIt == state.draft.tracks.end())
+        return;
+    AnimOverrideTrack& track = trackIt->second;
+
+    auto keyAt = [tick](std::vector<AnimOverrideKey>& keys) -> AnimOverrideKey* {
+        for (AnimOverrideKey& key : keys)
+            if (key.tick == tick)
+                return &key;
+        return nullptr;
+    };
+
+    if (mGizmoMode == GizmoMode::Move) {
+        glm::vec3 rayOrigin(0.0f);
+        glm::vec3 rayDir(0.0f);
+        if (!rayFromCursor(rayOrigin, rayDir))
+            return;
+        const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
+        float param = 0.0f;
+        raySegmentDistance(rayOrigin, glm::normalize(rayDir), origin,
+                           origin + state.gizmoAxisWorld, param);
+        const glm::vec3 now = origin + state.gizmoAxisWorld * param;
+        const glm::vec3 worldDelta = now - state.gizmoStartPoint;
+        const glm::mat3 rotation(part->worldTransform);
+        glm::vec3 localDelta = worldDelta;
+        const float determinant = glm::determinant(rotation);
+        if (std::fabs(determinant) > 1e-8f)
+            localDelta = glm::inverse(rotation) * worldDelta;
+        AnimOverrideKey* key = keyAt(track.translation);
+        if (key == nullptr)
+            return;
+        key->translation = state.gizmoStartTranslation + localDelta;
+        state.gizmoMoved = true;
+    } else if (mGizmoMode == GizmoMode::Scale) {
+        const glm::vec2 cursor = cursorScreen(nullptr, mMouseX, mMouseY);
+        const float delta = (state.gizmoStartCursor.y - cursor.y) * 0.01f;
+        AnimOverrideKey* key = keyAt(track.scale);
+        if (key == nullptr)
+            return;
+        key->scale = state.gizmoStartScale;
+        key->scale[state.gizmoAxis] =
+            std::max(0.01f, key->scale[state.gizmoAxis] + delta);
+        state.gizmoMoved = true;
+    } else if (mGizmoMode == GizmoMode::Rotate) {
+        const glm::vec2 cursor = cursorScreen(nullptr, mMouseX, mMouseY);
+        const float deltaDegrees =
+            (cursor.x - state.gizmoStartCursor.x) * 0.5f;
+        AnimOverrideKey* key = keyAt(track.rotation);
+        if (key == nullptr)
+            return;
+        glm::vec3 euler = state.gizmoStartEuler;
+        euler[state.gizmoAxis] += deltaDegrees;
+        key->rotation = AnimRotation::eulerXyzDegreesToQuat(euler);
+        state.gizmoMoved = true;
+    }
+
+    if (state.gizmoMoved)
+        state.dirty = true;
+}
+
+void MapEditor::endAnimationGizmo(bool commit)
+{
+    if (!mAnimationEdit || !mAnimationEdit->gizmoDragging)
+        return;
+    AnimationEditState& state = *mAnimationEdit;
+    if (!commit) {
+        if (!state.undo.empty()) {
+            state.draft = state.undo.back();
+            state.undo.pop_back();
+        }
+    } else if (!state.gizmoMoved) {
+        if (!state.undo.empty())
+            state.undo.pop_back();
+    } else {
+        state.dirty = true;
+        state.status = std::string(mGizmoMode == GizmoMode::Move ? "moved " :
+            mGizmoMode == GizmoMode::Scale ? "scaled " : "rotated ") +
+            editingAnimationPart() + " @ " + std::to_string(editingAnimationTick());
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Important,
+            "editor.anim.gizmo", THE_PLAYER.username,
+            "animation part gizmo gesture committed", 0,
+            {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+             {"part", editingAnimationPart()},
+             {"tick", editingAnimationTick()},
+             {"mode", mGizmoMode == GizmoMode::Move ? "move" :
+                      mGizmoMode == GizmoMode::Scale ? "scale" : "rotate"},
+             {"axis", state.gizmoAxis}, {"dirty", state.dirty}});
+        notify(state.status);
+    }
+    state.gizmoDragging = false;
+    state.gizmoAxis = -1;
+    state.gizmoMoved = false;
+}
+
+void MapEditor::renderAnimationEditSection(GLFWwindow* window, float x,
+                                           float& y, float w)
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    AnimationEditState& state = *mAnimationEdit;
+    const bool hasClip = editingAnimationClip() != nullptr;
+    if (!state.loaded && hasClip)
+        refreshAnimationDraft();
+
+    const glm::vec4 text{0.92f, 0.95f, 1.0f, 1.0f};
+    const glm::vec4 dim{0.62f, 0.70f, 0.82f, 1.0f};
+    const glm::vec4 accent{0.18f, 0.38f, 0.55f, 0.95f};
+    const glm::vec4 active{0.22f, 0.52f, 0.34f, 0.95f};
+    char line[512];
+
+    y += 4.0f;
+    uiDrawText("EDIT CLIP", x, y, 0.25f, text);
+    y += 22.0f;
+    const std::string part = editingAnimationPart();
+    const int tick = editingAnimationTick();
+    std::snprintf(line, sizeof(line), "part %s   tick %d   %s",
+                  part.empty() ? "-" : part.c_str(), tick,
+                  state.dirty ? "UNSAVED" : "saved");
+    uiDrawText(line, x, y, 0.23f, state.dirty ? glm::vec4{1.0f, 0.78f, 0.35f, 1.0f}
+                                             : dim);
+    y += 26.0f;
+
+    const float bw = (w - 18.0f) / 4.0f;
+    if (uiButton(window, "< part", {x, y, bw, 28.0f}, accent,
+                 "map-editor-anim-part-prev", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        state.partIndex = (state.partIndex + (int)animationPartNames().size() - 1) %
+            (int)animationPartNames().size();
+    }
+    if (uiButton(window, "part >", {x + bw + 6.0f, y, bw, 28.0f}, accent,
+                 "map-editor-anim-part-next", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        cycleAnimationPart();
+    }
+    static const char* interpNames[] = {
+        "linear", "smooth", "ease in", "ease out", "in/out", "step"};
+    std::snprintf(line, sizeof(line), "interp %s",
+                  interpNames[std::clamp(state.newKeyInterp, 0, 5)]);
+    if (uiButton(window, line, {x + (bw + 6.0f) * 2.0f, y, bw * 2.0f + 6.0f, 28.0f},
+                 accent, "map-editor-anim-interp", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        cycleAnimationInterp();
+    }
+    y += 36.0f;
+
+    if (uiButton(window, "Key", {x, y, bw, 28.0f}, active,
+                 "map-editor-anim-key", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        keyAnimationPart();
+    }
+    if (uiButton(window, "Delete key", {x + bw + 6.0f, y, bw, 28.0f}, accent,
+                 "map-editor-anim-key-delete", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        deleteAnimationKey();
+    }
+    if (uiButton(window, "Undo", {x + (bw + 6.0f) * 2.0f, y, bw, 28.0f}, accent,
+                 "map-editor-anim-undo", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        undoAnimationEdit();
+    }
+    if (uiButton(window, "Redo", {x + (bw + 6.0f) * 3.0f, y, bw, 28.0f}, accent,
+                 "map-editor-anim-redo", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        redoAnimationEdit();
+    }
+    y += 36.0f;
+    const float halfW = (w - 6.0f) / 2.0f;
+    if (uiButton(window, "Save override", {x, y, halfW, 28.0f}, active,
+                 "map-editor-anim-save", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        saveAnimationOverride();
+    }
+    if (uiButton(window, "Reload", {x + halfW + 6.0f, y, halfW, 28.0f}, accent,
+                 "map-editor-anim-reload", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        reloadAnimationOverride();
+    }
+    y += 36.0f;
+
+    // Current value display: base sample plus any override channels.
+    AnimSampling::Sample base;
+    const AnimClip* clip = editingAnimationClip();
+    if (clip != nullptr && !part.empty())
+        AnimationOverrideRegistry::captureBasePart(*clip, part, (float)tick, base);
+    AnimSampling::OverlayResult value;
+    value.translation = base.translation;
+    value.rotation = AnimRotation::eulerXyzDegreesFromQuat(base.rotation);
+    value.scale = base.scale;
+    AnimationOverrideRegistry::applyToPart(
+        state.draft, part, (float)tick,
+        clip ? clip->durationTicks : 60, clip ? clip->loop : true, value);
+    std::snprintf(line, sizeof(line),
+                  "rot %.1f %.1f %.1f   pos %.2f %.2f %.2f   scl %.2f %.2f %.2f",
+                  value.rotation.x, value.rotation.y, value.rotation.z,
+                  value.translation.x, value.translation.y, value.translation.z,
+                  value.scale.x, value.scale.y, value.scale.z);
+    uiDrawText(line, x, y, 0.21f, dim);
+    y += 22.0f;
+
+    // Per-axis nudge rows: rotation is degrees, translation metres, scale units.
+    struct NudgeRow {
+        const char* label;
+        int channel;
+        float step;
+        const char* idPrefix;
+    };
+    const NudgeRow rows[3] = {
+        {"rotate", 0, 2.0f, "r"},
+        {"move", 1, 0.01f, "t"},
+        {"scale", 2, 0.05f, "s"},
+    };
+    for (const NudgeRow& row : rows) {        std::snprintf(line, sizeof(line), "%s", row.label);
+        uiDrawText(line, x, y, 0.20f, dim);
+        float bx = x + 56.0f;
+        const float usable = w - 56.0f;
+        const float nbw = (usable - 10.0f) / 6.0f;
+        for (int axis = 0; axis < 3; ++axis) {
+            char id[48];
+            std::snprintf(id, sizeof(id), "map-editor-anim-nudge-%s%d-",
+                          row.idPrefix, axis);
+            char label[16];
+            std::snprintf(label, sizeof(label), "%c -", "XYZ"[axis]);
+            if (uiButton(window, label, {bx, y, nbw, 24.0f}, accent, id,
+                         nullptr, nullptr, nullptr, nullptr, 0.18f).clicked) {
+                nudgeAnimationChannel(row.channel, axis, -row.step);
+            }
+            std::snprintf(id, sizeof(id), "map-editor-anim-nudge-%s%d+",
+                          row.idPrefix, axis);
+            std::snprintf(label, sizeof(label), "%c +", "XYZ"[axis]);
+            if (uiButton(window, label, {bx + nbw + 2.0f, y, nbw, 24.0f},
+                         accent, id, nullptr, nullptr, nullptr, nullptr,
+                         0.18f).clicked) {
+                nudgeAnimationChannel(row.channel, axis, row.step);
+            }
+            bx += nbw * 2.0f + 2.0f;
+        }
+        y += 28.0f;
+    }
+
+    if (!state.status.empty())
+        uiDrawText(state.status.c_str(), x, y, 0.20f, text);
+    y += 24.0f;
+
+    renderProceduralSection(window, x, y, w);
+}
+
+void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
+                                        float& y, float w)
+{
+    if (!mAnimationEdit)
+        return;
+    AnimationEditState& state = *mAnimationEdit;
+    const glm::vec4 text{0.92f, 0.95f, 1.0f, 1.0f};
+    const glm::vec4 dim{0.62f, 0.70f, 0.82f, 1.0f};
+    const glm::vec4 accent{0.18f, 0.38f, 0.55f, 0.95f};
+    const glm::vec4 active{0.22f, 0.52f, 0.34f, 0.95f};
+    char line[256];
+
+    y += 10.0f;
+    uiDrawText("PROCEDURAL / IK", x, y, 0.25f, text);
+    if (uiButton(window, state.procOpen ? "Hide" : "Open",
+                 {x + w - 74.0f, y - 3.0f, 74.0f, 24.0f}, accent,
+                 "map-editor-proc-toggle", nullptr, nullptr, nullptr, nullptr,
+                 0.22f).clicked) {
+        state.procOpen = !state.procOpen;
+    }
+    y += 28.0f;
+    if (!state.procOpen)
+        return;
+    if (mimita::game::playerPtr() == nullptr) {
+        uiDrawText("needs a local player", x, y, 0.22f, dim);
+        y += 24.0f;
+        return;
+    }
+
+    AnimationProceduralConfig& config = AnimationProceduralConfig::instance();
+    const std::string avatar = THE_PLAYER.avatarName();
+    if (!state.procLoaded || state.procDraft.avatar != avatar) {
+        config.setPreview(nullptr);
+        state.procDraft = config.forAvatar(avatar);
+        state.procDraft.avatar = avatar;
+        config.setPreview(&state.procDraft);
+        state.procLoaded = true;
+        state.procDirty = false;
+    }
+    state.procDraft.avatar = avatar;
+    auto markDirty = [&]() {
+        state.procDirty = true;
+        config.setPreview(&state.procDraft);
+    };
+    auto checkbox = [&](const char* label, bool* value) {
+        const bool before = *value;
+        uiCheckbox(window, label, {x, y, w * 0.5f, 24.0f}, value);
+        if (before != *value)
+            markDirty();
+        y += 26.0f;
+    };
+    auto slider = [&](const char* label, float* value, float lo, float hi) {
+        if (uiSlider(window, label, {x, y, w, 20.0f}, value, lo, hi))
+            markDirty();
+        y += 26.0f;
+    };
+
+    std::snprintf(line, sizeof(line), "profile %s   %s",
+                  avatar.c_str(), state.procDirty ? "UNSAVED" : "saved");
+    uiDrawText(line, x, y, 0.21f, state.procDirty
+        ? glm::vec4{1.0f, 0.78f, 0.35f, 1.0f} : dim);
+    y += 24.0f;
+
+    uiDrawText("feet", x, y, 0.22f, text);
+    y += 22.0f;
+    checkbox("foot IK", &state.procDraft.footIk.enabled);
+    slider("forward bias m", &state.procDraft.footIk.forwardBiasM, 0.0f, 0.3f);
+    slider("max behind m", &state.procDraft.footIk.maxBehindM, 0.0f, 0.15f);
+    slider("hip limit deg", &state.procDraft.footIk.maxHipAngleDeg, 0.0f, 85.0f);
+    slider("response s", &state.procDraft.footIk.responseSeconds, 0.0f, 0.5f);
+    slider("ground offset m", &state.procDraft.footIk.groundOffsetM,
+           -0.05f, 0.2f);
+
+    uiDrawText("aim", x, y, 0.22f, text);
+    y += 22.0f;
+    checkbox("aim layer", &state.procDraft.aim.enabled);
+    slider("arm weight", &state.procDraft.aim.armWeight, 0.0f, 1.0f);
+    slider("head weight", &state.procDraft.aim.headWeight, 0.0f, 1.0f);
+    slider("torso yaw", &state.procDraft.aim.torsoYawWeight, 0.0f, 1.0f);
+    slider("torso pitch", &state.procDraft.aim.torsoPitchWeight, 0.0f, 1.0f);
+    slider("head pitch limit", &state.procDraft.aim.headPitchLimitDeg,
+           0.0f, 90.0f);
+
+    uiDrawText("weapon clearance", x, y, 0.22f, text);
+    y += 22.0f;
+    checkbox("clearance", &state.procDraft.clearance.enabled);
+    slider("min clearance m",
+           &state.procDraft.clearance.minMuzzleClearanceM, 0.0f, 1.0f);
+
+    const float halfW = (w - 6.0f) / 2.0f;
+    if (uiButton(window, "Save proc", {x, y, halfW, 28.0f}, active,
+                 "map-editor-proc-save", nullptr, nullptr, nullptr, nullptr,
+                 0.23f).clicked) {
+        std::string error;
+        if (config.save(state.procDraft, &error)) {
+            state.procDirty = false;
+            config.setPreview(&state.procDraft);
+            state.status = "saved " +
+                AnimationProceduralConfig::pathFor(avatar);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "editor.proc.save", THE_PLAYER.username,
+                "procedural/IK profile saved", 0,
+                {{"actor", THE_PLAYER.username}, {"avatar", avatar},
+                 {"path", AnimationProceduralConfig::pathFor(avatar)}});
+        } else {
+            state.status = "proc save failed: " + error;
+        }
+        notify(state.status);
+    }
+    if (uiButton(window, "Reload proc", {x + halfW + 6.0f, y, halfW, 28.0f},
+                 accent, "map-editor-proc-reload", nullptr, nullptr, nullptr,
+                 nullptr, 0.23f).clicked) {
+        config.setPreview(nullptr);
+        config.invalidate(avatar);
+        state.procDraft = config.forAvatar(avatar);
+        state.procDraft.avatar = avatar;
+        config.setPreview(&state.procDraft);
+        state.procDirty = false;
+        state.status = "reloaded procedural profile";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Important,
+            "editor.proc.reload", THE_PLAYER.username,
+            "procedural/IK profile reloaded", 0,
+            {{"actor", THE_PLAYER.username}, {"avatar", avatar},
+             {"path", AnimationProceduralConfig::pathFor(avatar)}});
+        notify(state.status);
+    }
+    y += 36.0f;
+}
+
+void MapEditor::setEditorGizmoMode(int mode)
+{    const int clamped = std::clamp(mode, 1, 4);
     mGizmoMode = static_cast<GizmoMode>(clamped);
     const char* name = clamped == 2 ? "move" : clamped == 3 ? "scale" :
                        clamped == 4 ? "rotate" : "select";
@@ -3720,11 +4738,14 @@ int MapEditor::animationClipDurationTicks(const std::string& clip) const
 void MapEditor::playAnimationClip(const std::string& clip, bool loop)
 {
     if (mimita::game::playerPtr() == nullptr || clip.empty()) return;
+    const bool clipChanged = clip != mAnimationClip;
     mAnimationClip = clip;
     mAnimationLoop = loop;
     mAnimationPlaying = true;
     mAnimationScrubTick = 0.0f;
     THE_PLAYER.playOneShot(clip, loop);
+    if (mAnimationOpen && clipChanged)
+        refreshAnimationDraft();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
         "editor.anim.play", THE_PLAYER.username,
@@ -3769,7 +4790,7 @@ void MapEditor::scrubAnimationClip(int tick)
     if (now - lastScrubLogMs < 120) return;
     lastScrubLogMs = now;
     StructuredLogger::instance().writeEvent(
-        StructuredCategory::Animation, StructuredLevel::Verbose,
+        StructuredCategory::Animation, StructuredLevel::Important,
         "editor.anim.scrub", THE_PLAYER.username,
         "animation editor scrub", 0,
         {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
@@ -3783,8 +4804,9 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& rect)
     const float headerH = 78.0f;
     const float rowH = 30.0f;
     const float transportH = 178.0f;
+    const float editH = 780.0f;
     const float contentH = headerH + std::max<std::size_t>(1, ids.size()) * rowH +
-                           transportH;
+                           editH + transportH;
     const glm::vec4 panel{0.03f, 0.05f, 0.08f, 0.94f};
     const glm::vec4 text{0.92f, 0.95f, 1.0f, 1.0f};
     const glm::vec4 dim{0.62f, 0.70f, 0.82f, 1.0f};
@@ -3835,6 +4857,8 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& rect)
     }
 
     y += 6.0f;
+    renderAnimationEditSection(window, x, y, w);
+    y += 6.0f;
     const float bw = (w - 12.0f) / 3.0f;
     if (uiButton(window, mAnimationPlaying ? "Replay" : "Play",
                  {x, y, bw, 30.0f}, accent, "map-editor-anim-play",
@@ -3881,9 +4905,12 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& rect)
     const float gw = (w - 18.0f) / 4.0f;
     for (int i = 0; i < 4; ++i) {
         const bool on = static_cast<int>(mGizmoMode) == i + 1;
+        char gizmoButtonId[40];
+        std::snprintf(gizmoButtonId, sizeof(gizmoButtonId),
+                      "map-editor-anim-gizmo-%d", i + 1);
         if (uiButton(window, gizmoLabels[i],
                      {x + i * (gw + 6.0f), y, gw, 30.0f},
-                     on ? active : accent, "map-editor-anim-gizmo",
+                     on ? active : accent, gizmoButtonId,
                      nullptr, nullptr, nullptr, nullptr, 0.23f).clicked) {
             setEditorGizmoMode(i + 1);
         }
@@ -4059,6 +5086,28 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
     }
 
     const bool leftDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+    if (mAnimationOpen && mAnimationEdit && mAnimationEdit->gizmoDragging) {
+        if (!leftDown) {
+            endAnimationGizmo(true);
+            mLeftPrev = false;
+        } else {
+            updateAnimationGizmo();
+            mLeftPrev = true;
+        }
+        return;
+    }
+    if (leftDown && !mLeftPrev && mAnimationOpen) {
+        const glm::vec2 animCursor =
+            cursorScreen(nullptr, mMouseX, mMouseY);
+        const float panelBottom = (float)screenHeight();
+        const bool overAnimationPanel =
+            animCursor.x >= 16.0f && animCursor.x <= 496.0f &&
+            animCursor.y >= 204.0f && animCursor.y <= panelBottom;
+        if (!overAnimationPanel && beginAnimationGizmo()) {
+            mLeftPrev = leftDown;
+            return;
+        }
+    }
     if (leftDown && !mLeftPrev) {
         const int row = outlinerRowAt(screenCursor.x, screenCursor.y);
         if (row >= 0) {
@@ -4250,7 +5299,9 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         updateBoxSelection();
     }
     if (!left && mLeftPrev) {
-        if (mDrag.mode != DragMode::None) {
+        if (mAnimationEdit && mAnimationEdit->gizmoDragging) {
+            endAnimationGizmo(true);
+        } else if (mDrag.mode != DragMode::None) {
             endDrag(true);
         } else if (mBoxSelecting) {
             finishBoxSelection();
@@ -4379,7 +5430,21 @@ bool MapEditor::handleKey(int key, int mods, int action)
             }
             return true;
         }
+        if (key == GLFW_KEY_TAB) {
+            if (shift && mAnimationEdit) {
+                mAnimationEdit->partIndex = (mAnimationEdit->partIndex +
+                    (int)animationPartNames().size() - 1) %
+                    (int)animationPartNames().size();
+            } else {
+                cycleAnimationPart();
+            }
+            return true;
+        }
         if (key == GLFW_KEY_ESCAPE) {
+            if (mAnimationEdit && mAnimationEdit->gizmoDragging) {
+                endAnimationGizmo(false);
+                return true;
+            }
             setAnimationOpen(false);
             return true;
         }
@@ -6034,6 +7099,31 @@ void MapEditor::renderWorld(Camera& camera)
                                {cx + offset, cy + extent, z}, color);
             DebugVis::drawLine(camera, {cx - extent, cy + offset, z},
                                {cx + extent, cy + offset, z}, color);
+        }
+    }
+
+    // Animation part-local gizmo handles. The selected part's three local axes
+    // are drawn in world space; 2/3/4 drag them.
+    if (mAnimationOpen && mAnimationEdit) {
+        const PhysicalBodyPart* part =
+            animationPartByName(editingAnimationPart());
+        if (part != nullptr) {
+            const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
+            const glm::mat3 rotation(part->worldTransform);
+            const glm::vec4 axisColors[3] = {
+                {1.0f, 0.28f, 0.28f, 0.95f},
+                {0.30f, 1.0f, 0.36f, 0.95f},
+                {0.38f, 0.50f, 1.0f, 0.95f}};
+            for (int axis = 0; axis < 3; ++axis) {
+                glm::vec3 direction = rotation[axis];
+                const float len = glm::length(direction);
+                if (len < 1e-5f)
+                    continue;
+                direction /= len;
+                DebugVis::drawLine(camera, origin,
+                                   origin + direction * 0.4f,
+                                   axisColors[axis]);
+            }
         }
     }
 

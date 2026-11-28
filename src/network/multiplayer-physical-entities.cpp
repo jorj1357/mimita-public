@@ -175,6 +175,10 @@ void mpProcessPhysicalEntitySpawnEventPacket(
             existing->transform = transform;
             existing->previousTransform = transform;
             existing->orientation = glm::normalize(orientation);
+            existing->renderModel = (event->reserved & 1u) != 0;
+            existing->collisionBox = (event->reserved & 2u) != 0;
+            if (existing->collisionBox)
+                existing->shape = PhysicalEntityShape::Box;
         }
         return;
     }
@@ -237,6 +241,14 @@ void mpProcessPhysicalEntitySpawnEventPacket(
         e->mass = std::max(e->density * volume, 0.001f);
         refreshEntityMassProperties(*e);
     }
+    else if (e->collisionBox)
+    {
+        // The box/GLB path above already built box collision triangles for a
+        // replicated collisionBox. The shape is what the local actor sweep
+        // checks, so leaving the default TriangleMesh let the local player pass
+        // through the Payload cart until the server corrected the position.
+        e->shape = PhysicalEntityShape::Box;
+    }
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Network, StructuredLevel::Important,
         "physical_entity.mirror_spawned", std::to_string(event->networkId),
@@ -244,6 +256,9 @@ void mpProcessPhysicalEntitySpawnEventPacket(
         nlohmann::json{{"local_id", localId},
                        {"network_id", event->networkId},
                        {"source_kind", event->sourceKind},
+                       {"reserved", event->reserved},
+                       {"shape", static_cast<int>(e->shape)},
+                       {"collision_box", e->collisionBox},
                        {"motion", event->motion},
                        {"half_extents", {halfExtents.x, halfExtents.y, halfExtents.z}},
                        {"position", {event->position[0], event->position[1],

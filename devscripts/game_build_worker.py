@@ -441,29 +441,28 @@ def _windows_host_resource() -> tuple[float, float] | None:
 
 
 def memory_aware_jobs(requested: int) -> tuple[int, dict]:
-    """Choose compile jobs and record host pressure.
+    """Choose compile jobs from total host resources.
 
-    A build never stops because the host is busy. With --jobs 0 it uses
-    available memory and host CPU to choose a job count with a hard minimum of
-    one, so a saturated machine slows the build instead of blocking it.
+    There is no artificial minimum job count. If the host cannot fund one job,
+    return 0 so the caller blocks with `resource_blocked` and the requesting
+    agent waits for resources (or a peer/human frees them) instead of crawling
+    at one job. `--jobs` is a maximum, not a demand.
     """
     logical = os.cpu_count() or 1
+    reserve_mb = 1024
+    per_job_mb = 384
     resource = {
         "policy": "memory_aware",
         "requested_jobs": int(requested),
         "logical_cpus": logical,
-        "min_jobs": 1,
-        "reserve_mb": 2048,
-        "per_job_mb": 512,
+        "min_jobs": 0,
+        "reserve_mb": reserve_mb,
+        "per_job_mb": per_job_mb,
         "available_ram_mb": None,
         "cpu_percent": None,
         "over_limit": False,
         "reason": "",
     }
-    if requested > 0:
-        # --jobs is a maximum, not a demand: memory/CPU still lower it so a
-        # saturated host runs a slower build instead of refusing to build.
-        pass
 
     cpu: float | None = None
     available_mb: float | None = None
@@ -479,17 +478,34 @@ def memory_aware_jobs(requested: int) -> tuple[int, dict]:
         if native is not None:
             cpu, available_mb = native
         else:
-            jobs = max(1, min(requested if requested > 0 else 2, 2, logical))
+            jobs = min(requested if requested > 0 else 2, logical)
+            if jobs <= 0:
+                resource.update({"mode": "blocked", "jobs": 0,
+                                 "reason": f"sample_failed: {sample_error}"})
+                return 0, resource
             resource.update({"mode": "fallback", "jobs": jobs,
                              "reason": f"sample_failed: {sample_error}"})
             return jobs, resource
 
-    by_ram = int((available_mb - 2048.0) // 512.0)
-    auto_jobs = max(1, min(logical, by_ram if by_ram > 0 else 1))
-    if cpu >= 85.0:
-        auto_jobs = max(1, auto_jobs // 2)
-    jobs = auto_jobs if requested <= 0 else max(1, min(requested, auto_jobs))
+    by_ram = int((available_mb - reserve_mb) // per_job_mb)
+    if by_ram < 1:
+        # Total resources do not fund one compile job. Do not start a crawl;
+        # the caller records resource_blocked and the agent waits/asks.
+        resource.update({
+            "mode": "blocked",
+            "jobs": 0,
+            "auto_jobs": 0,
+            "cpu_percent": round(cpu, 2),
+            "available_ram_mb": available_mb,
+            "over_limit": True,
+            "critical": True,
+            "reason": "insufficient_ram_for_one_job",
+        })
+        return 0, resource
+    auto_jobs = min(logical, by_ram)
+    jobs = auto_jobs if requested <= 0 else min(requested, auto_jobs)
     over_limit = cpu >= 85.0 or available_mb < 2048.0
+    critical = cpu >= 95.0 or available_mb < 512.0
     resource.update({
         "mode": "auto" if requested <= 0 else "capped",
         "jobs": jobs,
@@ -497,7 +513,8 @@ def memory_aware_jobs(requested: int) -> tuple[int, dict]:
         "cpu_percent": round(cpu, 2),
         "available_ram_mb": available_mb,
         "over_limit": over_limit,
-        "reason": "host_saturated_min_jobs" if over_limit
+        "critical": critical,
+        "reason": "host_saturated_aggressive_jobs" if over_limit
                   else "memory_aware_jobs",
     })
     return jobs, resource
@@ -1938,9 +1955,25 @@ def build(args: argparse.Namespace) -> int:
 
     setup_started = time.monotonic()
     jobs, job_resource = memory_aware_jobs(args.jobs)
-    if job_resource.get("over_limit") and args.priority != "below_normal":
-        # A saturated host slows the build instead of blocking it. Lower the
-        # worker and compiler priority so a live game keeps the foreground.
+    if jobs <= 0:
+        # No artificial one-job crawl. The host cannot fund a compile job, so
+        # record a clear blocker; the requesting agent waits/asks for resources.
+        message = (
+            "host resources are below one compile job: "
+            f"available_ram_mb={job_resource.get('available_ram_mb')}, "
+            f"cpu_percent={job_resource.get('cpu_percent')}, "
+            f"reserve_mb={job_resource.get('reserve_mb')}, "
+            f"per_job_mb={job_resource.get('per_job_mb')}. "
+            "Free memory or wait for the resource gate; not starting a "
+            "one-job crawl.")
+        print(f"[GAME BUILD] resource_blocked: {message}", flush=True)
+        write_last_attempt("failed", "resource_blocked", error=message,
+                           resource=job_resource)
+        return 2
+    if job_resource.get("critical") and args.priority not in (
+            "below_normal", "idle"):
+        # Only extreme pressure lowers priority. Busy CPU alone is expected
+        # during a build; keep the build aggressive and quick.
         args.priority = "below_normal"
         worker_priority = set_process_priority(args.priority)
         compiler_creationflags = build_tool_creation_flags(args.priority)
@@ -2036,7 +2069,7 @@ def build(args: argparse.Namespace) -> int:
     if job_resource.get("over_limit"):
         progress.log(
             f"[BUILD PRESSURE] host saturated ({job_resource.get('reason')}); "
-            f"continuing with the minimum job count jobs={jobs}")
+            f"using aggressive memory-aware jobs={jobs}")
     print(f"[GAME BUILD] revision={revision} sources={len(sources)} "
           f"jobs={jobs} priority={args.priority} cache={object_cache_rel} "
           f"seeded={seeded} policy={job_resource.get('mode')} "

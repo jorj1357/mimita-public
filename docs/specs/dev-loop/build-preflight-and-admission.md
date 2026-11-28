@@ -127,8 +127,12 @@ build. Instead:
 
 - record `cpu_percent`, `available_ram_mb`, logical CPU count, and the chosen
   job count;
-- reduce compile jobs with a hard minimum of one;
-- lower compiler priority to below-normal while pressure is high;
+- choose the most jobs the available memory supports, with a hard minimum of
+  one;
+- do not halve the job count merely because host CPU is high; CPU pressure is
+  expected during a build;
+- lower compiler priority only under critical pressure (host CPU near 100% or
+  free RAM below the critical floor);
 - emit `admission.pressure` with the measured values;
 - show the job count and a pressure tip in the dev-loop dashboard;
 - continue the build until it finishes, fails, or is explicitly cancelled.

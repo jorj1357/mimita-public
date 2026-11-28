@@ -84,7 +84,8 @@ void refreshMassProperties(PhysicalEntity& e)
         return;
     }
 
-    e.centerOfMass = glm::vec3(0.0f);
+    if (!e.vehicleChassis)
+        e.centerOfMass = glm::vec3(0.0f);
     const float m = std::max(e.mass, 0.0001f);
     if (e.shape == PhysicalEntityShape::Sphere)
     {
@@ -344,11 +345,22 @@ void rebuildTransformFromPose(PhysicalEntity& e)
 // still penetrating geometry.
 void updateSettling(PhysicalEntity& e,
                     const MimitaImpact::DestructibleWorldConfig& config,
-                    float maxPenetration)
+                    float maxPenetration,
+                    bool allowSleep = true)
 {
     e.lastContactPenetration = maxPenetration;
     if (e.motion != PhysicalEntityMotion::Dynamic)
         return;
+    // A vehicle chassis may only come to rest on its wheels or roof. The
+    // caller computes that from the up axis; an in-between pose keeps
+    // simulating so the settle righting can finish the roll.
+    if (!allowSleep)
+    {
+        e.sleeping = false;
+        e.sleepTicks = 0;
+        e.sleepAnchorValid = false;
+        return;
+    }
     const glm::vec3 position(e.transform[3]);
     const float threshold = std::max(0.0f, config.sleepMoveThresholdMeters());
     if (!e.sleepAnchorValid ||
@@ -644,6 +656,15 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
             if (!stationary)
                 e.lastContactedWorld = false;
             refreshMassProperties(e);
+            // Vehicle chassis may sleep only on wheels or roof. The settle
+            // righting keeps the body simulating until it reaches one.
+            bool allowSleep = true;
+            if (e.vehicleChassis)
+            {
+                const glm::vec3 up = glm::normalize(
+                    e.orientation * glm::vec3(0.0f, 0.0f, 1.0f));
+                allowSleep = std::fabs(up.z) >= e.restingUprightDot;
+            }
             if (e.motion == PhysicalEntityMotion::Dynamic)
             {
                 // Object gravity/damping are config-driven
@@ -692,7 +713,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
             {
                 // Still run the freeze rule so a truly stationary body becomes
                 // sleeping (and is then skipped) instead of staying awake.
-                updateSettling(e, objectPhysics, 0.0f);
+                updateSettling(e, objectPhysics, 0.0f, allowSleep);
                 continue;
             }
             // ── Swept-sphere guard ─────────────────────────────────────────
@@ -1004,7 +1025,8 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     }
                 }
                 // Do not freeze while recovering from penetration.
-                updateSettling(e, objectPhysics, recoveryPenetration);
+                updateSettling(e, objectPhysics, recoveryPenetration,
+                               allowSleep);
                 continue;
             }
 
@@ -1021,7 +1043,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     e.lastContactNormal = contact.normal;
                 }
             }
-            updateSettling(e, objectPhysics, maxPenetration);
+            updateSettling(e, objectPhysics, maxPenetration, allowSleep);
             // One contact position owner: the shared entity loop. The contact
             // solver's reported residual is the deepest point still inside world
             // geometry while a vehicle is slow against a wall/ceiling/ramp. Lift
@@ -1029,9 +1051,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
             // code, so there is exactly one correction implementation. Without
             // this, run 20261128_210744 on gen 831 logged 87
             // vehicle.penetration samples (8-19 cm) where prior runs logged 0.
-            if ((e.persistenceId.rfind("vehicle-", 0) == 0 ||
-                 e.clientPredicted) &&
-                e.lastContactPenetration > 0.01f)
+            if (e.vehicleChassis && e.lastContactPenetration > 0.01f)
             {
                 const glm::vec3 normal =
                     glm::dot(e.lastContactNormal, e.lastContactNormal) > 1e-6f
@@ -2106,6 +2126,11 @@ void drawTexturedPhysicalBox(const Camera& camera, const PhysicalEntity& e)
     r::uniformMatrix4fv(r::worldShader().uniform("view"), 1, &view[0][0]);
     r::uniformMatrix4fv(r::worldShader().uniform("projection"), 1, &proj[0][0]);
     setUniforms(r::worldShader(), camera.pos);
+    // The local car must stay visible regardless of camera/ADS/fade mode: the
+    // chase camera sits inside the world shader's proximity-fade band.
+    if (e.clientPredicted)
+        r::uniform1i(
+            r::worldShader().uniform("uCameraProximityFadeEnabled"), 0);
     r::pushState();
     r::activeTexture(0);
     r::bindTexture(r::TextureTarget::Texture2D, gTextures.getPath(e.texturePath));
@@ -2204,7 +2229,12 @@ void drawTexturedPhysicalSphere(const Camera& camera, const PhysicalEntity& e)
     setUniforms(r::worldShader(), camera.pos);
     r::pushState();
     r::activeTexture(0);
-    r::bindTexture(r::TextureTarget::Texture2D, gTextures.getPath(e.texturePath));
+    // Authored spheres (the arena ball) do not carry a texture path. A zero
+    // texture samples black and looks invisible; use the default texture.
+    std::uint32_t sphereTexture = gTextures.getPath(e.texturePath);
+    if (!sphereTexture)
+        sphereTexture = gTextures.get("default");
+    r::bindTexture(r::TextureTarget::Texture2D, sphereTexture);
     r::enable(r::Capability::DepthTest);
     r::depthMask(true);
     r::enable(r::Capability::CullFace);
@@ -2335,6 +2365,37 @@ void drawPhysicalEntities(const Camera& camera)
     {
         if (!e.renderEnabled)
             continue;
+        // Bounded evidence that the authored ball is actually submitted to the
+        // render path, in front of the camera, with a usable position.
+        if (e.persistenceId == "arena-ball")
+        {
+            static double sLastBallRenderLogMs = 0.0;
+            const double nowMs = physicalRenderNowMs();
+            if (nowMs - sLastBallRenderLogMs >= 1000.0)
+            {
+                sLastBallRenderLogMs = nowMs;
+                const glm::vec3 ballPosition =
+                    glm::vec3(physicalEntityRenderTransform(e)[3]);
+                const glm::vec3 toBall = ballPosition - camera.pos;
+                const float distance = glm::length(toBall);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Rendering, StructuredLevel::Important,
+                    "arena.ball.render", "arena-ball",
+                    "arena ball render visibility sample", 0,
+                    {{"entity_found", true},
+                     {"render_enabled", e.renderEnabled},
+                     {"shape", static_cast<int>(e.shape)},
+                     {"position",
+                      {ballPosition.x, ballPosition.y, ballPosition.z}},
+                     {"camera_distance_m", distance},
+                     {"front_dot",
+                      distance > 0.01f
+                          ? glm::dot(camera.front, toBall / distance)
+                          : 0.0f},
+                     {"texture", e.texturePath}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
         // Ghost ball: once the authoritative ball stream stops, the render
         // extrapolates for 250 ms and then holds. Surface that state so a hit
         // on a stale ball is visibly a ghost, not a silent desync.

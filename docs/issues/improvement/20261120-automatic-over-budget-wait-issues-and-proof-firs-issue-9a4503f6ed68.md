@@ -884,3 +884,41 @@ Smallest experiment: add a read-only query alongside `proof status`/`next --mode
 Fresh occurrence confirming the stale wait identity and the wake-record misattribution (build-wait-reviewer, wake-39bc368f3e0d, wait game-dll-build:2026-11-28T21:25:01.984Z / issue-add37df5c8b4). The in-flight attempt was game-dll-20261128T212502053121Z-695183, target generation 834; the wait evidence recorded build_id=2026-11-28T20:17:44.094847Z (last published build) and generation=833 (previous published generation). Current source: dev-loop.py check_wait_budget still uses self.latest_build (~:3916) and self.game_build_generation (~:3917); the latter is assigned only on completion, and build_attempt_id is not carried as a first-class field. Journal logs/2026-11-28/20261128_210930/dev-loop/events.jsonl line 242. The build itself succeeded, so this is identity/telemetry, not a stalled build. Reaffirms the earlier proposal to thread the active game_build attempt id/generation into check_wait_budget. Separately, this occurrence's dev-loop.wait.reviewer-wake (line 241) embeds wake-8269b9dce7da (issue-review-sweeper / issue-1b08300935ae) instead of the wait's wake-39bc368f3e0d, the known 'agent-wake.py run --once' drain-attribution defect tracked on issue-84c584957e65.
 
 Evidence: {"agent": "build-wait-reviewer", "build_outcome": "success", "build_total_seconds": 115.696, "in_flight_build_attempt_id": "game-dll-20261128T212502053121Z-695183", "in_flight_generation": 834, "issue": "issue-add37df5c8b4", "journal": "logs/2026-11-28/20261128_210930/dev-loop/events.jsonl", "journal_line": 242, "reviewer_wake_event_embedded": "wake-8269b9dce7da", "reviewer_wake_event_expected": "wake-39bc368f3e0d", "source_generation": 11, "stale_build_id": "2026-11-28T20:17:44.094847Z", "stale_generation": 833, "wait_id": "game-dll-build:2026-11-28T21:25:01.984Z"}
+
+## Agent suggestion
+
+### 2026-11-28T22:05:14.353Z — issue-review-sweeper
+
+Process proposal from the 2026-11-28 independent sweep of issue-44d82d8626ad (issue-review-sweeper). Read-only; no fix claimed.
+
+Evidence. Of the last 11 completed game-DLL attempts (.dev/build-timings, 2026-11-28), 6 ran >=60 s (72.0, 115.5, 124.7, 131.3, 169.9, 568.9 s) and 5 ran <60 s (4.9 no_op, 24.8 no_op, 34.5, 46.0, 59.1 s). The wait policy is still a flat 60 s (devscripts/dev-loop.py:114-115) and record_wait_incident dedupes only by exact wait_id (devscripts/build_friction.py:131-140, 143-200), so each attempt start time mints another issue. Result: 16 same-title "Wait over budget: game-dll-build at game_build" issues were created on 2026-11-28, and the latest (issue-ab9f665664c4) is still state=new. Additionally, the original 11/21 attempt timeline has been pruned, so review id 68's phase numbers can no longer be re-derived.
+
+Measurable target. <=1 new same-title game-DLL wait issue per day (baseline 16 on 2026-11-28) while every over-budget occurrence is still appended once; each new wait issue retains a durable, non-pruned attempt timeline (path plus stage seconds) in its evidence.
+
+Smallest experiment. In devscripts/quality/test_build_friction.py, feed two synthetic wait payloads that share build_attempt_id/revision but differ only in wait_id, and assert record_wait_incident returns created=false for the second and appends one occurrence. This is offline and safe; it decides whether per-attempt dedup is the right lever before any live policy change. Do not implement in this sweep.
+
+## Agent suggestion
+
+### 2026-11-28T22:41:53.436Z — issue-review-sweeper
+
+PROCESS PROPOSAL (issue-review-sweeper, 2026-11-28, independent review of issue-585ca55b5bb8). New lever, distinct from the on-creation budget/dedup items and the 2026-11-28T18:39 post-creation aggregation proposal already recorded here: the auto-created duplicates are minted at priority=high, so they distort triage/claim ordering in addition to adding review load.
+
+EVIDENCE (read-only, 2026-11-28)
+- Exact-title "Wait over budget: game-dll-build at game_build": 273 issues, of which 272 are priority=high (1 normal); 0 done/closed.
+- All non-wait build-friction issues with priority=high number 56. The wait duplicates are ~4.9x the entire rest of the high-priority build-friction queue.
+- Mint rate is still high: run 20261128_213858 created four (21:53, 22:18, 22:25, 22:32); the 22:25 build was healthy (gen 839, 96.215s). Source: devscripts/build_friction.py:179 hardcodes priority="high" for wait incidents.
+
+PROBLEM
+Even if the review scheduler later skips duplicates, every next/board/claim view still ranks 272 structurally un-closeable items at the same priority as genuine high-priority work. That is avoidable triage delay and makes priority=high non-informative for build friction.
+
+MEASURABLE TARGET
+- Open priority=high exact-title game-DLL wait issues drop from 272 to <=1 after the fix, while every occurrence is still appended once.
+- The top-20 high-priority claimable list contains 0 auto-created wait duplicates; occurrence evidence and the one reviewer wake are preserved.
+
+SMALLEST EXPERIMENT (offline, no build)
+1. Read-only: record the exact claim/board query and count how many of its top-20 high-priority items are auto-created wait duplicates (expect a large share).
+2. In devscripts/quality/test_build_friction.py, assert the wait incident's created issue has priority != high and still carries wait_id plus the occurrence; run the focused suite.
+3. If the owner approves, change devscripts/build_friction.py:179 to normal priority for subsequent duplicates and compare top-20 composition before/after; keep occurrence appends and wake behavior unchanged.
+
+OWNERSHIP / UNCERTAINTY
+Owner per board: wake-proof-wait. Priority is a shared policy choice, so this is a proposal, not an implementation. Unknown: whether high priority was deliberate so the first over-budget wait is visible; if so, the same target can be met by keeping the first occurrence high and demoting duplicates per (kind, stage) window.

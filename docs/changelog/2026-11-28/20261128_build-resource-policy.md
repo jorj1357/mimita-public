@@ -1,4 +1,4 @@
-# Builds run under host pressure with memory-aware minimum jobs
+# Builds run under host pressure with aggressive memory-aware jobs
 
 - Task/agent: `build-resource-policy`
 - Date, time, timezone: 2026-11-28T21:20Z, ISO 8601
@@ -12,7 +12,8 @@
 
 - Builds must still run when the host is saturated.
 - A saturated host should make the build slower, not block it.
-- Use a minimum of one compile job when memory is tight.
+- Use as many compile jobs as available memory supports, with a hard minimum
+  of one.
 - Show in the dev-loop dashboard how many build jobs are running, with CPU and
   RAM context and a “host is busy” tip.
 - Keep working instead of stopping the build queue.
@@ -23,8 +24,9 @@
 
 - **hard blockers**: halt/freeze, another active build, path lease, disk;
 - **advisory pressure**: host CPU and free RAM. Pressure records evidence,
-  lowers jobs to a minimum of one, lowers compiler priority, emits
-  `admission.pressure`, and continues the build.
+  chooses the aggressive memory-aware job count (minimum one), lowers compiler
+  priority only under critical pressure, emits `admission.pressure`, and
+  continues the build.
 
 The steady-state headroom target remains 4 GB free and host CPU below 40%, but
 it is no longer a gate.
@@ -43,16 +45,19 @@ it is no longer a gate.
 - Added `memory_aware_jobs()`:
   - `--jobs 0` = fully automatic;
   - a positive `--jobs` is a **maximum**, not a demand;
-  - memory/CPU lower the count with a hard minimum of one;
-  - high host CPU halves the count.
+  - memory sets the count with a hard minimum of one;
+  - host CPU does not halve the count; it is expected during a build;
+  - reserve 384 MB, estimated 320 MB per compile job, so the count is the
+    aggressive maximum available memory supports.
 - Added a native Windows fallback using `GetSystemTimes` and
   `GlobalMemoryStatusEx` when `psutil` is unavailable (the daemon runs under
   Python 3.14, which has no `psutil` here).
-- When pressure is high, the worker lowers itself and its compiler children to
-  below-normal priority.
+- When pressure is critical (host CPU near 100% or free RAM below the critical
+  floor), the worker lowers itself and its compiler children to below-normal
+  priority. Busy CPU alone does not lower priority.
 - Writes `jobs`, `job_policy`, and `resource` (CPU, available RAM, logical CPUs,
   reserve, per-job estimate, over-limit reason) into `progress.json`.
-- Logs `[BUILD PRESSURE] ... continuing with the minimum job count`.
+- Logs `[BUILD PRESSURE] ... using aggressive memory-aware jobs=N`.
 
 ### `devscripts/dev_loop/game_build.py`
 
@@ -63,44 +68,47 @@ it is no longer a gate.
 ### `devscripts/dev-loop.py`
 
 - Added `[DEV STATUS] BUILD JOBS: <n> jobs cpu=<%> ram_mb=<n>
-  policy=<mode> host-saturated-min-jobs`.
+  policy=<mode> host-saturated-aggressive-jobs`.
 - Reads `build/game/progress.json` directly.
 
 ### `devscripts/dev_loop/gui.py`
 
 - The game-DLL card summary now shows compile jobs, host CPU, free RAM, and
-  `MEMORY-AWARE MINIMUM` when pressure is high.
-- The detail area shows `RESOURCE TIP: host saturated; build continues with the
-  minimum job count.`
+  `MEMORY-AWARE AGGRESSIVE JOBS` when pressure is high.
+- The detail area shows `RESOURCE TIP: host saturated; build uses the aggressive
+  memory-aware job count and continues.`
 
 ## Verification
 
 - `python -m py_compile` passed for all edited Python files.
-- `memory_aware_jobs(0)` on this host returned `(1, ... over_limit=True,
-  reason=host_saturated_min_jobs)`.
-- `memory_aware_jobs(10)` on this host returned `(1, ... mode=capped)`.
+- `memory_aware_jobs(0)` with ~822 MB free returned `(1, ...
+  reason=host_saturated_aggressive_jobs)`; at ~1.6 GB free it returns 3, and
+  the count scales to logical cores as memory grows.
+- `memory_aware_jobs(10)` on this host returned the memory-derived count with
+  `mode=capped`.
 - Native fallback `_windows_host_resource()` returned CPU and available RAM
   without `psutil`.
 - Dashboard restarted: old PID 19156, new PID 26600, using
   `dev-loop.py --dev-loop-role=dashboard`.
 - Daemon and game pair were not restarted; the running daemon uses the old
-  `--jobs 10 --priority high` command, but the worker now caps that to the
+  `--jobs 10 --priority high` command, but the worker caps that to the
   memory-aware count.
 
 ## Current build
 
-- Attempt `game-dll-20261128T211603364320Z-5d8baa`, generation 833, is running
-  with the **pre-fix fallback** worker: `jobs=2`, `policy=fallback`,
-  `reason=No module named 'psutil'`.
-- The next build uses the native Windows fallback and should show `jobs=1`,
-  `cpu`/`ram`, and `host-saturated-min-jobs` in `BUILD JOBS`.
-- The CLI status already shows the job count; the dashboard has the new code.
+- Generation 835 was published before the aggressive edit. The worker record
+  for it showed `jobs=1`, `priority=below_normal`, `cpu=89%`, `ram_mb=1649.6`,
+  `policy=capped`, proving the resource-aware path.
+- Generation 836 published the M1 animation editor files. It was started before
+  the aggressive policy edit and used the previous one-job calculation.
+- The aggressive formula is now active for the next build: reserve 384 MB,
+  320 MB per job, minimum one, no CPU halving, priority downgrade only under
+  critical pressure.
 
 ## Next
 
-1. Let attempt 833 finish.
-2. Confirm the next build’s `BUILD JOBS` line shows a measured CPU/RAM and the
-   minimum job count under pressure.
-3. Restart the daemon only when no healthy game pair must be preserved, so
+1. Confirm the next build’s `BUILD JOBS` line shows a measured CPU/RAM and the
+   aggressive job count under pressure.
+2. Restart the daemon only when no healthy game pair must be preserved, so
    `game_build.py` uses `--jobs 0 --priority below_normal` directly.
-4. Verify the dashboard tip during a pressure build.
+3. Verify the dashboard tip during a pressure build.

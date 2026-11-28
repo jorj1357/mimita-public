@@ -746,6 +746,76 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "va_infboost",
+        "Keep the seated car's boost meter at maximum (1/0)",
+        "va_infboost [1|0]",
+        [](const std::vector<std::string>& args) {
+            const uint32_t id = VehicleSystem::instance().localVehicleId();
+            VehicleState* state = VehicleSystem::instance().find(id);
+            if (!state)
+            {
+                Terminal::instance().addLog("[VEHICLE] not in a car");
+                return;
+            }
+            bool enabled = !state->infiniteBoost;
+            if (!args.empty())
+                enabled = args[0] == "1" || args[0] == "on" ||
+                          args[0] == "true";
+            state->infiniteBoost = enabled;
+            if (enabled)
+            {
+                if (auto profile = VehicleSystem::instance().profileFor(*state))
+                    state->boostCharge = profile->boost.max;
+            }
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                    enabled ? "va_infboost 1" : "va_infboost 0");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.infboost", std::to_string(id),
+                "infinite boost toggled", 0,
+                {{"vehicle_id", id},
+                 {"enabled", enabled},
+                 {"boost", state->boostCharge}});
+            Terminal::instance().addLog(
+                enabled ? "[VEHICLE] infinite boost on"
+                        : "[VEHICLE] infinite boost off");
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "va_ball_pass",
+        "Throw the arena ball at the seated car (harder when far, with spin)",
+        "va_ball_pass",
+        [](const std::vector<std::string>&) {
+            const uint32_t id = VehicleSystem::instance().localVehicleId();
+            if (id == 0)
+            {
+                Terminal::instance().addLog("[VEHICLE] not in a car");
+                return;
+            }
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+            {
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                               "va_ball_pass");
+                Terminal::instance().addLog("[VEHICLE] ball pass requested");
+            }
+            else
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] ball pass requires a server");
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.ballpass.request", std::to_string(id),
+                "client requested a server ball pass", 0,
+                {{"vehicle_id", id}});
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "vehicle_axes",
         "Toggle the local car front/back/left/right/up/down axis arrows",
         "vehicle_axes [on|off]",

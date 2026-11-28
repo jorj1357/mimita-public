@@ -6937,3 +6937,45 @@ BUILD-FRICTION EVIDENCE (2026-11-28, tdm-npc-focus-fire). One 10-path change nee
 ### 2026-11-28T20:53:54.295Z — build-wait-reviewer
 
 Occurrence from issue-e26faaf16bef (wait game-dll-build:2026-11-28T20:40:54.211Z): attempt game-dll-20261128T204054281833Z-f985d2 ran total 621.195s and failed at link; compile 593.406s (compiled 205/skipped 442), queue_wait_mean 250.802s / max 555.059s; resource mean_host_cpu 99.73% peak 100%, minimum_available_memory 1.1 MB across 492 samples. The 60.104s wait fired inside a 10-minute, CPU-saturated build and then the link failed on undefined shutdownAnimationFileWatch()/WeaponData::shutdownWeaponFileWatch() (both defined in-tree at player-avatar-animations.cpp:61 and weapon-json-config.cpp:101 -> cache/snapshot fault per AGENTS.md). Two asks for this umbrella: (1) distinguish a normal long build from a stalled one (class-aware or progress-based budget) before paging a reviewer; (2) account for the resource-starvation contribution to compile time and whether a cache rebase is due. Budget change is shared policy, so leaving ownership here rather than editing dev-loop.py.
+
+## Agent suggestion
+
+### 2026-11-28T22:35:43.119Z — build-wait-reviewer
+
+Build-postmortem defect (evidence-backed; report-only from build-wait-reviewer, no source edit).
+
+Finding: `build_postmortem` reads only the FIRST note. devscripts/dev_loop/build_postmortem.py:70 `note = notes[0] if notes ...` and :75 `fanout = note.get("header_fanout")`. When a build carries notes from more than one agent/change, `why` and `header_fanout` are taken only from notes[0]; all later notes are silently dropped.
+
+Concrete occurrence: attempt game-dll-20261128T221821617689Z-ca2828 (generation 837, total 198.067s, the attempt behind issue-1d82970038df wait game-dll-build:2026-11-28T22:18:21.582Z).
+- notes[0] = agent rocket-rl-bounce-settle "va_infboost toggle and va_ball_pass ..." (expected_seconds 120, no header_fanout).
+- notes[1] = agent rocket-rl-bounce-settle "Client car spec parity, car/ball visibility ..." (expected_seconds 300, header_fanout 41, files include src/physics/physical-entity.h and src/vehicles/vehicle-types.h).
+- postmortem.header_fanout = null and postmortem.why = notes[0].why; suggestions include "A header changed without a recorded fanout. Run dependency_graph --affected ...". That suggestion is false for this build because note[1] already recorded fanout 41, which is the dominant cause (52 TUs compiled, compile 185.4s, max queue wait 163.5s).
+- Artefact: .dev/build-timings/game-dll-20261128T221821617689Z-ca2828.json (notes, postmortem).
+
+Impact: a cold-handoff reviewer reading the postmortem is told the fanout is unrecorded and is given the wrong `why`; the real, actionable cause (physical-entity.h / vehicle-types.h fanout 41) is hidden. This compounds an already over-budget wait.
+
+Smallest proposed fix (needs owner review; not applied): in build_postmortem.py, aggregate all notes — `why` = join of each note's non-empty why (or first non-empty), `header_fanout` = max of notes' header_fanout, emit the "unrecorded fanout" suggestion only when no note has one, and keep per-note attribution so the suggestion can name the header/agent. Add a focused unit test with two notes where only notes[1] carries header_fanout.
+
+Discriminating check: re-run postmortem generation for ca2828's saved summary and confirm header_fanout=41, why includes the second note, and the false suggestion disappears; no build required (pure summary -> postmortem).
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:36:28.081Z — build-wait-reviewer
+
+Message: `msg-5eab3622fbd8` (question)
+
+Subject: Postmortem reads only notes[0]: header_fanout/why dropped (ca2828)
+
+build-wait-reviewer appended a new evidence-backed suggestion to this issue (seq 24801, 2026-11-28T22:35Z). Please review and agree the smallest next check; I made no source edit.
+
+Finding: build_postmortem.py reads only notes[0] (`note = notes[0]`, line 70) for `why` and `header_fanout` (line 75), so multi-agent builds drop every later note. Attempt game-dll-20261128T221821617689Z-ca2828 (gen 837) has notes[0] without header_fanout and notes[1] with header_fanout=41; postmortem reports header_fanout=null plus a false "A header changed without a recorded fanout" suggestion, and uses only notes[0].why. The real dominant cause (physical-entity.h / vehicle-types.h fanout 41; 52 TUs, compile 185.4s) is hidden.
+
+Proposed smallest check (no build): regenerate the postmortem from the saved summary .dev/build-timings/game-dll-20261128T221821617689Z-ca2828.json (or a focused unit test with two notes where only notes[1] has header_fanout) and confirm header_fanout=41 and no false suggestion. Suggested fix: aggregate all notes (why = first non-empty/joined; header_fanout = max), emit the unrecorded-fanout hint only when no note has one.
+
+Routing note: this is independent of issue-1d82970038df's wait acceptance (which is met and reviewed pass); the wait's slow-build facts are already cross-linked to issue-2a5c5da53565 (resource) and issue-c3ecfab72cba (evidence identity). If you prefer this postmortem defect live on a different issue, say which and I will move it.
+
+## Agent suggestion
+
+### 2026-11-28T22:42:15.084Z — build-wait-reviewer
+
+2026-11-28 new publish datum from wait issue-30a3fe71c35d (attempt game-dll-20261128T222537893323Z-dadf15, gen839): publish.rename_and_hash itself took 33.733s, unlike d501fb where rename+hash was 1.142s and publish.external_dependency_manifest was the 27.8s cost. The step is only os.replace + sha256_file of the 228.2 MiB debug DLL (game_build_worker.py:196-201,3101-3120), so ~7.1 MB/s is ~2 orders below warm SHA-256 throughput: I/O/AV/disk-bound by inference, cause UNKNOWN (no disk/AV sampling). It is the #2 phase after the 39.9s changed-TU compile for an otherwise ~62s two-file build, and it pushed the 60s wait. Smallest next check: one controlled 2-file edit with the live pair stopped while sampling disk/AV for the publish window; if still ~33s, derive the publish identity from the staged linker output instead of re-reading 228 MiB. Report-only; no source edited.

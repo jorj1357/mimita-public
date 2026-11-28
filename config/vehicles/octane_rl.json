@@ -29,7 +29,9 @@
   "downforce": 0.0,
   "bodyFriction": 0.30,
   "bodyWallFriction": 0.30,
-  "bodyRestitution": 0.30,
+  // No world rebound. Car-ball contact still uses the ball's 0.6 restitution
+  // and the shared RL hit curve; a car must not bounce off walls/ceilings.
+  "bodyRestitution": 0.0,
   "reboundScale": 1.0,
   "coastDeceleration": 0.0,
   "coastSpinDamping": 0.0,
@@ -38,7 +40,7 @@
   "linearDamping": 0.0,
   "angularDamping": 0.0,
   "maxAngularSpeed": 24.0,
-  "sleepLinearThreshold": 0.10,
+  "sleepLinearThreshold": 0.50,
   "sleepAngularThreshold": 0.10,
   "sleepRequiredTicks": 40,
 
