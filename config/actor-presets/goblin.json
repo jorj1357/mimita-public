@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "id": "goblin",
+  "display_name": "Goblin",
+  "movement_preset": "default",
+  "movement_executor": "sandbox_shared",
+  "weapon_set": "goblin",
+  "starting_weapon": "monster_goblin_claws",
+  "behavior_profile": "aggressive",
+  "health": {
+    "max": 90,
+    "spawn": 90
+  },
+  "avatar": {
+    "forced": true,
+    "name": "monsternormal",
+    "allowed": ["monsternormal"]
+  },
+  "presentation": {
+    "damage_numbers": true,
+    "hit_effects": true,
+    "world_impact_effects": true,
+    "blood_effects": true,
+    "muzzle_flash": false,
+    "hit_markers": true,
+    "hit_sounds": true
+  }
+}

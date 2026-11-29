@@ -511,3 +511,82 @@ Progress on payload1 and a mechanism update. Changes now in generation 874: (1) 
 ### 2026-11-29T04:49:35.970Z — payload-vertical-continue
 
 Final item status from the vertical-planner work on generation 880, run 20261129_044533 (payload1, 23 NPCs, 112.9 s, no crash): npc.climb-step fired 3 times with actor_bounce=true, so NPCs now reach tall goals by stepping on a same-team actor head when no world surface is reachable (rises 262-295 world units toward goals at z 1437-1442). The climb chain and rocket jump are proven (task-proof-0292c0f19435, task-proof-bd2e7c790114, task-proof-e2ae2347d76c). payload1 still logs 51 below-map respawns in that run, so the fall defect is unchanged by these features and remains map/scenario bound as described above. No process.crash in any of these runs.
+
+## Agent suggestion
+
+### 2026-11-29T17:57:51.660Z — payload-falls-acceptance
+
+Payload acceptance on the current published generation (884) is PASS on mimita-pipes, and the payload1 falls are now classified with a concrete mechanism. Both are measured, not inferred.
+
+ACCEPTANCE (server journal, pinned gen 884)
+- Run 20261129_175010, map mimita-pipes, mode payload, profile tdm-validation, launch mode 15, game DLL generation 884 (game-g884.dll, code hash 6198c3d9d33f).
+- Server journal logs/2026-11-29/20261129_175010/server-01/events.jsonl: last tick 8247, last t 188.1 s.
+- npc.adoption.breakdown: candidate_count 23, newly_simulated_count 23, npc_system_size 23, total_ms 186.1.
+- payload.team-metrics: 11 samples at ~10 s (elapsed 110 s at the last sample); blocked_meters max 23.0 m, blocked_seconds/both_seconds max 2.3 s, pushed_meters max 218.2 m; max_attackers 6, max_defenders 2.
+- npc.ledge-guard 145 events; npc.climb-step 3 events (actor 100009, rise 19.3-20.2 against jump_reach 6.31, step z 844.3 -> 862.4 toward goal z 864.5).
+- npc.below-map.respawned: 0. process.crash: 0.
+- Persisted report: .dev/measurements/20261129_175010-mimita-pipes-acceptance.json. Proof task-proof-459461fcaa22 = proven.
+- Run note: the first attempt 20261129_174809 failed readiness with "client did not observe active mode" and client network.join.map-required-missing required_map_id="" snapshots_received=0; the server in that attempt still ran 2400 ticks, had 23 spawns, 0 crash, 0 below-map, 17 ledge-guard. The retry 175010 reached online and I stopped it after 188 s. This is the known client join defect, not a server fault.
+
+FALLS ON PAYLOAD1 (existing gen-880 run 20261129_044533, re-analyzed)
+- 51 npc.below-map.respawned in 112.9 s across 19 actors; attackers 100000-100010 account for 34, defenders 100011-100022 for 17.
+- These are true free falls, not the earlier "standing below a global threshold" hypothesis: actor 100005, t 137.0 z=1434.95 with world_contact=true and velocity [-97.1,-5.1,-5.83], then fall samples z 1423.4, 1394.5, 1348.0, 1284.2, 1203.0, 1115.5 with vertical velocity rising -40.8 -> -175.0 (terminal), then respawn to z 1435.6. Health stayed 100 for the whole run (server.npc.lifecycle.trace), so no explosion damage; npc.rocket-jump count 0; no collision.arcade_entity events for this actor in the fall window.
+- Mechanism (observed geometry + inference): payload1 is a vertical tower. config/maps/payload1.json route goes cp1 z=1429 -> r1 z=2242 (813 units of rise), and the cart push rate is 10 m/s per attacker, so a 6-attacker push is 60 m/s (`payload.cart_state.cart_velocity_mps.z` reads 59.8 at 6 attackers). The attacker spawn (-234,-22,1429) is identical to `payload.cart_origin`, i.e. inside the 3x3x2 cart box; resolveSafeStandingSpawn pushes raw z 1429 up to safe z 1434.4, so the 23 roster NPCs are stacked 3-5 units above the cart top with spawn_offset_radius 0.5. Actors that leave or are pushed off those platforms fall to the map bottom around z 1113 and are respawned.
+- I am NOT claiming the exact impulse source between cart carry and actor-pair collision; both act on the same packed spawn and both are consistent with the 48-97 m/s planar velocities in the fall samples. What is measured is: true falls from z~1435 to z~1115, no damage, 23 actors on one cart-sized spawn point.
+
+RECOMMENDATION
+- Keep mimita-pipes as the gameplay acceptance map; the acceptance clause (§8) is met there on gen 884.
+- Treat payload1 as a scenario map. Candidate fixes, in order of risk: (1) move payload_attacker_spawn off the cart origin so the roster does not spawn inside the cart, (2) lower push_meters_per_second_per_attacker from 10, (3) add lower catch floors / wider platforms to payload1. Each changes gameplay or authored content, so I am not applying one without a decision.
+
+## Agent suggestion
+
+### 2026-11-29T18:01:46.591Z — payload-falls-acceptance
+
+Payload1 baseline on the current generation and a concrete spawn defect.
+
+BASELINE (gen 884, run 20261129_175802, map payload1, payload, 23 roster NPCs, 65.1 s wall / tick 2066, stopped by me)
+- npc.below-map.respawned: 17 (first at t=50.2 s, all at z 1105.5-1110.4, the map bottom).
+- Reason: the NPCs free-fall from their authored spawns. npc.spawn.resolved for defender 100022 shows raw z 2256.3 and safe z 2221.8 (corr 34.52 m), but npc.collision.fall-sample then reports the actor at z 2256.2 with vertical velocity -25 -> -175 m/s, falling through z 2235, 2196, 2140, 2067, 1980, ..., 1192 before respawn. So the actor is placed at the RAW authored point, not the safe point; the gamemode roster spawn path sets npc.body.pos = gamemodeSpawnPointForActor(...) and calls finalizeServerNpcSpawn, which never applies resolveSafeStandingSpawn. resolveSafeStandingSpawn is only used by adoption (adoptNewServerNpcs) and by the below-map respawn path.
+- The same applies to the payload1 attacker spawn, which is the cart origin (-234,-22,1429): raw_inside_solid=true and the safe point is 5.4 m higher, but the round spawn uses the raw point inside the cart.
+- This is why mimita-pipes shows 0 falls (raw/safe differ by 0.4 m there) while payload1 falls at ~0.26-0.45/s.
+
+FIX (built now)
+- src/network/server-npcs.cpp, spawn-pose check in simulateSharedNpcs: after containActorFinalPose reports a clear pose, probe for floor support with NpcNavigation::groundHeightAt; if there is no floor within 4 units, use the cached safe spawn (resolveNpcSpawnCached on body.respawnPosition) and snap to it when that point has support. Emit npc.spawn.grounded with from/to/corrected_m once per spawn. No per-tick cost; the probe runs only on the spawn tick. Intentional airborne spawns are untouched because the safe point must have support.
+- Build note f6d24ca3e6f9, request build-request-cd3303be2439, expected ~150 s. Proof target: payload1 on the new generation must log npc.spawn.grounded for defenders, drop npc.below-map.respawned well below 17/65 s, and keep mimita-pipes at 0.
+
+## Agent suggestion
+
+### 2026-11-29T18:17:52.481Z — payload-falls-acceptance
+
+Generation 885 result (fix applied: spawn ground snap in src/network/server-npcs.cpp, build note f6d24ca3e6f9, attempt game-dll-20261129T180140320515Z-5215c5).
+
+PAYLOAD1 (run 20261129_181420, 71.6 s, tick ~2100, 23 NPCs)
+- npc.spawn.grounded: 23, all defenders corrected 34.52 m (raw z 2256.3 -> safe z 2221.8 at t=34.8). The 1150-unit spawn free-fall is gone: defenders no longer start at z 2256 in mid-air. Proof task task-proof-d76096c002e9 = proven.
+- npc.below-map.respawned: 19 in 71.6 s (baseline gen 884: 17 in 65.1 s). The remaining falls are not spawn free-falls: e.g. actor 100004 at t=69.8 is grounded at z=1435.0 with a planar velocity of 85.4 m/s, then falls to z=1113. So a second cause remains: actors accumulate very high planar speed (movement max_speed is 20 in config/movement/movement-source.json, fall cap 175) while on the small platforms and leave them.
+- 0 process.crash. Health stayed 100 in the earlier sample of this class; no explosion damage is required.
+
+MIMITA-PIPES (run 20261129_181601, 83.1 s, 23 NPCs, gen 885)
+- 0 process.crash, 0 npc.spawn.grounded (raw/safe differ by ~0.4 m, so the snap does not fire), 64 npc.ledge-guard, 23 NPCs adopted, 6 payload.team-metrics samples (60 s), pushed_meters 99.7, blocked_meters 0 (max_defenders 0 - defenders never reached the contest box in this sample).
+- npc.below-map.respawned: 1 at t=55.2, actor 100001 from (66.7,-87.5,583.9) against map_floor_z 606.3, respawned to the attacker spawn. This is the same below-floor signature as the gen-855 mimita-pipes fall and is not on the spawn path (the snap event did not fire). Gen 884 had 0 in 188 s, so this is either sampling variance or a rare through-floor event; the 843 baseline is 0 and this sample does not strictly meet it.
+
+INTERPRETATION
+- The spawn snap is a real, proven improvement (payload1 defenders no longer spawn 34.5 m in the air) but it is necessary, not sufficient. Remaining payload1 falls are high-planar-speed departures from the floating platforms; remaining mimita-pipes falls are through-floor events.
+- Neither is the safe-spawn path. Candidate next steps, in risk order: (a) spread the roster spawn stack (spawn_offset_radius 0.5) or suppress actor-pair impulse while spawn-protected, (b) map/scenario work on payload1 (wider platforms, catch floors), (c) collision candidate-gathering for the through-floor event (physics-collision-glb-main.cpp, shared physics - needs an owner decision).
+
+## Agent suggestion
+
+### 2026-11-29T19:10:28.243Z — payload-contest-tech
+
+Batch 1 implementation for the contested NPC-vs-NPC payload goal is in the tree (build note 3f87f59ce2a1, request build-request-b9662230a073). Changes:
+
+1. src/npc/npc-behavior-module.cpp assignPayloadRole: every attacker gets role 1 and every defender role 3 (no push cap, no outside holding ring). Attackers ring the cart hull (~1.2 m), defenders ring the interaction-box mid-radius (~5.5 m), so both teams are inside the box. config/gamemodes/payload.json max_push_attackers 6 -> 64 and push_meters_per_second_per_attacker 10 -> 0.5 so a full 12-attacker push is ~6 m/s instead of 120 m/s (the schema default for the rate is 0.2).
+2. src/npc/npc.cpp bhop: skill tier gate now accepts "elite" and "ultra_elite"; ultra gets a longer hold (base 75 vs 45 ticks).
+3. src/npc/npc.cpp movement metric: the fun_cs_rush-only gate is replaced by StructuredLogger::shouldLog(NpcMovement, Important), so every NPC emits the 1 Hz metric and the npc_movement level in config/debuglogger.json is the switch.
+4. Rocket jump: npcCanRocketJump now looks for a rocket-family weapon anywhere in the loadout (npcFindRocketJumpWeapon in npc-internal.h / npc-traversal.cpp), and the traversal applies it so the launcher is equipped and fired in the same tick, then the normal weapon choice resumes. The per-actor launch spread (peer edit) moved from the input owner into the traversal's RocketJump case, because the traversal only emits the request on one tick and the old gate could drop it; the spread behavior is preserved.
+5. Air strafe: while airborne, the wish direction gets an alternating lateral component (sin(t*12) * 0.6), which source-style air acceleration converts into speed. Aim is unchanged.
+6. Slope launch: new NpcNavigation::groundNormalAt (npc-navigation.h/.cpp, fanout 10) returns the floor normal; a grounded actor running up a 23-63 degree ramp with >6 units/s sets dash, and jumps at the lip. Emits npc.slope-launch (1/s) with speed, normal, z.
+7. payload.team-metrics now carries attacker_absent_seconds, max_attacker_absent_seconds, defender_absent_seconds, max_defender_absent_seconds, so the defender win (10 s with no attacker in the box) and "attackers barely away" are directly measurable.
+
+Notes: src/npc/npc.cpp had uncommitted peer edits (nav diagnostics, ledge-ascent fix, volley spread, reaction spread) which are preserved. Header fanout: npc-navigation.h 10, npc-internal.h 9, payload-runtime.h 33; no high-fanout header changed. Build is waiting behind rocket-rl-parity's active build; auto-approve runs when it clears.
+
+Acceptance to measure on the next full mimita-pipes round: max_defenders near team size, both_seconds/elapsed > 0.5, max_attacker_absent_seconds reported, npc.movement-metric present for all 23, bhop_count > 0, npc.rocket-jump > 0, npc.slope-launch > 0, and either payload.finished or payload.overtime-expired.

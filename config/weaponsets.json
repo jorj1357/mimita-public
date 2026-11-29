@@ -320,6 +320,14 @@
       "name": "Bloodtest",
       "description": "Physical projectile AK-47 and Judgment revolver, Bat melee, and Nothing.",
       "weapons": ["bloodtest_ak47", "bloodtest_judgement", "bloodtest_bat", "nothing"]
+    },
+    {
+      "id": 34,
+      "key": "goblin",
+      "name": "Goblin (role)",
+      "description": "Authored monster claws for the RPG goblin. Role-only; not offered to players.",
+      "role_only": true,
+      "weapons": ["monster_goblin_claws", "nothing"]
     }
   ]
 }

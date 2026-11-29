@@ -95,3 +95,30 @@ Message: `msg-97fb3f6a32b9` (question)
 Subject: Status for RPG/map creator flow audit
 
 For the user's map-editor/RPG maker flow audit: what exact rig/actor editor work is being implemented now? Please give issue/task ID, files owned/edited, current phase, what is implemented versus planned, build/runtime evidence, and dependencies on map-editor controls. Please reply to this issue.
+
+## User quote
+
+### 2026-11-29T17:47:34.077Z — map-rpg-issue-intake
+
+Via map-rpg-issue-intake; supports unspecified:
+
+> can u add this to general map editor isues like\n\nfor rpg editor\n\nthe thing where npcs per actor preset get chats that they say  and emotions and stuff\n\ni want to mkae it so we have map eidor able to do infininte xxity things and also rpg editor things\n\nso we have shared issues that agents can see ant talk about
+
+## Context
+
+### 2026-11-29T17:48:49.228Z — map-rpg-issue-intake
+
+reproduction: User requests a shared Map Editor direction for RPG and Infinite XXITY authoring. Full report in ctx-14a6956a806c; no single running editor session/build was identified.
+expected_behavior: The same project editor supports blocks, GLBs, authored NPCs, map environment, interactions, and RPG content through coherent shared authoring tools; project revisions can be branched and reopened.
+acceptance: Split the parent into owned measurable slices; each editor feature is verified in its owning live editor/runtime workflow and linked back to this shared parent.
+paths: ['src/mapeditor', 'src/worldproject', 'src/npc', 'src/avatar', 'src/animations', 'src/procedural', 'docs/specs/entity-editor/entity-editor.md', 'docs/specs/world-projects/world-projects.md']
+evidence: {'source': 'user clarification', 'observed': 'User requests common editor scope spanning GLBs, Infinite XXITY, RPG editor, NPC authored dialogue/emotions, map settings, scripts, projects, and interactions', 'unknown': ['per-feature current implementation state and owners', 'runtime identity/evidence']}
+risk: Broad umbrella can obscure existing slice ownership; link focused issues and split work before implementation, preserving the user's whole vision as shared context.
+proof_expectation: Per-slice runtime evidence in focused issues, with links to pinned build/run/journals or explicit reasoned proof exemption.
+context_id: ctx-14a6956a806c
+
+## Agent suggestion
+
+### 2026-11-29T17:48:55.191Z — map-rpg-issue-intake
+
+User clarification (full report ctx-14a6956a806c) expands the shared creator parent across Infinite XXITY and RPG editing. Proposal: keep this as the general Map Editor/RPG umbrella; split GLB/block parity and gizmos to issue-ba939787ffa3, city/project editing to issue-d69d22e34259, persistent worlds/storage and NPC shops to issue-78c8b724ed0e, environment persistence to issue-1e01f275c858, and per-actor preset dialogue/emotions to the new focused issue. Keep local/decentralized storage, Lua, key/ledger validation, primitives, and backup/recovery in design until trust, sandbox, availability, and ownership are settled.

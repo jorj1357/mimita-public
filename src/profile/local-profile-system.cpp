@@ -54,8 +54,10 @@ void LocalProfileSystem::init()
 
     const json current = readJson(CURRENT_PROFILE_PATH, json::object());
     currentUsername_ = current.value("username", "");
-    if (currentUsername_.empty())
+    if (currentUsername_.empty()) {
         currentUsername_ = makeFallbackUsername();
+        writeJson(CURRENT_PROFILE_PATH, json{{"username", currentUsername_}});
+    }
 
     std::printf("[LOCAL PROFILE] active username=\"%s\" dev-auth-only=1\n",
                 currentUsername_.c_str());

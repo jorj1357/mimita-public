@@ -230,18 +230,19 @@ int assignPayloadRole(mimita_npc_behavior::PayloadRoleV1& role)
         return 0;
     const bool attacking = role.team == role.attackerTeam;
     if (!attacking && role.team != role.defenderTeam) return 0;
-    const int availablePushers = std::max(0, role.maxPushAttackers - role.humanPushers);
-    const bool push = attacking && role.teamSlot < availablePushers;
-    const bool contest = !attacking && role.teamSlot == 0;
-    role.outRole = push ? 1u : attacking ? 2u : contest ? 3u : 4u;
-    const int index = push ? role.teamSlot :
-        attacking ? role.teamSlot - availablePushers : role.teamSlot;
+    // Every attacker pushes and every defender contests: no push cap and no
+    // outside holding ring, so the cart is permanently contended by both teams.
+    role.outRole = attacking ? 1u : 3u;
+    const int index = role.teamSlot;
     const float angle = 6.283185307f * static_cast<float>(index % 12) / 12.0f;
     const float halfX = std::max(0.1f, role.interactionSize[0] * 0.5f);
     const float halfY = std::max(0.1f, role.interactionSize[1] * 0.5f);
     const float insideRadius = std::min(1.2f, std::min(halfX, halfY) * 0.6f);
-    const float radius = push ? insideRadius : contest ? insideRadius * 0.3f :
-        std::max(halfX, halfY) + 4.0f + 2.0f * (index / 12);
+    // Attackers ring the cart hull; defenders ring the box mid-radius so both
+    // teams are inside the interaction box but do not stack on each other.
+    const float radius = attacking
+        ? insideRadius
+        : std::min(0.75f * std::min(halfX, halfY), 5.5f);
     const float x = std::cos(angle) * radius;
     const float y = std::sin(angle) * radius;
     const float* m = role.interactionTransform;

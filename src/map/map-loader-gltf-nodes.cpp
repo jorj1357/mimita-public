@@ -32,7 +32,8 @@ extern void appendGLBMeshPrimitive(
     const tinygltf::Primitive& primitive,
     const glm::mat4& transform,
     const std::vector<std::uint32_t>& materialTextures,
-    Mesh& mesh
+    Mesh& mesh,
+    std::uint32_t fallbackTexture = 0
 );
 
 namespace {
@@ -134,7 +135,8 @@ void walkNode(
     Mesh& mesh,
     std::unordered_set<int>& activeNodes,
     int depth,
-    Mesh* skyMesh = nullptr
+    Mesh* skyMesh = nullptr,
+    std::uint32_t fallbackTexture = 0
 ) {
     if (nodeIndex < 0 || nodeIndex >= (int)model.nodes.size())
     {
@@ -188,7 +190,7 @@ void walkNode(
 
         const size_t firstVertex = target.verts.size();
         for (int primIndex = 0; primIndex < (int)gltfMesh.primitives.size(); ++primIndex)
-            appendGLBMeshPrimitive(model, node.mesh, primIndex, gltfMesh.primitives[primIndex], world, materialTextures, target);
+            appendGLBMeshPrimitive(model, node.mesh, primIndex, gltfMesh.primitives[primIndex], world, materialTextures, target, fallbackTexture);
         if (&target != skyMesh && target.verts.size() > firstVertex)
         {
             MapGLBObject object;
@@ -220,7 +222,7 @@ void walkNode(
     }
 
     for (int child : node.children)
-        walkNode(model, child, world, materialTextures, mesh, activeNodes, depth + 1, skyMesh);
+        walkNode(model, child, world, materialTextures, mesh, activeNodes, depth + 1, skyMesh, fallbackTexture);
 
     activeNodes.erase(nodeIndex);
 }
@@ -232,7 +234,8 @@ void walkGLBScene(
     const std::vector<std::uint32_t>& materialTextures,
     Mesh& mesh,
     int sceneIndex,
-    Mesh* skyMesh)
+    Mesh* skyMesh,
+    std::uint32_t fallbackTexture)
 {
     if (sceneIndex >= 0 && sceneIndex < (int)model.scenes.size())
     {
@@ -241,7 +244,7 @@ void walkGLBScene(
         for (int node : scene.nodes)
         {
             std::unordered_set<int> activeNodes;
-            walkNode(model, node, glm::mat4(1.0f), materialTextures, mesh, activeNodes, 0, skyMesh);
+            walkNode(model, node, glm::mat4(1.0f), materialTextures, mesh, activeNodes, 0, skyMesh, fallbackTexture);
         }
     }
     else
@@ -254,7 +257,7 @@ void walkGLBScene(
             for (int primIndex = 0; primIndex < (int)gltfMesh.primitives.size(); ++primIndex)
             {
                 std::vector<std::uint32_t> dummyMaterials;
-                appendGLBMeshPrimitive(model, meshIndex, primIndex, gltfMesh.primitives[primIndex], glm::mat4(1.0f), materialTextures, mesh);
+                appendGLBMeshPrimitive(model, meshIndex, primIndex, gltfMesh.primitives[primIndex], glm::mat4(1.0f), materialTextures, mesh, fallbackTexture);
             }
         }
     }

@@ -154,3 +154,78 @@ canu put this all as  issue in teh issue tracker ?
 ### 2026-11-28T18:16:02.046Z — build-wait-reviewer
 
 Routing/evidence repair by build-wait-reviewer: duplicate issue-263445630d0c was an identical intake created 30s earlier and is now closed as a duplicate; this issue is the single canonical tracker entry (linked context ctx-86635dce35df). The original verbatim user message was NOT in the brain (the wake context stored only the follow-up 'canu put this all as issue'); I recovered it from codex session rollout 2026-11-28T12-43-16-01a22341-0da2-75a0-8a9b-c5b68da90362.jsonl line 13 and appended it as issue quote #80 so the report is preserved verbatim. No runtime proof applies yet; keep scope on this umbrella plus dependency slices issue-565902eed8a7, issue-2ecdfa48ec44, issue-29115dfd03db, issue-5251f107d7c3 and do not create another RPG-world umbrella.
+
+## User quote
+
+### 2026-11-29T17:47:36.033Z — map-rpg-issue-intake
+
+Via map-rpg-issue-intake; supports unspecified:
+
+> for rpg editor the thing where npcs per actor preset get chats that they say and emotions and stuff. ... we also need general interaction system. ... NPC should say, hi, welcome to whatever shop. What item would you like? ... If you say yes, then you get the item, you lose that amount of gold, but you get that item. ... it saves to the data. ... figure out if somebody is not connected to the server and then connects, how to catch them up with all the updates that have happened so far.
+
+## User quote
+
+### 2026-11-29T17:47:36.651Z — map-rpg-issue-intake
+
+Via map-rpg-issue-intake; supports unspecified:
+
+> for the RPG editor, I think the newest things we would need is like some kind of data storage like local. We don't have to replicate to the dedicated central database. ... try to do some kind of verification that like, okay, I actually did kill the goblin and I actually do have this much gold. ... I want to plan that out more. ... decentralized data storage. I don't know. So that just needs more planning.
+
+## Context
+
+### 2026-11-29T17:48:51.983Z — map-rpg-issue-intake
+
+reproduction: User proposes local or decentralized RPG storage and multi-player replication/rejoin catch-up; no architecture or implementation scenario is selected yet.
+expected_behavior: An agreed storage design preserves RPG progression and inventory, validates reward claims, propagates updates to connected peers, and catches up reconnecting players while defining recovery/backups and trust boundaries.
+acceptance: Design decision records data ownership, authority, signing/keys, anti-fabrication validation, synchronization/rejoin, conflict resolution, portability, and backup/recovery; implementation is split only after design review.
+paths: ['docs/specs/world-projects/world-projects.md', 'docs/specs/networking/networking.md', 'docs/specs/distribution/distribution.md']
+evidence: {'source': 'user planning request', 'observed': 'User wants to plan local/decentralized storage, verifiable RPG rewards, connected-client replication, reconnect catch-up, and portability', 'unknown': ['desired threat model and trust guarantees', 'whether data resides on clients, peers, or trusted servers', 'acceptable cost and backup strategy']}
+risk: Client-held private keys and peer ledgers do not by themselves establish truthful gameplay or loss-proof recovery; define authoritative validation, adversarial cases, key loss, and availability before implementation.
+proof_expectation: Architecture/design review and threat model before runtime proof; later implementation requires pinned multi-client persistence, reward validation, and reconnect catch-up evidence.
+context_id: ctx-14a6956a806c
+
+## Context
+
+### 2026-11-29T17:48:54.073Z — map-rpg-issue-intake
+
+reproduction: User requests authored NPC interactions and shops that use dialogue, item previews, prices, purchases, inventory persistence, and multiplayer updates/catch-up.
+expected_behavior: NPC interactions use shared interaction and inventory/economy owners; shop choices clearly present item information and authoritative purchase result, and connected/rejoining players receive consistent state.
+acceptance: Split interaction/dialogue, shop presentation, purchase authority, data persistence and replication into measurable slices tied to current issues/specs before implementation.
+paths: ['docs/specs/actor-presets/actor-presets.md', 'docs/specs/npc-behavior/npc-behavior.md', 'docs/specs/networking/networking.md', 'docs/specs/world-projects/world-projects.md']
+evidence: {'source': 'user planning request', 'observed': 'User described 2D/3D NPC shop interaction, prices, insufficient funds, item previews, purchase and replication', 'unknown': ['current RPG economy/inventory capability and owner', 'shop UI and item-stat representation']}
+risk: Client-side rewards or purchases could be forged or diverge; purchases must follow server-authoritative economy and inventory rules.
+proof_expectation: Later pinned multi-client run journals authoritative interaction, item/currency delta, persistence and rejoin state; visual confirmation of shop and item preview.
+context_id: ctx-14a6956a806c
+
+## User quote
+
+### 2026-11-29T18:18:53.589Z — rpg-data-saving-brainstorm
+
+Via rpg-data-saving-brainstorm; supports unspecified:
+
+> what i want to do is like map editor like npc interact and open 2d shop gui, give gold and get an item ... kill monster = instant give u like 5-15 gold and like 2-5 xp ... ok i kill monster i have 10 gold 5 xp total now and a wooden sword
+
+## Context
+
+### 2026-11-29T18:18:54.251Z — rpg-data-saving-brainstorm
+
+reproduction: User also requests console inventoryshow 1|0, NPC shop interaction, reward pickup, item drop, and player trade; use the existing inventory-opening feature issue as the UI slice and the RPG economy issue for persistence/authority.
+expected_behavior: The inventory display, save/load commands, shop purchases, pickups, drops and trades all modify one world-scoped profile/economy state owner and persist/reconcile through that owner's rules.
+acceptance: Inventory UI can display item name/stats/tooltips and cursor state; each state mutation is atomic, journaled, persisted and correctly restored; networked trades have both parties' acceptance and no duplicate/lost items.
+paths: ['src/worldproject', 'src/interaction', 'docs/specs/world-projects/world-projects.md', 'docs/specs/actor-presets/actor-presets.md']
+evidence: {'source': 'user request', 'unknown': ['existing inventory GUI and shared action implementation', 'shop flow owner and exact interaction key mapping']}
+risk: Parallel command/UI/shop inventory mutations could diverge or duplicate items; route all mutations through one state owner.
+proof_expectation: Pinned local save/load and inventory UI visual proof; subsequent live multi-client journal proof for authoritative shop/trade/pickup and reconnect replication.
+context_id: ctx-5ed45c1e3d10
+
+## Agent suggestion
+
+### 2026-11-29T18:37:06.593Z — rpg-mode-plan
+
+Proposal (rpg-mode-plan): treat this issue as the one tracker for the RPG vertical and keep the slice list here so any agent opening it has the whole ask. User asks captured today (verbatim contexts: ctx-cc3f1ce5d9fa, ctx-14a6956a806c, ctx-5ed45c1e3d10, ctx-ca87f99c19c6): (1) durable data storage with no central database, surviving very long offline gaps and open-source-safe; (2) one map editor for infinite-xxity and RPG authoring, with GLB nodes getting the same properties and gizmos as blocks (material picker, collision, anchor, visible, rename/rotate/scale); ambient, lighting and skybox editing; (3) author a monster end to end: avatar/body, animations, weapons, weapon effects; (4) RPG data saving, a 2D shop GUI, interact to open, backspace to drop a carried tool, touching it to pick it up; (5) NPC chat from an emotion or just random lines read from JSON at any time. Explicitly NOT this issue: NPC movement/jitter, which another agent owns in issue-73dd62d8fcae. Must reuse existing owners: config/actor-presets + roles.json, animation overrides (but see per-world scoping need), config/weapons/pose weapon-pose.json, chat, persistence, the shared interaction action surface, and map-editor. Proposed first vertical slice: one authored monster in one authored world that walks, carries a weapon, fires with a visible effect, takes damage, and whose world state survives save/reload/restart. Open decisions before implementation: where RPG profile/economy state lives and its schema and authority; whether a dropped tool is an item entity or a world object; the emotion data model (enum vs scalar) and its file. Gap: no scripting or quest system is owned anywhere; the RPG spec only says interactions use shared actions and no arbitrary downloaded scripts, so quest/dialogue scripting needs a design decision, not an implementation yet.
+
+## Agent suggestion
+
+### 2026-11-29T19:05:43.562Z — rpg-mode-plan
+
+Locked decisions (rpg-mode-plan, user-confirmed 2026-11-29): (1) RPG progress lives per world under the per-user root, not the checkout: %LOCALAPPDATA%/Mimita/WorldProjects/<project>/profiles/<account>.json, keyed world--player today, and userdata/ must be gitignored; world projects already live there via src/worldproject. (2) Kill rewards are server-authoritative: the server counts the kill from its own damage events and writes gold/xp; no client claims, no sanity heuristics; solo is the same architecture with the player as the only client. (3) Manual gold/xp/item edits are admin commands requiring host + the dev-superadmin password in config/dev-superadmin.local.json, journaled with actor and delta. (4) A dropped tool is a real world entity reusing the physical object system: one authoritative drop event, then roughly 1 Hz authoritative position replication, pickup on contact, no duplication or loss. (5) NPC emotions are a fixed list (calm/friendly/angry/scared) with per-emotion line pools in the actor preset. (6) Per-world animation/appearance overrides beat global overrides. (7) Scripting is the last slice: embed Luau, allow authored local scripts, server scripts plus client-only scripts, trigger volumes firing onTouch on the server tick, exposed API for spawn/gold/skybox/sounds/VFX; this needs the RPG/content spec changed from 'no arbitrary downloaded scripts' to 'authored local scripts allowed'. (8) Slice order: data model+authority, goblin monster vertical, authoring surface (GLB parity, per-part color, layered materials+UV, skybox/lights), interact-inventory-shop, drop/pickup, chat+emotions, material surface sounds, Luau scripts. (9) First monster proof: goblin with green face and brown limbs via a new per-part color field, claws at config/weapons/monster_goblin_claws/config.json, authored idle/walk/attack/hurt clips, attack hitboxes from weapon-collision-config, active-phase red tint, hurt plus ragdoll death with blood, editable speed and damage, kill pays gold/xp. (10) Out of scope here: NPC movement (issue-73dd62d8fcae) and the long-horizon offline storage design.

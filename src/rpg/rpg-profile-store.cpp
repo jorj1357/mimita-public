@@ -1,0 +1,282 @@
+#include "rpg/rpg-profile-store.h"
+
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <exception>
+#include <system_error>
+#include <utility>
+
+#include <windows.h>
+#include <nlohmann/json.hpp>
+
+namespace {
+using json = nlohmann::json;
+constexpr int kSchemaVersion = 1;
+constexpr int64_t kMaxTestValue = 9000000000000000LL;
+constexpr size_t kMaxItems = 512;
+constexpr size_t kMaxIdLength = 64;
+
+bool safeId(const std::string& id)
+{
+    if (id.empty() || id.size() > kMaxIdLength) return false;
+    for (const unsigned char c : id) {
+        if (!(std::isalnum(c) || c == '_' || c == '-' || c == '.')) return false;
+    }
+    return id != "." && id != "..";
+}
+
+std::filesystem::path profilePath(const std::string& world, const std::string& player)
+{
+    return std::filesystem::path("userdata") / "rpg-profiles" /
+           (world + "--" + player + ".json");
+}
+
+json toJson(const RpgProfileState& state)
+{
+    json items = json::object();
+    for (const auto& [id, quantity] : state.items) items[id] = quantity;
+    return json{{"schema_version", kSchemaVersion},
+                {"revision", state.revision},
+                {"gold", state.gold},
+                {"xp", state.xp},
+                {"items", std::move(items)}};
+}
+
+bool fromJson(const json& value, RpgProfileState& out, std::string& error)
+{
+    if (!value.is_object() || value.value("schema_version", 0) != kSchemaVersion) {
+        error = "unsupported or malformed profile schema";
+        return false;
+    }
+    if (!value.contains("gold") || !value["gold"].is_number_integer() ||
+        !value.contains("xp") || !value["xp"].is_number_integer() ||
+        !value.contains("items") || !value["items"].is_object()) {
+        error = "profile fields have invalid types";
+        return false;
+    }
+    out.revision = value.value("revision", uint64_t{0});
+    out.gold = value["gold"].get<int64_t>();
+    out.xp = value["xp"].get<int64_t>();
+    if (out.gold < 0 || out.gold > kMaxTestValue || out.xp < 0 || out.xp > kMaxTestValue) {
+        error = "gold or XP is outside the supported test range";
+        return false;
+    }
+    const auto& items = value["items"];
+    if (items.size() > kMaxItems) {
+        error = "profile contains too many item definitions";
+        return false;
+    }
+    for (auto it = items.begin(); it != items.end(); ++it) {
+        if (!safeId(it.key()) || !it.value().is_number_integer()) {
+            error = "profile item ID or quantity is invalid";
+            return false;
+        }
+        const int64_t quantity = it.value().get<int64_t>();
+        if (quantity < 0 || quantity > kMaxTestValue) {
+            error = "item quantity is outside the supported test range";
+            return false;
+        }
+        if (quantity > 0) out.items.emplace(it.key(), quantity);
+    }
+    return true;
+}
+
+bool saveAtomic(const std::string& pathText, const RpgProfileState& state, std::string& error)
+{
+    const std::filesystem::path path(pathText);
+    const std::filesystem::path temporary = path.wstring() + L".tmp";
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) { error = "cannot create profile directory: " + ec.message(); return false; }
+    {
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        if (!output) { error = "cannot open temporary profile file"; return false; }
+        output << toJson(state).dump(2) << '\n';
+        output.flush();
+        if (!output.good()) { error = "profile write failed"; return false; }
+    }
+    if (!MoveFileExW(temporary.c_str(), path.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        error = "atomic profile replacement failed (Windows error " +
+                std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    return true;
+}
+
+bool loadProfile(const std::string& pathText, RpgProfileState& state, std::string& error)
+{
+    std::error_code sizeError;
+    const uintmax_t fileSize = std::filesystem::file_size(pathText, sizeError);
+    if (!sizeError && fileSize > 256 * 1024) {
+        error = "profile file exceeds 256 KiB limit";
+        return false;
+    }
+    std::ifstream input(pathText, std::ios::binary);
+    if (!input) { error = "profile file not found"; return false; }
+    try {
+        json root;
+        input >> root;
+        if (!fromJson(root, state, error)) return false;
+        return true;
+    } catch (const std::exception& exception) {
+        error = std::string("profile parse failed: ") + exception.what();
+        return false;
+    }
+}
+}
+
+RpgProfileStore& RpgProfileStore::instance()
+{
+    static RpgProfileStore store;
+    return store;
+}
+
+RpgProfileStore::RpgProfileStore() : worker_([this] { workerLoop(); }) {}
+
+RpgProfileStore::~RpgProfileStore()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stopping_ = true;
+    }
+    wake_.notify_one();
+    if (worker_.joinable()) worker_.join();
+}
+
+void RpgProfileStore::setScope(const std::string& worldId, const std::string& playerId)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    const std::string nextWorld = safeId(worldId) ? worldId : "offline";
+    const std::string nextPlayer = safeId(playerId) ? playerId : "local-player";
+    if (nextWorld != worldId_ || nextPlayer != playerId_) state_ = RpgProfileState{};
+    worldId_ = nextWorld;
+    playerId_ = nextPlayer;
+}
+
+std::string RpgProfileStore::scopePath() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return profilePath(worldId_, playerId_).string();
+}
+
+RpgProfileState RpgProfileStore::snapshot() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return state_;
+}
+
+bool RpgProfileStore::setGold(int64_t value)
+{
+    if (value < 0 || value > kMaxTestValue) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.gold = value;
+    ++state_.revision;
+    return true;
+}
+
+bool RpgProfileStore::setXp(int64_t value)
+{
+    if (value < 0 || value > kMaxTestValue) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.xp = value;
+    ++state_.revision;
+    return true;
+}
+
+bool RpgProfileStore::setItem(const std::string& itemId, int64_t quantity)
+{
+    if (!safeId(itemId) || quantity < 0 || quantity > kMaxTestValue) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_.items.find(itemId) == state_.items.end() && quantity > 0 && state_.items.size() >= kMaxItems) return false;
+    if (quantity == 0) state_.items.erase(itemId);
+    else state_.items[itemId] = quantity;
+    ++state_.revision;
+    return true;
+}
+
+uint64_t RpgProfileStore::enqueueSave()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (queue_.size() + completed_.size() + (active_ ? 1u : 0u) >= 256) return 0;
+    const uint64_t id = nextOperationId_++;
+    queue_.push_back({OperationKind::Save, id, state_.revision,
+                      profilePath(worldId_, playerId_).string(), state_});
+    wake_.notify_one();
+    return id;
+}
+
+uint64_t RpgProfileStore::enqueueLoad()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (queue_.size() + completed_.size() + (active_ ? 1u : 0u) >= 256) return 0;
+    const uint64_t id = nextOperationId_++;
+    queue_.push_back({OperationKind::Load, id, state_.revision,
+                      profilePath(worldId_, playerId_).string(), {}});
+    wake_.notify_one();
+    return id;
+}
+
+std::deque<RpgProfileOperationResult> RpgProfileStore::takeResults()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::deque<RpgProfileOperationResult> results;
+    while (!completed_.empty()) {
+        CompletedOperation completed = std::move(completed_.front());
+        completed_.pop_front();
+        if (completed.result.action == "load" && completed.result.success) {
+            const std::string activePath = profilePath(worldId_, playerId_).string();
+            if (state_.revision == completed.result.revision &&
+                completed.result.path == activePath) {
+                state_ = std::move(completed.loaded);
+                completed.result.applied = true;
+                completed.result.revision = state_.revision;
+            } else {
+                completed.result.success = false;
+                completed.result.message = "load superseded by local edits";
+            }
+        }
+        results.push_back(std::move(completed.result));
+    }
+    return results;
+}
+
+std::size_t RpgProfileStore::pendingCount() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return queue_.size() + completed_.size() + (active_ ? 1u : 0u);
+}
+
+void RpgProfileStore::workerLoop()
+{
+    for (;;) {
+        Operation operation;
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            wake_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
+            if (stopping_ && queue_.empty()) return;
+            operation = std::move(queue_.front());
+            queue_.pop_front();
+            active_ = true;
+        }
+        CompletedOperation completed;
+        completed.result.operationId = operation.id;
+        completed.result.revision = operation.revision;
+        completed.result.path = operation.path;
+        completed.result.action = operation.kind == OperationKind::Save ? "save" : "load";
+        if (operation.kind == OperationKind::Save) {
+            completed.result.success = saveAtomic(operation.path, operation.snapshot,
+                                                  completed.result.message);
+            if (completed.result.success) completed.result.message = "profile saved";
+        } else {
+            completed.result.success = loadProfile(operation.path, completed.loaded,
+                                                   completed.result.message);
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            completed_.push_back(std::move(completed));
+            active_ = false;
+        }
+    }
+}

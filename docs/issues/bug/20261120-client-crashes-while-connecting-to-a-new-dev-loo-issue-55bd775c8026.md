@@ -587,3 +587,47 @@ Cold handoff
 - Ownership: issue-c9b65fb9948e (owner rocket-league-aerial) owns the Payload/mimita-pipes join crash and currently records "journal not found for this PID"; this review adds the managed journals and two dumps that issue lists as missing. No source, build, runtime, or proof record was changed by this reviewer.
 
 Process review: the repeated gap is evidence attribution, not a new connect defect. An unmanaged process (PID 17456) writes its events into a managed run's client-01 journal, yet evidence-watch reported "journal not found for this PID", hiding the crash correlation until manual scanning. One concrete proposal with a measurable target and smallest experiment is appended to issue-cf9cd77eb056 (end-to-end correlated runtime evidence).
+
+## Scheduled independent review
+
+### 2026-11-29T16:53:46.617Z — dashboard-refresh-unification
+
+A bounded independent review was queued as wake wake-4826c1680f19 after 986 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive - no 2026-11-29 client connect crash; 2 gen851 server crashes already owned by issue-c89d18d3b52b; managed mimita-pipes payload join clean on gen874; readiness failures contention-confounded; proof unlinked)
+
+### 2026-11-29T17:06:01.838Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (independent, read-only; no source edit, build, runtime mutation, close, or fix claimed). This is the 8th independent review; all prior reviews above are preserved unchanged.
+
+Scope and readiness: readiness ready=true score=8 missing=[] state=in_review with the same 3 open tasks (new-mode-connect-crash-trace owned by juggernaut-npc-stuck-shooting; welcome-delivery-trace and welcome-transport-label owned by launch-latest-stable-fix). agent-coord proof list --issue issue-55bd775c8026 still returns []: no proof record is linked to any task, so no completion claim is supported. Inspected the retained 2026-11-29 run journals, crash reports, and run.json manifests. No compiler or build was invoked.
+
+Observed facts
+1. No human/GUI run appears in the retained 2026-11-29 evidence. The run manifests today are test_run_kind=parallel_agent_test (55 with the field, 5 partial crash/marker directories). The exact user sequence (start in one room, leave it, start a new server in another mode, connect) was therefore not exercised today; today establishes only automated readiness/lifecycle behavior.
+2. No client connect crash and no reconnect failure recurred in the retained 2026-11-29 journals. A scan of every events*.jsonl under logs/2026-11-29 for ReconnectFailed, 3221225477, 3221226356, or ACCESS_VIOLATION matched only two server journals. 46 of 59 client journals contain network.client.first-packet.received; no client journal contains process.crash and none contains ReconnectFailed.
+3. The only two crashes are server-side and already owned elsewhere. Run 20261129_000521 (gen851, tdm npc elite, atdm) server PID 6028 and run 20261129_000956 (gen851, payload, mimita-pipes) server PID 28608 both died with ACCESS_VIOLATION 0xc0000005 at game-g851.dll+0x754eb3; their reports share the stack GetMimitaNetworkPolicyModuleAPI+0x61b31 -> +0x9cb8c -> GetMimitaGameServerPolicyV1+0xa96b. issue-c89d18d3b52b already records exactly these two runs and proves the cause: gen851 shipped mixed Npc struct layouts (stride 0x59a0 vs 0x59a8) after the npc.h edit, so the stale serverTeamBrainTick loop walks off the heap. This is a cache-freshness defect, not a client connect defect, and should not be re-filed here.
+4. A managed Payload/mimita-pipes join works on a newer generation. Run 20261129_034306 (gen874, payload, mimita-pipes, parallel_agent_test) client PID 32676 received first-packet from 127.0.0.1:63885, applied 330 snapshots, and logged network.mode.active (map=mimita-pipes, mode=payload, participant_count=24, phase=2, server_tick=742) with no client crash, no ReconnectFailed, and no server process.crash. This is contrary to review 563's 2026-11-28 crash on an unmanaged mimita-pipes server, though that unmanaged-server scenario was not retried.
+5. Several parallel_agent_test readiness runs failed today with distinct, ambiguous errors, all under heavy concurrency. Examples on Payload/mimita-pipes: 20261129_042847 (gen879) test client 17164 did not connect to 59996, with the client perf stall-watchdog reporting last_completed_frame=1 and frame_heartbeat_age about 20s; 20261129_043446 (gen879) test client 3892 did not connect to 49901, its journal ending in early startup (music.decode.failed plus runtime.thread.stopped); 20261129_043044 (gen879) client exited before active mode; 20261129_043948 (gen880) test server 33156 did not publish a local gameplay port; 20261129_024917 (gen867) server stalled before active mode, max_tick_stall_ms=25106.9; 20261129_030515 (gen868) client did not observe active mode after 2400 server ticks; 20261129_030641 (gen868) server stalled before active mode. Twelve runs were created within 04:23-04:39Z, several failing simultaneously.
+
+Inference and uncertainty
+- Today's automated evidence does not reproduce a client crash while connecting: managed joins either reached first-packet (46/59) or failed in startup/readiness before a connect attempt (13/59). The 13 no-first-packet clients are not proven to have attempted a connect.
+- The two gen851 crashes are fully attributable to the mixed-layout cache defect already owned by issue-c89d18d3b52b; they are not evidence about the user GUI connect-crash class.
+- The readiness failures in item 5 are consistent with contention from concurrent parallel test runs, but the failure events do not record concurrent-run count or host CPU/memory at failure time, so resource confound versus a real connect/startup defect cannot be separated from the journals alone. I did not attribute a cause to any of them.
+- The exact user path (leave room, new server, another mode, connect) and the unmanaged-server Payload join from review 563 remain unretried on gen874/884.
+
+Contrary evidence
+- A managed mimita-pipes payload join and active mode on gen874 (034306) succeeded, which argues against a universal Payload/mimita-pipes join defect.
+- No token_not_found, no ReconnectFailed, and no client ACCESS_VIOLATION appears in the 2026-11-29 journals, so the earlier slot-erase, reconnect-token, and client-crash hypotheses are not supported today.
+
+Next discriminating check (one, not performed by this reviewer)
+Run the exact user sequence once on the current build through the root dev-loop, unmanaged-server variant included: start mode A and connect, leave the room, start a second (unmanaged) server in mode B on a different mode/map, connect a fresh client to it, and hold about 15s past Connected. Acceptance: for the same client PID, the journal shows first-packet, join.accepted, network.mode.active, or, if it crashes, the first missing transition and process.crash with the resolved faulting module/offset; record managed-vs-unmanaged server build identity. This directly closes the gap left by review 563 and item 1.
+
+Cold handoff
+- No-crash / no-reconnect evidence: logs/2026-11-29/20261129_034306 (client first-packet, network.mode.active, 330 snapshots, no crash).
+- Gen851 crashes already attributed: logs/2026-11-29/20261129_000521/server-01/events.jsonl and 20261129_000956/server-01/events.jsonl; C:\Users\guita\AppData\Local\MiMITA\crashes\crash-2026-11-28_19-05-56-6028.txt and crash-2026-11-28_19-10-26-28608.txt; owner issue-c89d18d3b52b.
+- Readiness/contention failures: logs/2026-11-29/20261129_{024917,030515,030641,042847,043044,043446,043948}/dev-loop/events.jsonl (dev-loop.parallel-run.failed reasons as quoted).
+- Proof: agent-coord proof list --issue issue-55bd775c8026 still empty. No source, build, runtime, or proof record was changed by this reviewer.
+
+Process review: the repeated gap is attribution of readiness failures, not a new connect defect. The dev-loop.parallel-run.failed event records only a free-text error, so today's failures with different causes (client did not connect, client stalled at frame 1, client exited before active, server did not publish a port, server stalled before active) cannot be classified as contention-confounded versus a real defect without manual journal scanning, and today they all ran concurrently. This belongs to the existing contention owner issue-16e2cf31162b; I appended one specific measurable proposal there rather than duplicating it here.

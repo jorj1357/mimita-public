@@ -119,6 +119,13 @@ struct PayloadRuntime
     float metricsBlockedMeters = 0.0f;
     int metricsMaxAttackers = 0;
     int metricsMaxDefenders = 0;
+    // Current consecutive seconds with no actor of that team in the box, and
+    // the longest streak this round. The defender win is exactly a long
+    // attacker-absent streak during overtime.
+    float metricsAttackerAbsentSeconds = 0.0f;
+    float metricsMaxAttackerAbsentSeconds = 0.0f;
+    float metricsDefenderAbsentSeconds = 0.0f;
+    float metricsMaxDefenderAbsentSeconds = 0.0f;
     float metricsLastEmitSeconds = 0.0f;
 
     // Per-actor healing remainder in ticks. Keeps 1 HP / 10 ticks exact.

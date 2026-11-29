@@ -78,7 +78,7 @@ systems first. Use this default order:
 | Time, dates, filenames, or generated artifacts | `docs/architecture/time-and-formatting/time-and-formatting.md` |
 | In-game UI, HUD, menus, text | `docs/specs/gui/guiv2.md`, `docs/skills/documentation-checker-v1.md` |
 | Vehicles, skateboards, BMX, vehicle controls, and the vehicle arena | `docs/specs/vehicles/vehicles.md`, `docs/specs/vehicles/vehicles-skateboard.md`, `docs/specs/vehicles/vehicles-bmx.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/gamemodes/vehicle-arena.md` |
-| Replay, in-game video creation, or distribution | `docs/specs/replay/replay.md`, `docs/specs/creator-tools/video-editor.md`, `docs/specs/distribution/distribution.md`, `docs/specs/performance/performance.md` |
+| Replay, in-game video creation, distribution, or currency with outside value | `docs/specs/replay/replay.md`, `docs/specs/creator-tools/video-editor.md`, `docs/specs/distribution/distribution.md`, `docs/specs/data-saving/real-world-value-currency-proposal.md`, `docs/specs/performance/performance.md` |
 | Generated character speech or voice chat | `docs/specs/live-voice-generation/live-voice-generation.md`, `docs/specs/ingame-chat/voice-chat.md`, `docs/specs/moderation/moderation.md` |
 | Damage, weapons, knockback | `docs/specs/weapons/weapons.md`, `docs/specs/networking/networking.md`, `docs/specs/networking/contact-authority.md`, `docs/specs/networking/visible-hit-volumes.md` |
 | Destructible world, map cuts, physical fragments, map reset | `docs/specs/destructible-world/destructible-world.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/networking/networking.md` |
@@ -143,7 +143,7 @@ systems first. Use this default order:
 | Entity, component, or ECS migration | `docs/architecture/ecs-entity-etc/ecs.md`, `docs/architecture/ecs-entity-etc/ecs-migration.md`, `docs/architecture/live-development/hot-kernel.md`, `docs/architecture/player-npc-systems/player-npc-systems.md` |
 | Reusable collision/volume queries or soft-fit movement | `docs/architecture/collision/collision.md`, `docs/specs/movement/movement.md`, `docs/specs/gamemodes/gamemodes.md` |
 | VPS inspection or repository-to-production comparison | `docs/operations/vps-audit.md`, `docs/operations/vps-deployment/vps-deployment.md`, `docs/operations/task-completion/task-completion.md` |
-| Persistent progression, rewards, profiles, leaderboards | `docs/specs/data-saving/data-saving.md`, `docs/operations/vps-audit.md`, `docs/operations/todo-sort-these/persistence-recovery.md` |
+| Persistent progression, rewards, profiles, leaderboards, or same-server RPG profile sync | `docs/specs/data-saving/data-saving.md`, `docs/specs/data-saving/rpg-world-profile-sync.md`, `docs/operations/vps-audit.md`, `docs/operations/todo-sort-these/persistence-recovery.md` |
 | Website architecture, VPS website operations, database availability, and site recovery | `docs/architecture/website/website-architecture.md`, `docs/operations/website-operations.md`, `docs/operations/website-agent-deployment.md`, `docs/operations/vps-deployment/vps-deployment.md`, `docs/operations/vps-audit.md`, `docs/operations/todo-sort-these/persistence-recovery.md` |
 
 Also read `docs/regressions/README.md` for any bug or human-reported

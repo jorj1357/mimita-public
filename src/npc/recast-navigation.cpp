@@ -532,8 +532,8 @@ bool buildTileNavData(const World& world, const NavigationAgentProfile& profile,
             glm::max(tri.a, glm::max(tri.b, tri.c))};
         if (triBox.max.x < tileMin.x - 1.0f ||
             triBox.min.x > tileMax.x + 1.0f ||
-            triBox.max.y < tileMin.y - 1.0f ||
-            triBox.min.y > tileMax.y + 1.0f)
+            triBox.max.z < tileMin.z - 1.0f ||
+            triBox.min.z > tileMax.z + 1.0f)
             continue;
         const int base = static_cast<int>(verts.size() / 3);
         for (const glm::vec3& v : {tri.a, tri.b, tri.c}) {
@@ -585,6 +585,11 @@ bool buildTileNavData(const World& world, const NavigationAgentProfile& profile,
     rcMarkWalkableTriangles(&context, cfg.walkableSlopeAngle, verts.data(),
                             static_cast<int>(verts.size() / 3), tris.data(),
                             triCount, areas.data());
+    // Tiled bakes must report the same walkable-triangle evidence as the
+    // single-mesh bake; without this the bake-success record always claimed 0
+    // walkable triangles, which hid whether a map produced usable navmesh.
+    for (unsigned char a : areas)
+        if (a != 0) ++data.walkableTriangleCount;
     if (!rcRasterizeTriangles(&context, verts.data(),
                               static_cast<int>(verts.size() / 3), tris.data(),
                               areas.data(), triCount, *data.heightfield,
@@ -700,10 +705,14 @@ bool buildTiledNavMesh(const World& world, const NavigationAgentProfile& profile
         return false;
     }
     tileOrigin = bmin;
+    // Detour indexes tiles in the horizontal (x,z) plane with y up, so the
+    // second tile axis must be the recast z extent, not the vertical y extent.
+    // Indexing y here made every tile live in the z=0 grid row, so any query
+    // away from that row (nearest polygon) failed and actors could not path.
     tileCountX = std::max(1, static_cast<int>(std::ceil(
         (bmax.x - bmin.x) / kNavTileSize)));
     tileCountY = std::max(1, static_cast<int>(std::ceil(
-        (bmax.y - bmin.y) / kNavTileSize)));
+        (bmax.z - bmin.z) / kNavTileSize)));
 
     dtNavMeshParams params{};
     rcVcopy(params.orig, &tileOrigin.x);
@@ -723,10 +732,12 @@ bool buildTiledNavMesh(const World& world, const NavigationAgentProfile& profile
         for (int tx = 0; tx < tileCountX; ++tx) {
             const glm::vec3 tileMin(
                 tileOrigin.x + tx * kNavTileSize,
-                tileOrigin.y + ty * kNavTileSize, bmin.z - 1.0f);
+                bmin.y - 1.0f,
+                tileOrigin.z + ty * kNavTileSize);
             const glm::vec3 tileMax(
-                tileMin.x + kNavTileSize, tileMin.y + kNavTileSize,
-                bmax.z + 1.0f);
+                tileMin.x + kNavTileSize,
+                bmax.y + 1.0f,
+                tileMin.z + kNavTileSize);
             unsigned char* data = nullptr;
             int dataSize = 0;
             std::string tileError;
@@ -792,10 +803,12 @@ struct RecastNavigationBackend::State
             const int ty = static_cast<int>(key & 0xffffffffu);
             const glm::vec3 tileMin(
                 tileOrigin.x + tx * kNavTileSize,
-                tileOrigin.y + ty * kNavTileSize, recastBoundsMin.z - 1.0f);
+                recastBoundsMin.y - 1.0f,
+                tileOrigin.z + ty * kNavTileSize);
             const glm::vec3 tileMax(
-                tileMin.x + kNavTileSize, tileMin.y + kNavTileSize,
-                recastBoundsMax.z + 1.0f);
+                tileMin.x + kNavTileSize,
+                recastBoundsMax.y + 1.0f,
+                tileMin.z + kNavTileSize);
             unsigned char* data = nullptr;
             int dataSize = 0;
             std::string tileError;
@@ -878,14 +891,19 @@ void RecastNavigationBackend::markDirtyTiles(const glm::vec3& boundsMin,
     };
     const int maxX = mState->tileCountX - 1;
     const int maxY = mState->tileCountY - 1;
+    // Tile rows are the recast z axis (world -y); the caller passes world
+    // bounds, so convert before deriving the row range. Using world y here
+    // addressed the vertical axis and marked the wrong tiles.
+    const float recastZ0 = std::min(-boundsMin.y, -boundsMax.y);
+    const float recastZ1 = std::max(-boundsMin.y, -boundsMax.y);
     const int x0 = std::max(0, std::min(maxX,
         toTile(boundsMin.x, mState->tileOrigin.x)));
     const int x1 = std::max(0, std::min(maxX,
         toTile(boundsMax.x, mState->tileOrigin.x)));
     const int y0 = std::max(0, std::min(maxY,
-        toTile(boundsMin.y, mState->tileOrigin.y)));
+        toTile(recastZ0, mState->tileOrigin.z)));
     const int y1 = std::max(0, std::min(maxY,
-        toTile(boundsMax.y, mState->tileOrigin.y)));
+        toTile(recastZ1, mState->tileOrigin.z)));
     const int64_t count = static_cast<int64_t>(x1 - x0 + 1) *
                           static_cast<int64_t>(y1 - y0 + 1);
     if (count <= 0)

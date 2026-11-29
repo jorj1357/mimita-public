@@ -82,7 +82,8 @@ bool loadWorldFromGLB(World& world, const char* path,
     Debug::log(Debug::Category::GLB, "[WORLD GLB] before loadGLB\n");
 
     auto tStart = std::chrono::steady_clock::now();
-    candidate.mesh = loadGLB(resolvedPath.c_str(), true, &candidate.skyMesh, &timing, &metrics);
+    candidate.mesh = loadGLB(resolvedPath.c_str(), true, &candidate.skyMesh,
+                              &timing, &metrics, "wallv2");
     timing.parse_glb = msSince(tStart);
 
     Debug::log(Debug::Category::GLB, "[WORLD GLB] after loadGLB\n");
@@ -193,6 +194,31 @@ bool loadWorldFromGLB(World& world, const char* path,
         path,
         (int)world.collisionMesh.triangles.size(),
         (int)world.spawnPoints.size());
+    nlohmann::json surfaceMaterials = nlohmann::json::object();
+    int untexturedBatches = 0;
+    int defaultMaterialBatches = 0;
+    for (const Mesh::Batch& batch : world.mesh.batches)
+    {
+        const std::string material =
+            batch.materialName.empty() ? "default" : batch.materialName;
+        surfaceMaterials[material] =
+            surfaceMaterials.value(material, 0) + 1;
+        if (batch.texture == 0)
+            ++untexturedBatches;
+        if (material == "default")
+            ++defaultMaterialBatches;
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map.surface.materials", "map-load",
+        "render surface material coverage", 0,
+        nlohmann::json{
+            {"requested_path", path ? path : ""},
+            {"batches", world.mesh.batches.size()},
+            {"untextured_batches", untexturedBatches},
+            {"default_material_batches", defaultMaterialBatches},
+            {"materials", surfaceMaterials}},
+        __FILE__, __LINE__, __FUNCTION__);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map.load-success", "map-load", "render_and_collision_geometry_ready", 0,

@@ -587,6 +587,21 @@
       "spawn_group": "jason_spawn",
       "avatar": "jason",
       "avatar_forced": true
+    },
+    {
+      "id": "goblin",
+      "display_name": "Goblin",
+      "team": 0,
+      "team_id": "goblins",
+      "health": 90,
+      "movement_preset": "default",
+      "actor_preset": "goblin",
+      "weapon_set": "goblin",
+      "starting_weapon": "monster_goblin_claws",
+      "behavior_profile": "aggressive",
+      "spawn_group": "goblins_spawn",
+      "avatar": "monsternormal",
+      "avatar_forced": true
     }
   ]
 }

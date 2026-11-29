@@ -2348,6 +2348,50 @@ void simulateSharedNpcs(SOCKET sock,
                 respawnServerNpc(n, world);
                 continue;
             }
+            // A gamemode spawn places a roster NPC at the authored point and
+            // skips resolveSafeStandingSpawn. On payload1 the defender point is
+            // 34.5 m above the floor and the attacker point is inside the cart,
+            // so the actor starts in the air and free-falls to the map bottom.
+            // Snap once per spawn to the cached safe standing point, but only
+            // when the safe point has support so intentional airborne spawns
+            // are left alone.
+            if (clear)
+            {
+                constexpr float kSpawnSupportProbe = 4.0f;
+                constexpr float kNoFloor = -1.0e5f;
+                if (NpcNavigation::groundHeightAt(world, n.body.pos,
+                                                  kSpawnSupportProbe, 0.35f) <= kNoFloor)
+                {
+                    const glm::vec3 safeSpawn = resolveNpcSpawnCached(
+                        world, n.id, n.body.respawnPosition).safeSpawn;
+                    if (glm::length(safeSpawn - n.body.pos) > 0.05f &&
+                        NpcNavigation::groundHeightAt(world, safeSpawn,
+                                                      kSpawnSupportProbe, 0.35f) > kNoFloor)
+                    {
+                        n.body.pos = safeSpawn;
+                        n.body.vel = glm::vec3(0.0f);
+                        n.body.externalImpulse = glm::vec3(0.0f);
+                        n.body.updateModelWorldTransforms();
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::NpcMovement, StructuredLevel::Important,
+                            "npc.spawn.grounded", std::to_string(n.id),
+                            "spawn had no support; snapped to the resolved safe point",
+                            tick,
+                            {{"actor", n.id},
+                             {"from", {before.x, before.y, before.z}},
+                             {"to", {safeSpawn.x, safeSpawn.y, safeSpawn.z}},
+                             {"corrected_m", glm::length(safeSpawn - before)}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                        auto mirror = npcs.find(n.id);
+                        if (mirror != npcs.end())
+                        {
+                            mirror->second.pos = safeSpawn;
+                            mirror->second.vel = glm::vec3(0.0f);
+                            ++mirror->second.transformEpoch;
+                        }
+                    }
+                }
+            }
         }
 
         // A damage path may not have the real Npc body; pick up its queued

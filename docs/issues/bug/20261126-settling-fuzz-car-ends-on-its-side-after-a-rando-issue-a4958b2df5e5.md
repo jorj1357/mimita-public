@@ -83,3 +83,11 @@ Camera stiffness now has runtime evidence (gen 803). Run 20261127_182931 (stiffn
 ### 2026-11-27T19:10:17.746Z — rocket-rl-settle
 
 DEFINITIVE SOAK RESULT (gen 805, run 20261127_185140): 51 kicks, 51 wheels, side_rests 0, nose_rests 0, tail_rests 0, tilted_rests 0, upright_partial_rests 0, worst settled up_dot 1.0. The throttle recovery window is active (2 s from each new non-upright wheel contact), and the car settled upright at (48.36,10.9) in the same east-wall corner where gen 801 left it on one wheel at up_dot 0.399. Journal: logs/2026-11-27/20261127_185140/server-01/events.jsonl. Acceptance 'only wheels or roof, never side/front/back' is met for throttle recovery; a no-input side rest remains RL-legal and the forced fallback stays a later option.
+
+## User quote
+
+### 2026-11-29T17:27:48.400Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> We need to ensure that there's no bouncing for the wheels. The wheels just sit and you just land on the ground flat. There's no bouncing at all in the actual game. ... my wheels need absolutely zero jitter. ... When I'm on the ground, I need, I think like full friction because right now I don't have full friction on the ground. And I don't just, I need to naturally come to a rest on just my wheels like every single time.

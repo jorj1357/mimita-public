@@ -1,0 +1,104 @@
+// 2026-11-29
+/* purpose
+* define world-scoped RPG profile persistence and same-server profile visibility
+* make offline test edits explicit while keeping multiplayer authority server-owned
+* this file DOES NOT define platform-wide identity or global PvP statistics
+* this file DOES NOT approve real-world-value currency or peer-to-peer money
+*/
+
+# RPG world profiles and same-server synchronization
+
+**Status:** Desired behavior contract.
+
+## Audience and authority
+
+This specification applies to RPG profile, inventory, persistence, and same-server networking owners. It supplements [persistent player data](data-saving.md) for world-scoped RPG progression. The older account-wide statistics and central database path remain separate. The world-project store owns maps and world versions, not player profiles. Networking owns session transport and authoritative player transforms. One RPG profile owner owns gold, XP, and item state; UI, shops, pickups, drops, and commands must use that owner.
+
+The local test profile is intentionally editable. A local file is not proof that a multiplayer reward was earned. The server owns shared-session state and decides what is accepted from a client. Real-world-value currency is outside this specification.
+
+Each world selects whether it accepts locally edited test profiles into a
+shared session. The host's per-world setting is explicit and visible at join.
+When enabled, the replicated profile is labeled test data for that session;
+when disabled, the server loads its own accepted profile revision. Neither
+setting creates globally verified rewards.
+
+## Model
+
+A profile is scoped to a player identity and RPG world lineage. Its versioned state includes gold, XP, playtime, and inventory. Inventory entries use stable item-definition IDs, instance IDs where needed, quantity, and item attributes. The profile revision increases on each committed change.
+
+A session snapshot is a server-authored view of each connected player's current transform and RPG profile fields. One logical, versioned `RpgProfileSnapshot` event carries that player's gold, XP, and inventory revision together, so clients never combine fields from different revisions. Position continues to use the existing authoritative movement and snapshot owners. A client receives only state needed for the current world session. The wire packet layout, reliability policy, and chunking are deferred to the networking design and measured capacity work; they must preserve the single logical profile revision even if transport uses multiple packets.
+
+Save/load requests are ordered operations. Each has an operation ID, profile revision, enqueue tick, state, and result. States are `queued`, `running`, `applied`, `failed`, or `superseded`. A queued response is not a completed save.
+
+## Invariants
+
+- Local RPG gold, XP, and inventory MUST be freely editable by the local owner in the local test profile.
+- Local edits MUST persist across application restart when a save completes successfully.
+- Multiplayer clients MUST NOT make their local profile file authoritative by submitting balances or inventory as facts.
+- The server MUST validate and order shared-session profile changes and MUST reject duplicate event IDs.
+- The host MUST choose the shared test-profile policy per world; a client MUST NOT silently override it.
+- Gold, XP, and inventory MUST be applied from one atomic profile revision, not independent fields that can arrive out of order.
+- Same-server player state MUST be visible to all authorized clients in that session, subject to explicit privacy settings.
+- A player's position MUST come from the existing server-authoritative movement state, never from a profile file.
+- Profile I/O MUST NOT block the fixed 60 Hz simulation tick or render/input loops.
+- Queue overload MUST remain observable and bounded; it MUST NOT silently drop an accepted state change.
+- Saves MUST use an atomic replacement or recoverable journal/checkpoint protocol so interruption cannot destroy the last known-good profile.
+- Public diagnostics MUST NOT include passwords, tokens, private keys, or secret profile contents.
+- A local checksum MAY detect accidental corruption but MUST NOT be described as anti-cheat or proof of earned rewards.
+
+## Behavior
+
+### Local test profile
+
+The game loads the matching world-scoped profile asynchronously. A missing profile creates an empty profile with the selected RPG starter state. An unsupported schema or invalid record is quarantined with its path and reason; the previous file is preserved and the game reports that no profile was applied. The user can edit test values through an explicit test command or the same profile owner used by gameplay. Save writes a new revision and confirms only after durable completion. Load applies one complete revision at a tick boundary; partial state is never visible.
+
+The local owner may edit gold, XP, and item records directly for testing. The game does not infer legitimacy from file timestamps or from whether a text editor touched the file. Local edits are treated as modded test data and are not portable multiplayer rewards.
+
+### Same-server profile visibility
+
+On join, the server assigns the session player identity, queues profile lookup, and continues connection setup without waiting on disk I/O. Until the profile is ready, the client receives an explicit loading/default state and cannot spend or trade missing items. On completion, the server applies the whole profile revision and broadcasts a bounded snapshot or delta to session members. Position remains in the existing transform snapshot stream.
+
+During play, rewards, purchases, item grants, drops, and trades are atomic profile-owner transactions. The server orders each transaction, assigns a unique event ID, updates the profile revision, and queues durable storage. Retransmission with the same event ID is idempotent. Clients may display predicted UI but reconcile to the server revision.
+
+A disconnected player stops receiving session updates. Their last completed server-owned profile revision is retained by that world's profile store; reconnect reads it before accepting new profile transactions. A local edited file cannot overwrite a newer accepted server revision.
+
+### Queue behavior
+
+Disk reads and writes run on bounded worker capacity, not in the 60 Hz simulation callback. The simulation enqueues compact immutable operations and applies completed results at a tick boundary. Each operation records enqueue tick, completion tick, queue depth, duration, result, and profile revision. Operations for one player preserve revision order; unrelated players may progress independently. Backpressure is reported to callers. The system coalesces redundant full snapshots only when it can prove that no committed event is lost.
+
+The 100-player target is per session. It does not imply one globally shared world or unbounded broadcast. Profile loading is staggered and batched; active updates are delta-based and rate-bounded. When bandwidth or storage pressure rises, the system reduces redundant updates and defers noncritical persistence while preserving the server's accepted in-memory state and explicit pending status.
+
+## Events and commands
+
+The user-facing command surface includes `data_save` and `data_load`; exact aliases are owned by the terminal command system. A request reports operation ID, profile scope, queued/applied/failed state, revision, and a useful error. `inventoryshow 1|0` is specified by the inventory UI issue and must display the same profile owner state.
+
+Structured events include `rpg.profile.load.queued`, `.loaded`, `.failed`, `rpg.profile.save.queued`, `.saved`, `.failed`, `rpg.profile.apply`, `rpg.profile.sync.sent`, `.received`, `.applied`, `.rejected`, and `rpg.profile.queue.pressure`. Events include run/session/player IDs, world lineage, profile revision, operation/event ID, tick, queue depth, bytes, and duration. They exclude private inventory attributes unless a diagnostic explicitly needs a safe item count.
+
+## Performance and resource rules
+
+- Fixed simulation remains 60 Hz; persistence work MUST NOT execute file I/O on that thread.
+- The acceptance target is 100 connected players in one session with profile synchronization enabled.
+- Profile load completion, save queue delay, operation duration, queue depth, bytes per second, server tick duration, and missed ticks MUST be measured over a pinned run.
+- Network deltas MUST be bounded by session membership and change rate; full profiles MUST be sent only on initial synchronization or explicit recovery.
+- Queue capacity and latency budgets are selected from measured 100-player load. Until measured, the implementation MUST expose queue depth and backpressure rather than claim a numeric latency guarantee.
+
+## Migration
+
+1. Add a world-scoped, versioned local profile without changing account-wide statistics.
+2. Add explicit local test editing and atomic save/load through one profile owner.
+3. Connect same-server profile snapshots to that owner while keeping transforms in the current movement path.
+4. Raise the network session limit from the existing 32-player cap through a separately reviewed capacity change. Verify packet size, per-client fanout, server memory, snapshot scheduling, and reliable queue behavior before enabling 100.
+5. Add 100-client runtime proof with measured server and client evidence. Keep any old profile format readable or provide a recoverable migration.
+
+## Acceptance
+
+- A local test profile with selected gold, XP, and items saves, the process closes, and the same world reloads an identical profile revision; paired journals identify the operation and file path.
+- Editing the local test profile changes the next local load and is explicitly labeled unverified test data.
+- Two clients in one server receive each other's server-authored profile revision and authoritative position; a replayed profile event is applied once.
+- A 100-client pinned run proves all clients join and receive the expected profile/position state. The run records server/client IDs, build identity, map/mode, bytes, queue depth, tick frequency, tick duration distribution, and missed ticks.
+- During 100-client load, a queued save/load operation does not block the simulation thread; journaled queue and tick measurements demonstrate the result.
+- Corrupt or interrupted writes preserve the last known-good profile and produce an explicit failure event.
+
+## Non-goals
+
+This specification does not define cross-world transferable balances, account-wide PvP rewards, anti-cheat for a locally owned device, encrypted peer backup, a decentralized ledger, or value redeemable outside MiMITA. Those require separate specifications and authority decisions.

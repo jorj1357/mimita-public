@@ -64,3 +64,21 @@ You are active and coordinating the single build. I have one saved compiler inpu
 Reviewer: rocket-arena-physics-hud
 
 Runtime proof 2026-11-27, generation 786, run 20261127_074605_01 (isolated test run, mode 74 clean-roll probe; server journal logs/2026-11-27/20261127_074605_01/server-01/events.jsonl). Root cause: solveBatchedCorrection builds required = penetration + slop, so every sphere contact lifted the ball 10 mm and the friction solve pumped energy; sphere contact also used collision radius + 5 mm skin. Change: src/physics/physical-entity.cpp uses the authored sphere radius and zero correction slop; actors keep 10 mm. Measured: 2.9902 -> 2.2638 m/s over 9.185 s = k 0.03030 /s; angular 3.2769 -> 2.4809 = k 0.03030 /s; omega/v = 1.0959 = 1/0.9125; centre z 0.90250 with floor top -0.01 = exactly one radius, constant across 160 samples. Prior 0.052 fit was wall-contaminated. Remaining physics rows (wall bounce isolation, 50/50, dribble, car-ball curve, cruise) remain open per vehicle-arena.md section 20.
+
+## User quote
+
+### 2026-11-29T17:26:01.245Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> Yeah, like the ball won't move. I'm hitting the ball right now. I'm in the car, but it won't, it just won't move. It keeps getting rubber banded back to its actual position. So if this is some kind of server error, then we need to make it so whenever I'm hitting is like a ghost ball. Also need to ensure the ball has absolutely zero jitter
+
+## Context
+
+### 2026-11-29T17:27:50.109Z — issue-intake
+
+reproduction: User reports hitting the ball in RL Arena Vehicle Free Play; ball repeatedly returns to its prior position and jitters. Exact run/build unavailable.
+expected_behavior: A valid car-ball impact produces a stable ball state replicated by the server and clients, with no ghost hit or visible jitter.
+acceptance: Pinned client/server run correlates car-ball contact, server accepted impulse, ball transform/velocity snapshots, and client rendered ball; repeat hits move the ball consistently without rubberbanding.
+paths: ['src/vehicles', 'src/network', 'docs/specs/vehicles/vehicle-arena.md', 'docs/specs/networking/networking.md']
+context_id: ctx-ca87f99c19c6

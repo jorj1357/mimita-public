@@ -37,7 +37,7 @@
     {
       "id": "fighters",
       "display_name": "Fighters",
-      "capacity": 64,
+      "capacity": 96,
       "respawn_seconds": 0.01,
       "kill_heal_percent": 0.0,
       "role": "juggernaut_fighter",
@@ -284,7 +284,7 @@
   },
   "npc_spawn": {
     "policy": "team_roster",
-    "max_count": 67,
+    "max_count": 100,
     "interval_ticks": 60,
     "per_interval": 1
   },

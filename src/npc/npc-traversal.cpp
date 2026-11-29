@@ -21,6 +21,25 @@
 #include "debug/debug-log.h"
 #include "hot-reload/module-host.h"
 
+bool npcFindRocketJumpWeapon(const Npc& npc, std::string& outWeaponId)
+{
+    outWeaponId.clear();
+    for (const auto& kv : npc.body.weaponRuntimes)
+    {
+        const WeaponDefinition* def = WeaponRegistry::instance().get(kv.first);
+        if (!def) continue;
+        if (def->behaviorType != WeaponBehaviorType::RocketLauncher &&
+            def->behaviorType != WeaponBehaviorType::Projectile)
+            continue;
+        if (kv.second.currentAmmo > 0 || kv.second.reserveAmmo > 0)
+        {
+            outWeaponId = kv.first;
+            return true;
+        }
+    }
+    return false;
+}
+
 namespace {
 
 constexpr float kArriveXZ = 1.1f;
@@ -38,21 +57,15 @@ constexpr float kDashBanSeconds = 1.5f;
 // A dash-jump adds roughly this much vertical reach over a standing jump.
 constexpr float kDashJumpExtraRise = 2.5f;
 
-// A rocket jump needs a rocket-family weapon with ammo, enough health for the
-// normal self-damage, and an off-cooldown self-launch.
+// A rocket jump needs a rocket-family weapon in the loadout with ammo (it is
+// equipped for the launch), enough health for the normal self-damage, and an
+// off-cooldown self-launch.
 bool npcCanRocketJump(const Npc& npc)
 {
     if (npc.rocketJumpCooldown > 0.0f) return false;
     if (npc.body.currentHp < 45) return false;
-    const WeaponDefinition* def =
-        WeaponRegistry::instance().get(npc.body.equippedWeaponId);
-    if (!def) return false;
-    if (def->behaviorType != WeaponBehaviorType::RocketLauncher &&
-        def->behaviorType != WeaponBehaviorType::Projectile)
-        return false;
-    auto it = npc.body.weaponRuntimes.find(def->id);
-    if (it == npc.body.weaponRuntimes.end()) return false;
-    return it->second.currentAmmo > 0 || it->second.reserveAmmo > 0;
+    std::string weaponId;
+    return npcFindRocketJumpWeapon(npc, weaponId);
 }
 
 } // anonymous namespace
@@ -267,15 +280,24 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
                 mJumpIssued = true;
             }
             break;
-        case TraversalType::RocketJump:
+        case TraversalType::RocketJump: {
             // One self-launch per traversal while grounded. The fire path owns
             // the projectile, explosion, self-damage, and knockback; this only
-            // requests the intent for this tick.
+            // requests the intent for this tick. A spawn wave enters this
+            // traversal on the same tick, so spread the launch per actor by a
+            // deterministic tick offset (still within ~0.35 s) instead of
+            // firing the whole roster at once. Waiting here, rather than in the
+            // input owner, keeps the one-shot per traversal.
             if (!mJumpIssued && npc.sensors.touchFloor) {
-                step.rocketJump = true;
-                mJumpIssued = true;
+                const uint32_t gateTick =
+                    static_cast<uint32_t>(npc.sensors.time * 60.0f);
+                if ((gateTick + npc.id * 13u) % 21u == 0u) {
+                    step.rocketJump = true;
+                    mJumpIssued = true;
+                }
             }
             break;
+        }
     }
 
     // Fail when the actor stops making progress (do not retry forever).

@@ -542,3 +542,64 @@ NEXT DISCRIMINATING CHECK (single check that can move the proof)
 On a pinned build that includes 33ea17d5 (generation >= 808 or newer; record source revision, EXE build ID, DLL generation+sha256, config hashes), run one Arcade/Bloodtest scenario with a human or scripted-human client wielding Mace against NPCs. Require: 0 future_contact rejects; >=1 accepted active-pose melee.contact.claim.accepted with damage_multiplier 10; join client melee.client.contact_claim to server accepted by contact_id and show predicted==accepted; capture a white-viewmodel screenshot at an accepted active tick; and separately show NPC->player melee damage (server.damage.applied attacker_type=npc target_actor_type=player, or weapon.contact.result npc->player) while arcade_mode=true. Owner suggestion: melee-arcade-fix / melee-proof-3weapons. No closure or proof claim here.
 
 VERDICT: inconclusive (no acceptance proof; no source-current Mace or NPC->player evidence).
+
+## Scheduled independent review
+
+### 2026-11-29T18:10:37.511Z — payload-falls-acceptance
+
+A bounded independent review was queued as wake wake-80dfabbca9f1 after 996 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive)
+
+### 2026-11-29T18:18:15.555Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Read-only independent review at 2026-11-29T18:2xZ by issue-review-sweeper (wake-80dfabbca9f1); no source edit, build, run, close, or fix claim. Prior review text (ids 52, 206, 300, 395, 446, 503, 565) is preserved (append-only).
+
+Scope: issue brief/readiness, proof status, linked artifacts, and the latest relevant journals since the 2026-11-28T07:47Z review.
+
+OBSERVED FACTS
+1. Readiness is 8/8, state=in_review, 3 tasks open. `proof status` is unchanged for all three tasks: arcade_no_weapon_world_collision (task-proof-899d76b7464a), arcade_npc_melee_hit (task-proof-c59c4db8a80e), mace_active_contact (task-proof-edf53b087881) each have status=runtime_proven with result=unproven, reason=\"\", run_id=20261120_072010, game_generation=398, journal_path=\"\", verified_utc=\"\". It surfaces none of the source drift in fact 2 as stale. issue.related_build/related_run still cite the failed-before-logger gen398 runs. This proof-integrity defect is already proposed on issue-b396205aaecf.
+
+2. NEW SOURCE DRIFT since review 565. HEAD is d4745fbc (2026-11-29T16:48Z). Current sha256 vs the recorded proof hashes:
+   - src/combat/weapon-viewmodel.cpp = de23d9b3... (review 565 saw 7bd505f7; row records e5f0a2f5). Changed by 5f7e08d3 (2026-11-28T22:58Z) and d4745fbc -> mace_active_contact now stale on this path.
+   - src/combat/melee-client.cpp = 41c71d46... (row records 3da6e365). Changed by 5f7e08d3 -> stale.
+   - src/network/server-packet-handlers.cpp = fefa5637... (row records 8a10a34e). Changed by 1357f347 (2026-11-28T14:44Z) -> stale.
+   - config/weapons/mace/config.json = 25ce619a... still matches. So task-proof-edf53b087881 is now stale on 3/4 paths.
+   - src/network/server-physical-contact-actors.cpp = 95f66a22... still matches arcade_npc_melee_hit.
+   - src/network/server-players.cpp = 69e5b9d2 (row 182b68c3) and src/physics/movement/physics-collision-glb-main.cpp = 91b8d4ee (row 5b77a843; changed by ca30ff64 2026-11-28T17:54Z) -> arcade_no_weapon_world_collision stale 2/2.
+   The melee-path changes do not touch the white-tint gating: 5f7e08d3 adds WeaponPoseCatalog-driven pose transforms, d4745fbc renames WeaponPoseConfig->WeaponPoseCatalog; server-packet-handlers is a cache-repair comment only; melee-client is an #include only. The tint logic still lives at src/combat/weapon-viewmodel.cpp:361-373 (mTint=white when weaponPoseActionState ends `_active`) and :796-801 (uUseColor=1,uColor white when maceActivePose).
+
+3. NEW player-Mace runtime since review 565 (other agents' isolated runs, reused read-only):
+   - Run 20261129_005539, build 2026-11-29T00:39:01.809092Z:020dd0e6 (source_generation 18), logs/2026-11-29/20261129_005539/client-01/events-0001.jsonl: 80 melee.client.contact_claim (all mace); 14 melee.contact.claim.accepted (8 active at damage_multiplier 10.0, damage 250..2421; 6 inactive). Join by (contact_id,target): 14/14 exact predicted==accepted. Rejects: out_of_reach 25, friendly_fire 26, invalid_contact_bounds 1, outside_claim_radius 3; ZERO future_contact. arcade_mode=true in 575/575 sampled collision.capsule-world.solve. collision.arcade_pose_skipped 697, of which 359 have nonzero held-weapon body/extra parts. server.damage.applied attacker=npc target=player 157 events /1254 damage.
+   - Same run client-01/events-0002.jsonl: 6 mace claims, 1 accepted active (damage 250, mult 10), 1/1 exact; ZERO future_contact; arcade_mode=true 724/724; pose_skip 786, 391 nonzero; NPC->player 203 /1423.
+   - Same run client-01/events.jsonl (newest segment): 0 claims/accepted; NPC->player server.damage.applied 330 events /9010 damage.
+   - Run 20261128_203120, build 2026-11-28T20:17:44.094847Z:a0b5cd3d (source_generation 103), client-01/events-0004.jsonl: 42 mace claims; 16 mace accepted (4 active at mult 10.0 damage 1035..2482; 12 inactive); also swordsword 136 claims/62 accepted and chainsaw 36/23; ZERO future_contact; arcade_mode=true 849/849; pose_skip 893, 462 nonzero.
+   - Run 20261128_210930 (same build), client-01/events-0005.jsonl: 27 mace claims, 0 mace accepted; arcade true 746/746; pose_skip 798, 373 nonzero.
+   - Run 20261128_092602 (build 2026-11-27T17:45), client-01/events-0010.jsonl: 32 mace claims, 0 mace accepted (32 friendly_fire rejects).
+
+4. RUN-IDENTITY GAP persists and is now consistent across three distinct client-spawned servers. In 20261129_005539 the accepting server is the client-spawned GUI server pid 32416 (network.gui-server.launch at 2026-11-29T03:53:16Z, map funworld3, mode team_deathmatch, port 1357); the run's pinned server-01 (pid 31160) journal has 0 melee claims, 0 accepted, 0 NPC->player damage, and 0 arcade_mode/pose_skip events. In 20261128_203120 the accepting servers are client-spawned pid 26800 (mimita-pipes, team_deathmatch) and pid 27288 (dust2cyberiav4, bloodtest); its pinned server-01 journal has no melee. Review 565's examples were pids 20596/4660/30816. The run manifest still names only the launched dedicated server, not the validating one.
+
+5. WHITE ACTIVE POSE STILL HAS NO MACHINE-READABLE PREDICATE. A `weapon.viewmodel.state` event now exists (2068 emissions in 20261129_005539 client-01/events-0001), but its fields are only weapon/slot/requested_path/loaded_path/loaded/verts/vao/has_bounds/equipped/equipped_slot/visible (emission src/combat/weapon-viewmodel.cpp:323-341, state-change or every 1s). It carries no tint, uUseColor/uColor, or pose_active. The tint is still only a DEBUG_WEAPON_VIEWMODEL-gated printf (:806-809).
+
+6. Input source is not machine-recorded: melee.client.action carries source=\"input\", but .dev/agent-command-20261129_005539-client-01.jsonl is 0 bytes.
+
+7. Current dev-loop at capture: lifecycle=starting, build=published_stale, run=NOT RUNNING; latest artifact 2026-11-29T05:00:29.382620Z:4c7051a1 (source 139). The only live process is another agent's payload server run 20261129_181601 (mimita-pipes, no client), not melee. No player-melee run exists on the latest artifact or on HEAD d4745fbc; the newest melee evidence (020dd0e6) predates HEAD by ~16h and differs in the melee path only by the WeaponPoseConfig->WeaponPoseCatalog rename.
+
+INFERENCE / UNCERTAINTY
+- mace_active_contact is strongly demonstrated on build 020dd0e6: 9 active Mace contacts received server-accepted 10x damage (250..2421) with exact client/server prediction on 14/14 joined Mace contacts and zero future_contact. Because the only post-build melee-path change is a class rename, it is plausible behavior is unchanged; confidence high that the active-pose damage/parity clause works, low that it is proven to the acceptance wording.
+- It still cannot be attached as acceptance proof because (a) the accepting server is client-spawned and not named in run.json, (b) no run exists on the current build, (c) input is not proven human, and (d) the white viewmodel clause has no journal predicate.
+- arcade_npc_melee_hit has fresh NPC->player physical_contact support on both builds under arcade_mode=true (157/1254 and 203/1423 and 330/9010 in 005539; 4 active Mace in 203120), but again from client-spawned servers; whether those are held-weapon melee or body contact is not distinguished by the fields reviewed.
+- arcade_no_weapon_world_collision retains its source guard (physics-collision-glb-main.cpp:217/225/293/572; server-physical-contact-actors.cpp:441-442/495/558/614/714; actor-final-pose.cpp:468 skip_reason=arcade_capsule_world_owner) and nonzero pose-skip is reproduced (359/697, 391/786, 462/893), but the proof row is stale 2/2.
+
+CONTRARY EVIDENCE / LIMITS
+- The pinned server-01 journal in each new run has zero melee/NPC->player events; if it is treated as authoritative, the evidence is absent there.
+- Runs 20261128_092602 and 20261128_210930 produced 0 accepted Mace (092602 rejected all 32 as friendly_fire), so Mace acceptance is scenario/target dependent.
+- All new evidence is scripted/other-agent input; human input is not proven, and the white pose is still source-only.
+- `proof status` still displays runtime_proven on the failed gen398 run and does not flag the weapon-viewmodel/server-packet-handlers/server-players/physics-collision hash drift.
+
+NEXT DISCRIMINATING CHECK (single check that can move the proof)
+On a pinned build that includes d4745fbc (latest artifact 4c7051a1 or newer; record source revision, EXE build ID, DLL generation+sha256, config hashes), run one Arcade/Bloodtest scenario with a human or scripted-human Mace client where either the run's pinned server journal or a run.json-named client-spawned server journal carries the events. Require: 0 future_contact rejects; >=1 accepted active-pose melee.contact.claim.accepted with damage_multiplier 10 and predicted==accepted by contact_id/target; and a white-viewmodel screenshot at an accepted active tick. Owner suggestion: melee-arcade-fix. Do not attach run 20261129_005539 as final proof; it is source-behaviorally close but not on the current build and not in a named validating server.
+
+VERDICT: inconclusive (no acceptance proof on the current build; no manifest-named validating server; white active pose still unproven).

@@ -129,3 +129,8 @@ overseer_test.py
 # -- User scenario input recordings (local-only) ---------------------------
 devscripts/scenarios/user/*.jsonl
 !devscripts/scenarios/user/README.md
+
+external/rocketsim/*
+!external/rocketsim/PARITY-PLAN.md
+!external/rocketsim/README.mimita.md
+

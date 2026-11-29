@@ -11,7 +11,8 @@ void walkGLBScene(
     const std::vector<std::uint32_t>& materialTextures,
     Mesh& mesh,
     int sceneIndex,
-    Mesh* skyMesh = nullptr);
+    Mesh* skyMesh = nullptr,
+    std::uint32_t fallbackTexture = 0);
 
 // Resolves the shared default texture, lazily on first use. Must be called from
 // the main thread at least once before background GLB parse threads run.

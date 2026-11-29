@@ -60,3 +60,7 @@ void npcApplyLoadout(Npc& npc, const std::vector<std::string>& weaponIds,
 // Switch the NPC's equipped weapon. Starts background reload on the old weapon.
 // Returns true if the switch succeeded.
 bool npcSwitchWeapon(Npc& npc, const std::string& weaponId);
+
+// Best rocket-family weapon the actor owns with ammo, regardless of what is
+// currently equipped. Used to arm a rocket jump one tick before launch.
+bool npcFindRocketJumpWeapon(const Npc& npc, std::string& outWeaponId);

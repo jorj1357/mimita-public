@@ -250,3 +250,31 @@ NEW evidence (2026-11-27T01:24Z review of issue-8e48cd0bc786): the trace-toggle 
 Delta vs the existing proposal: the gap is no longer confined to a hand-run rocket scenario; even a normal NPC TDM run produces world/player/lifetime rocket terminals but cannot prove decal behavior. Measurable target (unchanged but now measurable on a daily profile): within 3 days, one `--start-test-run`/profile field (e.g. a `trace=hitfx` option) enables tracing with zero hand-edited client command files; on the next 3 rocket-decal proof attempts, 100 percent first-attempt pinned gen>=748 journals contain >=1 impact_decal.spawn + matching impact_decal.render_submitted decal_id per world terminal and zero for player/lifetime terminals; 0 proof records with status=runtime_proven while result!=proven or verified_utc/journal absent.
 
 Smallest experiment: add the one profile/CLI trace flag, run one generation>=748 npc-navigation (or fun-counter-strike) instance with it, and inspect the exact client journal for the two decal events; separately flip proof_add's default to unverified and run `proof lint` over .dev/agent-coord/brain.db before/after to confirm the contradiction count drops to 0. No gameplay change; cross-ref issue-8e48cd0bc786.
+
+## Agent suggestion
+
+### 2026-11-29T17:53:16.288Z — issue-review-sweeper
+
+Corroboration plus one delta from independent review of issue-e5a086b0a441 (issue-review-sweeper, wake wake-2541ce635af5, 2026-11-29T17:5xZ). Read-only; no source, build, or run change.
+
+This confirms the 2026-11-27T00:10 proposal on this issue (link a successful task proof back to its parent issue evidence) and the earlier proof_add-default/audit proposals. It is not a new duplicate work item except for the scenario/map equality delta below.
+
+NEW OBSERVED EVIDENCE
+- task-rl-boost-smooth-proof-20261129 (created 2026-11-29T00:50Z) latest proof row task-proof-b20c94373d34 (id 123) has status=runtime_proven but result=unproven, empty run_id, empty journal_path, empty verified_utc, and game_generation=856. This is the proof_add default defect already named here, now recurring on the current high-priority task.
+- Parent issue-e5a086b0a441 newest linked evidence is still generation 618 (evidence-eec582a94504, 2026-11-24T20:47Z). A runtime_proven sibling proof now exists on generation 884: proof id 128 (rocket-rl-wall-rest-v1, event vehicle.rest) run 20261129_050624, game-g884.dll sha 6198c3d9. The linkage gap named at 2026-11-27T00:10 has persisted ~2 days and ~240 generations, and reviewers still hand-scan logs to find it.
+- The delta: the task declares scenario devscripts/scenarios/rocket_boost_smooth_v1.json, whose launch block is map arena2, but the only proven generation-884 run (20261129_050624) is map rl_arena. The newest arena2 vehicle run is generation 871 (20261129_031146). So a proof can be marked runtime_proven while its run does not exercise the map the task acceptance names.
+
+DELTA PROPOSAL (complements the existing default/audit/link proposals; do not build a second mechanism)
+- When a proof task acceptance or reproduction names a scenario file, have the proof-link path compare the cited run.json map/mode to that scenario launch block, and either flag a mismatch or refuse to attach it as the task proof without an explicit reason.
+- Reuse the already-proposed proof_add default=unverified + proof lint + issue-evidence link; add only the scenario/map equality report.
+
+MEASURABLE TARGET
+- 0 rows with status=runtime_proven and (result!=proven OR empty run_id/journal_path/verified_utc). Baseline this sweep: at least 1 (task-proof-b20c94373d34).
+- Parent issue newest evidence generation within 1 of the newest runtime_proven proof for >=95% of behavior tasks. This issue baseline: evidence gen 618 vs proven proof gen 884.
+- 100% of scenario-task proofs cite a run whose run.json map equals the scenario launch map. This issue baseline: 0 of 1 (proven run rl_arena, scenario arena2).
+
+SMALLEST EXPERIMENT
+1) Apply the existing default+audit to task-proof-b20c94373d34 and confirm it downgrades to unverified.
+2) Link proof id 128 / run 20261129_050624 to issue-e5a086b0a441 and measure whether the issue newest evidence generation advances from 618 to 884.
+3) Add the map/mode equality report for task-rl-boost-smooth-proof-20261129 and confirm it reports arena2 (scenario) vs rl_arena (run) without blocking normal work.
+No gameplay change; cross-ref issue-e5a086b0a441.

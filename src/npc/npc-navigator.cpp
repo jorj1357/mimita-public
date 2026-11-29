@@ -42,16 +42,21 @@ constexpr float kUpProbe = 4.0f;       // probe start above the actor
 constexpr float kProbeDepth = 12.0f;   // probe reach below the actor
 constexpr float kStepUp = 0.65f;       // walk-up without jumping
 constexpr float kReachXZ = 1.5f;       // waypoint arrival (planar)
-// Waypoint arrival treats a waypoint as reached unless it is meaningfully ABOVE
-// the actor (a stacked floor / jump target). Navigation nodes are floor surfaces
-// (feet height) while body.pos is the capsule center ~1.8 m above the floor, so
-// a symmetric Z tolerance made every walk waypoint unreachable and the actor
-// orbited it forever.
-constexpr float kReachAbove = 1.5f;    // max waypoint height above the actor
+// Max waypoint rise still treated as "reached" while walking. Navigation nodes
+// are floor surfaces (feet height) while body.pos is the capsule center, so a
+// walk node at floor height is ~1.8 m below and must count as reached.
+constexpr float kReachAbove = 1.5f;
 constexpr float kRepathInterval = 1.5f;
 constexpr float kBlockedRetryInterval = 2.0f;  // no-route retry delay
 constexpr float kGoalMoveThreshold = 2.5f;
-constexpr int kMaxPlansPerSecond = 4;
+// Route planning is bounded per fixed tick by measured work, not by a
+// process-wide plans-per-second count. The count starved a large roster: four
+// plans per second for every actor could never cover 67+ NPCs, so actors that
+// were merely waiting for a planning slot never received a route and stayed
+// put. The caller charges the actual plan cost; a cheap Recast query lets many
+// actors plan in one tick while an expensive local A* consumes the budget.
+constexpr double kPlanBudgetMsPerTick = 6.0;
+constexpr double kPlanTokenReserveMs = 1.0;
 constexpr int kMaxSurfacesPerColumn = 4;  // stacked floors/bridges per X/Y
 // Extra rise a dash-jump adds over a standing jump. Must match the traversal
 // executor's kClimbDashJumpExtraRise so a climb step is never unreachable for it.
@@ -204,20 +209,29 @@ bool segmentClear(const World& world, const std::vector<int>& candidates,
     return true;
 }
 
-bool consumePlanToken()
+// Per-fixed-tick planning budget. The window advances with the NPC simulation
+// tick, so one expensive actor cannot consume the whole second and every tick
+// gets a fair chance to plan.
+thread_local uint32_t gPlanBudgetTick = std::numeric_limits<uint32_t>::max();
+thread_local double gPlanBudgetUsedMs = 0.0;
+
+bool consumePlanToken(uint32_t tick)
 {
-    using clock = std::chrono::steady_clock;
-    static clock::time_point windowStart = clock::now();
-    static int used = 0;
-    const auto now = clock::now();
-    if (std::chrono::duration<double>(now - windowStart).count() >= 1.0) {
-        windowStart = now;
-        used = 0;
+    if (tick != gPlanBudgetTick) {
+        gPlanBudgetTick = tick;
+        gPlanBudgetUsedMs = 0.0;
     }
-    if (used >= kMaxPlansPerSecond)
+    if (gPlanBudgetUsedMs >= kPlanBudgetMsPerTick)
         return false;
-    ++used;
+    gPlanBudgetUsedMs += kPlanTokenReserveMs;
     return true;
+}
+
+void recordPlanCost(uint32_t tick, double milliseconds)
+{
+    if (tick != gPlanBudgetTick)
+        return;
+    gPlanBudgetUsedMs += std::max(0.0, milliseconds - kPlanTokenReserveMs);
 }
 
 // Pick the nearby direction with the most usable room when the direct line is
@@ -1355,7 +1369,9 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     double globalGraphMs = 0.0;
     double localPlanMs = 0.0;
     double recastMs = 0.0;
-    if (needPlan && wantPlanning && consumePlanToken()) {
+    const uint32_t planTick =
+        static_cast<uint32_t>(npc.sensors.time * 60.0f);
+    if (needPlan && wantPlanning && consumePlanToken(planTick)) {
         const MovementConfig& cfg = movement ? *movement
                                              : MovementJsonConfig::instance().config();
         std::vector<glm::vec3> plan;
@@ -1604,6 +1620,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
 
         const double planTotalMs =
             globalGraphMs + localPlanMs + recastMs;
+        recordPlanCost(planTick, planTotalMs);
         if (planTotalMs > 5.0)
         {
             static thread_local uint64_t lastPlanLogMs = 0;
@@ -1631,17 +1648,28 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     }
 
     // ── Follow the cached route ─────────────────────────────────────
+    const MovementConfig& followCfg = movement
+        ? *movement : MovementJsonConfig::instance().config();
+    const float reachableRise = npcMaxJumpHeight(followCfg) +
+                                kClimbDashJumpExtraRise;
     while (!path.empty() && pathIndex < (int)path.size()) {
         const glm::vec3& wp = path[pathIndex];
         const float dx = wp.x - npc.body.pos.x;
         const float dy = wp.y - npc.body.pos.y;
-        const bool horizReached = std::sqrt(dx * dx + dy * dy) <= kReachXZ;
-        // Refuse arrival only when the waypoint is meaningfully ABOVE the actor
-        // (a stacked floor / jump target). A walk waypoint at floor height is
-        // ~1.8 m below the capsule center and must still count as reached, or
-        // the actor orbits it forever and never makes net progress.
-        const bool notAbove = (wp.z - npc.body.pos.z) <= kReachAbove;
-        if (horizReached && notAbove) {
+        const float horizSq = dx * dx + dy * dy;
+        const bool horizReached = std::sqrt(horizSq) <= kReachXZ;
+        const float rise = wp.z - npc.body.pos.z;
+        // A stacked-floor node can sit directly above the actor. It gives no
+        // walkable heading, and holding zero input under it froze whole
+        // rosters. Advance past a horizontally reached waypoint when it is a
+        // walk node or a rise this actor cannot traverse at all. Reachable
+        // jump/climb nodes are kept so the traversal owner still launches.
+        const bool unreachableRise = rise > reachableRise;
+        if (horizReached && (rise <= kReachAbove || unreachableRise)) {
+            ++pathIndex;
+            continue;
+        }
+        if (horizSq <= 1e-6f && unreachableRise) {
             ++pathIndex;
             continue;
         }
@@ -1714,8 +1742,52 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     result.detour = true;
     if (eff.blockedBehavior == "turn" || eff.blockedBehavior == "turn_then_repath") {
         result.dir = bestTurnDirection(npc, directDir, world);  // zero if boxed in
-    } else {
-        result.dir = glm::vec3(0.0f);  // "repath": hold, do not push
+    }
+    // A live actor with a goal must never be held at zero input only because
+    // the route is unknown. Reuse the existing open-direction scorer, then the
+    // shared unstuck chooser, so locomotion keeps advancing while the plan
+    // retries. This is bounded recovery through the existing owners, not a
+    // second movement system.
+    if (glm::length(result.dir) < 0.001f)
+    {
+        const MovementCommitmentSettings fallbackSettings =
+            commitment ? *commitment : MovementCommitmentSettings{};
+        const std::vector<int> noCandidates;
+        result.dir = chooseBestOpenDirection(
+            npc, directDir, directDir, world, noCandidates, fallbackSettings,
+            npc.sensors.time,
+            NpcDifficultyConfig::instance().settings().searchMemorySeconds);
+        if (glm::length(result.dir) < 0.001f)
+            result.dir = NpcNavigation::unstuckDirection(npc, npc.rngState, world);
+        if (glm::length(result.dir) > 0.001f)
+        {
+            // One process-wide record per second, matching the other recovery
+            // diagnostics, so a blocked roster cannot flood the journal.
+            static thread_local uint64_t lastNoRouteLogMs = 0;
+            const uint64_t nowMs = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch())
+                    .count());
+            if (nowMs - lastNoRouteLogMs >= 1000)
+            {
+                lastNoRouteLogMs = nowMs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement, StructuredLevel::Important,
+                    "npc.nav.no-route-progress", std::to_string(npc.id),
+                    "advancing without a route",
+                    static_cast<uint32_t>(npc.sensors.time * 60.0f),
+                    nlohmann::json{
+                        {"actor", npc.id},
+                        {"team", npc.body.matchTeam},
+                        {"profile", npc.behaviorProfileId},
+                        {"pos", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}},
+                        {"goal", {dest.x, dest.y, dest.z}},
+                        {"dir", {result.dir.x, result.dir.y}},
+                        {"goal_kind", static_cast<int>(goal.kind)},
+                        {"blocked_behavior", eff.blockedBehavior}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
     }
     return result;
 }

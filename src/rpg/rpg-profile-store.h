@@ -1,0 +1,81 @@
+#pragma once
+
+#include <cstdint>
+#include <cstddef>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+
+struct RpgProfileState
+{
+    uint64_t revision = 0;
+    int64_t gold = 0;
+    int64_t xp = 0;
+    std::unordered_map<std::string, int64_t> items;
+};
+
+struct RpgProfileOperationResult
+{
+    uint64_t operationId = 0;
+    uint64_t revision = 0;
+    bool success = false;
+    bool applied = false;
+    std::string action;
+    std::string message;
+    std::string path;
+};
+
+class RpgProfileStore
+{
+public:
+    static RpgProfileStore& instance();
+
+    RpgProfileStore(const RpgProfileStore&) = delete;
+    RpgProfileStore& operator=(const RpgProfileStore&) = delete;
+
+    void setScope(const std::string& worldId, const std::string& playerId);
+    std::string scopePath() const;
+    RpgProfileState snapshot() const;
+    bool setGold(int64_t value);
+    bool setXp(int64_t value);
+    bool setItem(const std::string& itemId, int64_t quantity);
+    uint64_t enqueueSave();
+    uint64_t enqueueLoad();
+    std::deque<RpgProfileOperationResult> takeResults();
+    std::size_t pendingCount() const;
+
+private:
+    RpgProfileStore();
+    ~RpgProfileStore();
+
+    enum class OperationKind { Save, Load };
+    struct Operation
+    {
+        OperationKind kind;
+        uint64_t id;
+        uint64_t revision;
+        std::string path;
+        RpgProfileState snapshot;
+    };
+    struct CompletedOperation
+    {
+        RpgProfileOperationResult result;
+        RpgProfileState loaded;
+    };
+
+    void workerLoop();
+    mutable std::mutex mutex_;
+    std::condition_variable wake_;
+    std::deque<Operation> queue_;
+    std::deque<CompletedOperation> completed_;
+    RpgProfileState state_;
+    std::string worldId_ = "offline";
+    std::string playerId_ = "local-player";
+    uint64_t nextOperationId_ = 1;
+    bool stopping_ = false;
+    bool active_ = false;
+    std::thread worker_;
+};

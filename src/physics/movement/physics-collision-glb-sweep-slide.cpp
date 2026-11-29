@@ -1097,8 +1097,13 @@ void doGLBSweepSlide(
         const float speedAfter = glm::length(velocityAfter);
         const float horizontalSpeedBefore = glm::length(
             glm::vec2(velocityBefore.x, velocityBefore.y));
+        // A standing or falling actor also loses its (vertical) gravity speed to
+        // floor contact every tick. Requiring real horizontal motion keeps this
+        // diagnostic about a run being stopped by geometry instead of emitting
+        // thousands of records per minute for actors that were not moving.
         const bool speedCollapsed = hasWorldContact &&
             !p.freeze.freezeActive && speedBefore > 1.0f &&
+            horizontalSpeedBefore > 1.0f &&
             speedAfter < speedBefore * 0.1f;
         if (!speedCollapsed)
         {

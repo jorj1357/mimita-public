@@ -1573,6 +1573,18 @@ static void emitMovementDecision(Npc& npc, const char* replanReason,
             {"horizontal_distance_moved", horizontalMoved},
             {"net_progress_toward_goal", netProgress},
             {"goal_position", {goalPos.x, goalPos.y, goalPos.z}},
+            {"nav_valid", npc.staggeredNavResult.valid},
+            {"nav_has_path", npc.staggeredNavResult.hasPath},
+            {"nav_blocked", npc.staggeredNavResult.blocked},
+            {"nav_plan_failed", npc.staggeredNavResult.planFailed},
+            {"nav_dir", {npc.staggeredNavResult.dir.x,
+                         npc.staggeredNavResult.dir.y}},
+            {"nav_destination", {npc.staggeredNavResult.destination.x,
+                                 npc.staggeredNavResult.destination.y,
+                                 npc.staggeredNavResult.destination.z}},
+            {"nav_height_delta", npc.staggeredNavResult.heightDelta},
+            {"nav_goal_kind", npc.lastNavGoalKind},
+            {"sense_has_target", npc.sensors.hasTarget},
             {"velocity", {npc.body.vel.x, npc.body.vel.y, npc.body.vel.z}},
             {"on_ground", npc.sensors.touchFloor},
             {"important_sample", sampledImportant}},
@@ -2800,6 +2812,12 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         // actor is caught before it leaves the floor. This is a movement
         // constraint, not a collision query replacement.
         const bool intendedDrop = npc.staggeredNavResult.heightDelta <= -1.5f;
+        // A route whose next node is higher than this actor's body is an ascent
+        // (step/ramp/jump link), not a walk toward an exposed edge. Guarding it
+        // as a ledge rejected every steering option and returned a zero heading.
+        // 1.5 m matches the navigator's waypoint arrival band.
+        const bool risingRoute =
+            npc.staggeredNavResult.heightDelta > 1.5f;
         bool voidDrop = false;
         if (intendedDrop && !npc.staggeredNavResult.hasGap &&
             glm::length(npc.staggeredNavResult.dir) > 0.01f)
@@ -2815,7 +2833,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 world, dropProbePos, 40.0f, 0.35f);
             voidDrop = landingZ <= -1.0e5f;
         }
-        if (npc.sensors.touchFloor && !npc.staggeredNavResult.hasGap &&
+        if (!risingRoute && npc.sensors.touchFloor &&
+            !npc.staggeredNavResult.hasGap &&
             (!intendedDrop || voidDrop) &&
             glm::length(npc.staggeredNavResult.dir) > 0.01f)
         {
@@ -2845,7 +2864,24 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 }
                 npc.staggeredNavResult.dir = chosen;
                 if (glm::length(chosen) < 0.01f)
-                    npc.staggeredNavResult.blocked = true;
+                {
+                    // No adjacent floor in any probe direction. Never leave the
+                    // actor at zero input: zero movement also disables the
+                    // stuck/progress detector, so the roster froze here. Use the
+                    // shared unstuck chooser as a bounded recovery instead
+                    // (0.5 s correction; the normal plan retries after it).
+                    chosen = NpcNavigation::unstuckDirection(
+                        npc, npc.rngState, world);
+                    if (glm::length(chosen) > 0.01f)
+                    {
+                        npc.staggeredNavResult.dir = chosen;
+                        npc.navigator.startLocalCorrection(chosen, 0.5f);
+                    }
+                    else
+                    {
+                        npc.staggeredNavResult.blocked = true;
+                    }
+                }
                 static thread_local auto sLastLedgeLog =
                     std::chrono::steady_clock::time_point{};
                 const auto nowLedge = std::chrono::steady_clock::now();
@@ -2996,8 +3032,25 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 dash = true;
             if (trav.downDash && navMovement && navMovement->downDashEnabled)
                 wantDownDash = true;
-            if (trav.rocketJump && npc.sensors.touchFloor)
-                npc.rocketJumpRequested = true;
+            if (trav.rocketJump && npc.sensors.touchFloor &&
+                npc.rocketJumpCooldown <= 0.0f)
+            {
+                // A rocket jump is legal movement: arm the launcher from the
+                // loadout for this launch, then let the normal weapon choice
+                // pick the best combat weapon again next tick. The launch is
+                // spread per actor by the traversal so a spawn wave does not
+                // fire one synchronized volley.
+                std::string rocketId;
+                if (npcFindRocketJumpWeapon(npc, rocketId))
+                {
+                    if (npc.body.equippedWeaponId != rocketId)
+                        npcSwitchWeapon(npc, rocketId);
+                    auto rt = npc.body.weaponRuntimes.find(rocketId);
+                    if (rt != npc.body.weaponRuntimes.end())
+                        rt->second.isReloading = false;
+                    npc.rocketJumpRequested = true;
+                }
+            }
         }
     }
 
@@ -3550,7 +3603,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             jump = true;
             jumpReason = NpcJumpReason::Navigation;
         }
-    } else if (npc.behavior.active && npc.behavior.skillTier == "elite" &&
+    } else if (npc.behavior.active &&
+               (npc.behavior.skillTier == "elite" ||
+                npc.behavior.skillTier == "ultra_elite") &&
                npc.behavior.objectiveRush && !npc.sensors.hasTarget &&
                !npc.utilityContext.hazardActive && npc.sensors.touchFloor &&
                npc.jumpCooldown <= 0.0f && npc.staggeredNavResult.valid &&
@@ -3562,7 +3617,10 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                !npc.navigator.backtrackActive &&
                (!policy || npcPolicyAllowsJump(*policy, NpcJumpReason::Navigation)) &&
                random01(npc.rngState) < 0.03f) {
-        npc.eliteBhopTicks = 45 + static_cast<int>(
+        // Ultra elite keeps the bhop hold longer than elite.
+        const int bhopBase =
+            npc.behavior.skillTier == "ultra_elite" ? 75 : 45;
+        npc.eliteBhopTicks = bhopBase + static_cast<int>(
             random01(npc.rngState) * 75.0f);
         jump = true;
         jumpReason = NpcJumpReason::Navigation;
@@ -3714,6 +3772,81 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         dash = false;
         wantDownDash = false;
         freeze = false;
+    }
+
+    // Slope launch: a grounded actor running up a 25-60 degree ramp jumps at
+    // the lip. The along-ramp velocity is already in the body, so the jump
+    // converts it into height and distance. Dash into the ramp when available.
+    if (!npc.replayControlled && npc.behavior.active && npc.sensors.touchFloor &&
+        navMovement && navMovement->dashEnabled &&
+        glm::length(moveDir) > 0.1f)
+    {
+        glm::vec3 slopeNormal(0.0f, 0.0f, 1.0f);
+        float slopeZ = 0.0f;
+        if (NpcNavigation::groundNormalAt(world, npc.body.pos, 1.5f, 0.35f,
+                                          slopeNormal, slopeZ))
+        {
+            const glm::vec3 velH(npc.body.vel.x, npc.body.vel.y, 0.0f);
+            const float speed = glm::length(velH);
+            // Up-slope is opposite the horizontal part of the surface normal.
+            const glm::vec3 upSlope(-slopeNormal.x, -slopeNormal.y, 0.0f);
+            const bool ramp = slopeNormal.z > 0.45f && slopeNormal.z < 0.92f;
+            const bool climbing = ramp && speed > 1.0f &&
+                glm::length(upSlope) > 0.05f &&
+                glm::dot(glm::normalize(velH), glm::normalize(upSlope)) > 0.5f;
+            if (climbing && speed > 6.0f)
+            {
+                if (npc.body.dash.dashAvailable)
+                    dash = true;
+                glm::vec3 aheadNormal(0.0f, 0.0f, 1.0f);
+                float aheadZ = 0.0f;
+                const bool lipAhead = !NpcNavigation::groundNormalAt(
+                    world,
+                    npc.body.pos + glm::normalize(upSlope) * 0.9f,
+                    1.0f, 0.35f, aheadNormal, aheadZ) ||
+                    aheadNormal.z > 0.98f;
+                if (lipAhead && npc.jumpCooldown <= 0.0f)
+                {
+                    jump = true;
+                    jumpReason = NpcJumpReason::Navigation;
+                    static thread_local auto sLastSlopeLog =
+                        std::chrono::steady_clock::time_point{};
+                    const auto slopeNow = std::chrono::steady_clock::now();
+                    if (slopeNow - sLastSlopeLog >= std::chrono::seconds(1))
+                    {
+                        sLastSlopeLog = slopeNow;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::NpcMovement,
+                            StructuredLevel::Important, "npc.slope-launch",
+                            std::to_string(npc.id), "ramp lip launch",
+                            static_cast<uint32_t>(npc.sensors.time * 60.0f),
+                            nlohmann::json{
+                                {"actor", npc.id},
+                                {"team", npc.body.matchTeam},
+                                {"speed", speed},
+                                {"normal", {slopeNormal.x, slopeNormal.y,
+                                            slopeNormal.z}},
+                                {"z", npc.body.pos.z}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+            }
+        }
+    }
+
+    // Source-style air strafe: alternate a lateral wish component while
+    // airborne so air acceleration adds speed toward the goal. Aim/facing is
+    // unchanged, so this is a legal shared input.
+    if (!npc.replayControlled && npc.behavior.active && !npc.sensors.touchFloor)
+    {
+        glm::vec3 planar(moveDir.x, moveDir.y, 0.0f);
+        if (glm::length(planar) > 0.05f)
+        {
+            planar = glm::normalize(planar);
+            const glm::vec3 lateral(-planar.y, planar.x, 0.0f);
+            const float phase = std::sin(npc.sensors.time * 12.0f);
+            moveDir = glm::normalize(planar + lateral * (0.6f * phase));
+        }
     }
 
     InputState input;
@@ -3938,11 +4071,13 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         npc.lastFrictionDelta = input.movementPressed ? 0.0f : planarSpeedAfter - planarSpeedBefore;
         npc.lastFinalSpeed = glm::length(npc.body.vel + npc.body.externalImpulse);
 
-        // One bounded, per-life FCS measurement per second. Raw world-space
-        // distances/speeds are retained; calibrated metres use the provisional
-        // shared scale documented next to kNpcMetersPerWorldUnit.
-        if (npc.behaviorProfileId == "fun_cs_rush" ||
-            npc.behaviorProfileId == "fun_cs_rush_easy") {
+        // One bounded, per-life movement measurement per second for every NPC.
+        // The npc_movement log level in config/debuglogger.json is the switch:
+        // set it to "off" to disable the metric. Raw world-space distances and
+        // speeds are retained; calibrated metres use the provisional shared
+        // scale documented next to kNpcMetersPerWorldUnit.
+        if (StructuredLogger::instance().shouldLog(
+                StructuredCategory::NpcMovement, StructuredLevel::Important)) {
             const glm::vec3 measuredPos = npc.body.pos;
             if (!npc.movementMetricsInitialized) {
                 npc.movementMetricsInitialized = true;
@@ -4335,8 +4470,15 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     {
         const float perceptionDelay = (float)NpcDifficultyConfig::instance()
             .settings().perceptionReactionTicks / 60.0f;
-        npc.reactionTimer = npc.behavior.reactionDelay > 0.0f
+        const float baseDelay = npc.behavior.reactionDelay > 0.0f
             ? npc.behavior.reactionDelay : perceptionDelay;
+        // A spawn wave acquires its target on the same tick, so an identical
+        // delay made every NPC fire on one tick (a synchronized volley). Spread
+        // the first shot deterministically per actor over a short bounded window
+        // while keeping the configured reaction time as the floor.
+        const float spread =
+            0.45f * (float)((npc.id * 2654435761u) % 1024u) / 1024.0f;
+        npc.reactionTimer = std::max(baseDelay, 0.05f) + spread;
         if (npc.reactionTimer > 0.0f)
         {
             StructuredLogger::instance().writeEvent(

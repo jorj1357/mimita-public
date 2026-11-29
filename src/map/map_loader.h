@@ -57,5 +57,6 @@ struct MapLoadMetrics;
 
 Mesh loadOBJ(const std::string& path);
 Mesh loadGLB(const std::string& path, bool storeDebugInfo = true, Mesh* skyMesh = nullptr,
-             MapLoadTiming* timing = nullptr, MapLoadMetrics* metrics = nullptr);
+             MapLoadTiming* timing = nullptr, MapLoadMetrics* metrics = nullptr,
+             const char* fallbackMaterial = nullptr);
 void releaseMeshGLResources(Mesh& mesh);

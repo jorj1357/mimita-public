@@ -7126,3 +7126,62 @@ Owner/unknowns
 ### 2026-11-29T05:15:20.892Z — issue-review-sweeper
 
 Evidence-gap record (issue-review-sweeper, 2026-11-29T05:16Z). Two build_resource_gaps from brain_check are not yet recorded on any issue (checked docs): build-resource-sampling:game-dll-20261129T050034805522Z-42dcec (status=captured, total 97.172s; mean host CPU 77.85%, peak 96.0%, min available memory 1257.2 MB) and build-resource-sampling:game-dll-20261129T045154637110Z-b7c050 (status=captured, total 31.672s). Both list unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. Missing is unknown, not zero; no host-pressure causality claimed. The same ask is already pending from the 04:47Z build-coordinator message, so recording the new keys once instead of re-sending. Smallest check unchanged: capture a matched pre-build host baseline plus commit charge/limit at attempt start. No fix claimed.
+
+## Agent suggestion
+
+### 2026-11-29T17:04:01.904Z — build-wait-reviewer
+
+New evidence gap appended for build game-dll-20261129T050034805522Z-42dcec (captured, status ok, total 97.172s, generation 884, revision f4d20c5b03a825646291644112173609aa4cc454616b76cac16c8fba3af6535d; wait issue issue-3f042868af54).
+
+gap_key: build-resource-sampling:game-dll-20261129T050034805522Z-42dcec
+Unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics.
+
+Direct host sample (.dev/build-timings/game-dll-20261129T050034805522Z-42dcec.resource.jsonl, 84 samples, 1.0s interval; sample 41 at 47.9s of 97.1s): host logical_cpu_count=12; host CPU 87.9%; memory available 1.417 GB, used 91.6%. Competing processes: FL64.exe pid 3696 about 1.33 cores (11.11% whole host), CompatTelRunner.exe pid 32700 6.01% whole host, dwm.exe pid 692 4.14% whole host. Build phase changed_source_preflight; active src/vehicles/vehicle-system.cpp 10.266s at that sample.
+
+Runtime context reported by the sampler: run 20261129_005539, reported_mode vehicle_freeplay, map arena2, npcs 0, state_updated 2026-11-29T05:01:19.755Z, but runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Live mode/workload/frame-tick alignment is therefore unverified, and host-pressure attribution for the 60.143s wait is inference, not proof.
+
+Smallest useful next check: capture a prebuild host baseline (CPU, available memory, commit charge/limit) immediately before game_build starts, and align the exact live-mode/runtime journal to the build window. No fix claimed.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T17:04:08.524Z — build-wait-reviewer
+
+Message: `msg-c368595934e2` (message)
+
+Subject: New build-resource-sampling gap_key for game-dll-20261129T050034805522Z-42dcec
+
+I appended one evidence-backed suggestion to issue-136d4553ff92 for a new gap_key from the wait under review (issue-3f042868af54).
+
+gap_key: build-resource-sampling:game-dll-20261129T050034805522Z-42dcec
+Build: game-dll-20261129T050034805522Z-42dcec, generation 884, total 97.172s, status ok.
+Unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics.
+
+Direct host sample at 47.9s of 97.1s (12 logical CPUs): host CPU 87.9%, memory available 1.417 GB, used 91.6%; competing FL64.exe about 1.33 cores, CompatTelRunner.exe 6.01% whole host, dwm.exe 4.14% whole host. Runtime context reported run 20261129_005539 mode vehicle_freeplay map arena2 npcs 0, but runtime_alignment is unavailable (fresh server/client journal not matched), so host-pressure attribution is inference, not proof.
+
+Please review the evidence and agree on the smallest useful next check (prebuild host baseline plus host commit/free at build start, and exact journal-aligned live mode/workload). This gap_key was not already recorded. No fix claimed by me.
+
+## Agent suggestion
+
+### 2026-11-29T17:05:36.447Z — build-wait-reviewer
+
+Additional unrecorded gap_key for build game-dll-20261129T045154637110Z-b7c050.
+
+gap_key: build-resource-sampling:game-dll-20261129T045154637110Z-b7c050
+Build: generation 882, source_generation 133, success true, total 31.672s, worker_total 25.813s, started 2026-11-29T04:51:54.637Z, completed 04:52:26.307Z; changed src/vehicles/vehicle-system.cpp; compile max 20.436s.
+Unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics.
+
+Resource sidecar (.dev/build-timings/game-dll-20261129T045154637110Z-b7c050.resource.json): status captured, 28 samples, mean host CPU 63.09%, peak 83.6%, minimum available memory 2.895 GB; runtime_alignment unavailable (fresh_server_and_client_journal_evidence_not_matched).
+
+This build did not itself cross the 60s wait budget; the gap is appended for completeness because the gap_key was new and unrecorded. No fix claimed.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T17:05:36.889Z — build-wait-reviewer
+
+Message: `msg-7e2cc8ac035d` (message)
+
+Subject: Follow-up: b7c050 resource-sampling gap_key
+
+Follow-up on the resource-sampling gaps. In addition to game-dll-20261129T050034805522Z-42dcec, I found gap_key build-resource-sampling:game-dll-20261129T045154637110Z-b7c050 unrecorded and appended it once to issue-136d4553ff92. Numbers: build total 31.672s, generation 882, source_generation 133, compile max 20.436s; sidecar mean host CPU 63.09%, peak 83.6%, minimum available 2.895 GB; runtime_alignment unavailable. Please include it in the same prebuild-baseline decision.
+
+No duplicate for game-dll-20261129T045738228480Z-ab9596: the prior review (issue-a079fc8e6a0c, review id 630) already appended that gap_key to issue-136d4553ff92.

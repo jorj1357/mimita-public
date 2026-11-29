@@ -136,6 +136,7 @@
 #include "avatar/avatar.h"
 #include "avatar/avatar-commands.h"
 #include "terminal/map-entity-commands.h"
+#include "terminal/rpg-profile-commands.h"
 #include "entities/aim-commands.h"
 #include "entities/aimbody-config.h"
 void registerCompetitiveCommands();
@@ -1461,6 +1462,7 @@ void gameInitSubsystems(Engine& engine)
 #endif
 
     registerPlayerCommands();
+    registerRpgProfileCommands();
     registerMovementCommands();
     registerAimCommands();
     registerAuthCommands();

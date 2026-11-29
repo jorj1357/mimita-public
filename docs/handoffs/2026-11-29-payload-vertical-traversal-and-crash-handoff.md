@@ -266,3 +266,27 @@ python devscripts/agent-wake.py add --agent payload-vertical-continue \
 python devscripts/agent-wake.py run --once
 ```
 
+## 10. Update 2026-11-29T18:20Z — acceptance proven, spawn snap on 885
+
+Owner `payload-falls-acceptance` (changelog
+`docs/changelog/2026-11-29/20261129_1318-payload-acceptance-and-spawn-ground-snap.md`).
+
+- Acceptance (§8) is met on generation 884, map `mimita-pipes`, payload,
+  23 roster NPCs: run `20261129_175010`, 188.1 s / tick 8247, 0 crash,
+  0 below-map respawns, 145 ledge-guard, 3 climb-step, 11 team-metrics samples
+  with `blocked_meters` max 23.0 m. Proof `task-proof-459461fcaa22` = proven.
+- New fix on generation 885: `src/network/server-npcs.cpp` snaps a spawn with
+  no floor within 4 units to the cached resolved safe standing point
+  (`npc.spawn.grounded`). On payload1 it corrected defenders by 34.52 m
+  (raw z 2256.3 -> safe z 2221.8) and attackers by 5.40 m (out of the cart).
+  Proof `task-proof-d76096c002e9` = proven.
+- It is necessary but not sufficient: payload1 still logged 19 falls in 71.6 s
+  (gen-884 baseline 17 in 65.1 s). Remaining falls are grounded actors leaving
+  the floating platforms at 85 m/s planar speed. `mimita-pipes` on 885 logged
+  1 fall in 83 s (the gen-855 below-floor signature, not the spawn path).
+- Harness: the client join defect (`network.join.map-required-missing`,
+  `required_map_id=""`) still fails readiness intermittently; retry the run.
+- Next owner: decide between (a) roster spawn spread / actor-pair impulse during
+  spawn protection, (b) payload1 map/scenario work, (c) collision candidate
+  gathering for the through-floor event (shared physics).
+

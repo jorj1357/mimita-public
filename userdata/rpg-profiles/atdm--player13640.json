@@ -1,0 +1,9 @@
+{
+  "gold": 12345,
+  "items": {
+    "wooden_sword": 1
+  },
+  "revision": 3,
+  "schema_version": 1,
+  "xp": 678
+}

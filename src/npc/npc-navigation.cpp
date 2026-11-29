@@ -138,6 +138,54 @@ float NpcNavigation::groundHeightAt(const World& world, const glm::vec3& pos, fl
     return bestZ;
 }
 
+bool NpcNavigation::groundNormalAt(const World& world, const glm::vec3& pos,
+                                   float searchDist, float radius,
+                                   glm::vec3& outNormal, float& outZ)
+{
+    constexpr float NOT_FOUND = -1e6f;
+    outNormal = glm::vec3(0.0f, 0.0f, 1.0f);
+    outZ = NOT_FOUND;
+    if (searchDist <= 0.0f)
+        return false;
+
+    static thread_local std::vector<int> candidates;
+    candidates.clear();
+    AABB b;
+    b.min = pos - glm::vec3(radius, radius, searchDist);
+    b.max = pos + glm::vec3(radius, radius, 1.0f);
+    appendChunkTrianglesForAABB(world, b, 0.0f, candidates, "npcGroundNormal");
+
+    const glm::vec3 origin = pos + glm::vec3(0.0f, 0.0f, 1.0f);
+    const glm::vec3 down(0.0f, 0.0f, -1.0f);
+    float bestZ = NOT_FOUND;
+    for (int ti : candidates)
+    {
+        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size())
+            continue;
+        float t;
+        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        if (rayTriangleIntersect(origin, down, tri, searchDist, t))
+        {
+            const float z = origin.z - t;
+            if (z > bestZ)
+            {
+                bestZ = z;
+                outNormal = tri.normal;
+                if (outNormal.z < 0.0f)
+                    outNormal = -outNormal;
+                if (glm::length(outNormal) < 0.001f)
+                    outNormal = glm::vec3(0.0f, 0.0f, 1.0f);
+                else
+                    outNormal = glm::normalize(outNormal);
+            }
+        }
+    }
+    if (bestZ <= NOT_FOUND)
+        return false;
+    outZ = bestZ;
+    return true;
+}
+
 glm::vec3 NpcNavigation::wallAvoidDirection(const Npc& npc, glm::vec3 desiredDir, const World& world, const std::vector<int>& candidates)
 {
     if (glm::length(desiredDir) < 0.001f)

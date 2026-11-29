@@ -94,3 +94,24 @@ Contrary evidence
 
 Next discriminating check
 - Run the existing devscripts/scenarios/infinite_xxity_radius_live_v1.json (launch mode 58, map infinite_xxity) through the root dev-loop as an isolated run and capture its events.jsonl: require worldgen.profile.reloaded with 120,120,0 and world-stream.reset/profile.reloaded, then add a fog assertion (fog_start_m < loaded radius) plus scenario.finished. One run separates "plumbing broken" from "simply not exercised", and the fog_start vs stream_radius comparison tells whether fog can be visible at all.
+
+## User quote
+
+### 2026-11-29T17:47:35.473Z — map-rpg-issue-intake
+
+Via map-rpg-issue-intake; supports unspecified:
+
+> i want to mkae it so we have map eidor able to do infininte xxity things and also rpg editor things. ... Also need to ensure that we have the Skybox editor, lighting editor, fog editor, rain editor, each like map object, like map itself, I think should be like part of, like it should be its own project with like edits and stuff you can do and like a revision history or like kind of like Git. So you can fork different versions of the same map and stuff. But every single map should be able to have like its own editable ambient and lighting. You should be able to have like toggle on and off like a day night cycle.
+
+## Context
+
+### 2026-11-29T17:48:51.067Z — map-rpg-issue-intake
+
+reproduction: User wants the Map Editor to author Infinite XXITY features. Exact project, map, and runtime are not specified.
+expected_behavior: Infinite XXITY maps are editable as projects with per-map environment and city controls, revision history/forking, and usable existing primitives such as day/night and portals as the specification supports.
+acceptance: Each accepted Infinite XXITY editor slice is saved/reloaded in a pinned live project, has runtime-visible effect, and preserves project revisions/forks.
+paths: ['src/mapeditor', 'src/procedural', 'src/worldproject', 'docs/specs/procedural-infinite-world/procedural-infinite-world.md', 'docs/specs/world-projects/world-projects.md']
+evidence: {'source': 'user clarification', 'observed': 'User asks for Infinite XXITY editor support, per-map ambient/lighting/day-night, project history and forks', 'unknown': ['which requested controls/primitives already exist', 'exact map and run evidence']}
+risk: Project-scoped environment and revision behavior can conflict with current procedural settings; follow the existing project/config owners and scope features as separate slices.
+proof_expectation: Pinned project save/reopen plus live runtime evidence for each selected environment or procedural authoring control.
+context_id: ctx-14a6956a806c

@@ -107,3 +107,42 @@ NEXT DISCRIMINATING CHECK (smallest, run/read only)
 4. Missing witness to add (owner-approved, bounded): a map-editor.paste / map-editor.rebuild duration_ms event so paste is directly attributable. Do not treat the map-load evidence above as paste proof.
 
 Confidence: medium on shared-path cost; low on paste-specific causation. Acceptance unchanged: no frame >4.167 ms during the controlled editor workload, with hardware, workload, max/p99.99, and journal recorded.
+
+## User quote
+
+### 2026-11-29T17:26:00.084Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> Another issue with the map editor is I can't, we need to be able to arbitrarily place materials on whatever GLB, whatever objects you're looking at. Like any GLB, like it should be like a little option. As soon as you select the node or the mesh, you look in the properties of it and you can pick from like a dropdown the material. Like the same way we have it for blocks, because it works for blocks. We just need to apply that to the GLB. And we also need to apply all, like the whole properties window, like you can rename, you can rename it, you can rotate it, you can scale it. All this stuff should work in the game. And also pressing one should be the select command where it moves along any other surface. Two is the move gizmo, three is the scale gizmo, and four is the rotate gizmo. All these should visually show up on the screen when you press that button
+
+## Context
+
+### 2026-11-29T17:27:49.104Z — issue-intake
+
+reproduction: User encountered the editor while playtesting RL Arena; exact map-editor session/build and selected GLB object were not provided.
+expected_behavior: Selected GLB node/mesh exposes material selection and normal object properties; select/move/scale/rotate tools map to keys 1-4 and render visible gizmos.
+acceptance: In a live editor session, assign a material to a selected GLB, rename/transform it, and verify keys 1-4 activate the visible requested tools and persisted changes.
+paths: ['src/map', 'docs/specs/entity-editor/entity-editor.md']
+context_id: ctx-ca87f99c19c6
+
+## User quote
+
+### 2026-11-29T17:47:34.723Z — map-rpg-issue-intake
+
+Via map-rpg-issue-intake; supports unspecified:
+
+> the vision is: like edit colors for any block any glb, mix glb and blocks treat them the same in map ediotr so glb can get stretched and stuff. GLB nodes don't have any gizmos, but the normal blocks do. Normal blocks have material and collision and anchor and visible and material picker. We need to be able to have that for GLBs, like being able to edit their position and rotation and scale, all, all of it. ... support like a arbitrary amount of whatever. Like you can, like whatever it is, you can support it and you're able to edit it. Exact same.
+
+## Context
+
+### 2026-11-29T17:48:50.269Z — map-rpg-issue-intake
+
+reproduction: User reports GLB selections in the editor lack the normal block gizmos/properties; the exact editor session and selected object were not identified.
+expected_behavior: GLBs and blocks are selectable/editable with consistent transform, material, collision, anchor, visibility, and material-picker properties where supported; GLB origins/pivots and arbitrary node/mesh structure have defined editing behavior.
+acceptance: Live editor selection allows changing GLB position, rotation, scale, stretch, and supported block-equivalent properties; save/reopen preserves the result and gizmos track the selected node/mesh.
+paths: ['src/mapeditor', 'docs/specs/entity-editor/entity-editor.md']
+evidence: {'source': 'user playtest report', 'observed': 'User reports GLBs have no gizmos while blocks expose gizmos and properties', 'unknown': ['which GLB node/mesh types can currently be selected', 'current behavior and persistence path']}
+risk: Forcing all meshes into block assumptions may damage geometry or asset identity; retain flexible arbitrary mesh support and establish pivot semantics.
+proof_expectation: Pinned editor session with selected GLB identity, before/after properties, save/reopen evidence, and visible gizmos/material assignment.
+context_id: ctx-14a6956a806c

@@ -425,3 +425,21 @@ Item 2 iteration on gen 873 (run 20261129_032428, mode 61, pinned): the new gait
 Reviewer: animation-m4-rpg
 
 Runtime proof, gen 880 (DLL sha256 of build/game/generation-880), run 20261129_043513, mode 61 Bloodtest Slaughterhouse 1 no NPC, client-01, journal logs/2026-11-29/20261129_043513/client-01/events.jsonl. ITEM 3 (M4 weapon pose) PROVEN as an authored, hot-reloadable owner: weapon.pose.loaded for config/weapons/pose/revolver.json (fire+reload tracks, socket hand.R, hand rightArm); editor.weapon.select had_file=true offset 0,0,0; weapon.pose.preview muzzle (188.4996,-302.6620,735.5965) grip (188.1929,-297.9392,734.1481) owner_distance_m 5.6457; editor.weapon.pose offset 0.2,0,0 moved the *same* transform: muzzle (188.5351,-302.6505,735.6312), grip (188.2000,-297.9394,734.1512); editor.weapon.save wrote config/weapons/pose/revolver.json (error empty); editor.weapon.reload present=true; weapon.pose.loaded then fired for shotgun.json and editor.weapon.select reported offset 0,0,0.5. Because the muzzle, projectile origin and hit origin all derive from the single weaponModelTransform this proves one pose edit moves preview/muzzle together; projectile/hit origin equality is by construction (weaponLocalToArm includes the same pose). Visual acceptance is still pending. NOTE: the world muzzle is 5.65 m from the owner (the pre-existing viewmodel/attachment offset), so the 'gun 4.9 m ahead of the camera' observation from gen 867 still stands as a pose-tuning task, not a code defect. ITEM 2 (gait/foot IK) IMPLEMENTED, NOT PROVEN, failing stage isolated: the solver computes the correct hip rotation but the rendered foot does not follow it. Measured, run 20261129_043513, 99 anim.ik.foot rows plus logs/2026-11-29/20261129_043513/measure-gait.json: at rest left_behind_m +0.15..+0.17 with left_delta_deg 6.1-7.3 (the solve asks for ~6.8 deg, which would move a 1.66 m leg 0.2 m forward) and the error does NOT shrink frame to frame; left_blocked_m 0.03; walking window (anim.gait moving=true, t=82.3-92.8) left_behind_m -0.426..+0.582, right_behind_m -0.164..+0.831, foot_z-ground_z -0.172..+0.178, slip up to 1.24 m. So the gait policy, distance phase, plant/swing targets, reach clamp and body-height controller are live, but the world rotation produced by AnimGait::solveHipCorrection is being discarded between the solver and the rendered local transform (the corrected Euler is written to target.rotationEuler before part.perfectPose = target, and no later block overwrites legs). Next step is exactly this boundary: verify the rest-frame conjugation (rest = worldRot * inverse(poseRot)) actually rotates the part, or apply the correction through the same path the arm aim layer uses, which is proven to move arms. Builds 877-880 were requested and approved through the resource gate; 877 failed on a WeaponPoseConfig name collision (fixed by renaming to WeaponPoseCatalog), 878-880 published. No cache quarantine, no second builder, no foreign run stopped.
+
+## User quote
+
+### 2026-11-29T17:26:00.466Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> We need to get smoother, if we're having like something that makes it so it figures out where your arm should be aiming at and then it aims your arm there. Because we did that with the new animation system.
+
+## Context
+
+### 2026-11-29T17:27:49.498Z — issue-intake
+
+reproduction: User reports new procedural animation context during Juggernaut Horde playtest; exact run/build and animation event evidence unavailable.
+expected_behavior: NPC aiming arms smoothly tracks the intended aim target without introducing actor pose or transform jitter.
+acceptance: Pinned runtime correlates aim target, limb pose, actor transform, and tick; visual result is smooth and tracking matches target for representative NPC/player cases.
+paths: ['src/animation', 'src/npc', 'src/entities', 'docs/specs/animations/animations.md']
+context_id: ctx-ca87f99c19c6

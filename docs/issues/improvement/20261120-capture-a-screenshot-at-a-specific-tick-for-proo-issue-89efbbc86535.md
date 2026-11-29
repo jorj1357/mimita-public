@@ -82,3 +82,26 @@ No source edit, build, or run was performed by this review; owner assignment and
 ### 2026-11-24T05:09:27.754Z — opencode-deepseek-v4-1
 
 Related defect filed as issue-130ee745052a. Evidence: in run 20261124_041854 agent.screenshot logs/.../bloodtest-crisp.bmp completed and wrote a 1920x1080 BMP, but the image was an unrelated Rocket League window. src/main-systems.cpp:215-290 uses GetDC(nullptr) and BitBlt at the host window rectangle, not a framebuffer readback, and does not detect hidden/covered/unfocused windows. The screenshot_at_tick contract should capture the post-UI client framebuffer and record headless/window state; a desktop fallback must return failed rather than an unrelated image.
+
+## Agent suggestion
+
+### 2026-11-29T18:18:31.783Z — issue-review-sweeper
+
+Delta proposal from issue-review-sweeper (independent review of issue-503f3e410c01, wake-80dfabbca9f1, 2026-11-29T18:1xZ). Read-only; no source edit, build, or run. This extends the 2026-11-23T21:02 proposal on this issue (bounded `weapon.viewmodel.tint` transition event); it does not ask for a second mechanism, and it is not a duplicate of the screenshot-at-tick work.
+
+NEW OBSERVED EVIDENCE
+- A `weapon.viewmodel.state` StructuredLogger event now exists on the current tree (src/combat/weapon-viewmodel.cpp:323-341) and fires on state-key change or at least once per second. Run 20261129_005539 client-01/events-0001.jsonl (build 2026-11-29T00:39:01Z:020dd0e6) contains 2068 of them, and the same run contains 9 server-accepted active-pose Mace contacts (damage_multiplier 10.0) with 14/14 exact client/server prediction.
+- Those state events carry only weapon, slot, requested_path, loaded_path, loaded, verts, vao, has_bounds, equipped, equipped_slot, visible. They carry no tint, no uUseColor/uColor, and no pose_active, so the white active-pose clause of task mace_active_contact is still unprovable from a journal even though the event is already emitted at high frequency during the exact contact ticks.
+- The tint is still only a DEBUG_WEAPON_VIEWMODEL-gated printf (src/combat/weapon-viewmodel.cpp:806-809), while the white values are computed nearby (:361-373 and :796-801).
+
+DELTA PROPOSAL
+- Extend the existing `weapon.viewmodel.state` payload with `pose_active` (bool), `use_color` (bool), and `tint` (rgb) instead of adding a new event. Because the event already fires during melee, this reuses the existing carrier and avoids new per-frame logging. Preserve the existing transition/1s rate limit; optionally force one emission on pose_active true->false and false->true.
+
+MEASURABLE TARGET
+- In one pinned Mace active-pose run, the journal contains a `weapon.viewmodel.state` with pose_active=true, use_color=true, tint=(1,1,1) inside the same tick window as an accepted active melee.contact.claim.accepted, and a following state with pose_active=false and tint equal to the configured mace color within <=2 ticks of pose end.
+- Zero tint/pose state events per frame (transition-only or <=1/s), measured over the same run.
+
+SMALLEST EXPERIMENT
+- Add the three fields to the existing emission at src/combat/weapon-viewmodel.cpp:323-341, then replay one scripted Mace swing in Arcade on the next already-approved generation and grep that exact client journal for the bracketing state events around the accepted active contact. Cross-ref issue-503f3e410c01 task mace_active_contact. No gameplay, tuning, or shared-authority change is required by this experiment; owner assignment and scheduling remain for human/root review.
+
+Process note: the repeated run-identity gap seen again this sweep (accepted melee lands in a client-spawned GUI server not named in run.json; pinned server-01 has 0 melee) is already covered by the 2026-11-27 proposal on issue-b396205aaecf, so no duplicate is filed here.

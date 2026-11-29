@@ -7,7 +7,7 @@ acceptance requirements unique to Horde.
 
 
 `jugger_horde` is a separate selectable mode. It fills the normal
-Juggernaut Fighter team to its current 64-actor capacity and fields four
+Juggernaut Fighter team to its current 96-actor capacity and fields four
 Juggernauts. Humans join Fighters; NPCs fill open Fighter slots and all four
 Juggernaut slots. A Fighter respawns on the next fixed update after death;
 a dead Juggernaut stays out until the next match. Each Juggernaut kill of a

@@ -32,6 +32,46 @@ std::uint32_t getGLBDefaultTexture()
     return defaultTexture;
 }
 
+namespace {
+// Box-projected world-space UVs for GLB primitives authored without TEXCOORD_0.
+// The RockeLeague stadium shell ships positions and indices only; without UVs a
+// texture samples a single texel and the whole arena looks flat/untextured.
+void generateBoxUVs(std::vector<Vertex>& verts, size_t first, size_t count,
+                    float tileMeters)
+{
+    if (tileMeters <= 0.0f)
+        tileMeters = 4.0f;
+    const float inv = 1.0f / tileMeters;
+    const size_t end = std::min(first + count, verts.size());
+    for (size_t i = first; i + 2 < end; i += 3)
+    {
+        const glm::vec3& a = verts[i].pos;
+        const glm::vec3& b = verts[i + 1].pos;
+        const glm::vec3& c = verts[i + 2].pos;
+        glm::vec3 n = glm::cross(b - a, c - a);
+        if (glm::dot(n, n) < 1e-12f)
+            n = glm::vec3(0.0f, 0.0f, 1.0f);
+        const glm::vec3 an = glm::abs(n);
+        // Drop the dominant normal axis, project the other two in metres.
+        int axis = 2;
+        if (an.x >= an.y && an.x >= an.z)
+            axis = 0;
+        else if (an.y >= an.z)
+            axis = 1;
+        for (int k = 0; k < 3; ++k)
+        {
+            const glm::vec3& p = verts[i + k].pos;
+            if (axis == 0)
+                verts[i + k].uv = glm::vec2(p.y * inv, p.z * inv);
+            else if (axis == 1)
+                verts[i + k].uv = glm::vec2(p.x * inv, p.z * inv);
+            else
+                verts[i + k].uv = glm::vec2(p.x * inv, p.y * inv);
+        }
+    }
+}
+} // namespace
+
 void appendPrimitive(
     const tinygltf::Model& model,
     int meshIndex,
@@ -39,7 +79,8 @@ void appendPrimitive(
     const tinygltf::Primitive& primitive,
     const glm::mat4& transform,
     const std::vector<std::uint32_t>& materialTextures,
-    Mesh& mesh
+    Mesh& mesh,
+    std::uint32_t fallbackTexture
 ) {
     if (shouldLogPrimitiveDetails(meshIndex, primitiveIndex))
         GLB_LOG("[GLB] mesh=%d prim=%d begin mode=%d material=%d indices=%d attributes=%zu\n",
@@ -138,9 +179,15 @@ void appendPrimitive(
     batch.doubleSided = primitive.material >= 0 && primitive.material < (int)model.materials.size()
         ? model.materials[primitive.material].doubleSided
         : false;
-    batch.texture = getGLBDefaultTexture();
-    if (primitive.material >= 0 && primitive.material < (int)materialTextures.size() && materialTextures[primitive.material])
+    batch.texture = 0;
+    if (primitive.material >= 0 &&
+        primitive.material < (int)materialTextures.size() &&
+        materialTextures[primitive.material])
         batch.texture = materialTextures[primitive.material];
+    else if (fallbackTexture)
+        batch.texture = fallbackTexture;
+    else
+        batch.texture = getGLBDefaultTexture();
     batch.first = mesh.verts.size();
 
     glm::mat3 normalXform(1.0f);
@@ -248,6 +295,8 @@ void appendPrimitive(
 
     if (!normalAccessor)
         generateTriangleNormals(mesh.verts, batch.first, batch.count);
+    if (!uvAccessor)
+        generateBoxUVs(mesh.verts, batch.first, batch.count, 4.0f);
 
     mesh.batches.push_back(batch);
     static int loggedPrimitives = 0;

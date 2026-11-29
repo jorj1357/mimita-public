@@ -28,6 +28,7 @@ APP_USER_MODEL_ID = "MiMITA.DevLoop.Dashboard"
 UI_STATE_PATH = Path(__file__).resolve().parents[2] / ".dev" / "dashboard-ui.json"
 _LIVE_ACTIVATION_CACHE: dict[str, dict] = {}
 _RECENT_GAME_GENERATIONS_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_HOST_RESOURCE_PROBE = None
 _CONFIGURED_LAUNCH_MODES_STAMP: tuple[int, int] | None = None
 _CONFIGURED_LAUNCH_MODES_CACHE: list[dict[str, str]] | None = None
 
@@ -619,6 +620,48 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     return headline, "\n".join(details), progress
 
 
+def _host_resource_snapshot() -> dict:
+    """Sample current host pressure and memory-supported compile capacity."""
+    global _HOST_RESOURCE_PROBE
+    try:
+        import psutil
+
+        cpu_percent = float(psutil.cpu_percent(interval=0.2))
+        available_ram_mb = round(
+            psutil.virtual_memory().available / (1024 * 1024), 1)
+        logical_cpus = os.cpu_count() or 1
+    except Exception as psutil_error:  # noqa: BLE001 - fall back to kernel32
+        try:
+            if _HOST_RESOURCE_PROBE is None:
+                from dev_loop.build_resource_sampler import _WindowsHostMetrics
+                _HOST_RESOURCE_PROBE = _WindowsHostMetrics()
+            native = _HOST_RESOURCE_PROBE.sample()
+            cpu_percent = native.get("cpu_percent")
+            available_ram_mb = round(
+                native["memory_available_bytes"] / (1024 * 1024), 1)
+            logical_cpus = int(native["logical_cpu_count"])
+        except Exception as native_error:  # noqa: BLE001 - surface both causes
+            return {"cpu_percent": None, "available_ram_mb": None,
+                    "available_jobs": None, "over_limit": False,
+                    "sample_error": (f"psutil: {psutil_error}; "
+                                     f"native: {native_error}")[:240]}
+
+    available_jobs = max(
+        0, min(logical_cpus, int((available_ram_mb - 1024) // 384)))
+    over_limit = ((cpu_percent is not None and cpu_percent >= 85.0)
+                  or available_ram_mb < 2048.0)
+    return {
+        "cpu_percent": round(cpu_percent, 1) if cpu_percent is not None else None,
+        "available_ram_mb": available_ram_mb,
+        "logical_cpus": logical_cpus,
+        "available_jobs": available_jobs,
+        "over_limit": over_limit,
+        "reason": ("host_saturated_aggressive_jobs" if over_limit
+                   else "memory_aware_jobs"),
+        "sample_error": "",
+    }
+
+
 def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, float | None, str]:
     game_build = model.get("game_build") if isinstance(model.get("game_build"), dict) else {}
     requests = game_build.get("requests") if isinstance(game_build.get("requests"), dict) else {}
@@ -632,11 +675,18 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     resource = progress.get("resource") if isinstance(progress.get("resource"), dict) else {}
     if jobs:
         queue_summary += f"  ·  {jobs} compile job(s)"
+    available_jobs = resource.get("available_jobs")
+    if available_jobs is not None:
+        queue_summary += f"  ·  capacity {available_jobs} job(s)"
     if resource.get("cpu_percent") is not None and resource.get("available_ram_mb") is not None:
         queue_summary += (f"  ·  host CPU {float(resource['cpu_percent']):.0f}%"
                           f" / free {float(resource['available_ram_mb']):.0f} MB")
-    if resource.get("over_limit"):
-        queue_summary += "  ·  MEMORY-AWARE AGGRESSIVE JOBS"
+    if resource.get("sample_error"):
+        queue_summary += "  ·  host resource sample unavailable"
+    elif resource.get("over_limit"):
+        queue_summary += "  ·  HOST PRESSURE: compile may feel slower"
+    elif available_jobs is not None:
+        queue_summary += "  ·  memory-aware job capacity"
     generation = progress.get("generation") or game_build.get("generation")
     health = str(progress.get("build_health") or "").upper()
     scan_phase = str(progress.get("scan_phase") or "").lower()
@@ -806,7 +856,6 @@ def run(status_provider: Callable[[], dict],
         "latest_model": {},
         "status_refresh_queue": queue.SimpleQueue(),
         "status_refresh_in_flight": False,
-        "status_refresh_last_started": 0.0,
         "status_refresh_error": "",
         "provider_control_lock": threading.RLock(),
         "last_slow_refresh_log": 0.0,
@@ -892,10 +941,7 @@ def run(status_provider: Callable[[], dict],
         if state["status_refresh_in_flight"] or state["closing"]:
             return
         started = time.monotonic()
-        if started - state["status_refresh_last_started"] < 2.0:
-            return
         state["status_refresh_in_flight"] = True
-        state["status_refresh_last_started"] = started
 
         def read_status() -> None:
             model = {}
@@ -927,6 +973,11 @@ def run(status_provider: Callable[[], dict],
                         "game_dll_progress",
                         lambda: _game_dll_progress(
                             str(model.get("checkout") or "")))
+                    host_resource = measure_status_stage(
+                        "host_resource_sample", _host_resource_snapshot)
+                    progress_resource = (progress.get("resource")
+                                         if isinstance(progress.get("resource"), dict) else {})
+                    progress["resource"] = {**progress_resource, **host_resource}
                     summary, job_title, stamp, ratio, timer = measure_status_stage(
                         "game_dll_queue_view",
                         lambda: _game_dll_queue_view(model, progress))

@@ -126,7 +126,8 @@ Mesh loadOBJ(const std::string& path)
 }
 
 Mesh loadGLB(const std::string& path, bool /*storeDebugInfo*/, Mesh* skyMesh,
-             MapLoadTiming* timing, MapLoadMetrics* metrics)
+             MapLoadTiming* timing, MapLoadMetrics* metrics,
+             const char* fallbackMaterial)
 {
     auto ms = [](auto start) {
         return std::chrono::duration<double, std::milli>(
@@ -249,7 +250,11 @@ Mesh loadGLB(const std::string& path, bool /*storeDebugInfo*/, Mesh* skyMesh,
 
     auto tWalk = std::chrono::steady_clock::now();
     int sceneIndex = model.defaultScene >= 0 ? model.defaultScene : 0;
-    walkGLBScene(model, materialTextures, mesh, sceneIndex, skyMesh);
+    std::uint32_t fallbackTexture = 0;
+    if (fallbackMaterial && *fallbackMaterial)
+        fallbackTexture = gTextures.get(fallbackMaterial);
+    walkGLBScene(model, materialTextures, mesh, sceneIndex, skyMesh,
+                 fallbackTexture);
     if (timing) {
         timing->scene_walk = ms(tWalk);
         timing->vertex_expansion = timing->scene_walk;

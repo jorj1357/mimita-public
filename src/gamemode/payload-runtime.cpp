@@ -170,6 +170,10 @@ void payloadRuntimeReset(PayloadRuntime& runtime)
     runtime.metricsBlockedMeters = 0.0f;
     runtime.metricsMaxAttackers = 0;
     runtime.metricsMaxDefenders = 0;
+    runtime.metricsAttackerAbsentSeconds = 0.0f;
+    runtime.metricsMaxAttackerAbsentSeconds = 0.0f;
+    runtime.metricsDefenderAbsentSeconds = 0.0f;
+    runtime.metricsMaxDefenderAbsentSeconds = 0.0f;
     runtime.metricsLastEmitSeconds = 0.0f;
     runtime.healAccumulators.clear();
     if (!runtime.checkpoints.empty() &&
@@ -392,11 +396,23 @@ void payloadRuntimeTick(PayloadRuntime& runtime,
         runtime.metricsAttackerSeconds += kTickSeconds;
         runtime.metricsMaxAttackers =
             std::max(runtime.metricsMaxAttackers, runtime.attackers);
+        runtime.metricsAttackerAbsentSeconds = 0.0f;
+    } else {
+        runtime.metricsAttackerAbsentSeconds += kTickSeconds;
+        runtime.metricsMaxAttackerAbsentSeconds = std::max(
+            runtime.metricsMaxAttackerAbsentSeconds,
+            runtime.metricsAttackerAbsentSeconds);
     }
     if (runtime.defenders > 0) {
         runtime.metricsDefenderSeconds += kTickSeconds;
         runtime.metricsMaxDefenders =
             std::max(runtime.metricsMaxDefenders, runtime.defenders);
+        runtime.metricsDefenderAbsentSeconds = 0.0f;
+    } else {
+        runtime.metricsDefenderAbsentSeconds += kTickSeconds;
+        runtime.metricsMaxDefenderAbsentSeconds = std::max(
+            runtime.metricsMaxDefenderAbsentSeconds,
+            runtime.metricsDefenderAbsentSeconds);
     }
     if (runtime.attackers > 0 && runtime.defenders > 0) {
         runtime.metricsBothSeconds += kTickSeconds;

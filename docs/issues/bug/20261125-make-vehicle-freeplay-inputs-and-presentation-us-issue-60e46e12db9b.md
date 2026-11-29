@@ -66,3 +66,29 @@ A) Stuck trigger (proven): on every 2026-11-26 run before the calibration build,
 B) Client prediction never enabled (likely next blocker): spawnMirror sets serverAuthoritative=true and serverMirror=true (vehicle-system.cpp:769-770); enterLocalDriver only predicts inside if (!state->serverAuthoritative) (line 905), so no vehicle.prediction.enabled fires; update() returns at if (state.serverMirror && !state.clientPredicted) (line 2996) before readLocalInput. Measured in run 20261126_040711: client vehicle.performance 367 samples awakeVehicles=0 with vehicles=2; server 397 samples awakeVehicles=2. mpSendVehicleInput/sampleLocalInput still run (81 client vehicle.input.local), so input reaches the server path but the client seat never integrates locally.
 
 Discriminating check: pinned human-seated run pressing R2 then W; require raw axis -> vehicle.input.local throttle>0.1 -> server vehicle.state speed rising, plus a vehicle.prediction.enabled event. Details on issue-60e46e12db9b. No code edited, no proof claimed.
+
+## User quote
+
+### 2026-11-29T17:27:47.987Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> I have my rocket launcher equipped and I'm currently floating in the air until I press R2 and then I fall back down. Dodging seems much better ... The collisions between the car and the, we could do better collisions like of the car going up the wall, of the car going up the wall. It's not totally there yet. ... Picking up full boost gives you boost, but picking up a small boost, oh, it does give you boost. I thought it didn't give you boost.
+
+## User quote
+
+### 2026-11-29T17:27:48.737Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> The field of view I think is too small for the Rocket League mode.
+
+## Context
+
+### 2026-11-29T17:27:49.810Z — issue-intake
+
+reproduction: User reports current Vehicle Free Play/RL Arena Bluetooth-controller session; run/build/instance IDs not supplied.
+expected_behavior: Vehicle movement and controller input remain stable; car wall climbing collision, boost pickup, airborne transition, and field of view behave consistently in the intended mode.
+acceptance: Pinned controller-driven live run records input and vehicle state; verify reported R2 takeoff/fall, collision while going up arena walls, pickup effects, and FOV against expected mode behavior.
+paths: ['src/vehicles', 'src/input', 'docs/specs/vehicles/vehicle-arena.md']
+context_id: ctx-ca87f99c19c6

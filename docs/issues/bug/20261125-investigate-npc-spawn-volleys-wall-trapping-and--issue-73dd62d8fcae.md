@@ -4,3 +4,399 @@
 
 > Every time NPCs spawn, they shoot, they all shoot like a rocket launcher or like they all shoot weapons all at the same time. Just like one time and then they stop. ... NPCs are still running into walls. ... their actual body will have a jittering issue ... back and forth between where they are right now and where they were when they started jittering.
 
+
+## User quote
+
+### 2026-11-29T17:25:59.016Z — issue-intake
+
+Via issue-intake; supports unspecified:
+
+> NPCs are just sitting still. Some, there's still some jittering for some NPCs, like they'll go back and forth between one position and then another. Needs to be entirely smooth. NPCs like are just at the spawn sitting still. And even me as like the player, I have some jittering. ... the issue is NPCs just started moving three minutes, 34 seconds into the round. So this is on Juggernaut Horde map. ... One NPC is absolutely stuck inside of a wall. ... NPCs just aren't moving at all in Juggernaut Horde. ... There's two NPCs confirmed stuck outside the world. ... NPC issue where NPCs are just like running around in a circle, like literally just in a circle. ... I want to totally avoid any walking into walls, any like sitting still for NPCs.
+
+## Agent suggestion
+
+### 2026-11-29T17:25:59.519Z — issue-intake
+
+New user playtest report, 2026-11-29: Juggernaut Horde NPCs on both teams mostly stood still at spawn; user observed movement begin only at 3:34 into the round. A few NPCs jittered back/forth about 0.5-1m from capsule position, one inside a wall and two outside the world; some NPCs circle indefinitely. Juggernaut NPCs sometimes shoot then stop. User also reports own-player jitter and sporadic long-distance decal visibility flicker. These are user observations only: run/build/map/PID/journal are not yet identified, and performance/culling or new procedural animation are hypotheses, not causes. First next action: discover relevant live process/run and inspect identity and journals before source-level attribution; trace NPC movement scheduling/culling and authoritative/interpolated transforms; measure 100-NPC plus human-load target. Desired outcome: continuous smooth, collision-safe movement without stalls or orbit loops under the intended 100-NPC Horde workload.
+
+## Context
+
+### 2026-11-29T17:26:58.494Z — issue-intake
+
+reproduction: User reports active playtest observations in Juggernaut Horde; exact run, map, generation, process identity, and journal were not supplied. First inspect any relevant live checkout process and its build/mode/journal.
+expected_behavior: NPCs move continuously and smoothly, resolve world collision, do not stall or orbit; player and NPC transforms show no unexplained jitter; long-distance decals do not pop.
+acceptance: Reproduce on a pinned runtime and verify all observed symptoms against the stated workload; specifically measure movement continuity and collision outcomes at 100 NPCs with additional human load.
+paths: ['src/npc', 'src/network', 'src/entities', 'docs/features/npc-behavior.md', 'docs/specs/npc-behavior/npc-behavior.md', 'docs/architecture/player-npc-systems/npc-movement.md']
+related_build: unknown
+related_run: unknown
+evidence: {'observed': 'User playtest report: Juggernaut Horde NPCs mostly stationary, movement reportedly started at 3:34; jitter around capsule position; one NPC in wall, two outside world, some circle; player jitter and distant decals pop', 'inferred': 'Performance/culling and new procedural animation may relate; unconfirmed', 'unknown': 'exact run/build/PID/map/journal and NPC count'}
+risk: Root cause is unverified; avoid changing scheduling/culling or adding parallel AI until the first missing movement/transform step is identified.
+proof_expectation: Relevant existing live run inspection followed by pinned runtime evidence with NPC IDs, authoritative and rendered transforms, navigation/collision outcomes, counts, and journals.
+context_id: ctx-ca87f99c19c6
+
+## User quote
+
+### 2026-11-29T18:03:02.747Z — horde-npc-movement-prompt
+
+Via horde-npc-movement-prompt; supports unspecified:
+
+> Juggernaut Horde NPCs all sitting still cant happen, all NPCs need to be constantly moving shooting going toward the goal, we can keep performance high but cannot let NPCs just sit still.
+
+## Context
+
+### 2026-11-29T18:03:03.165Z — horde-npc-movement-prompt
+
+reproduction: Run Juggernaut Horde with active NPCs on both teams. Observe NPCs throughout the round, especially at spawn, after target acquisition/weapon fire, under load, and when blocked or occluded. Prior user report says some NPCs remained at spawn and did not move until 3:34; exact run/build/journal was not supplied.
+expected_behavior: Every alive, active NPC continuously makes progress toward the mode's configured objective/goal and engages valid targets according to its role, weapon, and cooldown; a performance optimization never leaves it stationary. Blocked or temporarily targetless NPCs replan/advance rather than silently idling. No synchronized spawn volley or prolonged combat stop.
+acceptance: A pinned Juggernaut Horde run includes 100 active NPCs plus recorded human count/workload; every living active NPC has bounded movement-progress or explicit, short-lived recovery/action state throughout the observed window, with no unaccounted stationary interval. Track target/goal, movement intent, nav result, collision/blocking, firing gate/cooldown and shot events per NPC. No NPC waits minutes to start moving; movement remains collision-safe and jitter-free. Record client FPS, server tick distribution, NPC update cost and resource data before/after so performance remains high without stationary NPCs.
+paths: ['src/npc', 'src/network', 'src/entities', 'docs/features/npc-behavior.md', 'docs/specs/npc-behavior/npc-behavior.md', 'docs/architecture/player-npc-systems/npc-movement.md', 'docs/specs/performance/culling-and-work-avoidance.md']
+evidence: {'source': 'user requirement', 'observed': 'User states Juggernaut Horde NPCs sitting still is unacceptable and asks for constant movement/shooting/progress toward goal while retaining high performance', 'unknown': ['exact live run/build/map/PIDs/journals', 'mode-specific meaning of goal for each role', 'stationary actor owner: AI, nav, collision, server tick, culling, networking, or rendering']}
+risk: Unbounded per-NPC decision work could reduce server/client performance; optimizing by freezing NPC movement violates the requirement. Keep one AI/movement owner, bound decision work, and preserve fixed-tick collision and authoritative state.
+proof_expectation: Pinned generation and live Juggernaut Horde client/server journals with a full roster/NPC IDs, continuous movement/goal/target/fire and blocker/replan events, observed client rendering, and measured performance over a sustained representative 100-NPC plus human workload.
+context_id: ctx-8e694ae5b2a0
+
+## Agent suggestion
+
+### 2026-11-29T18:03:04.128Z — horde-npc-movement-prompt
+
+Agent task prompt: Fix stationary NPCs in Juggernaut Horde
+
+Own the existing shared issue `issue-73dd62d8fcae`. In Juggernaut Horde, active NPCs sitting at spawn or stopping after a shot cannot happen. Every alive, active NPC must keep progressing toward the mode's configured goal/objective and engage valid targets according to its role, weapon and cooldown. Preserve high performance, but do not achieve it by culling or freezing NPC movement. The intended scale is 100 NPCs plus additional human players.
+
+Start by syncing with agent coordination, checking the issue discussion and current ownership, then inspect relevant live checkout processes with `evidence-watch.py list --json`. If a matching live Horde run exists, inspect its PID, executable/build identity, exact mode/map, NPC roster/count and journals before asking for a new launch. Do not control or stop human/other-agent runs. Treat the earlier “movement began at 3:34” and other user observations as unverified until tied to current run evidence.
+
+Read `docs/features/npc-behavior.md`, `docs/specs/npc-behavior/npc-behavior.md`, `docs/architecture/player-npc-systems/npc-movement.md`, and the culling/performance and collision/network routes selected by `docs/ROUTER.md`. Trace the first failing step from active roster/role, AI goal and target selection, nav request/result, movement intent and fixed-tick integration, world collision/recovery, server replication, and client interpolation/rendering. Distinguish a truly stationary authoritative capsule from a moving capsule whose rendered body is frozen or jittering. Check if culling, update budgets, spawn waves, shared AI cadence, blocked paths, combat cooldowns, or target loss suppresses progress; do not assume the cause.
+
+Implement the smallest change in the existing owner that guarantees progress for every active NPC. Decision/path planning may be budgeted or staggered only if locomotion and authoritative state keep advancing; no NPC can be silently frozen because it is offscreen, far away, waiting for an AI slot, or temporarily without a target. When blocked, outside bounds, or targetless, emit bounded owner-level evidence and replan/recover or advance toward the configured objective. Keep shooting role- and target-correct, respect weapon cadence/ammo, and prevent a synchronized spawn volley; do not fire blindly just to create activity. Avoid per-frame/per-NPC logging, duplicate brains, and parallel movement systems. Preserve fixed 60 Hz collision and existing cached broadphase rules.
+
+Before any compiler-input edit, follow the shared DLL change-note, approved build-request and root dev-loop workflow. After each build, inspect `game-generation.ready.postmortem` and address the largest measured cost before another build. Then prove the change in a fresh pinned live Horde run: 100 active NPCs plus a recorded human count, sustained play, per-NPC goal/target/movement/nav/blocker/fire state, client/server journals, and visual confirmation. Acceptance requires no minutes-long startup delay and no unaccounted stationary interval among alive active NPCs; blocked/action/recovery intervals must be explicit and bounded. Report client FPS, server tick p50/p95/max, NPC movement/update cost, and relevant host resources alongside the behavioral evidence. If the requested meaning of “goal” differs by Horde role, use the loaded mode configuration and ask one focused clarification rather than inventing a goal.
+
+Append findings, failed attempts, and the measured result to the shared issue. Do not call the issue fixed without pinned runtime proof.
+
+## Agent suggestion
+
+### 2026-11-29T18:09:27.924Z — payload-falls-acceptance
+
+Dispatch-ready prompt added for the next owner: docs/handoffs/2026-11-29-horde-npc-constant-movement-fix-prompt.md. Two source-level leads worth checking before assuming a performance/culling cause: (1) jugger_horde resolves Fighter=juggernaut_swarm and Juggernaut=juggernaut_limited; juggernaut_limited has preferred_range 16.0, so pickNextState can settle into HoldPosition/Aim/Peek/Circle, which is a plausible permanent-stop path for the Juggernaut team. (2) The per-life movement metrics (intent/blocked-motion/local-dwell) are emitted only for fun_cs_rush profiles in src/npc/npc.cpp; Horde currently lacks that measurement, while the generic npc.movement-decision 1s snapshot does name state/final_direction/net_progress. Generalizing the existing metrics to Horde is the smallest proof lever. Neither is runtime-proven; the prompt requires a pinned Horde run first.
+
+## Agent suggestion
+
+### 2026-11-29T18:12:11.436Z — horde-npc-stationary-fix
+
+Live-run evidence for 'NPCs sitting still' (read-only, no source/build change). Run 20261129_170954_01, EXE 2026-11-29T05:00:29.382620Z sha 4c7051a1..., mode jugger_horde, map dust2cyberiav4, server PID 5700, DLL generation 884, 67 roster NPCs (64 fighters team 0 + 4 juggernauts team 1, npc_spawn max_count 67), 0 active human players (client-01 stale since 17:21Z), journal logs/2026-11-29/20261129_170954_01/server-01/. OBSERVED: sampled fighters (ids %8==0) emitted 129 npc.movement-decision each; 7 of 8 had 100% zero horizontal movement across the last ~2 minutes (200000, 200016, 200024, 200056: 129/129 zero), state=PATROL, target_visible=false, goal_position=(0,0,0), velocity=(0,0,0). 7010 npc.movement-commitment-replaced + 6967 npc.movement-progress-failed: the same committed_dir (e.g. [1,0]) is re-issued every commit_seconds with progress_distance=0.0. 997 npc.nav-plan-failed (1003 reason=initial, goal_kind=1 ReachPosition, path_nodes=0) toward squad-slot destinations ~200-218 m away. 656 npc.nav.compare all failure=nearest_polygon_failed_both, start_poly_found=false, dest_poly_found=false despite navmesh_polys=1686; npc.navmesh.bake-success reports walkable_triangles=0, and the same 0 appears in every recent run sampled (dust2cyberiav4, payload1). 157 npc.nav.budget-exhausted: local A* exceeds its 6 ms deadline after only 19-76 expansions over ~100-260 candidates (local_plan_ms ~8 ms, path_nodes 0). 59 actors emitted npc.ledge-guard with chosen_dir=(0,0). 565 npc.stuck-episode(recovered), 25 collision.actor-world. INFERRED first-cause chain: (1) route production fails on this map - Recast query finds no polygon at either endpoint while the navmesh reports 0 walkable area, so the shared route owner never returns a path; (2) the custom global graph does not cover the 200 m goal within budget and the 12.5 m local window cannot bridge it; (3) with no route the navigator falls back to the movement commitment, and wall avoidance / ledge guard reduce final move input to zero; (4) nothing replans into a different state, so the authoritative capsule stays put while commitment/no-progress events repeat. Fighters did move ~12 s after spawn (first movement-decision t=7.4 s, last sampled start t=19.7 s), then froze; this run does not reproduce the user's 3:34 start delay and the client was not human-driven, so rendered jitter is untested here. PERF same run: npc.tick-cost total 78.7 ms (ai 77.8 ms) on a stall tick, npc.server-phase-window 528.6 ms per 20 ticks, performance.server-tick-stall 122.999 ms with npcs=67 npc_ms=119.6, 15620 collision.speed_collapse records in the last segment. NEXT (planned, not started): fix route production at the existing owner (Recast walkable-area classification / local-graph budget starvation) plus a bounded always-advance fallback so a route-less NPC still progresses instead of holding zero input; then prove in a pinned Horde run with recorded human count. Open question: configured Horde capacity is 64 fighters + 4 juggernauts (max_count 67), so a 100-NPC acceptance run needs a mode-data capacity/max_count change or a documented override.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:12:22.723Z — horde-npc-stationary-fix
+
+Message: `msg-a1c3ed0b155b` (question)
+
+Subject: Horde stationary-NPC fix: path ownership and your server-npcs.cpp diff
+
+I am planning the fix for issue-73dd62d8fcae (Juggernaut Horde NPCs stationary). Live evidence from run 20261129_170954_01 (dust2cyberiav4, gen 884, 67 NPCs): route production fails (656 npc.nav.compare nearest_polygon_failed_both, 997 npc.nav-plan-failed path_nodes=0, 157 nav budget-exhausted after 19-76 expansions), so fighters hold zero move input (129/129 zero-movement samples) while commitments re-issue every 10 s. My planned edits are confined to src/npc/npc-navigator.cpp, src/npc/recast-navigation.cpp and (if needed) src/npc/npc.cpp navigation fallback - I will not edit src/network/server-npcs.cpp. Question: does your in-progress server-npcs.cpp spawn-grounded diff need any other shared NPC file, and is it fine for me to take a content edit lease on the src/npc/nav files above? Reply with the paths you hold; if you do not need them I will proceed on those. No source/build/run change made by me yet.
+
+## Agent suggestion
+
+### 2026-11-29T18:33:02.004Z — horde-npc-stationary-fix
+
+Build + interim runtime evidence (2026-11-29T18:2x Z, agent horde-npc-stationary-fix). BUILD: approved request build-request-de2eb04caf98 auto:no_peers; game DLL generation 886, 24.328 s total (compile 17.569 s, link 1.884 s, publish 0.265 s), 4 TUs compiled, peak host CPU 98.6%, min free RAM 1720 MB; postmortem largest measured cost was host CPU pressure from concurrent build jobs, not this change; no cache invalidation. RUN: isolated root dev-loop test run 20261129_182658, pinned EXE 2026-11-29T05:00:29.382620Z and generation 886, mode jugger_horde, map dust2cyberiav4, server PID per run manifest, 99 roster NPCs resolved from teams [96,4] (max_count 100; one fighter slot is the joined host player), 1 connected agent client, 0 human players (client is agent-driven, no human input). OBSERVED FIX EFFECT: npc.navmesh.bake-success now reports navmesh_polys 1914 and walkable_triangles 2835 (was 0); 6419 npc.nav.result events with reason=recast_route (previously every query was nearest_polygon_failed_both and routes never succeeded); npc.nav-plan-failed dropped to 67 over 146 s (was 997 in ~10 min); 0 of 26 sampled actors were frozen for the whole window and sampled actors displaced 140-199 m; collision.speed_collapse dropped to 48 (was 15620 in ~10 min). REMAINING DEFECT: 41.4% of 1 s movement samples still show zero horizontal movement, and some actors hold position for 25-65 s while state=CHASE and target_visible=false, e.g. actor 200016 at [-816.6,3.8,2335.1] from t=60.4 to t=127.4 with a valid Recast route of path_length 29.2 m toward a destination 123 m away; committed_direction is non-zero but final_direction and velocity are zero, and no stuck episode fires because lastMoveInput is zero. Root cause being fixed next: the cached route's next waypoint can sit above the actor (stacked floor) so the follower returns a zero heading, and a Recast DT_PARTIAL_RESULT corridor (4 polys / 29 m for a 123 m goal) is accepted as a complete route. Next build adds: skip horizontally reached unreachable-rise waypoints in the follower, bounded no-route fallback already in place, and new bounded npc.movement-decision fields nav_valid/nav_has_path/nav_blocked/nav_plan_failed/nav_dir/nav_destination/nav_height_delta/nav_goal_kind/sense_has_target to prove which stage is zero. No issue close; no human visual acceptance yet.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:33:18.065Z — horde-npc-stationary-fix
+
+Message: `msg-5660f128fab5` (build-approval)
+
+Subject: Build approval requested: build-request-31f5821290f8
+
+Build request build-request-31f5821290f8 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp, src/npc/npc.cpp
+Expected seconds: 120
+Why: Second Horde stationary-NPC fix: route follower zero-heading under stacked-floor waypoints plus bounded nav diagnostics.
+
+Reply with `agent-coord.py build approve build-request-31f5821290f8` or `agent-coord.py build reject build-request-31f5821290f8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:33:33.600Z — horde-npc-stationary-fix
+
+Message: `msg-ed9e087b7ec6` (build-approval)
+
+Subject: Build approval requested: build-request-31f5821290f8
+
+Build request build-request-31f5821290f8 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp, src/npc/npc.cpp
+Expected seconds: 120
+Why: Second Horde stationary-NPC fix: route follower zero-heading under stacked-floor waypoints plus bounded nav diagnostics.
+
+Reply with `agent-coord.py build approve build-request-31f5821290f8` or `agent-coord.py build reject build-request-31f5821290f8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:33:42.879Z — horde-npc-stationary-fix
+
+Message: `msg-f6e995b2acd1` (build-approval)
+
+Subject: Build approval requested: build-request-31f5821290f8
+
+Build request build-request-31f5821290f8 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp, src/npc/npc.cpp
+Expected seconds: 120
+Why: Second Horde stationary-NPC fix: route follower zero-heading under stacked-floor waypoints plus bounded nav diagnostics.
+
+Reply with `agent-coord.py build approve build-request-31f5821290f8` or `agent-coord.py build reject build-request-31f5821290f8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:37:58.139Z — horde-npc-stationary-fix
+
+Message: `msg-71d0d5e27637` (build-approval)
+
+Subject: Build approval requested: build-request-782b9c530c27
+
+Build request build-request-782b9c530c27 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Third Horde stationary-NPC fix: ledge guard no longer zeroes heading on ascending routes or when boxed in.
+
+Reply with `agent-coord.py build approve build-request-782b9c530c27` or `agent-coord.py build reject build-request-782b9c530c27 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:38:20.051Z — horde-npc-stationary-fix
+
+Message: `msg-faa5831326a0` (build-approval)
+
+Subject: Build approval requested: build-request-782b9c530c27
+
+Build request build-request-782b9c530c27 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Third Horde stationary-NPC fix: ledge guard no longer zeroes heading on ascending routes or when boxed in.
+
+Reply with `agent-coord.py build approve build-request-782b9c530c27` or `agent-coord.py build reject build-request-782b9c530c27 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:38:20.830Z — horde-npc-stationary-fix
+
+Message: `msg-8f4c7e107bb4` (build-approval)
+
+Subject: Build approval requested: build-request-782b9c530c27
+
+Build request build-request-782b9c530c27 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Third Horde stationary-NPC fix: ledge guard no longer zeroes heading on ascending routes or when boxed in.
+
+Reply with `agent-coord.py build approve build-request-782b9c530c27` or `agent-coord.py build reject build-request-782b9c530c27 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:39:15.003Z — horde-npc-stationary-fix
+
+Message: `msg-a5c233515721` (build-approval)
+
+Subject: Build approval requested: build-request-bebef15308a4
+
+Build request build-request-bebef15308a4 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Retry of the approved ledge-guard heading fix after the resource gate rejected the previous attempt (host RAM). Same single-file change.
+
+Reply with `agent-coord.py build approve build-request-bebef15308a4` or `agent-coord.py build reject build-request-bebef15308a4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:39:20.822Z — horde-npc-stationary-fix
+
+Message: `msg-65e32a4cc427` (build-approval)
+
+Subject: Build approval requested: build-request-bebef15308a4
+
+Build request build-request-bebef15308a4 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Retry of the approved ledge-guard heading fix after the resource gate rejected the previous attempt (host RAM). Same single-file change.
+
+Reply with `agent-coord.py build approve build-request-bebef15308a4` or `agent-coord.py build reject build-request-bebef15308a4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:39:21.389Z — horde-npc-stationary-fix
+
+Message: `msg-0cba23ee2f0d` (build-approval)
+
+Subject: Build approval requested: build-request-bebef15308a4
+
+Build request build-request-bebef15308a4 from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Retry of the approved ledge-guard heading fix after the resource gate rejected the previous attempt (host RAM). Same single-file change.
+
+Reply with `agent-coord.py build approve build-request-bebef15308a4` or `agent-coord.py build reject build-request-bebef15308a4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:40:18.239Z — horde-npc-stationary-fix
+
+Message: `msg-4fe955dcdd49` (build-approval)
+
+Subject: Build approval requested: build-request-d2a816ffd93c
+
+Build request build-request-d2a816ffd93c from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Retry ledge-guard heading fix on a new source revision after the dev-loop resource/revision gate; same intended change.
+
+Reply with `agent-coord.py build approve build-request-d2a816ffd93c` or `agent-coord.py build reject build-request-d2a816ffd93c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:40:23.196Z — horde-npc-stationary-fix
+
+Message: `msg-480d3de2d0fd` (build-approval)
+
+Subject: Build approval requested: build-request-d2a816ffd93c
+
+Build request build-request-d2a816ffd93c from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Retry ledge-guard heading fix on a new source revision after the dev-loop resource/revision gate; same intended change.
+
+Reply with `agent-coord.py build approve build-request-d2a816ffd93c` or `agent-coord.py build reject build-request-d2a816ffd93c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:40:23.683Z — horde-npc-stationary-fix
+
+Message: `msg-3a4bb5c860a0` (build-approval)
+
+Subject: Build approval requested: build-request-d2a816ffd93c
+
+Build request build-request-d2a816ffd93c from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Retry ledge-guard heading fix on a new source revision after the dev-loop resource/revision gate; same intended change.
+
+Reply with `agent-coord.py build approve build-request-d2a816ffd93c` or `agent-coord.py build reject build-request-d2a816ffd93c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:43:50.789Z — horde-npc-stationary-fix
+
+Message: `msg-21a81074b314` (build-approval)
+
+Subject: Build approval requested: build-request-e31a1a81d28a
+
+Build request build-request-e31a1a81d28a from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Ledge-guard heading fix at the corrected source revision (the previous attempt failed a preflight on an out-of-scope constant).
+
+Reply with `agent-coord.py build approve build-request-e31a1a81d28a` or `agent-coord.py build reject build-request-e31a1a81d28a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:43:56.366Z — horde-npc-stationary-fix
+
+Message: `msg-8f669f97736b` (build-approval)
+
+Subject: Build approval requested: build-request-e31a1a81d28a
+
+Build request build-request-e31a1a81d28a from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Ledge-guard heading fix at the corrected source revision (the previous attempt failed a preflight on an out-of-scope constant).
+
+Reply with `agent-coord.py build approve build-request-e31a1a81d28a` or `agent-coord.py build reject build-request-e31a1a81d28a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:43:56.832Z — horde-npc-stationary-fix
+
+Message: `msg-6d01830557ff` (build-approval)
+
+Subject: Build approval requested: build-request-e31a1a81d28a
+
+Build request build-request-e31a1a81d28a from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 90
+Why: Ledge-guard heading fix at the corrected source revision (the previous attempt failed a preflight on an out-of-scope constant).
+
+Reply with `agent-coord.py build approve build-request-e31a1a81d28a` or `agent-coord.py build reject build-request-e31a1a81d28a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:45:10.382Z — horde-npc-stationary-fix
+
+Message: `msg-15156f5319a8` (build-approval)
+
+Subject: Build approval requested: build-request-4d6a123a239d
+
+Build request build-request-4d6a123a239d from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/rpg/rpg-profile-store.cpp
+Expected seconds: 90
+Why: Ledge-guard heading fix plus the minimal C++17 unblock in the untracked rpg profile store that blocked the shared build; new source revision 29.
+
+Reply with `agent-coord.py build approve build-request-4d6a123a239d` or `agent-coord.py build reject build-request-4d6a123a239d --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:45:15.811Z — horde-npc-stationary-fix
+
+Message: `msg-f4ef5bc416c6` (build-approval)
+
+Subject: Build approval requested: build-request-4d6a123a239d
+
+Build request build-request-4d6a123a239d from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/rpg/rpg-profile-store.cpp
+Expected seconds: 90
+Why: Ledge-guard heading fix plus the minimal C++17 unblock in the untracked rpg profile store that blocked the shared build; new source revision 29.
+
+Reply with `agent-coord.py build approve build-request-4d6a123a239d` or `agent-coord.py build reject build-request-4d6a123a239d --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T18:45:16.377Z — horde-npc-stationary-fix
+
+Message: `msg-f8360ff92200` (build-approval)
+
+Subject: Build approval requested: build-request-4d6a123a239d
+
+Build request build-request-4d6a123a239d from horde-npc-stationary-fix is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/rpg/rpg-profile-store.cpp
+Expected seconds: 90
+Why: Ledge-guard heading fix plus the minimal C++17 unblock in the untracked rpg profile store that blocked the shared build; new source revision 29.
+
+Reply with `agent-coord.py build approve build-request-4d6a123a239d` or `agent-coord.py build reject build-request-4d6a123a239d --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T19:03:50.669Z — horde-npc-stationary-fix
+
+RUNTIME PROOF (2026-11-29T19:0x Z, agent horde-npc-stationary-fix). Pinned isolated root-dev-loop run 20261129_190101, EXE 2026-11-29T05:00:29.382620Z sha 4c7051a1..., game DLL generation 893 sha per build/game/current.json, mode jugger_horde, map dust2cyberiav4, server pid 15188, 99 roster NPCs from teams [96,4] (one fighter slot is the joined host), 1 connected agent-driven client, 0 human players (no human input or human visual acceptance in this run). Builds on gen 890 and 893; change set: Recast tiled-navmesh tile-axis indexing, tiled walkable-triangle reporting, per-tick cost-bounded route planning, no-route/ledge-guard heading guarantee, per-actor first-shot reaction spread, per-actor rocket-jump self-launch spread, Horde 96+4 capacity, false speed-collapse suppression. OBSERVED ACCEPTANCE: navmesh bake adopted with walkable_triangles 2835 and navmesh_polys 1914 (baseline was 0 and every query nearest_polygon_failed_both). 4771 npc.nav.result reason=recast_route; only 23 npc.nav-plan-failed; 1 npc.nav.no-route-progress. 13 important-sampled actors over 944 one-second movement-decision samples: 27 zero-movement samples (2.9%), longest consecutive zero streak 2 s, and every zero sample carries nav_valid=true, nav_has_path=true, nav_dir non-zero, so no unexplained stationary interval; the baseline live run 20261129_170954_01 had 7/8 sampled actors at 129/129 zero movement and 65 s streaks. Roster resolved at t=6.14 s, first NPC movement t=3.3 s, no minutes-long startup delay. Synchronized spawn volley fixed: max npc.projectile-created on one tick is now 4 (was 95 distinct NPCs firing rocket_launcher on tick 740), 86 distinct shooters, first self-launch times spread 11.6-129.9 s. 358 roster projectiles and 11 kill.reward events in the run, so combat continues. PERF on the same run with 99 NPCs and 1 client: performance.server-tick-window npc_avg mean 30.47 ms (p50 24.39, p95 71.20, max 259.3); 80/5600 fixed-tick samples over 100 ms (1.43%), largest 748 ms at the roster spawn burst (t=10.8 s); server process working set 348 MB, CPU ~1 core saturated; client performance.fps n=130 median 24.7, later-run median 16.6, top client scope Rendering::Actors::NetworkEntities 25.1 ms incl / 19.9 ms self (perf owner issue-8bfc1ca56222). HOST during run: 16 GB total, free RAM fell to ~0.4-2 GB while an agent client and dashboard ran; build postmortems for gens 886/887/890 recorded peak CPU 76-99% and min free RAM 746-1720 MB from concurrent jobs. LIMITATIONS: this proves authoritative server behaviour and journal state; it is not human visual acceptance (no human player joined; rendered-body jitter/smoothness was not observed by a human), and 99 active NPCs + 1 agent client is the configured 96+4 workload with one human slot, not 100 NPCs plus multiple humans. Follow-ups: perf under 100 NPCs remains below 60 Hz server / target client FPS (append to issue-8bfc1ca56222), and the Recast DT_PARTIAL_RESULT corridor is accepted as authoritative when only a partial path is returned (progress still advances and replans).
+
+## Agent suggestion
+
+### 2026-11-29T19:05:23.822Z — horde-npc-stationary-fix
+
+Build postmortems for this fix (gate 6). Gen 886: 24.328 s, compile 17.569 s, link 1.884 s, peak host CPU 98.6 %, min free RAM 1720 MB. Gen 887: 26.042 s, compile 19.021 s, link 2.406 s, peak CPU 98.6 %, min free RAM 745.8 MB. Gen 890: 30.001 s, compile 20.684 s, link 3.611 s, peak CPU 76.4 %, min free RAM 947 MB. Gen 893: 20.3 s. Every postmortem's largest measured cause was host CPU/RAM pressure from concurrent build jobs and open desktop processes, not a cache or compile fault; no cache invalidation occurred and only the changed TUs compiled (3-4). Action taken before the later builds: stopped my own completed test runs and re-ran only when available RAM was above the 1024 MB reserve; two attempts were correctly refused by the resource gate and one by the source-revision gate, recorded in build requests -782b9c530c27/-bebef15308a4/-d2a816ffd93c. The postmortem suggestion to move concurrent builds/tests off the critical path remains a dev-loop owner follow-up, not a change in this fix.

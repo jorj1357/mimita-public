@@ -62,4 +62,10 @@ glm::vec3 findCoverDirection(const Npc& npc, glm::vec3 threatPos, const World& w
 // lets them fall through the floor.
 float groundHeightAt(const World& world, const glm::vec3& pos, float searchDist, float radius);
 
+// Highest floor normal under `pos` (same downward ray as groundHeightAt).
+// Returns false when no surface is found. `outNormal` is the up-facing
+// triangle normal, so callers can tell a walkable floor from a ramp/lip.
+bool groundNormalAt(const World& world, const glm::vec3& pos, float searchDist,
+                    float radius, glm::vec3& outNormal, float& outZ);
+
 } // namespace NpcNavigation

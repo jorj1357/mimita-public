@@ -14,7 +14,8 @@ extern void appendPrimitive(
     const tinygltf::Primitive& primitive,
     const glm::mat4& transform,
     const std::vector<std::uint32_t>& materialTextures,
-    Mesh& mesh
+    Mesh& mesh,
+    std::uint32_t fallbackTexture = 0
 );
 
 void appendGLBMeshPrimitive(
@@ -24,7 +25,9 @@ void appendGLBMeshPrimitive(
     const tinygltf::Primitive& primitive,
     const glm::mat4& transform,
     const std::vector<std::uint32_t>& materialTextures,
-    Mesh& mesh
+    Mesh& mesh,
+    std::uint32_t fallbackTexture
 ) {
-    appendPrimitive(model, meshIndex, primitiveIndex, primitive, transform, materialTextures, mesh);
+    appendPrimitive(model, meshIndex, primitiveIndex, primitive, transform,
+                    materialTextures, mesh, fallbackTexture);
 }
