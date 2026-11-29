@@ -41,9 +41,9 @@ struct WeaponPoseDef {
     WeaponPoseSupportHand supportHand;
 };
 
-class WeaponPoseConfig {
+class WeaponPoseCatalog {
 public:
-    static WeaponPoseConfig& instance();
+    static WeaponPoseCatalog& instance();
 
     // Cached pose for a weapon id. Returns nullptr when no pose file exists.
     const WeaponPoseDef* forWeapon(const std::string& weaponId);
@@ -56,7 +56,7 @@ public:
     const WeaponPoseDef* preview() const { return mPreview; }
 
 private:
-    WeaponPoseConfig() = default;
+    WeaponPoseCatalog() = default;
 
     struct Entry {
         WeaponPoseDef pose;

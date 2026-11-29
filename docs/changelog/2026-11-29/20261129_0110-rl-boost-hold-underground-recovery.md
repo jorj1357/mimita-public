@@ -298,6 +298,153 @@ static union, plus 24 authored floor/ceiling triangles (6,452 total), 2 spawn
 points, `vehicle.server.spawned=2`, `vehicle.auto_seat=1`,
 `vehicle.entered=1`.
 
+## Wall-drive speed floor (gen 875)
+
+The real-stadium wall run reached z 18.53 m but its tangent speed was only
+0.56-5.93 m/s: gravity cancels the normal engine force on a vertical wall, so
+the car climbed on entry momentum and stalled.
+
+Gen 875 changes the vehicle model:
+
+- the chassis attitude lock follows the wheel support normal on **every**
+  surface (floor, wall, ceiling), not only when `up.z > 0.7`;
+- while a wheel is on a wall/ceiling and the driver is still on throttle or
+  boost, a tangent assist holds at least **10 m/s** along the surface;
+- the sticky force is speed-gated: below ~10 m/s it fades, below 5 m/s it is
+  zero, so a slow car peels off the ceiling instead of sticking.
+
+The first attempt failed to compile (`contactNormal` scoped inside the inner
+grounded block); it was hoisted and rebuilt.
+
+## Real-arena wall test (gen 878)
+
+`rl_arena` run `20261129_042332`, full-rate car 3:
+
+- max z **20.09 m** (ceiling 20.75),
+- **61 ceiling samples**, 34 wall, 87 transition, 26 floor,
+- **102 airborne** samples after the ceiling (it released and fell),
+- wall-state speed held at **8.2 m/s**, below the 10 m/s target.
+
+The assist was still applied as an impulse and the wall contact/friction
+solve absorbed part of it. Gen 879 applies the wall target as a direct tangent
+velocity correction instead, so the 10 m/s floor is real rather than a request
+to the contact solver.
+
+## Real-arena wall drive (gen 880)
+
+Gen 880 run `20261129_043225`, full-rate car 3 on `rl_arena`:
+
+- max z **20.10 m**, **63 ceiling samples**, 36 wall, 37 floor, 85 transition,
+- **154 airborne** samples after the ceiling,
+- wall-state speed **0.2-23.0 m/s**, with only 8/40 wall samples >=10;
+- the wall climb itself reached 23 m/s, but the assist was still adding force
+  above the 10 m/s target, so it ran to max speed;
+- the low wall samples are the contact/exit transitions, not the steady climb.
+
+Gen 881 makes 10 m/s a **floor**, not a target to exceed: the assist only adds
+when the tangent speed is below 10, and stops immediately at 10.
+
+## Landing bounce and rest latch
+
+User report: the car bounces when the wheels hit the ground and will not come
+to rest.
+
+Drop test on `rl_arena` (spawn at `(10,10,3)`, no input), old config:
+
+- lands at `z 0.28`, then bounces to `z 0.97` (`vz +1.73`) and oscillates
+  `0.97 -> 0.79 -> 0.25 -> 0.70 -> 0.36` over ~2.5 s;
+- settles at `z 0.30` but a permanent `vz 0.06` keeps `asleep=false` forever.
+
+Fixes:
+
+- `config/vehicles/octane_rl.json`: wheel `damperRate` 1900 -> 5000,
+  `stabilityVerticalDamping` 2.0 -> 8.0, `idleSettleVertical` 0.05 -> 0.12.
+  The re-drop lands at `z 0.37`, nudges to `0.30`, and no longer oscillates.
+- `src/vehicles/vehicle-system.cpp`: a settle-on-wheels rest latch. When all
+  wheels are down, upright and nearly still for 0.5 s, zero the residual
+  velocity/angular velocity and sleep the chassis, so `vehicle.rest` fires and
+  the car cannot be kept awake by suspension creep.
+
+## Gen 881 combined drop + wall test
+
+Drop at `(10,10,3)` on `rl_arena` after the damping change:
+
+- lands at `z 0.30`, sleeps (`asleep=true`) without the 0.7 m oscillation;
+- the client-only spawned car is later woken by server reconciliation and does
+  one 0.4 m nudge — that car has no server mirror, so it is not the seated-car
+  case;
+- 54 `vehicle.rest` events accumulated.
+
+Real-arena wall run:
+
+- max z **20.29 m**, **47 ceiling samples**, 64 wall, 39 floor, 57 transition,
+  119 airborne;
+- climbing wall speed **7.77-10.02 m/s**, only 1 / 21 climbing samples >=10.
+  The 10 m/s floor is close but not yet guaranteed; the contact solve still
+  eats part of the direct correction.
+
+## Wall speed and the parked-car pogo (gen 882 -> 883)
+
+Gen 882 run `20261129_045240`, real `rl_arena`, full-rate car:
+
+- wall climb **9.64-12.24 m/s**, 13/20 climbing samples >=10, all >=9.5;
+  max z 20.0, 79 ceiling samples, 165 airborne after the ceiling;
+- `va_goal_test` enters the goal mouth, drives up the goal back to z 5.66
+  (the top of the goal cavity) and drops back, 69 wall samples.
+
+The user's "it keeps bouncing me and I cannot come to rest" was reproduced on
+the *server* car: parked at `z 0.30` and asleep, it woke every ~1 s with
+`vz 2.3-4.0` and hopped to `z 0.76`. Cause: the physics step skips a sleeping
+body, but the wheel suspension still injected impulses every vehicle tick, and
+`applyImpulseAtPoint` wakes on impulse. The body was therefore kicked by its
+own spring, repeatedly.
+
+Gen 883-885:
+
+- a sleeping chassis with no driver input skips drivetrain, suspension,
+  anti-roll, differential and aero impulses entirely, so it stays asleep;
+- the latch decision is re-asserted at the end of the tick, because anti-roll
+  and aero ran after it and woke the body again;
+- `engineOn` no longer gates sleep. The arcade profile auto-starts the engine,
+  so the old wake rule (`engineOn || throttle || ...`) woke every car every
+  tick; only throttle, brake, steer, boost, jump or real speed wake it now;
+- the rest latch also accepts a flat roof rest (up.z < -0.90, no wheels),
+  which is one of the two RL-accepted rest poses;
+- "settled on wheels" now means all wheels down and still, at any tilt, so a
+  car parked on a ramp or transition fillet is not hopped every 0.25 s.
+
+Mode 60 (`devscripts/dev-launch-modes.json`) now defaults to `rl_arena`; the
+authored `arena2` map remains available as a fallback.
+
+## Gen 884 verification (real `rl_arena`, mode 60 now maps to it)
+
+Idle parked car, **no input at all**, server journal `20261129_050624`:
+
+- z stable at **0.31 m**, `vz 0.00`, `speed 0.00`, `asleep=true` for the whole
+  window;
+- **0 `vehicle.out_of_world`**, **0 `vehicle.contact.dump`**,
+  **0 `vehicle.autoroll`**, **0 `vehicle.side.recovery`** over the run.
+  Gen 882 in the same state produced 25 out-of-world projections and 328
+  deep-penetration chassis contacts, with 2.3-4.0 m/s vertical kicks.
+
+Seated 3 m drop (`vehicle_teleport local 10 10 3`): lands and stays at
+`z 0.33`, residual `+-0.08 m/s`, no bounce above 0.1 m; the server car is
+`z 0.35, asleep=true, 0` penetration.
+
+Real-stadium wall run (car 3): max z 20.0, 91 ceiling samples, 117 transition,
+170 airborne; climbing wall speed **8.84-12.19 m/s, 14/20 samples >=10**.
+The one camera spike (2.67 deg) is the car hitting the floor upside down at
+23 m/s after peeling off the ceiling corner, not a seam.
+
+Scripted `va_wall_run` (seed 7): reaches the ceiling and drives it for 20 s,
+weaving yaw **86.9-102.0 deg** in the 5-15 s bursts, then falls when the run is
+turned off.
+
+Goal (`va_goal_test`, x 48.3-59.3): drives the goal back to the cavity top
+`z 5.66`, 87 wall samples, max 9.29 m/s, 0 server penetration/out-of-world.
+The goal cavity top is the RL goal box roof; it does not lead to the arena
+ceiling from inside the goal.
+
 ## Evidence state
 
 - Generation 855 run `20261129_003906`: baseline failure above, journals at

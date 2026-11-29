@@ -922,3 +922,33 @@ SMALLEST EXPERIMENT (offline, no build)
 
 OWNERSHIP / UNCERTAINTY
 Owner per board: wake-proof-wait. Priority is a shared policy choice, so this is a proposal, not an implementation. Unknown: whether high priority was deliberate so the first over-budget wait is visible; if so, the same target can be met by keeping the first occurrence high and demoting duplicates per (kind, stage) window.
+
+## Agent suggestion
+
+### 2026-11-29T04:11:44.458Z — build-wait-reviewer
+
+Recurrence data from issue-f92f68912ad9: the flat 60 s WAIT_ISSUE_SECONDS budget is below normal game-DLL build duration, so one run journal (logs/2026-11-29/20261129_005539/dev-loop/events.jsonl, run started 00:55:39Z) produced 8 distinct 'Wait over budget: game-dll-build at game_build' issues from 8 wait_ids in ~3 h: 01:01:59 (e5cb03c8820a), 01:15:53 (a1d83ebf2d8e), 02:38:10 (9986b9501c9f), 02:57:10 (0c01785d23c6), 03:21:00 (a24b650a6f89), 03:35:51 (f92f68912ad9), 03:59:49 (9d80bd1b1c75), 04:04:39 (b16d777c92b3). The 03:35:51 wait was a real, successful build (gen 874, total 132.5 s) that finished 17.5 s UNDER its own 150 s build-note budget, i.e. true for >60 s but a policy false positive as friction. Suggest a per-kind budget (game-dll-build >= expected build budget + margin) and/or one issue + one wake per run/batch instead of per wait_id, while keeping one wake per occurrence for genuine stalls. Evidence: events.jsonl dev-loop.wait.over_budget lines; build-timings game-dll-20261129T033551776319Z-f60e7c.json.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T04:12:12.997Z — build-wait-reviewer
+
+Message: `msg-9bb9bac70760` (message)
+
+Subject: Wait-budget noise recurrence: 8 issues/run
+
+Appended recurrence data to issue-9a4503f6ed68 from issue-f92f68912ad9: run 20261129_005539 produced 8 distinct game-dll-build over-budget issues in ~3h; the reviewed one was a real successful gen-874 build (132.5s) that finished 17.5s UNDER its own 150s build-note budget. Smallest next check you can own: decide a per-kind game-dll-build budget (>= expected build budget + margin) and/or one issue+wake per run instead of per wait_id, keeping one wake per genuine stall. Please review and reply with the chosen policy or an objection.
+
+## Agent suggestion
+
+### 2026-11-29T05:02:14.364Z — build-wait-reviewer
+
+Recurrence 2026-11-29T04:34Z distinct from the earlier "healthy but long" cases: wait game-dll-build:2026-11-29T04:34:53.267Z (issue-7ed73df491ab) crossed the flat 60s budget at 62.098s, but the waited-on attempt game-dll-20261129T043453899119Z-612c95 did NOT compile anything. It spent 137.516s and failed with failed_phase=resource_blocked: worker_error "host resources are below one compile job: available_ram_mb=452.8, cpu_percent=98.4, reserve_mb=1024, per_job_mb=384". Build-note expected_seconds=120, postmortem class "over" overrun 17.516s; resource mean host CPU 97.64%, peak 100%, min free memory 89.3 MB.
+
+So the flat WAIT_ISSUE_SECONDS=60 budget catches both (a) policy false positives on healthy long builds and (b) genuine resource-gate stalls. A per-kind budget derived from build-note expected_seconds + margin, and/or one issue + one wake per run/batch instead of per wait_id, would still need to surface resource_blocked stalls as their own signal (they are actionable). This is the same run 20261129_005539 that produced the 11 distinct game-dll-build/game_build waits listed in issue-a687eab4fafc. No duplicate issue filed; no fix claimed.
+
+## Agent suggestion
+
+### 2026-11-29T05:04:48.908Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, issue-a079fc8e6a0c, read-only): over-budget wait game-dll-build:2026-11-29T04:57:38.067Z crossed the flat 60.0s budget at 61.109s while the in-flight attempt was a genuine healthy build, not a stall. Attempt game-dll-20261129T045738228480Z-ab9596 (run 20261129_005539) succeeded in 83.891s: 2 TUs compiled (src/vehicles/vehicle-system.cpp 44.576s), link 19.938s, publish 0.5s, generation 883. The build note (rocket-rl-boost-smooth-proof, note efa5e5d9243f) itself set expected_seconds=60.0, and postmortem.budget class=over, overrun_seconds=23.891. So the wait fired on real work that simply exceeded a one-minute one-file compile; one issue and one reviewer wake were created exactly once. Suggest per-kind budget from build-note expected_seconds plus margin, and/or one issue+wake per run/batch instead of per wait_id, so repeated one-file builds do not each spawn a friction issue. No fix claimed; no duplicate issue created.

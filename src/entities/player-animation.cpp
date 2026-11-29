@@ -1918,6 +1918,16 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         const std::uint64_t last = lastProcDiagMs[this];
         if (last == 0 || nowProc - last >= 1000) {
             lastProcDiagMs[this] = nowProc;
+            if (!footIk.valid) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.ik.skip", username,
+                    "gait foot solve skipped", 0,
+                    {{"actor", username}, {"avatar", avatarName()},
+                     {"reason", footIk.skipReason},
+                     {"on_ground", ground.onGround},
+                     {"foot_ik_enabled", proceduralProfile.footIk.enabled}});
+            }
             if (footIk.valid) {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Animation, StructuredLevel::Important,

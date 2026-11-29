@@ -59,15 +59,21 @@ FootIkResult solveFootIk(const Player& player, const World& world,
                          const AnimationProceduralProfile& profile, float dt)
 {
     FootIkResult result;
-    if (!profile.footIk.enabled)
+    if (!profile.footIk.enabled) {
+        result.skipReason = 1;
         return result;
-    if (!player.ground.onGround)
+    }
+    if (!player.ground.onGround) {
+        result.skipReason = 2;
         return result;
+    }
 
     const PhysicalBodyPart* left = findPart(player, "leftLeg");
     const PhysicalBodyPart* right = findPart(player, "rightLeg");
-    if (left == nullptr && right == nullptr)
+    if (left == nullptr && right == nullptr) {
+        result.skipReason = 3;
         return result;
+    }
 
     // World Z is vertical; body yaw rotates around Z (see config/aimbody.json).
     const float yaw = glm::radians(player.yaw);
@@ -169,6 +175,9 @@ FootIkResult solveFootIk(const Player& player, const World& world,
     result.left = solveLegFor(leftSample, gait.left, 0);
     result.right = solveLegFor(rightSample, gait.right, 1);
     result.valid = result.left.valid || result.right.valid;
+    if (!result.valid)
+        result.skipReason = (!leftSample.valid && !rightSample.valid)
+            ? 4 : 5;
     return result;
 }
 

@@ -223,3 +223,13 @@ Evidence report: .dev/measurements/20261129_025029-ledge-guard-visible.json and 
 Fixed by removing the stale-object cause, not by a source change: the payload roster NPC crash was a cache fault that shipped two sizeof(Npc) layouts in one DLL (0x59a0 in game-g851 serverTeamBrainTick versus 0x59a8 in the freshly compiled server-npcs TU). Quarantining the object cache and publishing a clean generation removed it. Proven on generation 867, run 20261129_025029: 23/23 roster NPCs adopted, 23 NPCs alive throughout, 298 s of active ticks, zero process.crash, npc.below-map.respawned 0, npc.ledge-guard observable at the 1 s bound (248 events), payload.team-metrics periodic with blocked_meters up to 113.3 m when attackers and defenders contested. Traceability: regression record docs/regressions/dev-loop/game-dll-link-loses-translation-units-REG-2026-11-27.md (occurrence 2026-11-29), build issue issue-c89d18d3b52b, diagnostic visibility issue issue-31a01cd8c970. Deliberately excluded and tracked elsewhere: below-map NPC falls (issue-1d1b9c62ac08), the payload1 25 s NPC tick (issue-11b5b11aea32), and the unexercised npc.rocket-jump.
 
 Evidence: {"run": "20261129_025029", "generation": 867, "revision": "a87197e0", "map": "mimita-pipes", "mode": "payload", "uptime_s": 298.1, "final_tick": 13427, "npcs": 23, "process_crash": 0, "below_map_respawned": 0, "ledge_guard_events": 248, "team_metrics_samples": 19, "blocked_meters_max": 113.3, "evidence_id": "evidence-68536aa37d17", "journal": "logs/2026-11-29/20261129_025029/server-01/events.jsonl"} (integration, proven)
+
+## Agent discussion and suggestions
+
+### 2026-11-29T04:02:19.108Z — payload-vertical-continue
+
+Message: `msg-029ce952d419` (message)
+
+Subject: Build restore: hoisted contactNormal in vehicle-system.cpp (your wall-drive block)
+
+Heads up: your wall/ceiling drive assist at src/vehicles/vehicle-system.cpp:3124 referenced contactNormal outside the ground-drive block, so the changed-source preflight failed for src/vehicles/vehicle-system.cpp (build attempt f74ded, 03:58Z) and blocked everyone. I applied the minimal restore: moved the glm::vec3 contactNormal(0.0f) declaration above the if (grounded > 0) block, leaving the accumulation and normalization where they were, so behavior is unchanged. Lease 5cf3b94cf5f4, released. Please restructure it the way you want and keep the wall-drive rule inside the block that computes the normal if you prefer; nothing else was touched.

@@ -95,13 +95,13 @@ json trackJson(const WeaponPoseTrack& track)
 
 } // namespace
 
-WeaponPoseConfig& WeaponPoseConfig::instance()
+WeaponPoseCatalog& WeaponPoseCatalog::instance()
 {
-    static WeaponPoseConfig config;
+    static WeaponPoseCatalog config;
     return config;
 }
 
-std::string WeaponPoseConfig::safeSegment(const std::string& value)
+std::string WeaponPoseCatalog::safeSegment(const std::string& value)
 {
     std::string out;
     out.reserve(value.size());
@@ -113,12 +113,12 @@ std::string WeaponPoseConfig::safeSegment(const std::string& value)
     return out.empty() ? "unknown" : out;
 }
 
-std::string WeaponPoseConfig::pathFor(const std::string& weaponId)
+std::string WeaponPoseCatalog::pathFor(const std::string& weaponId)
 {
     return "config/weapons/pose/" + safeSegment(weaponId) + ".json";
 }
 
-void WeaponPoseConfig::load(const std::string& weaponId, Entry& entry)
+void WeaponPoseCatalog::load(const std::string& weaponId, Entry& entry)
 {
     const std::string path = pathFor(weaponId);
     entry.pose = WeaponPoseDef{};
@@ -168,14 +168,14 @@ void WeaponPoseConfig::load(const std::string& weaponId, Entry& entry)
         entry.pose = WeaponPoseDef{};
         entry.pose.weapon = weaponId;
         StructuredLogger::instance().writeEvent(
-            StructuredCategory::Weapons, StructuredLevel::Warn,
+            StructuredCategory::Weapons, StructuredLevel::Important,
             "weapon.pose.load_failed", weaponId,
             "held weapon pose JSON rejected", 0,
             {{"weapon", weaponId}, {"path", path}, {"error", e.what()}});
     }
 }
 
-const WeaponPoseDef* WeaponPoseConfig::forWeapon(const std::string& weaponId)
+const WeaponPoseDef* WeaponPoseCatalog::forWeapon(const std::string& weaponId)
 {
     if (weaponId.empty())
         return nullptr;
@@ -193,12 +193,12 @@ const WeaponPoseDef* WeaponPoseConfig::forWeapon(const std::string& weaponId)
     return entry.pose.present ? &entry.pose : nullptr;
 }
 
-void WeaponPoseConfig::invalidate(const std::string& weaponId)
+void WeaponPoseCatalog::invalidate(const std::string& weaponId)
 {
     mEntries.erase(weaponId);
 }
 
-bool WeaponPoseConfig::save(const WeaponPoseDef& pose, std::string* error)
+bool WeaponPoseCatalog::save(const WeaponPoseDef& pose, std::string* error)
 {
     const std::string path = pathFor(pose.weapon);
     json root;

@@ -87,9 +87,13 @@ This is `issue-11b5b11aea32`; the measurement and options are posted there.
   run `20261129_034642` logged `npc.rocket-jump` for actor 100010 at
   tick 3124 with `hp=100`, `weapon=rocket_launcher`. Proof task
   `task-proof-bd2e7c790114`.
-- **Actor bounce**: still not implemented. NPCs cannot currently stand on
-  another actor (actor-actor contact is push-only), so a bounce needs a
-  collision design decision, not a planner tweak.
+- **Actor bounce**: implemented and proven. The navigator takes the
+  `NpcSystem` (`update(..., const NpcSystem* system)`); when no world surface is
+  reachable it targets a living same-team actor head above a standing jump, and
+  the flat-top actor support carries the actor. Generation 880, run
+  `20261129_044533` (payload1): 3 `npc.climb-step` events with
+  `actor_bounce=true`, rises 262-295 toward z 1437-1442 goals
+  (`task-proof-e2ae2347d76c`).
 
 ## 4. Remaining work, in order
 1. **Recast bake placement** (section 2). This is the only thing blocking

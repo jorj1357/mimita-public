@@ -4758,22 +4758,22 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
     // ── Weapon pose (M4) ───────────────────────────────────────────────
     uiDrawText("weapon pose", x, y, 0.22f, text);
     y += 22.0f;
-    WeaponPoseConfig& weaponPoseConfig = WeaponPoseConfig::instance();
+    WeaponPoseCatalog& WeaponPoseCatalog = WeaponPoseCatalog::instance();
     if (!state.weaponPoseLoaded || state.weaponPoseId.empty()) {
         const std::string equipped = THE_PLAYER.equippedWeaponId;
         state.weaponPoseId = equipped.empty() ? "revolver" : equipped;
         const WeaponPoseDef* pose =
-            weaponPoseConfig.forWeapon(state.weaponPoseId);
+            WeaponPoseCatalog.forWeapon(state.weaponPoseId);
         state.weaponPoseDraft = pose != nullptr ? *pose : WeaponPoseDef{};
         state.weaponPoseDraft.present = true;
         state.weaponPoseDraft.weapon = state.weaponPoseId;
-        weaponPoseConfig.setPreview(&state.weaponPoseDraft);
+        WeaponPoseCatalog.setPreview(&state.weaponPoseDraft);
         state.weaponPoseLoaded = true;
     }
     auto poseSlider = [&](const char* label, float* value, float lo,
                           float hi) {
         if (uiSlider(window, label, {x, y, w, 20.0f}, value, lo, hi))
-            weaponPoseConfig.setPreview(&state.weaponPoseDraft);
+            WeaponPoseCatalog.setPreview(&state.weaponPoseDraft);
         y += 26.0f;
     };
     poseSlider("w offset x", &state.weaponPoseDraft.offset.x, -1.0f, 1.0f);
@@ -4794,7 +4794,7 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
                      "map-editor-weapon-pose-save", nullptr, nullptr, nullptr,
                      nullptr, 0.22f).clicked) {
             std::string error;
-            if (weaponPoseConfig.save(state.weaponPoseDraft, &error)) {
+            if (WeaponPoseCatalog.save(state.weaponPoseDraft, &error)) {
                 state.status = "weapon pose saved";
             } else {
                 state.status = "weapon pose save failed: " + error;
@@ -4805,12 +4805,12 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
                      {x + halfPoseW + 6.0f, y, halfPoseW, 26.0f}, accent,
                      "map-editor-weapon-pose-reload", nullptr, nullptr, nullptr,
                      nullptr, 0.22f).clicked) {
-            weaponPoseConfig.invalidate(state.weaponPoseId);
+            WeaponPoseCatalog.invalidate(state.weaponPoseId);
             const WeaponPoseDef* pose =
-                weaponPoseConfig.forWeapon(state.weaponPoseId);
+                WeaponPoseCatalog.forWeapon(state.weaponPoseId);
             if (pose != nullptr)
                 state.weaponPoseDraft = *pose;
-            weaponPoseConfig.setPreview(&state.weaponPoseDraft);
+            WeaponPoseCatalog.setPreview(&state.weaponPoseDraft);
             state.status = "weapon pose reloaded";
             notify(state.status);
         }

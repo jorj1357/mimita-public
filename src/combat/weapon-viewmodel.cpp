@@ -210,7 +210,7 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
     // single owner when present: one pose feeds the viewmodel, the third-person
     // weapon transform, the muzzle, and the projectile origin.
     const WeaponPoseDef* poseDef = (def && !def->id.empty())
-        ? WeaponPoseConfig::instance().forWeapon(def->id) : nullptr;
+        ? WeaponPoseCatalog::instance().forWeapon(def->id) : nullptr;
     glm::vec3 poseBaseOffset = vmcfg ? vmcfg->positionOffset : glm::vec3(0.0f);
     glm::vec3 poseBaseRotation =
         vmcfg ? vmcfg->rotationDegrees : glm::vec3(0.0f);
@@ -743,7 +743,7 @@ void WeaponViewModel::notifyShot(const WeaponDefinition& def, bool adsHeld)
     }
     const WeaponViewModelConfig* vmcfg = WeaponConfig::instance().get(def.id);
     const WeaponPoseDef* poseDef =
-        WeaponPoseConfig::instance().forWeapon(def.id);
+        WeaponPoseCatalog::instance().forWeapon(def.id);
     if (poseDef != nullptr && poseDef->fire.enabled)
         mFireTimer = std::max(0.01f, poseDef->fire.durationSeconds);
     else if (vmcfg && vmcfg->hasFireAnim)

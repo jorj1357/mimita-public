@@ -41,6 +41,9 @@ struct FootIkLegResult {
 
 struct FootIkResult {
     bool valid = false;
+    // Diagnostic reason when invalid: 1 disabled, 2 airborne, 3 no legs,
+    // 4 no ground sample, 5 degenerate leg frame.
+    int skipReason = 0;
     // Gait policy for this tick (diagnostics and the render-root offset).
     bool moving = false;
     float phase = 0.0f;

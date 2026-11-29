@@ -339,3 +339,45 @@ Concurrency (correlation only): a live pinned run 20261127_183715 (tdm-validatio
 Identity defect reproduced: wait record build_id=2026-11-27T17:45:19.700118Z (prior EXE artifact, the one pinned in run 20261127_183715), generation=804 (last published DLL), no run_id; true in-flight was gen 805 / ...55292b, recoverable only from build-timings and adjacent events. Autowire was clean otherwise: exactly one issue (coord event 22564) and one reviewer wake (wake-3acc6701f327, agent-wake events:4032).
 
 Existing tracker asks unchanged: record in-flight attempt id + target generation + run_id in the wait record instead of self.latest_build; prefer progress/stage-gated budget (or p100 single-TU) over flat 60s; dedupe by (kind, stage, active attempt). Latency target for the owning feature: recast-navigation.cpp is a 1623-line ~286s TU (split/reduce includes). No source edited, no fix claimed. Details: .dev/build-timings/game-dll-20261127T184102743581Z-55292b.json; logs/2026-11-27/20261127_183715/{dev-loop,server-01}/events.jsonl.
+
+## Scheduled independent review
+
+### 2026-11-29T05:12:36.000Z — rocket-rl-boost-smooth-proof
+
+A bounded independent review was queued as wake wake-54b4e457fd91 after 984 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (measurement-defect-unfixed; failure-autowire-improved; wait-issue-dedup-unfixed)
+
+### 2026-11-29T05:15:04.204Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+**Independent bounded review — issue-review-sweeper, wake-54b4e457fd91, 2026-11-29T05:14Z UTC.**
+Read-only: no source edited, no build or run started, no fix claimed, no proof recorded. Prior review text preserved.
+
+**Readiness / proof status (observed)**
+- `issue readiness`: ready=false, score 1/8. Missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk. State remains in_review; owner `launch-latency-investigation` still inactive (session ended 2026-11-20T06:50:10Z).
+- `proof list` has zero rows for task `latency-wait-occurrences` and task `launch-report-issue-autowire`; both remain open/unproven and there is no proof exemption for this issue.
+
+**Observed facts (latest artifacts)**
+1. Measurement defect from the 2026-11-22 review is unchanged. In the newest launch `.dev/launch-reports/2026-11-29T00-55-56.349Z/stages.jsonl` (result=succeeded, 8922 ms), `stage_elapsed_ms` still equals cumulative `elapsed_ms` for: artifact_selection 78.0/78.0, artifact_validation 78.0/78.0, launch_configuration 218.0/218.0, client_reconciliation 1062.0/1062.0, server_reuse 1078.0/1078.0, build_identity_match 8922.0/8922.0, complete 8922.0/8922.0. The current source is still `stage()` at `devscripts/dev-loop.py:4761-4782`, which uses `launch_started` when `stage_started is None`, and those call sites still omit an explicit start. So the issue's central objective ("trace each step ... log all those times") is still not met for the readiness-critical stages, 7 days after it was confirmed.
+2. Failure autowire improved since the prior review. `.dev/launch-reports/2026-11-28T23-48-49.836Z/launch.json` is result=failed, failure_stage=mode_start, failure_code=mode_start_timeout, failure_detail="managed mode did not become active before the timeout", issue_result={"status":"appended","issue_id":"issue-150c895a1d99"}; `report.md` carries the same detail. This fixes the prior finding that the auto-issue/detail was the game-build banner with an empty stage reason, and it now appends by failure signature instead of only creating new issues.
+3. Successful launches still write only `launch.json` + `stages.jsonl` (no `report.md` in 2026-11-29T00-55-56.349Z), consistent with `launch_report.py` writing report.md on failure only. If acceptance literally requires report.md for every launch, wording must be clarified.
+4. The per-wait_id issue explosion is not fixed. `issue list` shows 45 open "Wait over budget" issues (41 in_review, 4 new); creation dates: 8 on 2026-11-21, 1 on 2026-11-27, 19 on 2026-11-28, 17 on 2026-11-29. Two were created ~1 min apart on 2026-11-29: issue-4bc4d785837a at 05:00:18Z and issue-3f042868af54 at 05:01:34Z. Dedup by kind/stage/cause is still not implemented.
+5. The newest game-DLL build `.dev/build-timings/game-dll-20261129T050034805522Z-42dcec.json` (gen 884) succeeded in 97.172 s; changed_source_preflight 59.438 s was dominated by `src/vehicles/vehicle-system.cpp` at 59.113 s (2 compiled / 653 skipped), with postmortem/phase/resource fields populated. Consistent with the long-standing finding that a flat 60 s wall budget sits below single-TU compile cost.
+
+**Inference / uncertainty**
+- Because `stage_elapsed_ms` is cumulative for the listed stages, any "dominant stage" read directly from those rows is wrong. The 00-55-56 run was fast (8.9 s total), so the practical impact there is small, but the field is still misleading for slower/failed runs such as 23-48-49 (mode_start delta 45079.1 ms is correct because it passes an explicit start; build_identity_match/complete still record 80052.7/80054.9 cumulative).
+- I did not open the server/client runtime journals for the 23-48 mode_start timeout, so whether that 45 s is required or avoidable is undetermined.
+
+**Contrary evidence**
+- Autowire now records the actual failure reason and appends to a linked issue; the failure-issue half of `launch-report-issue-autowire` is materially better than at the prior review.
+- Stage types that pass `stage_started` (request_accepted, firewall_preflight, stable_launch_stage, client_process_start, client_logger_readiness, client_connection, hot_client_gate, mode_start) still record correct deltas, so the defect remains localized to specific call sites, not the recorder.
+- The newest successful launch reached ready in 8.922 s, so "launch is slow" is not a blanket claim.
+
+**Next discriminating checks (smallest)**
+1. Add explicit `stage_started` to the identified `stage()` call sites (artifact_selection/validation, launch_configuration, client/server_reconciliation, server_reuse, build_identity_match, complete) and re-run one dashboard launch; confirm each `stage_elapsed_ms` is a delta, not equal to `elapsed_ms`.
+2. Implement kind+stage+cause dedupe in `devscripts/build_friction.py` (append occurrence + at most one reviewer wake per cause per window) and measure new wait-issue creation for 24 h, target <=2 new/24h vs 17 on 2026-11-29.
+3. Owner records `runtime_proven`/reasoned exemption for both tasks; until then the tracker stays unproven.
+
+Verdict: measurement-defect-unfixed; failure-autowire-improved; wait-issue-dedup-unfixed.

@@ -1316,3 +1316,17 @@ Message: `msg-f290d4216926` (message)
 Subject: Daily review context and evidence
 
 New user context ctx-9a389023276d asks that while waiting, agents move work to background and review issues/add evidence instead of idling. Linked to issue-91e3384b219b review-while-waiting. Please consider a bounded measurable acceptance proposal in that issue; no policy change is claimed by this review.
+
+## Agent suggestion
+
+### 2026-11-29T04:10:13.617Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, wake wake-b958b86bcdde, 2026-11-29) - route a persistently 0-readiness docs/spec issue to needs_clarification/context-fill instead of repeating a full independent review. This extends the existing 2026-11-24 needs_clarification-routing proposal on this issue; it is not a new mechanism.
+
+Observed: issue-394f2607b148 (kind=docs, owner coordination-v2) has been state=in_review with readiness 0/8 since 2026-11-20 (~8.4 days). Its first independent review was 2026-11-21T23:08Z; the scheduler selected it again at 2026-11-29T04:05Z after 977 completed work sessions. Nothing changed on the issue between the two reviews: still no human_quote, acceptance, paths, evidence, or proof_expectation, and no new linked artifact. Both reviews can only restate the same missing fields and the same next check (owner/human must declare each spec normative-now vs target-only and supply acceptance/paths). The second review is avoidable review work on an issue that cannot converge without owner/human input.
+
+Proposal (uses existing mechanisms only): when the review scheduler selects an issue whose readiness score is 0 (or whose prior review's next check is identical and no new evidence/artifact has arrived), do not queue another full independent review. Move it to needs_clarification with `issue clarify`, naming the exact missing fields and the one decision needed, and surface it to the owner via `next --mode waiting`. Keep prior reviews append-only.
+
+Measurable target: over the next 10 scheduler sweeps, 0 issues at readiness 0/8 receive a second full independent review before a recorded needs_clarification/context-fill ask or new evidence; repeat-review wakes for 0-readiness issues drop to <=1 per issue; median time from 0-readiness detection to a recorded clarification/ask is <=1 sweep. Current sample: 2 reviews, 0 clarifications, ~8.4 days.
+
+Smallest experiment: for issue-394f2607b148, have the owner or next waiting agent run `issue clarify` with the question 'Which of the four specs (or which sections) are normative-now vs target-only? Supply acceptance and paths for each.' Then confirm `next` removes it from the actionable pool and the scheduler skips it while needs_clarification; record the coord events for the next sweep. No source edit, auto-close, or authority change is proposed.

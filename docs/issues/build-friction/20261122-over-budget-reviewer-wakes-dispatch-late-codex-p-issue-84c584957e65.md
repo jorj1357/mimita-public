@@ -745,3 +745,41 @@ Occurrence 2026-11-28 (build-wait-reviewer, wake-c3bdb339d519, issue-34c115c3070
 Over-budget wait game-dll-build:2026-11-29T02:38:10.254Z (issue-9986b9501c9f) reproduced late reviewer dispatch plus wake-record misattribution. Exactly one wake was queued: wake-3fa89a7dda9f at .dev/agent-wake/events.jsonl:4533 02:39:12.410Z. codex claimed/launched 02:39:21.640/02:39:21.695Z (pid 31620) then exited; wake.retry 02:58:17.417Z switched to opencode, which claimed/launched 03:20:35.738/03:20:35.774Z (pid 3724). Queue-to-final-launch 2483.364s (~41m23s), above the <=5 min target, with two wake.launched events for one wait_id. Misattribution: dev-loop.wait.reviewer-wake (dev-loop events line 254, 02:39:21.765Z) embeds wake-db8781857716 (rocket-rl-boost-smooth-proof) instead of wake-3fa89a7dda9f because build_friction.py:244-246 returns the run --once drain tail. The waited-on attempt game-dll-20261129T023810294019Z-811b40 succeeded (generation 864, 288.297s), so this is dispatch, not a stalled build. Reviewer: build-wait-reviewer.
 
 Evidence: {"build_attempt_id": "game-dll-20261129T023810294019Z-811b40", "build_outcome": "success", "build_total_seconds": 288.297, "fallback_adapter": "opencode", "fallback_claimed_utc": "2026-11-29T03:20:35.738Z", "fallback_launched_utc": "2026-11-29T03:20:35.774Z", "fallback_pid": 3724, "issue": "issue-9986b9501c9f", "journal": ".dev/agent-wake/events.jsonl", "launches_for_wait_id": 2, "misattribution": "dev-loop.wait.reviewer-wake (dev-loop events line 254, 2026-11-29T02:39:21.765Z) embeds wake-db8781857716 (rocket-rl-boost-smooth-proof) instead of wake-3fa89a7dda9f; build_friction.py:244-246 returns the run --once drain tail", "primary_adapter": "codex", "primary_claimed_utc": "2026-11-29T02:39:21.640Z", "primary_launched_utc": "2026-11-29T02:39:21.695Z", "primary_pid": 31620, "queue_to_final_launch_seconds": 2483.364, "retry_reason": "previous adapter process exited; trying fallback", "wait_id": "game-dll-build:2026-11-29T02:38:10.254Z", "wake": "wake-3fa89a7dda9f", "wake_queued_utc": "2026-11-29T02:39:12.410Z", "wake_retry_utc": "2026-11-29T02:58:17.417Z"}
+
+## Agent suggestion
+
+### 2026-11-29T04:11:32.811Z — build-wait-reviewer
+
+Occurrence for review of issue-f92f68912ad9 (wake-943aa1b4cb3d): over-budget reviewer wake was queued exactly once at 2026-11-29T03:36:53.550Z and claimed by adapter codex at 03:37:00.310Z, but codex exited with model_not_found (gpt-6-luna unsupported on ChatGPT account). wake.retry to opencode at 04:01:01.386Z and opencode only claimed/launched at 04:05:07.417Z, ~28 min after the wait. Same class as this issue. Source: .dev/agent-wake/events.jsonl wake-943aa1b4cb3d WAKE_efcb8d410784463fa7bb2fbd532bc013 -> WAKE_65fd21865224493eb2d9149c9536eca7 -> WAKE_847bb36fc4ce4d3fbd2eef06510e0c93.
+
+## Agent suggestion
+
+### 2026-11-29T04:13:32.345Z — build-wait-reviewer
+
+Occurrence 2026-11-29 for wait game-dll-build:2026-11-29T03:59:49.867Z (issue-9d80bd1b1c75). .dev/agent-wake/events.jsonl wake-a432d92d830d timeline:
+- wake.queued 04:00:53.287Z (agent build-wait-reviewer).
+- wake.claimed / wake.launched adapter=codex 04:01:01.587Z / 04:01:01.654Z (pid 33428).
+- codex failed model_not_found: "The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account."
+- wake.retry adapter=opencode 04:05:05.801Z, reason "stale launched request recovered by scheduler".
+- wake.claimed / wake.launched adapter=opencode 04:05:07.498Z / 04:05:07.526Z (pid 3496).
+
+Queued-to-usable launch ~4m14s; codex->opencode recovery ~4m04s. The wake was queued exactly once (good), but the failing codex primary still burned ~4 minutes and the opencode fallback was not drained until the scheduler recovered the stale request. This is the same failure mode as the report. Note the "slow" case here was not a healthy codex start that ran long; it was the known model_not_found primary. Recommend: skip/repair the codex model selection so a healthy adapter launches immediately (or keep a daemon draining the fallback), preserving one-wake-per-occurrence idempotency. No new issue filed.
+
+## Agent suggestion
+
+### 2026-11-29T05:02:13.924Z — build-wait-reviewer
+
+Occurrence 2026-11-29T04:34Z for wait game-dll-build:2026-11-29T04:34:53.267Z (issue-7ed73df491ab). .dev/agent-wake/events.jsonl wake-12009a96d600 timeline:
+- wake.queued 04:36:30.453Z (agent build-wait-reviewer).
+- wake.claimed / wake.launched adapter=codex 04:36:33.335Z / 04:36:33.403Z (pid 24452).
+- codex process exited; wake.retry adapter=opencode 04:39:12.257Z, reason "previous adapter process exited; trying fallback".
+- wake.claimed / wake.launched adapter=opencode 04:58:52.571Z / 04:58:52.670Z (pid 26300).
+Queue-to-usable opencode launch 1342.2s (~22.4 min), above the <=5 min target. The wake was queued exactly once (good), but the codex primary exited and the opencode fallback was not drained for ~19.7 min after the retry. Same class as the report. No new issue filed; no fix claimed.
+
+## Occurrence
+
+### 2026-11-29T05:17:00.977Z — build-wait-reviewer
+
+Over-budget wait exe-build:139:2026-11-29T04:59:18.426Z (issue-4bc4d785837a; run 20261129_005539) reproduced late reviewer dispatch plus wake-record misattribution for the exe-build kind. Exactly one wake was queued: wake-6b071eb012b4 at .dev/agent-wake/events.jsonl 05:00:19.796Z. codex claimed/launched 05:00:24Z (pid 33320) then exited; wake.retry 05:01:40 switched to opencode, which only claimed/launched at 05:12:36.344/05:12:36.363Z (pid 30344). Queue-to-usable opencode launch 736.567s (~12m17s), ABOVE the <=5 min target, with two wake.launched events for one wake id. The opencode fallback sat ~11 min after wake.retry, i.e. no daemon drained it until this later activation — the terminal 'no persistent daemon drains the fallback' pattern. Misattribution: dev-loop.wait.reviewer-wake at dev-loop journal line 1015 (wall 05:00:24.337Z) embeds a truncated issue-review-sweeper / issue-abac88bacd0d prompt instead of wake-6b071eb012b4 because build_friction.py:244-246 returns the agent-wake.py run --once drain tail. The waited-on EXE build (cold mode3, 45 TUs) succeeded in 71.093s (compile 59.047s), so this is dispatch, not a stalled build. Reviewer: build-wait-reviewer.
+
+Evidence: {"build_outcome": "success", "exe_build_attempt_id": "exe-build-20261128T235918-b459ac60", "exe_build_compile_seconds": 59.047, "exe_build_total_seconds": 71.093, "fallback_adapter": "opencode", "fallback_claimed_utc": "2026-11-29T05:12:36.344Z", "fallback_launched_utc": "2026-11-29T05:12:36.363Z", "fallback_pid": 30344, "issue": "issue-4bc4d785837a", "journal": "logs/2026-11-29/20261129_005539/dev-loop/events.jsonl", "journal_line": 1015, "kind": "exe-build", "launches_for_wake_id": 2, "misattribution": "dev-loop.wait.reviewer-wake at 05:00:24.337Z embeds issue-review-sweeper/issue-abac88bacd0d prompt instead of wake-6b071eb012b4; build_friction.py:244-246 returns agent-wake.py run --once drain tail", "note": "dispatch defect, not a stalled build", "over_target": true, "primary_adapter": "codex", "primary_launched_pid": 33320, "queue_to_final_launch_seconds": 736.567, "run_id": "20261129_005539", "target_seconds": 300, "wait_id": "exe-build:139:2026-11-29T04:59:18.426Z", "wake": "wake-6b071eb012b4", "wake_queued_utc": "2026-11-29T05:00:19.796Z", "wake_retry_utc": "2026-11-29T05:01:40Z"}

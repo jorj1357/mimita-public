@@ -73,10 +73,24 @@
 
 # Next steps
 
-1. Actor bounce: requires passing a nearby-actor list into the navigator
-   (actor-actor support exists in `actor-pair-collision.cpp` as flat-top
-   support, but the planner only samples world geometry, and `gpNpcSystem` is
-   null on the server so it must not be used). Needs a design decision.
+1. Actor bounce: implemented after this record was first written. The navigator
+   now takes `const NpcSystem* system` (passed as `this` from
+   `updateOneNpc`); when no world surface is reachable it targets a living
+   same-team actor head above a standing jump. Verified on generation 880, run
+   `20261129_044533` (payload1): 3 `npc.climb-step` events with
+   `actor_bounce=true`, rises 262-295 toward goals at z 1437-1442.
+   Proof `task-proof-e2ae2347d76c`.
 2. If payload1 is kept as an acceptance map, author wider platforms/grounded
    per-team spawns; otherwise use mimita-pipes.
 3. Consider land-checking gap-dash traversals if falls must be fixed in code.
+
+# Build restores (peer files, minimal cause)
+
+- `src/vehicles/vehicle-system.cpp`: `contactNormal` referenced outside the
+  ground-drive block; declaration hoisted above `if (grounded > 0)`, behavior
+  unchanged. Owner notified.
+- `src/combat/weapon-pose.cpp`: `StructuredLevel::Warn` does not exist; changed
+  to `Important` on `weapon.pose.load_failed`.
+- Launch note: isolated payload runs failed at the port stage only while five
+  other `mimita.exe` processes were alive; the same generation reached online on
+  a free machine, so the startup bake fits the dev-loop 60 s window.

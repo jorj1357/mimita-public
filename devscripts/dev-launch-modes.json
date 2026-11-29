@@ -575,9 +575,9 @@
     "60": {
       "name": "Vehicle Arena - Rocket League Free Play",
       "server_args": ["--mode", "vehicle_freeplay", "--gamemode", "vehicle_freeplay", "--no-npcs"],
-      "client_args": ["--map", "arena2"],
-      "map": "arena2",
-      "expect_map": "arena2",
+      "client_args": ["--map", "rl_arena"],
+      "map": "rl_arena",
+      "expect_map": "rl_arena",
       "expect_mode": "vehicle_freeplay",
       "expect_gamemode": "vehicle_freeplay",
       "expect_npcs": 0,

@@ -789,12 +789,12 @@ void registerWeaponCommands()
                 return;
             }
             const auto* pose =
-                WeaponPoseConfig::instance().forWeapon(args[0]);
+                WeaponPoseCatalog::instance().forWeapon(args[0]);
             gWeaponPoseDraft = pose != nullptr ? *pose : WeaponPoseDef{};
             gWeaponPoseDraft.present = true;
             gWeaponPoseDraft.weapon = args[0];
             gWeaponPoseDraftActive = true;
-            WeaponPoseConfig::instance().setPreview(&gWeaponPoseDraft);
+            WeaponPoseCatalog::instance().setPreview(&gWeaponPoseDraft);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
                 "editor.weapon.select", args[0], "weapon pose authoring target",
@@ -836,7 +836,7 @@ void registerWeaponCommands()
                     std::max(0.05f, value.z));
             else
                 return;
-            WeaponPoseConfig::instance().setPreview(&gWeaponPoseDraft);
+            WeaponPoseCatalog::instance().setPreview(&gWeaponPoseDraft);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
                 "editor.weapon.pose", gWeaponPoseDraft.weapon,
@@ -868,14 +868,14 @@ void registerWeaponCommands()
             }
             std::string error;
             const bool saved =
-                WeaponPoseConfig::instance().save(gWeaponPoseDraft, &error);
+                WeaponPoseCatalog::instance().save(gWeaponPoseDraft, &error);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
                 saved ? "editor.weapon.save" : "editor.weapon.save_failed",
                 gWeaponPoseDraft.weapon,
                 saved ? "weapon pose saved" : "weapon pose save failed", 0,
                 {{"weapon", gWeaponPoseDraft.weapon},
-                 {"path", WeaponPoseConfig::pathFor(gWeaponPoseDraft.weapon)},
+                 {"path", WeaponPoseCatalog::pathFor(gWeaponPoseDraft.weapon)},
                  {"error", error}});
             Terminal::instance().addLog(
                 saved ? "[WEAPON POSE] saved" : "[WEAPON POSE] save failed");
@@ -894,12 +894,12 @@ void registerWeaponCommands()
                     "[WEAPON POSE] select a weapon first");
                 return;
             }
-            WeaponPoseConfig::instance().invalidate(gWeaponPoseDraft.weapon);
+            WeaponPoseCatalog::instance().invalidate(gWeaponPoseDraft.weapon);
             const auto* pose =
-                WeaponPoseConfig::instance().forWeapon(gWeaponPoseDraft.weapon);
+                WeaponPoseCatalog::instance().forWeapon(gWeaponPoseDraft.weapon);
             if (pose != nullptr)
                 gWeaponPoseDraft = *pose;
-            WeaponPoseConfig::instance().setPreview(&gWeaponPoseDraft);
+            WeaponPoseCatalog::instance().setPreview(&gWeaponPoseDraft);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
                 "editor.weapon.reload", gWeaponPoseDraft.weapon,

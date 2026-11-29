@@ -14,9 +14,9 @@
   "format": 1,
   "grid": {
     "cell_size": [
-      10.0,
-      10.0,
-      10.0
+      250.0,
+      250.0,
+      250.0
     ],
     "chunk_size": [
       10.0,
@@ -37,11 +37,11 @@
     ],
     "spacing_mode": "connector",
     "stream_radius": [
-      60,
-      60,
+      1000,
+      1000,
       0
     ]
   },
   "max_branch_depth": 16,
-  "mode": "connected_world"
+  "mode": "infinite_xxity"
 }

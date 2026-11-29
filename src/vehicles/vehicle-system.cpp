@@ -571,6 +571,18 @@ struct VehicleSurfaceFilter
     glm::vec3 lastRaw{0.0f, 0.0f, 1.0f};
 };
 std::unordered_map<uint32_t, VehicleSurfaceFilter> gVehicleSurfaceFilters;
+// Consecutive near-still ticks for the settled-on-wheels rest latch.
+std::unordered_map<uint32_t, uint32_t> gVehicleRestTicks;
+// Wall-drive feed-forward. The contact/friction solve runs after the vehicle
+// tick and removes part of the tangent velocity added here; remembering the
+// last requested speed lets the next tick add exactly that loss back so the
+// car holds the requested wall speed instead of settling a couple m/s short.
+struct VehicleWallDrive
+{
+    bool active{false};
+    float setSpeed{0.0f};
+};
+std::unordered_map<uint32_t, VehicleWallDrive> gVehicleWallDrive;
 
 } // namespace
 
@@ -3057,6 +3069,10 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // Any wheel with contact can drive the car. Requiring all four meant that a
     // front wheel lifting under reverse braked the rear wheels too, so R2 did
     // nothing. Rocket League drives through whichever wheels are touching.
+    // Contact normal of the supporting wheels. Hoisted out of the ground-drive
+    // block so the wall/ceiling drive assist below can use it; behavior is
+    // unchanged (it is only ever read when a wall/ceiling contact exists).
+    glm::vec3 contactNormal(0.0f);
     if (grounded > 0)
     {
         // Drive along the surface the wheels are on: horizontal on the floor,
@@ -3064,7 +3080,6 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         glm::vec3 driveDir(forward);
         if (grounded > 0)
         {
-            glm::vec3 contactNormal(0.0f);
             for (const VehicleWheelState& wheel : state.wheels)
                 if (wheel.grounded)
                     contactNormal += wheel.contactNormal;
@@ -3128,15 +3143,35 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             (drive > 0.05f || state.boostInput > 0.05f))
         {
             constexpr float kWallDriveMinSpeed = 10.0f;
-            constexpr float kWallDriveAssist = 18.0f;
+            constexpr float kWallDriveAssist = 120.0f;
             const float wallTarget = std::max(vf, kWallDriveMinSpeed);
+            VehicleWallDrive& wallDrive = gVehicleWallDrive[state.id];
             if (vf < wallTarget)
-                desired = std::max(
-                    desired,
-                    vf + std::min(wallTarget - vf, kWallDriveAssist * dt));
+            {
+                // The wall contact/friction solve runs after this tick and
+                // absorbs part of the tangent velocity added here, which is
+                // why a plain 10 m/s target settled near 8 m/s. Add the
+                // measured loss back so the post-solve speed reaches the
+                // target instead of fighting the solver every tick.
+                const float solverLoss =
+                    wallDrive.active
+                        ? std::clamp(wallDrive.setSpeed - vf, 0.0f, 3.0f)
+                        : 0.0f;
+                const float add = std::min(wallTarget - vf + solverLoss,
+                                           kWallDriveAssist * dt);
+                entity.velocity += driveDir * add;
+                wallDrive.active = true;
+                wallDrive.setSpeed = vf + add;
+                desired = vf; // do not apply the same delta twice
+            }
             else
-                desired = std::max(desired, vf + kWallDriveAssist * dt);
+            {
+                wallDrive.active = false;
+                desired = std::max(desired, vf); // 10 m/s is a floor, not a target to exceed
+            }
         }
+        else
+            gVehicleWallDrive[state.id].active = false;
         const float deltaV = desired - vf;
         if (std::fabs(deltaV) > 1e-5f)
             applyPhysicalEntityImpulse(entity, driveDir * (deltaV * mass), com);
@@ -3564,6 +3599,39 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         if (state.wheels[static_cast<size_t>(i)].grounded)
             state.wheelMask |= (1 << i);
 
+    // Settled rest latch. The suspension can leave a few cm/s of vertical
+    // creep that keeps the body awake forever; the car then never reports rest
+    // even though it is visually still. When the body is settled on its wheels
+    // (or lying flat on its roof, the only other accepted rest) and nearly
+    // still for 0.5 s, zero the residual velocity and sleep it.
+    const bool settledOnWheels = onGround && up.z > 0.95f;
+    const bool settledOnRoof =
+        up.z < -0.90f && grounded == 0 && entity.lastContactedWorld;
+    if (settledOnWheels || settledOnRoof)
+    {
+        const float restSpeed = glm::length(entity.velocity);
+        const float restAngular = glm::length(entity.angularVelocity);
+        const float restSpeedLimit = settledOnWheels ? 0.12f : 0.5f;
+        const float restAngularLimit = settledOnWheels ? 0.12f : 0.5f;
+        if (restSpeed < restSpeedLimit && restAngular < restAngularLimit)
+        {
+            uint32_t& restTicks = gVehicleRestTicks[state.id];
+            if (++restTicks >= 30u)
+            {
+                entity.velocity = glm::vec3(0.0f);
+                entity.angularVelocity = glm::vec3(0.0f);
+                state.originVelocity = glm::vec3(0.0f);
+                state.originAngularVelocity = glm::vec3(0.0f);
+                entity.sleeping = true;
+                entity.sleepTicks = 0;
+            }
+        }
+        else
+            gVehicleRestTicks[state.id] = 0;
+    }
+    else
+        gVehicleRestTicks[state.id] = 0;
+
     if (!state.wasSleeping && entity.sleeping)
     {
         state.wasSleeping = true;
@@ -3605,7 +3673,11 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             wheelCount >= 32 ? 0xFFFFFFFFu : ((1u << wheelCount) - 1u);
         const float restSpeed = glm::length(entity.velocity);
         const float restAngular = glm::length(entity.angularVelocity);
-        const bool upright = up.z > 0.95f && state.wheelMask == fullMask;
+        // All four wheels down and still is a valid settled pose at any tilt:
+        // a car parked on a ramp or a wall-transition fillet is resting on its
+        // wheels, not on an edge. Only a body that is actually leaning on the
+        // chassis (fewer than all wheels, not flat on its roof) needs the hop.
+        const bool upright = state.wheelMask == fullMask;
         const bool roof = up.z < -0.90f;
         const bool supported = state.wheelMask != 0 || grounded > 0 ||
                                entity.lastContactedWorld || entity.sleeping;
@@ -4406,6 +4478,26 @@ void VehicleSystem::update(float dt, const World& world)
         }
         state.prevClutch = state.clutch;
 
+        // A sleeping chassis is skipped by the physics step, but the wheel
+        // suspension would still inject impulses every tick. Those impulses
+        // wake the body with a full spring kick, which is the 2-4 m/s pogo a
+        // parked car showed. Do not touch a sleeping body until the driver
+        // asks for something; the next input wakes it through the normal path.
+        if (entity->sleeping &&
+            !(state.throttle > 0.01f || state.brake > 0.01f ||
+              state.steer != 0.0f || state.boostInput > 0.05f ||
+              state.jumpHeld))
+        {
+            state.origin = glm::vec3(entity->transform[3]);
+            state.orientation = entity->orientation;
+            state.originVelocity = glm::vec3(0.0f);
+            state.originAngularVelocity = glm::vec3(0.0f);
+            state.speed = 0.0f;
+            for (VehicleWheelState& wheel : state.wheels)
+                wheel.spinVelocity = 0.0f;
+            continue;
+        }
+
         // An arcade profile owns acceleration directly (Rocket League curves),
         // so the template drivetrain must not add engine torque on top.
         {
@@ -4490,6 +4582,12 @@ void VehicleSystem::update(float dt, const World& world)
             state, PhysicalEntitySystem::instance().simulationTick());
         if (auto profile = profileFor(state))
             updateArcadeControls(state, *profile, *entity, dt);
+
+        // The settle latch runs inside updateArcadeControls, but anti-roll,
+        // differential and aero still apply impulses after it and wake the body
+        // again. Re-assert the decided rest at the end of the tick so the
+        // physics step and the next vehicle tick both skip it.
+        const bool restLatchSleeping = entity->sleeping;
 
         // Anti-roll bars: couple the left/right wheels of each axle. Without
         // this, a small roll excites one side to the bump stop while the other
@@ -4723,6 +4821,14 @@ void VehicleSystem::update(float dt, const World& world)
 
         updateChassisAero(state, *spec, dt);
 
+        if (restLatchSleeping)
+        {
+            entity->velocity = glm::vec3(0.0f);
+            entity->angularVelocity = glm::vec3(0.0f);
+            entity->sleeping = true;
+            entity->sleepTicks = 0;
+        }
+
         // Origin and per-part telemetry. The same data will be replicated by
         // the future server vehicle owner.
         state.origin = glm::vec3(entity->transform[3]);
@@ -4923,9 +5029,9 @@ void VehicleSystem::update(float dt, const World& world)
                 __FILE__, __LINE__, __func__);
         }
 
-        if (state.engineOn || state.throttle > 0.01f ||
-            state.brake > 0.01f || state.steer != 0.0f ||
-            std::fabs(state.speed) > 0.05f)
+        if (state.throttle > 0.01f || state.brake > 0.01f ||
+            state.steer != 0.0f || state.boostInput > 0.05f ||
+            state.jumpHeld || std::fabs(state.speed) > 0.05f)
         {
             entity->sleeping = false;
             entity->sleepTicks = 0;

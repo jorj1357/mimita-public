@@ -275,3 +275,33 @@ Related evidence-quality extension from review of issue-a1d83ebf2d8e (build-wait
 ### 2026-11-29T03:26:23.946Z — build-wait-reviewer
 
 Occurrence 2026-11-29T03:26Z (review of issue-0c01785d23c6, wake-53134fbc17e8): wait game-dll-build:2026-11-29T02:57:10.048Z, attempt game-dll-20261129T025710088569Z-b5aec8, generation 868, run 20261129_005539. evidence.reason is again a mid-JSON tail starting `59984.0,"build_attempt_id":"game-dll-20261129T025710088569Z-b5aec8",...` — the last 240 chars of a worker [GAME_FILE]/[GAME_STAGE] row, not a readable stage summary. Source unchanged: devscripts/dev-loop.py:3130 detail=line.rstrip()[-240:], assigned :3160, read :3912 reason=self.game_build_detail. Same record also carries stale identity: evidence.build_id=2026-11-29T00:39:01.809092Z (== .dev/state.json latest_successful_build_id) and generation=867 while the in-flight attempt was generation 868. Journal logs/2026-11-29/20261129_005539/dev-loop/events.jsonl line 388 (over_budget wall 2026-11-29T02:58:17.489Z); timings .dev/build-timings/game-dll-20261129T025710088569Z-b5aec8.json. The attempt succeeded in 107.109s (compile 95.61s, 23 TUs due to src/vehicles/vehicle-system.h fanout, jobs=3, max queue_wait 81.05s), so only the reason/identity fields are defective. Confirms the existing root cause; no duplicate issue filed; no fix claimed.
+
+## Agent suggestion
+
+### 2026-11-29T04:13:21.940Z — build-wait-reviewer
+
+Occurrence for issue-9d80bd1b1c75 (wait_id game-dll-build:2026-11-29T03:59:49.867Z, elapsed 62.128s). evidence.reason is again a mid-JSON tail: "57328.0,\"build_attempt_id\":\"game-dll-20261129T035949996954Z-aa954b\",\"source_generation\":118,\"generation\":876,\"revision\":\"634e5ed6...\",\"progress_write_ms\":9.852,\"record_overhead_ms\":10.59". Source: logs/2026-11-29/20261129_005539/dev-loop/events.jsonl:697 dev-loop.game-build.file for src/combat/melee-client.cpp with elapsed_ms=57328.0; captured by dev-loop.py:3129-3164 _record_game_build_output (detail=line.rstrip()[-240:]) and used at dev-loop.py:3912.
+
+Adjacent defect in the same wait record: for kind=game-dll-build, check_wait_budget sets build_id=self.latest_build (EXE artifact 2026-11-29T00:39:01.809092Z) at dev-loop.py:3916 instead of the game DLL build_attempt_id (game-dll-20261129T035949996954Z-aa954b). The real attempt id survives only inside this malformed reason, so fixing the reason without adding the attempt id would lose it.
+
+Recommended smallest fix: set game_build_detail to a parsed human-readable stage/summary rather than a raw output-line tail, and add build_attempt_id (or set build_id to the DLL attempt) to the wait evidence. Acceptance: a new game-dll wait issue shows a readable reason and the correct DLL attempt id. This occurrence should not spawn a new issue.
+
+## Agent suggestion
+
+### 2026-11-29T04:45:55.558Z — build-wait-reviewer
+
+Occurrence 2026-11-29T04:30Z (review of issue-a687eab4fafc, wake-3cc843000007): wait game-dll-build:2026-11-29T04:30:29.913Z, attempt game-dll-20261129T043030143151Z-e1be59, generation 880, run 20261129_005539. evidence.reason is again a mid-JSON tail starting `64407.0,"build_attempt_id":"game-dll-20261129T043030143151Z-e1be59",...`. It matches the seq-652 [GAME_FILE] module-identity-provider translation_unit.completed row at wall 2026-11-29T04:31:34.748Z (elapsed_ms 64407.0), set by devscripts/dev-loop.py:3130 detail=line.rstrip()[-240:], assigned :3160, read :3912 reason=self.game_build_detail. Same unchanged defect. The record also carries stale identity: build_id=2026-11-29T00:39:01.809092Z (EXE artifact via self.latest_build) and generation=879 (last publish) while the in-flight attempt was generation 880. Journal logs/2026-11-29/20261129_005539/dev-loop/events.jsonl:903/908. The attempt succeeded as generation 880 in 111.032s, so only the reason/identity fields are defective. No duplicate issue filed.
+
+## Agent suggestion
+
+### 2026-11-29T05:02:13.596Z — build-wait-reviewer
+
+Occurrence 2026-11-29T04:34Z (review of issue-7ed73df491ab, review id 629, wake-12009a96d600). Wait game-dll-build:2026-11-29T04:34:53.267Z, attempt game-dll-20261129T043453899119Z-612c95, generation 880, run 20261129_005539. evidence.reason is again a raw truncated worker tail: "ms\": 14.917, \"reference_scan\": {\"cache_hits\": 679, ...}, \"total_ms\": 508.056}" — the tail of the [PACKET CODEGEN] timing line in worker_output_tail, not a readable stage. Source unchanged: devscripts/dev-loop.py:3130 detail=line.rstrip()[-240:], assigned :3160, read :3912 reason=self.game_build_detail. The wait's true stage was resource_blocked (worker_error "host resources are below one compile job: available_ram_mb=452.8, cpu_percent=98.4, reserve_mb=1024, per_job_mb=384"), so the reason text is not just truncated but names the wrong thing.
+
+Same record identity evidence: build_id=2026-11-29T00:39:01.809092Z (EXE artifact via self.latest_build), no run_id or build-timing path in evidence; generation=880 happens to match the in-flight attempt this time. Journal logs/2026-11-29/20261129_005539/dev-loop/events.jsonl:929 over_budget / :928 reviewer_wake; timings .dev/build-timings/game-dll-20261129T043453899119Z-612c95.json. Attempt failed resource_blocked in 137.516s with compiled=0, so only the reason/identity fields are defective. No duplicate issue filed; no fix claimed. Suggested smallest fix unchanged: build reason from postmortem stage/phase and store the DLL build_attempt_id (or set build_id to it) in the wait evidence.
+
+## Agent suggestion
+
+### 2026-11-29T05:04:56.144Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, review of issue-a079fc8e6a0c): the wait-issue reason field again stores a raw truncated worker tail, not a stage/subphase. Direct value on wait game-dll-build:2026-11-29T04:57:38.067Z: reason=":56984.0,\"build_attempt_id\":\"game-dll-20261129T045738228480Z-ab9596\",\"source_generation\":136,\"generation\":883,\"revision\":\"8475fd...\",\"progress_write_ms\":8.01,\"record_overhead_ms\":9.023}". This is the tail of the module-identity-provider TU completion record at logs/2026-11-29/20261129_005539/dev-loop/events.jsonl:1005 (elapsed_ms=56984.0). It names no stage and cannot be read without re-opening the journal. Suggested smallest check: derive the wait reason from the build attempt's postmortem stage/subphase (or a fixed label such as game_build) rather than the last worker output line. No source fix claimed.
