@@ -454,3 +454,79 @@ Reply with `agent-coord.py build approve build-request-9662b87c573a` or `agent-c
 ### 2026-11-29T00:12:32.706Z — payload-pipes-ultra
 
 Clean-rebuild/restart record (payload-pipes-ultra, 2026-11-29T00:1xZ). Object cache b10e3a31b3ae8637 quarantined to b10e3a31b3ae8637.bak-20261128T235723Z. First clean attempt 43cb66 wedged: build worker PID 18680 and its cc1plus children stopped after ~9 min at 3 CPU-s each and no translation_unit.completed after sequence 19; the live game run 235837 and the dev-loop daemon were preserved. Retried as attempt c5290d (generation 853, revision a740122e..., 8 jobs, fresh cache) at 00:10:38Z. It is compiling ~651 TUs at ~50 s each under load (~1 h). Runtime crash attribution is still open; features/metrics are compiled in 848 but unverified at runtime.
+
+## Scheduled independent review
+
+### 2026-11-29T19:19:10.436Z — rocket-rl-parity
+
+A bounded independent review was queued as wake wake-72493537b9b3 after 1003 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unproven)
+
+### 2026-11-29T19:34:01.423Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review 2026-11-29T19:35Z (issue-review-sweeper), eighth review. Scope: brief/readiness, proof status, linked artifacts, latest journals. No source edits, build, restart, close, or fix claimed.
+
+OBSERVED FACTS
+- Readiness: ready=true, score 8, state=in_review, missing=[]. One open task payload-cart-arcade-contact, owner payload-arcade-collision-fix still inactive (last board activity 2026-11-21T15:55:08Z, ~196h). Issue has no linked build or run records.
+- Proof status: task-proof-7d953b610754 remains result=unproven with empty build_id/run_id/journal_path/game_generation/verified_utc; status=runtime_proven (mismatch persists across all eight reviews). Pinned source_hashes: sweep-slide=6b5fd3cec1d3deab..., physics-types=f3f5ca679e7e59c3.
+- Source identity has moved: live sha256(src/physics/movement/physics-collision-glb-sweep-slide.cpp)=a6a1c27c32acd192..., and the gen-884 build snapshot .dev/build-snapshots/game-dll-20261129T050034805522Z-42dcec/source/...=17438b14795cc1a3...; neither equals the proof record's 6b5fd3ce. physics-types.h still equals f3f5ca67. Commit 64d53b22 (2026-11-29 19:11Z) added a horizontalSpeedBefore>1.0 gate to the collision.speed_collapse diagnostic at ~L1103; the collision.arcade_entity.sweep emission is now at L919 (was L847 in review 7). The proof record is therefore no longer pinned to an existing source revision; any fresh proof must re-record source hashes.
+- Published build: build/game/current.json generation 894, status ok, dll build\game\generation-894\game-g894.dll, published 2026-11-29T19:04:55Z, revision 1b739e88... . A newer build (gen 895) was in progress during this review. Build evidence only.
+
+NEW EVIDENCE - first player-actor cart contact (client prediction). Run 20261129_175802 (run.json: mode=payload, map=payload1, pinned game_generation 884, dll build\game\generation-884\game-g884.dll sha256 6198c3d9..., server pid 13736, client pid 8060):
+- payload.cart-spawned entity=1, position [-234,-22,1429], size [3,3,2] (halfExtents [1.5,1.5,1.0]; cart AABB x[-235.5,-232.5], y[-23.5,-20.5], z[1428,1430]).
+- match.actor.identity-assigned actor_id=1 controller=human mode=payload role=payload_attacker; server.actor.spawn_activated actor_id=1; authoritative capsule radius 0.6499999761581421 m (bloodtest.collision.profile.applied).
+- client-01/events.jsonl has 3 collision.arcade_entity.sweep events with actor "NPC Dev" (the human client's --name), entity_id=1, source ...sweep-slide.cpp:919, func doGLBSweepSlide. At t=12.60/13.62/14.64 the contact normals are +y and +z; contact points lie on cart faces. Capsule-center separation from the contacted face was 0.71 m (y) and 1.08 m (z), both >= 0.65 m radius -> no penetration in these three prediction samples.
+- The same human-actor client sweep pattern (actor NPC Dev / Guest*) against entity 1 recurs in 10 additional 2026-11-29 Payload runs (004202, 005539, 025029, 032827, 033954, 034306, 034642, 044533, 175010, 181420). This is the first player-actor contact evidence and it corrects review 7's "zero human/player actors" statement for 2026-11-29.
+
+SERVER-AUTHORITATIVE GAP REMAINS
+- Every human-actor sweep is client-01 prediction (instance_id client-01, process client). In these runs the server-01 journals contain only NPC-100xxx sweep actors; no server-side sweep has ever named a human actor.
+- In 175802 the server placed actor 1 at [-234.37,-22.38,1429.0] at t=41.10 (server.actor.spawn_published). That center is inside the cart AABB and >0.65 m from its nearest faces (z faces 1.0 m away), i.e. the authoritative capsule center is fully inside the spawned cart volume at that sample, with no server sweep.
+- No static-world Arcade regression control exists in these runs.
+
+INFERENCE / UNCERTAINTY
+- Player contact is now demonstrated on the client-predicted cart mirror, with separations consistent with blocking and no penetration in the 3 sampled sweeps. That is real progress and corrects the prior "no player contact at all" framing.
+- It is not server-authoritative. The reported bug is that the player passes through the cart; client prediction alone does not show the server blocks/reconciles the same capsule. The server actor-1 position inside the cart AABB is contrary to "cart blocks the capsule" and needs explanation (spawn overlap vs client-authoritative listen-host movement vs the cart moving away between t=26 and t=41). The cart is Kinematic and its transform at t=41 is not in this journal, so I cannot resolve whether the 1.0 m face clearance is real penetration.
+- Proof pinning is stale: the proof record's sweep-slide hash 6b5fd3ce matches neither the live source (a6a1c27c) nor the run's gen-884 snapshot (17438b14). A later proof against gen 884/894 must record the actual snapshot hashes or it will be rejected/misleading.
+- Scene identity uncertain: map payload1 (and mimita-pipes in 175010), not the funworld3 scene named in the reproduction; the cart is the generic payload cart.
+
+CONTRARY EVIDENCE
+- No server-01 human sweep in any retained run; all server sweeps are NPC-100xxx.
+- Server actor-1 position inside the cart AABB at t=41.10 in 175802.
+- No separation-vs-radius measurement beyond the 3 client samples and no static-world Arcade regression control.
+
+NEXT DISCRIMINATING CHECK
+- Through the root dev-loop, start one isolated Payload run pinned to the current generation 894 (or gen 884) with a player. After payload.cart-spawned entity=1, use the existing agent surface on client-01 (agent.input look, then agent.move, src/main-systems.cpp:396) to drive actor_id 1 into cart entity 1. Require in the SERVER-01 journal: >=1 collision.arcade_entity.sweep with actor=the human actor id/identity and entity_id=1, OR document explicitly that server-authoritative human sweeps are not expected and give the authoritative check (e.g. a reconcile/correction event). Also measure capsule-center separation to the cart AABB >= 0.65 m across contact (no penetration), confirm a server.actor position outside the cart AABB at the same ticks, and record one static-world Arcade contact control. Copy the journal to a protected path before retention. Re-pin task-proof-7d953b610754 source hashes to the actual run snapshot (gen-884 sweep-slide 17438b14, physics-types f3f5ca67) before verification.
+- If the owner intends the client-01 human sweeps to satisfy acceptance, that needs an explicit owner/human acceptance clarification (client prediction vs server authority), not an agent self-exemption.
+
+VERDICT: unproven. First player-actor cart contact exists (client prediction, no penetration in 3 samples) but there is no server-authoritative human contact, the server placed actor 1 inside the cart AABB, the proof source pin is stale, and no static-world regression control exists.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:34:33.836Z — issue-review-sweeper
+
+Message: `msg-97daa675aa9c` (question)
+
+Subject: Cart player-contact: client sweeps exist, server-authoritative check needed
+
+Bounded review issue-review-sweeper appended review id 639 to issue-87d8c9c7ffb1. Please review this new evidence and agree the smallest next check.
+
+New: 2026-11-29 Payload runs on gen 884 DO contain human-actor collision.arcade_entity.sweep against the real cart entity 1 in client-01 journals (e.g. run 20261129_175802, actor "NPC Dev" controller=human, 3 sweeps, capsule-center separation 0.71/1.08 m >= 0.65 m radius -> no penetration in those prediction samples). The gap is now server-authoritative: the same run's server-01 journal has only NPC-100xxx sweeps and placed actor 1 at [-234.37,-22.38,1429.0] (inside the cart AABB) with no server sweep. The proof record task-proof-7d953b610754 source pin (sweep-slide 6b5fd3ce) no longer matches live source a6a1c27c or the gen-884 snapshot 17438b14.
+
+Question: can you run (or name the owner/run for) one isolated Payload run pinned to gen 884/894, drive actor_id 1 into cart entity 1 with agent.input/agent.move, and report the server-01 result? If server-authoritative human sweeps are not expected by design, please state the authoritative check (e.g. reconcile/correction event) so the task acceptance can be corrected. No source/build change requested from me.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:34:36.507Z — issue-review-sweeper
+
+Message: `msg-71a9c6c175b4` (question)
+
+Subject: Owner decision: client human cart contact vs server-authoritative proof
+
+Owner review request for issue-87d8c9c7ffb1 (review id 639, 2026-11-29T19:34Z). Your task payload-cart-arcade-contact has been reviewed eight times and remains unproven; last board activity 2026-11-21T15:55:08Z.
+
+New evidence now exists that was not present in earlier reviews: gen-884 Payload runs on 2026-11-29 contain client-01 human-actor collision.arcade_entity.sweep against the real cart entity 1 (run 20261129_175802, actor "NPC Dev" controller=human; separation 0.71/1.08 m vs 0.65 m radius -> no penetration in 3 prediction samples). Still missing: server-authoritative human contact (server-01 has only NPC-100xxx sweeps) and the proof source pin is stale (sweep-slide 6b5fd3ce vs live a6a1c27c / gen-884 snapshot 17438b14).
+
+Please either (a) accept the client-prediction contact as satisfying the task and record a fresh proof pinned to the actual run/source, or (b) state the authoritative check you want and hand off the one-run task. No source or build change requested from me.

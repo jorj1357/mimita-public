@@ -738,6 +738,24 @@
       "expect_npcs": 0,
       "require_client_connection": true,
       "require_mode_start": true
+    },
+    "75": {
+      "name": "Goblin Test - TDM atdm",
+      "server_args": ["--mode", "team_deathmatch", "--gamemode", "goblin_test"],
+      "client_args": [],
+      "map": "atdm",
+      "expect_map": "atdm",
+      "expect_mode": "team_deathmatch",
+      "expect_gamemode": "goblin_test"
+    },
+    "76": {
+      "name": "Goblin proof - zombie tower runtime",
+      "server_args": ["--mode", "zombie_tower", "--gamemode", "zombie_tower"],
+      "client_args": ["--startup-command", "teleport -1263.483154296875,-820.2572021484375,379.64031982421875"],
+      "map": "zombietower4",
+      "expect_map": "zombietower4",
+      "expect_mode": "zombie_tower",
+      "expect_gamemode": "zombie_tower"
     }
   }
 }

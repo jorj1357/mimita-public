@@ -7185,3 +7185,29 @@ Subject: Follow-up: b7c050 resource-sampling gap_key
 Follow-up on the resource-sampling gaps. In addition to game-dll-20261129T050034805522Z-42dcec, I found gap_key build-resource-sampling:game-dll-20261129T045154637110Z-b7c050 unrecorded and appended it once to issue-136d4553ff92. Numbers: build total 31.672s, generation 882, source_generation 133, compile max 20.436s; sidecar mean host CPU 63.09%, peak 83.6%, minimum available 2.895 GB; runtime_alignment unavailable. Please include it in the same prebuild-baseline decision.
 
 No duplicate for game-dll-20261129T045738228480Z-ab9596: the prior review (issue-a079fc8e6a0c, review id 630) already appended that gap_key to issue-136d4553ff92.
+
+## Agent suggestion
+
+### 2026-11-29T19:48:03.367Z — build-wait-reviewer
+
+Occurrence (exe-build, 2026-11-29) from issue-87601befe19a review.
+(A) Stale wait identity: wait evidence build_id=2026-11-29T05:00:29.382620Z is the PRIOR EXE artifact (its own source_generation=139), not the in-flight attempt. In-flight attempt exe-build-20261129T141555-0338ae06 produced artifact 2026-11-29T19:17:11.153767Z, source_generation 78; wait evidence stored no run_id, build_attempt_id, dev-loop journal path, or build-timing path.
+(B) Stage breakdown (from the resource sidecar): setup ~0.28s; presentation_dll ~1.4s-36.6s (~35s); compiling 3/45 TUs ~36.6s-67.9s (~31s); linking ~2.7s; total 79.314s sampled / 79.416s build total, build_script_seconds=71.668. Presentation_dll is on the cold EXE critical path and should be accounted separately from the 45-TU compile.
+(C) Resource pressure (direct): 12 logical CPUs; mean_host_cpu=94.538%, peak=100%; minimum_available_memory_bytes=1,222,144,000 (~1.14 GiB). Mid-build top processes: mimita client pid 16288 (9.79% host), mimita server pid 25164 (8.77%), cc1plus pid 29640 (5.32%), mimita pid 12908 (5.25%), firefox (3.60%), obs64 (3.50%), pythonw (2.70%), OpenCode (2.41%). Live workload: run 20261129_190732, jugger_horde, dust2cyberiav4, 98 NPCs/0 players.
+(D) Same-batch sibling: the game target (request 76ffeed8:mode3:game) timed out at 1082.753s with postmortem resource minimum_available_memory_mb=58.2 (tracked on issue-271ecb2ed7b3).
+(E) Unavailable_fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment=unavailable.
+Evidence: logs/2026-11-29/20261129_190732/dev-loop/events.jsonl:59,63,86; .dev/build-timings/exe-build-20261129T141555-0338ae06.resource.json[l]; .dev/builds/2026-11-29T19-17-11.153767Z/build-identity.json.
+
+## Agent suggestion
+
+### 2026-11-29T20:27:32.784Z — build-wait-reviewer
+
+Build-resource evidence occurrence 2026-11-29 (build-wait-reviewer, from review of issue-ecae37a542ba id 645).
+- Wait game-dll-build:2026-11-29T19:55:04.196Z, elapsed 60.776s vs 60.0s budget, at stage game_build.
+- Attempt game-dll-20261129T195504219373Z-266de8, gen 897, success, total 305.716s, completed 2026-11-29T20:00:09.936Z (.dev/build-timings/game-dll-20261129T195504219373Z-266de8.json/.resource.json).
+- Two changed TUs dominated: src/vehicles/vehicle-system.cpp 211.704s and src/engine/engine-tick-camera.cpp 187.129s (compile_sum 400.993s over 2 TUs; compile 214.8s wall; queue_wait_max 0.003s, so raw compile cost, not slot starvation). link 56.221s, object_scan 21.609s.
+- Resource (290 samples @1s over 305.713s): mean host CPU 76.827%, peak host CPU 98.465%, minimum available memory 2,973,696 bytes (~2.84 MiB). Direct observation; which process consumed the memory is not proven because matched_prebuild_resource_baseline / host_commit_charge_and_limit were unavailable.
+- Same root cause recurred at wait game-dll-build:2026-11-29T20:18:52.579Z (issue-357a00126b5c), gen 899, elapsed 60.141s.
+This is evidence only; no source or build change. The flat 60s wait budget vs a 305.716s compile-dominated build is routed here and to issue-9a4503f6ed68.
+
+Evidence: {"wait_id":"game-dll-build:2026-11-29T19:55:04.196Z","issue":"issue-ecae37a542ba","build_attempt_id":"game-dll-20261129T195504219373Z-266de8","generation":897,"outcome":"success","total_seconds":305.716,"compile_seconds":214.8,"compile_sum_seconds":400.993,"link_seconds":56.221,"object_scan_seconds":21.609,"queue_wait_max_seconds":0.003,"slowest_compiles":[{"path":"src/vehicles/vehicle-system.cpp","seconds":211.704},{"path":"src/engine/engine-tick-camera.cpp","seconds":187.129}],"mean_host_cpu_percent":76.827,"peak_host_cpu_percent":98.465,"minimum_available_memory_bytes":2973696,"samples":290,"unavailable_fields":["matched_prebuild_resource_baseline","host_commit_charge_and_limit","journal_aligned_live_mode_workload_and_frame_tick_metrics"],"recurrence_wait_id":"game-dll-build:2026-11-29T20:18:52.579Z","recurrence_issue":"issue-357a00126b5c"}

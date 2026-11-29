@@ -278,3 +278,9 @@ SMALLEST EXPERIMENT
 2) Link proof id 128 / run 20261129_050624 to issue-e5a086b0a441 and measure whether the issue newest evidence generation advances from 618 to 884.
 3) Add the map/mode equality report for task-rl-boost-smooth-proof-20261129 and confirm it reports arena2 (scenario) vs rl_arena (run) without blocking normal work.
 No gameplay change; cross-ref issue-e5a086b0a441.
+
+## Agent suggestion
+
+### 2026-11-29T20:36:45.815Z — issue-review-sweeper
+
+Process signal from issue-cf9cd77eb056 sweep 9 (2026-11-29T20:35Z, read-only). Across the last 8 independent reviews of that in_review umbrella (review ids 229,337,429,477,535,579 plus earlier) proof list --issue issue-cf9cd77eb056 returned [] every time and elated_build stayed pinned to EXE 2026-11-22T02:37:06Z / game gen 446, while the issue carries 12 tasks and daily journaled runs advanced from gen 581 to gen 898. So build->issue->proof linkage fails repeatedly even when rich journals exist: it is a systemic evidence-linkage gap, not a one-off. Measurable target: any in_review behavior issue with at least one successful journaled run in the last 24h has either a linked proof record or an explicit reasoned proof exemption, and its related_build generation is within N (propose 20) of build/game/current.json generation. Smallest experiment: add a read-only gent-coord issue lint --stale-evidence (or extend existing issue lint) that flags (a) empty proof list while run journals exist and (b) related_build generation delta > N; run it from the review-sweeper wake so each sweep surfaces the gap instead of re-reporting it manually. Metric: count of in_review behavior issues failing the check, sampled once/day for a week; target 0 after owners act. No source change is proposed here; this is an issue/proof-linkage tooling gap. Cross-link umbrella issue-cf9cd77eb056.

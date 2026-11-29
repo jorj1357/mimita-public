@@ -93,6 +93,9 @@ logs/
 replays/
 exports/
 
+# ── Per-user runtime data (never commit RPG profiles / world test data) ──────
+userdata/
+
 # ── OS junk ──────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db

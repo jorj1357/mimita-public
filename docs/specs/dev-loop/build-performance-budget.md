@@ -42,10 +42,15 @@ Per whole-game build:
 
 ```text
 host CPU mean   <= 70% of logical capacity
-free memory     >= 2 GB at all times
-compiler jobs   memory-aware, never "all cores"
+free memory     target >= 2 GB; below 512 MB continue with one compile job
+compiler jobs   memory-aware, at most 10; leave one logical CPU free when possible
 compiler priority below normal; link normal
 ```
+
+The low-memory one-job fallback favors continuing the requested build. It is
+not a promise that a compile will fit below 512 MB; the host may become
+unresponsive or run out of memory, so the dashboard must keep the critical
+pressure visible.
 
 Four idle test clients plus one build MUST fit without paging.
 

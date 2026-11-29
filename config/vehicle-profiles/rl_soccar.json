@@ -17,6 +17,7 @@
   "id": "rl_soccar",
   "description": "Rocket League reference physics. Data only; the shared vehicle solver applies these as forces, impulses and per-axis torques.",
   "source": "rlbot-wiki+smish+rocketsim",
+  "rocketsimModel": true,
   "gravityMps2": 6.5,
 
   "transmission": {
@@ -132,8 +133,8 @@
     // must not pitch or roll the chassis, so accelerating or reversing cannot
     // tip the car. The grounded car keeps only yaw and follows the averaged
     // wheel contact normal (ramps still work).
-    "attitudeLock": true,
-    "alignToSurface": true,
+    "attitudeLock": false,
+    "alignToSurface": false,
     "alignRateDegPerSecond": 480.0,
     "maxYawRateRadPerSecond": 3.4,
     "yawAccelRadPerSecond2": 14.0

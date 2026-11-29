@@ -443,19 +443,22 @@ def _windows_host_resource() -> tuple[float, float] | None:
 def memory_aware_jobs(requested: int) -> tuple[int, dict]:
     """Choose compile jobs from total host resources.
 
-    There is no artificial minimum job count. If the host cannot fund one job,
-    return 0 so the caller blocks with `resource_blocked` and the requesting
-    agent waits for resources (or a peer/human frees them) instead of crawling
-    at one job. `--jobs` is a maximum, not a demand.
+    Keep at least one compiler moving even below the memory reserve, with a
+    hard maximum of ten jobs. `--jobs` remains a maximum, not a demand.
     """
+    from dev_loop.build_resource_sampler import (
+        COMPILE_JOB_HARD_MAX, COMPILE_JOB_RAM_PER_JOB_MB,
+        COMPILE_JOB_RAM_RESERVE_MB, memory_aware_compile_job_capacity)
+
     logical = os.cpu_count() or 1
-    reserve_mb = 1024
-    per_job_mb = 384
+    reserve_mb = COMPILE_JOB_RAM_RESERVE_MB
+    per_job_mb = COMPILE_JOB_RAM_PER_JOB_MB
     resource = {
         "policy": "memory_aware",
         "requested_jobs": int(requested),
         "logical_cpus": logical,
-        "min_jobs": 0,
+        "min_jobs": 1,
+        "max_jobs": COMPILE_JOB_HARD_MAX,
         "reserve_mb": reserve_mb,
         "per_job_mb": per_job_mb,
         "available_ram_mb": None,
@@ -478,40 +481,25 @@ def memory_aware_jobs(requested: int) -> tuple[int, dict]:
         if native is not None:
             cpu, available_mb = native
         else:
-            jobs = min(requested if requested > 0 else 2, logical)
-            if jobs <= 0:
-                resource.update({"mode": "blocked", "jobs": 0,
-                                 "reason": f"sample_failed: {sample_error}"})
-                return 0, resource
+            # Without a trustworthy RAM sample, keep the conservative single
+            # worker instead of assuming the host can fund more concurrency.
+            jobs = 1
             resource.update({"mode": "fallback", "jobs": jobs,
                              "reason": f"sample_failed: {sample_error}"})
             return jobs, resource
 
-    by_ram = int((available_mb - reserve_mb) // per_job_mb)
-    if by_ram < 1:
-        # Total resources do not fund one compile job. Do not start a crawl;
-        # the caller records resource_blocked and the agent waits/asks.
-        resource.update({
-            "mode": "blocked",
-            "jobs": 0,
-            "auto_jobs": 0,
-            "cpu_percent": round(cpu, 2),
-            "available_ram_mb": available_mb,
-            "over_limit": True,
-            "critical": True,
-            "reason": "insufficient_ram_for_one_job",
-        })
-        return 0, resource
-    auto_jobs = min(logical, by_ram)
-    jobs = auto_jobs if requested <= 0 else min(requested, auto_jobs)
+    auto_jobs = memory_aware_compile_job_capacity(available_mb, logical)
+    jobs = memory_aware_compile_job_capacity(available_mb, logical, requested)
     over_limit = cpu >= 85.0 or available_mb < 2048.0
-    critical = cpu >= 95.0 or available_mb < 512.0
+    low_ram_fallback = available_mb < 512.0
+    critical = cpu >= 95.0 or low_ram_fallback
     resource.update({
         "mode": "auto" if requested <= 0 else "capped",
         "jobs": jobs,
         "auto_jobs": auto_jobs,
         "cpu_percent": round(cpu, 2),
         "available_ram_mb": available_mb,
+        "low_ram_fallback": low_ram_fallback,
         "over_limit": over_limit,
         "critical": critical,
         "reason": "host_saturated_aggressive_jobs" if over_limit
@@ -3309,7 +3297,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attempt-context", default="",
                         help="dev-loop build attempt timing and annotation context")
     parser.add_argument("--jobs", type=int, default=0,
-                        help="compile workers; 0 = memory-aware auto (minimum 1)")
+                        help="compile workers; 0 = RAM-aware auto (minimum 1, max 10)")
     parser.add_argument("--priority", choices=tuple(PRIORITY_CLASSES), default="high")
     parser.add_argument("--max-errors", type=int, default=20)
     parser.add_argument("--no-seed", action="store_true", help="do not reuse older generation objects")

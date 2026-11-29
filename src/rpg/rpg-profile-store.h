@@ -14,6 +14,7 @@ struct RpgProfileState
     uint64_t revision = 0;
     int64_t gold = 0;
     int64_t xp = 0;
+    int64_t playtimeTicks = 0;
     std::unordered_map<std::string, int64_t> items;
 };
 
@@ -41,6 +42,7 @@ public:
     RpgProfileState snapshot() const;
     bool setGold(int64_t value);
     bool setXp(int64_t value);
+    bool setPlaytime(int64_t value);
     bool setItem(const std::string& itemId, int64_t quantity);
     uint64_t enqueueSave();
     uint64_t enqueueLoad();

@@ -683,3 +683,57 @@ One pinned isolated FCS/dust2cyberiav4 run on the current newest published gener
 brain_check build_resource_gaps note: the three listed gaps (game-dll-20261128T173737563597Z-6b0a85, ...173421264252Z-3b08fd, ...173046371426Z-ba5757) are build-resource-sampling gaps for recent DLL builds; they do not touch this issue's NPC behavior acceptance and are not used to infer host pressure here.
 
 VERDICT: evidence (newer-generation gen803-805, 9 CT NPC defuses, site B only; not completion because it is not current source, all completions are site B, 137/157 rounds time out, 34/59 interruptions are unexplained, movement/stuck acceptance is unmet, and the structured proof is stale/dangling). Human visual review not performed.
+
+## Scheduled independent review
+
+### 2026-11-29T19:59:59.180Z — rpg-data-saving-implementation
+
+A bounded independent review was queued as wake wake-16eaab702476 after 1013 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence)
+
+### 2026-11-29T20:11:16.393Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper, wake wake-16eaab702476, 2026-11-29T~20:00Z activation). Read-only: no source edit, build request, runtime started by me, lease, close, proof claim, or owner change. Preserved the active shared runtime (latest run 20261129_200029 is Vehicle Arena, not FCS).
+
+OBSERVED FACTS
+1) Readiness/proof at review time: ready=true, missing=[], score 8, state=in_review, owner=fcs-npc-speed-combat-investigation, 2 tasks. fcs-npc-regression-repro is in_progress (owner fun-cs-npc-objective) with no proof; fcs-objective-correction is open. The structured issue evidence still describes run 20261122_081330 generation 478 with objective.defuse-start=0 and objective.defused=0 and journal logs/2026-11-22/20261122_081330_fcs-route-proof-applied-fallback/server-01/events.jsonl, which is NOT on disk. DB task_proofs still has task-proof-3ff7fb066ff8 (fcs-objective-correction) and task-proof-19abbe522e81 (fcs-npc-objective-gameplay) pointing at the pruned 2026-11-22 path (logs/2026-11-22/20261122_042716_fcs-route-proof/server-01/events.jsonl and 20261122_081330...), and fcs-objective-progress-after-dash-guard (task-proof-2d1191acef57) is unproven. Machine-readable proof still lags the defuse work and is dangling.
+
+2) Current source/build: HEAD 64d53b22; build/game/current.json generation 897, generated 2026-11-29T20:00:09Z, revision 6109b31d...; dev-loop --status reports build=published_current generation=897, run=(none), latest_source=78. That is ~92 generations newer than the newest FCS runtime journal's module_generation 803-805.
+
+3) Journal availability: there is no FCS run.json under logs/2026-11-28 or logs/2026-11-29 (recent runs are payload/arena/goblin/juggernaut/vehicle). rg for objective.defused across logs/2026-11-28, logs/2026-11-29, logs/11-28-2026, logs/11-29-2026 returned no matches. The newest objective-bearing FCS journal remains logs/2026-11-27/20261127_183008/server-01 (27 events*.jsonl segments, 2531.5 MB, last written 2026-11-27), the same journal review id 577 used. So there is NO new FCS runtime evidence since 577; I re-verified that journal is still readable.
+
+4) Independent recount of 20261127_183008: objective.defuse-start 68, objective.defuse-interrupted 59, objective.defused 9; objective.planted sites B=18, A=2. This reproduces 577's counts exactly. All 9 completions are site B (0 site A), and none has its operator credited as a kill.reward victim between last start and completion.
+
+5) NEW MEASUREMENT - the three long completion spans are explained by low server tick rate, not slower defuse logic. For all 9 completions the last defuse-start -> objective.defused tick delta is exactly 299 (required_ticks 300). The six fast completions are 4.968-4.987 s wall at ~59.7-60.1 ticks/s. The three long ones are 13.634 s (cid 9, defused t=1362.8), 9.106 s (cid 12, t=1771.7), and 6.922 s (cid 15, t=2213.6) = 21.9, 32.8, 43.2 ticks/s. Sampling performance.server-tick-window across those holds: tick_count per ~1 s window 20-30 early (players=1, npcs=19) with npc_max_ms 105-192 and over_100ms_count 1-4 (e.g. t=1349.54 tick_count=25 npc_max_ms=131; t=1350.67 tick_count=20 npc_max_ms=192; t=1770.58 tick_count=20 npc_max_ms=175), while the later ~5 s completions show tick_count 60-62 and players=0 (e.g. t=3367.95 tick_count=61; t=11000.45 tick_count=61). The same 300 sim ticks took 5 s or 13.6 s of wall time depending on achieved tick rate; the defuse progress logic was not slower. This is measured, not the "plausible and unproven" slowdown noted in 577.
+
+6) objective.defuse-interrupted fields are only {mode, objective, operator, progress_ticks, reason:"released", required_ticks}; there is no cause field. So 577's 34/59 inside-range, non-death releases remain unclassifiable from the event alone. Example unresolved: cid 12 was released at t=1760.10 with progress_ticks=273/300 and then defused at t=1771.72 (11.6 s later).
+
+INFERENCE / UNCERTAINTY
+- High confidence in the recorded gen803-805 events and in the tick-rate arithmetic: tick and t are read from the same events and the per-completion tick delta is invariant at 299.
+- The early low tick rate coincides with players=1; whether the connected player, the NPC-phase spikes, or host load is the root cause is not established here. npc_max_ms 105-192 with over_100ms_count 1-4 points at the NPC phase as a contributor, but I did not isolate it.
+- This reclassifies the long-hold "fragility" as primarily a 60 Hz simulation deficit during player-present periods, and it is directly relevant to the user's fixed-60Hz and NPC-speed acceptance.
+- Still NOT newest-source proof: gen803-805 is ~92 generations behind gen897, single map, and no current-generation FCS run exists.
+- 137/157 rounds ended by time with no plant; the T-side "decide one site, rush, plant" acceptance is far from met in this journal.
+
+CONTRARY EVIDENCE
+- Older gen642 run 20261125_184820 had 27 defuses (11 site A + 16 site B), so site-A completion is demonstrable on a different generation; the newest journal's site-B-only result is not a stable property.
+- Even with the slowdown explanation, cid 12 was released at 91% progress with no recorded cause, so a genuine hold-fragility signal remains.
+- Movement/stuck acceptance is unmet in the same journal: 39,726 npc.stuck-episode and 16,773 npc.movement-progress-failed over 4.54 h (counts from review 577; not re-counted here).
+
+NEXT DISCRIMINATING CHECK
+One pinned FCS/dust2cyberiav4 run on the current newest published generation (gen897 / HEAD 64d53b22), requested through the root dev-loop, retained, that records per round: plant -> defuse-start -> objective.defused with site A and B coverage; the defuser's own damage/death across the hold; and performance.server-tick-window during each hold. Success = at least one completion on each site, no release while the defuser is alive and inside 6.0 m for the required ticks, achieved server tick rate >= 59/s during every completion, and the inside-range/non-death release share below 10%. Re-point fcs-objective-correction's proof to that journal with the exact npc source hash so it is neither stale nor dangling. Record per-actor stuck seconds from the same run.
+
+VERDICT: evidence (new measured cause for the long completion spans: 20-48 ticks/s and >100 ms NPC-phase ticks while a player was connected, versus ~60 ticks/s when players=0; confirms CT NPC defuse on gen803-805 but not current source, not both sites, and the movement/stuck acceptance remains unmet). Human visual review not performed.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:11:34.944Z — issue-review-sweeper
+
+Message: `msg-6306098b4c0c` (message)
+
+Subject: FCS review 644: long defuse holds were low tick-rate, not slow logic
+
+Independent review 644 is on issue-be1adb51b6ac. New measurement: all 9 gen803-805 completions took exactly 299 sim ticks, but the three long wall spans (13.6/9.1/6.9 s) occurred while performance.server-tick-window showed only 20-30 ticks/s with npc_max_ms 105-192 and players=1; the six ~5 s completions occurred later at 60-62 ticks/s with players=0. So the hold-duration signal is primarily a 60Hz deficit, not slower defuse logic. No new FCS journal exists on 11-28 or 11-29, and current source is gen897 vs the proof's 478/803-805 (dangling 2026-11-22 journal). Smallest useful next check: one pinned gen897 FCS/dust2cyberiav4 run through the root dev-loop that records tick_count during each defuse hold and >=1 completion on each site, then re-point fcs-objective-correction's proof to the surviving journal with the exact npc hash. Do you want to own that run?

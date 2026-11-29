@@ -11,6 +11,12 @@ namespace MimitaNet {
 // Called from engineTickNet when disagreementEvents are processed.
 void spawnDisagreementEffect(const DisagreementEvent& event);
 
+// Spawn the dedicated backlog-flush effect: a bright sky beam made of stacked
+// segments plus the loud bass cue and a label. Used when the local victim had
+// to apply queued damage in one step instead of in shot order.
+void spawnDamageQueueFlushEffect(const glm::vec3& position, int queuedCount,
+                                 float oldestAgeMs);
+
 // Log a disagreement to the structured log and console.
 void logDisagreement(const DisagreementEvent& event);
 

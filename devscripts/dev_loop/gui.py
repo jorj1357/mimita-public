@@ -646,8 +646,9 @@ def _host_resource_snapshot() -> dict:
                     "sample_error": (f"psutil: {psutil_error}; "
                                      f"native: {native_error}")[:240]}
 
-    available_jobs = max(
-        0, min(logical_cpus, int((available_ram_mb - 1024) // 384)))
+    from dev_loop.build_resource_sampler import memory_aware_compile_job_capacity
+    available_jobs = memory_aware_compile_job_capacity(
+        available_ram_mb, logical_cpus)
     over_limit = ((cpu_percent is not None and cpu_percent >= 85.0)
                   or available_ram_mb < 2048.0)
     return {
@@ -656,6 +657,7 @@ def _host_resource_snapshot() -> dict:
         "logical_cpus": logical_cpus,
         "available_jobs": available_jobs,
         "over_limit": over_limit,
+        "low_ram_fallback": available_ram_mb < 512.0,
         "reason": ("host_saturated_aggressive_jobs" if over_limit
                    else "memory_aware_jobs"),
         "sample_error": "",
@@ -749,25 +751,49 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
              f"health {health or 'UNKNOWN'}  ·  phase {phase}")
     total = int(progress.get("total") or 0)
     completed = int(progress.get("completed") or 0)
+    compiled = int(progress.get("compiled") or 0)
+    skipped = int(progress.get("skipped") or 0)
     scan_parsed = int(progress.get("scan_parsed") or 0)
     scan_total = int(progress.get("scan_total") or 0)
     ratio = None
+    if resource.get("sample_error"):
+        resource_tip = "RESOURCE TIP: host sample unavailable; job limit unknown"
+    elif resource.get("low_ram_fallback"):
+        resource_tip = "RESOURCE TIP: critically low RAM · continuing with 1 compile job"
+    elif (available_jobs is not None
+          and float(resource.get("available_ram_mb") or 0) < 1408.0):
+        resource_tip = "RESOURCE TIP: low RAM · continuing with minimum 1 compile job"
+    elif resource.get("over_limit"):
+        capacity = (f"up to {available_jobs} compile jobs (10 max)"
+                    if available_jobs is not None else "job capacity unavailable")
+        resource_tip = f"RESOURCE TIP: host pressure may slow builds · {capacity}"
+    elif available_jobs is not None and resource.get("cpu_percent") is None:
+        resource_tip = (f"RESOURCE TIP: CPU sample warming up · "
+                        f"up to {available_jobs} compile jobs (10 max)")
+    elif available_jobs is not None:
+        cpu_percent = float(resource["cpu_percent"])
+        ram_mb = float(resource["available_ram_mb"])
+        resource_tip = (f"RESOURCE TIP: up to {available_jobs} compile jobs (10 max) · "
+                        f"CPU {cpu_percent:.0f}% · {ram_mb / 1024.0:.1f} GB free")
+    else:
+        resource_tip = "RESOURCE TIP: compile capacity is unavailable"
+
     if active and scan_phase == "dependency_prepass":
         ratio = (min(1.0, max(0.0, scan_parsed / scan_total))
                  if scan_total else None)
-        percent_text = f"  ·  {round(ratio * 100)}% of depfiles" if ratio is not None else ""
-        text = (f"DEPENDENCY PREPASS  ·  {scan_parsed}/{scan_total or '?'} depfiles"
-                f" parsed{percent_text}")
-    elif active and total > 0 and phase in ("OBJECT CACHE SCAN", "COMPILE"):
+        percent_text = f"{round(ratio * 100)}%" if ratio is not None else "percentage unavailable"
+        text = (f"{scan_parsed}/{scan_total or '?'} depfiles parsed · "
+                f"{percent_text} · DEPENDENCY PREPASS")
+    elif ((active and total > 0 and phase in ("OBJECT CACHE SCAN", "COMPILE"))
+          or (not active and progress_status == "ok" and total > 0)):
         ratio = min(1.0, max(0.0, completed / total))
-        text = f"{phase}  ·  {completed}/{total} source units  ·  {round(ratio * 100)}%"
+        text = (f"{completed}/{total} source units · {round(ratio * 100)}% · "
+                f"{compiled} compiled / {skipped} reused")
     elif active:
-        text = f"{phase}  ·  no completion percentage for this phase"
+        text = f"{phase} · completion percentage unavailable for this phase"
     else:
         text = job_title
-    if resource.get("over_limit"):
-        text += ("\nRESOURCE TIP: host saturated; build uses the aggressive "
-                 "memory-aware job count and continues.")
+    text += f"\n{resource_tip}"
     return queue_summary, job_title, stamp + "\n" + text, ratio, timer
 def run(status_provider: Callable[[], dict],
         control: Callable[..., dict | bool],
@@ -1510,7 +1536,7 @@ def run(status_provider: Callable[[], dict],
     game_queue_summary.grid(row=2, column=0, sticky="ew", pady=(1, 0))
     game_queue_time = label(game_queue_card, "", size=9)
     game_queue_time.grid(row=3, column=0, sticky="ew")
-    game_queue_bar = tk.Canvas(game_queue_card, height=18, background="#180000",
+    game_queue_bar = tk.Canvas(game_queue_card, height=58, background="#180000",
                                highlightthickness=1, highlightbackground=RED, bd=0)
     game_queue_bar.grid(row=4, column=0, sticky="ew", pady=(4, 3))
     game_queue_rows = tk.Text(
@@ -2819,9 +2845,20 @@ def run(status_provider: Callable[[], dict],
         if ratio is not None:
             game_queue_bar.create_rectangle(2, 2, max(2, int((width - 2) * ratio)),
                                             height - 2, fill=RED, outline="")
-        phase_text = stamp.split("\n")[-1]
-        game_queue_bar.create_text(width // 2, height // 2, text=phase_text,
-                                   fill=WHITE, font=(family, 9, "bold"))
+        status_lines = [line for line in stamp.splitlines() if line.strip()]
+        if len(status_lines) >= 2:
+            game_queue_bar.create_text(
+                width // 2, height * 0.32, text=status_lines[-2],
+                fill=WHITE, font=(family, 8, "bold"),
+                width=max(1, width - 12), justify="center")
+            game_queue_bar.create_text(
+                width // 2, height * 0.70, text=status_lines[-1],
+                fill=WHITE, font=(family, 8, "bold"),
+                width=max(1, width - 12), justify="center")
+        elif status_lines:
+            game_queue_bar.create_text(width // 2, height // 2, text=status_lines[-1],
+                                       fill=WHITE, font=(family, 8, "bold"),
+                                       width=max(1, width - 12), justify="center")
 
         lines = []
         attempt = str(progress.get("build_attempt_id") or "")

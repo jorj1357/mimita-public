@@ -121,7 +121,7 @@
     "attacker_team": "attackers",
     "defender_team": "defenders",
     "overtime_seconds": 10,
-    "push_meters_per_second_per_attacker": 0.5,
+    "push_meters_per_second_per_attacker": 2.0,
     "max_push_attackers": 64,
     "unattended_rollback_delay_seconds": 30,
     "rollback_meters_per_second": 5.0,

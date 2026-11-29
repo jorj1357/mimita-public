@@ -1,0 +1,252 @@
+// 2026-11-29
+/* purpose
+* define authored NPC dialogue driven by a fixed emotion list, optional ambient
+* random-JSON lines, and the shop/interact/inventory/drop/pickup loop that RPG
+* players use to buy, carry, drop, and pick up items
+* keep one server-authoritative profile owner for gold, XP, and items and reuse
+* the shared interaction, chat-bubble, GUI, physical-object, and profile owners
+* this file DOES NOT define distribution, trading between players, real-world
+  currency, monetization, an LLM, or arbitrary downloaded scripts
+* this file DOES NOT own NPC movement or pathing
+*/
+
+# NPC dialogue, shops, interact, and item drop/pickup
+
+**Status:** Desired behavior contract.
+
+## Audience and authority
+
+This specification is for RPG profile/economy, NPC/actor-preset, interaction,
+GUI, chat, physical-object, networking, and audio owners. It supplements
+[RPG](../gamemodes/rpg.md),
+[world profiles](../data-saving/rpg-world-profile-sync.md),
+[inventory](../gui/inventory.md),
+[in-game chat](../ingame-chat/ingame-chat.md),
+[world projects](../world-projects/world-projects.md),
+[weapons](../weapons/weapons.md), and the shared interaction owner in
+`src/interaction/`.
+
+The RPG profile owner is the single source of truth for gold, XP, and inventory.
+The actor preset owns dialogue pools and emotion selection. The shop definition
+is world/project data. The interaction owner selects and activates targets. The
+chat-bubble owner displays lines. The physical-object owner represents dropped
+items. This spec does not create a second economy, inventory, chat, or
+interaction system.
+
+## Model
+
+### Dialogue
+
+An **Emotion** is one of the fixed ids `calm`, `friendly`, `angry`, `scared`.
+Each actor preset MAY define a **dialogue block**:
+
+- a default emotion and rules that change it (for example damage taken, low
+  health, shop greeting, quest state);
+- a line pool per emotion (greeting, idle, shop-open, purchase-success,
+  purchase-rejected, farewell);
+- an optional ambient pool and an ambient interval range in fixed ticks;
+- an optional reference to a random-JSON line file for unscripted chatter.
+
+An **NPC line** is a short authored string with optional placeholders for the
+player name, item name, price, or gold. Lines are rate-limited per actor and per
+session. Ambient chatter requires no LLM; it selects from authored data.
+
+### Shop and items
+
+A **ShopDefinition** is world/project data: stable id, owning actor/role or
+interaction target, greeting lines, a currency id (default `gold`), and a
+catalog of entries. An entry names an item-definition id, price, optional stock
+or restock rule, and optional level gate. It never embeds a private copy of the
+item's stats; stats come from the item definition.
+
+An **ItemDefinition** is a stable id with display name, icon or model, slot,
+stats, weapon/action reference, effects reference, rarity, and description. An
+**ItemInstance** carries a stable instance id, the definition id, quantity, and
+instance attributes. Inventory operations are profile-owner transactions.
+
+Shops render in one of two authored modes:
+
+1. **2D GUI**: interact opens a panel with the catalog, item name, stats,
+   damage/type/effects, price, gold, and a preview (2D image or a non-damaging
+   3D rig viewport playing the item's idle/attack animation).
+2. **Physical walk-up**: interact teleports or walks the player into a shop area
+   where each item has a purchasable stand; interacting at the stand confirms
+   the purchase.
+
+Both modes call the same purchase transaction.
+
+### Drop and pickup
+
+A dropped item is a real world entity owned by the physical-object system, not a
+detached GUI icon. Dropping the held tool removes it from the profile inventory
+and creates one authoritative drop entity at the actor's release position.
+Touching the entity (or interacting with it) picks it up as a profile
+transaction and removes the world entity. Item count is conserved across drop,
+pickup, disconnect, and reconnect.
+
+## Invariants
+
+- Gold, XP, inventory, purchases, and drops MUST be mutated only by the RPG
+  profile owner. UI, NPC, shop, and interaction code MUST NOT write balances or
+  inventory directly.
+- A purchase MUST be one atomic transaction: debit currency and grant the item
+  succeed or fail together. A failure MUST NOT debit gold or grant a partial
+  item.
+- A purchase or reward event MUST carry a unique event id; replaying the same id
+  MUST apply once.
+- The server MUST own the accepted profile revision in a shared session. A
+  client MAY predict the UI but MUST reconcile to the server revision.
+- The local test profile MAY be edited freely, but it MUST be labeled unverified
+  test data and MUST NOT be accepted as a shared-session fact.
+- A dialogue line MUST be rate-limited per actor and per session; ambient
+  chatter MUST NOT flood chat or the journal.
+- Emotion selection MUST be deterministic from authored rules and the current
+  actor/session state; it MUST NOT depend on an LLM or network service.
+- Interaction MUST use the one shared interaction owner and the bindable
+  interact action. The prompt MUST display the currently bound key, not a
+  hardcoded `F`.
+- A dropped item MUST exist in exactly one place: the profile inventory or the
+  world entity set, never both and never neither after a completed transaction.
+- Position replication for a dropped item MUST be authoritative and bounded
+  (about 1 Hz is acceptable); the item MUST NOT be duplicated by client claims.
+- Pickup eligibility MUST be server-checked (range, alive, permission). A
+  client cannot pick up an item it cannot reach.
+- Adding a new emotion, shop field, or item field MUST preserve existing values
+  and the previous profile revision MUST remain readable.
+- Shop and dialogue data MUST be validated as a whole; an invalid shop MUST NOT
+  half-load or grant items.
+- Diagnostics MUST NOT log passwords, tokens, or private inventory attributes
+  beyond safe counts.
+
+## Behavior
+
+### Interact to talk or open a shop
+
+Walking near an NPC or shop target registers one interaction target. The prompt
+shows the bound interact key and a short label from the target. Pressing the
+action opens dialogue; if the NPC owns a shop, dialogue shows its greeting and
+the shop surface opens according to the shop's authored mode. Closing the shop
+returns to normal input and emits a farewell line when authored.
+
+The same interaction path is used for pickups, seats, doors, and future
+machines; RPG code registers an action id rather than adding an input path.
+
+### Purchase
+
+The shop UI shows price, the player's current currency, and the item's stats and
+effects. A purchase request names the shop entry, item definition, quantity, and
+the current profile revision. The server validates: entry exists, currency is
+sufficient, any level/stock gate passes, and the item definition is valid. On
+success it debits, grants, increments the profile revision, persists off the
+simulation thread, and broadcasts the profile change to session members. On
+failure it returns a specific reason (insufficient funds, out of stock, level
+too low, invalid item) and changes nothing. In a physical shop, insufficient
+funds also pushes the player away from the stand.
+
+A player who is offline when another player buys does not need the retail
+transaction; on reconnect the profile sync path delivers the player's own
+current revision. Live player-to-player trading is out of scope here.
+
+### Drop
+
+While holding a tool, the drop action removes that tool instance from the
+profile inventory and creates one world entity with its own instance id at the
+release position. The drop is one authoritative event. If the profile write
+fails, the world entity MUST NOT be created.
+
+The dropped entity has a stable identity, the item instance id, an authored
+pickup radius, and optional despawn rules. Its position is replicated
+authoritatively and MAY be interpolated by clients. It is subject to the
+physical-object and collision owners.
+
+### Pickup
+
+Touching the dropped entity (or interacting with it, whichever the map authors)
+requests a pickup. The server checks range and eligibility, then performs one
+profile transaction that adds the instance and removes the world entity. If the
+inventory cannot accept it (full/restricted), the server rejects and leaves the
+entity in the world with a visible reason.
+
+### Reconnect and conservation
+
+On reconnect the server loads the last completed profile revision before
+accepting new transactions. A dropped entity that still exists in the world is
+not in the profile; a picked-up entity is in the profile and gone from the
+world. The server MUST reconcile this boundary so a crash between the two steps
+does not duplicate or delete an item.
+
+## Events and commands
+
+Terminal and GUI actions share the owner services.
+
+- `inventoryshow 1|0` — open or close the inventory UI (see inventory spec).
+- `inventory_list`, `inventory_equip <n>`, `inventory_search <query>` — list,
+  equip, and search inventory through the profile owner.
+- `data_save`, `data_load`, `data_status` — profile persistence.
+- `rpg_give <item_id> [qty]` / `rpg_gold <delta>` — admin-gated manual edits.
+- `item_drop [slot]`, `item_pickup` — drop and pickup requests.
+- `npc_emotion <actor_id> <emotion>` — set an actor's current emotion for
+  authored/testing use.
+- `shop_open <shop_id>` — open a shop through the shared interaction action.
+
+Structured events:
+
+- `npc.dialogue.emotion` — actor id, previous/next emotion, reason, tick.
+- `npc.dialogue.line` — actor id, emotion, line id, channel (`local`/`chat`),
+  rate-limit state.
+- `rpg.shop.open` / `.close` — shop id, actor id, player id, mode.
+- `rpg.shop.purchase.applied` — shop id, item id, quantity, price, currency,
+  gold before/after, profile revision, event id.
+- `rpg.shop.purchase.rejected` — shop id, item id, reason, profile revision.
+- `rpg.item.dropped` — instance id, definition id, actor id, position,
+  profile revision, event id.
+- `rpg.item.picked_up` — instance id, player id, position, profile revision,
+  event id.
+- `rpg.inventory.changed` — player id, revision, safe item count, reason.
+- `rpg.profile.apply` / `rpg.profile.sync.*` — owned by the profile sync spec.
+
+## Performance and resource rules
+
+- Purchase, drop, and pickup are aggregate profile transactions, never per-tick
+  writes. Profile I/O runs off the fixed 60 Hz tick.
+- Dialogue and shop data are parsed and validated at load, not per interaction.
+- Ambient chatter is timer-driven on fixed ticks with a per-actor budget; it MUST
+  NOT wake every actor every tick.
+- Dropped-entity replication is bounded and rate-limited; it MUST NOT stream a
+  full inventory per frame.
+- Interaction selection reuses the existing range/priority query; RPG targets
+  MUST NOT add a second per-frame scene scan.
+
+## Migration
+
+1. Extend actor presets with the dialogue block and fixed emotion list.
+2. Wire the shared interaction action to open dialogue and shops.
+3. Add the 2D shop GUI and purchase transaction on the profile owner.
+4. Add physical walk-up shops.
+5. Add drop/pickup world entities and conservation.
+6. Add ambient chatter and the optional random-JSON pool.
+
+## Acceptance
+
+- Two actor presets with different emotion rules produce different greeting
+  lines for the same interaction; ambient chatter stays within its rate limit.
+- Interact near a shop opens it, shows the bound key, price, gold, item stats,
+  and a preview; the GUI mode and physical mode both use the same purchase.
+- Buying with enough gold debits exactly the price, adds the item, persists, and
+  replicates to a second client; a replayed event applies once.
+- Buying without enough gold is rejected with a reason and changes no balance;
+  the physical shop pushes the player away.
+- Drop a tool: it leaves the inventory and appears as a world entity at the
+  release position; touching it returns it; reconnect shows no duplication or
+  loss.
+- A profile save failure during a drop or pickup leaves exactly one copy of the
+  item and reports the failure.
+- Human visual acceptance of the shop layout and the 3D item preview is
+  reported separately from the runtime events.
+
+## Non-goals
+
+This spec does not define player-to-player trading, real-world-value currency,
+paid loot boxes, cross-world item transfer, or an LLM dialogue generator. It
+does not own NPC movement, combat damage, or quest scripting. It does not allow
+downloaded or arbitrary scripts; the Luau decision is separate and gated.

@@ -1,6 +1,7 @@
 // 2026-10-27
 
 #include "vehicles/vehicle-system.h"
+#include "vehicles/rl-constants.h"
 
 #include <nlohmann/json.hpp>
 
@@ -2090,6 +2091,264 @@ void VehicleSystem::updateWheel(VehicleState& state, const VehicleSpec& spec,
         wheel.spinAngle += 2.0f * kPi;
 }
 
+namespace {
+// RocketSim car model: four raycast wheels, suspension force at the contact
+// point, lateral friction applied at the centre-of-mass height (so it produces
+// no rolling torque), drive along the contact tangent. This replaces the
+// legacy spring/tire/wall-assist stack for profiles with `rocketsimModel`.
+struct RlParityContact
+{
+    bool contact = false;
+    glm::vec3 point{0.0f};
+    glm::vec3 normal{0.0f, 0.0f, 1.0f};
+};
+std::unordered_map<uint32_t, std::array<RlParityContact, 4>> gRlParityContacts;
+
+void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
+                    const VehicleProfile& profile, float dt,
+                    const World& world, const std::vector<int>& candidates)
+{
+    PhysicalEntity* entity =
+        PhysicalEntitySystem::instance().find(state.entityId);
+    if (!entity)
+        return;
+
+    const int count =
+        std::min<int>(static_cast<int>(spec.wheels.size()),
+                      static_cast<int>(state.wheels.size()));
+    auto& contacts = gRlParityContacts[state.id];
+    for (RlParityContact& c : contacts)
+        c = RlParityContact{};
+
+    const glm::vec3 up =
+        glm::normalize(entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f));
+    const glm::vec3 forward =
+        glm::normalize(entity->orientation * glm::vec3(1.0f, 0.0f, 0.0f));
+    const glm::vec3 right =
+        glm::normalize(entity->orientation * glm::vec3(0.0f, 1.0f, 0.0f));
+    const glm::vec3 com = physicalEntityCenterOfMassWorld(*entity);
+    const float mass = std::max(entity->mass, 1.0f);
+
+    // Pass 1: raycasts and suspension geometry.
+    int contactCount = 0;
+    for (int i = 0; i < count; ++i)
+    {
+        const VehicleWheelSpec& ws = spec.wheels[i];
+        VehicleWheelState& wheel = state.wheels[i];
+        const glm::vec3 hub =
+            glm::vec3(entity->transform * glm::vec4(ws.hub, 1.0f));
+        glm::vec3 dir = entity->orientation * ws.suspensionAxis;
+        if (glm::dot(dir, dir) < 1e-6f)
+            dir = glm::vec3(0.0f, 0.0f, -1.0f);
+        dir = glm::normalize(dir);
+
+        const float travel = std::max(ws.travel, 0.01f);
+        // RocketSim subtracts MAX_SUSPENSION_TRAVEL from the configured rest
+        // length before handing it to the raycast vehicle.
+        const float rest = std::max(
+            ws.restLength - mimita::rl::kSuspensionMaxTravelM, 0.01f);
+        const float radius = std::max(ws.radius, 0.01f);
+        const float rayLength =
+            rest + travel + radius - mimita::rl::kSuspensionSubtractionM;
+
+        float distance = 0.0f;
+        glm::vec3 normal(0.0f, 0.0f, 1.0f);
+        int triangleId = -1;
+        const bool hit = raycastCandidates(world, hub, dir, rayLength,
+                                           candidates, distance, normal,
+                                           &triangleId);
+
+        wheel.rayHit = hit;
+        wheel.contactTriangleId = triangleId;
+        wheel.rayDistance = hit ? distance : 0.0f;
+        wheel.rayMaxDistance = rayLength;
+        wheel.previousCompression = wheel.compression;
+        wheel.grounded = false;
+        wheel.load = 0.0f;
+        wheel.slipRatio = 0.0f;
+        wheel.slipAngle = 0.0f;
+
+        if (hit)
+        {
+            if (glm::dot(normal, dir) > 0.0f)
+                normal = -normal;
+            normal = glm::normalize(normal);
+
+            RlParityContact& c = contacts[i];
+            c.contact = true;
+            c.normal = normal;
+            c.point = hub + dir * distance;
+
+            const float length =
+                glm::dot(hub - c.point, up) - radius;
+            const float suspension = std::clamp(
+                length, rest - travel, rest + travel);
+            wheel.suspensionLength = suspension;
+            wheel.compression =
+                std::clamp(rest - suspension, 0.0f, travel);
+            wheel.contactPoint = c.point;
+            wheel.contactNormal = normal;
+            ++contactCount;
+        }
+        else
+        {
+            wheel.suspensionLength = rest + travel;
+            wheel.compression = 0.0f;
+            wheel.contactNormal = up;
+        }
+        wheel.compressionVelocity =
+            (wheel.compression - wheel.previousCompression) /
+            std::max(dt, 1e-5f);
+    }
+
+    const bool boosting =
+        state.boostInput > 0.05f && state.boostCharge > 0.0f;
+    const float realThrottle =
+        std::clamp(boosting ? 1.0f : state.throttle, -1.0f, 1.0f);
+    const float driveScale = mimita::rl::curve(
+        mimita::rl::kDriveSpeedTorque,
+        std::fabs(glm::dot(entity->velocity, forward)));
+    const float wheelDriveScale =
+        contactCount < 3 ? driveScale * 0.25f : driveScale;
+
+    // Pass 2: suspension, friction, drive.
+    for (int i = 0; i < count; ++i)
+    {
+        const VehicleWheelSpec& ws = spec.wheels[i];
+        VehicleWheelState& wheel = state.wheels[i];
+        const RlParityContact& c = contacts[i];
+        if (!c.contact)
+            continue;
+
+        const bool front = ws.hub.x > 0.0f;
+        const float forceScale = front
+            ? mimita::rl::kSuspensionForceScaleFront
+            : mimita::rl::kSuspensionForceScaleBack;
+        const float denom = glm::dot(c.normal, up);
+        const float clipInv = denom > 0.1f ? 1.0f / denom : 10.0f;
+        const glm::vec3 vAt = physicalEntityPointVelocity(*entity, c.point);
+        const float relVel = glm::dot(vAt, c.normal) * clipInv;
+
+        const float rest = std::max(
+            ws.restLength - mimita::rl::kSuspensionMaxTravelM, 0.01f);
+        const float springK =
+            mimita::rl::kSuspensionStiffness * forceScale;
+        // RocketSim/Bullet's 25/40 damping coefficients are tuned for Bullet's
+        // internal vehicle solver. This port applies the spring directly, so use
+        // the critical damping of the same spring per wheel; otherwise a landing
+        // stores the impact and ejects the chassis.
+        const float wheelMass = mass / std::max(contactCount, 1);
+        const float critical =
+            2.0f * std::sqrt(springK * std::max(wheelMass, 1.0f));
+        // Over-damped on purpose: the direct-impulse port has no Bullet solver
+        // underneath, and a critically damped spring still stores the landing
+        // for a tick. The impulse clamp above prevents this from launching.
+        const float damping = critical * 2.5f;
+
+        float spring = std::max(
+            0.0f, (rest - wheel.suspensionLength) * springK * clipInv);
+        float dampingImpulse = 0.0f;
+        if (relVel < 0.0f)
+        {
+            // Compression damping may slow the approach but must never reverse
+            // it in one tick; otherwise the car is launched off its own spring
+            // (the repeated z 0.17 -> 0.31 pogo).
+            dampingImpulse = std::min(
+                damping * (-relVel) * dt, (-relVel) * wheelMass);
+        }
+        else if (relVel > 0.0f)
+        {
+            // Relaxation damping reduces the spring, it does not pull down.
+            spring = std::max(0.0f, spring - damping * relVel);
+        }
+        float impulse = (spring * dt + dampingImpulse) * state.springScale;
+        impulse = std::min(impulse, 12000.0f * dt);
+
+        wheel.load = impulse / std::max(dt, 1e-5f);
+        wheel.grounded = true;
+        applyPhysicalEntityImpulse(*entity, c.normal * impulse, c.point);
+
+        glm::vec3 driveDir =
+            forward - c.normal * glm::dot(forward, c.normal);
+        if (glm::dot(driveDir, driveDir) < 1e-6f)
+            driveDir = forward;
+        driveDir = glm::normalize(driveDir);
+        glm::vec3 axle =
+            right - c.normal * glm::dot(right, c.normal);
+        if (glm::dot(axle, axle) < 1e-6f)
+            axle = glm::cross(c.normal, driveDir);
+        axle = glm::normalize(axle);
+
+        const glm::vec3 vContact =
+            physicalEntityPointVelocity(*entity, c.point);
+        const float side = glm::dot(vContact, axle);
+        const float along = glm::dot(vContact, driveDir);
+
+        // RocketSim lateral friction: side / (side + forward), then a curve
+        // from sticky-forward to slippery-sideways, scaled by the ground
+        // normal when not driving.
+        float curveInput = 0.0f;
+        if (std::fabs(side) > 0.05f)
+            curveInput = std::fabs(side) /
+                (std::fabs(along) + std::fabs(side) + 1e-4f);
+        float lateral = mimita::rl::curve(
+            mimita::rl::kLateralFriction, curveInput);
+        if (std::fabs(realThrottle) <= 0.05f)
+            lateral *= mimita::rl::curve(
+                mimita::rl::kNonStickyFriction, c.normal.z);
+
+        // Apply at the contact point projected to the COM height. This is the
+        // RL trick that removes the rolling torque, so no attitude lock is
+        // needed.
+        const glm::vec3 pointAtCom =
+            c.point - up * glm::dot(c.point - com, up);
+        const glm::vec3 r = pointAtCom - com;
+        const glm::vec3 rn = glm::cross(r, axle);
+        const float invEff =
+            1.0f / mass +
+            glm::dot(rn, physicalEntityInverseInertiaWorld(*entity, rn));
+        const float effectiveMass =
+            invEff > 1e-6f ? 1.0f / invEff : mass;
+        applyPhysicalEntityImpulse(
+            *entity, axle * (-side * effectiveMass * lateral),
+            pointAtCom);
+
+        // Drive along the surface tangent. RocketSim applies the engine force
+        // to every wheel; 400 uu/s^2 per wheel is 4 m/s^2 in SI.
+        float accel = 0.0f;
+        if (std::fabs(realThrottle) > profile.ground.throttleDeadzone)
+        {
+            const float dirSign = realThrottle > 0.0f ? 1.0f : -1.0f;
+            if (along * dirSign < -0.25f)
+                accel = dirSign *
+                        (profile.ground.brakingDecelMps2 * 0.25f);
+            else
+                accel = dirSign * (4.0f * wheelDriveScale *
+                                   std::fabs(realThrottle));
+        }
+        else if (std::fabs(along) > 1e-4f)
+        {
+            const float coast = std::min(
+                profile.ground.coastingDecelMps2 * 0.25f,
+                std::fabs(along) / std::max(dt, 1e-5f));
+            accel = -std::copysign(coast, along);
+        }
+        if (std::fabs(state.brake) > 0.01f || state.handbrake > 0.5f)
+            accel -= std::copysign(
+                profile.ground.brakingDecelMps2 * 0.25f, along);
+        entity->velocity += driveDir * (accel * dt);
+
+        // Visual wheel spin follows the contact speed.
+        wheel.spinVelocity = along / std::max(ws.radius, 0.01f);
+        wheel.spinAngle += wheel.spinVelocity * dt;
+        if (wheel.spinAngle > 2.0f * kPi)
+            wheel.spinAngle -= 2.0f * kPi;
+        else if (wheel.spinAngle < -2.0f * kPi)
+            wheel.spinAngle += 2.0f * kPi;
+    }
+}
+} // namespace
+
 void VehicleSystem::updateChassisAero(VehicleState& state,
                                       const VehicleSpec& spec, float dt)
 {
@@ -2168,8 +2427,12 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // car in its air-control state, which is what makes air roll respond the
     // moment the car leaves the ground instead of only after a long hop.
     const int wheelCount = static_cast<int>(state.wheels.size());
+    // RocketSim treats three wheels as grounded; the legacy model required all
+    // four. A two-wheel stance is airborne (air control, no drive boost).
     const bool onGround =
-        wheelCount > 0 && grounded == wheelCount;
+        profile.rocketsimModel
+            ? (wheelCount > 0 && grounded >= std::min(3, wheelCount))
+            : (wheelCount > 0 && grounded == wheelCount);
     // "Supported" is any ground contact: wheels, or the chassis resting on its
     // side or roof. A car lying on two wheels is on the ground, not flying.
     // Air control and the landing event use this; only jumps and flip resets
@@ -2594,18 +2857,23 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     {
         groundUp = glm::normalize(groundUp);
         const bool fullStick = std::fabs(state.throttle) > 0.05f ||
-                               std::fabs(state.speed) > 0.25f;
+                               std::fabs(state.speed) > 0.25f ||
+                               state.boostInput > 0.05f;
         float scale = profile.settle.stickyForceGravityScale;
         if (fullStick)
             scale += 1.0f - std::fabs(groundUp.z);
         // Speed-gated adhesion: wall/ceiling grip fades below ~10 m/s and is
         // gone below ~5 m/s, so a slow car peels off instead of sticking.
+        // RocketSim has no speed fade: the sticky force is present while a
+        // wheel contacts, and boost/throttle raises it to full stick.
         const glm::vec3 tangentVelocity =
             entity.velocity - groundUp * glm::dot(entity.velocity, groundUp);
         const float tangentSpeed = glm::length(tangentVelocity);
         float stickGate = std::clamp((tangentSpeed - 5.0f) / 5.0f, 0.0f, 1.0f);
         if (groundUp.z > 0.7f)
             stickGate = 1.0f; // gravity already holds a car on the floor
+        if (profile.rocketsimModel)
+            stickGate = 1.0f;
         scale *= stickGate;
         // Adhesion must point INTO the surface. groundUp is the wheel contact
         // normal (up on the floor, out of the wall), so the old +groundUp
@@ -2684,6 +2952,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // Below 0.5 m/s a chassis may come to rest only on its wheels or roof.
     // If it is on a side, edge, or back, roll it toward the nearest stable
     // face instead of letting the generic settle freeze an in-between pose.
+    // The RocketSim model has no scripted righting; auto-roll with throttle
+    // owns recovery there.
+    if (!profile.rocketsimModel)
     {
         const float settleSpeed = glm::length(entity.velocity);
         const bool supportedNow = onGround || entity.lastContactedWorld;
@@ -2946,6 +3217,12 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             const float pitchWeight = std::fabs(axisPitch);
             const float rollWeight =
                 std::fabs(glm::dot(state.flipAxisWorld, forward));
+            // A cancelled dodge stays cancelled for the rest of this flip.
+            // RocketSim scales the torque only while the opposing input is
+            // held, which let the flip resume on release; the requested Rocket
+            // League rule is one-way (you cannot go back on the dodged axis).
+            if (state.flipCancelLogged)
+                cancelScale = 0.0f;
             const float accel =
                 (profile.flip.angularAccelPitch * pitchWeight * pitchScale +
                  profile.flip.angularAccelRoll * rollWeight) * cancelScale;
@@ -3075,6 +3352,19 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     glm::vec3 contactNormal(0.0f);
     if (grounded > 0)
     {
+        if (profile.rocketsimModel)
+        {
+            // The RocketSim wheel model owns drive, brake, coast and the wall
+            // tangent force; only the powerslide ramp remains here.
+            const float rate = state.powerslide
+                                   ? profile.ground.powerslideRisePerSecond
+                                   : -profile.ground.powerslideFallPerSecond;
+            state.handbrakeVal =
+                std::clamp(state.handbrakeVal + rate * dt, 0.0f, 1.0f);
+            state.handbrake = state.handbrakeVal;
+        }
+        else
+        {
         // Drive along the surface the wheels are on: horizontal on the floor,
         // projected onto the contact plane on walls and the ceiling.
         glm::vec3 driveDir(forward);
@@ -3100,8 +3390,15 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         else
             driveDir = forward;
         const float vf = glm::dot(entity.velocity, driveDir);
-        const float drive =
+        float drive =
             std::clamp(state.throttle - state.brake, -1.0f, 1.0f);
+        // RocketSim Car::_UpdateWheels sets realThrottle = 1 while boosting.
+        // Without this, the coasting brake fought the boost force and a
+        // boost-only car never reached the 23 m/s cap.
+        const bool boostDriving =
+            state.boostInput > 0.05f && state.boostCharge > 0.0f;
+        if (boostDriving && drive <= 0.05f)
+            drive = 1.0f;
         float desired = vf;
         if (std::fabs(drive) <= profile.ground.throttleDeadzone)
         {
@@ -3182,6 +3479,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         state.handbrakeVal =
             std::clamp(state.handbrakeVal + rate * dt, 0.0f, 1.0f);
         state.handbrake = state.handbrakeVal;
+        } // end legacy drive branch
     }
     else
     {
@@ -3320,7 +3618,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         }
         // Lateral grip: a grounded car with no steering input does not slide
         // sideways. Powerslide is the exception - that is the whole point of it.
-        if (std::fabs(state.steer) < 0.05f && state.speed > 2.0f &&
+        if (!profile.rocketsimModel &&
+            std::fabs(state.steer) < 0.05f && state.speed > 2.0f &&
             !state.powerslide)
         {
             const glm::vec3 flatRight = glm::normalize(
@@ -4575,13 +4874,27 @@ void VehicleSystem::update(float dt, const World& world)
             }
         }
 
-        for (int i = 0; i < static_cast<int>(spec->wheels.size()); ++i)
-            updateWheel(state, *spec, i, dt, world, sWheelCandidates);
+        const auto parityProfile = profileFor(state);
+        if (parityProfile && parityProfile->rocketsimModel)
+        {
+            // 120 Hz vehicle substep (two evaluations per 60 Hz world tick).
+            // The suspension is stiff enough that a single 16.7 ms step stores
+            // the landing impulse and launches the car; the second evaluation
+            // sees the post-impulse velocity and settles it.
+            const float half = dt * 0.5f;
+            rlParityWheels(state, *spec, *parityProfile, half, world,
+                           sWheelCandidates);
+            rlParityWheels(state, *spec, *parityProfile, half, world,
+                           sWheelCandidates);
+        }
+        else
+            for (int i = 0; i < static_cast<int>(spec->wheels.size()); ++i)
+                updateWheel(state, *spec, i, dt, world, sWheelCandidates);
 
         tickVehicleWallRun(
             state, PhysicalEntitySystem::instance().simulationTick());
-        if (auto profile = profileFor(state))
-            updateArcadeControls(state, *profile, *entity, dt);
+        if (parityProfile)
+            updateArcadeControls(state, *parityProfile, *entity, dt);
 
         // The settle latch runs inside updateArcadeControls, but anti-roll,
         // differential and aero still apply impulses after it and wake the body

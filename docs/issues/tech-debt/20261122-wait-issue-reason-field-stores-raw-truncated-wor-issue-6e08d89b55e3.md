@@ -305,3 +305,15 @@ Same record identity evidence: build_id=2026-11-29T00:39:01.809092Z (EXE artifac
 ### 2026-11-29T05:04:56.144Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer, review of issue-a079fc8e6a0c): the wait-issue reason field again stores a raw truncated worker tail, not a stage/subphase. Direct value on wait game-dll-build:2026-11-29T04:57:38.067Z: reason=":56984.0,\"build_attempt_id\":\"game-dll-20261129T045738228480Z-ab9596\",\"source_generation\":136,\"generation\":883,\"revision\":\"8475fd...\",\"progress_write_ms\":8.01,\"record_overhead_ms\":9.023}". This is the tail of the module-identity-provider TU completion record at logs/2026-11-29/20261129_005539/dev-loop/events.jsonl:1005 (elapsed_ms=56984.0). It names no stage and cannot be read without re-opening the journal. Suggested smallest check: derive the wait reason from the build attempt's postmortem stage/subphase (or a fixed label such as game_build) rather than the last worker output line. No source fix claimed.
+
+## Agent suggestion
+
+### 2026-11-29T19:36:01.630Z — build-wait-reviewer
+
+Occurrence 2026-11-29: wait game-dll-build:2026-11-29T18:53:55.240Z (issue-d2b54ec1699c) again stored evidence.reason as a mid-JSON tail: `738.936,"build_attempt_id":"game-dll-20261129T185355253469Z-73f1ca","source_generation":36,"generation":891,"revision":"4546333c...","progress_write_ms":47.603,"record_overhead_ms":52.08}`. Source path unchanged: dev-loop.py _record_game_build_output sets game_build_detail=line.rstrip()[-240:] (~3130/3160) and check_wait_budget uses reason=self.game_build_detail (~3912). Reporter: build-wait-reviewer (wake-edaaec02abc1).
+
+## Agent suggestion
+
+### 2026-11-29T20:34:14.480Z — build-wait-reviewer
+
+Occurrence 2026-11-29T20:25:57.170Z (review of issue-7046b4824ca9, wake-524810b07ad7). Wait game-dll-build:2026-11-29T20:25:57.170Z (elapsed 60.829s) again stored evidence.reason as a mid-JSON tail: `ssive DCE","raw":"tree aggressive DCE ...","progress_write_ms":16.689,"record_overhead_ms":17.697}`. It is the byte tail of `.dev/build-timings/game-dll-20261129T202557193471Z-13c139.jsonl` line 102, the [GAME_FILE] translation_unit.completed row for `src/network/multiplayer-reconcile.cpp` (compiled 40.515s, wall 20:26:50.840Z). Source unchanged: dev-loop.py:3130 `detail = line.rstrip()[-240:]`, assigned :3160, read :3912 `reason=self.game_build_detail or self.last_message`. Same record also carries stale identity: build_id=2026-11-29T20:18:47.249742Z (last published EXE via self.latest_build) and generation=null while the in-flight attempt was `game-dll-20261129T202557193471Z-13c139` / source_generation 22. The attempt was still building at review time (7 jobs, cpu 99%), so only the reason/identity fields are defective. No duplicate issue filed; no fix claimed.

@@ -62,7 +62,7 @@ void registerRpgProfileCommands()
 {
     Terminal::instance().registerCommand({
         "data_profile", "Inspect or edit the local RPG test profile",
-        "data_profile <show|gold <amount>|xp <amount>|item <id> <quantity>>",
+        "data_profile <show|gold <amount>|xp <amount>|playtime <ticks>|item <id> <quantity>>",
         [](const std::vector<std::string>& args) {
             refreshScope();
             auto& store = RpgProfileStore::instance();
@@ -75,7 +75,9 @@ void registerRpgProfileCommands()
                     " revision=" + std::to_string(profile.revision) +
                     " gold=" + std::to_string(profile.gold) +
                     " xp=" + std::to_string(profile.xp) +
+                    " playtime_ticks=" + std::to_string(profile.playtimeTicks) +
                     " item_types=" + std::to_string(profile.items.size()));
+                Terminal::instance().addLog("[RPG DATA] path=" + store.scopePath());
                 for (const auto& [id, quantity] : profile.items)
                     Terminal::instance().addLog("[RPG DATA] item " + id + " x" +
                                                 std::to_string(quantity));
@@ -84,7 +86,8 @@ void registerRpgProfileCommands()
                     "rpg.profile.inspect", Terminal::instance().currentRequestId(),
                     "local test profile inspected", MP_CONTEXT.tick,
                     {{"revision", profile.revision}, {"gold", profile.gold},
-                     {"xp", profile.xp}, {"item_types", profile.items.size()},
+                     {"xp", profile.xp}, {"playtime_ticks", profile.playtimeTicks},
+                     {"item_types", profile.items.size()},
                      {"path", store.scopePath()}}, __FILE__, __LINE__, __func__);
                 return;
             }
@@ -111,6 +114,18 @@ void registerRpgProfileCommands()
                      {"revision", store.snapshot().revision}}, __FILE__, __LINE__, __func__);
                 return;
             }
+            if (args[0] == "playtime" && args.size() == 2 && parseValue(args[1], value) &&
+                store.setPlaytime(value)) {
+                Terminal::instance().addLog("[RPG DATA] editable local test playtime_ticks=" +
+                                            std::to_string(value));
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.profile.test_edit", Terminal::instance().currentRequestId(),
+                    "local test playtime edited", MP_CONTEXT.tick,
+                    {{"field", "playtime"}, {"value", value},
+                     {"revision", store.snapshot().revision}}, __FILE__, __LINE__, __func__);
+                return;
+            }
             if (args[0] == "item" && args.size() == 3 && parseValue(args[2], value) &&
                 store.setItem(args[1], value)) {
                 Terminal::instance().addLog("[RPG DATA] editable local test item=" + args[1] +
@@ -124,7 +139,7 @@ void registerRpgProfileCommands()
                 return;
             }
             Terminal::instance().addLog(
-                "[RPG DATA] usage: data_profile <show|gold <amount>|xp <amount>|item <id> <quantity>>");
+                "[RPG DATA] usage: data_profile <show|gold <amount>|xp <amount>|playtime <ticks>|item <id> <quantity>>");
         },
         "2026-11-29", CommandCategory::Inventory});
 

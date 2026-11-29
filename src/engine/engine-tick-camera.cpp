@@ -1601,7 +1601,16 @@ void engineTickCamera(Engine& engine, float dt)
         if (player.usesMeleeAuthoredPose() || ragdollSuppressAimFov) held = false;
         aimFovBlend = updateAimFovBlend(aimFovBlend, held, dt, duration);
         const float fovBase = CamConfig::instance().effectiveData().fov;
-        camera.fov = applyAimFov(fovBase, multiplier, aimFovEase(easing, aimFovBlend));
+        // The vehicle camera owns its FOV (config/cameras/vehicle-camera.json,
+        // 110 degrees). The combat aim-FOV block ran after the vehicle branch
+        // and overwrote it, so the arena never actually rendered at 110.
+        const bool vehicleDriverCamera =
+            VehicleSystem::instance().hasLocalDriver() &&
+            !player.ragdollModeActive && !player.dead &&
+            !player.voidDeathTriggered;
+        if (!vehicleDriverCamera)
+            camera.fov = applyAimFov(fovBase, multiplier,
+                                     aimFovEase(easing, aimFovBlend));
 
         static bool aimFovRagdollSuppressLogged = false;
         if (ragdollSuppressAimFov != aimFovRagdollSuppressLogged) {

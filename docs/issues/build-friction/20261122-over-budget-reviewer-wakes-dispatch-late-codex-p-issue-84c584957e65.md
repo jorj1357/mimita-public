@@ -797,3 +797,46 @@ Wake wake-5bebb382f5af timeline (.dev/agent-wake/events.jsonl):
 - wake.claimed opencode 16:53:47.050Z; wake.launched opencode 16:53:47.067Z
 
 The fallback sat queued about 11h41m after the retry and about 11h52m after the wait. There was exactly one wake.queued, so the one-wake-per-occurrence rule held, but the undrained fallback matches the dispatch-latency pattern described in this issue. No fix claimed here.
+
+## Agent suggestion
+
+### 2026-11-29T19:36:02.318Z — build-wait-reviewer
+
+Occurrence 2026-11-29: wait game-dll-build:2026-11-29T18:53:55.240Z (issue-d2b54ec1699c). Exactly one wake request named the issue: wake-edaaec02abc1, wake.queued .dev/agent-wake/events.jsonl:4718 at 18:54:57.982Z. codex claimed/launched 18:55:13.378/18:55:13.495 (pid 3276) then exited with model_not_found ("The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account"; wake log lines 12-13, 18:56:14Z). wake.retry 'previous adapter process exited; trying fallback' to opencode 19:17:11.363Z; opencode claimed/launched 19:19:11.334/19:19:11.363Z (pid 23936). Queue-to-final-launch ~1453s (~24m13s), above the <=5 min target, with two wake.launched events for one wake id. The dev-loop wait journal event for this wait_id was not retained, so journal-record misattribution could not be confirmed for this occurrence. The waited-on attempt game-dll-20261129T185355253469Z-73f1ca succeeded (generation 891, 115.071s), so this is dispatch, not a stalled build. Reporter: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T19:48:11.364Z — build-wait-reviewer
+
+Occurrence from issue-87601befe19a review (wake-2e8eaf4680ba):
+- wake.queued 2026-11-29T19:16:56.857Z
+- codex claimed/launched 19:17:10.694/19:17:10.762Z (pid 21984), then exited
+- wake.retry -> opencode 19:19:11.241Z
+- opencode claimed/launched 19:40:12.645/19:40:12.691Z (pid 24292, this reviewer)
+Queue-to-usable = ~1395.8s (~23m16s), above the <=5 min target. attempts=2 with two wake.launched events for one wake id; the opencode fallback sat ~1261s after wake.retry -> no-daemon-drains-fallback pattern.
+Misattribution: logs/2026-11-29/20261129_190732/dev-loop/events.jsonl:58 dev-loop.wait.reviewer-wake embedded a DIFFERENT wake's prompt/log/pid (rpg-data-saving-implementation / wake-95bb0f2e4a06, .dev/agent-wake/logs/2026-11-29T19-11-31.185Z-rpg-data-saving-implementation.log) instead of wake-2e8eaf4680ba.
+Evidence: .dev/agent-wake/events.jsonl (wake-2e8eaf4680ba), .dev/agent-wake/requests/wake-2e8eaf4680ba.json.
+
+## Agent suggestion
+
+### 2026-11-29T20:06:32.329Z — build-wait-reviewer
+
+Late-dispatch occurrence (build-wait-reviewer, wake-c4f62c5cd895, issue-271ecb2ed7b3). Observable sequence in .dev/agent-wake/events.jsonl:
+- wake.queued 2026-11-29T19:40:11.834Z
+- codex claimed + launched 2026-11-29T19:40:12Z
+- wake.retry 2026-11-29T19:41:32Z switched the request to opencode
+- opencode only claimed + launched 2026-11-29T19:56:29.642/688Z
+Queue-to-usable ~978s (~16m18s), above the <=5 min target. The opencode fallback sat ~895s (~14m55s) after wake.retry with no persistent agent-wake daemon draining it; it was picked up by a later "run --once". Request record .dev/agent-wake/requests/wake-c4f62c5cd895.json shows attempts=2. Exactly one reviewer wake exists for this wait (dedupe OK); the defect here is dispatch latency, not duplicate wakes.
+
+## Agent suggestion
+
+### 2026-11-29T20:27:27.090Z — build-wait-reviewer
+
+Occurrence 2026-11-29 (build-wait-reviewer, from review of issue-ecae37a542ba id 645). Over-budget wait game-dll-build:2026-11-29T19:55:04.196Z reproduced the late/duplicate reviewer-wake dispatch.
+- wake-3095374f1097, exactly one wake.queued 2026-11-29T19:56:06.241Z (.dev/agent-wake/events.jsonl:4762). Exactly-once queue held.
+- codex claimed/launched 19:56:29.560Z / 19:56:29.615Z (pid 984, lines 4764-4765), then exited.
+- wake.retry "previous adapter process exited; trying fallback" -> opencode 19:59:59.663Z (line 4773).
+- opencode claimed/launched 20:19:55.040Z / 20:19:55.083Z (pid 11436, lines 4778-4779, this reviewer).
+Queue-to-usable 1428.842s (~23m49s), above the <=5 min target, with two wake.launched events for one wake id; the fallback sat ~1195.4s (~19m55s) after wake.retry -> same no-persistent-daemon-drains-fallback pattern. Request .dev/agent-wake/requests/wake-3095374f1097.json attempts=2. The waited-on build game-dll-20261129T195504219373Z-266de8 was healthy and succeeded (gen 897, 305.716s), so this is dispatch, not a stalled build. No source fix claimed.
+
+Evidence: {"wake":"wake-3095374f1097","issue":"issue-ecae37a542ba","wait_id":"game-dll-build:2026-11-29T19:55:04.196Z","wake_queued_utc":"2026-11-29T19:56:06.241Z","codex_launched_utc":"2026-11-29T19:56:29.615Z","codex_pid":984,"retry_utc":"2026-11-29T19:59:59.663Z","opencode_launched_utc":"2026-11-29T20:19:55.083Z","opencode_pid":11436,"attempts":2,"launches_for_wake_id":2,"queue_to_usable_seconds":1428.842,"target_seconds":300,"fallback_wait_after_retry_seconds":1195.42,"build_attempt_id":"game-dll-20261129T195504219373Z-266de8","build_outcome":"success","build_total_seconds":305.716}

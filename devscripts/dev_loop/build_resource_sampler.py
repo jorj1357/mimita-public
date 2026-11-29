@@ -12,6 +12,25 @@ from ctypes import wintypes
 from datetime import datetime, timezone
 from pathlib import Path
 
+COMPILE_JOB_RAM_RESERVE_MB = 1024
+COMPILE_JOB_RAM_PER_JOB_MB = 384
+COMPILE_JOB_HARD_MAX = 10
+
+
+def memory_aware_compile_job_capacity(available_ram_mb: float,
+                                      logical_cpu_count: int,
+                                      requested_jobs: int = 0) -> int:
+    """Return RAM- and CPU-bounded jobs, leaving a logical CPU free when possible."""
+    ram_jobs = max(
+        1, int((float(available_ram_mb) - COMPILE_JOB_RAM_RESERVE_MB)
+               // COMPILE_JOB_RAM_PER_JOB_MB))
+    logical_cpus = max(1, int(logical_cpu_count))
+    cpu_jobs = max(1, logical_cpus - 1) if logical_cpus > 1 else 1
+    capacity = min(COMPILE_JOB_HARD_MAX, cpu_jobs, ram_jobs)
+    if requested_jobs > 0:
+        capacity = min(capacity, int(requested_jobs))
+    return capacity
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(

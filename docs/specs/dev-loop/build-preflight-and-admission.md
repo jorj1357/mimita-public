@@ -127,8 +127,15 @@ build. Instead:
 
 - record `cpu_percent`, `available_ram_mb`, logical CPU count, and the chosen
   job count;
-- choose the most jobs the available memory supports, with a hard minimum of
-  one;
+- choose memory-aware compiler concurrency using a 1,024 MB host reserve and
+  384 MB per compile job, capped at 10 jobs and one fewer than the logical CPU
+  count when the host has more than one logical CPU;
+- always keep at least one compile job. If free RAM is below 512 MB, continue
+  with one job and report the critical low-memory fallback instead of blocking;
+- if both host resource samplers fail, use one conservative compile job and
+  keep the job capacity labeled unknown until a RAM sample is available;
+- mark host pressure at CPU >=85% or free RAM <2,048 MB; mark it critical at
+  CPU >=95% or free RAM <512 MB;
 - do not halve the job count merely because host CPU is high; CPU pressure is
   expected during a build;
 - lower compiler priority only under critical pressure (host CPU near 100% or
@@ -138,8 +145,10 @@ build. Instead:
 - continue the build until it finishes, fails, or is explicitly cancelled.
 
 The target is steady-state headroom (`free >= 4 GB`, host CPU < 40%), but it is
-not a gate. The worker slows the build rather than stopping the tree. If the
-check or build cannot start for a hard blocker, it emits `admission.blocked`
+not a gate. The one-job fallback below the 1 GB reserve deliberately favors
+forward progress and can still exhaust host memory; the dashboard must keep the
+pressure visible. If the check or build cannot start for a hard blocker, it
+emits `admission.blocked`
 with the top blocker and the exact event that clears it. It does not sleep and
 retry.
 

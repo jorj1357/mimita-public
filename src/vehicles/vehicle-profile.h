@@ -172,6 +172,9 @@ struct VehicleProfile {
     bool automatic = true;
     bool engineAutoStart = true;
     bool arcade = true;
+    // Use the RocketSim car model (raycast suspension, friction at COM height,
+    // no attitude lock, no wall assist). Enabled by the RL profiles only.
+    bool rocketsimModel = false;
     // SI world constants used by the profile's derived values.
     float gravityMps2 = 6.5f;
     VehicleBoostProfile boost;

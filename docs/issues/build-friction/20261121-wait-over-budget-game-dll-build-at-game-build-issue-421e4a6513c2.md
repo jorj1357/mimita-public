@@ -37,3 +37,15 @@ Recurrence and budget calibration
 - Recommendation (report only, not claimed): make the wait budget kind- and stage-aware, calibrating game_build against the measured prelude plus compile/link baseline (this occurrence 222s; the 60s check sits inside a 74.5s prelude before compile), and record the active build identity in the structured wait fields. Cross-referenced on wait-policy owner issue-e044a931c54b; final policy decision remains with a human.
 
 Acceptance for this occurrence: met, including the dev-loop journal portion. The recurring cause is the 60s budget calibration, not this wait being abnormal.
+
+## Assignment
+
+### 2026-11-29T20:16:07.430Z — rpg-profile-sync
+
+Owner: rpg-profile-sync
+
+## Assignment
+
+### 2026-11-29T20:16:53.955Z — rpg-profile-sync
+
+Owner: build-wait-reviewer

@@ -40,9 +40,13 @@ with the rest of the build queue panel. Sampling runs off the Tk thread and does
 not spawn a process. Use `psutil` when available and the existing Windows kernel32
 host sampler otherwise; the first native CPU sample may be warming up while RAM
 and job capacity are already available. There is no separate fixed status delay;
-an in-flight read is applied by the next GUI refresh. A stale progress age is
-displayed as `SLOW` or `NO PROGRESS`; it is not hidden behind an old daemon
-phase. The dashboard
+an in-flight read is applied by the next GUI refresh. In the queue progress
+bar, show resolved source units and their percentage first, followed by actual
+compiled and reused counts. Capacity is shown as up to 10 compiler jobs,
+bounded by free memory and CPU headroom. Keep a `RESOURCE TIP` on the next
+line in every state, including idle, CPU warm-up, pressure, critical low RAM,
+and sample failure. A stale progress age is displayed as `SLOW` or `NO PROGRESS`;
+it is not hidden behind an old daemon phase. The dashboard
 must not kill or restart a build; health is visibility, and recovery uses the
 build-owner policy.
 

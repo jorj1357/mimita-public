@@ -5,8 +5,10 @@ sharing maps, monsters, and data-driven game modes.
 **Audience:** creators, gameplay, avatar, animation, editor, and distribution
 contributors.
 **Does not:** replace the owners of map JSON, avatar rigs, animations, NPC
-behavior, actor presets, gamemode rules, or asset loading. It does not allow
-downloaded packages to execute native code or scripts.
+behavior, actor presets, gamemode rules, or asset loading. Downloaded packages
+may not execute native code; authored project scripts run only inside the
+sandboxed embedded interpreter and the exposed API described by the RPG
+scripting section.
 
 ## Creator outcome
 

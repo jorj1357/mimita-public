@@ -13,8 +13,8 @@
   },
   "avatar": {
     "forced": true,
-    "name": "monsternormal",
-    "allowed": ["monsternormal"]
+    "name": "goblin",
+    "allowed": ["goblin"]
   },
   "presentation": {
     "damage_numbers": true,

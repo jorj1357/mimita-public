@@ -24,9 +24,15 @@ setting creates globally verified rewards.
 
 ## Model
 
-A profile is scoped to a player identity and RPG world lineage. Its versioned state includes gold, XP, playtime, and inventory. Inventory entries use stable item-definition IDs, instance IDs where needed, quantity, and item attributes. The profile revision increases on each committed change.
+A profile is scoped to a player identity and RPG world lineage. Use the stable project ID and fork lineage defined by [world projects](../world-projects/world-projects.md) for the durable world key; the map ID remains a prototype fallback only. Different RPG worlds stay isolated by default. Cross-world progression sharing requires an explicit shared progression group, and a host's decision to accept local test data applies only to that world. Do not infer sharing from equal map names or equal game-mode names. Its versioned state includes gold, XP, playtime, and inventory. Inventory entries use stable item-definition IDs, instance IDs where needed, quantity, and item attributes. The profile revision increases on each committed change.
 
-A session snapshot is a server-authored view of each connected player's current transform and RPG profile fields. One logical, versioned `RpgProfileSnapshot` event carries that player's gold, XP, and inventory revision together, so clients never combine fields from different revisions. Position continues to use the existing authoritative movement and snapshot owners. A client receives only state needed for the current world session. The wire packet layout, reliability policy, and chunking are deferred to the networking design and measured capacity work; they must preserve the single logical profile revision even if transport uses multiple packets.
+Profiles live under the per-user world-project root, never inside the source checkout:
+`%LOCALAPPDATA%/Mimita/WorldProjects/<project>/profiles/<account>.json`. The project
+directory is the world lineage (for example the map or world id). When no world is
+active, the `offline` project directory is used. A fresh clone therefore cannot carry,
+overwrite, or delete local progress.
+
+A session snapshot is a server-authored view of each connected player's current transform and RPG profile. One logical, versioned `RpgProfileSnapshot` event carries that player's complete current gold, XP, and item inventory at one profile revision, plus whether the state is test or server-accepted data. Send it on initial join, recovery, and after an accepted profile change; do not send separate gold, XP, and inventory events. Position continues to use the existing authoritative movement and snapshot owners. A client receives only state needed for the current world session. The wire packet layout, reliability policy, and chunking are deferred to the networking design and measured capacity work; they must preserve the single logical event ID and profile revision even if transport uses multiple packets.
 
 Save/load requests are ordered operations. Each has an operation ID, profile revision, enqueue tick, state, and result. States are `queued`, `running`, `applied`, `failed`, or `superseded`. A queued response is not a completed save.
 
@@ -51,6 +57,39 @@ Save/load requests are ordered operations. Each has an operation ID, profile rev
 ### Local test profile
 
 The game loads the matching world-scoped profile asynchronously. A missing profile creates an empty profile with the selected RPG starter state. An unsupported schema or invalid record is quarantined with its path and reason; the previous file is preserved and the game reports that no profile was applied. The user can edit test values through an explicit test command or the same profile owner used by gameplay. Save writes a new revision and confirms only after durable completion. Load applies one complete revision at a tick boundary; partial state is never visible.
+
+The current prototype stores this editable test profile at
+`%LOCALAPPDATA%/Mimita/WorldProjects/<world-id>/profiles/<player-id>.json`. The current
+file format is small and intentionally inspectable:
+
+```json
+{
+  "schema_version": 1,
+  "revision": 3,
+  "gold": 12345,
+  "xp": 678,
+  "playtime_ticks": 987654,
+  "items": {
+    "wooden_sword": 1
+  }
+}
+```
+
+The server-owned accepted profile must use a separate namespace, proposed as
+`<project>/profiles-server/<account>.json` under the same per-user world-project root,
+so editing a test file cannot silently replace accepted progression. The server path and
+record format are not implemented yet. Use an authenticated account ID when
+the server has one; otherwise use the persistent local profile identity. A
+session player ID is temporary and MUST NOT be used as a persistent filename.
+The current prototype uses the map ID as `<world-id>`; authored RPG worlds need
+a stable world ID before profiles can be safely shared across maps or modes.
+
+Single-player uses the same server-owned profile owner and save path as a
+multiplayer session. A local client request reaches that owner through the
+session command path, including for a loopback server. The editable test file
+is an explicit test import, never an alternate source of accepted balances.
+Host admin changes use the existing session admin grant system; they do not
+depend on a hardcoded password or the developer-only `adminadmin` command.
 
 The local owner may edit gold, XP, and item records directly for testing. The game does not infer legitimacy from file timestamps or from whether a text editor touched the file. Local edits are treated as modded test data and are not portable multiplayer rewards.
 
@@ -79,7 +118,7 @@ Structured events include `rpg.profile.load.queued`, `.loaded`, `.failed`, `rpg.
 - Fixed simulation remains 60 Hz; persistence work MUST NOT execute file I/O on that thread.
 - The acceptance target is 100 connected players in one session with profile synchronization enabled.
 - Profile load completion, save queue delay, operation duration, queue depth, bytes per second, server tick duration, and missed ticks MUST be measured over a pinned run.
-- Network deltas MUST be bounded by session membership and change rate; full profiles MUST be sent only on initial synchronization or explicit recovery.
+- Profile snapshots MUST be bounded by session membership and sent on initial synchronization, recovery, or a committed profile change, never on every movement tick. Pending unsent snapshots MAY be coalesced to the latest complete revision for that player, while preserving separately acknowledged transactions. A later transport optimization may encode a delta, but the logical event remains one complete atomic profile revision.
 - Queue capacity and latency budgets are selected from measured 100-player load. Until measured, the implementation MUST expose queue depth and backpressure rather than claim a numeric latency guarantee.
 
 ## Migration

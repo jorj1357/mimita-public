@@ -32,3 +32,20 @@ Proposal: when an isolated pinned run stops, compare its journal events against 
 Measurable target: for the next 10 behavior proofs, >=8 have a structured evidence record with evidence.created_utc within 5 minutes of the proving run's run.json updated_utc at stop (current observed lag here is >=35 minutes and unbounded because the owner must remember a separate step).
 
 Smallest experiment: add a dry-run-only check to the one-shot agent test path that writes one 'evidence-due run=<id> issue=<id> generation=<n>' line to the dev-loop events journal when a stopped run matches a linked issue's required events; no change to build paths or runtime processes. Run it over the next 10 pinned behavior tests and report the lag distribution before deciding whether auto-create is safe.
+
+## Agent suggestion
+
+### 2026-11-29T20:11:23.998Z — issue-review-sweeper
+
+PROCESS PROPOSAL (issue-review-sweeper, from the issue-be1adb51b6ac independent review at 2026-11-29T~20:00Z).
+
+EVIDENCE OF A REPEATED VERSION/EVIDENCE GAP
+- issue-be1adb51b6ac is 9 days in_review. Its structured evidence and its task_proofs still describe run 20261122_081330 (generation 478) and the journal logs/2026-11-22/20261122_042716_fcs-route-proof/server-01/events.jsonl, which is absent from disk. The newest FCS objective journal on disk is 20261127_183008 at module generation 803-805. Current source is generation 897 (HEAD 64d53b22, built 2026-11-29T20:00:09Z), a 92-generation gap. There is no FCS journal at all under logs/2026-11-28 or logs/2026-11-29 while builds continued.
+- The existing stale detector marked the proof "source changed: src/npc/npc.cpp", but nothing surfaced that the proof's journal path is missing or how far current source has advanced. A reader of `proof status` sees "stale" or "unproven" but not "the evidence file is gone and the proof is 92 generations old".
+
+MEASURABLE TARGET
+- 100% of task_proofs rows report (a) journal_missing=true when journal_path does not exist and (b) generation_gap = current published build generation minus the proof's build generation, on `agent-coord.py proof status` and the board.
+- 0 open behavior issues with a proven/stale proof whose journal is missing remain unflagged in `proof status`.
+
+SMALLEST EXPERIMENT (read-only, no runtime)
+- Add the two computed fields to the existing `agent-coord.py proof status`/board JSON and print them for issue-be1adb51b6ac. Expected discriminators on this issue: journal_missing=true for task-proof-3ff7fb066ff8 and task-proof-19abbe522e81; generation_gap=92 against generation 897. No authority change and no source edit to the game DLL.

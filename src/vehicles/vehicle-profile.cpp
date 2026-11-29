@@ -153,6 +153,9 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         return false;
     profile.description = readString(root, "description", "");
     profile.source = readString(root, "source", profile.source);
+    profile.arcade = readBool(root, "arcade", profile.arcade);
+    profile.rocketsimModel =
+        readBool(root, "rocketsimModel", profile.rocketsimModel);
     profile.gravityMps2 =
         readFloat(root, "gravityMps2", profile.gravityMps2, 0.0f, 100.0f);
 

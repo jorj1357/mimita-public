@@ -663,17 +663,43 @@ ActorSpawnProfile serverResolveActorSpawnProfile(uint32_t actorId)
         }
     }
 
+    bool roleLoadoutResolved = false;
     if (!def->weaponSet.empty()) {
         const CommunityWeaponSet* set =
             CommunityServerConfig::instance().weaponSetByKey(def->weaponSet);
         if (set) {
             out.weaponSetId = set->id;
             out.weapons = set->weapons;
+            roleLoadoutResolved = true;
         } else {
             Debug::warn(Debug::Category::Duel,
                 "[ROLES] role %s references unknown weapon_set \"%s\"\n",
                 def->id.c_str(), def->weaponSet.c_str());
+            // Bounded diagnostic: one event per distinct unresolved key, so a
+            // silent loadout fallback becomes visible in the run journal.
+            static std::string sLastMissingWeaponSet;
+            if (sLastMissingWeaponSet != def->weaponSet) {
+                sLastMissingWeaponSet = def->weaponSet;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcCombat, StructuredLevel::Important,
+                    "role.weapon-set.missing", def->id, "role loadout", 0,
+                    nlohmann::json{
+                        {"role", def->id},
+                        {"weapon_set", def->weaponSet},
+                        {"starting_weapon", def->startingWeapon},
+                        {"loaded_sets",
+                         CommunityServerConfig::instance().weaponSets().size()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
         }
+    }
+    // A role that names a starting weapon must never silently lose it. This
+    // replaces a pre-filled host set too: role data is the authored loadout.
+    if (!roleLoadoutResolved && !def->startingWeapon.empty() &&
+        def->startingWeapon != "nothing") {
+        out.weapons = {def->startingWeapon, "nothing"};
+        out.startingWeapon = def->startingWeapon;
+        roleLoadoutResolved = true;
     }
     out.weaponAmmo.clear();
     for (const auto& entry : def->weaponAmmo)
@@ -741,10 +767,15 @@ ActorSpawnProfile serverResolveActorSpawnProfile(uint32_t actorId)
         }
     }
     // An explicit host-selected set is shared by every actor in every managed
-    // mode. It overrides role/preset loadouts as well as the mode fallback.
-    // TDM retains its built-in mode-set behavior when no host override exists.
-    if (d.enabled && (gm.forceWeaponSetForAllActors || d.communityWeaponSetExplicit ||
-                      (gm.id == "tdm" && gm.weaponSetId > 0))) {
+    // mode. Authored role loadouts are content: an NPC whose role resolved its
+    // own weapon_set or starting weapon keeps it unless the mode forces one set
+    // for all actors. Human players still follow the host selection.
+    const bool npcKeepsRoleLoadout =
+        it->second.controller == ActorController::Npc && roleLoadoutResolved &&
+        !gm.forceWeaponSetForAllActors;
+    if (!npcKeepsRoleLoadout && d.enabled &&
+        (gm.forceWeaponSetForAllActors || d.communityWeaponSetExplicit ||
+         (gm.id == "tdm" && gm.weaponSetId > 0))) {
         const int effectiveSet = gm.forceWeaponSetForAllActors
             ? gm.weaponSetId
             : (d.communityWeaponSetExplicit ? d.communityWeaponSetId : gm.weaponSetId);

@@ -10,6 +10,8 @@
 #include <windows.h>
 #include <nlohmann/json.hpp>
 
+#include "worldproject/world-project-store.h"
+
 namespace {
 using json = nlohmann::json;
 constexpr int kSchemaVersion = 1;
@@ -28,8 +30,10 @@ bool safeId(const std::string& id)
 
 std::filesystem::path profilePath(const std::string& world, const std::string& player)
 {
-    return std::filesystem::path("userdata") / "rpg-profiles" /
-           (world + "--" + player + ".json");
+    const std::string project = MimitaWorldProject::WorldProjectStore::validProjectId(world)
+        ? world : "offline";
+    return std::filesystem::path(MimitaWorldProject::WorldProjectStore::instance().root()) /
+           project / "profiles" / (player + ".json");
 }
 
 json toJson(const RpgProfileState& state)
@@ -40,6 +44,7 @@ json toJson(const RpgProfileState& state)
                 {"revision", state.revision},
                 {"gold", state.gold},
                 {"xp", state.xp},
+                {"playtime_ticks", state.playtimeTicks},
                 {"items", std::move(items)}};
 }
 
@@ -51,15 +56,18 @@ bool fromJson(const json& value, RpgProfileState& out, std::string& error)
     }
     if (!value.contains("gold") || !value["gold"].is_number_integer() ||
         !value.contains("xp") || !value["xp"].is_number_integer() ||
-        !value.contains("items") || !value["items"].is_object()) {
+        !value.contains("items") || !value["items"].is_object() ||
+        (value.contains("playtime_ticks") && !value["playtime_ticks"].is_number_integer())) {
         error = "profile fields have invalid types";
         return false;
     }
     out.revision = value.value("revision", uint64_t{0});
     out.gold = value["gold"].get<int64_t>();
     out.xp = value["xp"].get<int64_t>();
-    if (out.gold < 0 || out.gold > kMaxTestValue || out.xp < 0 || out.xp > kMaxTestValue) {
-        error = "gold or XP is outside the supported test range";
+    out.playtimeTicks = value.value("playtime_ticks", int64_t{0});
+    if (out.gold < 0 || out.gold > kMaxTestValue || out.xp < 0 || out.xp > kMaxTestValue ||
+        out.playtimeTicks < 0 || out.playtimeTicks > kMaxTestValue) {
+        error = "gold, XP or playtime is outside the supported test range";
         return false;
     }
     const auto& items = value["items"];
@@ -181,6 +189,15 @@ bool RpgProfileStore::setXp(int64_t value)
     if (value < 0 || value > kMaxTestValue) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     state_.xp = value;
+    ++state_.revision;
+    return true;
+}
+
+bool RpgProfileStore::setPlaytime(int64_t value)
+{
+    if (value < 0 || value > kMaxTestValue) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.playtimeTicks = value;
     ++state_.revision;
     return true;
 }

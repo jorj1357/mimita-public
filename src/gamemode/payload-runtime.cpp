@@ -417,9 +417,12 @@ void payloadRuntimeTick(PayloadRuntime& runtime,
     if (runtime.attackers > 0 && runtime.defenders > 0) {
         runtime.metricsBothSeconds += kTickSeconds;
         runtime.metricsBlockedSeconds += kTickSeconds;
-        const int pushers = std::min(runtime.attackers,
-                                     runtime.maxPushAttackers);
-        runtime.metricsBlockedMeters += (float)pushers *
+        // Denied advance: each defender negates one pusher under the net-push
+        // rule, so the blocked distance is the smaller in-box count.
+        const int denied = std::min(
+            std::min(runtime.attackers, runtime.defenders),
+            runtime.maxPushAttackers);
+        runtime.metricsBlockedMeters += (float)denied *
             runtime.pushMetersPerSecondPerAttacker * kTickSeconds;
     }
 
@@ -435,6 +438,21 @@ void payloadRuntimeTick(PayloadRuntime& runtime,
         // the cart until the pause expires.
         --runtime.waitTicksRemaining;
         runtime.unattendedSeconds = 0.0f;
+    } else if (runtime.attackers > runtime.defenders) {
+        // Net push: a stronger attacker presence moves the cart even while
+        // defenders contest. Without this the cart is frozen whenever any
+        // defender stands in the box, which makes a contested round a permanent
+        // stalemate (measured: 160 m of 787 m in 480 s with 10 defenders in
+        // the box). The defenders still deny the advance and the box stays
+        // contested; only the surplus attackers push.
+        runtime.advancing = true;
+        runtime.blocked = runtime.defenders > 0;
+        runtime.unattendedSeconds = 0.0f;
+        const int netPush = std::min(runtime.attackers - runtime.defenders,
+                                     runtime.maxPushAttackers);
+        const float speed =
+            (float)netPush * runtime.pushMetersPerSecondPerAttacker;
+        runtime.distanceTravelled += speed * kTickSeconds;
     } else if (runtime.defenders > 0) {
         runtime.blocked = true;
         runtime.unattendedSeconds = 0.0f;

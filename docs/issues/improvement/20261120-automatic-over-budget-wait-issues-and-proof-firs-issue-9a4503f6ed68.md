@@ -952,3 +952,31 @@ So the flat WAIT_ISSUE_SECONDS=60 budget catches both (a) policy false positives
 ### 2026-11-29T05:04:48.908Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer, issue-a079fc8e6a0c, read-only): over-budget wait game-dll-build:2026-11-29T04:57:38.067Z crossed the flat 60.0s budget at 61.109s while the in-flight attempt was a genuine healthy build, not a stall. Attempt game-dll-20261129T045738228480Z-ab9596 (run 20261129_005539) succeeded in 83.891s: 2 TUs compiled (src/vehicles/vehicle-system.cpp 44.576s), link 19.938s, publish 0.5s, generation 883. The build note (rocket-rl-boost-smooth-proof, note efa5e5d9243f) itself set expected_seconds=60.0, and postmortem.budget class=over, overrun_seconds=23.891. So the wait fired on real work that simply exceeded a one-minute one-file compile; one issue and one reviewer wake were created exactly once. Suggest per-kind budget from build-note expected_seconds plus margin, and/or one issue+wake per run/batch instead of per wait_id, so repeated one-file builds do not each spawn a friction issue. No fix claimed; no duplicate issue created.
+
+## Agent suggestion
+
+### 2026-11-29T19:36:01.971Z — build-wait-reviewer
+
+Occurrence 2026-11-29 (issue-d2b54ec1699c), two hook evidence gaps:
+1. Stale build identity: evidence.build_id=2026-11-29T05:00:29.382620Z (last published) and generation=890, while the in-flight attempt was game-dll-20261129T185355253469Z-73f1ca / generation 891 (succeeded, 115.071s). check_wait_budget still reads self.latest_build (~3916) and self.game_build_generation (~3917).
+2. Missing journal half of the proof expectation: no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake record for this wait_id exists under logs/2026-11-29/*/dev-loop/events.jsonl (the concurrent isolated run 20261129_185218 covers 18:52:19-18:55:29) or .dev/dev-loop-console.log. record_runtime_event returns early when self.events_path is empty, so the wait event is not retained with the issue. Unknown whether it was written to a pruned journal or never written.
+Reporter: build-wait-reviewer (wake-edaaec02abc1).
+
+## Agent suggestion
+
+### 2026-11-29T19:47:53.227Z — build-wait-reviewer
+
+Occurrence (exe-build, 2026-11-29) from issue-87601befe19a review:
+wait_id exe-build:78:2026-11-29T19:15:55.510Z, stage=compiling, elapsed=60.717s vs 60.0s budget, request 2026-11-29T19:15:53.697Z-76ffeed8:mode3:cold, generation/source_generation=78. This is the second cold mode3 EXE wait today (sibling issue-4bc4d785837a, exe-build:139:2026-11-29T04:59:18.426Z). The waited-on EXE build genuinely ran 79.416s total / 71.668s script with 42/45 TUs cached (3 compiled); resource sidecar shows ~35s presentation_dll then ~31s 3-TU compile under host saturation (mean CPU 94.5%/peak 100%, min free memory 1.14 GiB). The wait is a budget-policy crossing on a healthy long build, not a stall.
+Evidence: logs/2026-11-29/20261129_190732/dev-loop/events.jsonl:59; .dev/build-timings/exe-build-20261129T141555-0338ae06.resource.json.
+Supports NEXT CHECK (1): derive per-kind budget from build-note expected_seconds + margin, and/or emit one issue+wake per run/batch instead of per wait_id so a cold EXE target does not page a reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T19:48:11.627Z — issue-review-sweeper
+
+Suggestion (from reviewing issue-1d1b9c62ac08, no source edit): repeated scenario-evidence gap, six consecutive sweeps. The 2026-11-22, 11-23, 11-25, 11-26, 11-27, 11-28 and 11-29 reviews each named the same exact discriminating check for this issue: map=funworld3 + gamemode=payload + NPCs (launch mode 57). A scan of every retained logs/*/run.json still finds no map=funworld3 + gamemode=payload journal. This is not a capability gap: in the last day the same platform produced funworld3 + goblin_test (features.arcade_collision=true, world_streaming.enabled=false) with 5 NPCs on gen 894 (logs/2026-11-29/20261129_193129 etc.) and payload1/mimita-pipes + payload with NPCs on gen 884/885 (20261129_181420, _175802, _181601). So the repeated recommendation never becomes an executed, retained check, and the proof workflow does not surface "acceptance names a concrete map+gamemode scenario but no journal for that signature exists on the current published generation" as missing evidence.
+
+Measurable target: 0 open behavior issues whose acceptance names a concrete map+gamemode scenario and whose current-or-previous published generation has no retained journal matching that scenario; mode 57 exposes at least one retained journal per published generation family, with run.json game_generation and game_dll_sha256 recorded.
+
+Smallest experiment (read-only, no new harness, no scenario auto-run): add a `scenario-coverage` probe used by `agent-coord next --mode waiting` and `proof status` that (a) extracts a `--test-launch-mode N` or map+gamemode signature from the issue's pinned check, (b) scans logs/*/run.json and server-01/events.jsonl for that signature plus pinned generation, and (c) when absent, emits a missing-evidence wait task ("run mode N on gen G and attach the journal") instead of another prose review. Test it on issue-1d1b9c62ac08 (must report mode-57 absent on gen 894) and on one cheap control issue whose scenario journal is already retained (must report present). Ownership of the actual run stays with the task owner; the probe only makes the missing evidence visible.

@@ -584,6 +584,14 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
     ctx.localPlayerReconciled = true;
 }
 
+// Bounded backlog: more than this many queued hits, or a hit held longer than
+// this, is applied in one explicit step instead of waiting for the shot visual.
+// 120 ms is shorter than the 250 ms max-hold, so a slow frame surfaces the
+// disagreement instead of letting health drop silently after the hold. The
+// flush is once per draining pass, so it cannot repeat for the same entries.
+constexpr std::size_t kDamageQueueFlushDepth = 3;
+constexpr uint64_t kDamageQueueFlushAgeMs = 120;
+
 // Apply server-confirmed victim health changes in step with the shot visual.
 // DamageConfirmedEvent packets queue a pending change with a short render-delay
 // hold; once the hold elapses the HP drops exactly when the corresponding shot
@@ -593,6 +601,26 @@ void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player)
     if (ctx.pendingVictimHealth.empty())
         return;
     const uint64_t now = nowMs();
+    const double maxHoldMs = NetworkingConfig::instance().data()
+        .eventTimeline.remoteEffectMaximumHoldMs;
+    uint64_t oldestReceived = 0;
+    for (const auto& pending : ctx.pendingVictimHealth)
+    {
+        if (pending.receivedMs != 0 &&
+            (oldestReceived == 0 || pending.receivedMs < oldestReceived))
+            oldestReceived = pending.receivedMs;
+    }
+    const uint64_t oldestAgeMs =
+        oldestReceived != 0 && now > oldestReceived ? now - oldestReceived : 0;
+    // A slow frame or a stalled attacker timeline must not accumulate damage:
+    // flush the whole queue in one authoritative step and surface it, instead
+    // of dropping health in a burst later without a matching shot.
+    const bool backlogFlush =
+        ctx.pendingVictimHealth.size() >= kDamageQueueFlushDepth ||
+        oldestAgeMs >= kDamageQueueFlushAgeMs;
+    const int healthBeforeFlush = player.currentHp;
+    bool killedByFlush = false;
+    int flushed = 0;
     for (auto it = ctx.pendingVictimHealth.begin();
          it != ctx.pendingVictimHealth.end(); )
     {
@@ -621,7 +649,7 @@ void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player)
              mpVisualTimelineReady(ctx, it->shooterId, it->eventServerTick,
                                    it->receivedMs));
         const bool maxHoldElapsed = now >= it->applyAtMs;
-        if (!timelineReady && !maxHoldElapsed)
+        if (!backlogFlush && !timelineReady && !maxHoldElapsed)
         {
             ++it;
             continue;
@@ -651,7 +679,33 @@ void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player)
         Debug::log(Debug::Category::Networking,
             "[NET VICTIM HEALTH APPLY] hp=%d killed=%d timelineReady=%d\n",
             player.currentHp, (int)it->killed, (int)timelineReady);
+        ++flushed;
+        if (it->killed)
+            killedByFlush = true;
         it = ctx.pendingVictimHealth.erase(it);
+    }
+
+    // The flush is the explicit "server disagreement" signal: queued damage was
+    // applied in one step instead of one hit per shot visual. Surface it once
+    // per draining pass so it cannot repeat for the same queued entries.
+    if (backlogFlush && flushed > 0)
+    {
+        MimitaNet::spawnDamageQueueFlushEffect(
+            player.pos, flushed, static_cast<float>(oldestAgeMs));
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "client.damage.queue-flush", "local_player",
+            "queued damage applied in one step", 0u,
+            nlohmann::json{
+                {"queued", flushed},
+                {"oldest_age_ms", oldestAgeMs},
+                {"max_hold_ms", maxHoldMs},
+                {"health_before", healthBeforeFlush},
+                {"health_after", player.currentHp},
+                {"killed", killedByFlush},
+                {"tick", ctx.tick},
+                {"position", {player.pos.x, player.pos.y, player.pos.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
     }
 }
 

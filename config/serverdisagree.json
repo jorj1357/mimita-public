@@ -89,6 +89,22 @@
         "color": [0.0, 0.6, 1.0]
     },
 
+    "damageQueueFlush": {
+        "enabled": true,
+        "segments": 10,
+        "segmentLength": 50.0,
+        "thickness": 1.0,
+        "lifetime": 1.4,
+        "alpha": 0.8,
+        "segmentLifetimeStep": 0.03,
+        "color": [1.0, 1.0, 1.0],
+        "label": "server disagree: damage queue applied",
+        "soundSample": "serverdisagree",
+        "soundVolume": 1.0,
+        "soundPitch": 0.6,
+        "soundRange": 400.0
+    },
+
     "reasonColors": {
         "OCCLUDED_SHOT": [0.0, 0.9, 0.9],
         "INVALID_DAMAGE": [0.0, 0.7, 1.0],

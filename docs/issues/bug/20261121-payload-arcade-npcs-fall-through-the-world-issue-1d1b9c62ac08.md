@@ -590,3 +590,178 @@ Batch 1 implementation for the contested NPC-vs-NPC payload goal is in the tree 
 Notes: src/npc/npc.cpp had uncommitted peer edits (nav diagnostics, ledge-ascent fix, volley spread, reaction spread) which are preserved. Header fanout: npc-navigation.h 10, npc-internal.h 9, payload-runtime.h 33; no high-fanout header changed. Build is waiting behind rocket-rl-parity's active build; auto-approve runs when it clears.
 
 Acceptance to measure on the next full mimita-pipes round: max_defenders near team size, both_seconds/elapsed > 0.5, max_attacker_absent_seconds reported, npc.movement-metric present for all 23, bhop_count > 0, npc.rocket-jump > 0, npc.slope-launch > 0, and either payload.finished or payload.overtime-expired.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:36:05.880Z — payload-contest-tech
+
+Message: `msg-6a860ee36917` (build-approval)
+
+Subject: Build approval requested: build-request-b9662230a073
+
+Build request build-request-b9662230a073 from payload-contest-tech is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/npc/npc-traversal.cpp, src/npc/npc-internal.h, src/npc/npc-navigation.h, src/npc/npc-navigation.cpp, src/gamemode/payload-runtime.h, src/gamemode/payload-runtime.cpp, src/network/server-gamemode.cpp
+Expected seconds: 900
+Why: User request: fully NPC vs NPC payload must be heavily contested and finish. Batch 1: all attackers push/all defenders contest; bhop elite+ultra; rocket-jump arms launcher; air strafe; slope launch; movement metric all NPCs; absence metrics
+
+Reply with `agent-coord.py build approve build-request-b9662230a073` or `agent-coord.py build reject build-request-b9662230a073 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:36:13.651Z — payload-contest-tech
+
+Message: `msg-563d87735053` (build-approval)
+
+Subject: Build approval requested: build-request-b9662230a073
+
+Build request build-request-b9662230a073 from payload-contest-tech is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/npc/npc-traversal.cpp, src/npc/npc-internal.h, src/npc/npc-navigation.h, src/npc/npc-navigation.cpp, src/gamemode/payload-runtime.h, src/gamemode/payload-runtime.cpp, src/network/server-gamemode.cpp
+Expected seconds: 900
+Why: User request: fully NPC vs NPC payload must be heavily contested and finish. Batch 1: all attackers push/all defenders contest; bhop elite+ultra; rocket-jump arms launcher; air strafe; slope launch; movement metric all NPCs; absence metrics
+
+Reply with `agent-coord.py build approve build-request-b9662230a073` or `agent-coord.py build reject build-request-b9662230a073 --reason "..."`.
+
+## Scheduled independent review
+
+### 2026-11-29T19:41:31.409Z — rpg-data-saving-implementation
+
+A bounded independent review was queued as wake wake-36d9b1076768 after 1008 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unverified)
+
+### 2026-11-29T19:47:52.637Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-36d9b1076768, 2026-11-29). Read-only: no source edit, build, run, close, or fix claim. Prior review text is preserved.
+
+OBSERVED FACTS
+- Readiness: ready=true, score 8/8, missing=[], state=in_review; one open task payload-arcade-npc-grounding (owner payload-arcade-collision-fix). `proof list --issue issue-1d1b9c62ac08` returns []; there is still no accepted runtime proof.
+- Published generation 894: build/game/current.json generation=894, dll=build\game\generation-894\game-g894.dll, code_hash ad765b5c3ffc18d4b58c0862f1c548a4b18239abf1ce473c49d19e2d3d5141af, generated 2026-11-29T19:04:55.203Z, source_root .dev/build-snapshots/game-dll-20261129T190431118010Z-9a3f3e/source.
+- Collision inputs: that gen-894 snapshot and the current worktree hash byte-identically server-npcs.cpp a73291512acb4762, physics-collision-glb-main.cpp 91b8d4ee2ec44b40, physics-collision-glb-sweep-slide.cpp a6a1c27c32acd192. The gen-885 build snapshot (game-dll-20261129T180140320515Z-5215c5) has the same server-npcs.cpp and physics-collision-glb-main.cpp, but a different sweep-slide.cpp (17438b14795cc1a3). So the spawn/gather/fall-sample path in this review is identical from gen 885 through current gen 894; only the slide TU differs. This supersedes the prior reviews' older hashes (server-npcs 2e37709f, glb-main 0abedb32, sweep-slide 6b5fd3).
+- The fall-sample discriminator requested by prior reviews NOW EXISTS in this source at src/physics/movement/physics-collision-glb-main.cpp:611-693. npc.collision.fall-sample records, besides candidate_count (trace.initialCandidates), the new fields exact_aabb_count (same swept capsule AABB plus the gather pads), column_count (4m x 4m x 4m box around capsule feet), below_count (same 4m x/y column from feet-30m to feet-0.5m), column_min/column_max, mesh_bounds_min_z, sweep_hits, sweep_iterations, recovery_contacts, max_penetration_m. These fields are present in gen-885 and gen-894 journals.
+- NEW: first retained funworld3 NPC journals (the issue map). logs/2026-11-29/20261129_191505, _192356, _193129, _193819 are gen 894 (run.json game_generation=894, game_dll_sha256=ad765b5c..., exe 927ff3f4.../4c7051a1..., npc.phase-window.module_generation=894), args --map funworld3 --mode sandbox --gamemode goblin_test --npcs 5. config/gamemodes/goblin_test.json has features.arcade_collision=true and world_streaming.enabled=false, the same static-collision path payload uses. npc.collision-world.summary: headless_triangles=npc_triangles=44352, union_triangles=16096, removed_triangles=0, solid_ids_aligned=true, unknown_solid_triangles=19880; map_floor_z=22.574207. Spawn safe z 320.03-455.23, raw_inside_solid=false, safe_inside_solid=false.
+- Those four funworld3 gen-894 runs contain, respectively, spawn.resolved 7/9/10/7, npc.below-map.respawned 2/4/5/2, and fall-sample 68/89/98/85. None confirmed active mode: statuses are stopped (191505, failure "client did not observe active mode") and failed (192356 "server stalled before active mode ... max_tick_stall_ms=6391.5", 193129 "client did not observe active mode after 2400 server ticks", 193819 "server stalled before active mode ... max_tick_stall_ms=6788.0"). The map collision and NPC simulation did run (map.collision.static-solid-union completed at t=8.15s, spawn at t=23.0s, below-map at t=47.5-63.8s).
+- NEW exact payload-gamemode NPC journals (previous review only had gen-808/mimita-pipes): logs/2026-11-29/20261129_181420 is map=payload1, mode/gamemode payload, gen 885 (run.json game_generation=885, game_dll_sha256=5451ffaa0c3d6315..., exe 4c7051a1..., module_generation=885), status=stopped, server args include --npcs 5 --mode payload --gamemode payload. Over its 72.9s journal: 43 npc.spawn.resolved, 19 npc.below-map.respawned, 587 npc.collision.fall-sample, 24 npc.trace. logs/2026-11-29/20261129_175802 (payload1, gen 884, dll 6198c3d9...) has 61 spawn, 25 below-map, 593 fall. Counter-run logs/2026-11-29/20261129_181601 (mimita-pipes, payload, gen 885) has 34 spawn but only 1 below-map (471 fall).
+- payload1 gen-885 numbers: npc.collision-world.summary npc_triangles=2358, unknown_solid_triangles=892; map.collision.static-solid-union input 3132 -> output 2370 (union_output 1454, union_raw 916, 206 solids, union_fallback=false). npc.below-map.respawned "from" z 1040.8-1107.2 vs map_floor_z=1113.354; respawn targets z 1434.37 (attacker) or 2221.78 (defender).
+- payload1 gen-885 fall series with the new probes. NPC-100020: feet z=2220.55 at t=35.5 (candidate_count=0, exact=0, column_count=0, below_count=0, world_contact=true) -> monotonic descent to feet 1171.06 at t=43.3, all with candidate=0/exact=0/column=0/below=0, then respawn; later sits near feet 2073-2075 with column_count=4-7, below_count=4-8 at t=49.0/49.8 and then falls again 2032->1841 at t=61.7-63.3 with candidate=0/column=0. NPC-100018: feet 2220.57 at t=30.6 (candidate=0/column=0/below=0) -> descends to 1110.31 at t=52.8 with candidate=0 and mostly column=0/below=0, then respawns to 2221.01; on the way it passes feet 1751.28 at t=45.2 with candidate_count=0 but column_count=3, below_count=5. Several samples are grounded/contact positive: NPC-100018 t=37.7 candidate=5 world_contact=true; t=41.0 candidate=2 world_contact=true. Per-actor npc.trace z-min in this run is 1231.5-2041.9 while spawn/start z is ~2222.
+- The exact combined scenario is STILL unrun: a case-insensitive scan of every retained run.json under logs/ finds map=funworld3 only with goblin_test/sandbox/current/rocket-launcher modes, and gamemode payload only on payload1/mimita-pipes; no journal has map=funworld3 + gamemode=payload. Launch mode 57 "Payload - funworld3 NPC behavior" (funworld3, --mode payload --gamemode payload --npcs 19) remains the exact unexecuted check. The mode-57 launches that did start (none retained) predate this review.
+- Still no proof record for this issue, so nothing proves or disproves the candidate fix.
+
+INFERENCE / UNCERTAINTY
+- With the new column probes, the payload1 falls are not purely empty space. Multiple mid-descent samples have triangles in the near column while the gather returns zero candidates (NPC-100018 feet 1751.3: column=3, below=5, candidate=0; NPC-100020 feet ~2075: column=4-7, below=4-8, candidate=0). That is consistent with (not proof of) a capsule-level gather/broadphase miss at authored ledges, i.e., the candidate_count=0 hypothesis prior reviews carried. It is stronger than the earlier aggregate counts because the triangle presence and the gather result are measured in the same event.
+- However, the defender spawn at z~2220 also logs column_count=0 and below_count=0, i.e., no triangles in the 4m column nor in the 30m directly below. That is an authored/placement question (spawn ~145m above the z~2075 ledge that does register triangles), and could seed the fall before any ledge is reached. So "spawn validation" (inside_solid=false) is not disproven as a contributing step, and the first divergence is still not uniquely assigned.
+- The funworld3 gen-894 below-map events are real on the issue map under arcade_collision, but those runs never reached a confirmed active mode. They are live NPC-simulation evidence, not issue-scenario proof.
+- The payload1 gen-885 runs are the exact gamemode on a recent generation with the same server-npcs/glb-main code, but map payload1, not funworld3, and one slide TU differs from gen 894. Neither half alone satisfies the issue acceptance.
+- The failure is geometry-dependent, not gamemode-wide: mimita-pipes/payload had 1 below-map in the same window where payload1/payload had 19-25.
+
+CONTRARY EVIDENCE
+- The funworld3 gen-894 runs are invalid as proof of the user scenario: all four failed/stopped before active mode (server stall 6.3-6.8s or client did not observe active mode), so they cannot be used as a pass or as a mode-started failure.
+- Many fall samples still show candidate_count>0 and world_contact=true (NPC-100018 t=37.7, t=41.0; NPC-100020 t=60.8-61.3), so gather/contact is not uniformly broken.
+- The 4m x/y column and 30-tick per-actor sample rate are coarse; a thin platform just outside the box, or between samples, can appear as column_count=0. column_count=0 is not proof that no authored floor exists.
+- mimita-pipes/payload largely holds NPCs, so this is not "all NPCs on all payload maps."
+- The original gen-420 fixture journal is still pruned, so the reported failure cannot be re-inspected from disk.
+
+NEXT DISCRIMINATING CHECK (pinned, read-only for this reviewer)
+1. Run the exact scenario on current published gen 894 with a real mode start: `python devscripts/dev-loop.py --start-test-run --test-profile npc-navigation --test-launch-mode 57 --test-game-generation 894` (funworld3, --mode payload --gamemode payload --npcs 19). Require run.json status=stopped and no "did not observe active mode"/"stalled before active mode" failure. Record run_id, exe sha256, game_generation, game_dll_sha256, journal path.
+2. In that exact journal require: run.json game_generation=894 and game_dll_sha256=ad765b5c...; npc.phase-window.module_generation=894 (not game.hotness.summary.generation); npc.spawn.resolved after start; npc.collision-world.summary; and positive npc.trace grounded/world_contact.
+3. Apply the new fields: fail if a fresh NPC's z decreases monotonically below collisionMesh.boundsMin.z (or npc.below-map.respawned fires) while column_count>0 and/or below_count>0 with candidate_count=0 across consecutive samples -> gather/broadphase miss. If column_count=0 and below_count=0 at the descent x,y -> classify as unauthored floor / spawn placement instead, and do not file it as a gather defect.
+4. Cheap read-only discriminator on the existing payload1 gen-885 run: at NPC-100018 feet z=1751.3 (column=3, below=5, candidate=0) and NPC-100020 feet ~2075 (column=4-7, below=4-8, candidate=0), query the installed collision mesh triangles/plane groups at those x,y and cross-check them against the static-solid-union and static-face-removal output ranges to decide removed-seam vs gather miss. No new harness or gameplay change needed.
+5. Do not reuse payload1/mimita-pipes/dust2/slaughterhouse results as funworld3 proof, and do not claim spawn validation as the cause while safe spawns resolve with inside_solid=false.
+
+CONFIDENCE
+- Facts (readiness, no proof record, gen-894 identity, gen-885/gen-894 snapshot hash equality for server-npcs + glb-main, run identities, counts, new fields): high.
+- Exact issue scenario funworld3+payload: still unproven (no retained journal).
+- Gather/broadphase miss as first divergence: medium on payload1 gen-885 (nonzero column with zero candidate at authored ledges), up from medium-low; funworld3 transfer unknown until step 1.
+- Spawn placement / unauthored vertical coverage as a contributing first step: medium, because the defender spawn column is empty for 30m below.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:53:18.456Z — payload-contest-tech
+
+Message: `msg-5ac4e13d46b8` (build-approval)
+
+Subject: Build approval requested: build-request-da2009bd892a
+
+Build request build-request-da2009bd892a from payload-contest-tech is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/npc/npc-traversal.cpp, src/npc/npc-internal.h, src/npc/npc-navigation.h, src/npc/npc-navigation.cpp, src/gamemode/payload-runtime.h, src/gamemode/payload-runtime.cpp, src/network/server-gamemode.cpp
+Expected seconds: 900
+Why: User request: fully NPC vs NPC payload must be heavily contested and finish. Batch 1: all attackers push/all defenders contest; bhop elite+ultra; rocket-jump arms launcher; air strafe; slope launch; movement metric all NPCs; absence metrics
+
+Reply with `agent-coord.py build approve build-request-da2009bd892a` or `agent-coord.py build reject build-request-da2009bd892a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:53:25.704Z — payload-contest-tech
+
+Message: `msg-53b410af2e3f` (build-approval)
+
+Subject: Build approval requested: build-request-da2009bd892a
+
+Build request build-request-da2009bd892a from payload-contest-tech is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/npc/npc-traversal.cpp, src/npc/npc-internal.h, src/npc/npc-navigation.h, src/npc/npc-navigation.cpp, src/gamemode/payload-runtime.h, src/gamemode/payload-runtime.cpp, src/network/server-gamemode.cpp
+Expected seconds: 900
+Why: User request: fully NPC vs NPC payload must be heavily contested and finish. Batch 1: all attackers push/all defenders contest; bhop elite+ultra; rocket-jump arms launcher; air strafe; slope launch; movement metric all NPCs; absence metrics
+
+Reply with `agent-coord.py build approve build-request-da2009bd892a` or `agent-coord.py build reject build-request-da2009bd892a --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T20:20:41.302Z — payload-contest-tech
+
+First full NPC-vs-NPC round with batch 1 (generation 897, run 20261129_200150, mimita-pipes, payload, 23 roster NPCs, stopped by me at t 948.6 s / tick 30338).
+
+CONTEST - the role change works:
+- 48 payload.team-metrics samples over 480.6 s of active time; 43 samples had attackers in the box, 38 had defenders, 34 had both.
+- max_attackers 10, max_defenders 10 (12 per team before deaths).
+- both_seconds 314.0, blocked_seconds 314.0.
+- max_attacker_absent_seconds 8.1 (attackers never away for the 10 s overtime window), max_defender_absent_seconds 26.3.
+- 0 process.crash, 0 npc.below-map.respawned.
+
+MOVEMENT - the tech works:
+- npc.rocket-jump 106 (previously 0 in every payload run).
+- npc.movement-metric 11,047 samples, one per NPC per second for all 23 actors.
+- Example actor 100013 (306.9 s life): dash_count 1424 (278/min), air_dash 316, down_dash 155, jump 185, bhop 43 (8.4/min), 52% of life airborne, max planar speed 78.2 m/s, path 3.9 km for 125 m net displacement (path efficiency 0.036), objective distance 14.8 m.
+- npc.slope-launch 0: no qualifying ramp was detected on mimita-pipes (condition: floor normal z in 0.45-0.92, speed > 6, lip ahead). Needs tuning or a ramp-bearing map; not claimed.
+
+WHY THE ROUND DID NOT FINISH:
+- Cart reached 160.7 m of 787.34 m (20%) in 480.6 s; blocked_meters 417.2 under the old "any defender in box" rule.
+- payload-runtime.cpp froze the cart whenever runtime.defenders > 0, and with 10 defenders permanently in the box the cart could not move. Overtime also refreshes while any attacker is in the box, and attackers were absent at most 8.1 s, so the round was a permanent stalemate: no payload.finished and no payload.overtime-expired.
+
+NEXT (already in the tree, build note 1b8a9f379c6b): net push. When attackers > defenders, the surplus pushers move the cart; each defender negates one pusher; blocked_meters counts the negated pushers. This keeps the box contested but lets a real push finish. A second full round is needed to prove payload.finished or payload.overtime-expired.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:21:58.253Z — payload-contest-tech
+
+Message: `msg-3ba5468d325d` (build-approval)
+
+Subject: Build approval requested: build-request-e06b9fbcc693
+
+Build request build-request-e06b9fbcc693 from payload-contest-tech is waiting for a peer decision.
+
+Paths: src/gamemode/payload-runtime.cpp
+Expected seconds: 300
+Why: Payload net push so a contested NPC round can finish; first full round on gen 897 stalled at 160.7 m of 787.34 m with no end event.
+
+Reply with `agent-coord.py build approve build-request-e06b9fbcc693` or `agent-coord.py build reject build-request-e06b9fbcc693 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:21:59.027Z — payload-contest-tech
+
+Message: `msg-d517f324916d` (build-approval)
+
+Subject: Build approval requested: build-request-e06b9fbcc693
+
+Build request build-request-e06b9fbcc693 from payload-contest-tech is waiting for a peer decision.
+
+Paths: src/gamemode/payload-runtime.cpp
+Expected seconds: 300
+Why: Payload net push so a contested NPC round can finish; first full round on gen 897 stalled at 160.7 m of 787.34 m with no end event.
+
+Reply with `agent-coord.py build approve build-request-e06b9fbcc693` or `agent-coord.py build reject build-request-e06b9fbcc693 --reason "..."`.

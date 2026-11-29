@@ -1,0 +1,173 @@
+// 2026-11-29
+/* purpose
+* define one material and surface model shared by blocks, GLB parts, avatars,
+* and weapons: base color, ordered texture overlay layers, UV scale/rotation,
+* and the surface identity used for footsteps and impact sounds
+* let creators edit these values live in the game and persist them in the world
+* project or the owning asset definition
+* this file DOES NOT define texture painting, a shader language, or new render
+* algorithms; it binds authored data to the existing texture/render owners
+* this file DOES NOT own weapon damage, hitboxes, or NPC movement
+*/
+
+# Materials, per-part color, and surface sounds
+
+**Status:** Desired behavior contract.
+
+## Audience and authority
+
+This specification is for map/material, avatar, weapon-render, audio, editor,
+and asset-loading owners. It supplements
+[map editor](../entity-editor/entity-editor.md),
+[avatar editor](../avatar/avatar-editor.md),
+[weapons](../weapons/weapons.md),
+[effects](../effects/effects.md), and
+[world projects](../world-projects/world-projects.md).
+
+The material registry owns material identity and appearance data. The surface
+registry owns the physical surface identity and its sound set. Block and GLB
+render owners consume the same material identity, so a creator can apply the
+same material to either. The audio owner plays sounds; this spec only selects
+which surface sound set applies.
+
+## Model
+
+A **Surface** is a stable id such as `wood`, `metal`, `ice`, `plastic`, `dirt`,
+or `stone`. It owns an ordered impact/footstep sound set and optional physical
+presentation hints (not collision physics). Surface identity comes from the
+material, never from parsing an asset filename at runtime.
+
+A **Material** is a stable id with:
+
+- a base color and opacity;
+- zero or more ordered **layers**, each an image asset with blend mode, tint,
+  and alpha;
+- UV **scale** and **rotation**;
+- one **surface** id;
+- optional emissive or tint animation for effects;
+- an optional asset root-relative texture path.
+
+A material is defined in `config/materials.json` (shipped defaults) or in the
+owning world project (overrides). A block face or a GLB part stores a material
+id. Solid color is the degenerate material with a base color and no layers. A
+GLB part and a block face with the same material render identically, including
+UV scale and rotation.
+
+## Invariants
+
+- Blocks and GLB parts MUST use the same material registry and the same
+  material-assignment model. There MUST NOT be a block-only material path.
+- A material MUST name exactly one surface. A surface MUST resolve to exactly
+  one sound set; there MUST NOT be two competing footstep sources.
+- A solid color MUST be expressible as a material with no layers, not as a
+  separate color-only field that can drift from the texture path.
+- Layer order MUST be deterministic and persisted; adding a layer MUST preserve
+  existing layers and values.
+- UV scale and rotation MUST be stored per material assignment and MUST NOT
+  rewrite the source asset's UVs.
+- An unknown material or surface id MUST produce a field-level validation error
+  and keep the last valid assignment; it MUST NOT silently substitute a
+  different texture as if the authored one loaded.
+- A missing optional texture MAY fall back to the base color with a warning; the
+  failure MUST be reported against the owning object.
+- Material edits MUST NOT change collision geometry, damage, or movement.
+- Material application MUST NOT run file decoding on the fixed 60 Hz simulation
+  tick.
+- Diagnostic logs MUST NOT include secrets; material events carry ids, paths,
+  and revisions only.
+
+## Behavior
+
+### Assignment
+
+The Map Editor material picker lists every available material alphabetically
+and assigns it to the selected block face or GLB part. The same picker and the
+same validation apply when a node of an imported GLB is selected. A part shows
+its current material, base color, layers, UV scale, and surface. Selecting the
+node exposes the full property set (position, rotation, scale, material,
+collision, visibility) exactly as blocks do.
+
+The Avatar Editor uses the same material identity for per-part body color and
+overlays. A per-part solid color is a layer-free material bound to that part.
+
+### Live edit
+
+A valid edit is applied at a safe boundary and reports the new revision. A local
+test applies through the local authoritative runtime; a shared session applies
+through the server and replicates the assignment revision. A client that joins
+later resolves the current revision before presenting the world.
+
+A material set reload replaces appearance only; it MUST NOT force a level
+geometry rebuild for unedited objects.
+
+### Surface sounds
+
+The footstep owner queries the surface under the foot or supporting triangle
+and selects that surface's sound set. Players and NPCs share the query and the
+selection. Weapon and projectile impacts query the surface at the contact point
+and use the same surface sound set for that surface's impact group. A surface
+without a mapped set falls back to the default set and reports a warning once,
+not per step.
+
+Optional layering over the default walk sound is allowed and MUST be authored,
+not hardcoded.
+
+## Events and commands
+
+- `material_apply <target> <material_id>` — assign a material to a block face,
+  GLB part, avatar part, or weapon part.
+- `material_set <material_id> <field> <value>` — edit a material.
+- `material_layer_add|move|remove <material_id> ...` — edit ordered layers.
+- `material_save` — persist the working revision.
+- `material_show <target|material_id>` — report resolved values and surface.
+- `surface_show <surface>` / `surface_play <surface> <event>` — inspect and
+  audition a surface sound set.
+
+Structured events:
+
+- `material.assigned` — target kind/id, material id, previous id, revision.
+- `material.reloaded` — material id, revision, layer count, surface, valid.
+- `material.rejected` — material id, field, reason, previous revision.
+- `surface.sound.played` — actor id, surface, event (`walk`, `land`, `impact`),
+  asset id, revision.
+- `material.asset.missing` — material id, reference, fallback used.
+
+## Performance and resource rules
+
+- Material resolution MUST be cached by material id and revision; render code
+  MUST NOT re-parse JSON or reopen images per draw or per tick.
+- Layer count per material is bounded by a documented limit; exceeding it is a
+  validation error, not an unbounded draw cost.
+- Footstep surface queries MUST reuse the existing ground/contact query and
+  MUST NOT add per-step allocation or a second collision query.
+- Texture upload for a live edit is off the fixed tick and outside the render
+  stall budget.
+
+## Migration
+
+1. Add `config/materials.json` and the surface-to-sound mapping.
+2. Route block rendering and the material picker through it.
+3. Route GLB part material selection and per-part color through the same ids.
+4. Add layered materials and UV scale/rotation.
+5. Add the shared surface footstep/impact query.
+
+## Acceptance
+
+- Assign a wood material (brown base plus wood overlay, rotated UV) to a block
+  and to a GLB part; save, reopen, and confirm both look and resolve the same
+  material id.
+- Walk on the wooden block and observe the wood footstep set; walk on an
+  unmapped surface and observe the default set with one warning.
+- Add a second overlay layer and reorder it; confirm the visible result and the
+  persisted order change, and that existing values are preserved.
+- Submit an unknown material id and confirm a rejection event with the previous
+  assignment still active.
+- Confirm a material edit does not change collision or damage in the same run.
+- Human visual acceptance of the look is reported separately.
+
+## Non-goals
+
+This spec does not define texture painting, procedural texture generation, a
+custom shader language, or per-texel authoring. It does not own weapon damage
+values, hitbox timing, or NPC movement. It does not replace the existing
+collision material/physics owner.

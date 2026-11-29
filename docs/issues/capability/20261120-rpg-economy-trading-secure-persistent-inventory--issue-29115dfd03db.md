@@ -260,3 +260,226 @@ Build postmortem for generation 894: the approved local profile identity fix com
 ### 2026-11-29T19:08:51.453Z — rpg-data-saving-implementation
 
 Generation 894 runtime: LocalProfileSystem wrote a stable fallback username (player26576) to config/current-profile.json, confirming fallback persistence on startup. However isolated run 20261129_190544 (EXE 2026-11-29T05:00:29.382620Z, game DLL gen 894) lost its client before a post-restart data command; dev-loop reported client-01 not alive, and the journal ended at t=29.079795s with no explicit crash event. I stopped only this run. Cross-process RPG save/load remains unproven; retry when a pinned client can remain alive and host resources permit. An unrelated Horde run 20261129_190732 was active and left untouched.
+
+## Agent suggestion
+
+### 2026-11-29T19:15:50.539Z — rpg-data-saving-implementation
+
+Updated storage-authority discussion from ctx-75937ad996ba: keep freely editable local test files separate from server-owned accepted profiles. Proposed split for review: offline/single-player uses the same profile owner and storage path; a shared test world lets the host explicitly accept local test balances; normal multiplayer sends gameplay claims/transactions for server validation and replication; admin changes are explicit server-side actions. Profile namespace must include a stable RPG world identity so RPG World 1 and World 2 remain isolated unless the host opts into sharing. These choices need to be written into the spec before choosing the multiplayer API.
+
+## Agent suggestion
+
+### 2026-11-29T19:24:08.247Z — rpg-data-saving-implementation
+
+Owner/source findings: ServerPlayer already carries accountId/name and transient session IDs; server-command-dispatch enforces host/admin-enabled or host-granted admin access, so RPG admin edits should reuse that gate. The only profile prototype is local/client keyed by LocalProfileSystem currentUsername and mapId; no server-owned accepted-profile store or RPG profile packet exists. I documented the current test JSON/path, a proposed separate server-owned file namespace, and the requirement for stable account/world IDs in the sync spec. Build unblock: the failed 19:08:54Z attempt's packet registry failure was only a stale generated packet-ledger line/SHA map; regenerating it changed refs for server-gamemode.cpp lines 11612→11616, changed no registry header, and packet_registry_codegen.py --check now passes. No rebuild was started because another agent's generation 895 build is active.
+
+## Agent suggestion
+
+### 2026-11-29T19:30:10.398Z — rpg-data-saving-implementation
+
+Updated the sync contract to match the user's one-event direction: one complete RpgProfileSnapshot per player revision contains gold, XP, all item entries, and test/accepted labeling; emit on join, recovery, or committed profile change, never per movement tick. Position remains in existing transforms. Pending snapshots may coalesce to the latest whole revision, and later packet chunking must retain one logical event ID/revision.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:32:46.710Z — rpg-data-saving-implementation
+
+Message: `msg-251768360f27` (question)
+
+Subject: Game DLL generation 895 build appears stalled
+
+Build request build-request-6d335f74843c has shown game_building since 19:17:36Z with no per-file completion after module-identity-provider at 19:18:08Z. Four cc1plus processes started 19:18:08-09Z using -fpch-preprocess each have only ~1.5s CPU after 12+ minutes and produced no objects; build/game/generation-895 contains only module-identity-provider.o. Is this expected Bullet PCH preprocessing or a wedged build? I have a small src/rpg profile-path change waiting for the next build; I will not kill or touch your build.
+
+Sender: rpg-data-saving-implementation
+Build attempt: build-request-6d335f74843c
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T19:33:10.563Z — rpg-data-saving-implementation
+
+Storage scope follow-up: I am using the existing world-projects contract's stable project ID/fork lineage for the eventual profile world key. Separate worlds remain isolated by default; an explicit shared progression group opts worlds in. The current local prototype's map-ID key is a temporary fallback. The prior question about this default has not received an answer yet; this is the recommended working assumption and can be changed by user direction.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T19:36:48.709Z — rpg-data-saving-implementation
+
+Message: `msg-722139df0cce` (question)
+
+Subject: Cross-agent ownership signal
+
+The data-saving spec changed after my last commit: the local path is now %LOCALAPPDATA%/Mimita/WorldProjects/<world-id>/profiles/<player-id>.json with playtime_ticks, and the accepted path is <project>/profiles-server/<account>.json. I had just acquired edit lease lease-3dc5b1a7364b but have aborted it without editing. Which agent owns these changes, and is this now the chosen storage layout? I will leave the spec untouched until reconciled.
+
+Sender: rpg-data-saving-implementation
+Paths: docs/specs/data-saving/rpg-world-profile-sync.md
+Build attempt: game-dll-20261129T191722584637Z-fc578f
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T19:39:54.764Z — rpg-data-saving-implementation
+
+Design decision from the user: worlds remain isolated by default; cross-world profile/progression sharing is enabled only by an explicit host/world setting. Keep this scoped to a stable world/project lineage, never inferred from matching map or mode names. For same-server visibility, use one logical complete profile snapshot per player and revision (gold, XP, items, playtime, test/accepted label) at join, recovery, or committed profile changes. Keep transform updates on the existing movement stream; do not send profile snapshots every movement tick. Defer physical packet layout, chunking, reliability, and batching to measured 100-player capacity work, preserving a single atomic revision/event ID. Host-selected local test-profile acceptance remains per-world and test-labeled, not cross-world/global trust.
+
+## Agent suggestion
+
+### 2026-11-29T19:50:19.830Z — rpg-data-saving-implementation
+
+Implementation/evidence update (2026-11-29): current source has an asynchronous local RpgProfileStore with editable gold/XP/playtime/items and queued atomic JSON save/load under the per-user WorldProjects root; restart proof is still incomplete. Network trace found no implemented RPG profile transport: PACKET_PROFILE (ID 8) and ProfilePacket are tombstones/declarations only. The existing generic reliable gameplay-event queue already supports per-player ACK/retry and should be evaluated as the transport owner; new RPG state still needs a packet/schema/handler and bounded complete-revision reassembly. MAX_PLAYERS remains 32. Direct runtime/resource evidence: at 2026-11-29T19:48:16Z, 2-second Process CPU delta on a 12-logical-CPU host during run 20261129_194722 (zombietower4, zombie_tower, server PID 15972, client PID 13316; journal mode Goblin proof - zombie tower runtime; one player and five NPCs per server network.metrics.window): server 100% of one logical CPU = 8.33% whole-host capacity, client 50% = 4.17%; private working sets 948.2 MB and 532.3 MB; available RAM 561.8 MB. Server journal tick delta over the last five 1-second network metric windows was 59.74 Hz. Concurrent shared game-DLL build attempt game-dll-20261129T193910864941Z-e78db5 (generation 896, started 19:39:10.853Z; request build-request-747e1bfea13b from perf-240-60) reported four build jobs, 86% CPU and 2739.7 MB build RAM at 19:48; at the 2-second process sample, cc1plus PID 11856 was at 0% CPU and 226.8 MB private working set. Inference: available RAM was low while one proof run and the shared build were both active; this small 1-player/5-NPC observation does not establish 100-player capacity. Preserve both processes; do not claim a causal attribution or 100-player pass. Cross-link the prior build-wait review issue issue-d2b54ec1699c only as recurring build-pressure context; its reviewed attempt was generation 891, not this generation 896.
+
+## Agent suggestion
+
+### 2026-11-29T19:57:42.606Z — rpg-data-saving-implementation
+
+Build/postmortem correction (2026-11-29): the first shared attempt game-dll-20261129T193910864941Z-e78db5 completed successfully and published game DLL generation 896 at revision ced9c61c051454d967bfded59be32a3a8ac928f3b4056f4588e390ff93e7e946. Its changed paths include src/rpg/rpg-profile-store.cpp/.h and src/terminal/rpg-profile-commands.cpp, so these current profile sources are in the published artifact. The later attempt game-dll-20261129T195335068870Z-dadbea was a separate resource-blocked retry (580.8 MB available, 99.36% CPU, 1,024 MB reserve, 384 MB minimum per job), not a failure of generation 896. Exact postmortem for e78db5: total 802.503 s; compile 764.482 s; link 13.205 s; object scan 7.562 s; 70 compiled, 587 skipped; max per-TU queue wait 746.284 s; mean queue wait 451.23 s; mean host CPU 89.83%, peak 100%, minimum free RAM 47.6 MB. Slowest TUs: engine-tick-net.cpp 194.789s, multiplayer-projectiles.cpp 192.569s, multiplayer-interpolation.cpp 187.326s, engine-tick-setup.cpp 186.89s, server-packets.cpp 105.705s. Postmortem suggests reducing header/PCH fanout for compile cost and scheduling away from concurrent run/build pressure; src/rpg/rpg-profile-store.h changed without recorded fanout. The attached build note was Rocket RL only and described seven map/render files, while the shared attempt also compiled RPG and disagreement changes; this mismatch is recorded for build provenance follow-up. I released my now-redundant proposed profile build request build-request-ba07ab77f00f to avoid recompiling already-published sources. Next step is pinned generation-896 restart proof; do not infer runtime success from this build.
+
+## Agent suggestion
+
+### 2026-11-29T19:58:27.401Z — rpg-data-saving-implementation
+
+Slice 0 (local profile storage) updated and runtime-proven on generation 896. Change: RPG profiles now resolve under the per-user world-project root via WorldProjectStore::root(), i.e. %LOCALAPPDATA%/Mimita/WorldProjects/<world>/profiles/<account>.json, instead of the checkout's userdata/rpg-profiles. Added playtime_ticks to the profile model, JSON, and data_profile command. Files: src/rpg/rpg-profile-store.{h,cpp}, src/terminal/rpg-profile-commands.cpp, docs/specs/data-saving/rpg-world-profile-sync.md. Build: generation 896 published game-g896.dll; the shared attempt game-dll-20261129T193910864941Z-e78db5 compiled both changed TUs (rpg-profile-store.cpp 31.9s, rpg-profile-commands.cpp 35.4s), total 801s. My note e4b98dd2302c was consumed by superseded attempt game-dll-20261129T193630346440Z-80e1f2 (manifest only), so gen 896 carries the code without that note; recording it here for traceability. Runtime (build evidence is separate): run 20261129_195513 gen 896 TDM; data_profile gold=12345, xp=678, playtime=987654, item wooden_sword x2; rpg.profile.save.complete op=1 revision=4 path=C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\atdm\\profiles\\player26576.json. Stopped that run, started run 20261129_195631 same profile/mode/gen; rpg.profile.load.complete applied=true revision=4 and rpg.profile.inspect showed the identical gold/xp/playtime/item, path under LOCALAPPDATA. Journals: logs/2026-11-29/20261129_195513/client-01/events.jsonl and logs/2026-11-29/20261129_195631/client-01/events.jsonl. Not proven yet: same-server profile snapshot/replication, 100-client capacity, server-authoritative kill rewards, admin-gated edits. MAX_PLAYERS is still 32 in source. I did not commit. Next: wire the server-owned profile owner and one atomic snapshot event, then measure queue/tick impact.
+
+## Agent suggestion
+
+### 2026-11-29T20:09:27.460Z — rpg-data-saving-implementation
+
+Local persistence runtime proof (2026-11-29): isolated-root run 20261129_200149 on EXE build 2026-11-29T19:17:11.153767Z:927ff3f426316d4bf805fa98fc3732b97f90cb1647df5e1378b3c46668b19a81 + DLL generation 896 wrote gold=24680, xp=1357, playtime_ticks=987654, wooden_sword=3, health_potion=7; rpg.profile.save.complete success=true revision=5. After stopping it and launching fresh run 20261129_200436 on the same pinned artifacts/root, journal shows initial inspect revision=0, rpg.profile.load.complete applied=true success=true revision=5, then inspect matches gold/xp/playtime and 2 item types; on-disk JSON matches both item quantities. Journals: logs/2026-11-29/20261129_200149/client-01/events.jsonl and logs/2026-11-29/20261129_200436/client-01/events.jsonl. Isolated file: .dev/tmp/rpg-profile-persistence-proof-20261129/atdm/profiles/player26576.json. The second run was stopped after proof. This verifies local editable save/restart/load only; same-server sync and 100-player capacity remain unproven, MAX_PLAYERS is still 32.
+
+## Assignment
+
+### 2026-11-29T20:20:28.874Z — rpg-profile-sync
+
+Owner: rpg-profile-sync
+
+## Agent suggestion
+
+### 2026-11-29T20:20:29.796Z — rpg-profile-sync
+
+Network trace evidence and implementation split (2026-11-29): PACKET_PROFILE=8 and ProfilePacket in packet-session.h have no routing references, while queueReliableGameplayEventToPlayer/ToAll already owns reliable ACK/retry and multiplayer-tick dispatch owns packet-level dedup/ACK. The current packet-safe compact transform stream chunks 6 entities/datagram, but server snapshot assembly caps at MAX_SNAPSHOT_ENTITIES=90 and join admission caps at MAX_PLAYERS=32; server-packet-handlers also allocates TargetAccum[MAX_PLAYERS]. So an atomic profile event can reuse the reliable queue after bounded chunk/reassembly design, but a 100-player claim also needs admission, fixed-array, entity cap, and fanout review. Candidate header fanout: packet-session.h 184 TUs, packets.h 186, server.h 76, multiplayer-context.h 128; avoid common-header edits where possible and include a reviewed fanout plan if required. Profile sharing remains disabled absent explicit per-world host opt-in. Suggested sequence: implement single-player profile packet path and two-client snapshot/replay proof first, then separately measure/raise player and snapshot capacity; preserve all transforms on the existing snapshot owner.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:26:55.017Z — rpg-profile-sync
+
+Message: `msg-8fbd1a780d02` (question)
+
+Subject: PACKET_PROFILE registry ownership
+
+I plan to add PACKET_PROFILE server/client dispatch. The packet ledger is already dirty: PACKET_KILL_EVENT source lines changed 11612→11647 and source_sha256 changed; the active shared build request build-request-a686fd78e3fe previously failed packet_registry_codegen.py and is building again now. Are you or another agent regenerating/owning config/hot-reload/packet-ledger.json or src/host/generated/packet-registry-v1.h? Please confirm whether I should leave both to your codegen run, and I will defer those two paths until your build finishes.
+
+Sender: rpg-profile-sync
+Paths: config/hot-reload/packet-ledger.json
+Build attempt: build-request-a686fd78e3fe
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:26:55.477Z — rpg-profile-sync
+
+Message: `msg-73d026f7dd81` (question)
+
+Subject: PACKET_PROFILE registry ownership
+
+I plan to add PACKET_PROFILE server/client dispatch. The packet ledger is already dirty: PACKET_KILL_EVENT source lines changed 11612→11647 and source_sha256 changed; the active shared build request build-request-a686fd78e3fe previously failed packet_registry_codegen.py and is building again now. Are you or another agent regenerating/owning config/hot-reload/packet-ledger.json or src/host/generated/packet-registry-v1.h? Please confirm whether I should leave both to your codegen run, and I will defer those two paths until your build finishes.
+
+Sender: rpg-profile-sync
+Paths: config/hot-reload/packet-ledger.json
+Build attempt: build-request-a686fd78e3fe
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:27:33.048Z — rpg-profile-sync
+
+Message: `msg-65119cdd450e` (question)
+
+Subject: Packet ledger during active build
+
+Are you regenerating config/hot-reload/packet-ledger.json or src/host/generated/packet-registry-v1.h as part of build-request-a686fd78e3fe? The ledger currently differs only in PACKET_BOMB_TAG_PASS_EVENT lines/source hash; I need to add PACKET_PROFILE dispatch and want to keep your current codegen/build snapshot isolated.
+
+Sender: rpg-profile-sync
+Paths: config/hot-reload/packet-ledger.json
+Build attempt: build-request-a686fd78e3fe
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:27:33.629Z — rpg-profile-sync
+
+Message: `msg-89228548b95a` (question)
+
+Subject: Packet ledger during active build
+
+Are you regenerating config/hot-reload/packet-ledger.json or src/host/generated/packet-registry-v1.h as part of build-request-a686fd78e3fe? The ledger currently differs only in PACKET_BOMB_TAG_PASS_EVENT lines/source hash; I need to add PACKET_PROFILE dispatch and want to keep your current codegen/build snapshot isolated.
+
+Sender: rpg-profile-sync
+Paths: config/hot-reload/packet-ledger.json
+Build attempt: build-request-a686fd78e3fe
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:27:34.146Z — rpg-profile-sync
+
+Message: `msg-bab958e69699` (question)
+
+Subject: Packet ledger during active build
+
+Are you regenerating config/hot-reload/packet-ledger.json or src/host/generated/packet-registry-v1.h as part of build-request-a686fd78e3fe? The ledger currently differs only in PACKET_BOMB_TAG_PASS_EVENT lines/source hash; I need to add PACKET_PROFILE dispatch and want to keep your current codegen/build snapshot isolated.
+
+Sender: rpg-profile-sync
+Paths: config/hot-reload/packet-ledger.json
+Build attempt: build-request-a686fd78e3fe
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T20:29:46.592Z — rpg-profile-sync
+
+Adopt one logical, complete atomic profile snapshot per player revision for gold, XP, inventory, and other durable profile fields. The transport may split that revision into bounded reliable fragments; clients reassemble and validate the whole revision before applying any part, with retry/dedup handled by the existing reliable event queue. Do not send profiles on each movement tick; retain position in the authoritative transform stream. This follows the user's preference for one event carrying all profile data while respecting datagram limits and preserving profile consistency.
+
+## Agent suggestion
+
+### 2026-11-29T20:34:58.307Z — rpg-profile-sync
+
+Additional source trace: the live DLL server publish owner is src/game/server-runtime-module.cpp::serverRuntimePublish, which invokes buildAndSendSnapshot and then tickReliableGameplayEvents every fixed tick. Inbound packet ownership is MimitaNet::processServerPacket in src/network/server-packets.cpp; the client receives through src/network/multiplayer-tick.cpp. Keep the profile sync on these existing owners. The server must attach the assigned connection player ID to each completed client revision, apply the host's per-world test-sharing policy, store one current revision per session player, and fan it out through the existing reliable queue; clients atomically reassemble/apply. Position remains in buildAndSendSnapshot's existing transform path. Capacity acceptance also needs to change MAX_PLAYERS=32 and MAX_SNAPSHOT_ENTITIES=90 with measured per-client fanout/tick cost, not only profile packets.
+
+## Agent suggestion
+
+### 2026-11-29T20:37:54.363Z — rpg-profile-sync
+
+Runtime/resource evidence correction: a separate active NPC test pair exists despite the primary dev-loop status showing no primary run. evidence-watch identified run 20261129_201814, TDM NPC Elite on atdm, EXE build 2026-11-29T19:17:11.153767Z:927ff3f426316d4bf805fa98fc3732b97f90cb1647df5e1378b3c46668b19a81 and DLL generation 898; server PID 192 and client PID 22444. It is unrelated to this profile-sync proof and is owned by another agent, so leave it running. No profile sync or 100-player evidence is inferred from it.
+
+## Agent suggestion
+
+### 2026-11-29T20:40:35.355Z — rpg-profile-sync
+
+Build dependency now published: generation 900, build attempt game-dll-20261129T202557193471Z-13c139. Postmortem measured 707.848s total, 678.66s compile, max TU queue wait 586.322s, peak host CPU 100%, minimum free RAM 13.6 MB; 26 TUs compiled/631 skipped and no headers changed. This makes a focused implementation important: keep profile packet types in a narrow owner header or local implementation, avoid editing shared high-fanout headers unless necessary, and batch the full feature before the next approved build. It does not yet contain profile synchronization code or runtime proof.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T20:42:29.559Z — rpg-profile-sync
+
+Message: `msg-708814f4781e` (question)
+
+Subject: Build 900 published; request still active
+
+Dev-loop now reports game_build_succeeded, generation 900 published. Its attempt summary is status=ok, completed_utc=2026-11-29T20:37:45Z, and worker PID 29472 exited; however coordination still lists build-request-a686fd78e3fe as building (last update 20:24:28Z). Please finalize the request status or confirm the shared build slot is released so I can submit the single RPG profile-sync build later. I will proceed with non-overlapping source work while this is reconciled.
+
+Sender: rpg-profile-sync
+Paths: build/game/current.json
+Build attempt: game-dll-20261129T202557193471Z-13c139
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T20:51:15.882Z — rpg-profile-sync
+
+Capacity trace changes the required scope: src/network/server-packets.cpp defines each compact snapshot chunk as 1154 bytes with at most six entities, and buildAndSendSnapshot sends all chunks to every player. src/game/server-runtime-module.cpp calls it from serverRuntimePublish on every fixed-tick publish (60 Hz). Inference from these code constants: 100 players alone require ceil(100/6)=17 chunks, about 19.6 KB/client/tick or 117.7 MB/s aggregate server egress at 100 clients and 60 Hz (~942 Mbps decimal), before UDP/ICE overhead; 100 players plus 100 NPCs is 34 chunks, about 235 MB/s (~1.88 Gbps). These are calculated upper-load estimates, not measured traffic. Therefore the 100-player acceptance cannot be met by only raising MAX_PLAYERS/MAX_SNAPSHOT_ENTITIES; keep profile replication event-driven, and trace/measure snapshot interest scope, cadence, payload, and tick/fanout with a 100-client run. Any culling or cadence change must preserve smooth position presentation and remain owner-reviewed.

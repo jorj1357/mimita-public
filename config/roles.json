@@ -600,7 +600,7 @@
       "starting_weapon": "monster_goblin_claws",
       "behavior_profile": "aggressive",
       "spawn_group": "goblins_spawn",
-      "avatar": "monsternormal",
+      "avatar": "goblin",
       "avatar_forced": true
     }
   ]

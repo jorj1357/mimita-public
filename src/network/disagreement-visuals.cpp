@@ -113,6 +113,22 @@ struct DisagreementLocalIndicatorConfig {
     glm::vec3 color{0.0f, 0.6f, 1.0f};
 };
 
+struct DisagreementQueueFlushConfig {
+    bool enabled = true;
+    int segments = 10;
+    float segmentLength = 50.0f;
+    float thickness = 1.0f;
+    float lifetime = 1.4f;
+    float alpha = 0.75f;
+    float segmentLifetimeStep = 0.03f;
+    glm::vec3 color{1.0f, 1.0f, 1.0f};
+    std::string label = "server disagree: damage queue applied";
+    std::string soundSample = "serverdisagree";
+    float soundVolume = 1.0f;
+    float soundPitch = 0.6f;
+    float soundRange = 400.0f;
+};
+
 struct DisagreementReasonColorConfig {
     glm::vec3 occludedShot{0.0f, 0.9f, 0.9f};
     glm::vec3 invalidDamage{0.0f, 0.7f, 1.0f};
@@ -138,6 +154,7 @@ struct DisagreementConfig {
     DisagreementParticleConfig particles;
     DisagreementSeverityConfig severity;
     DisagreementLocalIndicatorConfig localIndicator;
+    DisagreementQueueFlushConfig queueFlush;
     DisagreementReasonColorConfig reasonColors;
 };
 
@@ -236,6 +253,21 @@ static bool loadDisagreementConfig(const std::string& path)
             if (jc.contains("textLabel")) cfg.textLabel = jc["textLabel"];
             if (jc.contains("color")) cfg.color = readVec3(jc["color"]);
         };
+        auto loadQueueFlush = [&](const nlohmann::json& jc, DisagreementQueueFlushConfig& cfg) {
+            if (jc.contains("enabled")) cfg.enabled = jc["enabled"];
+            if (jc.contains("segments")) cfg.segments = std::max(1, (int)jc["segments"]);
+            if (jc.contains("segmentLength")) cfg.segmentLength = std::max(0.5f, (float)jc["segmentLength"]);
+            if (jc.contains("thickness")) cfg.thickness = std::max(0.01f, (float)jc["thickness"]);
+            if (jc.contains("lifetime")) cfg.lifetime = std::max(0.05f, (float)jc["lifetime"]);
+            if (jc.contains("alpha")) cfg.alpha = (float)jc["alpha"];
+            if (jc.contains("segmentLifetimeStep")) cfg.segmentLifetimeStep = (float)jc["segmentLifetimeStep"];
+            if (jc.contains("color")) cfg.color = readVec3(jc["color"]);
+            if (jc.contains("label")) cfg.label = jc["label"];
+            if (jc.contains("soundSample")) cfg.soundSample = jc["soundSample"];
+            if (jc.contains("soundVolume")) cfg.soundVolume = (float)jc["soundVolume"];
+            if (jc.contains("soundPitch")) cfg.soundPitch = (float)jc["soundPitch"];
+            if (jc.contains("soundRange")) cfg.soundRange = (float)jc["soundRange"];
+        };
         auto loadColors = [&](const nlohmann::json& jc, DisagreementReasonColorConfig& cfg) {
             if (jc.contains("OCCLUDED_SHOT")) cfg.occludedShot = readVec3(jc["OCCLUDED_SHOT"]);
             if (jc.contains("INVALID_DAMAGE")) cfg.invalidDamage = readVec3(jc["INVALID_DAMAGE"]);
@@ -264,6 +296,7 @@ static bool loadDisagreementConfig(const std::string& path)
         if (j.contains("particles")) loadParticles(j["particles"], gDisagreeConfig.particles);
         if (j.contains("severity")) loadSeverity(j["severity"], gDisagreeConfig.severity);
         if (j.contains("localIndicator")) loadLocalIndicator(j["localIndicator"], gDisagreeConfig.localIndicator);
+        if (j.contains("damageQueueFlush")) loadQueueFlush(j["damageQueueFlush"], gDisagreeConfig.queueFlush);
         if (j.contains("reasonColors")) loadColors(j["reasonColors"], gDisagreeConfig.reasonColors);
 
         std::error_code ec;
@@ -478,6 +511,51 @@ void spawnDisagreementEffect(const DisagreementEvent& event)
         event.correction.x, event.correction.y, event.correction.z,
         glm::length(event.correction),
         event.description.c_str());
+}
+
+void spawnDamageQueueFlushEffect(const glm::vec3& position, int queuedCount,
+                                 float oldestAgeMs)
+{
+    const auto& cfg = gDisagreeConfig.queueFlush;
+    if (!cfg.enabled)
+        return;
+
+    // One loud bass cue for the whole flush, not one per queued hit.
+    playWorldSound(cfg.soundSample, position, cfg.soundVolume, cfg.soundPitch,
+                   cfg.soundRange);
+
+    // Stacked vertical segments so the beam reads as a huge column of light
+    // parts (config: 10 x 50 m, 1 m thick) instead of one thin line.
+    for (int i = 0; i < cfg.segments; ++i)
+    {
+        EffectPart e;
+        e.position = position +
+            glm::vec3(0.0f, 0.0f, cfg.segmentLength * (float)i);
+        e.endPosition = e.position + glm::vec3(0.0f, 0.0f, cfg.segmentLength);
+        e.color = cfg.color;
+        e.maxLifetime = cfg.lifetime + cfg.segmentLifetimeStep * (float)i;
+        e.scale = 1.0f;
+        e.endScale = 1.0f;
+        e.thickness = cfg.thickness;
+        e.alpha = cfg.alpha;
+        e.beam = true;
+        e.replayType = "server_disagreement_beam";
+        EffectPartSystem::instance().spawn(e);
+    }
+
+    // Label above the victim so the reason is readable, not just a flash.
+    {
+        EffectPart e;
+        e.position = position + glm::vec3(0.0f, 0.0f, 2.0f);
+        e.color = cfg.color;
+        e.maxLifetime = cfg.lifetime + 0.4f;
+        e.label = cfg.label + " (" + std::to_string(queuedCount) + " hits, " +
+                  std::to_string((int)oldestAgeMs) + " ms)";
+        e.billboardText = true;
+        e.scale = 0.35f;
+        e.replayType = "server_disagreement_text";
+        EffectPartSystem::instance().spawn(e);
+    }
 }
 
 void logDisagreement(const DisagreementEvent& event)

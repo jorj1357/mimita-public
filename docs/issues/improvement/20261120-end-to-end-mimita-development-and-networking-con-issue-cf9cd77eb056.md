@@ -2083,3 +2083,54 @@ Contrary evidence / limits
 Next discriminating check
 - Owner root-connection-reliability: link the generation-825 evidence (runs 20261128_180550 and 20261128_171225) via `proof task-add`/`proof task-verify` or record a reasoned exemption, and refresh `related_build` to the current artifact. Then run one pinned FCS mode-45 GUI join/reconnect through the in-game agent console and capture `agent.gui_button` parent-id vs clicked widget-id plus a client frame-slice timeline, so the two still-unproven acceptance facets (FCS/GUI join and >250ms stall during join) are directly evidenced. First divergence to watch: a `network.client.reconnect.scheduled` whose last_heard_age_ms is far below stale_threshold during a snapshot burst (false reconnect), or a `performance.frame-budget` total_ms >=250 after load.
 - No fix, no build, and no closure claimed.
+
+## Scheduled independent review
+
+### 2026-11-29T20:28:20.535Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-16b96d04c57e after 1018 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap: gen898 TDM join clean/no false reconnect; new ~6-7s server snapshot-send outage invisible to tick-stall; payload.cart-trace grounding telemetry now present; proof unlinked, related_build stale gen446)
+
+### 2026-11-29T20:36:36.786Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (read-only) - issue-review-sweeper - 2026-11-29T20:35Z, wake-16b96d04c57e. No source, config, build, stop, or runtime mutation by this reviewer. I read journals and metadata only. The live run 20261129_201814 (server PID 192, client PID 22444) was active while I read it and I did not touch it.
+
+Scope and readiness
+- issue readiness: ready=true, score=8, missing=[], state=in_review, 12 tasks, owner root-connection-reliability. This is the 9th sweep (prior review ids 53,96,229,337,429,477,535,579).
+- `proof list --issue issue-cf9cd77eb056` returns [] again. No proof record linked; task rows client-window-health-status and payload-cart-transform-telemetry remain result=unproven.
+- related_build still names EXE 2026-11-22T02:37:06.972018Z (game gen 446). The current published game DLL is generation 898 (build/game/current.json, generated 2026-11-29T20:13:16Z); today's evidence runs on gen 898 / EXE 927ff3f42631. related_build is ~7 days / 452 generations behind the artifact under review.
+
+Observed facts
+1. New live TDM run 20261129_201814 (tdm npc elite, atdm, gen 898, EXE sha 927ff3f4..., server PID 192, client PID 22444; still active at 20:34:53Z per evidence-watch, event_age 14-19 ms). Fresh join was protocol-clean: exactly 1 network.connection-state.changed (Connecting->Connected at 20:18:33.384Z), 0 network.client.reconnect.scheduled, 0 disconnect/timeout events, 2 network.client.join.accepted welcome records (duplicate-welcome class still present at 20:18:33.677Z and 20:18:34.308Z), 985 network.client.snapshot.applied.
+2. NEW: three real server-side snapshot-send outages during active play while the server loop kept running. Server network.server.snapshot.send gaps (consecutive snapshot_tick jumps):
+   - tick 8132 @20:20:48 -> tick 8500 @20:20:55 (368 ticks, ~7 s)
+   - tick 9090 @20:21:05 -> tick 9496 @20:21:11 (406 ticks, ~6 s)
+   - tick 11063 @20:21:39 -> tick 11436 @20:21:45 (373 ticks, ~6 s)
+   The client logged 12 network.client.snapshot.gap records (all reason_code=snapshot_starved, result=degraded, snapshot_timed_out=false) with snapshot_age_ms up to 5597 vs stale_threshold_ms 2500, and 3 snapshot_interarrival_ms spikes of 6775/6694/6089 (p50 1010, p99 1103, otherwise max <=1300).
+3. The server was NOT frozen during those gaps: server.process.heartbeat advanced 8075@20:20:47 -> 8342@20:20:52 -> 8640@20:20:57 (~53 ticks/s), and the journal emitted 1,171 events in the 20:20:49-20:20:55 window (npc AI/nav/collision/anim all active). The tick-stall detector recorded only 54 performance.server-tick-stall events for the whole run, worst total 622.46 ms (npc 616.26 ms, tick 17112 @20:23:25); no >1 s event. So a ~6-7 s snapshot outage coexists with a healthy-looking tick-stall metric.
+4. The client health machine handled the outage correctly this time: it stayed Connected, logged degraded snapshot_starved gaps, and did NOT schedule a reconnect (0 reconnect.scheduled). last_heard_age_ms stayed low (6-208 ms) during the gaps because ordinary packets kept flowing. This is a real improvement over the earlier false-reconnect class (review 96).
+5. Positive: payload.cart-trace telemetry now exists and is materially richer than what earlier reviews looked for. Run 20261129_200150 (payload, mimita-pipes, gen 897) emitted 3 payload.cart-trace events (20:17:36-38) carrying cart_transform_columns, cart_position [75.59,96.57,861.96], cart_size [10,9,9], cart_velocity_mps, distance_travelled 160.67, attackers/defenders/blocked, and npc_sample_count=23 / npc_total_count=23 / npc_samples_truncated=false with per-NPC grounded, stable_grounded, world_contact, support_entity, cart_local_position, capsule dims, and velocity. This structurally addresses the earlier "no payload telemetry / no NPC grounding sample-count field" gap; it is still reviewer evidence, not a linked proof and not visual proof.
+6. client-window-health-status remains unimplemented: rg for window_responding, IsHungAppWindow, SendMessageTimeout, window_responsive, observed_state, manifest_state under src/ and devscripts/ returns no matches. That acceptance facet is unchanged.
+7. Contrast run 20261129_200436 (tdm networking validation, atdm, gen 896) was clean: 1 connection-state.changed, 0 reconnect, 0 snapshot.gap, 186 snapshots, interarrival p50 1012 / max 1256 / 0 >=2500. So the snapshot-send outage is intermittent, not every TDM run.
+
+Inference / uncertainty
+- The ~6-7 s snapshot outages originate on the server send side, not delivered late: the server logged no snapshot.build/send for those windows while its loop advanced. The most likely first owner is the snapshot window/scheduling gate (normal sends carry reason_code=snapshot_window), not the main loop or the wire, but I did not instrument the gate, so this is inference, not proven cause.
+- The existing tick-stall detector cannot see this class because it only closes on completed loop iterations; a healthy tick-stall max does not mean snapshots were produced. That is an observability gap distinct from the outage.
+- I cannot say from this run whether the ~6-7 s freeze is user-visible (no visual capture and no frame-slice correlation was extracted this sweep); the entity-freeze consequence is inferred from stale snapshot_age, not observed in-game.
+- The payload.cart-trace samples are only 3 in ~16 min, clustered at the end; I did not determine the emission cadence/trigger, so "telemetry exists" does not yet mean "telemetry is complete or proof-grade".
+
+Contrary evidence / limits
+- The reconnect path did not falsely fire during the 3 outages, and run 200436 had zero gaps; the umbrella's connection-state/reconnect behavior is not uniformly broken on gen 898.
+- No FCS mode run appears in today's logs; the two FCS/GUI acceptance facets (in-game GUI JOIN/RECONNECT and console-button widget-id match) remain unexercised, so this sweep proves neither.
+- proof list is still empty, so none of the above is linked proof; it is reviewer-observed journal evidence only.
+
+Next discriminating check (one, bounded)
+Owner root-connection-reliability: on the next live TDM snapshot starvation, capture the snapshot window/scheduling decision for the skipped windows (the snapshot budget/window accumulator and any skipped-window reason) over one outage, and correlate the client performance.frame-slice window for the same wall-clock interval. If the send gate is skipped while the tick loop runs, fix that gate first (not reconnect timing); if a client-side frame stall covers the interval, the first owner is client snapshot apply. In the same run, link one proof record for gen 898 (run 20261129_201814 or 200436) and refresh related_build to gen 898 so a cold reader is not pointed at gen 446.
+
+Cold handoff
+- Start from logs/2026-11-29/20261129_201814/{server-01,client-01,dev-loop} and run.json. Artifact EXE 927ff3f4... (build 2026-11-29T19:17:11Z), game gen 898 / DLL dab05293..., tdm npc elite on atdm. The reportable new fact is the three ~6-7 s server snapshot.send gaps (ticks 8132->8500, 9090->9496, 11063->11436) with a healthy tick loop and no client false reconnect; the positive new fact is the enriched payload.cart-trace per-NPC grounding telemetry in run 20261129_200150. proof list empty; related_build gen 446 is stale.
+
+Verdict: evidence-gap and partial progress - gen 898 TDM join is clean with no false reconnect and payload NPC-grounding telemetry now exists, but a still-unexplained ~6-7 s server snapshot-send outage (invisible to the tick-stall metric) remains the first divergence for the "slow down/freeze" class, client-window-health and FCS/GUI facets are unproven, and no proof is linked / related_build is stale.
