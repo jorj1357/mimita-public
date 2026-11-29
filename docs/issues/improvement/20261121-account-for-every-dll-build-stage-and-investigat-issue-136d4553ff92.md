@@ -7211,3 +7211,19 @@ Build-resource evidence occurrence 2026-11-29 (build-wait-reviewer, from review 
 This is evidence only; no source or build change. The flat 60s wait budget vs a 305.716s compile-dominated build is routed here and to issue-9a4503f6ed68.
 
 Evidence: {"wait_id":"game-dll-build:2026-11-29T19:55:04.196Z","issue":"issue-ecae37a542ba","build_attempt_id":"game-dll-20261129T195504219373Z-266de8","generation":897,"outcome":"success","total_seconds":305.716,"compile_seconds":214.8,"compile_sum_seconds":400.993,"link_seconds":56.221,"object_scan_seconds":21.609,"queue_wait_max_seconds":0.003,"slowest_compiles":[{"path":"src/vehicles/vehicle-system.cpp","seconds":211.704},{"path":"src/engine/engine-tick-camera.cpp","seconds":187.129}],"mean_host_cpu_percent":76.827,"peak_host_cpu_percent":98.465,"minimum_available_memory_bytes":2973696,"samples":290,"unavailable_fields":["matched_prebuild_resource_baseline","host_commit_charge_and_limit","journal_aligned_live_mode_workload_and_frame_tick_metrics"],"recurrence_wait_id":"game-dll-build:2026-11-29T20:18:52.579Z","recurrence_issue":"issue-357a00126b5c"}
+
+## Agent suggestion
+
+### 2026-11-29T21:17:23.775Z — build-wait-reviewer
+
+Occurrence 2026-11-29 (build-wait-reviewer, from review of issue-c84bf5980835 id 650).
+- Wait game-dll-build:2026-11-29T20:52:39.515Z, elapsed 60.284s vs 60.0s budget, stage game_build, source_generation 25.
+- Attempt game-dll-20261129T205239542784Z-e2813c, gen 902, SUCCESS, total 78.809s (compile 64.225s, link 3.11s, publish 1.453s), published 20:53:58.337Z (.dev/build-timings/game-dll-20261129T205239542784Z-e2813c.json).
+- Only real changed TU src/vehicles/vehicle-system.cpp took 63.603s (started 20:52:47.393Z, completed 20:53:51.004Z); the 60s crossing was ~11s before it finished. 1 real TU + identity provider; 655 skipped.
+- Budget mismatch: the build note (rocket-rl-parity note 62861beea278) declared expected_seconds=120; the attempt finished 41.191s under that declared budget yet the flat 60s wait fired. Same class as the 2026-11-28 review of issue-004c549df353 (note expected_seconds=1000). This strengthens the existing ask to size the game-dll wait budget from the build-note expected_seconds.
+- Resource (direct): mean host CPU 92.93%, peak 100.0%, min free memory 1552 MB, jobs=5; concurrent live run 20261129_203806 (server pid 30000 payload/23 NPCs, client pid 13996 ~75 fps with 75/75 frames over 4.17ms budget). Exact CPU contribution to the TU not isolated.
+- Identity defect reproduced: wait evidence build_id=2026-11-29T20:18:47.249742Z (prior EXE artifact), generation=901 (previous published; actual in-flight target 902); no build_attempt_id/run_id field. reason was the clean '[GAME BUILD]' line this time, so raw-tail corruption did not reproduce.
+- Journal gap reproduced: dev-loop daemon events_path=null; no dev-loop.wait.over_budget/reviewer-wake line persisted for this wait_id in logs/2026-11-29 or .dev/dev-loop-watch.log. Wake was exactly once (wake-48a70fa61d36).
+This is evidence only; no source or build change. No duplicate issue created.
+
+Evidence: {"wait_id":"game-dll-build:2026-11-29T20:52:39.515Z","issue":"issue-c84bf5980835","build_attempt_id":"game-dll-20261129T205239542784Z-e2813c","generation":902,"outcome":"success","total_seconds":78.809,"compile_seconds":64.225,"link_seconds":3.11,"publish_seconds":1.453,"slowest_compiles":[{"path":"src/vehicles/vehicle-system.cpp","seconds":63.603}],"note_expected_seconds":120,"under_declared_budget_seconds":41.191,"mean_host_cpu_percent":92.927,"peak_host_cpu_percent":100.0,"minimum_available_memory_bytes":1627598848,"jobs":5,"live_run":"20261129_203806","identity_defect":{"evidence_build_id":"2026-11-29T20:18:47.249742Z","evidence_generation":901,"actual_generation":902},"journal_persisted":false}

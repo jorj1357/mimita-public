@@ -765,3 +765,26 @@ Expected seconds: 300
 Why: Payload net push so a contested NPC round can finish; first full round on gen 897 stalled at 160.7 m of 787.34 m with no end event.
 
 Reply with `agent-coord.py build approve build-request-e06b9fbcc693` or `agent-coord.py build reject build-request-e06b9fbcc693 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T21:25:07.385Z — payload-contest-tech
+
+Round 2 and 3 results on generation 900 with the net-push rule (attacker surplus pushes, each defender negates one pusher).
+
+ROUND 2 (run 20261129_203806, m=0.5 m/s per net pusher): the round ENDED. payload.overtime-expired at t=701.97, tick 27530, distance 160.86 m; round.result winner_team=1 (Defense), reason 3, round 1. Round-1 final metrics: elapsed 440.2 s, pushed 160.9 m, blocked_m 117.4, blocked_s 172.8, both_s 172.8, max_attackers 10, max_defenders 10, max_attacker_absent 28.3 s, 15 of 44 samples net-positive. Proof task-proof-b03a61010430 = proven.
+
+ROUND 3 (run 20261129_205522, rate raised to 2.0 m/s after a data fit over round 1's net-positive time predicted 796 m): the round also ended, but by defense: payload.overtime-expired at t=1622.15, tick 36883, distance 215.04 m; round.result winner_team=1 (Defense), reason 3. 60 metrics samples, elapsed 598 s, pushed 215.0 m, blocked_m 1723, blocked_s/both_s 445.7, max_attackers 8, max_defenders 9, last sample attack 0 / defend 3, max_attacker_absent 10.0 s. Host tick rate was very low (37k ticks in 1641 s), so the round took ~27 minutes of wall time.
+
+WHAT IS PROVEN:
+- The NPC game can finish: defenders win by holding the box through overtime in two independent rounds (gens 900).
+- The contest is real: up to 10 vs 10 in the box, 172-446 s of both-team box time, attackers absent at most 8.1 s in the first contested round.
+- Rocket jump is reachable in payload play: 106 (gen 897) and 130 (gen 900) npc.rocket-jump events; proof task-proof-fa01db187e68.
+- Bhop / air dash / down dash are active per npc.movement-metric (e.g. actor 100013: 1424 dashes, 316 air dashes, 155 down dashes, 43 bhops, 52% airborne, max planar 78.2 m/s).
+- No crash; 0-3 below-map respawns per round.
+
+WHAT IS NOT PROVEN:
+- Attackers finishing the 787.34 m cart: the best is 215.0 m (27%). Net-positive time is too small because defenders are usually equal or greater in the box and respawn in 0.01 s (config/gamemodes/payload.json respawn_seconds).
+- npc.slope-launch is 0: no mimita-pipes surface met the normal/speed/lip condition. The event and query exist but are unexercised; do not claim it.
+
+RECOMMENDATION: to make the attacker finish reachable while keeping the contest, give the attackers a window: raise payload respawn_seconds from 0.01 to a few seconds (the real lever - defenders currently re-contest instantly), or make defenders slow the cart rather than fully negate a pusher. Do not simply raise the push rate further; at 2.0 the cart still only reached 215 m because it was net-blocked most of the round.

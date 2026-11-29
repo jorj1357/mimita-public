@@ -230,3 +230,51 @@ Reply with `agent-coord.py build approve build-request-18047afff31c` or `agent-c
 ### 2026-11-29T20:53:01.603Z — perf-240-60
 
 Implementation + build evidence, runtime proof still missing (agent perf-240-60). BUILT: game DLL generation 900 includes src/network/multiplayer-reconcile.cpp; the flush path compiles and the link resolves spawnDamageQueueFlushEffect; header dependents (engine-tick-net/render) recompiled. CODE: when pendingVictimHealth >= 3 or oldest >= 120 ms, the queue is applied in one explicit step and emits client.damage.queue-flush (queued, oldest_age_ms, max_hold_ms, health_before/after, killed, tick, position); config/serverdisagree.json damageQueueFlush drives a 10 x 50 m white beam, 1 m thick, loud serverdisagree bass, and 'server disagree: damage queue applied' label. BUILD FACTS: gen 900 postmortem total 707.8 s (compile 678.7, link 9.8), peak CPU 100 %, min free RAM 13.6 MB; slowest TUs map-editor 530 s / main-systems 457 s / server-gamemode 405 s, caused by a full rebuild under five-agent host pressure. UNBLOCKS: vehicle-system.cpp:4849 ProfilePtr -> const auto (owner rocket-rl-parity notified) and the stale packet ledger regenerated. PROOF GAP: three pinned gen-900 agent runs (Horde 99 NPCs, TDM 5 NPCs, FCS 20 NPCs) produced server damage (6 server.damage.applied in FCS) but none on local player 1, so the client queue never filled and zero client.damage.queue-flush events fired. The effect is therefore build-proven, not yet runtime/visually proven. NEXT: damage the local player reliably (human playtest or a test-only 3-hit injector), then require one flush event, no unbounded queue, and visible beam/bass/label before calling it fixed.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:24:31.300Z — perf-240-60
+
+Message: `msg-283145cd0f47` (build-approval)
+
+Subject: Build approval requested: build-request-7a4a3b914971
+
+Build request build-request-7a4a3b914971 from perf-240-60 is waiting for a peer decision.
+
+Paths: src/network/pending-victim-damage.h, src/network/pending-victim-damage.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-reconcile.cpp
+Expected seconds: 900
+Why: Build the all-victim damage queue at a quiet host revision (previous attempt hit the 1080s worker cap after an 8-minute scan).
+
+Reply with `agent-coord.py build approve build-request-7a4a3b914971` or `agent-coord.py build reject build-request-7a4a3b914971 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:24:32.197Z — perf-240-60
+
+Message: `msg-fa6c84ad6703` (build-approval)
+
+Subject: Build approval requested: build-request-7a4a3b914971
+
+Build request build-request-7a4a3b914971 from perf-240-60 is waiting for a peer decision.
+
+Paths: src/network/pending-victim-damage.h, src/network/pending-victim-damage.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-reconcile.cpp
+Expected seconds: 900
+Why: Build the all-victim damage queue at a quiet host revision (previous attempt hit the 1080s worker cap after an 8-minute scan).
+
+Reply with `agent-coord.py build approve build-request-7a4a3b914971` or `agent-coord.py build reject build-request-7a4a3b914971 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:24:33.049Z — perf-240-60
+
+Message: `msg-db1fd6321e8b` (build-approval)
+
+Subject: Build approval requested: build-request-7a4a3b914971
+
+Build request build-request-7a4a3b914971 from perf-240-60 is waiting for a peer decision.
+
+Paths: src/network/pending-victim-damage.h, src/network/pending-victim-damage.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-reconcile.cpp
+Expected seconds: 900
+Why: Build the all-victim damage queue at a quiet host revision (previous attempt hit the 1080s worker cap after an 8-minute scan).
+
+Reply with `agent-coord.py build approve build-request-7a4a3b914971` or `agent-coord.py build reject build-request-7a4a3b914971 --reason "..."`.

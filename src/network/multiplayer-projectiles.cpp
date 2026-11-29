@@ -16,6 +16,7 @@
 #include "config/networking-config.h"
 #include "config/weapon-tracers-config.h"
 #include "network/confirmed-damage-presentation.h"
+#include "network/pending-victim-damage.h"
 #include "audio/audio.h"
 #include "audio/hitmarker-audio.h"
 #include "network/network-weapons.h"
@@ -1787,11 +1788,17 @@ void mpProcessDamageConfirmedEventPacket(MultiplayerContext& ctx,
         ph.receivedMs = nowMs();
         ctx.pendingVictimHealth.push_back(ph);
     }
-    else if (glm::length(knockback) > 0.001f)
+    else
     {
-        auto remote = ctx.remotePlayers.find(event->targetPlayerId);
-        if (remote != ctx.remotePlayers.end())
-            remote->second.externalImpulse += knockback;
+        if (glm::length(knockback) > 0.001f)
+        {
+            auto remote = ctx.remotePlayers.find(event->targetPlayerId);
+            if (remote != ctx.remotePlayers.end())
+                remote->second.externalImpulse += knockback;
+        }
+        // Non-local victims share the same bounded presentation queue: health
+        // follows the shot visual, and a backlog flush applies it in one step.
+        MimitaNet::mpQueueRemoteVictimHealth(ctx, *event, knockback);
     }
 
     printf("[NET DAMAGE CONFIRMED] eventId=%u source=%u attacker=%u target=%u damage=%d healthBefore=%d healthAfter=%d killed=%d\n",

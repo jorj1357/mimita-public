@@ -8,6 +8,8 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 struct RpgProfileState
 {
@@ -44,6 +46,14 @@ public:
     bool setXp(int64_t value);
     bool setPlaytime(int64_t value);
     bool setItem(const std::string& itemId, int64_t quantity);
+    bool storeSessionProfile(const std::string& worldId, uint32_t playerId,
+                             const RpgProfileState& profile);
+    std::vector<std::pair<uint32_t, RpgProfileState>> sessionProfiles(
+        const std::string& worldId) const;
+    void removeSessionProfile(const std::string& worldId, uint32_t playerId);
+    void clearSessionProfiles(const std::string& worldId);
+    bool worldProfileSharingEnabled(const std::string& worldId) const;
+    void setWorldProfileSharingEnabled(const std::string& worldId, bool enabled);
     uint64_t enqueueSave();
     uint64_t enqueueLoad();
     std::deque<RpgProfileOperationResult> takeResults();
@@ -74,6 +84,9 @@ private:
     std::deque<Operation> queue_;
     std::deque<CompletedOperation> completed_;
     RpgProfileState state_;
+    std::unordered_map<std::string,
+        std::unordered_map<uint32_t, RpgProfileState>> sessionProfiles_;
+    std::unordered_map<std::string, bool> worldProfileSharing_;
     std::string worldId_ = "offline";
     std::string playerId_ = "local-player";
     uint64_t nextOperationId_ = 1;

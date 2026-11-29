@@ -308,8 +308,8 @@
     "group": "competitive_no_headless"
   },
   "npc_avatar": {
-    "enabled": true,
-    "group": "competitive_no_headless",
+    "enabled": false,
+    "group": "",
     "spawn_policy": "keep_per_npc"
   }
 }

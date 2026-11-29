@@ -48,7 +48,21 @@ Get-Content build\game\current.json | ConvertFrom-Json   # generation, changed_s
   z 20.46 with 49 ceiling samples and 0 penetration/out_of_world, no assist;
   2.92 m drop lands with no bounce; roof boost moves the car.
 - Still open: server-authoritative wall/loop proof, roof-to-wall leg, ceiling
-  fall/land cycle, contact pair matrix, ball parity, 120 Hz contract doc.
+  fall/land cycle, contact pair matrix, ball parity.
+- `va_wall_drive [off] [seed]` added (client forwards to the server handler,
+  which starts `setVehicleWallRun` on the seated server car and fills boost).
+  Use it with `va_wall_drive 7`, then read the server journal for
+  `vehicle.wall_drive.server`, zmax, ceiling samples and climb speed.
+- The 120 Hz substep is documented as an approved exception in
+  `docs/architecture/collision/collision.md`.
+- Build 903 (the command + doc) was blocked behind a shared 657-source,
+  1-job rebuild with 633 MB free RAM. If 903 did not publish, re-request after
+  the host frees memory.
+- Also queued (build 904): `va_ball_reset` (server calls `ArenaBall::reset`),
+  predictive `va_ball_pass` (0.45 s lead, speed from distance + car speed), and
+  the RocketSim once-per-two-ticks guard on the car-to-ball extra impulse.
+- After 904: run `va_ball_reset` and a moving `va_ball_pass` (drive forward,
+  press the pass) and check `arena.ball.reset` / `arena.ball.pass` fields.
 
 **Pass 1 earlier staging notes:**
 

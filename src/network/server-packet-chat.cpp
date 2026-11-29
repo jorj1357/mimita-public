@@ -26,6 +26,7 @@
 #include "map/map-catalog.h"
 #include "network/community-server-config.h"
 #include "gamemode/gamemode.h"
+#include "gamemode/arena-ball.h"
 #include "npc/npc-difficulty-config.h"
 #include "npc/npc.h"
 #include "perf/npc-cpu-probe.h"
@@ -34,6 +35,7 @@
 #include "physics/movement/movement-step.h"
 #include "physics/physical-entity.h"
 #include "vehicles/vehicle-system.h"
+#include "vehicles/vehicle-test-driver.h"
 #include "devtools/scenario-server-playback.h"
 #include "devtools/scenario-server-recorder.h"
 
@@ -697,9 +699,78 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
+    // Server-authoritative scripted wall/ceiling drive. The client command
+    // forwards here so the evidence comes from the server's own simulation, not
+    // only from client prediction.
+    if (commandStr.rfind("va_wall_drive", 0) == 0)
+    {
+        VehicleState* vehicle =
+            VehicleSystem::instance().find(it->second.seatedVehicleId);
+        if (!vehicle)
+        {
+            ack(false, "rejected: no seated vehicle");
+            return;
+        }
+        const std::string args = commandStr.substr(13);
+        const bool enabled = args.find("off") == std::string::npos;
+        uint32_t seed = 1;
+        const size_t digit = args.find_first_of("0123456789");
+        if (digit != std::string::npos)
+            seed = static_cast<uint32_t>(
+                std::strtoul(args.c_str() + digit, nullptr, 10));
+        setVehicleWallRun(vehicle->id, enabled, seed);
+        if (enabled)
+        {
+            vehicle->infiniteBoost = true;
+            if (auto profile = VehicleSystem::instance().profileFor(*vehicle))
+                vehicle->boostCharge = profile->boost.max;
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.wall_drive.server", std::to_string(vehicle->id),
+            enabled ? "server scripted wall drive on"
+                    : "server scripted wall drive off",
+            tick,
+            {{"vehicle_id", vehicle->id},
+             {"player_id", it->second.id},
+             {"enabled", enabled},
+             {"seed", seed}},
+            __FILE__, __LINE__, __FUNCTION__);
+        ack(true, enabled ? "applied: va_wall_drive"
+                          : "applied: va_wall_drive off");
+        return;
+    }
+
     // Player-owned ball pass: throw the authored arena ball at the caller's
     // car. Distance owns the speed (far = harder, close = weaker) and the
     // throw carries side spin so the ball is not a straight line.
+    // Reset the arena ball to its authored spawn with zero velocity and spin.
+    if (commandStr == "va_ball_reset")
+    {
+        PhysicalEntity* ball = ArenaBall::find();
+        if (!ball)
+        {
+            ack(false, "rejected: no arena ball");
+            return;
+        }
+        const auto& config = MapConfigRegistry::instance().current();
+        if (!ArenaBall::reset(*ball, config))
+        {
+            ack(false, "rejected: map has no arena ball spawn");
+            return;
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.reset", std::to_string(ball->networkId),
+            "arena ball reset to its authored spawn", tick,
+            {{"network_id", ball->networkId},
+             {"position", {ball->transform[3].x, ball->transform[3].y,
+                           ball->transform[3].z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        ack(true, "applied: va_ball_reset");
+        return;
+    }
+
     if (commandStr == "va_ball_pass")
     {
         VehicleState* vehicle =
@@ -722,16 +793,25 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         }
         const glm::vec3 carPosition(car->transform[3]);
         const glm::vec3 ballPosition(ball->transform[3]);
-        glm::vec3 delta = carPosition - ballPosition;
+        // Predictive pass: lead the car's current velocity so the ball arrives
+        // where the car is going, not where it is. Faster car / farther target
+        // means a harder pass, slower / closer means a softer one.
+        const glm::vec3 carVelocity(car->velocity.x, car->velocity.y, 0.0f);
+        const float leadSeconds = 0.45f;
+        const glm::vec3 target =
+            carPosition + carVelocity * leadSeconds;
+        glm::vec3 delta = target - ballPosition;
         delta.z = 0.0f;
         const float distance = glm::length(delta);
         if (distance < 0.01f)
             delta = glm::vec3(1.0f, 0.0f, 0.0f);
         const glm::vec3 direction = glm::normalize(delta);
-        const float speed = std::clamp(6.0f + distance * 1.8f, 8.0f, 45.0f);
-        // Ballistic aim at the chassis, not a straight line that arcs over it.
+        const float carSpeed = glm::length(carVelocity);
+        const float speed = std::clamp(
+            8.0f + distance * 1.6f + carSpeed * 0.5f, 10.0f, 45.0f);
+        // Ballistic aim at the predicted chassis point, not a straight line.
         const float flightSeconds = distance / std::max(speed, 1.0f);
-        const float targetHeight = carPosition.z + 0.15f;
+        const float targetHeight = target.z + 0.15f;
         const float lift = (targetHeight - ballPosition.z +
                             0.5f * 6.5f * flightSeconds * flightSeconds) /
                            std::max(flightSeconds, 0.05f);

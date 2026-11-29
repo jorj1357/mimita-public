@@ -59,7 +59,7 @@
       "respawn_seconds": null,
       "kill_heal_percent": null,
       "role": "elite_fighter",
-      "npc_role": "goblin",
+      "npc_role": "elite_npc",
       "spawn_group": "t_spawn",
       "spawn_tag_contains": "t",
       "spawn_tag_excludes": "",

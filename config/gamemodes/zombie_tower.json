@@ -56,7 +56,7 @@
       "respawn_seconds": null,
       "kill_heal_percent": null,
       "role": "zombie_tower_zombie",
-      "npc_role": "goblin",
+      "npc_role": "",
       "spawn_group": "zombie_spawn",
       "spawn_tag_contains": "npc",
       "spawn_tag_excludes": "",

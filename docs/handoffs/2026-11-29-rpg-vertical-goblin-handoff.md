@@ -92,6 +92,52 @@ proven. Next experiment, cheapest first: launch mode 76 with `"weapon_set": "gob
 (already set in the launch entry) and confirm set 34 + claws load; if that works, decide whether role
 sets should win over the explicit lobby set in normal play.
 
+## Goblin claws: equipped, hitting, killing (gen 902, run 20261129_205903, evidence-e8d39ec51ac2)
+
+**Fix in `src/network/server-gamemode.cpp`:** a role with an authored `weapon_set` or
+`starting_weapon` now owns its loadout. If the set key resolves it applies; if not, it falls back to
+`{starting_weapon, nothing}` and emits one bounded `role.weapon-set.missing` event with the loaded set
+count. An NPC with a resolved role loadout keeps it even when the host/mode default set (29) or the
+TDM mode set is selected; human players still follow the host selection.
+
+**Measured:** actors 200004–200008 resolved `role: goblin`, `weapon_set_id: 34`,
+`weapons: [monster_goblin_claws, nothing]`. `weapon.contact.shape` carries a real blade capsule for
+`monster_goblin_claws`; `server.damage.applied` shows goblin attackers dealing 7–12 per torso hit with
+knockback (health 93 → 0); a `killed: true` hit plus `bloodtest.blood-effect.applied` confirm death and
+blood.
+
+**Second fix:** the claws had `model: null`, so the physical-contact path skipped with
+`weapon.contact.pose_unavailable` ("arm or model unavailable") and did no damage. A model path
+(temporarily the proven spyknife GLB) gives `resolveWeaponAttachment` real blade geometry. A dedicated
+claw mesh is still needed for looks.
+
+**Limits:** the goblin avatar is proven in run `20261129_194854` (zombie_tower shared NPCs), but the TDM
+avatar policy rejects `goblin` for roster NPCs (`allowed:false`), so body and claws were proven in two
+different modes — the RPG mode must combine them. The attack is the close-range contact path; there is no
+authored swing clip or active-frame tint yet. A concurrent commit captured the temporary
+`npc_role: "goblin"` edits in `tdm.json` and `zombie_tower.json`; both are reverted in the working tree.
+
+## RPG mode registration (partly working) and the combined goblin proof
+
+**Registered as data:** `config/onlinemodes.json` now has community mode `rpg_goblin` →
+`gamemode_id: goblin_test` (2 teams, 16 players), appended at the end because `modestart N`
+resolves by list position. Launch mode 77 runs `--mode rpg_goblin --gamemode goblin_test` on `atdm`.
+
+The mode lookup works: `server.policy.startup` reports `mode rpg_goblin gamemode goblin_test`, then
+`gamemode.match.configured` and `gamemode.npc-spawn.policy` (`team_roster`, max 4). But the round never
+starts — no `network.mode.start` and no round events — so the runtime round flow is keyed to known mode
+identities, not arbitrary community mode ids. A data-authored RPG mode still needs a flow registration.
+
+**Combined proof (run `20261129_212138`, gen 902, `evidence-37f452ff0376`):** with one temporary
+`tdm.json` edit (blue `npc_role: goblin`, `npc_avatar.enabled: false`), actors 200004–200008 reported
+`actor_preset: goblin`, `avatar: goblin`, `weapon_set_id: 34`, `weapons: [monster_goblin_claws, nothing]`,
+and their claw contacts dealt 1–9 damage per hit on the player. The edit is reverted in the working
+tree; note HEAD currently contains the temporary goblin `npc_role` because a concurrent commit captured
+it mid-test, so the working-tree diff is the revert.
+
+**Still open:** a real claw mesh (placeholder is the spyknife GLB), an authored swing with active frames
+plus the red active-phase tint, and reward-on-kill (owned by the RPG profile agent).
+
 ## Remaining RPG slices (in order)
 
 1. **Goblin look.** Per-part solid color: `assets/avatars/<name>/avatar.json` stores a PNG per body face and the

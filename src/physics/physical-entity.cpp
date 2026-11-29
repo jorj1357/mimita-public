@@ -1532,6 +1532,10 @@ void buildSphereCollisionTriangles(std::vector<CollisionTriangle>& out,
 
 namespace {
 
+// RocketSim applies the car->ball intent impulse at most once every two ticks;
+// a stable contact would otherwise add it on every tick.
+std::unordered_map<uint32_t, uint64_t> gBallExtraImpulseTick;
+
 AABB entityWorldAABB(const PhysicalEntity& e)
 {
     AABB box;
@@ -1708,7 +1712,14 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
             const float relSpeed = std::min(
                 glm::length(relVel),
                 std::max(0.0f, gBallHitParams.maxDeltaVelMps));
-            if (relSpeed > 0.01f)
+            const uint64_t extraTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            uint64_t& lastExtraTick = gBallExtraImpulseTick[ball.networkId];
+            const bool extraAllowed =
+                lastExtraTick == 0 || extraTick > lastExtraTick + 1;
+            if (extraAllowed)
+                lastExtraTick = extraTick;
+            if (extraAllowed && relSpeed > 0.01f)
             {
                 glm::vec3 hitDir(relPos.x, relPos.y,
                                  relPos.z * gBallHitParams.zScale);

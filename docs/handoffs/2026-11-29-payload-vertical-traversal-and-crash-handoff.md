@@ -290,3 +290,25 @@ Owner `payload-falls-acceptance` (changelog
   spawn protection, (b) payload1 map/scenario work, (c) collision candidate
   gathering for the through-floor event (shared physics).
 
+
+## 11. Update 2026-11-29T21:35Z - NPC vs NPC contest and movement tech (batch 1)
+
+Owner `payload-contest-tech` (changelog
+`docs/changelog/2026-11-29/20261129_1632-payload-contest-and-movement-batch1.md`).
+
+- All attackers now push and all defenders contest the cart box; the box is
+  contested up to 10 vs 10. Bhop is enabled for elite and ultra_elite, rocket
+  jumps arm the launcher from the loadout (106-130 events per round), air
+  strafe and a slope-launch traversal were added, and every NPC emits the 1 Hz
+  movement metric.
+- The NPC game now finishes. Two generation-900 rounds ended by
+  `payload.overtime-expired` + `round.result` winner Defense (reason 3), at
+  160.9 m and 215.0 m of 787.34 m. Proofs `task-proof-b03a61010430`,
+  `task-proof-fa01db187e68`.
+- The attacker finish is NOT proven: the cart peaked at 215 m. The net-push rule
+  lets surplus attackers move the cart, but defenders respawn in 0.01 s and are
+  usually equal or greater in the box. Next lever: raise `respawn_seconds` or
+  let defenders slow the cart instead of negating a pusher.
+- `npc.slope-launch` is 0 on mimita-pipes (no qualifying ramp); do not claim it.
+- Full rounds take 20+ minutes of wall time under host load; run proof rounds
+  off-peak.

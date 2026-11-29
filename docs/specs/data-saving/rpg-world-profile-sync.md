@@ -32,7 +32,9 @@ directory is the world lineage (for example the map or world id). When no world 
 active, the `offline` project directory is used. A fresh clone therefore cannot carry,
 overwrite, or delete local progress.
 
-A session snapshot is a server-authored view of each connected player's current transform and RPG profile. One logical, versioned `RpgProfileSnapshot` event carries that player's complete current gold, XP, and item inventory at one profile revision, plus whether the state is test or server-accepted data. Send it on initial join, recovery, and after an accepted profile change; do not send separate gold, XP, and inventory events. Position continues to use the existing authoritative movement and snapshot owners. A client receives only state needed for the current world session. The wire packet layout, reliability policy, and chunking are deferred to the networking design and measured capacity work; they must preserve the single logical event ID and profile revision even if transport uses multiple packets.
+A session snapshot is a server-authored view of each connected player's current transform and RPG profile. One logical, versioned `RpgProfileSnapshot` event carries that player's complete current gold, XP, playtime, and item inventory at one profile revision, plus whether the state is test or server-accepted data. Send it on initial join, recovery, and after an accepted profile change; do not send separate gold, XP, and inventory events. Position continues to use the existing authoritative movement and snapshot owners. A client receives only state needed for the current world session.
+
+The logical profile event has one event ID and revision. Transport MAY split it into bounded datagrams; every fragment identifies the same logical event and revision and has its own transport-delivery identity when required by the reliable-event owner. The receiver validates the complete set, rejects conflicting or expired fragments, and applies the profile only after reassembly succeeds. Duplicate fragments and retransmissions are idempotent. An incomplete event MUST NOT expose partial balances or inventory. Initial roster delivery and recovery MUST be paced and bounded by each peer's reliable queue; a saturated queue leaves the roster item pending for retry and emits backpressure evidence. Profile state MUST NOT be bundled into per-tick position snapshots.
 
 Save/load requests are ordered operations. Each has an operation ID, profile revision, enqueue tick, state, and result. States are `queued`, `running`, `applied`, `failed`, or `superseded`. A queued response is not a completed save.
 
@@ -44,6 +46,7 @@ Save/load requests are ordered operations. Each has an operation ID, profile rev
 - The server MUST validate and order shared-session profile changes and MUST reject duplicate event IDs.
 - The host MUST choose the shared test-profile policy per world; a client MUST NOT silently override it.
 - Gold, XP, and inventory MUST be applied from one atomic profile revision, not independent fields that can arrive out of order.
+- A fragmented profile revision MUST be reassembled and validated completely before any field becomes visible; fragment loss, duplication, or reordering MUST NOT produce partial state.
 - Same-server player state MUST be visible to all authorized clients in that session, subject to explicit privacy settings.
 - A player's position MUST come from the existing server-authoritative movement state, never from a profile file.
 - Profile I/O MUST NOT block the fixed 60 Hz simulation tick or render/input loops.
@@ -95,7 +98,7 @@ The local owner may edit gold, XP, and item records directly for testing. The ga
 
 ### Same-server profile visibility
 
-On join, the server assigns the session player identity, queues profile lookup, and continues connection setup without waiting on disk I/O. Until the profile is ready, the client receives an explicit loading/default state and cannot spend or trade missing items. On completion, the server applies the whole profile revision and broadcasts a bounded snapshot or delta to session members. Position remains in the existing transform snapshot stream.
+On join, the server assigns the session player identity, queues profile lookup, and continues connection setup without waiting on disk I/O. Until the profile is ready, the client receives an explicit loading/default state and cannot spend or trade missing items. On completion, the server applies the whole profile revision and broadcasts a bounded snapshot or delta to session members. Initial roster delivery is paced per peer and resumes after backpressure; it MUST NOT enqueue an unbounded roster burst. Position remains in the existing transform snapshot stream.
 
 During play, rewards, purchases, item grants, drops, and trades are atomic profile-owner transactions. The server orders each transaction, assigns a unique event ID, updates the profile revision, and queues durable storage. Retransmission with the same event ID is idempotent. Clients may display predicted UI but reconcile to the server revision.
 
@@ -118,7 +121,7 @@ Structured events include `rpg.profile.load.queued`, `.loaded`, `.failed`, `rpg.
 - Fixed simulation remains 60 Hz; persistence work MUST NOT execute file I/O on that thread.
 - The acceptance target is 100 connected players in one session with profile synchronization enabled.
 - Profile load completion, save queue delay, operation duration, queue depth, bytes per second, server tick duration, and missed ticks MUST be measured over a pinned run.
-- Profile snapshots MUST be bounded by session membership and sent on initial synchronization, recovery, or a committed profile change, never on every movement tick. Pending unsent snapshots MAY be coalesced to the latest complete revision for that player, while preserving separately acknowledged transactions. A later transport optimization may encode a delta, but the logical event remains one complete atomic profile revision.
+- Profile snapshots MUST be bounded by session membership and sent on initial synchronization, recovery, or a committed profile change, never on every movement tick. Pending unsent snapshots MAY be coalesced to the latest complete revision for that player, while preserving separately acknowledged transactions. A later transport optimization may encode a delta, but the logical event remains one complete atomic profile revision. Fragment and roster queues MUST have explicit byte, count, and age bounds and report saturation or expiry.
 - Queue capacity and latency budgets are selected from measured 100-player load. Until measured, the implementation MUST expose queue depth and backpressure rather than claim a numeric latency guarantee.
 
 ## Migration

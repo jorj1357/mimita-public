@@ -882,6 +882,24 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "va_ball_reset",
+        "Reset the arena ball to its authored spawn (zero velocity and spin)",
+        "va_ball_reset",
+        [](const std::vector<std::string>&) {
+            if (!::mimita::game::mpContextPtr() ||
+                !::mimita::game::mpContextPtr()->active)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] ball reset requires a server");
+                return;
+            }
+            MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                           "va_ball_reset");
+            Terminal::instance().addLog("[VEHICLE] ball reset requested");
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "va_wall_run",
         "Scripted infinite-boost wall/ceiling run (~10 deg turn every 5-15 s)",
         "va_wall_run <on|off> [seed]",
@@ -907,6 +925,32 @@ void registerVehicleCommands()
                 enabled ? "[VEHICLE] wall run on, seed=" +
                               std::to_string(seed)
                         : "[VEHICLE] wall run off");
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "va_wall_drive",
+        "Server-authoritative scripted wall/ceiling drive (test only)",
+        "va_wall_drive [off] [seed]",
+        [](const std::vector<std::string>& args) {
+            if (!::mimita::game::mpContextPtr() ||
+                !::mimita::game::mpContextPtr()->active)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] wall drive requires a server");
+                return;
+            }
+            const bool enabled = args.empty() || (args[0] != "off" &&
+                                                  args[0] != "0" &&
+                                                  args[0] != "false");
+            std::string command = enabled ? "va_wall_drive" : "va_wall_drive off";
+            if (enabled && args.size() >= 1)
+                command += " " + args[0];
+            MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                           command);
+            Terminal::instance().addLog(enabled
+                                            ? "[VEHICLE] server wall drive on"
+                                            : "[VEHICLE] server wall drive off");
         }
     });
 

@@ -400,3 +400,9 @@ RUNTIME PROOF (2026-11-29T19:0x Z, agent horde-npc-stationary-fix). Pinned isola
 ### 2026-11-29T19:05:23.822Z — horde-npc-stationary-fix
 
 Build postmortems for this fix (gate 6). Gen 886: 24.328 s, compile 17.569 s, link 1.884 s, peak host CPU 98.6 %, min free RAM 1720 MB. Gen 887: 26.042 s, compile 19.021 s, link 2.406 s, peak CPU 98.6 %, min free RAM 745.8 MB. Gen 890: 30.001 s, compile 20.684 s, link 3.611 s, peak CPU 76.4 %, min free RAM 947 MB. Gen 893: 20.3 s. Every postmortem's largest measured cause was host CPU/RAM pressure from concurrent build jobs and open desktop processes, not a cache or compile fault; no cache invalidation occurred and only the changed TUs compiled (3-4). Action taken before the later builds: stopped my own completed test runs and re-ran only when available RAM was above the 1024 MB reserve; two attempts were correctly refused by the resource gate and one by the source-revision gate, recorded in build requests -782b9c530c27/-bebef15308a4/-d2a816ffd93c. The postmortem suggestion to move concurrent builds/tests off the critical path remains a dev-loop owner follow-up, not a change in this fix.
+
+## Scheduled independent review
+
+### 2026-11-29T21:06:59.189Z — rpg-goblin-impl
+
+A bounded independent review was queued as wake wake-4b95e1009093 after 1023 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

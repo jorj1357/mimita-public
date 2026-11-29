@@ -200,6 +200,17 @@
       "description": "Drive, jump, air roll and hit the ball. No match end, unlimited boost.",
       "teams": 0,
       "score_limit": 0
+    },
+    {
+      // Appended, never inserted (see the note above): keeps micro-list
+      // positions stable for modestart N. RPG goblin vertical test mode.
+      "id": "rpg_goblin",
+      "gamemode_id": "goblin_test",
+      "name": "RPG - Goblin Test",
+      "description": "Authored goblin monster vertical: claws, contact damage, blood, ragdoll, per-world data later.",
+      "teams": 2,
+      "score_limit": 0,
+      "max_players": 16
     }
   ]
 }

@@ -756,6 +756,15 @@
       "expect_map": "zombietower4",
       "expect_mode": "zombie_tower",
       "expect_gamemode": "zombie_tower"
+    },
+    "77": {
+      "name": "RPG goblin mode - atdm",
+      "server_args": ["--mode", "rpg_goblin", "--gamemode", "goblin_test"],
+      "client_args": [],
+      "map": "atdm",
+      "expect_map": "atdm",
+      "expect_mode": "rpg_goblin",
+      "expect_gamemode": "goblin_test"
     }
   }
 }

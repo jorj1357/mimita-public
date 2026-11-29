@@ -14,6 +14,7 @@
 #include "network/server.h"
 #include "vehicles/vehicle-system.h"
 #include "network/disagreement-visuals.h"
+#include "network/pending-victim-damage.h"
 #include "combat/weapon-runtime.h"
 #include "effects/effect-part.h"
 #include "effects/hit-effects.h"
@@ -598,8 +599,6 @@ constexpr uint64_t kDamageQueueFlushAgeMs = 120;
 // visual plays (both are delayed by the same render delay).
 void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player)
 {
-    if (ctx.pendingVictimHealth.empty())
-        return;
     const uint64_t now = nowMs();
     const double maxHoldMs = NetworkingConfig::instance().data()
         .eventTimeline.remoteEffectMaximumHoldMs;
@@ -614,10 +613,15 @@ void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player)
         oldestReceived != 0 && now > oldestReceived ? now - oldestReceived : 0;
     // A slow frame or a stalled attacker timeline must not accumulate damage:
     // flush the whole queue in one authoritative step and surface it, instead
-    // of dropping health in a burst later without a matching shot.
-    const bool backlogFlush =
+    // of dropping health in a burst later without a matching shot. The flush is
+    // global: if any victim (local player, remote player, or NPC) hits the
+    // bound, every queue is applied in one step so nothing keeps waiting.
+    const bool localBacklog =
         ctx.pendingVictimHealth.size() >= kDamageQueueFlushDepth ||
         oldestAgeMs >= kDamageQueueFlushAgeMs;
+    const bool remoteBacklog = mpRemoteDamageQueueBacklog(ctx);
+    const bool backlogFlush = localBacklog || remoteBacklog;
+    const uint64_t remoteOldestAgeMs = mpRemoteDamageQueueOldestAgeMs();
     const int healthBeforeFlush = player.currentHp;
     bool killedByFlush = false;
     int flushed = 0;
@@ -685,20 +689,31 @@ void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player)
         it = ctx.pendingVictimHealth.erase(it);
     }
 
+    // Drain the non-local victim queues on the same pass. During a backlog
+    // flush they are applied in full, so no NPC or remote player is left with
+    // a pending health value after the signal.
+    const int remoteApplied = mpDrainRemoteVictimHealth(ctx, backlogFlush);
+
     // The flush is the explicit "server disagreement" signal: queued damage was
     // applied in one step instead of one hit per shot visual. Surface it once
     // per draining pass so it cannot repeat for the same queued entries.
-    if (backlogFlush && flushed > 0)
+    if (backlogFlush && (flushed + remoteApplied) > 0)
     {
+        const uint64_t effectiveAgeMs = std::max(oldestAgeMs, remoteOldestAgeMs);
         MimitaNet::spawnDamageQueueFlushEffect(
-            player.pos, flushed, static_cast<float>(oldestAgeMs));
+            player.pos, flushed + remoteApplied,
+            static_cast<float>(effectiveAgeMs));
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Network, StructuredLevel::Important,
             "client.damage.queue-flush", "local_player",
             "queued damage applied in one step", 0u,
             nlohmann::json{
-                {"queued", flushed},
-                {"oldest_age_ms", oldestAgeMs},
+                {"queued", flushed + remoteApplied},
+                {"local_applied", flushed},
+                {"remote_applied", remoteApplied},
+                {"local_backlog", localBacklog},
+                {"remote_backlog", remoteBacklog},
+                {"oldest_age_ms", effectiveAgeMs},
                 {"max_hold_ms", maxHoldMs},
                 {"health_before", healthBeforeFlush},
                 {"health_after", player.currentHp},

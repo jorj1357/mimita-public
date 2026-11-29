@@ -96,8 +96,31 @@ Verified on gen 902, run `20261129_205412`, `rl_arena`:
 - roof boost: car on its roof (`up -1`) moved x 10 -> 27.7 under boost alone.
 
 Still open (handoff): a server-authoritative wall/loop run, the roof-to-wall
-leg, the ceiling fall/land cycle, the contact pair matrix, ball parity, and
-the 120 Hz contract documentation.
+leg, the ceiling fall/land cycle, the contact pair matrix, and ball parity.
+
+Follow-up in this session (pending build 903):
+
+- `va_wall_drive` client command forwards to a server handler that starts the
+  scripted wall runner on the seated server car (`vehicle.wall_drive.server`),
+  plus infinite boost. This makes the wall/ceiling evidence server-authoritative
+  instead of client prediction.
+- `docs/architecture/collision/collision.md` records the approved 120 Hz
+  vehicle substep exception: the world stays 60 Hz, the car force layers run
+  twice per tick, the shared broadphase/contact solve stays 60 Hz.
+- Build 903 was queued behind a shared **657-source, 1-job** rebuild (host RAM
+  633 MB); the command/doc are built but not yet runtime-tested.
+
+### Ball commands and parity guard (pending build 904)
+
+- `va_ball_reset`: server handler finds the arena ball and calls the existing
+  `ArenaBall::reset`, restoring the authored spawn with zero velocity/spin and
+  logging `arena.ball.reset`. Client command forwards to the server.
+- `va_ball_pass` now leads the car by 0.45 s of its current velocity; speed is
+  `8 + distance*1.6 + carSpeed*0.5` (10-45 m/s), so a faster or farther car
+  gets a harder pass.
+- The car-to-ball extra impulse is limited to once every two ticks, matching
+  RocketSim (`tickCountWhenExtraImpulseApplied + 1`).
+- Both builds are queued behind the shared full rebuild; runtime proof pending.
 
 - Reference/constants are source-level; no full model parity proof exists.
 

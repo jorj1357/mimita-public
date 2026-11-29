@@ -1,5 +1,6 @@
 #include "rpg/rpg-profile-store.h"
 
+#include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -211,6 +212,95 @@ bool RpgProfileStore::setItem(const std::string& itemId, int64_t quantity)
     else state_.items[itemId] = quantity;
     ++state_.revision;
     return true;
+}
+
+bool RpgProfileStore::storeSessionProfile(const std::string& worldId,
+                                          uint32_t playerId,
+                                          const RpgProfileState& profile)
+{
+    if (playerId == 0 || profile.gold < 0 || profile.gold > kMaxTestValue ||
+        profile.xp < 0 || profile.xp > kMaxTestValue ||
+        profile.playtimeTicks < 0 || profile.playtimeTicks > kMaxTestValue ||
+        profile.items.size() > kMaxItems)
+        return false;
+    for (const auto& [id, quantity] : profile.items) {
+        if (!safeId(id) || quantity <= 0 || quantity > kMaxTestValue)
+            return false;
+    }
+
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& roster = sessionProfiles_[world];
+    const auto current = roster.find(playerId);
+    if (current != roster.end()) {
+        if (profile.revision < current->second.revision)
+            return false;
+        if (profile.revision == current->second.revision) {
+            const RpgProfileState& prior = current->second;
+            return prior.gold == profile.gold && prior.xp == profile.xp &&
+                   prior.playtimeTicks == profile.playtimeTicks &&
+                   prior.items == profile.items;
+        }
+    }
+    roster[playerId] = profile;
+    return true;
+}
+
+std::vector<std::pair<uint32_t, RpgProfileState>>
+RpgProfileStore::sessionProfiles(const std::string& worldId) const
+{
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::pair<uint32_t, RpgProfileState>> result;
+    const auto found = sessionProfiles_.find(world);
+    if (found == sessionProfiles_.end())
+        return result;
+    result.reserve(found->second.size());
+    for (const auto& entry : found->second)
+        result.push_back(entry);
+    std::sort(result.begin(), result.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    return result;
+}
+
+void RpgProfileStore::removeSessionProfile(const std::string& worldId,
+                                           uint32_t playerId)
+{
+    if (playerId == 0)
+        return;
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = sessionProfiles_.find(world);
+    if (found == sessionProfiles_.end())
+        return;
+    found->second.erase(playerId);
+    if (found->second.empty())
+        sessionProfiles_.erase(found);
+}
+
+void RpgProfileStore::clearSessionProfiles(const std::string& worldId)
+{
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    sessionProfiles_.erase(world);
+}
+
+bool RpgProfileStore::worldProfileSharingEnabled(const std::string& worldId) const
+{
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = worldProfileSharing_.find(world);
+    return found != worldProfileSharing_.end() && found->second;
+}
+
+void RpgProfileStore::setWorldProfileSharingEnabled(const std::string& worldId,
+                                                    bool enabled)
+{
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    worldProfileSharing_[world] = enabled;
+    if (!enabled)
+        sessionProfiles_.erase(world);
 }
 
 uint64_t RpgProfileStore::enqueueSave()

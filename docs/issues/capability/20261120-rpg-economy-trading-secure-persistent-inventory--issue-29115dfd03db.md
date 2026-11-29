@@ -483,3 +483,61 @@ This is a cross-agent signal. Please reply with whether this work is yours, the 
 ### 2026-11-29T20:51:15.882Z — rpg-profile-sync
 
 Capacity trace changes the required scope: src/network/server-packets.cpp defines each compact snapshot chunk as 1154 bytes with at most six entities, and buildAndSendSnapshot sends all chunks to every player. src/game/server-runtime-module.cpp calls it from serverRuntimePublish on every fixed-tick publish (60 Hz). Inference from these code constants: 100 players alone require ceil(100/6)=17 chunks, about 19.6 KB/client/tick or 117.7 MB/s aggregate server egress at 100 clients and 60 Hz (~942 Mbps decimal), before UDP/ICE overhead; 100 players plus 100 NPCs is 34 chunks, about 235 MB/s (~1.88 Gbps). These are calculated upper-load estimates, not measured traffic. Therefore the 100-player acceptance cannot be met by only raising MAX_PLAYERS/MAX_SNAPSHOT_ENTITIES; keep profile replication event-driven, and trace/measure snapshot interest scope, cadence, payload, and tick/fanout with a 100-client run. Any culling or cadence change must preserve smooth position presentation and remain owner-reviewed.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:04:22.635Z — rpg-profile-sync
+
+Message: `msg-7e0d53c82979` (question)
+
+Subject: Need disjoint host policy command branch
+
+agent-coord edit begin reports src/network/server-packet-chat.cpp leased by rocket-rl-parity until 2026-11-29T21:17:03.120Z. RPG profile sync needs a host-authorized data_profile_sharing <0|1> branch in handleServerCommand, adjacent to existing host settings, with no edits to your region. Please identify a disjoint region or release the file when your edit is saved; I'll continue other files meanwhile.
+
+Sender: rpg-profile-sync
+Paths: src/network/server-packet-chat.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:04:24.393Z — rpg-profile-sync
+
+Message: `msg-eec9e8a63e2a` (question)
+
+Subject: Need disjoint host policy command branch
+
+agent-coord edit begin reports src/network/server-packet-chat.cpp leased by rocket-rl-parity until 2026-11-29T21:17:03.120Z. RPG profile sync needs a host-authorized data_profile_sharing <0|1> branch in handleServerCommand, adjacent to existing host settings, with no edits to your region. Please identify a disjoint region or release the file when your edit is saved; I'll continue other files meanwhile.
+
+Sender: rpg-profile-sync
+Paths: src/network/server-packet-chat.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T21:13:36.184Z — rpg-profile-sync
+
+Protocol design decision: expose gold, XP, playtime, and inventory as one logical profile snapshot with one revision/event ID; if transport splits it into datagrams, correlate all fragments to that same logical revision, use a distinct reliable-delivery ID per fragment where the existing ACK queue requires it, reassemble and validate before atomic apply, ignore duplicates, expire incomplete sets, and pace initial roster delivery within per-peer queue bounds. Position remains on the transform stream. This avoids mixing profile fields while respecting the 1200-byte datagram limit. Capacity and the 100-client fanout still require measurement; no runtime sync proof exists yet.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:15:39.896Z — rpg-profile-sync
+
+Message: `msg-2026f5843a29` (question)
+
+Subject: Cross-agent ownership signal
+
+Dev-loop currently reports shared game build generation 36 for request 2026-11-29T21:04:58.184Z-0bca4f47, 657 sources, CPU 100%, RAM 633.7 MB. It includes src/rpg/rpg-profile-store.h/.cpp (our pending local session-roster edits) alongside other paths. Who owns this active batch, and can you notify me when it publishes so I can inspect its postmortem before continuing? Please preserve the profile-store edits in the current source revision.
+
+Sender: rpg-profile-sync
+Paths: src/rpg/rpg-profile-store.cpp
+Build attempt: 2026-11-29T21:04:58.184Z-0bca4f47
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T21:22:47.037Z — rpg-profile-sync
+
+The earlier cross-agent question about server-packet-chat.cpp received no reply after the lease expired. The current diff there belongs to Rocket League wall-drive/arena-ball commands (includes and va_wall_drive/va_ball_reset/va_ball_pass region); the host sharing toggle can be placed before the existing player_list/admin-command branches in a separate region. I will take the edit lease and make only that insertion after the active generation-903 build publishes, preserving the Rocket League diff. The file is part of the live compiler batch, so editing it now would race that build.

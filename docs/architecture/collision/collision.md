@@ -27,6 +27,22 @@ for (uint32_t t = 0; t < ticksThisFrame; t++) {
 
 Never run collision logic in the raw render loop without tick quantization.
 
+## Vehicle 120 Hz substep (documented exception, 2026-11-29)
+
+The world tick remains 60 Hz. A vehicle whose profile sets
+`rocketsimModel: true` evaluates its raycast suspension, COM-height friction
+and tangent drive **twice per 60 Hz tick** (2 x 1/120 s) before the single
+shared physics step. The substep is not a render-rate change and not a second
+physics world: it is two force evaluations of the same car inside one fixed
+tick, added because a single 16.7 ms explicit spring stored the landing impulse
+and pogoed the car (measured z 0.17 <-> 0.31 on gen 901).
+
+- Approved by the user on 2026-11-29 for Rocket League parity.
+- Reference: Rocket League and RocketSim both run car/ball physics at 120 Hz.
+- The shared broadphase and contact solve stay at 60 Hz; the substep only
+  re-evaluates the car's force layers against the same candidate set.
+- Other actors, damage and weapon collision remain 60 Hz.
+
 ## Collision Broadphase Efficiency (Hard Rule)
 
 Before modifying any collision code, VERIFY that broadphase triangle gathering uses

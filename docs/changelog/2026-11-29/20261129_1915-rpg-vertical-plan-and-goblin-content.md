@@ -50,3 +50,18 @@ The user asked for the entire RPG vertical in one plan: data storage, map editor
 # Next
 
 See `docs/handoffs/2026-11-29-rpg-vertical-goblin-handoff.md`.
+
+# Follow-up session (same day): claws equip and kill
+
+- Fixed `serverResolveActorSpawnProfile` so an authored NPC role keeps its weapon set or starting
+  weapon even when a host/mode default set is selected, with one bounded `role.weapon-set.missing`
+  diagnostic and a `{starting_weapon, nothing}` fallback.
+- Added a model path to `config/weapons/monster_goblin_claws/config.json`; without geometry the
+  physical-contact path skipped with `pose_unavailable` and dealt no damage.
+- Runtime proof (gen 902, run `20261129_205903`, evidence `evidence-e8d39ec51ac2`): roster goblins
+  resolved set 34 with `monster_goblin_claws`, produced contact shapes, dealt 7–12 damage per hit,
+  killed a target (`killed:true`) and emitted blood effects.
+- Temporary `npc_role: "goblin"` test edits in `tdm.json` and `zombie_tower.json` were reverted; a
+  concurrent commit had captured them mid-test.
+- Still open: a real claw mesh, an authored swing/active-frame attack for NPCs, combining the goblin
+  avatar with the claws in one RPG mode, and reward-on-kill.

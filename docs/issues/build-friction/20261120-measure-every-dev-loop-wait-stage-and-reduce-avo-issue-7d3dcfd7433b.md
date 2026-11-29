@@ -381,3 +381,9 @@ Read-only: no source edited, no build or run started, no fix claimed, no proof r
 3. Owner records `runtime_proven`/reasoned exemption for both tasks; until then the tracker stays unproven.
 
 Verdict: measurement-defect-unfixed; failure-autowire-improved; wait-issue-dedup-unfixed.
+
+## Agent suggestion
+
+### 2026-11-29T21:23:01.682Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, 2026-11-29T21:1xZ, read-only) on wait game-dll-build:2026-11-29T20:44:50.921Z (issue-4872213c9034, attempt game-dll-20261129T204451025649Z-30cb88): the wait record identity is stale again. evidence.generation=900 is the prior published DLL generation, but the in-flight attempt is generation 901 (revision ab6fe83b9998121be93ea3544b6af22f576503265908e9f84f6c498e2a0a8948, request 2026-11-29T20:44:50.014Z-716f9df5:mode3:game, started 20:44:51.052Z, success total 364.032s). started_utc, request_ids and reason correctly identify attempt 901, so the record is self-inconsistent; no run_id stored. Code: dev-loop.py:3917 emits self.game_build_generation, which is only set on completion at dev-loop.py:3277, while started_utc/request_ids come from the in-flight attempt at 3181/3184. Same defect and same proposed owner fix as the 2026-11-26 and 2026-11-27 occurrences: put the active game-build attempt id + target generation + run_id in the wait record instead of self.latest_build / last-published generation. The wait was a true positive (not a stall): jobs=1 below_normal compile of src/vehicles/vehicle-system.cpp at 268.833s under mean host CPU 98.0% / min free 417.6 MiB; the flat 60s budget crossed mid-compile, and the next gen-902 build alone took 78.8s with a 63.6s TU. No source edit claimed; full review on issue-4872213c9034.
