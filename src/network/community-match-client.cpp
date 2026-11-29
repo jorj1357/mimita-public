@@ -9,6 +9,7 @@
 * Does not accept client-authored scores or win conditions.
 */
 #include "network/community-match-client.h"
+#include "npc/npc.h"
 #include "network/multiplayer-context.h"
 #include "physics/physical-entity.h"
 #include "procedural/procedural-world-client.h"

@@ -31,6 +31,8 @@
 #include "npc/npc.h"
 #include "npc/npc-behavior.h"
 #include "npc/npc-difficulty-config.h"
+#include "npc/npc-navigation.h"
+#include "npc/recast-navigation.h"
 #include "entities/player.h"
 #include "world/world.h"
 #include "map/map-authored-geometry.h"
@@ -249,7 +251,35 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
     MimitaNet::buildNpcWorldCollision(npcWorld, world);
     const double npcCollisionBuildMs = std::chrono::duration<double, std::milli>(
         StartupClock::now() - phaseStarted).count();
+
+    // Recast bake before gameplay. The navigator only calls query(), and the
+    // first long-range query would otherwise build the whole navmesh inside the
+    // authoritative fixed tick (measured 24.7 s on a 17.6k-triangle payload
+    // map, charged to whichever roster NPC asked first). prepare() is the
+    // documented pre-gameplay bake and no caller existed. Every roster actor
+    // shares the default capsule, so one bake serves all of them.
+    double recastPrepareMs = 0.0;
+    bool recastPrepared = false;
+    {
+        Npc probe(0u, 1.0f, glm::vec3(0.0f));
+        const Capsule probeCapsule = probe.body.getCapsule();
+        NavigationAgentProfile recastProfile;
+        recastProfile.radius = std::max(0.05f, probeCapsule.r);
+        recastProfile.height = std::max(
+            0.2f, glm::length(probeCapsule.b - probeCapsule.a) +
+                      2.0f * probeCapsule.r);
+        recastProfile.stepHeight = 0.25f;
+        recastProfile.maxSlopeDegrees = glm::degrees(std::acos(
+            std::clamp(NpcNavigation::kWalkableSlopeDot, -1.0f, 1.0f)));
+        const auto recastPrepareStart = StartupClock::now();
+        const RecastNavigationResult prepared =
+            RecastNavigationBackend::instance().prepare(npcWorld, recastProfile);
+        recastPrepareMs = std::chrono::duration<double, std::milli>(
+            StartupClock::now() - recastPrepareStart).count();
+        recastPrepared = prepared.available;
+    }
     result->triangleCount = static_cast<std::uint32_t>(world.triangles.size());
+
     result->spawnCount = static_cast<std::uint32_t>(world.spawnPoints.size());
     result->npcCollisionTriangles =
         static_cast<std::uint32_t>(npcWorld.collisionMesh.triangles.size());
@@ -271,7 +301,9 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
                         {"authored_base_capture_ms", authoredBaseCaptureMs},
                         {"authored_geometry_apply_ms", authoredGeometryApplyMs},
                         {"authored_cache_seed_ms", authoredCacheSeedMs},
-                        {"npc_collision_build_ms", npcCollisionBuildMs}},
+                        {"npc_collision_build_ms", npcCollisionBuildMs},
+                        {"recast_prepare_ms", recastPrepareMs},
+                        {"recast_prepared", recastPrepared}},
         __FILE__, __LINE__, __func__);
     return 1;
 }

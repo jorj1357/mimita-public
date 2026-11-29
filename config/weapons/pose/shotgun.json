@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "weapon": "shotgun",
+  "socket": "hand.R",
+  "hand": "rightArm",
+  "offset": [0.0, 0.0, 0.5],
+  "rotationDegrees": [0.0, 0.0, 0.0],
+  "scale": [1.0, 1.0, 1.0],
+  "fire": {
+    "enabled": true,
+    "durationSeconds": 0.14,
+    "offset": [-0.08, 0.03, -0.18],
+    "rotationDegrees": [-8.0, 3.0, 2.0]
+  },
+  "reload": {
+    "enabled": true,
+    "offset": [0.15, -0.35, -0.08],
+    "rotationDegrees": [-32.0, 10.0, 22.0]
+  },
+  "ads": {
+    "enabled": false,
+    "offset": [0.0, 0.0, 0.0],
+    "rotationDegrees": [0.0, 0.0, 0.0]
+  },
+  "supportHand": {
+    "enabled": true,
+    "target": "foregrip"
+  }
+}

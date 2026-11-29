@@ -53,3 +53,42 @@ Reviewer: issue-review-sweeper
 **Process review**
 
 - None found beyond what is already recorded. The avoidable link retry from the mid-edit snapshot (`...729a42`) and the 60s flat build-wait evidence are already captured in `issue-136d4553ff92`; the unproven slice is expected for in-progress capability work and is explicitly declared pending by its owner. Appending either again would duplicate existing records.
+
+## Scheduled independent review
+
+### 2026-11-29T02:39:36.143Z — payload-vertical-continue
+
+A bounded independent review was queued as wake wake-ced2f311458b after 969 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (risk-open-live-proof-missing)
+
+### 2026-11-29T02:43:37.881Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review 2026-11-29 (issue-review-sweeper, wake-ced2f311458b). No source edit, build, close, or fix claimed.
+
+Observed facts
+- Readiness unchanged: `issue-23148d00bf5b` is `in_review`, readiness score 1/8 (`ready=false`), missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk. It has 0 tasks, empty related_build/related_run, no proof record (`proof list`/`proof status` contain none), and no linked artifacts. Its only content is the human quote, triage, two scheduling notes, and the prior 2026-11-21 review (id 73).
+- Source controls still present but unexercised: the four emitters remain in `src/mapeditor/map-editor.cpp` at lines 2875 (origin), 2910 (cell-size), 2948 (radius), 2981 (repeat-axes). A repo-wide scan of every retained journal in `logs/` for `map-editor.generation-zone` returns 0 matching event lines (0 files). The controls have now gone 8 days after gen436 without ever appearing in a journal.
+- Current build is gen 863: `build/game/current.json` + `ready.json` show revision `559bda54...`, published 2026-11-29T02:31:23Z, status `ready`, 3 compiled / 649 skipped, total 34.234s, changed `src/map/map-authored-geometry.cpp` and `src/physics/physical-entity.cpp`.
+- Latest run `20261129_023128` is arena2 "Vehicle Arena - Rocket League Free Play" (server-01 pid 23308, launch_mode 60) pinned to gen863; it is not XXITY. The only retained journal mentioning `infinite_xxity` is still `20261128_092602/client-01`; no new XXITY run exists.
+- No live XXITY process now: `evidence-watch list --json` reports `processes: []`.
+- Defaults unchanged: `config/worldgen/infinite_xxity.json` grid cell_size [10,10,10], chunk_size [10,10,8], stream_radius [60,60,0] m, repeat_axes [1,1,0]; `config/maps/infinite_xxity.json` zone `xxity_zone` carries the same values with bounds Z -2..8. Neither file has per-project fog fields. No event containing "fog" exists in any retained journal (count 0).
+- Linked capability `issue-d69d22e34259` still has 3 open tasks (`xxity-stacked-city-blocks`, `xxity-world-editor-settings`, `xxity-world-fog`), all `evidence=""` with no proof records; its own 2026-11-28 review (id 583) returned `needs-evidence`.
+
+Inference / uncertainty
+- High confidence: the live-game-proof half of this risk is still UNMET. Nothing since 2026-11-21 shows the controls applied, saved, reloaded, or bounded; this is now the same gap across three independent reviews (risk 2026-11-21, capability 2026-11-28, risk 2026-11-29).
+- Medium confidence: the XXITY slice remains bounded (4 emitters + config + 3 tasks), not the feared whole-tree hot-layer migration. However the working tree is broadly dirty (86 tracked files, ~3044 insertions/288 deletions) from many concurrent unrelated agent tasks (vehicles, npc, animation, payload). That is multi-owner concurrent work, not one migration; I cannot attribute it to this issue and do not.
+- Unknown: whether the controls work at all; "never run" and "run and broken" are still indistinguishable.
+- Unknown whether fog could ever be visible with default config: the zone streams 60 m while connected_world fog starts at 300 m, so no geometry occupies the fog band even if the control worked.
+
+Contrary evidence
+- The game is healthy on gen863: server `run.started` + `game.host.probe.started` "generation loaded" on arena2 show the executable and DLL are live; this does not prove the feature.
+- Capability readiness is 8/8 with explicit per-task acceptance, the source plumbing is present, and `devscripts/scenarios/infinite_xxity_radius_live_v1.json` exists; the missing piece is exercise/evidence, not design.
+
+Next discriminating check
+- Run `devscripts/scenarios/infinite_xxity_radius_live_v1.json` through the root dev-loop as an isolated run pinned to gen863 (launch mode 58, map infinite_xxity). Require `worldgen.profile.reloaded` with 120,120,0, `world-stream.reset`/`profile.reloaded`, the four `map-editor.generation-zone.*.apply` events carrying changed values and the same run_id/generation, then `scenario.finished`. Add a fog assertion `fog_start_m < loaded radius`. If launch fails or any stage is missing, record the first missing stage and owner (`infinite-city-scale-fog-editor`) instead of treating "pending proof" as a pass. This check is unclaimed; this review does not claim it.
+
+Process review
+- The recurring re-discovery of the same zero-event, no-proof gap is a process signal; one proposal is appended to `issue-848a5ba01470` (Map editor feature slices through proof). No build/retry friction observed in this sweep: gen863 built cleanly in 34.2s with no retry.

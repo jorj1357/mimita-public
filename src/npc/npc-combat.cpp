@@ -794,3 +794,60 @@ bool NpcCombat::tryFire(Npc& npc, const World& world, Player& player, float dt)
         aggression, npc.fireRhythmOffset, pos, npc.attackCooldown);
     return fired;
 }
+
+bool NpcCombat::trySelfLaunch(Npc& npc, const World& world, float dt)
+{
+    (void)world;
+    (void)dt;
+    if (npc.body.dead || npc.body.currentHp <= 0) return false;
+    if (npc.rocketJumpCooldown > 0.0f) return false;
+    // Do not trade a traversal for a likely death. The explosion applies normal
+    // self-damage, so keep a health margin instead of a zero-damage rocket.
+    if (npc.body.currentHp < 45) return false;
+    const WeaponDefinition* def =
+        WeaponRegistry::instance().get(npc.body.equippedWeaponId);
+    if (!def) return false;
+    if (def->behaviorType != WeaponBehaviorType::RocketLauncher &&
+        def->behaviorType != WeaponBehaviorType::Projectile)
+        return false;
+    auto rtIt = npc.body.weaponRuntimes.find(def->id);
+    if (rtIt == npc.body.weaponRuntimes.end()) return false;
+    WeaponRuntime& rt = rtIt->second;
+    if (rt.isReloading) return false;
+    if (rt.currentAmmo <= 0 && rt.reserveAmmo <= 0) return false;
+
+    glm::vec3 facingPlanar = glm::normalize(
+        glm::vec3(npc.currentFacing.x, npc.currentFacing.y, 0.0f));
+    if (glm::length(facingPlanar) < 0.001f)
+        facingPlanar = glm::vec3(1.0f, 0.0f, 0.0f);
+    // Aim below and slightly behind the feet: the explosion pushes the actor
+    // up and forward along the travel direction. The projectile, explosion,
+    // self-damage, and knockback all remain the shared rocket owner.
+    const glm::vec3 aimDir = glm::normalize(glm::vec3(
+        -facingPlanar.x * 0.55f, -facingPlanar.y * 0.55f, -1.0f));
+    const glm::vec3 origin = npc.body.pos + glm::vec3(0.0f, 0.0f, 0.15f);
+
+    if (def->magazineSize > 0)
+        rt.currentAmmo = std::max(0, rt.currentAmmo - 1);
+    npc.attackCooldown = std::max(npc.attackCooldown, 0.35f);
+    npc.rocketJumpCooldown = 3.0f;
+    npc.lastShotOrigin = origin;
+    npc.lastShotEnd = origin + aimDir * 3.0f;
+    npc.lastShotNormal = glm::vec3(0.0f, 0.0f, 1.0f);
+    npc.hasLastShot = true;
+    npc.lastShotHitWorld = true;
+    npc.justFired = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.rocket-jump", std::to_string(npc.id), "self_launch",
+        static_cast<uint32_t>(npc.sensors.time * 60.0f),
+        nlohmann::json{{"actor", npc.id},
+                       {"team", npc.body.matchTeam},
+                       {"weapon", def->id},
+                       {"aim", {aimDir.x, aimDir.y, aimDir.z}},
+                       {"origin", {origin.x, origin.y, origin.z}},
+                       {"hp", npc.body.currentHp},
+                       {"ammo", rt.currentAmmo}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}

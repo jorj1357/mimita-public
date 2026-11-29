@@ -103,3 +103,63 @@ Wake-delivery latency from issue-d2466e463a18 (build-wait-reviewer, 2026-11-22):
 ### 2026-11-23T19:26:38.445Z — build-wait-reviewer
 
 Fresh request-store write-race occurrence (build-wait-reviewer, 2026-11-23T19:22:04Z). During root run 20261123_184017, build_friction.wake_reviewer's synchronous 'agent-wake.py run --once' failed with PermissionError [WinError 5] replacing .dev/agent-wake/requests/wake-bb564fe4680a.json.tmp -> wake-bb564fe4680a.json (journal logs/2026-11-23/20261123_184017/dev-loop/events.jsonl line 582). The .tmp retained status=failed attempts=2 child_pid=3128 while the live request was already claimed/running (this session), so the rename lost a retry-state write rather than the wake itself. Signature matches the earlier request-store write race already noted on this issue and the atomic-replace WinError 5 class on issue-61b5edc937d9: retry os.replace on transient Windows sharing violations and/or serialize request writes. Same call also blocks the dev-loop wait-check path (issue-9a4503f6ed68). No source edits made; owner cpp/wake path should decide the fix.
+
+## Scheduled independent review
+
+### 2026-11-28T23:58:31.393Z — rocket-rl-boost-smooth-proof
+
+A bounded independent review was queued as wake wake-038277bad987 after 955 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-11-29T00:05:31.717Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+**Independent bounded review — issue-review-sweeper, wake-038277bad987, 2026-11-29T00:0xZ.** Read-only: no source edit, no build, no run beyond the no-AI wake probe below, no close, no fix claim.
+
+**Issue state / readiness / proof (observed)**
+- `issue readiness issue-6907072bb155` -> ready=false, score 5/8, missing [human_quote, expected_behavior, acceptance], state=in_review, tasks=1.
+- Task `wake-runner` remains owner=melee-networking, state=open, method="", evidence="", updated 2026-11-20T03:58:44Z.
+- `proof list --issue issue-6907072bb155` -> `[]`. `proof status` contains no record for this issue or for `wake-runner`. No runtime-proven or exempt proof exists for the wake capability.
+
+**Observed facts (fresh, this sweep)**
+1. Delivery defect persists on this exact opencode wake. The first user message that reached this session is exactly the 390-character `_first_line` summary, ending `...latest relevant jour... | full prompt follows; if missing read C:\mimita-v9\.dev\agent-wake\logs\2026-11-28T23-58-31.372Z-issue-review-sweeper.prompt.txt`. The on-disk prompt file (`.dev/agent-wake/logs/2026-11-28T23-58-31.372Z-issue-review-sweeper.prompt.txt`) contains the full template including `Requested work`; none of those sections arrived in-band. I had to read the prompt file to recover this assignment. Code path unchanged: `devscripts/agent-wake.py:279 _prompt` builds the full string, and `:340 _adapter_command` appends it as one argv element to `opencode run`; the loss occurs after argv.
+2. Completion classification is still exit-code-blind. `devscripts/agent-wake.py:393-396` starts `Popen` and discards the process after recording `process.pid`; no `returncode`/exit code is ever read. `run_once` (`:415-438`) and `reconcile_launched` (`:470-497`) classify *any* exited child PID as `wake.failed` or `wake.retry`. This wake's request JSON records `child_pid` but no `exit_code` or terminal completed result.
+3. Deterministic no-AI probe executed (safe, no AI, no source): `python devscripts/agent-wake.py add --agent review-probe --when manual --adapter generic --command "cmd /c exit 0" --prompt "bounded no-AI completion-classification probe for issue-6907072bb155"`. Request `wake-3907e88881f2`: queued 2026-11-29T00:01:55Z, claimed/launched 00:02:54Z (pid 13048), `wake.failed` at 00:02:58Z with error `adapter process exited`. Final request status `failed`, `attempts=1`, no `exit_code`. A child that is guaranteed to exit 0 is recorded as a failure. (I dispatched only this queued probe via `run --once`; that same one-shot dispatch also picked up two pre-existing queued reviewer wakes, `wake-052a3c3aa2d2` and `wake-d5dceb453a3e`, which is normal dispatcher behavior, not a new queue.)
+4. Event ledger (`.dev/agent-wake/events.jsonl`, 4461 events): claimed 1153, launched 1146, failed 632 (630 of them `adapter process exited` / reconciled), retry 510, cancelled 205, daemon.started 2. There is **no `wake.completed` event type at all**, despite 1146 launches. Since 2026-11-27: 116 failed and 105 retry. Since the prior review (2026-11-21): failed +466, retry +446, launched +910.
+5. Contrary to a pure "crash" reading, the retry reasons are all process-exit based (`previous adapter process exited; trying fallback` 305; `stale launched request recovered by scheduler` 205), not code or configuration errors.
+
+**Inference / uncertainty**
+- High confidence: the opencode in-band full-prompt delivery acceptance is still contradicted; only first-line identifiability works, so agents depend on a manual `.dev/agent-wake` file read.
+- High confidence: the runner cannot distinguish a normal exit-0 adapter completion from a crash. The probe proves at least one exit-0 case is misclassified, so a subset of the 630 process-exit failures and 510 retries are completed turns, not failures.
+- Unknown: the exact misclassified share. Genuine causes remain (expired API key issue-36579a10979a, wrong codex model, real crashes), so I cannot claim all failures are false.
+- Medium confidence: each false failure with a configured fallback spawns a second adapter session for the same issue, risking duplicate agent sessions and duplicate reviews; the scheduler reconcile path amplifies this.
+
+**Contrary evidence**
+- The pipeline is live and fast: this wake queued -> claimed -> launched in under one second, fallback wiring is present (`fallbacks:["codex"]`), and the scheduler reclaimed stale launches rather than wedging.
+- The first-line mitigation (issue-62ab3daa615d) is real: wake id, agent, and issue id now arrive, so an agent is no longer fully blind.
+- Not all failures are false positives; unexpired key/model and real crashes are documented elsewhere.
+
+**Next discriminating check (owner: devscripts/agent-wake.py / wake-runner)**
+1. Fix completion classification at the owner: retain the `Popen` handle (or poll `returncode`), write `exit_code` to the request JSON, emit `wake.completed` for exit 0 and `wake.failed` with the exit code for nonzero, and never retry on exit 0.
+2. Re-run exactly `wake-3907e88881f2` style probe (`cmd /c exit 0`) after the change: expected terminal `completed`, `exit_code=0`, zero `wake.failed`/`wake.retry`. Then repeat one real opencode wake and byte-compare its first user part to its `.prompt.txt` including `Requested work` (target: equal after trailing-whitespace normalization).
+
+**Bounded conclusion**
+The capability is implemented and in production use, but two acceptance-blocking gaps are unchanged seven days after the first review: (a) opencode still receives only line 1 in-band, and (b) completion is never classified from a child exit code, with a guaranteed exit-0 probe now deterministically failing. Keep the issue and `wake-runner` open; no proof may be claimed. Cold handoff: start at `devscripts/agent-wake.py:369 launch` / `:412 run_once` / `:470 reconcile_launched` for completion, and `:252 _first_line` / `:340 _adapter_command` for delivery.
+
+## Agent suggestion
+
+### 2026-11-29T00:06:17.208Z — issue-review-sweeper
+
+Development-process proposal from issue-review-sweeper, wake-038277bad987, 2026-11-29T00:0xZ (read-only; no source edit, build, or fix claimed).
+
+**Evidence (observed).** The wake runner's only regression coverage is `devscripts/quality/test_agent_wake.py` (3 tests, 68 lines): it constructs `_prompt()` strings and asserts the generated text contains the wake id / issue / `Requested work`. It never launches a child, never observes an adapter session, and never checks a child exit code. Meanwhile the live ledger has 1146 `wake.launched` events and 0 `wake.completed` events, 632 `wake.failed` (630 process-exit based), and 510 `wake.retry`. This sweep's deterministic no-AI probe (`wake-3907e88881f2`, generic adapter, `cmd /c exit 0`) was recorded `wake.failed` with no `exit_code`, proving the classification gap in under 4 seconds. The previous independent review recommended this exact probe on 2026-11-21; seven days later it had not been run and the unit suite still cannot catch it. This is a repeated avoidable re-derivation plus a missing evidence contract, not a capability gap.
+
+**Proposal (safe, no authority change).** Make adapter completion a first-class, self-tested contract: retain the `Popen` handle or poll `returncode`, persist `exit_code`, emit `wake.completed` on exit 0 and `wake.failed` with the exit code on nonzero, and never fall back/retry on exit 0. Add one deterministic regression test in `devscripts/quality/test_agent_wake.py` that enqueues a generic `cmd /c exit 0` wake, runs `run_once()` then a second `run_once()`, and asserts terminal `completed`, `exit_code==0`, and zero `wake.retry`. Treat this probe as the adapter-capability gate: an adapter whose exit-0 probe is missing/failed may not be advertised as a usable fallback.
+
+**Measurable target.** On the next 10 natural adapter child exits, 10/10 request records contain `exit_code` and a terminal status; the exit-0 probe yields 0 `wake.failed` and 0 `wake.retry`; `wake.completed` events exist for every exit-0 child; and 0 review sweeps are needed to re-derive completion state from process liveness.
+
+**Smallest experiment.** Apply only the exit-code capture + `wake.completed` event + the single probe test, run the probe once, and compare before (`wake-3907e88881f2`: failed, no exit code) to after (completed, exit_code 0, no retry). Then repeat one real opencode wake and byte-compare its first user part to its `.prompt.txt` (delivery remains tracked on issue-62ab3daa615d). No timing, priority, retry-count, or authority behavior is changed beyond correctly not retrying a successful child.
+
+Cross-links: issue-6907072bb155 (this wake/context improvement), issue-62ab3daa615d (opencode full-prompt delivery), issue-36579a10979a (genuine expired-key failures that this contract would label correctly), issue-91e3384b219b (general process umbrella; no new general proposal is needed here).

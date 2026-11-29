@@ -1,4 +1,5 @@
 #include "combat/weapon-audio.h"
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 // 08 31 2026, 17 24
 /* purpose

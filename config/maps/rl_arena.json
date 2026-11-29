@@ -1,0 +1,624 @@
+{
+  "mapId": "rl_arena",
+  "name": "RL Arena (real stadium collision)",
+  "description": "Real Rocket League stadium collision shell from assets/maps/rl/arena.glb, rotated Z-up with the long axis on X. Only the floor and ceiling are authored collision planes; every wall, corner, goal end and wall-to-ceiling curve comes from the GLB.",
+  "worldMode": "static",
+  "arena": {
+    "ball": {
+      "friction": 0.35,
+      "linearDamping": 0.03,
+      "massKg": 30.0,
+      "maxSpeed": 60.0,
+      "radius": 0.9125,
+      "restitution": 0.6,
+      "spawn": [
+        0.0,
+        0.0,
+        0.9525
+      ],
+      "visualRadius": 0.95,
+      "gravityMps2": 6.5
+    },
+    "goals": [
+      {
+        "id": "blue_goal",
+        "team": "blue",
+        "enabled": true,
+        "center": [
+          -51.2,
+          0.0,
+          3.213875
+        ],
+        "facing": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          1.0,
+          8.92755,
+          3.213875
+        ]
+      },
+      {
+        "id": "orange_goal",
+        "team": "orange",
+        "enabled": true,
+        "center": [
+          51.2,
+          0.0,
+          3.213875
+        ],
+        "facing": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          1.0,
+          8.92755,
+          3.213875
+        ]
+      }
+    ],
+    "kickoffs": [
+      {
+        "id": "blue_kickoff_1",
+        "team": "blue",
+        "position": [
+          -40.0,
+          0.0,
+          0.25
+        ],
+        "yaw": 0.0
+      },
+      {
+        "id": "orange_kickoff_1",
+        "team": "orange",
+        "position": [
+          40.0,
+          0.0,
+          0.25
+        ],
+        "yaw": 180.0
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "id": "rl_floor",
+      "shape": "box",
+      "position": [
+        0.0,
+        0.0,
+        -0.5
+      ],
+      "size": [
+        122.0,
+        84.0,
+        1.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material": "grass",
+      "color": [
+        0.55,
+        0.58,
+        0.52,
+        1.0
+      ],
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [
+        "arena"
+      ]
+    },
+    {
+      "id": "rl_ceiling",
+      "shape": "box",
+      "position": [
+        0.0,
+        0.0,
+        21.25
+      ],
+      "size": [
+        122.0,
+        84.0,
+        1.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material": "wallv2",
+      "color": [
+        1.35,
+        1.35,
+        1.45,
+        1.0
+      ],
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [
+        "arena"
+      ]
+    }
+  ],
+  "boost_pads": [
+    {
+      "enabled": true,
+      "id": "pad_big_0",
+      "kind": "big",
+      "position": [
+        0.0,
+        -35.84,
+        0.08
+      ],
+      "radius": 2.08,
+      "rechargeTicks": 600
+    },
+    {
+      "enabled": true,
+      "id": "pad_big_1",
+      "kind": "big",
+      "position": [
+        0.0,
+        35.84,
+        0.08
+      ],
+      "radius": 2.08,
+      "rechargeTicks": 600
+    },
+    {
+      "enabled": true,
+      "id": "pad_big_2",
+      "kind": "big",
+      "position": [
+        40.96,
+        -30.72,
+        0.08
+      ],
+      "radius": 2.08,
+      "rechargeTicks": 600
+    },
+    {
+      "enabled": true,
+      "id": "pad_big_3",
+      "kind": "big",
+      "position": [
+        40.96,
+        30.72,
+        0.08
+      ],
+      "radius": 2.08,
+      "rechargeTicks": 600
+    },
+    {
+      "enabled": true,
+      "id": "pad_big_4",
+      "kind": "big",
+      "position": [
+        -40.96,
+        -30.72,
+        0.08
+      ],
+      "radius": 2.08,
+      "rechargeTicks": 600
+    },
+    {
+      "enabled": true,
+      "id": "pad_big_5",
+      "kind": "big",
+      "position": [
+        -40.96,
+        30.72,
+        0.08
+      ],
+      "radius": 2.08,
+      "rechargeTicks": 600
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_0",
+      "kind": "small",
+      "position": [
+        -42.4,
+        0.0,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_1",
+      "kind": "small",
+      "position": [
+        -41.84,
+        -17.92,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_2",
+      "kind": "small",
+      "position": [
+        -41.84,
+        17.92,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_3",
+      "kind": "small",
+      "position": [
+        -33.08,
+        -9.4,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_4",
+      "kind": "small",
+      "position": [
+        -33.08,
+        9.4,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_5",
+      "kind": "small",
+      "position": [
+        -28.16,
+        0.0,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_6",
+      "kind": "small",
+      "position": [
+        -24.84,
+        -35.84,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_7",
+      "kind": "small",
+      "position": [
+        -24.84,
+        35.84,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_8",
+      "kind": "small",
+      "position": [
+        -23.02,
+        -17.88,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_9",
+      "kind": "small",
+      "position": [
+        -23.02,
+        17.88,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_10",
+      "kind": "small",
+      "position": [
+        -10.36,
+        -20.48,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_11",
+      "kind": "small",
+      "position": [
+        -10.36,
+        20.48,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_12",
+      "kind": "small",
+      "position": [
+        -10.24,
+        0.0,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_13",
+      "kind": "small",
+      "position": [
+        0.0,
+        -10.24,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_14",
+      "kind": "small",
+      "position": [
+        0.0,
+        10.24,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_15",
+      "kind": "small",
+      "position": [
+        10.24,
+        0.0,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_16",
+      "kind": "small",
+      "position": [
+        10.36,
+        -20.48,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_17",
+      "kind": "small",
+      "position": [
+        10.36,
+        20.48,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_18",
+      "kind": "small",
+      "position": [
+        23.02,
+        -17.88,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_19",
+      "kind": "small",
+      "position": [
+        23.02,
+        17.88,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_20",
+      "kind": "small",
+      "position": [
+        24.84,
+        -35.84,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_21",
+      "kind": "small",
+      "position": [
+        24.84,
+        35.84,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_22",
+      "kind": "small",
+      "position": [
+        28.16,
+        0.0,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_23",
+      "kind": "small",
+      "position": [
+        33.08,
+        -9.4,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_24",
+      "kind": "small",
+      "position": [
+        33.08,
+        9.4,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_25",
+      "kind": "small",
+      "position": [
+        41.84,
+        -17.92,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_26",
+      "kind": "small",
+      "position": [
+        41.84,
+        17.92,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    },
+    {
+      "enabled": true,
+      "id": "pad_small_27",
+      "kind": "small",
+      "position": [
+        42.4,
+        0.0,
+        0.08
+      ],
+      "radius": 1.44,
+      "rechargeTicks": 240
+    }
+  ],
+  "entities": [
+    {
+      "id": "blue_spawn",
+      "type": "spawnpoint",
+      "position": [
+        -40.0,
+        0.0,
+        0.35
+      ],
+      "yaw": 0.0,
+      "tag": "blue",
+      "enabled": true
+    },
+    {
+      "id": "orange_spawn",
+      "type": "spawnpoint",
+      "position": [
+        40.0,
+        0.0,
+        0.35
+      ],
+      "yaw": 180.0,
+      "tag": "orange",
+      "enabled": true
+    }
+  ],
+  "glb_objects": [],
+  "vehicles": [
+    {
+      "id": "blue_car",
+      "template": "octane_rl",
+      "position": [
+        -40.0,
+        0.0,
+        0.2
+      ],
+      "yaw": 0.0,
+      "enabled": true,
+      "roll": 0.0,
+      "pitch": 0.0
+    },
+    {
+      "id": "orange_car",
+      "template": "octane_rl",
+      "position": [
+        40.0,
+        0.0,
+        0.2
+      ],
+      "yaw": 180.0,
+      "enabled": true,
+      "roll": 0.0,
+      "pitch": 0.0
+    }
+  ],
+  "chunks": [],
+  "attachments": [],
+  "generation_zones": [],
+  "npc_presets": [],
+  "weapon_overrides": [],
+  "interactions": []
+}

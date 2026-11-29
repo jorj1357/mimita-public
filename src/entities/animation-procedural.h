@@ -24,11 +24,26 @@ struct ProceduralFootIkConfig {
 
 struct ProceduralAimConfig {
     bool enabled = true;
-    float armWeight = 1.0f;
-    float headWeight = 0.8f;
-    float torsoYawWeight = 0.35f;
-    float torsoPitchWeight = 0.25f;
+    // Absolute aim blend: 0 = clip pose, 1 = point at the camera target.
+    bool absoluteArms = true;
+    float armWeight = 0.9f;
+    float headWeight = 0.9f;
+    float torsoYawWeight = 0.5f;
+    float torsoPitchWeight = 0.5f;
     float headPitchLimitDeg = 55.0f;
+};
+
+struct ProceduralGaitConfig {
+    bool enabled = true;
+    // 0 = keep the clip's leg target, 1 = use the gait target fully.
+    float weight = 1.0f;
+    float strideLengthM = 0.8f;
+    // Minimum forward placement of a plant; the plant sweep itself is derived
+    // from strideLengthM * (1 - swingFraction).
+    float leadM = 0.15f;
+    float swingFraction = 0.5f;
+    float liftM = 0.12f;
+    float minSpeedMps = 0.15f;
 };
 
 struct ProceduralClearanceConfig {
@@ -42,6 +57,7 @@ struct AnimationProceduralProfile {
     ProceduralFootIkConfig footIk;
     ProceduralAimConfig aim;
     ProceduralClearanceConfig clearance;
+    ProceduralGaitConfig gait;
 };
 
 class AnimationProceduralConfig {

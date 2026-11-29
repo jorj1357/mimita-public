@@ -25,6 +25,7 @@
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-render.h"
 #include "vehicles/vehicle-system.h"
+#include "vehicles/vehicle-test-driver.h"
 
 namespace {
 
@@ -734,6 +735,10 @@ void registerVehicleCommands()
                     yaw = kickoff.yaw;
                     break;
                 }
+            // Authored kickoffs sit on the floor; reset the chassis centre at
+            // the same clearance as va_spawn so the wheels are never born
+            // inside the floor slab.
+            position.z = std::max(position.z, 0.35f);
 
             if (::mimita::game::mpContextPtr() &&
                 ::mimita::game::mpContextPtr()->active)
@@ -785,6 +790,67 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "va_boost_hold",
+        "Hold full throttle + boost indefinitely (optional steer) for smoothness tests",
+        "va_boost_hold <on|off> [steer]",
+        [](const std::vector<std::string>& args) {
+            const uint32_t id = VehicleSystem::instance().localVehicleId();
+            VehicleState* state = VehicleSystem::instance().find(id);
+            if (!state)
+            {
+                Terminal::instance().addLog("[VEHICLE] not in a car");
+                return;
+            }
+            const bool enabled = args.empty() || args[0] != "0" &&
+                                 args[0] != "off" && args[0] != "false";
+            if (!enabled)
+            {
+                state->inputOverride = false;
+                state->inputOverrideTicks = 0;
+                state->pendingInput = VehicleInput{};
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.boost_hold", std::to_string(id),
+                    "full throttle + boost hold released", 0,
+                    {{"vehicle_id", id}, {"enabled", false}});
+                Terminal::instance().addLog("[VEHICLE] boost hold off");
+                return;
+            }
+            float steer = 0.0f;
+            if (args.size() >= 2)
+                parseFloat(args[1], steer);
+            VehicleInput input;
+            input.throttle = 1.0f;
+            input.clutch = 0.0f;
+            input.steer = std::clamp(steer, -1.0f, 1.0f);
+            input.boost = 1.0f;
+            state->infiniteBoost = true;
+            if (auto profile = VehicleSystem::instance().profileFor(*state))
+                state->boostCharge = profile->boost.max;
+            state->pendingInput = input;
+            state->inputOverride = true;
+            // The shared tick decrements only while this is positive; the max
+            // value keeps the hold active until va_boost_hold off.
+            state->inputOverrideTicks = std::numeric_limits<uint32_t>::max();
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                               "va_infboost 1");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.boost_hold", std::to_string(id),
+                "full throttle + boost held indefinitely", 0,
+                {{"vehicle_id", id},
+                 {"enabled", true},
+                 {"steer", input.steer},
+                 {"boost", state->boostCharge}});
+            Terminal::instance().addLog(
+                "[VEHICLE] boost hold on, steer=" +
+                std::to_string(input.steer));
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "va_ball_pass",
         "Throw the arena ball at the seated car (harder when far, with spin)",
         "va_ball_pass",
@@ -812,6 +878,238 @@ void registerVehicleCommands()
                 "vehicle.ballpass.request", std::to_string(id),
                 "client requested a server ball pass", 0,
                 {{"vehicle_id", id}});
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "va_wall_run",
+        "Scripted infinite-boost wall/ceiling run (~10 deg turn every 5-15 s)",
+        "va_wall_run <on|off> [seed]",
+        [](const std::vector<std::string>& args) {
+            const uint32_t id = VehicleSystem::instance().localVehicleId();
+            if (!VehicleSystem::instance().find(id))
+            {
+                Terminal::instance().addLog("[VEHICLE] not in a car");
+                return;
+            }
+            const bool enabled = args.empty() || args[0] != "0" &&
+                                 args[0] != "off" && args[0] != "false";
+            static uint32_t sSeed = 1;
+            uint32_t seed = sSeed++;
+            if (args.size() >= 2)
+                parseUint(args[1], seed);
+            setVehicleWallRun(id, enabled, seed);
+            if (enabled && ::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                               "va_infboost 1");
+            Terminal::instance().addLog(
+                enabled ? "[VEHICLE] wall run on, seed=" +
+                              std::to_string(seed)
+                        : "[VEHICLE] wall run off");
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "va_spawn",
+        "Spawn and seat a car at the nearest kickoff (or reset the current car)",
+        "va_spawn [template]",
+        [](const std::vector<std::string>& args) {
+            const std::string templateId =
+                args.empty() ? "octane_rl" : args[0];
+            const VehicleSpec* spec =
+                VehicleConfigRegistry::instance().find(templateId);
+            if (!spec)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] unknown template; run vehicle_reload");
+                return;
+            }
+            const MapObjectiveConfig& map =
+                MapConfigRegistry::instance().current();
+            const glm::vec3 playerPos = THE_PLAYER.pos;
+            const ArenaKickoffConfig* best = nullptr;
+            float bestDistance = std::numeric_limits<float>::max();
+            for (const ArenaKickoffConfig& kickoff : map.arena.kickoffs)
+            {
+                if (!kickoff.enabled)
+                    continue;
+                const float distance = glm::length(kickoff.position - playerPos);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = &kickoff;
+                }
+            }
+            glm::vec3 position =
+                best ? best->position : glm::vec3(-40.0f, 0.0f, 0.35f);
+            const float yaw = best ? best->yaw : 0.0f;
+            position.z = std::max(position.z, 0.35f);
+
+            // Keep the authoritative server in sync: it resets the seated car
+            // or moves a stranded player back to a kickoff.
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                               "va_spawn");
+
+            if (VehicleSystem::instance().hasLocalDriver())
+            {
+                if (VehicleSystem::instance().resetToPose(
+                        VehicleSystem::instance().localVehicleId(), position,
+                        yaw))
+                {
+                    Terminal::instance().addLog(
+                        "[VEHICLE] current car reset to the nearest kickoff");
+                    return;
+                }
+            }
+
+            const glm::mat4 transform =
+                glm::translate(glm::mat4(1.0f), position) *
+                glm::mat4_cast(glm::angleAxis(
+                    glm::radians(yaw), glm::vec3(0.0f, 0.0f, 1.0f)));
+            const uint32_t id =
+                VehicleSystem::instance().spawn(templateId, transform, 0);
+            if (id == 0)
+            {
+                Terminal::instance().addLog("[VEHICLE] spawn failed");
+                return;
+            }
+            const uint32_t actorId =
+                (::mimita::game::mpContextPtr() &&
+                 ::mimita::game::mpContextPtr()->active)
+                    ? ::mimita::game::mpContextPtr()->localPlayerId
+                    : 1u;
+            VehicleSystem::instance().enterLocalDriver(id, 0, actorId);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.spawn.command", std::to_string(id),
+                "spawned and seated a car at the nearest kickoff", 0,
+                {{"vehicle_id", id},
+                 {"template", templateId},
+                 {"position", {position.x, position.y, position.z}},
+                 {"yaw", yaw},
+                 {"actor_id", actorId}},
+                __FILE__, __LINE__, __func__);
+            Terminal::instance().addLog(
+                "[VEHICLE] spawned and seated id=" + std::to_string(id));
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "va_unstick",
+        "Reset the car, or teleport the player to the nearest kickoff if stranded",
+        "va_unstick",
+        [](const std::vector<std::string>&) {
+            const MapObjectiveConfig& map =
+                MapConfigRegistry::instance().current();
+            const glm::vec3 playerPos = THE_PLAYER.pos;
+            const ArenaKickoffConfig* best = nullptr;
+            float bestDistance = std::numeric_limits<float>::max();
+            for (const ArenaKickoffConfig& kickoff : map.arena.kickoffs)
+            {
+                if (!kickoff.enabled)
+                    continue;
+                const float distance = glm::length(kickoff.position - playerPos);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = &kickoff;
+                }
+            }
+            glm::vec3 position =
+                best ? best->position : glm::vec3(-40.0f, 0.0f, 0.35f);
+            const float yaw = best ? best->yaw : 0.0f;
+            position.z = std::max(position.z, 0.35f);
+            if (VehicleSystem::instance().hasLocalDriver())
+            {
+                VehicleSystem::instance().resetToPose(
+                    VehicleSystem::instance().localVehicleId(), position, yaw);
+            }
+            else
+            {
+                THE_PLAYER.pos = position + glm::vec3(0.0f, 0.0f, 1.0f);
+                THE_PLAYER.vel = glm::vec3(0.0f);
+            }
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+                MimitaNet::mpSendServerCommand(
+                    *::mimita::game::mpContextPtr(), "va_unstick");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "player.unstick", "local",
+                "player or car moved to the nearest kickoff", 0,
+                {{"position", {position.x, position.y, position.z}},
+                 {"yaw", yaw},
+                 {"had_vehicle", VehicleSystem::instance().hasLocalDriver()}},
+                __FILE__, __LINE__, __func__);
+            Terminal::instance().addLog("[VEHICLE] unstuck to the nearest kickoff");
+        }
+    });
+
+    // One-shot deterministic test starts. Spawning and entering in separate
+    // commands raced the journal, so the car sometimes never received input.
+    const auto startSeatedTest = [](const char* kind, const glm::vec3& position,
+                                    float yawDegrees) {
+        const glm::mat4 transform =
+            glm::translate(glm::mat4(1.0f), position) *
+            glm::mat4_cast(glm::angleAxis(
+                glm::radians(yawDegrees), glm::vec3(0.0f, 0.0f, 1.0f)));
+        const uint32_t id =
+            VehicleSystem::instance().spawn("octane_rl", transform, 0);
+        if (id == 0)
+        {
+            Terminal::instance().addLog("[VEHICLE] test spawn failed");
+            return;
+        }
+        const uint32_t actorId =
+            (::mimita::game::mpContextPtr() &&
+             ::mimita::game::mpContextPtr()->active)
+                ? ::mimita::game::mpContextPtr()->localPlayerId
+                : 1u;
+        VehicleSystem::instance().enterLocalDriver(id, 0, actorId);
+        VehicleState* state = VehicleSystem::instance().find(id);
+        if (state)
+        {
+            state->infiniteBoost = true;
+            if (auto profile = VehicleSystem::instance().profileFor(*state))
+                state->boostCharge = profile->boost.max;
+            VehicleInput input;
+            input.throttle = 1.0f;
+            input.clutch = 0.0f;
+            input.boost = 1.0f;
+            state->pendingInput = input;
+            state->inputOverride = true;
+            state->inputOverrideTicks =
+                std::numeric_limits<uint32_t>::max();
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.testrun", std::to_string(id), "seated test run started", 0,
+            {{"vehicle_id", id},
+             {"kind", kind},
+             {"position", {position.x, position.y, position.z}},
+             {"yaw_deg", yawDegrees}},
+            __FILE__, __LINE__, __func__);
+        Terminal::instance().addLog(
+            std::string("[VEHICLE] test run ") + kind + " id=" +
+            std::to_string(id));
+    };
+    Terminal::instance().registerCommand({
+        "va_wall_test",
+        "Spawn, seat and boost a car head-on at the +Y wall",
+        "va_wall_test",
+        [startSeatedTest](const std::vector<std::string>&) {
+            startSeatedTest("wall", glm::vec3(-40.0f, -20.0f, 0.35f), -90.0f);
+        }
+    });
+    Terminal::instance().registerCommand({
+        "va_goal_test",
+        "Spawn, seat and boost a car straight into the orange goal back",
+        "va_goal_test",
+        [startSeatedTest](const std::vector<std::string>&) {
+            startSeatedTest("goal", glm::vec3(52.0f, 0.0f, 0.35f), 0.0f);
         }
     });
 

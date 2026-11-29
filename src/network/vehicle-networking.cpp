@@ -73,6 +73,17 @@ float arenaBoostPadRemainingSeconds(std::size_t index)
     return std::max(0.0f, base - static_cast<float>(elapsed));
 }
 
+void mpPredictBoostPadDepleted(std::size_t index, float seconds)
+{
+    if (index >= kMaxBoostPads)
+        return;
+    MimitaNet::MultiplayerContext* ctx = ::mimita::game::mpContextPtr();
+    if (!ctx || !ctx->active)
+        return;
+    ctx->boostPadRemainingSeconds[index] = std::max(seconds, 0.0f);
+    sBoostPadStateMs[index] = boostPadNowMs();
+}
+
 namespace MimitaNet {
 namespace {
 
@@ -775,8 +786,13 @@ void resetVehicleToKickoff(VehicleState& vehicle, const glm::vec3& position,
         PhysicalEntitySystem::instance().find(vehicle.entityId);
     if (!entity)
         return;
+    // Authored kickoffs are at the floor (z=0.2-0.25). Resetting the chassis
+    // centre there buries the wheels and can start the car inside the floor
+    // slab. Keep the same safe clearance used by the spawn/command reset.
+    const glm::vec3 spawnPosition(position.x, position.y,
+                                  std::max(position.z, 0.35f));
     entity->transform =
-        glm::translate(glm::mat4(1.0f), position) *
+        glm::translate(glm::mat4(1.0f), spawnPosition) *
         glm::mat4_cast(glm::angleAxis(yaw, glm::vec3(0.0f, 0.0f, 1.0f)));
     entity->previousTransform = entity->transform;
     entity->orientation =
@@ -785,7 +801,7 @@ void resetVehicleToKickoff(VehicleState& vehicle, const glm::vec3& position,
     entity->angularVelocity = glm::vec3(0.0f);
     entity->sleeping = false;
     entity->sleepTicks = 0;
-    vehicle.origin = position;
+    vehicle.origin = spawnPosition;
     vehicle.originVelocity = glm::vec3(0.0f);
     vehicle.originAngularVelocity = glm::vec3(0.0f);
     vehicle.orientation = entity->orientation;
@@ -2525,6 +2541,9 @@ void mpProcessVehicleStatePacket(MultiplayerContext&,
             vehicle->clutch = entry.clutch;
             vehicle->handbrake = entry.handbrake;
         }
+        // The local predicted car owns its boost meter. The server's boost is
+        // not applied here: it would overwrite the local drain every packet.
+        // Pad refills are client-predicted by the vehicle fixed tick.
         const int seats = std::min<int>(MAX_VEHICLE_SEATS, entry.seatCount);
         vehicle->seatOccupants.assign(seats, 0);
         for (int s = 0; s < seats; ++s)

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "rocket_wall_ceiling_v1",
+  "description": "Infinite-boost scripted wall run: the car turns toward the long side wall, climbs it, reaches the ceiling, and leaves it. A ~10 degree steering burst is applied every 5-15 seconds (300-900 ticks) so the path is not a circle. Acceptance: at least 5 wall samples, at least 1 ceiling sample, at least 10 airborne samples after the wall, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held throughout.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "arena2",
+    "visibility": "visible",
+    "reuse_matching_run": true
+  },
+  "setup": [
+    {"id": "profile", "wait_for_event": "vehicle.profile.applied", "timeout_seconds": 60},
+    {"id": "seated", "wait_for_event": "vehicle.entered", "timeout_seconds": 60},
+    {"id": "settle", "wait_seconds": 1}
+  ],
+  "steps": [
+    {"id": "wall-test", "command": "va_wall_test", "delay_ms_after": 1000},
+    {"id": "probe", "command": "jitter_probe", "args": ["18"], "delay_ms_after": 500},
+    {"id": "drive", "wait_seconds": 16},
+    {"id": "stop", "command": "va_boost_hold", "args": ["off"], "delay_ms_after": 500},
+    {"id": "verdict", "wait_for_event": "jitter.verdict", "timeout_seconds": 30}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "jitter.verdict"},
+    {"type": "event_field_count_at_least", "event": "vehicle.state", "field": "surface_kind", "equals": "wall", "minimum": 5},
+    {"type": "event_field_count_at_least", "event": "vehicle.state", "field": "surface_kind", "equals": "ceiling", "minimum": 1},
+    {"type": "event_field_count_at_least", "event": "vehicle.state", "field": "airborne", "equals": true, "minimum": 10},
+    {"type": "event_absent", "event": "vehicle.jitter"},
+    {"type": "event_absent", "event": "vehicle.penetration"},
+    {"type": "event_absent", "event": "vehicle.out_of_world"},
+    {"type": "event_absent", "event": "vehicle.rest.tilted"},
+    {"type": "event_present", "event": "vehicle.wallrun"},
+    {"type": "event_field_count_at_least", "event": "vehicle.state", "field": "boost_input", "equals": 1, "minimum": 30},
+    {"type": "event_field_all_at_least", "event": "vehicle.state", "field": "boost_charge", "value": 1.0}
+  ],
+  "timeout_seconds": 150
+}

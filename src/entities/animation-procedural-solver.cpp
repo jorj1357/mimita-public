@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <unordered_map>
 
+#include "animation-gait.h"
 #include "player.h"
 #include "physics/movement/physics-raycast.h"
 #include "world/world.h"
@@ -12,16 +12,6 @@
 namespace AnimationProc {
 
 namespace {
-
-struct FootIkState {
-    float pitchDeg[2] = {0.0f, 0.0f};
-};
-
-std::unordered_map<const Player*, FootIkState>& footIkStates()
-{
-    static std::unordered_map<const Player*, FootIkState> states;
-    return states;
-}
 
 const PhysicalBodyPart* findPart(const Player& player, const char* name)
 {
@@ -63,86 +53,6 @@ bool groundBelow(const World& world, const glm::vec3& point, float& groundZ,
     return true;
 }
 
-FootIkLegResult solveLeg(const Player& player, const World& world,
-                         const ProceduralFootIkConfig& config,
-                         const PhysicalBodyPart& leg,
-                         const glm::vec3& forward, float dt,
-                         float& smoothedDeg)
-{
-    FootIkLegResult result;
-    const glm::vec3 foot = lowestColliderCorner(leg);
-    const glm::vec3 hip = glm::vec3(leg.worldTransform[3]);
-    const glm::vec3 probe = foot + forward * config.forwardBiasM;
-
-    float groundZ = 0.0f;
-    glm::vec3 normal(0.0f, 0.0f, 1.0f);
-    if (!groundBelow(world, probe, groundZ, &normal))
-        return result;
-
-    result.valid = true;
-    result.grounded = true;
-    result.groundZ = groundZ;
-    result.footZ = foot.z;
-
-    const glm::vec3 offset = foot - hip;
-    const float forwardComponent = glm::dot(offset, forward);
-    const float upComponent = offset.z;
-    const float radius =
-        std::sqrt(forwardComponent * forwardComponent +
-                  upComponent * upComponent);
-    if (radius < 0.05f)
-        return result;
-
-    const float targetZ = groundZ + config.groundOffsetM;
-    const float phi = std::atan2(upComponent, forwardComponent);
-    const float ratio = std::clamp((targetZ - hip.z) / radius, -1.0f, 1.0f);
-    float delta = std::asin(ratio) - phi;
-
-    // Hard no-behind constraint: the foot forward component must not fall
-    // behind -maxBehindM. Prefer the candidate angle nearest the ground solve.
-    const float resultingForward = radius * std::cos(phi + delta);
-    result.behindM = -resultingForward;
-    if (result.behindM > config.maxBehindM) {
-        const float targetForward = -config.maxBehindM;
-        const float cosine = std::clamp(targetForward / radius, -1.0f, 1.0f);
-        const float base = std::acos(cosine);
-        const float candidates[2] = {base, -base};
-        float best = delta;
-        float bestDistance = std::numeric_limits<float>::infinity();
-        for (float candidate : candidates) {
-            const float candidateDelta = candidate - phi;
-            const float distance = std::fabs(candidateDelta - delta);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = candidateDelta;
-            }
-        }
-        delta = best;
-        result.behindM = config.maxBehindM;
-    }
-
-    delta = glm::degrees(delta);
-    delta = std::clamp(delta, -config.maxHipAngleDeg,
-                       config.maxHipAngleDeg);
-
-    // The pose channel is the part's local pitch. Map the actor's lateral axis
-    // into the part frame so a mirrored leg rig keeps the same world direction.
-    const glm::vec3 actorRight(forward.y, -forward.x, 0.0f);
-    const glm::mat3 rotation(leg.worldTransform);
-    glm::vec3 localRight = actorRight;
-    if (std::fabs(glm::determinant(rotation)) > 1e-8f)
-        localRight = glm::inverse(rotation) * actorRight;
-    if (localRight.x < 0.0f)
-        delta = -delta;
-
-    const float response = std::max(0.0f, config.responseSeconds);
-    const float alpha = response <= 0.0001f
-        ? 1.0f : 1.0f - std::exp(-std::max(0.0f, dt) / response);
-    smoothedDeg += (delta - smoothedDeg) * alpha;
-    result.deltaDeg = smoothedDeg;
-    return result;
-}
-
 } // namespace
 
 FootIkResult solveFootIk(const Player& player, const World& world,
@@ -159,20 +69,105 @@ FootIkResult solveFootIk(const Player& player, const World& world,
     if (left == nullptr && right == nullptr)
         return result;
 
-    if (footIkStates().size() > 256)
-        footIkStates().clear();
-    FootIkState& state = footIkStates()[&player];
-
     // World Z is vertical; body yaw rotates around Z (see config/aimbody.json).
     const float yaw = glm::radians(player.yaw);
     const glm::vec3 forward(std::cos(yaw), std::sin(yaw), 0.0f);
 
-    if (left != nullptr)
-        result.left = solveLeg(player, world, profile.footIk, *left, forward,
-                               dt, state.pitchDeg[0]);
-    if (right != nullptr)
-        result.right = solveLeg(player, world, profile.footIk, *right, forward,
-                                dt, state.pitchDeg[1]);
+    struct LegSample {
+        bool valid = false;
+        glm::vec3 foot{0.0f};
+        glm::vec3 hip{0.0f};
+        float groundZ = 0.0f;
+        float reachM = 0.0f;
+    };
+    auto sampleLeg = [&](const PhysicalBodyPart* leg) {
+        LegSample sample;
+        if (leg == nullptr)
+            return sample;
+        sample.foot = lowestColliderCorner(*leg);
+        sample.hip = glm::vec3(leg->worldTransform[3]);
+        glm::vec3 normal(0.0f, 0.0f, 1.0f);
+        const glm::vec3 probe = sample.foot + forward * profile.footIk.forwardBiasM;
+        if (!groundBelow(world, probe, sample.groundZ, &normal))
+            return sample;
+        sample.reachM = glm::length(sample.foot - sample.hip);
+        sample.valid = sample.reachM > 0.1f;
+        return sample;
+    };
+
+    const LegSample leftSample = sampleLeg(left);
+    const LegSample rightSample = sampleLeg(right);
+
+    // Measure the rig's rest gap once so the render root can put the feet on
+    // the floor without touching the movement capsule.
+    if (leftSample.valid && rightSample.valid && player.ground.onGround) {
+        const float gap = glm::max(leftSample.foot.z - leftSample.groundZ,
+                                   rightSample.foot.z - rightSample.groundZ);
+        if (std::isfinite(gap) && std::fabs(gap) < 0.6f)
+            AnimGait::observeGrounding(player, player.avatarName().c_str(), gap,
+                                       leftSample.reachM);
+    }
+
+    const float speed = glm::length(glm::vec2(player.vel.x, player.vel.y));
+    const float reach = glm::max(leftSample.reachM, rightSample.reachM);
+    const float bodyGroundZ = (leftSample.valid && rightSample.valid)
+        ? (leftSample.groundZ + rightSample.groundZ) * 0.5f
+        : (leftSample.valid ? leftSample.groundZ : rightSample.groundZ);
+    const AnimGait::Output gait = AnimGait::update(
+        player, forward,
+        (leftSample.hip + rightSample.hip) * 0.5f,
+        leftSample.valid ? leftSample.foot : glm::vec3(0.0f),
+        rightSample.valid ? rightSample.foot : glm::vec3(0.0f),
+        speed, reach, bodyGroundZ, profile.gait, dt);
+    result.phase = gait.phase;
+    result.moving = gait.moving;
+    result.strideM = gait.strideM;
+    result.maxHorizontalReachM = gait.maxHorizontalReachM;
+    result.rigGapM = AnimGait::rigRestGapM(player);
+    result.rootOffsetZ = gait.rootOffsetM;
+
+    auto solveLegFor = [&](const LegSample& sample,
+                           const AnimGait::FootTarget& footTarget, int index) {
+        FootIkLegResult leg;
+        if (!sample.valid)
+            return leg;
+        leg.valid = true;
+        leg.grounded = true;
+        leg.planted = footTarget.planted;
+        leg.liftM = footTarget.liftM;
+        leg.slipM = footTarget.slipM;
+        leg.foot = sample.foot;
+        leg.hip = sample.hip;
+        leg.footZ = sample.foot.z;
+        leg.groundZ = sample.groundZ;
+        leg.behindM = -glm::dot(sample.foot - sample.hip, forward);
+
+        // Ground sample under the gait target, not under the current foot, so a
+        // planted target follows the floor and a swing target follows it too.
+        glm::vec3 target = footTarget.target;
+        target.z = sample.foot.z;
+        glm::vec3 normal(0.0f, 0.0f, 1.0f);
+        float targetGroundZ = sample.groundZ;
+        if (groundBelow(world, target, targetGroundZ, &normal))
+            leg.groundZ = targetGroundZ;
+        target.z = leg.groundZ + profile.footIk.groundOffsetM + footTarget.liftM;
+        leg.target = target;
+        leg.targetZ = target.z;
+
+        float appliedDeg = 0.0f;
+        float residualM = 0.0f;
+        leg.correction = AnimGait::solveHipCorrection(
+            player, index, sample.hip, sample.foot, target, forward,
+            gait.rigidReachM, profile.footIk.maxHipAngleDeg,
+            profile.footIk.responseSeconds, dt, appliedDeg, residualM);
+        leg.deltaDeg = appliedDeg;
+        leg.residualM = residualM;
+        leg.reachLimited = residualM > 0.01f;
+        return leg;
+    };
+
+    result.left = solveLegFor(leftSample, gait.left, 0);
+    result.right = solveLegFor(rightSample, gait.right, 1);
     result.valid = result.left.valid || result.right.valid;
     return result;
 }
@@ -234,12 +229,12 @@ WeaponClearanceResult checkWeaponClearance(
 void forgetActor(const Player* player)
 {
     if (player != nullptr)
-        footIkStates().erase(player);
+        AnimGait::forget(player);
 }
 
 void clearActorState()
 {
-    footIkStates().clear();
+    AnimGait::clear();
 }
 
 } // namespace AnimationProc

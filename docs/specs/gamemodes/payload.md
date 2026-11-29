@@ -116,6 +116,14 @@ Current behavior:
 - The resolver refuses untagged spawnpoints for a team that declares spawn tagging.
 - `serverSpawnTagSelfTest` now checks that Payload does not use the shared strategy and that both Payload maps contain enabled `attacker_spawn`/`defender_spawn` entities.
 
+Mimita Pipes (2026-11-28): the map is used for Payload but had `entities: []`,
+so no authored team spawns existed and the shared-anchor fallback put the
+player ~90 m from the cart. Two spawnpoint entities were added:
+`payload_attacker_spawn` at (26.0, -0.833, 843.101) on the route base beside
+the cart start, and `payload_defender_spawn` at (-120, 215, 904) near the
+route end. Any map used with Payload must author these tags; the untagged
+fallback is only a safety net for maps without spawn data.
+
 Runtime proof (2026-10-25, payload1, build 3197):
 - `gamemode.spawn-groups-resolved`: team A `(-312.59,-28.12,1150.36)`, team B `(-292.56,-64.83,2256.30)`, separation `1106.74`.
 - `gamemode.spawn-resolved` for the player: `candidate_count=1`, `fallback=authored-team-group`.

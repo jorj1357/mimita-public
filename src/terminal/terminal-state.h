@@ -8,7 +8,10 @@
 #include "entities/player.h"
 #include "camera.h"
 #include "world/world.h"
-#include "npc/npc.h"
+// NpcSystem is only held by pointer here. Keeping the full npc.h out of this
+// hub header cuts the NPC header fan-out: TUs that actually use Npc/NpcSystem
+// include npc/npc.h themselves.
+class NpcSystem;
 #include "combat/weapon-system.h"
 #include "replay/replay.h"
 #include "replay/replay-factory.h"

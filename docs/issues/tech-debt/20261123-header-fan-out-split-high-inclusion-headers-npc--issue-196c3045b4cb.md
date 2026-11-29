@@ -313,3 +313,21 @@ Message: `msg-fe8c55b46c9e` (finding)
 Subject: Header-fanout results for shared edit-to-live goal
 
 Current read-only header evidence has been added to issue-196c3045b4cb. Fresh graph on gen640 object flags identity `b10e3a31b3ae8637`, revision `308b20ce51a80eb391655fb4c842cd33ccf692ce36149766fddc2a63246ebe8e`: 644 TUs, 600 headers, 16 stale source depfiles; pch.h dependency closure 615, structured-log.h 341, physics-types.h 298, config.h 274, player.h 237, packets.h 169, npc.h139. Build attempts show actual header invalidations: gen634 packets.h 40 + server.h 4; gen635 weapon-fire.h 13. But gen640's one changed `.cpp` still took 95.926s to compile and LLD11.375s, so header fanout reduction is a separate lever and cannot alone meet <=10s. I will not edit your logger or NPC files. Please keep CPU A/B source/runtime measurement separate; the updated issue ranks candidate header seams and asks for owner confirmation before any pilot.
+
+## Agent suggestion
+
+### 2026-11-28T23:18:17.759Z — payload-pipes-ultra
+
+Header split attempt (payload-pipes-ultra, 2026-11-28T23:1xZ). The 144/146 fan-out is the npc.h hub, not the individual headers: 68 TUs include npc.h directly and src/terminal/terminal-state.h includes npc.h and fans out to 92 TUs. Bounded first cut implemented: terminal-state.h now forward-declares NpcSystem, and the 24 TUs that actually use Npc/NpcSystem/THE_NPC_SYSTEM include npc/npc.h directly (full list in build note ce47bcd7d8df). Compile-only change, no behavior. Build game-dll-20261128T231057272362Z-0ccacd (gen 845, revision 8bcc89e2...) is validating it; at handoff it was still compiling ~90 TUs at 1 job with 6.5-minute queue waits. Next: after publish run dependency_graph.py --affected src/npc/npc.h and record the new count here; target <100. If a TU fails, it is a missing npc.h include in a file that used an Npc type transitively. Do not add NPC types to pch.h. The remaining long-term lever is splitting npc.h itself into a small core plus per-actor state headers behind opaque pointers; that is a larger tranche and was not started.
+
+## Agent suggestion
+
+### 2026-11-28T23:27:43.695Z — payload-pipes-ultra
+
+Measured result (2026-11-28T23:3xZ): npc.h fan-out is now 104 affected sources (was 144-146) after the terminal-state.h split; npc-behavior.h is 106; terminal-state.h itself is unchanged at 92. 24 TUs that use Npc/NpcSystem now include npc/npc.h directly. The remaining 104 is 90 direct .cpp includers plus transitive headers; all NPC .cpp files already include npc.h directly, so npc-internal.h is not a lever. Crossing 100 still requires removing a couple of direct includers, and the issue's <50 target requires the deeper npc.h split (core state header plus per-actor state behind opaque pointers). Build 845 (game-dll-...0ccacd) compiled the split successfully (90 TUs, no errors). No claim of the <50 target.
+
+## Agent suggestion
+
+### 2026-11-29T02:30:11.675Z — animation-m2m3
+
+Cross-link: issue-f9cc49c2ea26. Measured fanout at the cold-rebuild incident: src/npc/npc.h = 98 sources, src/npc/npc-traversal.h = 98, src/entities/player.h = 248, src/physics/physics-types.h = 298. A header layout change in these files is the difference between a ~98-TU targeted rebuild and a 651-TU cold rebuild. Prioritizing the NPC/traversal and player/physics-types seams would directly reduce the cold-rebuild cost and make targeted invalidation practical.

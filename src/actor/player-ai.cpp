@@ -8,6 +8,7 @@
 * Does NOT own collision, damage, weapon formulas, or server authority.
 */
 #include "actor/player-ai.h"
+#include "npc/npc.h"
 
 #include <algorithm>
 #include <chrono>

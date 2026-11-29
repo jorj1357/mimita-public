@@ -22,3 +22,7 @@ inline float boostPadVisualRadius(const BoostPadConfig& pad)
 // server state packets. Returns 0 when the pad is collectible or the client is
 // not in a multiplayer arena.
 float arenaBoostPadRemainingSeconds(std::size_t index);
+
+// Client prediction: mark a pad depleted locally and start its display timer.
+// The server remains authoritative; its next state packet reconciles this.
+void mpPredictBoostPadDepleted(std::size_t index, float seconds);

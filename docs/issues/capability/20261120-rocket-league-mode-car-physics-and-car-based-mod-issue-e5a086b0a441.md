@@ -742,3 +742,129 @@ Reply with `agent-coord.py build approve build-request-b8e2a3722b70` or `agent-c
 ### 2026-11-28T22:44:15.737Z — rocket-rl-bounce-settle
 
 Runtime evidence (gen 837/839): client car mass is now 180 kg (server 180), camera 2.48 m third-person, ball render front_dot 0.99 with default-texture fallback, vehicle.infboost enabled with HUD 100, va_ball_pass hit the car (arena.ball.contact=1, no goal) at 40 m with speed 45/lift 2.37, and a 13 m reverse ended at z=0.30 with vehicle.penetration 0 and out_of_world 0. Fuzz gen 839 still showed one side rest at up_dot 0.308 plus 48 penetration/37 containment samples; gen 840 changes containment clearance to 0.42 m and settle righting to 22 rad/s2 for retest.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:09:02.357Z — rocket-rl-smooth-collision
+
+Message: `msg-159a1144fd9f` (build-approval)
+
+Subject: Build approval requested: build-request-8367db3d7434
+
+Build request build-request-8367db3d7434 from rocket-rl-smooth-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-boost-pads.h, src/network/vehicle-networking.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/debug/jitter-probe.h
+Expected seconds: 240
+Why: Retry after regenerating the packet registry; smooth collision batch unchanged
+
+Reply with `agent-coord.py build approve build-request-8367db3d7434` or `agent-coord.py build reject build-request-8367db3d7434 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:09:03.932Z — rocket-rl-smooth-collision
+
+Message: `msg-b69125c07b28` (build-approval)
+
+Subject: Build approval requested: build-request-8367db3d7434
+
+Build request build-request-8367db3d7434 from rocket-rl-smooth-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-boost-pads.h, src/network/vehicle-networking.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/debug/jitter-probe.h
+Expected seconds: 240
+Why: Retry after regenerating the packet registry; smooth collision batch unchanged
+
+Reply with `agent-coord.py build approve build-request-8367db3d7434` or `agent-coord.py build reject build-request-8367db3d7434 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:10:49.344Z — rocket-rl-smooth-collision
+
+Message: `msg-77a93795bbcd` (build-approval)
+
+Subject: Build approval requested: build-request-5996ede898c2
+
+Build request build-request-5996ede898c2 from rocket-rl-smooth-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-boost-pads.h, src/network/vehicle-networking.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/debug/jitter-probe.h
+Expected seconds: 240
+Why: Retry with the regenerated packet ledger (new source revision); smooth collision batch unchanged
+
+Reply with `agent-coord.py build approve build-request-5996ede898c2` or `agent-coord.py build reject build-request-5996ede898c2 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:10:50.539Z — rocket-rl-smooth-collision
+
+Message: `msg-11439449e479` (build-approval)
+
+Subject: Build approval requested: build-request-5996ede898c2
+
+Build request build-request-5996ede898c2 from rocket-rl-smooth-collision is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-boost-pads.h, src/network/vehicle-networking.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/debug/jitter-probe.h
+Expected seconds: 240
+Why: Retry with the regenerated packet ledger (new source revision); smooth collision batch unchanged
+
+Reply with `agent-coord.py build approve build-request-5996ede898c2` or `agent-coord.py build reject build-request-5996ede898c2 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-28T23:43:06.967Z — rocket-rl-smooth-collision
+
+Gen 848 (includes vehicle-networking.cpp) runtime: boost drains normally (HUD 79 after ~2 s), and arena.boostpad.predicted fired for pad_small_5 with before 66.9 -> after 78.9 (+12 immediately). jitter_probe 15 on the flat floor: vehicle accel_max 0.0509 (at the 0.05 threshold), camera ang_accel_max 0.0046, vehicle.jitter 0. No server crash after moving the filters outside the VehicleState/PhysicalEntity layout. Slope/ramp test blocked: isolated test servers 234109/234215 loaded the arena2 GLB stub (2 triangles) and spawned no vehicles; the earlier 233849 run did spawn them. Need a normal dev-loop arena run + jitter_probe 20 while driving the ramp/wall to prove the slope fix.
+
+## Agent suggestion
+
+### 2026-11-29T00:00:55.680Z — rocket-rl-boost-smooth-proof
+
+Added recovery commands and an automated boost-hold proof. Client: va_spawn (seat/spawn octane_rl at the nearest enabled kickoff), va_unstick (reset the seated car or teleport a stranded player), va_boost_hold on|off [steer] (infinite boost + full throttle held by an input override until released). Server: va_unstick/va_spawn resets the seated car or moves an unseated player to the nearest authored kickoff. Scenario devscripts/scenarios/rocket_boost_smooth_v1.json: fresh arena2 mode 60 run, jitter_probe 40, then full throttle+boost straight, right curve, left curve, orange reset, second wall run. Assertions: jitter.verdict vehicle.matches, window vehicle.accel_max <=0.05 and raw_lag <=0.25, vehicle.jitter/penetration/out_of_world/rest.tilted absent, boost_input=1 for >=30 vehicle.state samples, boost_charge never <1. Gen 852 already compiled both changed TUs; running the scenario as soon as it publishes.
+
+## Agent suggestion
+
+### 2026-11-29T00:01:27.843Z — rocket-rl-boost-smooth-proof
+
+Added recovery commands and an automated boost-hold proof. Client: va_spawn (seat/spawn octane_rl at the nearest enabled kickoff), va_unstick (reset the seated car or teleport a stranded player), va_boost_hold on|off [steer] (infinite boost + full throttle held by an input override until released). Server: va_unstick/va_spawn resets the seated car or moves an unseated player to the nearest authored kickoff. Scenario devscripts/scenarios/rocket_boost_smooth_v1.json: fresh arena2 mode 60 run, jitter_probe 40, then full throttle+boost straight, right curve, left curve, orange reset, second wall run. Assertions: jitter.verdict vehicle.matches, window vehicle.accel_max <=0.05 and raw_lag <=0.25, vehicle.jitter/penetration/out_of_world/rest.tilted absent, boost_input=1 for >=30 vehicle.state samples, boost_charge never <1. Gen 852 already compiled both changed TUs; running the scenario as soon as it publishes.
+
+## Agent suggestion
+
+### 2026-11-29T00:48:41.562Z — rocket-rl-boost-smooth-proof
+
+Runtime evidence from scenario rocket_boost_smooth_v1 on gen 855 (run 20261129_003906, client journal logs/2026-11-29/20261129_003906/client-01/events.jsonl). Direct observations: (1) The first 23 s of infinite-boost driving (straight, right curve, left curve from the blue kickoff) produced zero vehicle.penetration and zero vehicle.jitter; the only large jitter.window spike at probe t=23 s (vehicle accel_max 18.30 m, camera ang_accel 3.03 deg) coincides exactly with the va_car_reset teleport at journal t=93.46, so it is a probe artifact, not physics. (2) The second run from the orange kickoff (+40, yaw directions) drove diagonally to x=46.4,y=-29.5 at 17.0 m/s, hit the rounded corner at journal t=96.4, and in one tick lost speed 17.0 -> 3.8 m/s. (3) It then sank through the corner: telemetry z 0.4 -> -0.6 -> -1.2 -> -1.6 while x~47.9,y~-33, up_dot 1.00 -> 0.85 -> 0.53 -> 0.26 -> -0.13 -> -1.00, speed 0.2-0.5 m/s. (4) vehicle.penetration fired 43 times (first at t=97.86, resting_penetration 0.44-0.50 m, normal_z +/-1, speed 0.2-1.9) and vehicle.jitter fired 5 times (raw normal step 21.8-158.8 deg) while the car flipped in place underground. (5) vehicle.out_of_world stayed 0 and vehicle.rest.tilted stayed 0, because containArenaVehicle accepted z >= -3.0 as in-field and only projected below -3. First incorrect step: the containment guard treats the region between the arena floor (z=0) and the void kill plane as valid, so a corner/seam collision that pushes the chassis below the floor is never recovered. Contributing step: authored kickoffs reset the chassis centre at z=0.2-0.25 (inside the floor), and the wheel-supported chassis filter removes upward contacts whenever any wheel reports support, even at a wall/corner seam. Fix under build: containment requires z>=0 for both the field and goal mouth, kickoff resets use a 0.35 m clearance, and the wheel-supported filter is gated to up.z>0.7 (upright floor support). Scenario was also split into two probes with the reset outside any probe window so a teleport cannot contaminate the smoothness metric. Next proof will report the same fields.
+
+## Context
+
+### 2026-11-29T00:50:12.518Z — rocket-rl-boost-smooth-proof
+
+reproduction: Root dev-loop, fresh vehicle freeplay: python devscripts/dev-loop.py --scenario-file devscripts/scenarios/rocket_boost_smooth_v1.json (launch mode 60, map arena2). The scenario seats the local car, starts jitter_probe, holds full throttle + infinite boost with va_boost_hold, drives straight/right/left, resets while no probe is active, then repeats from the orange kickoff into the rounded corner. Manual equivalent: va_spawn, va_boost_hold on, drive the floor, ramps, walls and ceiling; inspect jitter.window/jitter.verdict, vehicle.jitter, vehicle.penetration, vehicle.out_of_world and vehicle.rest.tilted.
+expected_behavior: The car never snaps or jitters while driving floors, slopes, walls, ceilings or corners; it never enters or rests below the arena floor; it settles only on its wheels or roof, never on a side, edge, back or corner; small boost pads add 12 and big pads fill the meter immediately on the client.
+acceptance: rocket_boost_smooth_v1 passes on a pinned generation: jitter.verdict.vehicle.matches true with accel_max <=0.05 m and raw_lag_max <=0.25 m for every verdict; every jitter.window.vehicle.accel_max_m <=0.05 and raw_lag_max_m <=0.25; zero vehicle.jitter, vehicle.penetration, vehicle.out_of_world and vehicle.rest.tilted events; vehicle.state.boost_input==1 for at least 30 samples; boost_charge stays at maximum while held.
+paths: ['src/vehicles/vehicle-system.cpp', 'src/network/vehicle-networking.cpp', 'src/vehicles/vehicle-commands.cpp', 'src/physics/physical-entity.cpp', 'src/engine/engine-tick-camera.cpp', 'src/debug/jitter-probe.cpp', 'devscripts/scenarios/rocket_boost_smooth_v1.json']
+related_build: 855
+related_run: 20261129_003906
+evidence: {'text': 'Run 20261129_003906 on gen 855: first 23 s of infinite boost produced 0 penetration/jitter; a mid-probe reset teleport produced an 18.30 m probe spike (artifact); a 17 m/s rounded-corner impact at x=46.4,y=-29.5 pushed the car below the floor to z=-1.6 and produced 43 vehicle.penetration samples (0.44-0.50 m) plus 5 vehicle.jitter samples (21.8-158.8 deg) while it flipped in place; out_of_world and rest.tilted stayed 0 because containment accepted z>=-3. Fix under test: containment rejects z<0, resets use 0.35 m clearance, wheel-supported chassis filter is upright-only.'}
+risk: Arena contact and recovery authority: changing the containment lower bound and the chassis filter can affect wall/ceiling contact, goal mouths and void death. Needs a pinned arena run; no struct layout change.
+proof_expectation: Runtime proof on a pinned build: the scenario journal shows the acceptance fields above, with the before/after run IDs and journal paths recorded in the issue.
+
+## Agent suggestion
+
+### 2026-11-29T00:52:26.596Z — rocket-rl-boost-smooth-proof
+
+Additional first-cause evidence from the same run: the car entered the solid at the rounded corner because authoured profile collision has open extrusion ends. src/map/map-authored-geometry.cpp buildProfile (lines ~252-283) emits only the quad strip along the profile curve; it never emits end caps at -half/+half. buildCylinder explicitly adds caps for a full cylinder (lines ~310-325), so the omission is specific to profile blocks. In arena2.json the corner_se_ramp_lower/back_e_l_ramp_lower profiles are extruded along y with size.y=16.29/61.5; their inner ends (corner ramp end at y=-27.05) face the playfield. The failing car crossed that end face at x=44.5..46.4, y=-25.9..-29.5 at 17 m/s and ended up inside the ramp solid at z=0.4, then below the floor. Suggestion for the map-geometry owner: cap profile extrusion ends (a triangle fan from the profile's first point over the polyline, or an explicit solid back face) so a profile block is a closed solid; add a collision probe that fires a body at each profile end. I did not change map-authored-geometry.cpp: the containment/reset/filter fix is the current vehicle-side recovery, and capping all profile ends changes every map's collision and needs its own proof.
+
+## Agent suggestion
+
+### 2026-11-29T01:26:05.754Z — rocket-rl-boost-smooth-proof
+
+Measurement caveat: isolated test-run clients start hidden (IsWindowVisible=false), so the render loop ran ~15 fps and the probe collected 148 samples/10 s. The 0.8 m window spikes in those runs are frame pacing, not car jitter. After ShowWindow+SetForegroundWindow (hwnd 4065652, run 20261129_012128) the window is visible and the probe sample rate is the deciding check. Only verdicts with >=30 vehicle samples/s should be used for the smoothness claim.
+
+## Agent suggestion
+
+### 2026-11-29T02:33:05.536Z — rocket-rl-boost-smooth-proof
+
+Gen 863 full-rate side-wall run 20261129_023128 is the first clean wall result: client 0 out_of_world / 0 penetration / 0 vehicle.jitter, server 0/0/0, no vehicle.contact.dump (chassis never reached 0.1 m), raw_lag_max 0.086 m, camera ang_accel 0.00085 deg. Per-window vehicle accel 0.07, 0.02, 0.03, 0.05, 0.05, 0.03, 0.02 with 283-370 samples/s; only the first steering/wall-transition window is 0.068 vs the provisional 0.05. The fix: remove the diagonal profile back face, start all 10 lower wall-ramp profiles at the floor top (-0.01) instead of the 1 m sub-floor skirt, keep the end caps. A steady constant-turn probe is running to see whether a purely open-floor window is <=0.05. A separate gentle-steer run that crossed the centre ball produced client 6/30/0 (car-ball), server 0/0/0; that is car-ball, not the wall seam.
+
+## Agent suggestion
+
+### 2026-11-29T03:14:00.222Z — rocket-rl-boost-smooth-proof
+
+Full-rate wall/ceiling proof on gen 869 run 20261129_030333: a car spawned at (-40,0,0.35) and driven head-on into the +Y long wall reached 21 wall samples by 6 s (max z 8.64 m), then z max 15.66 m, 4 ceiling samples (up_dot_world_up < -0.7) and 163 airborne samples after leaving the surface. That is a real climb and fall, not a circle. The key fix was forcing near-horizontal floor-level profile segments to face up (gen 869); before that the car was pushed under the ramp start at z~0.3. One-shot va_wall_test/va_goal_test commands were added in gen 870/871 so spawn+seat+boost is deterministic. The two goal backs are now curved profiles in arena2.json (gen 865+), but the curved-goal up/down drive still needs a clean full-rate run: the last attempt ran at ~11.5 probe samples/s under host load and only reached z 2.02 m, so it is inconclusive. Valid proofs require >=30 samples/s.

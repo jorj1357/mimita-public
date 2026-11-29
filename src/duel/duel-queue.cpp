@@ -10,6 +10,7 @@
 */
 
 #include "duel/duel-queue.h"
+#include "npc/npc.h"
 #include "duel/duel-history.h"
 #include "debug/structured-log.h"
 #include "utils/thread-name.h"

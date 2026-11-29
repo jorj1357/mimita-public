@@ -10,6 +10,7 @@
 */
 
 #include "network/multiplayer-context.h"
+#include "npc/npc.h"
 #include "network/network-events.h"
 #include "game/socket-bridge-module.h"
 #include "game/resident-state-module.h"

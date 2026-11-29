@@ -7,6 +7,7 @@
 */
 
 #include "terminal/actor-commands.h"
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 
 #include <cstdio>

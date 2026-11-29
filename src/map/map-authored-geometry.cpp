@@ -275,10 +275,43 @@ void buildProfile(const AuthoredBlock& block,
         const glm::vec3 p2 = localPoint(axis, b.x, b.y, half);
         const glm::vec3 p3 = localPoint(axis, b.x, b.y, -half);
         const glm::vec3 normal = glm::cross(p1 - p0, p2 - p0);
-        const bool flip = block.profileFlip !=
-                          (glm::dot(normal, inwardHint) < 0.0f);
+        // Near-horizontal segments at the floor must face up. The horizontal
+        // inward hint cannot choose a vertical normal, and a down-facing ramp
+        // start pushes the car under the floor (run 20261129_025905: car at
+        // y=40.6, z=0.3 under the long-wall ramp).
+        const float midV = 0.5f * (a.y + b.y);
+        const bool forceUp = axis != 2 && midV < 2.0f &&
+                             std::fabs(normal.z) > 0.7f;
+        const bool flip = forceUp
+                              ? (normal.z < 0.0f)
+                              : (block.profileFlip !=
+                                 (glm::dot(normal, inwardHint) < 0.0f));
         pushTriangle(out, p0, p1, p2, flip);
         pushTriangle(out, p0, p2, p3, flip);
+    }
+    // Close both extrusion ends. Without caps a profile is an open shell: a
+    // car crossing the end face enters the solid and can end up below the
+    // floor (run 20261129_011419 at the arena2 corner ramp end, x=48.2,
+    // y=-24, z=-0). The cap is the area between the profile polyline and its
+    // end chord, and its normal points outward along the extrusion axis.
+    const glm::vec3 axisDir =
+        axis == 0 ? glm::vec3(1.0f, 0.0f, 0.0f)
+                  : (axis == 1 ? glm::vec3(0.0f, 1.0f, 0.0f)
+                               : glm::vec3(0.0f, 0.0f, 1.0f));
+    for (int end = -1; end <= 1; end += 2)
+    {
+        const float t = static_cast<float>(end) * half;
+        const glm::vec3 capStart =
+            localPoint(axis, pts[0].x, pts[0].y, t);
+        for (size_t i = 1; i + 1 < pts.size(); ++i)
+        {
+            const glm::vec3 a = localPoint(axis, pts[i].x, pts[i].y, t);
+            const glm::vec3 b = localPoint(axis, pts[i + 1].x, pts[i + 1].y, t);
+            const glm::vec3 n = glm::cross(a - capStart, b - capStart);
+            const bool flip =
+                glm::dot(n, axisDir * static_cast<float>(end)) < 0.0f;
+            pushTriangle(out, capStart, a, b, flip);
+        }
     }
 }
 

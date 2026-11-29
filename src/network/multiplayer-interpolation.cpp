@@ -9,6 +9,7 @@
 */
 
 #include "network/multiplayer-context.h"
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include "network/net_common.h"
 #include "network/simulation-constants.h"

@@ -29,6 +29,13 @@ inline glm::vec3 npcMuzzleOffset()
 
 bool tryFire(Npc& npc, const World& world, Player& player, float dt);
 
+// Rocket-jump self-launch. Aiming at a point below and slightly behind the
+// feet and marking the shot fired reuses the normal server projectile spawn:
+// the explosion applies the existing self-damage and knockback. Returns false
+// when the actor has no rocket weapon, no ammo, is reloading, has too little
+// health, or is on cooldown.
+bool trySelfLaunch(Npc& npc, const World& world, float dt);
+
 glm::vec3 applyAimError(const Npc& npc, glm::vec3 aimDir, float errorDeg);
 
 float aimErrorDegrees(float difficulty);

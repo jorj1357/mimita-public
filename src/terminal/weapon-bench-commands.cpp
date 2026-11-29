@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "npc/npc.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "weapon": "swordsword",
+  "socket": "hand.R",
+  "hand": "rightArm",
+  "offset": [0.0, 0.0, -0.5],
+  "rotationDegrees": [0.0, 0.0, 90.0],
+  "scale": [1.0, 1.0, 1.0],
+  "fire": {
+    "enabled": false,
+    "durationSeconds": 0.12,
+    "offset": [0.0, 0.0, 0.0],
+    "rotationDegrees": [0.0, 0.0, 0.0]
+  },
+  "reload": {
+    "enabled": false,
+    "offset": [0.0, 0.0, 0.0],
+    "rotationDegrees": [0.0, 0.0, 0.0]
+  },
+  "ads": {
+    "enabled": false,
+    "offset": [0.0, 0.0, 0.0],
+    "rotationDegrees": [0.0, 0.0, 0.0]
+  },
+  "supportHand": {
+    "enabled": false,
+    "target": "foregrip"
+  }
+}

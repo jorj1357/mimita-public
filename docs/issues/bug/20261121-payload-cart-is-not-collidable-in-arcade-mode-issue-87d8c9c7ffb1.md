@@ -404,3 +404,53 @@ Expected seconds: 150
 Why: Diagnose why the networked human capsule still passes through the payload cart mirror: log mirror shape/collision flags and a 1 Hz near-box event in the arcade entity sweep
 
 Reply with `agent-coord.py build approve build-request-3018940dd982` or `agent-coord.py build reject build-request-3018940dd982 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-28T23:02:07.167Z — payload-pipes-ultra
+
+PLAYER CONTACT PROVEN (2026-11-28T23:0xZ). Run 20261128_225951, gen 843, DLL build/game/generation-843/game-g843.dll sha a3c125329ac0ff88c1d5fc8457b9bd96ec7f807cb53facc2bf4e5c878f917bb1, map mimita-pipes, mode payload (launch mode 15, profile tdm-validation, client 'NPC Dev'). Fix enabled: the human now spawns at a real attacker spawnpoint added to config/maps/mimita-pipes.json (the map had no spawnpoint entities, so payload fell back to a generic spawn ~90 m from the cart). Client-01 journal: 4 collision.arcade_entity.near for actor 'NPC Dev' with shape=1 (Box), triangles=12, server_driven=true, and 2 collision.arcade_entity.sweep for actor 'NPC Dev', entity_id=1, contact points (37.33,-0.71,843.13) t=26.64 and (61.44,1.67,844.88) t=28.02, surface_velocity [29.96,0,1.52] (the moving cart). The capsule solve stops the player at the cart face: solve final (40.2,-0.7,844.2) vs cart +x face 39.3, and (61.1,1.4,845.9) vs face 60.1, i.e. ~0.8-0.9 m center separation (>= capsule radius). Correction effects stay tiny (sample collision.hot-correction correction 0.021 m, max_penetration 0.00094 m), no repeated cart correction thrash. Proof record id 43 result=proven, required event collision.arcade_entity.sweep; task payload-cart-arcade-contact remains owned by payload-arcade-collision-fix for acceptance/close. Caveat: the cart was pushed at ~30 m/s by six attackers, so the near samples show transient overlap during the high-speed carry; a stationary-cart walk is the clean visual no-penetration check. No human visual review yet.
+
+## Agent suggestion
+
+### 2026-11-28T23:57:23.216Z — payload-pipes-ultra
+
+Spawn-crash follow-up (payload-pipes-ultra, 2026-11-29T00:0xZ). The deterministic payload ACCESS_VIOLATION moved from adoptNewServerNpcs (server-npcs.cpp:795) to serverTeamBrainTick (server-gamemode.cpp:7800) after the adoption-iterator fix, both crashing on std::vector<Npc>::iterator::operator++ with wild read addresses. It persists with payload_ultra shared_enemy_knowledge/enemy_positions_through_walls set false, so the ultra awareness path is not required for the fault. This looks like a heap/layout corruption of the NpcSystem vector rather than two separate loop bugs. Object cache b10e3a31b3ae8637 is being quarantined for a clean rebuild to rule out stale translation units from the npc.h/npc-traversal.h layout changes (npc.h and traversal headers changed in 847/848). New issue for the crash is filed separately (ctx-0bae35d9ef9d). No fix claim; the cart proof (gen 843) remains valid and independent.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:57:30.278Z — payload-pipes-ultra
+
+Message: `msg-2962d5396305` (build-approval)
+
+Subject: Build approval requested: build-request-9662b87c573a
+
+Build request build-request-9662b87c573a from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/server-npcs.cpp, src/npc/npc.cpp, src/npc/npc-combat.cpp, src/npc/npc-traversal.cpp, src/network/server-gamemode.cpp, src/gamemode/payload-runtime.cpp
+Expected seconds: 900
+Why: Clean rebuild after quarantining object cache b10e3a31b3ae8637 to rule out stale Npc TU layout; verifies adoption fix and new payload metrics/traversal code
+
+Reply with `agent-coord.py build approve build-request-9662b87c573a` or `agent-coord.py build reject build-request-9662b87c573a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:57:35.069Z — payload-pipes-ultra
+
+Message: `msg-e63d7d2ec39a` (build-approval)
+
+Subject: Build approval requested: build-request-9662b87c573a
+
+Build request build-request-9662b87c573a from payload-pipes-ultra is waiting for a peer decision.
+
+Paths: src/network/server-npcs.cpp, src/npc/npc.cpp, src/npc/npc-combat.cpp, src/npc/npc-traversal.cpp, src/network/server-gamemode.cpp, src/gamemode/payload-runtime.cpp
+Expected seconds: 900
+Why: Clean rebuild after quarantining object cache b10e3a31b3ae8637 to rule out stale Npc TU layout; verifies adoption fix and new payload metrics/traversal code
+
+Reply with `agent-coord.py build approve build-request-9662b87c573a` or `agent-coord.py build reject build-request-9662b87c573a --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T00:12:32.706Z — payload-pipes-ultra
+
+Clean-rebuild/restart record (payload-pipes-ultra, 2026-11-29T00:1xZ). Object cache b10e3a31b3ae8637 quarantined to b10e3a31b3ae8637.bak-20261128T235723Z. First clean attempt 43cb66 wedged: build worker PID 18680 and its cc1plus children stopped after ~9 min at 3 CPU-s each and no translation_unit.completed after sequence 19; the live game run 235837 and the dev-loop daemon were preserved. Retried as attempt c5290d (generation 853, revision a740122e..., 8 jobs, fresh cache) at 00:10:38Z. It is compiling ~651 TUs at ~50 s each under load (~1 h). Runtime crash attribution is still open; features/metrics are compiled in 848 but unverified at runtime.

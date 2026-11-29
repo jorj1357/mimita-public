@@ -15,6 +15,7 @@
 
 #include "camera.h"
 #include "debug/debug-visuals.h"
+#include "debug/jitter-probe.h"
 #include "debug/structured-log.h"
 #include "gamemode/map-config.h"
 #include "physics/physical-entity.h"
@@ -106,6 +107,10 @@ void drawVehicleWheels(const Camera& camera)
         // led/jittered by one tick.
         const glm::mat4 renderTransform =
             physicalEntityRenderTransform(*entity);
+        if (state.id == vehicles.localVehicleId())
+            JitterProbe::sampleVehiclePose(
+                state.id, glm::vec3(renderTransform[3]),
+                glm::vec3(entity->transform[3]));
         const glm::quat chassisRotation =
             glm::normalize(glm::quat_cast(glm::mat3(renderTransform)));
         const unsigned int texture = gTextures.getPath(

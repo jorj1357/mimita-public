@@ -1648,6 +1648,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     npc.jumpCooldown = std::max(0.0f, npc.jumpCooldown - safeDt);
     npc.attackCooldown = std::max(0.0f, npc.attackCooldown - safeDt);
     npc.weaponSwitchCooldown = std::max(0.0f, npc.weaponSwitchCooldown - safeDt);
+    npc.rocketJumpCooldown = std::max(0.0f, npc.rocketJumpCooldown - safeDt);
     npc.grenadeOpportunityCooldown = std::max(0.0f, npc.grenadeOpportunityCooldown - safeDt);
     npc.hitReactionTimer = std::max(0.0f, npc.hitReactionTimer - safeDt);
     npc.aimTimer = std::max(0.0f, npc.aimTimer);
@@ -2788,9 +2789,93 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             npc.staggeredNavResult = npc.navigator.update(
                 npc, navGoal, world, navMovement,
                 accumulatedThinkingDt, navSettings, policy,
-                &commitmentSettings);
+                &commitmentSettings, this);
             npc.hasStaggeredNavResult = true;
         } else ++npcNavigationSkipped;
+        // Ledge guard: an actor walking on a surface must not steer off an
+        // exposed edge into a void. Ordinary drops (route height delta below
+        // -1.5) stay exempt because they land somewhere; a drop with no landing
+        // surface at all is a void drop and is guarded like an exposed edge.
+        // Gap traversals remain exempt. The probe scales with speed so a fast
+        // actor is caught before it leaves the floor. This is a movement
+        // constraint, not a collision query replacement.
+        const bool intendedDrop = npc.staggeredNavResult.heightDelta <= -1.5f;
+        bool voidDrop = false;
+        if (intendedDrop && !npc.staggeredNavResult.hasGap &&
+            glm::length(npc.staggeredNavResult.dir) > 0.01f)
+        {
+            const glm::vec3 dropDir = glm::normalize(npc.staggeredNavResult.dir);
+            const float dropProbe = std::clamp(
+                1.2f + glm::length(glm::vec2(npc.body.vel.x, npc.body.vel.y)) * 0.10f,
+                1.2f, 4.0f);
+            const glm::vec3 dropProbePos = npc.body.pos + dropDir * dropProbe;
+            // 40 world units is deeper than any supported drop height; no
+            // surface within it means the route would walk into the void.
+            const float landingZ = NpcNavigation::groundHeightAt(
+                world, dropProbePos, 40.0f, 0.35f);
+            voidDrop = landingZ <= -1.0e5f;
+        }
+        if (npc.sensors.touchFloor && !npc.staggeredNavResult.hasGap &&
+            (!intendedDrop || voidDrop) &&
+            glm::length(npc.staggeredNavResult.dir) > 0.01f)
+        {
+
+            const glm::vec3 dir = glm::normalize(npc.staggeredNavResult.dir);
+            const float planarSpeed = glm::length(
+                glm::vec2(npc.body.vel.x, npc.body.vel.y));
+            const float probe = std::clamp(1.2f + planarSpeed * 0.10f,
+                                           1.2f, 4.0f);
+            auto floorAhead = [&](const glm::vec3& d) {
+                const glm::vec3 p = npc.body.pos + d * probe;
+                const float floorZ = NpcNavigation::groundHeightAt(
+                    world, p, 2.0f, 0.35f);
+                return floorZ > -1.0e5f && floorZ >= npc.body.pos.z - 2.0f;
+            };
+            if (!floorAhead(dir))
+            {
+                glm::vec3 chosen(0.0f);
+                for (float angleDeg : {35.0f, -35.0f, 70.0f, -70.0f,
+                                       110.0f, -110.0f})
+                {
+                    const float r = glm::radians(angleDeg);
+                    const glm::vec3 d(
+                        std::cos(r) * dir.x - std::sin(r) * dir.y,
+                        std::sin(r) * dir.x + std::cos(r) * dir.y, 0.0f);
+                    if (floorAhead(d)) { chosen = d; break; }
+                }
+                npc.staggeredNavResult.dir = chosen;
+                if (glm::length(chosen) < 0.01f)
+                    npc.staggeredNavResult.blocked = true;
+                static thread_local auto sLastLedgeLog =
+                    std::chrono::steady_clock::time_point{};
+                const auto nowLedge = std::chrono::steady_clock::now();
+                if (nowLedge - sLastLedgeLog >= std::chrono::seconds(1))
+                {
+                    sLastLedgeLog = nowLedge;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::NpcMovement,
+                        // Important, not Verbose: npc_movement is configured at
+                        // important in config/debuglogger.json, so a Verbose
+                        // event never reaches events.jsonl and the ledge guard
+                        // acceptance clause could not be evidenced. The 1 Hz
+                        // thread-local bound above keeps this bounded.
+                        StructuredLevel::Important, "npc.ledge-guard",
+                        std::to_string(npc.id),
+                        "exposed edge rejected a steering direction",
+                        static_cast<uint32_t>(npc.sensors.time * 60.0f),
+                        {{"actor", npc.id},
+                         {"team", npc.body.matchTeam},
+                         {"probe_m", probe},
+                         {"dir", {dir.x, dir.y}},
+                         {"chosen_dir", {chosen.x, chosen.y}},
+                         {"pos", {npc.body.pos.x, npc.body.pos.y,
+                                  npc.body.pos.z}},
+                         {"velocity", {npc.body.vel.x, npc.body.vel.y,
+                                        npc.body.vel.z}}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+            }
+        }
         NpcNavResult& mutableNav = npc.staggeredNavResult;
         bool objectivePlanFallback = false;
         bool objectivePlanAttempted = false;
@@ -2911,6 +2996,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 dash = true;
             if (trav.downDash && navMovement && navMovement->downDashEnabled)
                 wantDownDash = true;
+            if (trav.rocketJump && npc.sensors.touchFloor)
+                npc.rocketJumpRequested = true;
         }
     }
 
@@ -3994,6 +4081,12 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                      glm::length(glm::vec2(netDisplacement.x,
                                            netDisplacement.y)) *
                          kNpcMetersPerWorldUnit},
+                    {"life_path_efficiency",
+                     npc.movementMetricsPlanarDistanceM > 0.001f
+                         ? glm::length(glm::vec2(netDisplacement.x,
+                                                 netDisplacement.y)) /
+                               npc.movementMetricsPlanarDistanceM
+                         : 0.0f},
                     {"local_radius_units", localDwellRadiusUnits},
                     {"local_radius_m", kNpcLocalDwellRadiusMeters},
                     {"local_dwell_seconds",
@@ -4317,6 +4410,19 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     } else if (!attack && npc.sensors.hasTarget && !npc.cachedLoSBlocked &&
                npc.attackCooldown <= 0.0f && npc.reactionTimer <= 0.0f) {
         attack = true;
+    }
+
+    // Rocket-jump self-launch owns this tick's attack intent. The traversal
+    // layer requested it; the shared projectile/explosion path applies the
+    // self-damage and knockback.
+    if (npc.rocketJumpRequested)
+    {
+        npc.rocketJumpRequested = false;
+        if (NpcCombat::trySelfLaunch(npc, world, safeDt))
+        {
+            attack = false;
+            npc.timeSinceLastShot = 0.0f;
+        }
     }
 
     emitAttackGate(npc, attack, sameTeamTarget,

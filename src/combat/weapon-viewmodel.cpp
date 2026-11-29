@@ -5,6 +5,7 @@
 #include "combat/weapon-model-cache.h"
 #include "combat/weapon-collision-config.h"
 #include "combat/weapon-melee-config.h"
+#include "combat/weapon-pose.h"
 
 #include <algorithm>
 #include <chrono>
@@ -205,9 +206,50 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
         hasConfig = (vmcfg != nullptr);
     }
 
+    // Authored held-weapon pose (config/weapons/pose/<weapon>.json) is the
+    // single owner when present: one pose feeds the viewmodel, the third-person
+    // weapon transform, the muzzle, and the projectile origin.
+    const WeaponPoseDef* poseDef = (def && !def->id.empty())
+        ? WeaponPoseConfig::instance().forWeapon(def->id) : nullptr;
+    glm::vec3 poseBaseOffset = vmcfg ? vmcfg->positionOffset : glm::vec3(0.0f);
+    glm::vec3 poseBaseRotation =
+        vmcfg ? vmcfg->rotationDegrees : glm::vec3(0.0f);
+    glm::vec3 poseBaseScale = vmcfg ? vmcfg->scale : glm::vec3(1.0f);
+    bool poseFireEnabled = vmcfg && vmcfg->hasFireAnim;
+    float poseFireDuration = vmcfg ? vmcfg->fireAnim.duration : 0.12f;
+    glm::vec3 poseFireOffset =
+        vmcfg ? vmcfg->fireAnim.positionOffset : glm::vec3(0.0f);
+    glm::vec3 poseFireRotation =
+        vmcfg ? vmcfg->fireAnim.rotationOffset : glm::vec3(0.0f);
+    bool poseReloadEnabled = vmcfg && vmcfg->hasReloadPose;
+    glm::vec3 poseReloadOffset =
+        vmcfg ? vmcfg->reloadPose.position : glm::vec3(0.0f);
+    glm::vec3 poseReloadRotation =
+        vmcfg ? vmcfg->reloadPose.rotation : glm::vec3(0.0f);
+    bool poseAdsEnabled = vmcfg && vmcfg->ads.enabled;
+    glm::vec3 poseAdsOffset =
+        vmcfg ? vmcfg->ads.positionOffset : glm::vec3(0.0f);
+    glm::vec3 poseAdsRotation =
+        vmcfg ? vmcfg->ads.rotationDegrees : glm::vec3(0.0f);
+    if (poseDef != nullptr) {
+        poseBaseOffset = poseDef->offset;
+        poseBaseRotation = poseDef->rotationDegrees;
+        poseBaseScale = poseDef->scale;
+        poseFireEnabled = poseDef->fire.enabled;
+        poseFireDuration = poseDef->fire.durationSeconds;
+        poseFireOffset = poseDef->fire.offset;
+        poseFireRotation = poseDef->fire.rotationDegrees;
+        poseReloadEnabled = poseDef->reload.enabled;
+        poseReloadOffset = poseDef->reload.offset;
+        poseReloadRotation = poseDef->reload.rotationDegrees;
+        poseAdsEnabled = poseDef->ads.enabled;
+        poseAdsOffset = poseDef->ads.offset;
+        poseAdsRotation = poseDef->ads.rotationDegrees;
+    }
+
     // Camera/ADS presentation blend. This is a sight-alignment offset relative
     // to the physical hand; it never changes authoritative damage or hit logic.
-    const bool adsWanted = hasConfig && vmcfg && vmcfg->ads.enabled &&
+    const bool adsWanted = hasConfig && vmcfg && poseAdsEnabled &&
         player.weaponAimDownSights;
     const float adsRate = (hasConfig && vmcfg && vmcfg->ads.blendSeconds > 0.0f)
         ? 3.0f / vmcfg->ads.blendSeconds
@@ -484,16 +526,16 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
                            glm::translate(glm::mat4(1.0f), offset) *
                            glm::translate(glm::mat4(1.0f), -collisionGrip);
 
-        // Apply JSON config viewmodel transforms (local space: +Y = forward/barrel, +X = right, +Z = up)
+        // Apply the authored pose transforms (local space: +Y = forward/barrel, +X = right, +Z = up)
         if (hasConfig && vmcfg && vmcfg->enabled) {
             glm::mat4 confTransform(1.0f);
-            confTransform = glm::translate(confTransform, vmcfg->positionOffset);
-            confTransform = glm::rotate(confTransform, glm::radians(vmcfg->rotationDegrees.x), glm::vec3(1,0,0));
-            confTransform = glm::rotate(confTransform, glm::radians(vmcfg->rotationDegrees.y), glm::vec3(0,1,0));
-            confTransform = glm::rotate(confTransform, glm::radians(vmcfg->rotationDegrees.z), glm::vec3(0,0,1));
+            confTransform = glm::translate(confTransform, poseBaseOffset);
+            confTransform = glm::rotate(confTransform, glm::radians(poseBaseRotation.x), glm::vec3(1,0,0));
+            confTransform = glm::rotate(confTransform, glm::radians(poseBaseRotation.y), glm::vec3(0,1,0));
+            confTransform = glm::rotate(confTransform, glm::radians(poseBaseRotation.z), glm::vec3(0,0,1));
             float s = std::max(player.sizeScale, 0.001f);
             const auto& sc = SizeScalingConfig::instance().data();
-            confTransform = glm::scale(confTransform, vmcfg->scale * sc.scale(1.0f, sc.weaponSizeExponent, s));
+            confTransform = glm::scale(confTransform, poseBaseScale * sc.scale(1.0f, sc.weaponSizeExponent, s));
             weaponTransform = weaponTransform * confTransform;
 
             // ── Per-weapon animation blending ──────────────────────────
@@ -509,7 +551,7 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
             mFireTimer = std::max(0.0f, mFireTimer - dt);
 
             // Reload pose blend target
-            mReloadBlend = isReloading && vmcfg->hasReloadPose ? 1.0f : 0.0f;
+            mReloadBlend = isReloading && poseReloadEnabled ? 1.0f : 0.0f;
 
             // Spring-smooth reload blend
             float springK = 12.0f;
@@ -520,11 +562,11 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
             mReloadBlendCurrent = glm::clamp(mReloadBlendCurrent, 0.0f, 1.0f);
 
             // Apply fire animation offset (local space)
-            if (mFireTimer > 0.0f && vmcfg->hasFireAnim) {
-                float progress = 1.0f - (mFireTimer / vmcfg->fireAnim.duration);
+            if (mFireTimer > 0.0f && poseFireEnabled) {
+                float progress = 1.0f - (mFireTimer / std::max(0.01f, poseFireDuration));
                 float easeOut = 1.0f - (1.0f - progress) * (1.0f - progress);
-                glm::vec3 firePos = vmcfg->fireAnim.positionOffset * (1.0f - easeOut);
-                glm::vec3 fireRot = vmcfg->fireAnim.rotationOffset * (1.0f - easeOut);
+                glm::vec3 firePos = poseFireOffset * (1.0f - easeOut);
+                glm::vec3 fireRot = poseFireRotation * (1.0f - easeOut);
                 weaponTransform = glm::translate(weaponTransform, firePos);
                 weaponTransform = glm::rotate(weaponTransform, glm::radians(fireRot.x), glm::vec3(1,0,0));
                 weaponTransform = glm::rotate(weaponTransform, glm::radians(fireRot.y), glm::vec3(0,1,0));
@@ -537,10 +579,10 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
             }
 
             // Apply reload pose blend (overrides idle, fire anim stops if reload started)
-            if (vmcfg->hasReloadPose && mReloadBlendCurrent > 0.001f) {
+            if (poseReloadEnabled && mReloadBlendCurrent > 0.001f) {
                 float b = mReloadBlendCurrent;
-                glm::vec3 rpPos = vmcfg->reloadPose.position * b;
-                glm::vec3 rpRot = vmcfg->reloadPose.rotation * b;
+                glm::vec3 rpPos = poseReloadOffset * b;
+                glm::vec3 rpRot = poseReloadRotation * b;
                 weaponTransform = glm::translate(weaponTransform, rpPos);
                 weaponTransform = glm::rotate(weaponTransform, glm::radians(rpRot.x), glm::vec3(1,0,0));
                 weaponTransform = glm::rotate(weaponTransform, glm::radians(rpRot.y), glm::vec3(0,1,0));
@@ -558,9 +600,9 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
             weaponTransform = glm::rotate(weaponTransform, glm::radians(mRecoilRotation.z), glm::vec3(0,0,1));
 
             glm::mat4 adsLocal(1.0f);
-            if (hasConfig && vmcfg && vmcfg->ads.enabled && mAdsBlend > 0.0001f) {
-                const glm::vec3 adsPos = vmcfg->ads.positionOffset * mAdsBlend;
-                const glm::vec3 adsRot = vmcfg->ads.rotationDegrees * mAdsBlend;
+            if (hasConfig && vmcfg && poseAdsEnabled && mAdsBlend > 0.0001f) {
+                const glm::vec3 adsPos = poseAdsOffset * mAdsBlend;
+                const glm::vec3 adsRot = poseAdsRotation * mAdsBlend;
                 adsLocal = glm::translate(adsLocal, adsPos);
                 adsLocal = glm::rotate(adsLocal, glm::radians(adsRot.x), glm::vec3(1,0,0));
                 adsLocal = glm::rotate(adsLocal, glm::radians(adsRot.y), glm::vec3(0,1,0));
@@ -595,29 +637,29 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
             glm::mat4 extraTransform(1.0f);
             if (hasConfig && vmcfg && vmcfg->enabled) {
                 glm::mat4 confTransform(1.0f);
-                confTransform = glm::translate(confTransform, vmcfg->positionOffset);
-                confTransform = glm::rotate(confTransform, glm::radians(vmcfg->rotationDegrees.x), glm::vec3(1,0,0));
-                confTransform = glm::rotate(confTransform, glm::radians(vmcfg->rotationDegrees.y), glm::vec3(0,1,0));
-                confTransform = glm::rotate(confTransform, glm::radians(vmcfg->rotationDegrees.z), glm::vec3(0,0,1));
+                confTransform = glm::translate(confTransform, poseBaseOffset);
+                confTransform = glm::rotate(confTransform, glm::radians(poseBaseRotation.x), glm::vec3(1,0,0));
+                confTransform = glm::rotate(confTransform, glm::radians(poseBaseRotation.y), glm::vec3(0,1,0));
+                confTransform = glm::rotate(confTransform, glm::radians(poseBaseRotation.z), glm::vec3(0,0,1));
                 float s2 = std::max(player.sizeScale, 0.001f);
                 const auto& sc2 = SizeScalingConfig::instance().data();
-                confTransform = glm::scale(confTransform, vmcfg->scale * sc2.scale(1.0f, sc2.weaponSizeExponent, s2));
+                confTransform = glm::scale(confTransform, poseBaseScale * sc2.scale(1.0f, sc2.weaponSizeExponent, s2));
                 extraTransform = confTransform;
 
-                if (mFireTimer > 0.0f && vmcfg->hasFireAnim) {
-                    float progress = 1.0f - (mFireTimer / vmcfg->fireAnim.duration);
+                if (mFireTimer > 0.0f && poseFireEnabled) {
+                    float progress = 1.0f - (mFireTimer / std::max(0.01f, poseFireDuration));
                     float easeOut = 1.0f - (1.0f - progress) * (1.0f - progress);
-                    glm::vec3 firePos = vmcfg->fireAnim.positionOffset * (1.0f - easeOut);
-                    glm::vec3 fireRot = vmcfg->fireAnim.rotationOffset * (1.0f - easeOut);
+                    glm::vec3 firePos = poseFireOffset * (1.0f - easeOut);
+                    glm::vec3 fireRot = poseFireRotation * (1.0f - easeOut);
                     extraTransform = glm::translate(extraTransform, firePos);
                     extraTransform = glm::rotate(extraTransform, glm::radians(fireRot.x), glm::vec3(1,0,0));
                     extraTransform = glm::rotate(extraTransform, glm::radians(fireRot.y), glm::vec3(0,1,0));
                     extraTransform = glm::rotate(extraTransform, glm::radians(fireRot.z), glm::vec3(0,0,1));
                 }
-                if (vmcfg->hasReloadPose && mReloadBlendCurrent > 0.001f) {
+                if (poseReloadEnabled && mReloadBlendCurrent > 0.001f) {
                     float b = mReloadBlendCurrent;
-                    glm::vec3 rpPos = vmcfg->reloadPose.position * b;
-                    glm::vec3 rpRot = vmcfg->reloadPose.rotation * b;
+                    glm::vec3 rpPos = poseReloadOffset * b;
+                    glm::vec3 rpRot = poseReloadRotation * b;
                     extraTransform = glm::translate(extraTransform, rpPos);
                     extraTransform = glm::rotate(extraTransform, glm::radians(rpRot.x), glm::vec3(1,0,0));
                     extraTransform = glm::rotate(extraTransform, glm::radians(rpRot.y), glm::vec3(0,1,0));
@@ -627,9 +669,9 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
                 extraTransform = glm::rotate(extraTransform, glm::radians(mRecoilRotation.x), glm::vec3(1,0,0));
                 extraTransform = glm::rotate(extraTransform, glm::radians(mRecoilRotation.y), glm::vec3(0,1,0));
                 extraTransform = glm::rotate(extraTransform, glm::radians(mRecoilRotation.z), glm::vec3(0,0,1));
-                if (vmcfg->ads.enabled && mAdsBlend > 0.0001f) {
-                    const glm::vec3 adsPos = vmcfg->ads.positionOffset * mAdsBlend;
-                    const glm::vec3 adsRot = vmcfg->ads.rotationDegrees * mAdsBlend;
+                if (poseAdsEnabled && mAdsBlend > 0.0001f) {
+                    const glm::vec3 adsPos = poseAdsOffset * mAdsBlend;
+                    const glm::vec3 adsRot = poseAdsRotation * mAdsBlend;
                     extraTransform = glm::translate(extraTransform, adsPos);
                     extraTransform = glm::rotate(extraTransform, glm::radians(adsRot.x), glm::vec3(1,0,0));
                     extraTransform = glm::rotate(extraTransform, glm::radians(adsRot.y), glm::vec3(0,1,0));
@@ -700,7 +742,11 @@ void WeaponViewModel::notifyShot(const WeaponDefinition& def, bool adsHeld)
             r.viewmodelRollPerShot) * scale;
     }
     const WeaponViewModelConfig* vmcfg = WeaponConfig::instance().get(def.id);
-    if (vmcfg && vmcfg->hasFireAnim)
+    const WeaponPoseDef* poseDef =
+        WeaponPoseConfig::instance().forWeapon(def.id);
+    if (poseDef != nullptr && poseDef->fire.enabled)
+        mFireTimer = std::max(0.01f, poseDef->fire.durationSeconds);
+    else if (vmcfg && vmcfg->hasFireAnim)
         mFireTimer = vmcfg->fireAnim.duration;
 }
 

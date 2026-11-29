@@ -108,6 +108,19 @@ struct PayloadRuntime
     bool blocked = false;
     bool rollingBack = false;
 
+    // Round team metrics. Seconds are accumulated in the interaction box; the
+    // blocked meters are the advance the push rules would have produced while a
+    // defender was in the box, i.e. the cart distance the defense denied.
+    float metricsElapsedSeconds = 0.0f;
+    float metricsAttackerSeconds = 0.0f;
+    float metricsDefenderSeconds = 0.0f;
+    float metricsBothSeconds = 0.0f;
+    float metricsBlockedSeconds = 0.0f;
+    float metricsBlockedMeters = 0.0f;
+    int metricsMaxAttackers = 0;
+    int metricsMaxDefenders = 0;
+    float metricsLastEmitSeconds = 0.0f;
+
     // Per-actor healing remainder in ticks. Keeps 1 HP / 10 ticks exact.
     std::unordered_map<uint32_t, float> healAccumulators;
 };

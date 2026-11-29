@@ -37,6 +37,12 @@ void sampleActorPose(std::uint32_t actorId, const char* part,
                      const glm::vec3& rawPosition,
                      float dt);
 
+// Vehicle render pose sample. `interpPosition` is the rendered (interpolated)
+// chassis position; `rawPosition` is the fixed-tick chassis pose.
+void sampleVehiclePose(std::uint32_t vehicleId,
+                       const glm::vec3& interpPosition,
+                       const glm::vec3& rawPosition);
+
 // Camera sample, in world space and Euler degrees.
 void sampleCamera(const glm::vec3& position, const glm::vec3& euler, float dt);
 

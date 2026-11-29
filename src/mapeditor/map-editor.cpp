@@ -2,6 +2,7 @@
 // 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
 #include "mapeditor/map-editor.h"
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include "debug/structured-log.h"
 #include "mapeditor/map-editor-projects.h"
@@ -39,6 +40,7 @@
 #include "entities/animation-clip-sampling.h"
 #include "entities/animation-overrides.h"
 #include "entities/animation-procedural.h"
+#include "combat/weapon-pose.h"
 #include "entities/animation-rotation.h"
 #include "game/game-state.h"
 #include "gamemode/map-config.h"
@@ -337,6 +339,11 @@ struct MapEditor::AnimationEditState {
     bool procLoaded = false;
     bool procDirty = false;
     bool procOpen = false;
+
+    // M4 weapon pose draft for live tuning.
+    WeaponPoseDef weaponPoseDraft;
+    bool weaponPoseLoaded = false;
+    std::string weaponPoseId;
 
     // Viewport part gizmo gesture. One undo snapshot is taken at gesture start.
     bool gizmoDragging = false;
@@ -3752,6 +3759,93 @@ bool MapEditor::animationScrub(int tick)
     return true;
 }
 
+bool MapEditor::animationSelectPart(const std::string& part)
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    const std::vector<std::string> names = animationPartNames();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (names[i] == part) {
+            mAnimationEdit->partIndex = (int)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapEditor::animationNextPart(int direction)
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    const std::vector<std::string> names = animationPartNames();
+    if (names.empty())
+        return false;
+    const int count = (int)names.size();
+    const int step = direction >= 0 ? 1 : -1;
+    mAnimationEdit->partIndex =
+        ((mAnimationEdit->partIndex + step) % count + count) % count;
+    return true;
+}
+
+bool MapEditor::animationKeyPart()
+{
+    if (editingAnimationClip() == nullptr)
+        return false;
+    keyAnimationPart();
+    return true;
+}
+
+bool MapEditor::animationNudge(const std::string& channel,
+                               const std::string& axisValue, float delta)
+{
+    if (editingAnimationClip() == nullptr)
+        return false;
+    int channelIndex = -1;
+    if (channel == "rotation" || channel == "rot") channelIndex = 0;
+    else if (channel == "translation" || channel == "pos" || channel == "move")
+        channelIndex = 1;
+    else if (channel == "scale" || channel == "scl") channelIndex = 2;
+    int axis = -1;
+    if (axisValue == "x" || axisValue == "0") axis = 0;
+    else if (axisValue == "y" || axisValue == "1") axis = 1;
+    else if (axisValue == "z" || axisValue == "2") axis = 2;
+    if (channelIndex < 0 || axis < 0)
+        return false;
+    nudgeAnimationChannel(channelIndex, axis, delta);
+    return true;
+}
+
+bool MapEditor::animationSave()
+{
+    return saveAnimationOverride();
+}
+
+bool MapEditor::animationReload()
+{
+    return reloadAnimationOverride();
+}
+
+bool MapEditor::animationUndo()
+{
+    if (!mAnimationEdit || mAnimationEdit->undo.empty())
+        return false;
+    undoAnimationEdit();
+    return true;
+}
+
+bool MapEditor::animationRedo()
+{
+    if (!mAnimationEdit || mAnimationEdit->redo.empty())
+        return false;
+    redoAnimationEdit();
+    return true;
+}
+
+std::string MapEditor::animationPart() const
+{
+    return editingAnimationPart();
+}
+
 // ── M2 editable clip state ────────────────────────────────────────
 const AnimClip* MapEditor::editingAnimationClip() const
 {
@@ -4651,6 +4745,86 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
     checkbox("clearance", &state.procDraft.clearance.enabled);
     slider("min clearance m",
            &state.procDraft.clearance.minMuzzleClearanceM, 0.0f, 1.0f);
+
+    uiDrawText("walk gait", x, y, 0.22f, text);
+    y += 22.0f;
+    checkbox("gait", &state.procDraft.gait.enabled);
+    slider("gait weight", &state.procDraft.gait.weight, 0.0f, 1.0f);
+    slider("stride m", &state.procDraft.gait.strideLengthM, 0.2f, 2.5f);
+    slider("lead m", &state.procDraft.gait.leadM, 0.0f, 0.5f);
+    slider("swing fraction", &state.procDraft.gait.swingFraction, 0.1f, 0.9f);
+    slider("lift m", &state.procDraft.gait.liftM, 0.0f, 0.5f);
+
+    // ── Weapon pose (M4) ───────────────────────────────────────────────
+    uiDrawText("weapon pose", x, y, 0.22f, text);
+    y += 22.0f;
+    WeaponPoseConfig& weaponPoseConfig = WeaponPoseConfig::instance();
+    if (!state.weaponPoseLoaded || state.weaponPoseId.empty()) {
+        const std::string equipped = THE_PLAYER.equippedWeaponId;
+        state.weaponPoseId = equipped.empty() ? "revolver" : equipped;
+        const WeaponPoseDef* pose =
+            weaponPoseConfig.forWeapon(state.weaponPoseId);
+        state.weaponPoseDraft = pose != nullptr ? *pose : WeaponPoseDef{};
+        state.weaponPoseDraft.present = true;
+        state.weaponPoseDraft.weapon = state.weaponPoseId;
+        weaponPoseConfig.setPreview(&state.weaponPoseDraft);
+        state.weaponPoseLoaded = true;
+    }
+    auto poseSlider = [&](const char* label, float* value, float lo,
+                          float hi) {
+        if (uiSlider(window, label, {x, y, w, 20.0f}, value, lo, hi))
+            weaponPoseConfig.setPreview(&state.weaponPoseDraft);
+        y += 26.0f;
+    };
+    poseSlider("w offset x", &state.weaponPoseDraft.offset.x, -1.0f, 1.0f);
+    poseSlider("w offset y", &state.weaponPoseDraft.offset.y, -1.0f, 1.0f);
+    poseSlider("w offset z", &state.weaponPoseDraft.offset.z, -1.0f, 1.0f);
+    poseSlider("w rot x", &state.weaponPoseDraft.rotationDegrees.x, -180.0f,
+               180.0f);
+    poseSlider("w rot y", &state.weaponPoseDraft.rotationDegrees.y, -180.0f,
+               180.0f);
+    poseSlider("w rot z", &state.weaponPoseDraft.rotationDegrees.z, -180.0f,
+               180.0f);
+    poseSlider("w scale x", &state.weaponPoseDraft.scale.x, 0.05f, 3.0f);
+    poseSlider("w scale y", &state.weaponPoseDraft.scale.y, 0.05f, 3.0f);
+    poseSlider("w scale z", &state.weaponPoseDraft.scale.z, 0.05f, 3.0f);
+    {
+        const float halfPoseW = (w - 6.0f) / 2.0f;
+        if (uiButton(window, "Save pose", {x, y, halfPoseW, 26.0f}, accent,
+                     "map-editor-weapon-pose-save", nullptr, nullptr, nullptr,
+                     nullptr, 0.22f).clicked) {
+            std::string error;
+            if (weaponPoseConfig.save(state.weaponPoseDraft, &error)) {
+                state.status = "weapon pose saved";
+            } else {
+                state.status = "weapon pose save failed: " + error;
+            }
+            notify(state.status);
+        }
+        if (uiButton(window, "Reload pose",
+                     {x + halfPoseW + 6.0f, y, halfPoseW, 26.0f}, accent,
+                     "map-editor-weapon-pose-reload", nullptr, nullptr, nullptr,
+                     nullptr, 0.22f).clicked) {
+            weaponPoseConfig.invalidate(state.weaponPoseId);
+            const WeaponPoseDef* pose =
+                weaponPoseConfig.forWeapon(state.weaponPoseId);
+            if (pose != nullptr)
+                state.weaponPoseDraft = *pose;
+            weaponPoseConfig.setPreview(&state.weaponPoseDraft);
+            state.status = "weapon pose reloaded";
+            notify(state.status);
+        }
+        y += 34.0f;
+    }
+
+    if (uiButton(window, "Unfreeze preview",
+                 {x, y, w, 28.0f}, accent, "map-editor-anim-unfreeze",
+                 nullptr, nullptr, nullptr, nullptr, 0.23f).clicked) {
+        setFreezeWorld(false);
+        state.status = "world unfrozen for live preview";
+        notify(state.status);
+    }
+    y += 36.0f;
 
     const float halfW = (w - 6.0f) / 2.0f;
     if (uiButton(window, "Save proc", {x, y, halfW, 28.0f}, active,

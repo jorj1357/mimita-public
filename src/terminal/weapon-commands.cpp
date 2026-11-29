@@ -1,4 +1,5 @@
 #include "combat/melee-client.h"
+#include "npc/npc.h"
 // 07 21 2026, 21 30
 /* purpose
 * Registers terminal commands for weapon firing, reload, equip, debug, and inspection controls.
@@ -26,8 +27,14 @@ using json = nlohmann::json;
 #include "combat/weapon-fire.h"
 #include "entities/animation-procedural.h"
 #include "entities/animation-procedural-solver.h"
+#include "combat/weapon-pose.h"
 
 bool gRocketPreview = false;
+
+namespace {
+WeaponPoseDef gWeaponPoseDraft;
+bool gWeaponPoseDraftActive = false;
+} // namespace
 #include "combat/weapon-data.h"
 #include "combat/weapon-config.h"
 #include "combat/weapon-registry.h"
@@ -766,6 +773,177 @@ void registerWeaponCommands()
             WeaponConfig::instance().reloadNow();
             WeaponData::registerBuiltinWeapons();
             Terminal::instance().addLog("[WEAPON CONFIG] Reloaded weapon definitions");
+        },
+        std::string(),
+        CommandCategory::Weapon
+    });
+
+    Terminal::instance().registerCommand({
+        "weapon_pose_select",
+        "Select a weapon pose for authoring and live preview",
+        "weapon_pose_select <weapon_id>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[WEAPON POSE] usage: weapon_pose_select <weapon_id>");
+                return;
+            }
+            const auto* pose =
+                WeaponPoseConfig::instance().forWeapon(args[0]);
+            gWeaponPoseDraft = pose != nullptr ? *pose : WeaponPoseDef{};
+            gWeaponPoseDraft.present = true;
+            gWeaponPoseDraft.weapon = args[0];
+            gWeaponPoseDraftActive = true;
+            WeaponPoseConfig::instance().setPreview(&gWeaponPoseDraft);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "editor.weapon.select", args[0], "weapon pose authoring target",
+                0, {{"weapon", args[0]}, {"had_file", pose != nullptr},
+                    {"offset", {gWeaponPoseDraft.offset.x,
+                                gWeaponPoseDraft.offset.y,
+                                gWeaponPoseDraft.offset.z}},
+                    {"socket", gWeaponPoseDraft.socket},
+                    {"hand", gWeaponPoseDraft.hand}});
+        },
+        std::string(),
+        CommandCategory::Weapon
+    });
+
+    Terminal::instance().registerCommand({
+        "weapon_pose_set",
+        "Set the selected weapon pose offset, rotation, or scale",
+        "weapon_pose_set <offset|rot|scale> <x> <y> <z>",
+        [](const std::vector<std::string>& args) {
+            if (!gWeaponPoseDraftActive || args.size() < 4) {
+                Terminal::instance().addLog(
+                    "[WEAPON POSE] select a weapon, then: weapon_pose_set <offset|rot|scale> x y z");
+                return;
+            }
+            glm::vec3 value(0.0f);
+            try {
+                value = glm::vec3(std::stof(args[1]), std::stof(args[2]),
+                                  std::stof(args[3]));
+            } catch (...) {
+                return;
+            }
+            if (args[0] == "offset")
+                gWeaponPoseDraft.offset = value;
+            else if (args[0] == "rot")
+                gWeaponPoseDraft.rotationDegrees = value;
+            else if (args[0] == "scale")
+                gWeaponPoseDraft.scale = glm::vec3(
+                    std::max(0.05f, value.x), std::max(0.05f, value.y),
+                    std::max(0.05f, value.z));
+            else
+                return;
+            WeaponPoseConfig::instance().setPreview(&gWeaponPoseDraft);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "editor.weapon.pose", gWeaponPoseDraft.weapon,
+                "weapon pose draft edited", 0,
+                {{"weapon", gWeaponPoseDraft.weapon}, {"field", args[0]},
+                 {"offset", {gWeaponPoseDraft.offset.x,
+                             gWeaponPoseDraft.offset.y,
+                             gWeaponPoseDraft.offset.z}},
+                 {"rotationDegrees", {gWeaponPoseDraft.rotationDegrees.x,
+                                      gWeaponPoseDraft.rotationDegrees.y,
+                                      gWeaponPoseDraft.rotationDegrees.z}},
+                 {"scale", {gWeaponPoseDraft.scale.x,
+                            gWeaponPoseDraft.scale.y,
+                            gWeaponPoseDraft.scale.z}}});
+        },
+        std::string(),
+        CommandCategory::Weapon
+    });
+
+    Terminal::instance().registerCommand({
+        "weapon_pose_save",
+        "Save the selected weapon pose to config/weapons/pose/<weapon>.json",
+        "weapon_pose_save",
+        [](const std::vector<std::string>&) {
+            if (!gWeaponPoseDraftActive) {
+                Terminal::instance().addLog(
+                    "[WEAPON POSE] select a weapon first");
+                return;
+            }
+            std::string error;
+            const bool saved =
+                WeaponPoseConfig::instance().save(gWeaponPoseDraft, &error);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                saved ? "editor.weapon.save" : "editor.weapon.save_failed",
+                gWeaponPoseDraft.weapon,
+                saved ? "weapon pose saved" : "weapon pose save failed", 0,
+                {{"weapon", gWeaponPoseDraft.weapon},
+                 {"path", WeaponPoseConfig::pathFor(gWeaponPoseDraft.weapon)},
+                 {"error", error}});
+            Terminal::instance().addLog(
+                saved ? "[WEAPON POSE] saved" : "[WEAPON POSE] save failed");
+        },
+        std::string(),
+        CommandCategory::Weapon
+    });
+
+    Terminal::instance().registerCommand({
+        "weapon_pose_reload",
+        "Hot reload the selected weapon pose from disk",
+        "weapon_pose_reload",
+        [](const std::vector<std::string>&) {
+            if (!gWeaponPoseDraftActive) {
+                Terminal::instance().addLog(
+                    "[WEAPON POSE] select a weapon first");
+                return;
+            }
+            WeaponPoseConfig::instance().invalidate(gWeaponPoseDraft.weapon);
+            const auto* pose =
+                WeaponPoseConfig::instance().forWeapon(gWeaponPoseDraft.weapon);
+            if (pose != nullptr)
+                gWeaponPoseDraft = *pose;
+            WeaponPoseConfig::instance().setPreview(&gWeaponPoseDraft);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "editor.weapon.reload", gWeaponPoseDraft.weapon,
+                "weapon pose hot reloaded", 0,
+                {{"weapon", gWeaponPoseDraft.weapon},
+                 {"present", pose != nullptr}});
+        },
+        std::string(),
+        CommandCategory::Weapon
+    });
+
+    Terminal::instance().registerCommand({
+        "weapon_pose_inspect",
+        "Report the selected pose and the live muzzle/projectile origin",
+        "weapon_pose_inspect",
+        [](const std::vector<std::string>&) {
+            Player& player = THE_PLAYER;
+            const glm::vec3 muzzle = glm::vec3(
+                player.weaponModelTransform *
+                glm::vec4(player.weaponMuzzleLocal, 1.0f));
+            const glm::vec3 grip = glm::vec3(
+                player.weaponModelTransform *
+                glm::vec4(player.weaponGripLocal, 1.0f));
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "weapon.pose.preview", player.username,
+                "weapon pose preview: muzzle, projectile and hit origin",
+                0,
+                {{"actor", player.username},
+                 {"weapon", gWeaponPoseDraft.weapon},
+                 {"weapon_id", player.equippedWeaponId},
+                 {"selected", gWeaponPoseDraftActive},
+                 {"offset", {gWeaponPoseDraft.offset.x,
+                             gWeaponPoseDraft.offset.y,
+                             gWeaponPoseDraft.offset.z}},
+                 {"rotationDegrees", {gWeaponPoseDraft.rotationDegrees.x,
+                                      gWeaponPoseDraft.rotationDegrees.y,
+                                      gWeaponPoseDraft.rotationDegrees.z}},
+                 {"scale", {gWeaponPoseDraft.scale.x,
+                            gWeaponPoseDraft.scale.y,
+                            gWeaponPoseDraft.scale.z}},
+                 {"muzzle", {muzzle.x, muzzle.y, muzzle.z}},
+                 {"grip", {grip.x, grip.y, grip.z}},
+                 {"owner_distance_m", glm::length(muzzle - player.pos)}});
         },
         std::string(),
         CommandCategory::Weapon

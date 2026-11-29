@@ -100,6 +100,18 @@ public:
     bool animationScrub(int tick);
     const std::string& animationClip() const { return mAnimationClip; }
 
+    // M2/M3 edit surface shared by the panel and terminal commands.
+    bool animationSelectPart(const std::string& part);
+    bool animationNextPart(int direction = 1);
+    bool animationKeyPart();
+    bool animationNudge(const std::string& channel, const std::string& axisValue,
+                        float delta);
+    bool animationSave();
+    bool animationReload();
+    bool animationUndo();
+    bool animationRedo();
+    std::string animationPart() const;
+
     void focusSelection();
     void renderWorld(Camera& camera);
     void renderUI(GLFWwindow* window);

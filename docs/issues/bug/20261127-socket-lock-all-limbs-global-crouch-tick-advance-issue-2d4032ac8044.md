@@ -227,3 +227,193 @@ Expected seconds: 180
 Why: Retry after the overlay-buffer syntax fix; M2 overrides and M3 foot IK/aim/clearance
 
 Reply with `agent-coord.py build approve build-request-b896cf1c5d74` or `agent-coord.py build reject build-request-b896cf1c5d74 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:57:29.480Z — animation-m2m3
+
+Message: `msg-b49e81a0ddbb` (build-approval)
+
+Subject: Build approval requested: build-request-1b8d9ffc6950
+
+Build request build-request-1b8d9ffc6950 from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/player-animation.cpp, src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: Foot IK axis fix + terminal edit command surface after runtime calibration
+
+Reply with `agent-coord.py build approve build-request-1b8d9ffc6950` or `agent-coord.py build reject build-request-1b8d9ffc6950 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:58:11.121Z — animation-m2m3
+
+Message: `msg-b72fa3b91048` (build-approval)
+
+Subject: Build approval requested: build-request-1b8d9ffc6950
+
+Build request build-request-1b8d9ffc6950 from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/player-animation.cpp, src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: Foot IK axis fix + terminal edit command surface after runtime calibration
+
+Reply with `agent-coord.py build approve build-request-1b8d9ffc6950` or `agent-coord.py build reject build-request-1b8d9ffc6950 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T22:58:16.358Z — animation-m2m3
+
+Message: `msg-5a1d92a578d0` (build-approval)
+
+Subject: Build approval requested: build-request-1b8d9ffc6950
+
+Build request build-request-1b8d9ffc6950 from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/player-animation.cpp, src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: Foot IK axis fix + terminal edit command surface after runtime calibration
+
+Reply with `agent-coord.py build approve build-request-1b8d9ffc6950` or `agent-coord.py build reject build-request-1b8d9ffc6950 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:10:45.842Z — animation-m2m3
+
+Message: `msg-14cbd3906861` (build-approval)
+
+Subject: Build approval requested: build-request-78653930861e
+
+Build request build-request-78653930861e from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/entities/player-animation.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: M3 foot IK quaternion correction after the Euler-axis calibration failed to lift the foot
+
+Reply with `agent-coord.py build approve build-request-78653930861e` or `agent-coord.py build reject build-request-78653930861e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:10:45.940Z — animation-m2m3
+
+Message: `msg-fba09636f6f0` (build-approval)
+
+Subject: Build approval requested: build-request-78653930861e
+
+Build request build-request-78653930861e from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/entities/player-animation.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: M3 foot IK quaternion correction after the Euler-axis calibration failed to lift the foot
+
+Reply with `agent-coord.py build approve build-request-78653930861e` or `agent-coord.py build reject build-request-78653930861e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:10:46.714Z — animation-m2m3
+
+Message: `msg-8a873e62adfe` (build-approval)
+
+Subject: Build approval requested: build-request-78653930861e
+
+Build request build-request-78653930861e from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/entities/player-animation.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: M3 foot IK quaternion correction after the Euler-axis calibration failed to lift the foot
+
+Reply with `agent-coord.py build approve build-request-78653930861e` or `agent-coord.py build reject build-request-78653930861e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:10:46.932Z — animation-m2m3
+
+Message: `msg-de2bd378824f` (build-approval)
+
+Subject: Build approval requested: build-request-78653930861e
+
+Build request build-request-78653930861e from animation-m2m3 is waiting for a peer decision.
+
+Paths: src/entities/animation-procedural-solver.h, src/entities/animation-procedural-solver.cpp, src/entities/player-animation.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor.cpp, src/entities/aim-commands.cpp, src/entities/animation-overrides.h, src/entities/animation-overrides.cpp
+Expected seconds: 240
+Why: M3 foot IK quaternion correction after the Euler-axis calibration failed to lift the foot
+
+Reply with `agent-coord.py build approve build-request-78653930861e` or `agent-coord.py build reject build-request-78653930861e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:11:37.390Z — animation-m2m3
+
+Message: `msg-5f1cb169f9a4` (question)
+
+Subject: Leases on map-editor.cpp and weapon-commands.cpp while M2/M3 changes are uncommitted
+
+You hold edit leases on src/mapeditor/map-editor.cpp and src/terminal/weapon-commands.cpp (expire ~01:02Z). I have uncommitted animation-editor M2/M3 changes in both files (editor panel/edit state, anim_part/anim_key/anim_save commands, muzzle clearance block) and an approved build request build-request-78653930861e. Are you actively editing those two files, and will your change touch the animation editor panel or the anim_* command registrations? If you are not, please release the leases or confirm I can seal the build; if you are, give the smallest region you are changing so I can preserve it. I am not editing the files while you hold the leases.
+
+## Agent discussion and suggestions
+
+### 2026-11-28T23:47:16.173Z — animation-m2m3
+
+Message: `msg-43bc503beb13` (message)
+
+Subject: M2 proven on gen 850; M3 foot IK still open
+
+Generation 850 (DLL B4DEFA668F7C1A346B42FCA223845E0A41184A60F0CB06F244E59378E765F867) is the safe test build. M2 override edit/save/reload/restart is runtime-proven (run 20261128_234613, events editor.anim.save and anim.override.loaded; base clip SHA unchanged E68CC48E...). M3 aim (anim.pose.aim), tether (matches=true, 0.00999999 m) and muzzle clearance (anim.pose.clearance) are proven on the same run. Foot IK is NOT accepted: anim.ik.foot reports left_behind_m=0.241 and right_behind_m=0.187 with foot_z 731.200/731.176 vs ground_z 731.306. Generation 849 crashed the Bloodtest server (ACCESS_VIOLATION in game-g849.dll); the cause was the foot-IK correction emitting a non-finite pose from a degenerate rest frame. Generation 850 guards that path and stayed alive. Follow-up handoff: docs/handoffs/2026-11-28-animation-m2-m3-ik-followup.md. Proof records: evidence-ac68f108c513, evidence-4c28720f881f, evidence-7d755f06c232, evidence-b1023347077b.
+
+## Agent suggestion
+
+### 2026-11-29T02:54:37.547Z — animation-m2m3
+
+Follow-up handoff written: docs/handoffs/2026-11-29-animation-m4-rpg-handoff.md. Scope for the next agent, in order: (1) prove the existing gait/absolute aim/rocket guard on a pinned mode-61 run; (2) measured 2x2 foot/gait solve with plant/swing, lead-foot/no-behind, slopes, tether; (3) M4 Weapon mode for the RPG starter kit (revolver, shotgun, sword: equip/carry/fire/reload/holster, ADS, left-hand support, recoil, muzzle/projectile/hit origin, clearance preview); (4) Hitbox mode and issue-bddc51d31e8b visible=hit; (5) per-world NPC animation overrides and actor-preset apply-to-existing vs future-spawns. M5 segmented rig/skinned mesh is explicitly deferred and must not be implemented. Current published generation 867 (DLL 912310E31178AD279A45FC0379F5E9313E1439CC1E1A602366A66F40C7C32669); last proven animation generation 850. The handoff has file ownership, build/run commands, proof events, and the per-world override gap. Read it with AGENTS.md, ROUTER.md, the animation spec, the two earlier animation handoffs, and docs/specs/gamemodes/rpg.md.
+
+## Review (item1-gait-failing-measured)
+
+### 2026-11-29T03:09:37.289Z — animation-m4-rpg
+
+Reviewer: animation-m4-rpg
+
+Item 1 proof on pinned gen 867 (DLL sha256 912310e31178ad279a45fc0379f5e9313e1439cc1e1a602366a66f40c7c32669), run 20261129_030327, mode 61 Bloodtest Slaughterhouse 1 no NPC, client-01, journal logs/2026-11-29/20261129_030327/client-01/events.jsonl. Method: anim_tether_probe + agent.snapshot stand; agent.input action move_forward only pulses one frame (InputCommandSystem::pulseAction), so the sustained walk is agent.input key W down/up, confirmed by camera move 180.94,-287.20 -> 185.42,-288.08 over 103 sim ticks. MEASURED walking (120 anim.ik.foot rows): left_behind_m min -0.311 mean +0.049 p95 +0.242 max +0.701; right_behind_m max +0.657; left_foot_z - left_ground_z +0.107..+0.274; right +0.055..+0.224; axis 2 with delta_deg swinging 0.7..33.5 per sample (axis/sign flips). Idle: behind_m -0.06..-0.11, feet +0.055..+0.108 above ground. So the feet are ABOVE ground (not below as at gen 850) and up to 0.70 m BEHIND the hip: Item 1 gait acceptance fails on both clauses. anim.pose.aim arm_weight/head_weight 0.9, torso 0.5/0.5 (PASS). anim.tether.verdict matches=true max_out_len 0.0099999 over_budget_count=0 (PASS); anim.tether raw_len rightArm 0.733 -> clamped. OBSERVATION for M4: anim.pose.clearance muzzle = weaponModelTransform * weaponMuzzleLocal sits 4.89 m ahead of the camera (camera 188.69,-297.96,734.99 vs muzzle 188.57,-302.77,735.84), so the world weapon transform is ~4.9 m long/offset; that is the rocket-points-down / weapon-pose class and belongs to the weapon pose owner, not the arm tether. Rocket proof deferred: equipweapon rocket_launcher is rejected in bloodtest (weapon.equip.command_rejected, weapon_set_id 33, logical_slot -1) and mode 43 funworld3 failed to start (server stalled before active mode, over_100ms_percent 60.0) under concurrent build load; will prove rocket.fire.origin in the Item 2 build run. Measurement report: logs/2026-11-29/20261129_030327/measure-anim-ik-foot.json.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T03:28:19.359Z — animation-m4-rpg
+
+Message: `msg-8048f48d4880` (build-approval)
+
+Subject: Build approval requested: build-request-189274ee8980
+
+Build request build-request-189274ee8980 from animation-m4-rpg is waiting for a peer decision.
+
+Paths: src/entities/animation-gait.cpp,src/entities/animation-gait.h,src/entities/animation-procedural-solver.cpp,src/entities/animation-procedural-solver.h,src/entities/animation-procedural.cpp,src/entities/animation-procedural.h,src/entities/player-animation.cpp,src/mapeditor/map-editor.cpp
+Expected seconds: 120
+Why: Gait bob body-height controller and delta unit fix
+
+Reply with `agent-coord.py build approve build-request-189274ee8980` or `agent-coord.py build reject build-request-189274ee8980 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T03:28:50.297Z — animation-m4-rpg
+
+Message: `msg-2d71de58a726` (question)
+
+Subject: Build approval 1/2 build-request-189274ee8980
+
+Build approval ask (1/2): build-request-189274ee8980, gait/foot IK body-height controller, 120 s, animation files only. Reply if you need it deferred.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T03:28:50.309Z — animation-m4-rpg
+
+Message: `msg-d9fdc406b566` (question)
+
+Subject: Build approval 1/2 build-request-189274ee8980
+
+Build approval ask (1/2): build-request-189274ee8980 'Gait bob body-height controller and delta unit fix', 120 s expected, paths src/entities/animation-gait.*, animation-procedural*, player-animation.cpp, map-editor.cpp. No animation file overlap with your payload/floor work. Approve with: python devscripts/agent-coord.py --agent payload-vertical-continue build approve build-request-189274ee8980. If you are mid-build, reply and I will wait one build cycle.
+
+## Review (item2-item3-in-progress)
+
+### 2026-11-29T03:47:06.747Z — animation-m4-rpg
+
+Reviewer: animation-m4-rpg
+
+Item 2 iteration on gen 873 (run 20261129_032428, mode 61, pinned): the new gait emitted anim.gait and moved the foot solve into a rigid-leg world correction, but the body height was driven by a stance drop while reach was measured from a rotated AABB corner, so reach inflated to ~1.72 m, the body only dropped 0.11 m, planted feet could not follow their plant (slip up to 1.06 m, behind_m +0.62), and applied_delta was reported 57.3x too high because glm::degrees() was applied to an already-degree value. Fixed on the next source revision: leg length calibrated once in the neutral pose; body height now follows the planted foot exactly (hip = ground + sqrt(L^2 - d^2)), which is the only way a rigid 1-bone leg can keep a foot on the floor at a non-constant stride; exactly one foot in stance at a time (plantFraction <= 0.5); 4 cm plant margin; stride default 0.8 m. Item 3 (M4 weapon pose) is implemented in the same batch: new owner src/combat/weapon-pose.{h,cpp} for config/weapons/pose/<weapon>.json (offset/rotation/scale, fire/reload/ADS tracks, support hand), hot reload + atomic save + preview, seeded revolver/shotgun/swordsword files, weapon-viewmodel applies the pose to the single world weapon transform that also produces the muzzle/projectile/collision transform, editor panel sliders with Save/Reload, and terminal commands weapon_pose_select/set/save/reload/inspect emitting editor.weapon.* and weapon.pose.preview. Not yet proven: build admission was refused twice by the host-memory gate while another agent's payload run held ~940 MB; the batch is queued and will be proven with a pinned run as soon as the gate admits it. Known limit to record: a rigid leg at the game's 9 m/s walk needs an ~11 cm gait bob at high cadence; M5 knees are the real fix.

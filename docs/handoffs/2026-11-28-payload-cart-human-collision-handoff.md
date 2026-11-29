@@ -1,5 +1,30 @@
 # Handoff: Payload cart human collision, mimita-pipes grounding, payload_ultra
 
+## 0. Resolution addendum (2026-11-28T23:0xZ)
+
+The player-vs-cart bug is **proven fixed** on generation 843.
+
+- Root cause chain: (1) the map had no spawnpoint entities, so payload fell
+  back to a generic spawn ~90 m from the cart; (2) the client mirror never set
+  `shape = Box`; (3) the sweep used the raw `entity.transform` instead of the
+  interpolated mirror pose.
+- `config/maps/mimita-pipes.json` now authors `payload_attacker_spawn` at
+  (26.0, -0.833, 843.101) and `payload_defender_spawn` at (-120, 215, 904).
+- Run `20261128_225951`, gen 843, DLL `build/game/generation-843/game-g843.dll`
+  sha `a3c125329ac0ff88c1d5fc8457b9bd96ec7f807cb53facc2bf4e5c878f917bb1`:
+  4 `collision.arcade_entity.near` for actor `NPC Dev` (shape 1 = Box,
+  12 triangles, server-driven) and 2 `collision.arcade_entity.sweep` for
+  `NPC Dev` vs entity 1 (contact points (37.33,-0.71,843.13) and
+  (61.44,1.67,844.88), surface velocity [29.96, 0, 1.52]). Capsule solve
+  finals sit ~0.8-0.9 m outside the cart face; hot-corrections stay
+  <= 0.021 m with max penetration <= 0.00094 m.
+- Proof record id 43 result=`proven` (`collision.arcade_entity.sweep`).
+  Task `payload-cart-arcade-contact` is still owned by
+  `payload-arcade-collision-fix` for acceptance/close.
+- Caveat: the cart was being pushed at ~30 m/s by six attackers, so the
+  high-speed near samples show transient overlap during the carry. A
+  stationary-cart walk and a human visual review remain.
+
 ## 1. Session and identity
 
 - Agent: `payload-pipes-ultra` (session `session-821f9be154da`,
@@ -166,3 +191,213 @@ though the client was playing; `20261128_222552` (mode 15) passed. Mode 15 +
   is building.
 - `config/maps/mimita-pipes.json` and `src/physics/physical-entity.{h,cpp}`
   remain owned/modified by other agents; preserve them.
+
+## 7. Continuation session 2 (2026-11-28T23:0x-23:2xZ)
+
+### 7.1 Cart proof (done)
+
+See section 0. Run `20261128_225951` (gen 843) proves player contact;
+proof record id 43; map spawnpoints added; handoff section 0 has the numbers.
+
+### 7.2 Build unblock (done)
+
+`game-dll-20261128T230120256805Z-6b699a` failed at
+`packet_registry_codegen.py --check` (stale ledger after a peer packet change).
+Ran the canonical `python devscripts/packet_registry_codegen.py`
+(packets=80, regenerated `src/host/generated/packet-registry-v1.h` and
+`config/hot-reload/packet-ledger.json`); `--check` passes. Peer
+`rocket-rl-bounce-settle` was messaged. Build 845 then passed codegen.
+
+### 7.3 Header split (implemented, build 845 validating)
+
+- `src/terminal/terminal-state.h`: `#include "npc/npc.h"` replaced with
+  `class NpcSystem;`. The header only holds `NpcSystem*` and is the hub that
+  made `npc.h` fan out to 144 sources.
+- 24 TUs that use `Npc`/`NpcSystem`/`THE_NPC_SYSTEM` now include
+  `npc/npc.h` directly (list in build note `ce47bcd7d8df`):
+  melee-client, duel-queue, player-ai, killfeed, devtools/terminal,
+  physics-mini, terminal/weapon-commands, weapon-bench-commands,
+  map-editor, actor-commands, confirmed-damage-presentation, crate-commands,
+  community-match-client, network-commands, duel-commands,
+  map-entity-commands, multiplayer-shots/interpolation/projectiles/tick,
+  render-player, engine-tick, engine-tick-state, engine-tick-setup.
+- Build `game-dll-20261128T231057272362Z-0ccacd` (gen 845, revision
+  8bcc89e2...) started 23:10:57 with 9 jobs, then fell to 1 job with
+  6.5-minute queue waits; only ~20 TUs done by 23:18. It includes the split.
+  If it fails, check the failure TU for a missing `Npc` include and add it.
+- After it publishes:
+  `python devscripts/dependency_graph.py --affected src/npc/npc.h`
+  should drop below 100 (was 144). Record the number in
+  `issue-196c3045b4cb` and in the next build note.
+
+### 7.4 Metrics (partial)
+
+`src/npc/npc.cpp` `npc.movement-metric` (1 Hz, current life) already carries
+average speed, distances, net displacement, dwell/stationary, air, wall,
+dash/bhop, jump, freeze counts. Added `life_path_efficiency`
+(net planar displacement / planar path length). Still missing from the
+handoff's list: `time_to_first_contact`, kills/deaths, damage dealt/taken
+(combat owners, not movement) and a `payload.team-metrics` event.
+Do not duplicate `npc.movement-metric`; extend it or add a per-life summary
+only if a consumer needs one.
+
+### 7.5 Build-state warnings
+
+- `game-dll-...0ccacd` (845) was still building at handoff (~20 TUs done).
+  Do not start a second request while it is building.
+- My leases were released at handoff; the edits are saved in the tree.
+- The dev-loop's build slot is held by peer requests; the coordinator
+  `active_build` can say "building" while the dev-loop is failed. Check both
+  `dev-loop --status` and `build list` before assuming idle.
+
+## 8. Continuation session 3 (2026-11-28T23:3x-23:4xZ)
+
+### 8.1 Header split measured
+
+Build 845 (attempt `...0ccacd`) compiled the split successfully (90 TUs).
+Measured after it:
+- `npc.h`: **144 -> 104** affected sources
+- `npc-behavior.h`: **146 -> 106**
+- `terminal-state.h`: unchanged at 92
+
+The remaining 104 is 90 direct `.cpp` includers plus transitive headers. All
+NPC `.cpp` files already include `npc.h` directly, so `npc-internal.h` is not a
+lever. The issue's `<50` target needs the deeper `npc.h` split (core state
+header plus per-actor state behind opaque pointers). Recorded in
+`issue-196c3045b4cb`.
+
+### 8.2 Implemented and published in generation 848
+
+Build `game-dll-20261128T232727565887Z-a91980`, 109 TUs, success.
+
+- **`payload.team-metrics`** (`src/gamemode/payload-runtime.{h,cpp}` and
+  `src/network/server-gamemode.cpp`): per-round accumulators for attacker,
+  defender, and contested box seconds, blocked seconds and blocked meters
+  (the push-rule advance the defense denied), max attackers/defenders. Emitted
+  every 10 s and once as `final=true` at cart finish/overtime expiry.
+  `payload.cart-state` now also carries `pushed_meters`, `blocked_meters`,
+  `blocked_seconds`.
+- **`npc.movement-metric`**: added `life_path_efficiency`
+  (net planar displacement / planar path length). The existing 1 Hz event
+  already had speed, distance, dwell, wall, air, dash/bhop counts; do not
+  duplicate it.
+- **NPC ledge guard** (`npc.cpp`, after the navigator update): when a grounded
+  actor's steering direction points at an exposed edge (no floor within 2 m
+  under a speed-scaled 1.2-4.0 m probe), it tries +/-35/70/110 degree
+  alternatives and otherwise holds. Intended drops (height delta below -1.5)
+  and gap traversals are exempt. Bounded `npc.ledge-guard` event (1 Hz).
+- **Rocket jump** (`npc.h`, `npc-combat.{h,cpp}`, `npc-traversal.{h,cpp}`,
+  `npc.cpp`): new `TraversalType::RocketJump` selected only when the rise
+  exceeds jump + 2.5 m dash reach and the actor has a rocket-family weapon with
+  ammo, >= 45 HP, and an off-cooldown self-launch. `NpcCombat::trySelfLaunch`
+  aims below/behind the feet, decrements ammo, sets the shared shot fields, and
+  lets the normal server projectile + explosion apply self-damage and
+  knockback. 3 s cooldown, bounded `npc.rocket-jump` event.
+- **Down-dash chain**: a completed down-dash converts into a forward dash on
+  landing while the shared dash is available.
+
+Runtime verification pending: pinned mimita-pipes run on 848 must show
+`payload.team-metrics`, `npc.ledge-guard` on exposed edges, and no increase in
+`npc.below-map.respawned`; `npc.rocket-jump` only where a tall rise needs it.
+
+### 8.3 Still open
+
+- Actor bounce (rocket under an actor) was not implemented; the self-launch
+  can still knock nearby actors as a side effect of the shared explosion.
+- Full goal-directed vertical planner (choosing intermediate climb targets when
+  no nav route exists) is not implemented; rocket jump currently triggers from
+  an existing nav waypoint height delta.
+- Grounding edge fix is a movement constraint, not authored collision; the
+  already-classified off-edge voids on mimita-pipes remain possible with
+  external pushes (cart/explosion).
+
+## 9. Continuation session 4 (2026-11-28T23:4x-2026-11-29T00:0xZ)
+
+### 9.1 Delivered
+
+- `payload.team-metrics` (10 s + final) with pushed/blocked meters, box
+  occupancy, max attackers/defenders; `payload.cart-state` extended.
+- `npc.movement-metric` gained `life_path_efficiency`.
+- NPC ledge guard (speed-scaled probe, +/-35/70/110 alternatives, bounded
+  `npc.ledge-guard` event; intended drops/gaps exempt).
+- `TraversalType::RocketJump` + `NpcCombat::trySelfLaunch` (shared rocket
+  projectile/explosion/self-damage/knockback, 3 s cooldown, >=45 HP, ammo and
+  rocket-family weapon required, bounded `npc.rocket-jump`).
+- Down-dash chain into a forward dash on landing.
+- All compiled in generation 848 (build `a91980`, 109 TUs, success).
+
+### 9.2 Payload runtime crash (blocker, under investigation)
+
+Payload maps with roster NPCs crash on 848/849/851 at the first active NPC
+tick. Symbolized with `addr2line` (DLL image base 0x180000000):
+
+- g848 `+0x7dfbd2` -> `adoptNewServerNpcs` server-npcs.cpp:795, iterator
+  increment over `npcSystem.all()`.
+- After the defensive lookup fix (find one Npc by id, no iterator held across
+  finalizeServerNpcSpawn) the crash moved to g851 `+0x754eb3` ->
+  `serverTeamBrainTick` server-gamemode.cpp:7800, again
+  `std::vector<Npc>::iterator::operator++` with a wild read address.
+- It persists with `payload_ultra` `shared_enemy_knowledge` and
+  `enemy_positions_through_walls` set to false, so the ultra awareness loop is
+  not required for the fault.
+- Runs on 843 (run 20261128_225951) worked with the same map/spawns.
+- Treated as a `vector<Npc>` heap/layout corruption, not two independent loop
+  bugs. Object cache `build/game/objects/b10e3a31b3ae8637` was moved to
+  `b10e3a31b3ae8637.bak-20261128T235723Z` and a clean build
+  `game-dll-20261128T235740944493Z-43cb66` (generation 852) requested to rule
+  out stale TUs from the npc.h/npc-traversal.h layout changes.
+
+If 852 still crashes: bisect the Npc layout changes (revert the rocket-jump
+fields and/or the terminal-state.h split in a scratch build) and inspect
+`server-gamemode.cpp:7790-7850` + `TeamBrain::reportEnemySighting` for a write
+past the report arrays. The crash issue is the `ctx-0bae35d9ef9d` intake
+(created 2026-11-28T23:50:30Z); link this handoff.
+
+Test-run harness caveat: the dedicated-server payload join still sometimes
+reports `network.join.map-required-missing` (required_map_id empty) and the
+run times out waiting for active mode even when the client connected. The
+server can crash during that window; check the run's server journal for
+`process.crash` rather than trusting the readiness message alone.
+
+## 10. Continuation session 5 (2026-11-29T00:0xZ)
+
+- The cart proof (gen 843, proof id 43), the header split measurement
+  (144 -> 104), and the metrics/edge/rocket implementation (compiled in 848)
+  are unchanged and remain the delivered work.
+- Payload crash: the adoption-iterator fix (in 851) moved the fault from
+  `adoptNewServerNpcs` to `serverTeamBrainTick`; it persists with the ultra
+  shared-knowledge flags off. It is treated as `vector<Npc>` heap/layout
+  corruption.
+- Object cache `build/game/objects/b10e3a31b3ae8637` was quarantined to
+  `b10e3a31b3ae8637.bak-20261128T235723Z`; the .bak must be preserved.
+- Clean attempt `game-dll-20261128T235740944493Z-43cb66` wedged (worker
+  PID 18680 and its cc1plus children blocked, 3 CPU-s after 9 min). The worker
+  was killed; the dev-loop daemon and live run 235837 were preserved.
+- Retry `game-dll-20261129T001038427017Z-c5290d` (generation 853, revision
+  `a740122e...`, fresh cache, 8 jobs) was running at handoff and is expected to
+  take about an hour.
+
+Next:
+
+1. Wait for 853 to publish; verify `current.json` status ok and its
+   `changed_sources` include the working-tree fixes.
+2. Run payload1 then mimita-pipes on 853
+   (`--test-profile tdm-validation --test-launch-mode 15 --test-map <map>
+   --test-game-generation <gen>`); read the **server** journal for
+   `process.crash`. A readiness timeout alone is not a crash (`map-required-
+   missing` is a known join-harness issue).
+3. If 853 is stable: verify `payload.team-metrics`, `payload.cart-state`
+   pushed/blocked fields, `npc.ledge-guard` on exposed edges, and
+   `npc.rocket-jump` for a tall rise; then re-enable/keep the ultra flags and
+   record runtime proof.
+4. If 853 still crashes: bisect the 843->848 delta. Fastest first cuts:
+   (a) revert the `rocketJumpRequested`/`rocketJumpCooldown` fields in `npc.h`
+   (layout), (b) revert the `terminal-state.h` split, (c) inspect
+   `TeamBrain::reportEnemySighting`/`mState.enemyReports` and the peer changes
+   in `animation-procedural-solver.cpp`/`animation-overrides.cpp` for a write
+   past the report arrays. Use the crash-report stack and `addr2line` with
+   image base `0x180000000`.
+
+
+
+

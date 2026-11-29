@@ -1,5 +1,6 @@
 // build cache refresh 2026-11-24
 #include "combat/weapon-audio.h"
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 // 07 31 2026, 14 50
 /* purpose

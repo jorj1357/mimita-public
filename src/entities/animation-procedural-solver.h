@@ -1,14 +1,15 @@
-// 2026-11-28
+// 2026-11-29
 /* purpose
-* Evaluate the M3 procedural corrections against the world:
-* one-bone foot IK pitch deltas, tether budget verdicts, and muzzle clearance.
-* Pure queries plus bounded per-actor smoothing state; the pose pipeline owns
-* where the returned deltas are applied.
+* Evaluate the M3/M4 procedural corrections against the world:
+* ground-sampled foot IK targets, tether budget verdicts, and muzzle clearance.
+* Pure queries plus bounded per-actor state; the pose pipeline owns where the
+* returned corrections are applied.
 * Does NOT own the pose stack, config parsing, rendering, or firing.
 */
 #pragma once
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "animation-procedural.h"
 
@@ -20,14 +21,33 @@ namespace AnimationProc {
 struct FootIkLegResult {
     bool valid = false;
     bool grounded = false;
+    bool planted = false;
+    bool reachLimited = false;
     float deltaDeg = 0.0f;
+    // World-space rotation about the hip that moves the foot toward target.
+    // Conjugated into the leg's rest frame and pre-multiplied by the caller.
+    glm::quat correction{1.0f, 0.0f, 0.0f, 0.0f};
     float groundZ = 0.0f;
     float footZ = 0.0f;
+    float targetZ = 0.0f;
     float behindM = 0.0f;
+    float slipM = 0.0f;
+    float liftM = 0.0f;
+    float residualM = 0.0f;
+    glm::vec3 foot{0.0f};
+    glm::vec3 hip{0.0f};
+    glm::vec3 target{0.0f};
 };
 
 struct FootIkResult {
     bool valid = false;
+    // Gait policy for this tick (diagnostics and the render-root offset).
+    bool moving = false;
+    float phase = 0.0f;
+    float strideM = 0.0f;
+    float maxHorizontalReachM = 0.0f;
+    float rigGapM = 0.0f;
+    float rootOffsetZ = 0.0f;
     FootIkLegResult left;
     FootIkLegResult right;
 };

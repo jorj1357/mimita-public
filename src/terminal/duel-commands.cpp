@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "npc/npc.h"
 #include <string>
 #include <vector>
 #include "devtools/terminal.h"

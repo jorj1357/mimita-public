@@ -21,6 +21,7 @@
 
 struct World;
 class Npc;
+class NpcSystem;
 struct MovementConfig;
 struct NpcMovementPolicy;
 struct NpcNavigationSettings;
@@ -213,7 +214,8 @@ struct NpcNavigator
                         const MovementConfig* movement, float dt,
                         const NpcNavigationSettings* settings = nullptr,
                         const NpcMovementPolicy* policy = nullptr,
-                        const MovementCommitmentSettings* commitment = nullptr);
+                        const MovementCommitmentSettings* commitment = nullptr,
+                        const NpcSystem* system = nullptr);
 
     // Evaluate the committed direction for this tick. `forwardDir` is the last
     // committed direction (or current facing); `targetDir` points at the

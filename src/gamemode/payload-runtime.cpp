@@ -162,6 +162,15 @@ void payloadRuntimeReset(PayloadRuntime& runtime)
     runtime.advancing = false;
     runtime.blocked = false;
     runtime.rollingBack = false;
+    runtime.metricsElapsedSeconds = 0.0f;
+    runtime.metricsAttackerSeconds = 0.0f;
+    runtime.metricsDefenderSeconds = 0.0f;
+    runtime.metricsBothSeconds = 0.0f;
+    runtime.metricsBlockedSeconds = 0.0f;
+    runtime.metricsBlockedMeters = 0.0f;
+    runtime.metricsMaxAttackers = 0;
+    runtime.metricsMaxDefenders = 0;
+    runtime.metricsLastEmitSeconds = 0.0f;
     runtime.healAccumulators.clear();
     if (!runtime.checkpoints.empty() &&
         runtime.checkpoints.front().distance <= kDistanceEpsilon) {
@@ -374,6 +383,29 @@ void payloadRuntimeTick(PayloadRuntime& runtime,
     }
     result.attackers = runtime.attackers;
     result.defenders = runtime.defenders;
+
+    // Round team metrics. Occupancy time is measured in the interaction box;
+    // blocked meters use the same push rule, so they are the advance the
+    // defenders denied rather than a second movement formula.
+    runtime.metricsElapsedSeconds += kTickSeconds;
+    if (runtime.attackers > 0) {
+        runtime.metricsAttackerSeconds += kTickSeconds;
+        runtime.metricsMaxAttackers =
+            std::max(runtime.metricsMaxAttackers, runtime.attackers);
+    }
+    if (runtime.defenders > 0) {
+        runtime.metricsDefenderSeconds += kTickSeconds;
+        runtime.metricsMaxDefenders =
+            std::max(runtime.metricsMaxDefenders, runtime.defenders);
+    }
+    if (runtime.attackers > 0 && runtime.defenders > 0) {
+        runtime.metricsBothSeconds += kTickSeconds;
+        runtime.metricsBlockedSeconds += kTickSeconds;
+        const int pushers = std::min(runtime.attackers,
+                                     runtime.maxPushAttackers);
+        runtime.metricsBlockedMeters += (float)pushers *
+            runtime.pushMetersPerSecondPerAttacker * kTickSeconds;
+    }
 
     const float oldDistance = runtime.distanceTravelled;
     runtime.advancing = false;

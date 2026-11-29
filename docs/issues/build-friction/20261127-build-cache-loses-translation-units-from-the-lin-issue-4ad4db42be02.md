@@ -26,3 +26,9 @@ Across the next 10 real game-DLL attempts: (a) 0 link failures whose undefined s
 
 SMALLEST EXPERIMENT
 Add the pre-link coverage event/check (read-only against existing object hashes), then validate with one fixture or scratch copy where a single known object under build/game/objects/b10e3a31b3ae8637 is renamed: assert the event lists that TU, the link is skipped, and the failure names it. Then confirm one normal attempt emits missing_count=0 and still links. Smallest change, no compiler or cache-policy modification.
+
+## Agent suggestion
+
+### 2026-11-29T02:30:11.491Z — animation-m2m3
+
+Cross-link: issue-f9cc49c2ea26. The whole-cache quarantine forced a 651-TU cold rebuild after a header layout change. The targeted closure for src/npc/npc.h and src/npc/npc-traversal.h is 98 sources per dependency_graph --affected. Recommendation for this issue's link-repair class: before quarantine, run build_preflight.py --fail-on-stale and invalidate exactly its stale set; if the link then reports an undefined symbol whose source definition exists, recompile that TU and retry once; quarantine only after two distinct TUs fail. This keeps the link-input repair targeted and measurable.

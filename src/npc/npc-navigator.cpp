@@ -53,6 +53,9 @@ constexpr float kBlockedRetryInterval = 2.0f;  // no-route retry delay
 constexpr float kGoalMoveThreshold = 2.5f;
 constexpr int kMaxPlansPerSecond = 4;
 constexpr int kMaxSurfacesPerColumn = 4;  // stacked floors/bridges per X/Y
+// Extra rise a dash-jump adds over a standing jump. Must match the traversal
+// executor's kClimbDashJumpExtraRise so a climb step is never unreachable for it.
+constexpr float kClimbDashJumpExtraRise = 2.5f;
 
 bool recastCompareEnabled()
 {
@@ -270,6 +273,105 @@ glm::vec3 bestTurnDirection(const Npc& npc, glm::vec3 dir, const World& world)
 // surfaces; neighbors connect only across adjacent cells and only when the
 // space between them is clear, so a wall never becomes a straight route.
 // Returns false when no route exists.
+// Goal-directed intermediate climb target. When the destination is higher than
+// a jump plus a dash-jump can reach and no route exists, look for a nearby
+// walkable surface that is both reachable (a jump or a jump-plus-dash) and
+// higher than the actor, closer to the goal height. Returning a point lets the
+// caller plan to it; arriving there re-plans from a higher origin, so a long
+// climb becomes a chain of bounded steps with no new persistent state.
+bool findClimbStep(const Npc& npc, const glm::vec3& goal, const World& world,
+                   const NpcNavigationSettings& settings,
+                   const MovementConfig& movement, const NpcSystem* system,
+                   glm::vec3& outStep, bool& outActorBounce)
+{
+    outActorBounce = false;
+    const float rise = goal.z - npc.body.pos.z;
+    const float jumpReach = npcMaxJumpHeight(movement) + kClimbDashJumpExtraRise;
+    if (rise <= jumpReach + 0.5f)
+        return false;  // ordinary routing and jumps already cover this goal
+    const glm::vec3 origin = npc.body.pos;
+    const float radius = std::clamp(settings.searchRadius, 6.0f, 20.0f);
+    const float c = kCell;
+    const float walkableDot = settings.maxWalkableSlopeDot > 0.0f
+        ? settings.maxWalkableSlopeDot : kWalkableNormalZ;
+    const Capsule cap = npc.body.getCapsule();
+    const float npcHeight = std::max(
+        1.0f, (cap.b.z - cap.a.z) + 2.0f * cap.r);
+
+    AABB win;
+    win.min = glm::vec3(origin.x - radius, origin.y - radius, origin.z - 1.0f);
+    win.max = glm::vec3(origin.x + radius, origin.y + radius,
+                        std::min(goal.z, origin.z + 24.0f) + 2.0f);
+    static thread_local std::vector<int> candidates;
+    candidates.clear();
+    appendChunkTrianglesForAABB(world, win, 0.0f, candidates, "npcClimbStep");
+
+    const float fromZ = std::min(goal.z, origin.z + 24.0f) + 1.5f;
+    const float depth = fromZ - (origin.z - 1.0f);
+    std::vector<NavigationSurface> column;
+    float bestScore = 1e18f;
+    bool found = false;
+    for (int gy = -4; gy <= 4; ++gy) {
+        for (int gx = -4; gx <= 4; ++gx) {
+            if (gx == 0 && gy == 0) continue;
+            const float x = origin.x + gx * c * 1.5f;
+            const float y = origin.y + gy * c * 1.5f;
+            gatherColumnSurfaces(world, candidates, x, y, fromZ, depth,
+                                 walkableDot, npcHeight, column);
+            for (const NavigationSurface& s : column) {
+                const float h = s.position.z;
+                // Must need at least a jump to leave the current surface and
+                // must be strictly closer to the goal height.
+                if (h <= origin.z + npcMaxJumpHeight(movement) + 0.05f) continue;
+                if (h >= goal.z - 0.5f) continue;
+                const float planar = glm::length(glm::vec2(x - origin.x,
+                                                           y - origin.y));
+                if (planar < 1.5f || planar > radius) continue;
+                const float score =
+                    planar * 0.5f + std::fabs(goal.z - h) * 0.25f +
+                    glm::length(glm::vec2(x - goal.x, y - goal.y)) * 0.25f;
+                if (score < bestScore) {
+                    bestScore = score;
+                    outStep = s.position;
+                    found = true;
+                }
+            }
+        }
+    }
+
+    // Actor bounce: no world surface helped, so look for a living teammate whose
+    // head is both above a standing jump and closer to the goal height. Landing
+    // on a teammate uses the existing flat-top actor support, so the actor gains
+    // height without a rocket and can continue the climb from there. Only
+    // teammates are considered, and only when the world scan found nothing.
+    if (!found && system) {
+        const float singleJump = npcMaxJumpHeight(movement);
+        for (const Npc& other : system->all()) {
+            if (&other == &npc) continue;
+            if (other.body.dead || other.body.currentHp <= 0) continue;
+            if (other.body.matchTeam != npc.body.matchTeam) continue;
+            const Capsule otherCapsule = other.body.getCapsule();
+            const float headZ = std::max(otherCapsule.a.z, otherCapsule.b.z) +
+                                otherCapsule.r;
+            if (headZ <= origin.z + singleJump + 0.05f) continue;
+            if (headZ >= goal.z - 0.5f) continue;
+            const float planar = glm::length(
+                glm::vec2(other.body.pos.x - origin.x,
+                          other.body.pos.y - origin.y));
+            if (planar < 0.5f || planar > radius) continue;
+            const float score =
+                planar * 0.5f + std::fabs(goal.z - headZ) * 0.25f;
+            if (score < bestScore) {
+                bestScore = score;
+                outStep = glm::vec3(other.body.pos.x, other.body.pos.y, headZ);
+                outActorBounce = true;
+                found = true;
+            }
+        }
+    }
+    return found;
+}
+
 bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                    const MovementConfig& movement, const NpcNavigationSettings& settings,
                    const NpcMovementPolicy* policy,
@@ -1052,7 +1154,8 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                                   const MovementConfig* movement, float dt,
                                   const NpcNavigationSettings* settings,
                                   const NpcMovementPolicy* policy,
-                                  const MovementCommitmentSettings* commitment)
+                                  const MovementCommitmentSettings* commitment,
+                                  const NpcSystem* system)
 {
     Perf::ScopedTimer navigationTimer("Npc::Navigation");
     NpcNavResult result;
@@ -1405,6 +1508,65 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
 
         if (navBackend == RecastBackend::Recast)
             tryLocalFallback();
+
+        // Goal-directed intermediate climb target (see findClimbStep): route to
+        // a reachable higher surface when the goal is above jump+dash reach and
+        // no full route exists. Arriving re-plans from the higher origin, so a
+        // long climb becomes a chain of bounded steps.
+        if (!planned) {
+            glm::vec3 climbStep(0.0f);
+            bool actorBounce = false;
+            if (findClimbStep(npc, dest, world, eff, cfg, system, climbStep,
+                              actorBounce)) {
+                plan.clear();
+                planGaps.clear();
+                planCaps.clear();
+                bool stepPlanned = planLocalPath(npc, climbStep, world, cfg, eff,
+                                                 policy, plan, planGaps,
+                                                 planCaps);
+                if (!stepPlanned && actorBounce) {
+                    // A teammate head is not world geometry, so the surface
+                    // planner cannot route to it. Steer straight at it; the
+                    // flat-top actor support does the rest on contact.
+                    plan.clear();
+                    planGaps.clear();
+                    planCaps.clear();
+                    plan.push_back(climbStep);
+                    planGaps.push_back(0);
+                    planCaps.push_back(static_cast<uint8_t>(NavCapability::Walk));
+                    stepPlanned = true;
+                }
+                if (stepPlanned) {
+                    planned = true;
+                    static thread_local uint64_t lastClimbLogMs = 0;
+                    const uint64_t climbNowMs = (uint64_t)
+                        std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now()
+                                .time_since_epoch()).count();
+                    if (climbNowMs - lastClimbLogMs >= 1000) {
+                        lastClimbLogMs = climbNowMs;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::NpcMovement,
+                            StructuredLevel::Important, "npc.climb-step",
+                            std::to_string(npc.id),
+                            "goal above reach: routing to an intermediate climb target",
+                            (uint32_t)(npc.sensors.time * 60.0f),
+                            nlohmann::json{
+                                {"actor", npc.id},
+                                {"step", {climbStep.x, climbStep.y, climbStep.z}},
+                                {"from", {npc.body.pos.x, npc.body.pos.y,
+                                          npc.body.pos.z}},
+                                {"goal", {dest.x, dest.y, dest.z}},
+                                {"rise", dest.z - npc.body.pos.z},
+                                {"jump_reach", npcMaxJumpHeight(cfg) +
+                                                   kClimbDashJumpExtraRise},
+                                {"actor_bounce", actorBounce},
+                                {"path_nodes", plan.size()}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+            }
+        }
 
         if (planned) {
             path = std::move(plan);

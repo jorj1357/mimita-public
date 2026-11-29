@@ -11,6 +11,7 @@
  */
 
 #include "render-player.h"
+#include "npc/npc.h"
 #include "game/gl-resource-bridge-module.h"
 #include "entities/player.h"
 #include "entities/player-avatar-animations.h"

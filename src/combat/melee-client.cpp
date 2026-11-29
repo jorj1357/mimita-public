@@ -4,6 +4,7 @@
 */
 
 #include "melee-client.h"
+#include "npc/npc.h"
 
 #include "camera.h"
 #include "entities/player.h"

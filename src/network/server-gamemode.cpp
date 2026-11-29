@@ -4113,6 +4113,30 @@ int objectiveActorTeam(const ServerGamemodeState& d, uint32_t actorId)
 // Builds actor snapshots, runs the pure cart rules, applies healing, and
 // performs the round transition. The cart itself is still driven here; client
 // presentation and the physical cart body are separate owners.
+static void emitPayloadTeamMetrics(ServerGamemodeState& d, uint32_t tick,
+                                   bool final)
+{
+    const MimitaGamemode::PayloadRuntime& r = d.payloadRuntime;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Duel, StructuredLevel::Important,
+        "payload.team-metrics", std::to_string(d.duelId),
+        final ? "payload round summary" : "payload team metrics sample",
+        tick,
+        nlohmann::json{{"final", final},
+                       {"pushed_meters", r.distanceTravelled},
+                       {"blocked_meters", r.metricsBlockedMeters},
+                       {"blocked_seconds", r.metricsBlockedSeconds},
+                       {"attacker_seconds", r.metricsAttackerSeconds},
+                       {"defender_seconds", r.metricsDefenderSeconds},
+                       {"both_seconds", r.metricsBothSeconds},
+                       {"max_attackers", r.metricsMaxAttackers},
+                       {"max_defenders", r.metricsMaxDefenders},
+                       {"attackers", r.attackers},
+                       {"defenders", r.defenders},
+                       {"elapsed_seconds", r.metricsElapsedSeconds},
+                       {"total_distance", r.totalDistance}});
+}
+
 static void serverPayloadTick(ServerGamemodeState& d,
                               std::unordered_map<uint32_t, ServerPlayer>& players,
                               std::unordered_map<uint32_t, ServerNpc>& npcs,
@@ -4150,6 +4174,13 @@ static void serverPayloadTick(ServerGamemodeState& d,
     if (d.payloadCartEntityId != 0) {
         PhysicalEntitySystem::instance().moveKinematic(
             d.payloadCartEntityId, d.payloadRuntime.cartTransform, 1.0f / 60.0f);
+    }
+    // Bounded round metrics: one sample per 10 s, plus the final summary below.
+    if (d.payloadRuntime.metricsElapsedSeconds -
+            d.payloadRuntime.metricsLastEmitSeconds >= 10.0f) {
+        d.payloadRuntime.metricsLastEmitSeconds =
+            d.payloadRuntime.metricsElapsedSeconds;
+        emitPayloadTeamMetrics(d, tick, false);
     }
     for (auto& kv : players) {
         ServerPlayer& player = kv.second;
@@ -4328,6 +4359,7 @@ static void serverPayloadTick(ServerGamemodeState& d,
             StructuredCategory::Duel, StructuredLevel::Important,
             "payload.overtime-expired", std::to_string(d.duelId), "no-attacker-in-box", tick,
             nlohmann::json{{"distance", d.payloadRuntime.distanceTravelled}});
+        emitPayloadTeamMetrics(d, tick, true);
         endObjectiveRound(d, d.payloadRuntime.defenderTeam, 3, tick);
         d.stateBroadcastPending = true;
         return;
@@ -4340,6 +4372,7 @@ static void serverPayloadTick(ServerGamemodeState& d,
                            {"total_distance", d.payloadRuntime.totalDistance},
                            {"attackers", result.attackers},
                            {"defenders", result.defenders}});
+        emitPayloadTeamMetrics(d, tick, true);
         endObjectiveRound(d, d.payloadRuntime.attackerTeam, 2, tick);
         d.stateBroadcastPending = true;
         return;
@@ -4360,6 +4393,9 @@ static void serverPayloadTick(ServerGamemodeState& d,
                            {"attackers", result.attackers},
                            {"defenders", result.defenders},
                            {"distance", d.payloadRuntime.distanceTravelled},
+                           {"pushed_meters", d.payloadRuntime.distanceTravelled},
+                           {"blocked_meters", d.payloadRuntime.metricsBlockedMeters},
+                           {"blocked_seconds", d.payloadRuntime.metricsBlockedSeconds},
                            {"overtime", d.payloadRuntime.overtimeActive},
                            {"cart_entity", d.payloadCartEntityId},
                            {"cart_position", {d.payloadRuntime.cartPosition.x,

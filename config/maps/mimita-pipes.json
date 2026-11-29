@@ -9,7 +9,79 @@
   "bomb_sites": [],
   "boost_pads": [],
   "chunks": [],
-  "entities": [],
+  "entities": [
+    {
+      // Payload team spawns. Without these the server falls back to a generic
+      // safe spawn ~90 m from the cart, so human attackers cannot reach the
+      // cart before the round stalls.
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "payload_attacker_spawn",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        26.0,
+        -0.833,
+        843.101
+      ],
+      "radius": 2.0,
+      "required": false,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "attacker_spawn",
+      "type": "spawnpoint",
+      "visible": false,
+      "yaw": 270.0
+    },
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "payload_defender_spawn",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        -120.0,
+        215.0,
+        904.0
+      ],
+      "radius": 2.0,
+      "required": false,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "defender_spawn",
+      "type": "spawnpoint",
+      "visible": false,
+      "yaw": 90.0
+    }
+  ],
   "generate_whole_world": false,
   "generation_zones": [],
   "glb_objects": [],

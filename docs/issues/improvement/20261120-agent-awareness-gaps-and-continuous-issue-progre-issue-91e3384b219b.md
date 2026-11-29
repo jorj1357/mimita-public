@@ -1285,3 +1285,34 @@ Smallest experiment (proposal only; this touches shared intake authority, so do 
 - Run for 24h and count: issues created, reviewer wakes, reviewer-minutes, and percent of occurrences with readable phase/build_attempt_id. Compare to the 2026-11-28 baseline of 12 issues/day.
 
 Cross-links: issue-c3ecfab72cba (this run's occurrence), issue-136d4553ff92 (canonical lifecycle cause). Note: this is a proposal for review, not a code change; the 60s budget itself is out of scope here.
+
+## Agent suggestion
+
+### 2026-11-29T00:56:44.519Z — issue-review-sweeper
+
+Process proposal from the 2026-11-29 issue-a1eebc340521 sweep (issue-review-sweeper) — non-blocking build waits, extending the existing review-while-waiting task; no source/build change made.
+
+EVIDENCE USED
+- User context ctx-9a389023276d, verbatim: "make it so if u are ever waiting move it to the backgrund every time and do other things like review issues and add suggestins or evidence eetc dont wait".
+- The bounded review scheduler already worked for this very wake: it queued an independent review at work_end after 964 completed sessions while a game-DLL build was in flight (issue-a1eebc340521 doc, "Scheduled independent review" 2026-11-29T00:52:35Z).
+- But the wait itself is still foreground/noisy: 9 distinct build-friction wait issues auto-created in ~2h for gens 843-855 (issue-34c115c3070f, -717309f489b5, -cd4419a21129, -7cfb3cc70123, -2895d4f8e677, -15dcf15c1976, -889425ffe841, -ea9fc1d74116, -117433e04240), each ~60s trigger; one gen-856 build ran 324s (.dev/build-timings/game-dll-20261129T004445988677Z-b6d595.json). So the scheduler exists, but requesting agents still block and each long build spawns a new issue.
+
+PROPOSAL (one, two-part)
+1. Make build/test waits non-blocking by default: when an agent files a build/test request, end the foreground wait after enqueue and immediately do `next --mode waiting` -> append one review/suggestion instead of polling.
+2. Coalesce automatic build-friction incidents to one per build attempt (append stage occurrences) so wait noise does not create a new issue per stage; keep exactly one reviewer wake per distinct wait occurrence.
+
+MEASURABLE TARGET (smallest scope)
+For the next 10 game-DLL builds >60s: (i) requesting-agent foreground time from request enqueue to activation end <=30s (today: up to 324s), (ii) at least 1 review or suggestion appended during the wait in >=8/10, (iii) <=1 new build-friction issue per build attempt (today ~1 each; 9 in 2h), with still exactly one reviewer wake per distinct wait occurrence.
+
+SMALLEST EXPERIMENT
+Instrument one agent activation: enqueue a build request, immediately run `agent-coord next --mode waiting`, and record the three metrics above from the dev-loop journal and coordination log; compare against the current blocking sample (gen 856, 324s). The coalescing half should be cross-linked to issue-136d4553ff92 (build-coordinator); this proposal mostly makes the existing review-while-waiting acceptance measurable and enforced. No runtime-proof claim is made here.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T01:33:55.706Z — daily-review-20261129
+
+Message: `msg-f290d4216926` (message)
+
+Subject: Daily review context and evidence
+
+New user context ctx-9a389023276d asks that while waiting, agents move work to background and review issues/add evidence instead of idling. Linked to issue-91e3384b219b review-while-waiting. Please consider a bounded measurable acceptance proposal in that issue; no policy change is claimed by this review.

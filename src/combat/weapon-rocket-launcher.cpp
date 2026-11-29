@@ -376,6 +376,24 @@ void fire(
 
     float spawnAhead = 1.2f;
     glm::vec3 spawnPos = muzzlePos + dir * spawnAhead;
+    // A pose that puts the muzzle behind/below the body must not spawn the
+    // rocket on the owner. Keep the first origin clear of the actor and start
+    // the sweep at the spawn point, not at the muzzle.
+    const float ownerDistance = glm::length(spawnPos - owner.pos);
+    if (ownerDistance < 1.5f) {
+        const glm::vec3 fallback = glm::length(dir) > 1e-4f
+            ? glm::normalize(dir) : glm::vec3(0.0f, 0.0f, 1.0f);
+        spawnPos = owner.pos + fallback * 1.6f + glm::vec3(0.0f, 0.0f, 0.4f);
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "rocket.fire.origin", owner.username,
+        "rocket spawn cleared from the owner", 0,
+        {{"owner", owner.username}, {"weapon", def.id},
+         {"muzzle", {muzzlePos.x, muzzlePos.y, muzzlePos.z}},
+         {"spawn", {spawnPos.x, spawnPos.y, spawnPos.z}},
+         {"owner_distance_m", glm::length(spawnPos - owner.pos)},
+         {"repositioned", ownerDistance < 1.5f}});
     Debug::warn(Debug::Category::Weapons,
         "[AIM] Projectile Origin: (%.2f, %.2f, %.2f) spawn=(%.2f, %.2f, %.2f)\n",
         muzzlePos.x, muzzlePos.y, muzzlePos.z,
@@ -383,7 +401,7 @@ void fire(
 
     RocketLauncherState::Rocket rocket;
     rocket.position = spawnPos;
-    rocket.prevPosition = muzzlePos;
+    rocket.prevPosition = spawnPos;
     rocket.velocity = dir * rocketSpeed;
     rocket.orientation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
     rocket.lifetime = def.projectileLifetime > 0.0f ? def.projectileLifetime : 5.0f;

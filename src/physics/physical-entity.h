@@ -273,6 +273,17 @@ private:
 // change is visible immediately instead of one fixed tick later.
 void refreshEntityMassProperties(PhysicalEntity& entity);
 
+// Wheel support is owned by the vehicle fixed tick. Kept outside the entity
+// struct so the cross-module PhysicalEntity layout does not change.
+void setPhysicalEntityWheelSupported(uint32_t entityId, bool supported);
+bool physicalEntityWheelSupported(uint32_t entityId);
+// Average world normal of the grounded wheel contacts. The chassis contact
+// filter may only yield upward support to the suspension when this is a
+// floor-like surface; on a wall/corner seam the box keeps its contacts.
+void setPhysicalEntityWheelSupportNormal(uint32_t entityId,
+                                         const glm::vec3& normal);
+glm::vec3 physicalEntityWheelSupportNormal(uint32_t entityId);
+
 // Applies one authoritative impulse to a Dynamic entity at a world-space point.
 // The offset from the center of mass produces torque, so a projectile hit spins
 // and pushes the object instead of teleporting it. No-op for non-Dynamic or

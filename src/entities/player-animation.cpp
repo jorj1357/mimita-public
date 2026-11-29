@@ -1,5 +1,7 @@
 #include "player.h"
 
+// 2026-11-28 M3: foot-IK axis calibration + terminal animation edit commands.
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1576,13 +1578,40 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             }
         }
 
-        // One-bone hip correction: the step comes from leg rotation, never from
-        // raising the 0.01 m tether.
+        // Gait hip solve: the gait owner returns a world-space rotation about
+        // the hip; conjugate it into the leg's rest frame and pre-multiply the
+        // sampled pose. The step comes from leg rotation, never from raising
+        // the 0.01 m tether.
         if (!dead && !ragdollModeActive && footIk.valid) {
+            const AnimationProc::FootIkLegResult* leg = nullptr;
             if (part.name == "leftLeg" && footIk.left.valid)
-                target.rotationEuler.x += footIk.left.deltaDeg;
+                leg = &footIk.left;
             else if (part.name == "rightLeg" && footIk.right.valid)
-                target.rotationEuler.x += footIk.right.deltaDeg;
+                leg = &footIk.right;
+            if (leg != nullptr && leg->grounded) {
+                const glm::quat prevPose = AnimRotation::eulerXyzDegreesToQuat(
+                    part.perfectPose.rotationEuler);
+                const glm::mat3 poseRot = glm::mat3_cast(prevPose);
+                const glm::mat3 worldRot(part.worldTransform);
+                glm::mat3 rest = worldRot;
+                if (std::fabs(glm::determinant(poseRot)) > 1e-8f)
+                    rest = worldRot * glm::inverse(poseRot);
+                if (std::isfinite(glm::determinant(rest)) &&
+                    std::fabs(glm::determinant(rest)) > 1e-8f) {
+                    const glm::quat restQuat = glm::quat_cast(rest);
+                    const glm::quat local = glm::normalize(
+                        glm::inverse(restQuat) * leg->correction * restQuat);
+                    const glm::quat basePose =
+                        AnimRotation::eulerXyzDegreesToQuat(target.rotationEuler);
+                    const glm::quat posed = glm::normalize(local * basePose);
+                    // Degenerate rest frame: never emit a non-finite pose into
+                    // the physics broadphase (gen 849 crash).
+                    if (std::isfinite(posed.w) && std::isfinite(posed.x) &&
+                        std::isfinite(posed.y) && std::isfinite(posed.z))
+                        target.rotationEuler =
+                            AnimRotation::eulerXyzDegreesFromQuat(posed);
+                }
+            }
         }
 
         // Mode 2 tether: apply after every translation layer so the weapon,
@@ -1664,11 +1693,72 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                     partPitchWeight = aimCfg.torsoPitchWeight;
                 }
             }
+            const bool absoluteArm = aimCfg.enabled && aimCfg.absoluteArms &&
+                selectedClipAllowsAim && hasAimData &&
+                (part.name == "leftArm" || part.name == "rightArm");
             const bool hasLimbGain = limb &&
                 (limb->pitch != 0.0f || limb->yaw != 0.0f || limb->roll != 0.0f);
-            if (selectedClipAllowsAim && aimBodyConfig.enabled() && hasAimData &&
-                (hasLimbGain || partYawWeight > 0.001f ||
-                 partPitchWeight > 0.001f)) {
+            if (absoluteArm) {
+                // Absolute arm aim: point the hand at the camera target, then
+                // blend from the clip pose by armWeight. This is what keeps the
+                // weapon muzzle on the camera while the walk clip swings.
+                if (limb && limb->roll != 0.0f) {
+                    glm::mat4 q(1.0f);
+                    q = glm::rotate(q, glm::radians(aimBodyPitch * limb->roll),
+                                    glm::vec3(0, 0, -1));
+                    restM = restM * q;
+                }
+                const glm::vec3 shoulder = glm::vec3(part.worldTransform[3]);
+                const glm::vec3 hand =
+                    bodyPartHandWorld(*this, part.name.c_str());
+                glm::vec3 currentDir = hand - shoulder;
+                glm::vec3 targetPoint =
+                    aimPosition + aimDirection * 10.0f - shoulder;
+                if (glm::length(currentDir) > 1e-4f &&
+                    glm::length(targetPoint) > 1e-4f) {
+                    currentDir = glm::normalize(currentDir);
+                    targetPoint = glm::normalize(targetPoint);
+                    const float alignment =
+                        glm::dot(currentDir, targetPoint);
+                    glm::quat qWorld(1.0f, 0.0f, 0.0f, 0.0f);
+                    if (alignment < -0.9999f) {
+                        glm::vec3 axis =
+                            glm::cross(currentDir, glm::vec3(0, 0, 1));
+                        if (glm::length(axis) < 1e-4f)
+                            axis = glm::cross(currentDir, glm::vec3(1, 0, 0));
+                        if (glm::length(axis) > 1e-4f)
+                            qWorld = glm::angleAxis(
+                                3.14159265358979323846f,
+                                glm::normalize(axis));
+                    } else {
+                        const glm::vec3 c =
+                            glm::cross(currentDir, targetPoint);
+                        qWorld = glm::normalize(
+                            glm::quat(1.0f + alignment, c.x, c.y, c.z));
+                    }
+                    const glm::quat poseQuat =
+                        AnimRotation::eulerXyzDegreesToQuat(
+                            part.perfectPose.rotationEuler);
+                    const glm::mat3 poseRot = glm::mat3_cast(poseQuat);
+                    const glm::mat3 worldRot(part.worldTransform);
+                    glm::mat3 rest = worldRot;
+                    if (std::fabs(glm::determinant(poseRot)) > 1e-8f)
+                        rest = worldRot * glm::inverse(poseRot);
+                    if (std::fabs(glm::determinant(rest)) > 1e-8f) {
+                        const glm::quat restQuat = glm::quat_cast(rest);
+                        const glm::quat qLocal = glm::normalize(
+                            glm::inverse(restQuat) * qWorld * restQuat);
+                        const glm::quat qBlend = glm::slerp(
+                            glm::quat(1.0f, 0.0f, 0.0f, 0.0f), qLocal,
+                            std::clamp(aimCfg.armWeight, 0.0f, 1.0f));
+                        poseM = glm::mat4_cast(qBlend) * poseM;
+                    }
+                }
+                aimBodyConfig.setApplied(aimBodyPitch);
+            } else if (selectedClipAllowsAim && aimBodyConfig.enabled() &&
+                       hasAimData &&
+                       (hasLimbGain || partYawWeight > 0.001f ||
+                        partPitchWeight > 0.001f)) {
                 glm::mat4 q(1.0f);
                 if (hasLimbGain) {
                     q = glm::rotate(q, glm::radians(aimBodyPitch * limb->pitch), glm::vec3(1, 0, 0));
@@ -1832,21 +1922,67 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Animation, StructuredLevel::Important,
                     "anim.ik.foot", username,
-                    "one-bone foot IK verdict", 0,
+                    "gait foot solve verdict", 0,
                     {{"actor", username}, {"avatar", avatarName()},
                      {"left_valid", footIk.left.valid},
                      {"left_grounded", footIk.left.grounded},
+                     {"left_planted", footIk.left.planted},
                      {"left_foot_z", footIk.left.footZ},
                      {"left_ground_z", footIk.left.groundZ},
+                     {"left_target_z", footIk.left.targetZ},
                      {"left_delta_deg", footIk.left.deltaDeg},
                      {"left_behind_m", footIk.left.behindM},
+                     {"left_slip_m", footIk.left.slipM},
+                     {"left_blocked_m", footIk.left.residualM},
+                     {"left_reach_limited", footIk.left.reachLimited},
                      {"right_valid", footIk.right.valid},
                      {"right_grounded", footIk.right.grounded},
+                     {"right_planted", footIk.right.planted},
                      {"right_foot_z", footIk.right.footZ},
                      {"right_ground_z", footIk.right.groundZ},
+                     {"right_target_z", footIk.right.targetZ},
                      {"right_delta_deg", footIk.right.deltaDeg},
                      {"right_behind_m", footIk.right.behindM},
+                     {"right_slip_m", footIk.right.slipM},
+                     {"right_blocked_m", footIk.right.residualM},
+                     {"right_reach_limited", footIk.right.reachLimited},
                      {"max_hip_deg", proceduralProfile.footIk.maxHipAngleDeg}});
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.gait", username,
+                    "distance-phased gait phase and foot targets", 0,
+                    {{"actor", username}, {"avatar", avatarName()},
+                     {"moving", footIk.moving},
+                     {"phase", footIk.phase},
+                     {"stride_m", footIk.strideM},
+                     {"max_horizontal_reach_m", footIk.maxHorizontalReachM},
+                     {"rig_gap_m", footIk.rigGapM},
+                     {"root_offset_m", footIk.rootOffsetZ},
+                     {"left_planted", footIk.left.planted},
+                     {"left_target_z", footIk.left.targetZ},
+                     {"left_actual_z", footIk.left.footZ},
+                     {"left_slip_m", footIk.left.slipM},
+                     {"right_planted", footIk.right.planted},
+                     {"right_target_z", footIk.right.targetZ},
+                     {"right_actual_z", footIk.right.footZ},
+                     {"right_slip_m", footIk.right.slipM}});
+            }
+            if (proceduralProfile.aim.enabled) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.pose.aim", username,
+                    "normal-movement aim layer applied", 0,
+                    {{"actor", username}, {"avatar", avatarName()},
+                     {"clip", activeAnim},
+                     {"camera_yaw_deg", flatYawDeg},
+                     {"look_yaw_rel_deg", lookYawRelDeg},
+                     {"look_pitch_deg", aimBodyPitch},
+                     {"arm_weight", proceduralProfile.aim.armWeight},
+                     {"head_weight", proceduralProfile.aim.headWeight},
+                     {"torso_yaw_weight", proceduralProfile.aim.torsoYawWeight},
+                     {"torso_pitch_weight", proceduralProfile.aim.torsoPitchWeight},
+                     {"head_pitch_limit_deg",
+                      proceduralProfile.aim.headPitchLimitDeg}});
             }
             if (proceduralWorld != nullptr &&
                 proceduralProfile.clearance.enabled &&

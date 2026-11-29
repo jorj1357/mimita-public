@@ -28,6 +28,7 @@
 #include "debug/debug-log.h"
 #include "effects/effect-part.h"
 #include "effects/hit-effects.h"
+#include "entities/animation-gait.h"
 #include "entities/player-avatar-animations.h"
 #include "physics/config.h"
 
@@ -235,6 +236,15 @@ void Player::updateModelWorldTransforms()
     if (avatarRootOffsetZ != 0.0f)
         rootWorld = rootWorld *
             glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, avatarRootOffsetZ));
+
+    // Procedural gait ground offset (2026-11-29): lower (or raise) the render
+    // rig so the rigid legs can reach the floor and keep a stance drop for the
+    // stride. The movement capsule is untouched; hit capsules follow the
+    // rendered pose because they are built from these part transforms.
+    const float gaitRootOffsetZ = AnimGait::renderRootOffsetZ(*this);
+    if (gaitRootOffsetZ != 0.0f)
+        rootWorld = rootWorld *
+            glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, gaitRootOffsetZ));
 
     // Death animation: freeze position at death point, apply rotation lerp
     if (deathAnim.active) {

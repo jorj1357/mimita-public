@@ -221,6 +221,11 @@ public:
     bool dashCommandConsumed = false;
     float attackCooldown = 0.0f;
     float weaponSwitchCooldown = 0.0f;
+    // Vertical traversal: a rocket-jump self-launch is requested by the
+    // traversal layer for one tick, and the cooldown keeps it from spending
+    // health every tick. Aim/damage/knockback stay in the shared rocket path.
+    bool rocketJumpRequested = false;
+    float rocketJumpCooldown = 0.0f;
     // Early-use grenade policy. Prevents repeated utility throws and lets the
     // brain pick a grenade as soon as a safe opportunity exists.
     float grenadeOpportunityCooldown = 0.0f;

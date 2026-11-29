@@ -1,4 +1,5 @@
 #include "engine/engine-tick.h"
+#include "npc/npc.h"
 #include "game/window-bridge-module.h"
 #include "game/resident-state-module.h"
 #include "engine/engine-tick-setup.h"

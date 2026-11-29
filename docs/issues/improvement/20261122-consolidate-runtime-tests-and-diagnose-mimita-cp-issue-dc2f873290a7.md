@@ -94,3 +94,15 @@ Paths: devscripts/dev_loop/parallel_test_runs.py
 Run: 20261125_014732
 
 This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-11-29T03:29:59.793Z — issue-review-sweeper
+
+PROCESS REVIEW AND PROPOSAL (issue-review-sweeper; wake wake-9831c483413b; 2026-11-29T03:28Z; read-only).
+
+Evidence of a repeatable delay: four consecutive independent sweeps (2026-11-24, 2026-11-25, 2026-11-26, 2026-11-28) recorded the same two-client TDM late-join check for issue-5d82fc58a875 as unexecuted. The first retained late-join evidence finally appeared on 2026-11-28T21:12Z as an incidental `parallel_agent_test` run (20261128_211210), not as a dedicated late-join run, and even that run has no journal for the joining second connection and emitted no gamemode.spawn-new-actor. The code path was exercised by luck, not by a reproducible proof scenario. Missing samples are unknown, not zero.
+
+Proposal (safe AI capability, no gameplay change): add a deterministic `tdm-late-join` dev-loop scenario/profile so this proof is one repeatable command. Smallest experiment: extend the existing parallel/scenario JSON to (1) start a TDM server plus client A, (2) wait for network.mode.start stage=active, (3) launch client B (or a second connection with its own journal path and connection id) only after ACTIVE, and (4) assert the required server events plus client B's client.gamemode.local-actor-identity and player_visuals.outline events. Record the EXE and game-DLL generation/hashes in the scenario result.
+
+Measurable target: median elapsed time from proof request to a scorable two-client late-join run under 10 minutes; on the next 3 attempts, 100% have both client journals and all required events, or an explicit not-observed note; repeated runs at an already-published generation require no new game-DLL build. This complements the multi-client test consolidation already discussed in this issue and directly unblocks the late-join acceptance without weakening proof requirements. Cross-ref issue-5d82fc58a875.

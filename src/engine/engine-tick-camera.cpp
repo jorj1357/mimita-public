@@ -1410,15 +1410,19 @@ void engineTickCamera(Engine& engine, float dt)
                 // car. The chassis half-length is 0.59 m; 1.4 m keeps the near
                 // plane and the body clear of the camera.
                 {
+                    static float sSmoothedVehicleCameraDistance = 2.2f;
                     const glm::vec3 toCamera = camera.pos - target;
                     const float distance = glm::length(toCamera);
                     constexpr float kMinCarCameraDistance = 1.4f;
-                    if (distance < kMinCarCameraDistance) {
-                        const glm::vec3 direction = distance > 1e-4f
-                            ? toCamera / distance : -camera.front;
-                        camera.pos =
-                            target + direction * kMinCarCameraDistance;
-                    }
+                    const float desired =
+                        std::max(distance, kMinCarCameraDistance);
+                    const float response = 1.0f - std::exp(-18.0f * dt);
+                    sSmoothedVehicleCameraDistance = glm::mix(
+                        sSmoothedVehicleCameraDistance, desired, response);
+                    if (distance > 1e-4f)
+                        camera.pos = target +
+                            (toCamera / distance) *
+                                sSmoothedVehicleCameraDistance;
                 }
 
                 sVehicleCameraFollowLogTimer += dt;

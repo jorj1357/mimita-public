@@ -22,6 +22,7 @@
 #include <limits>
 #include <numeric>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -425,6 +426,40 @@ void refreshEntityMassProperties(PhysicalEntity& e)
     refreshMassProperties(e);
 }
 
+namespace {
+std::unordered_set<std::uint32_t> gWheelSupportedEntities;
+std::unordered_map<std::uint32_t, glm::vec3> gWheelSupportNormals;
+} // namespace
+
+void setPhysicalEntityWheelSupported(std::uint32_t entityId, bool supported)
+{
+    if (supported)
+        gWheelSupportedEntities.insert(entityId);
+    else
+        gWheelSupportedEntities.erase(entityId);
+}
+
+bool physicalEntityWheelSupported(std::uint32_t entityId)
+{
+    return gWheelSupportedEntities.find(entityId) !=
+           gWheelSupportedEntities.end();
+}
+
+void setPhysicalEntityWheelSupportNormal(std::uint32_t entityId,
+                                         const glm::vec3& normal)
+{
+    if (glm::dot(normal, normal) > 1e-6f)
+        gWheelSupportNormals[entityId] = glm::normalize(normal);
+    else
+        gWheelSupportNormals.erase(entityId);
+}
+
+glm::vec3 physicalEntityWheelSupportNormal(std::uint32_t entityId)
+{
+    const auto it = gWheelSupportNormals.find(entityId);
+    return it != gWheelSupportNormals.end() ? it->second : glm::vec3(0.0f);
+}
+
 void applyPhysicalEntityImpulse(PhysicalEntity& e, const glm::vec3& impulse,
                                 const glm::vec3& worldPoint)
 {
@@ -602,6 +637,7 @@ bool PhysicalEntitySystem::remove(uint32_t id)
         if (it->id == id)
         {
             recordCrashBreadcrumb("entity-remove", "id=%u", id);
+            gWheelSupportedEntities.erase(id);
             MimitaImpact::DestructibleGeometrySystem::instance().release(it->destructible);
             releaseGeneratedEntityMesh(id);
             mEntities.erase(it);
@@ -901,6 +937,101 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         world, s_objectMeshes, s_objectCandidates,
                         glm::vec3(e.transform[3]), s_objectContacts, true, -1.0f,
                         worldTree, false, MOVEMENT_FEATURE_SMOOTHNESS, nullptr);
+                }
+                // One support owner on the ground: while a wheel is grounded,
+                // the suspension owns floor/slope support. Remove upward-normal
+                // chassis contacts so the box correction cannot fight it (the
+                // slope snap/oscillation). Walls, ceilings, corners and belly
+                // contacts (wheels not grounded) stay in the solve.
+                // Only yield upward support to the suspension when the wheels
+                // are actually on a floor-like surface. A wheel grounded on a
+                // wall/corner seam still reports support, but the chassis must
+                // keep its floor contact or the car is pushed under the floor.
+                const glm::vec3 wheelSupport =
+                    physicalEntityWheelSupportNormal(e.id);
+                if (e.vehicleChassis && physicalEntityWheelSupported(e.id) &&
+                    wheelSupport.z > 0.7f)
+                {
+                    // Keep the box contact when the chassis is already inside
+                    // the floor by more than suspension slop. A wall/ramp seam
+                    // can push the box down by 0.2 m even while a wheel still
+                    // reports floor-like support; yielding that contact lets the
+                    // car stay under the floor.
+                    float maxUpwardPenetration = 0.0f;
+                    for (const RecoveryContact& contact : s_objectContacts)
+                        if (contact.normal.z > 0.5f)
+                            maxUpwardPenetration =
+                                std::max(maxUpwardPenetration,
+                                         contact.penetration);
+                    if (maxUpwardPenetration <= 0.03f)
+                        s_objectContacts.erase(
+                            std::remove_if(
+                                s_objectContacts.begin(),
+                                s_objectContacts.end(),
+                                [](const RecoveryContact& contact) {
+                                    return contact.normal.z > 0.5f;
+                                }),
+                            s_objectContacts.end());
+                }
+                // Bounded contact dump for a deeply buried vehicle chassis.
+                // It answers which authored triangle/normal owns the overlap
+                // instead of guessing between floor, ramp skirt, back face or
+                // end cap.
+                if (e.vehicleChassis)
+                {
+                    float maxPenetration = 0.0f;
+                    for (const RecoveryContact& contact : s_objectContacts)
+                        maxPenetration =
+                            std::max(maxPenetration, contact.penetration);
+                    if (maxPenetration > 0.1f)
+                    {
+                        static thread_local std::unordered_map<
+                            uint32_t, uint64_t> sLastContactDumpTick;
+                        const uint64_t tick = mSimulationTick;
+                        uint64_t& last = sLastContactDumpTick[e.id];
+                        if (last == 0 || tick - last >= 30u)
+                        {
+                            last = tick;
+                            nlohmann::json contacts =
+                                nlohmann::json::array();
+                            size_t emitted = 0;
+                            for (const RecoveryContact& contact :
+                                 s_objectContacts)
+                            {
+                                if (emitted++ >= 8)
+                                    break;
+                                contacts.push_back({
+                                    {"normal", {contact.normal.x,
+                                                contact.normal.y,
+                                                contact.normal.z}},
+                                    {"point", {contact.point.x,
+                                               contact.point.y,
+                                               contact.point.z}},
+                                    {"penetration", contact.penetration},
+                                    {"triangle", contact.triangleIndex},
+                                    {"label", contact.label ? contact.label
+                                                            : ""}});
+                            }
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Physics,
+                                StructuredLevel::Important,
+                                "vehicle.contact.dump", std::to_string(e.id),
+                                "vehicle chassis world contacts at deep penetration",
+                                static_cast<uint32_t>(tick),
+                                nlohmann::json{
+                                    {"entity_id", e.id},
+                                    {"network_id", e.networkId},
+                                    {"position", {e.transform[3].x,
+                                                  e.transform[3].y,
+                                                  e.transform[3].z}},
+                                    {"velocity", {e.velocity.x, e.velocity.y,
+                                                  e.velocity.z}},
+                                    {"max_penetration", maxPenetration},
+                                    {"contact_count", s_objectContacts.size()},
+                                    {"contacts", contacts}},
+                                __FILE__, __LINE__, __func__);
+                        }
+                    }
                 }
                 if (!s_objectContacts.empty())
                     e.lastContactedWorld = true;

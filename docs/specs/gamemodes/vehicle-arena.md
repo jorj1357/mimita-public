@@ -413,6 +413,12 @@ Boost pads are authored map data, not mode code:
   remaining seconds down locally between packets so the display is monotonic.
   `BoostPadStatePacket` carries 64 entries because arena2 authors 34 pads.
 - The server owns pad availability; clients may predict pickup and reconcile.
+- Client prediction: the local predicted car grants **12** (small) or the
+  profile maximum (big) on the entry edge, marks the pad locally depleted so it
+  greys immediately with a countdown, and logs `arena.boostpad.predicted`. The
+  server's 10 Hz pad packet reconciles the cooldown. The predicted car owns its
+  boost meter; server vehicle snapshots do not overwrite it, so boost drains
+  normally after a pickup.
 - Pad collection is logged as `arena.boostpad.collected` with pad id, kind,
   boost before/after, and tick.
 
@@ -508,6 +514,7 @@ arena.ball.contact
 arena.goal.detected
 arena.goal.reset
 arena.boostpad.collected
+arena.boostpad.predicted
 arena.prediction.divergence
 arena.presentation.goal_flash
 arena.presentation.vfx
@@ -535,6 +542,7 @@ vehicle.settle
 vehicle.settle.roll
 vehicle.infboost
 vehicle.render.local
+vehicle.jitter
 ```
 
 Diagnostics are categorized, bounded, and rate-limited where they can repeat.
@@ -607,6 +615,26 @@ profile's `ground.attitude` block owns the rule:
   ball's 0.6 restitution and the shared car-to-ball impulse curve.
 - `vehicle.rest.tilted` is emitted only for a true in-between rest; a roof rest
   is `vehicle.rest`.
+- While an upright car (`up.z > 0.7`) has wheels on a floor-like surface,
+  upward-normal chassis contacts are filtered from the shared contact solve.
+  The wheel suspension owns floor/slope support; the chassis box keeps wall,
+  ceiling, corner, and belly contacts. On a wall or inverted corner seam the
+  box keeps every contact, so it cannot be pushed under the surface. This
+  removes the double-support oscillation on slopes without weakening corner
+  collision.
+- The arena floor is `z = 0`. Arena containment treats `p.z < 0` as out of the
+  field even when `x`/`y` are inside the playfield, and projects the car to a
+  safe `z = 0.35` with non-downward velocity. The void kill plane remains a
+  separate lower authority. Kickoff and `va_car_reset`/`va_spawn` resets use the
+  same 0.35 m chassis-centre clearance so the wheels are never born inside the
+  floor slab.
+- The grounded attitude lock follows a low-passed wheel support normal owned by
+  the vehicle system's external surface-filter map, not the raw per-tick average. Wheel
+  normals are low-passed and only hard-reset on a real surface change. A raw
+  normal step above ~20 degrees logs a bounded `vehicle.jitter` sample.
+- `jitter_probe <seconds>` samples interpolation, actor, vehicle chassis,
+  camera, and HUD; `jitter.vehicle`/`jitter.camera` in `jitter.window` and
+  `jitter.verdict` are the slope/wall smoothness evidence.
 
 ## 15. Presentation preferences (2026-11-26)
 

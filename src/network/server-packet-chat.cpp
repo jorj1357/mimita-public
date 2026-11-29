@@ -646,6 +646,43 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
+    // Player-owned unstick. A seated player's car returns to its kickoff; a
+    // stranded player with no car is moved back to the closest authored
+    // kickoff so the normal arena auto-seat can pick them up again.
+    if (commandStr == "va_unstick" || commandStr == "va_spawn")
+    {
+        if (it->second.seatedVehicleId != 0)
+        {
+            serverResetPlayerVehicleToKickoff(it->second, tick);
+        }
+        else
+        {
+            const MapObjectiveConfig& map =
+                MapConfigRegistry::instance().current();
+            const ArenaKickoffConfig* best = nullptr;
+            float bestDistance = std::numeric_limits<float>::max();
+            for (const ArenaKickoffConfig& kickoff : map.arena.kickoffs)
+            {
+                if (!kickoff.enabled)
+                    continue;
+                const float distance =
+                    glm::length(kickoff.position - it->second.pos);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = &kickoff;
+                }
+            }
+            if (best)
+            {
+                it->second.pos = best->position + glm::vec3(0.0f, 0.0f, 1.0f);
+                it->second.vel = glm::vec3(0.0f);
+            }
+        }
+        ack(true, "applied: va_unstick");
+        return;
+    }
+
     // Player-owned infinite boost toggle for arena validation.
     if (commandStr == "va_infboost" ||
         commandStr.rfind("va_infboost ", 0) == 0)

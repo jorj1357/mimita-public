@@ -16,6 +16,8 @@
 #include "npc/npc.h"
 #include "npc/npc-internal.h"
 #include "config/movement-config.h"
+#include "combat/weapon-registry.h"
+#include "combat/weapon-types.h"
 #include "debug/debug-log.h"
 #include "hot-reload/module-host.h"
 
@@ -33,6 +35,25 @@ constexpr int kTraversalStuckTicks = 75;   // ~1.25s with no progress
 constexpr int kTraversalTimeoutTicks = 360; // 6s hard backstop
 constexpr float kFailCooldown = 0.7f;
 constexpr float kDashBanSeconds = 1.5f;
+// A dash-jump adds roughly this much vertical reach over a standing jump.
+constexpr float kDashJumpExtraRise = 2.5f;
+
+// A rocket jump needs a rocket-family weapon with ammo, enough health for the
+// normal self-damage, and an off-cooldown self-launch.
+bool npcCanRocketJump(const Npc& npc)
+{
+    if (npc.rocketJumpCooldown > 0.0f) return false;
+    if (npc.body.currentHp < 45) return false;
+    const WeaponDefinition* def =
+        WeaponRegistry::instance().get(npc.body.equippedWeaponId);
+    if (!def) return false;
+    if (def->behaviorType != WeaponBehaviorType::RocketLauncher &&
+        def->behaviorType != WeaponBehaviorType::Projectile)
+        return false;
+    auto it = npc.body.weaponRuntimes.find(def->id);
+    if (it == npc.body.weaponRuntimes.end()) return false;
+    return it->second.currentAmmo > 0 || it->second.reserveAmmo > 0;
+}
 
 } // anonymous namespace
 
@@ -44,6 +65,7 @@ const char* traversalTypeName(TraversalType type)
         case TraversalType::Drop:     return "drop";
         case TraversalType::Dash:     return "dash";
         case TraversalType::DashJump: return "dash_jump";
+        case TraversalType::RocketJump: return "rocket_jump";
     }
     return "walk";
 }
@@ -97,7 +119,10 @@ TraversalType NpcTraversalExecutor::select(Npc& npc, const NpcNavResult& nav,
     }
     if (dz > 0.0f) {
         if (dz <= singleJump) return TraversalType::Jump;
-        if (dashReady) return TraversalType::DashJump;  // horizontal assist
+        if (dashReady && dz <= singleJump + kDashJumpExtraRise)
+            return TraversalType::DashJump;  // horizontal assist
+        // Above jump+dash reach: only a rocket jump can gain the height.
+        if (npcCanRocketJump(npc)) return TraversalType::RocketJump;
         feasible = false;
         return TraversalType::Walk;
     }
@@ -219,6 +244,11 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
             if (cfg.downDashEnabled && !mDashIssued && !npc.sensors.touchFloor) {
                 step.downDash = true;
                 mDashIssued = true;
+            } else if (mDashIssued && npc.sensors.touchFloor &&
+                       npc.body.dash.dashAvailable) {
+                // Down-dash chain: convert the landing into a forward dash
+                // while the shared dash ability is still available.
+                step.dash = true;
             }
             break;
         case TraversalType::Dash:
@@ -234,6 +264,15 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
             }
             if (!mJumpIssued && npc.sensors.touchFloor && planar <= kJumpTakeoffDist) {
                 step.jump = true;
+                mJumpIssued = true;
+            }
+            break;
+        case TraversalType::RocketJump:
+            // One self-launch per traversal while grounded. The fire path owns
+            // the projectile, explosion, self-damage, and knockback; this only
+            // requests the intent for this tick.
+            if (!mJumpIssued && npc.sensors.touchFloor) {
+                step.rocketJump = true;
                 mJumpIssued = true;
             }
             break;

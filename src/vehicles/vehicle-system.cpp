@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <random>
+#include <unordered_map>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -23,6 +24,7 @@
 #include "audio/audio.h"
 #include "effects/effect-part.h"
 #include "entities/player.h"
+#include "game/resident-state-module.h"
 #include "gamemode/map-config.h"
 #include "impact/destructible-world-config.h"
 #include "input/gamepad-input.h"
@@ -37,9 +39,11 @@
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
 #include "terminal/terminal-state.h"
+#include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-audio.h"
+#include "vehicles/vehicle-test-driver.h"
 #include "void-death/void-death.h"
 #include "world/world.h"
 
@@ -557,6 +561,18 @@ VehicleProfileRegistry::ProfilePtr VehicleSystem::profileFor(
     // bindings. Physics stays server-authoritative; this only restores input.
     return VehicleProfileRegistry::instance().defaultProfile();
 }
+
+namespace {
+// Per-vehicle low-passed support normal. Kept outside VehicleState so adding
+// it does not change the cross-module VehicleState layout.
+struct VehicleSurfaceFilter
+{
+    glm::vec3 smoothed{0.0f, 0.0f, 1.0f};
+    glm::vec3 lastRaw{0.0f, 0.0f, 1.0f};
+};
+std::unordered_map<uint32_t, VehicleSurfaceFilter> gVehicleSurfaceFilters;
+
+} // namespace
 
 namespace {
 // One owner for the chassis physics properties. The server spawn, the client
@@ -1415,6 +1431,7 @@ bool VehicleSystem::resetToPose(uint32_t vehicleId, const glm::vec3& position,
     state->originVelocity = glm::vec3(0.0f);
     state->originAngularVelocity = glm::vec3(0.0f);
     state->orientation = entity->orientation;
+    gVehicleSurfaceFilters[vehicleId] = VehicleSurfaceFilter{};
     state->jumpCount = 0;
     state->jumpHeld = false;
     state->jumpHeldPrev = false;
@@ -1813,9 +1830,9 @@ void VehicleSystem::updateWheel(VehicleState& state, const VehicleSpec& spec,
         // jerks with it. Low-pass only when the new normal is close, so a real
         // surface change (floor -> wall) is not smoothed away.
         if (glm::dot(wheel.contactNormal, wheel.contactNormal) > 1e-4f &&
-            glm::dot(wheel.contactNormal, normal) > 0.7f)
+            glm::dot(wheel.contactNormal, normal) > 0.3f)
             normal = glm::normalize(
-                glm::mix(wheel.contactNormal, normal, 0.35f));
+                glm::mix(wheel.contactNormal, normal, 0.20f));
         const float suspensionLength = hitDistance - wheelSpec.radius;
         const float rawCompression =
             wheelSpec.restLength - suspensionLength;
@@ -2147,6 +2164,31 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // require all four wheels.
     const bool supported =
         (wheelCount > 0 && grounded > 0) || entity.lastContactedWorld;
+    // While an upright car has wheels on a floor-like surface, the suspension
+    // owns floor/slope support; the shared chassis solver filters upward-normal
+    // contacts. On walls, ceilings and inverted corner seams the wheels do not
+    // hold the box out of geometry, so the chassis must keep those contacts.
+    // Run 20261129_003906: an upright car that hit the rounded corner at 17 m/s
+    // had its upward chassis contacts filtered while a wheel reported support,
+    // slipped under the transition and stayed there.
+    // Keep the box contacts in the wall-transition band. The authored wall
+    // ramps start ~2.6 m inside the wall plane, and their lower seam has a
+    // downward normal; handing that seam entirely to the suspension let the
+    // chassis sink to z=-0.2 and pin at the wall (run 20261129_012128: 55
+    // penetration samples, 8 out_of_world). On the open floor the suspension
+    // still owns support.
+    const glm::vec3 chassisPosition(entity.transform[3]);
+    const bool nearWallBand =
+        std::fabs(chassisPosition.x) > 47.0f ||
+        std::fabs(chassisPosition.y) > 36.8f;
+    const bool floorLikeWheelSupport =
+        wheelCount > 0 && grounded > 0 && up.z > 0.7f && !nearWallBand;
+    glm::vec3 wheelSupportNormal(0.0f);
+    for (const VehicleWheelState& wheel : state.wheels)
+        if (wheel.grounded)
+            wheelSupportNormal += wheel.contactNormal;
+    setPhysicalEntityWheelSupported(entity.id, floorLikeWheelSupport);
+    setPhysicalEntityWheelSupportNormal(entity.id, wheelSupportNormal);
 
     // ── Flip-reset surface ──────────────────────────────────────────────
     // All four wheels touching any surface restores the aerial flip. The ball
@@ -2544,6 +2586,15 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         float scale = profile.settle.stickyForceGravityScale;
         if (fullStick)
             scale += 1.0f - std::fabs(groundUp.z);
+        // Speed-gated adhesion: wall/ceiling grip fades below ~10 m/s and is
+        // gone below ~5 m/s, so a slow car peels off instead of sticking.
+        const glm::vec3 tangentVelocity =
+            entity.velocity - groundUp * glm::dot(entity.velocity, groundUp);
+        const float tangentSpeed = glm::length(tangentVelocity);
+        float stickGate = std::clamp((tangentSpeed - 5.0f) / 5.0f, 0.0f, 1.0f);
+        if (groundUp.z > 0.7f)
+            stickGate = 1.0f; // gravity already holds a car on the floor
+        scale *= stickGate;
         // Adhesion must point INTO the surface. groundUp is the wheel contact
         // normal (up on the floor, out of the wall), so the old +groundUp
         // impulse lifted the car off the floor every tick and pushed it away
@@ -2734,6 +2785,60 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             {{"vehicle_id", state.id},
              {"charge", state.boostCharge}},
             __FILE__, __LINE__, __func__);
+    }
+
+    // ── Client boost pad prediction ─────────────────────────────────────
+    // The local car owns its boost meter, so a server-only pickup never reaches
+    // it. Grant on the entry edge, mark the pad depleted (grey + timer), and
+    // let the server's pad state reconcile the cooldown. The server also grants
+    // the same amount, and the upward-only boost correction below covers a
+    // missed client prediction.
+    if (state.localDriver && !mServerProcess)
+    {
+        static bool sPadInside[64] = {};
+        const MapObjectiveConfig& padMap =
+            MapConfigRegistry::instance().current();
+        const MimitaNet::MultiplayerContext* mp =
+            ::mimita::game::mpContextPtr();
+        if (mp && mp->active)
+        {
+            const glm::vec3 carPosition(entity.transform[3]);
+            for (size_t i = 0; i < padMap.boostPads.size() && i < 64; ++i)
+            {
+                const BoostPadConfig& pad = padMap.boostPads[i];
+                if (!pad.enabled)
+                {
+                    sPadInside[i] = false;
+                    continue;
+                }
+                const bool inside =
+                    glm::length(carPosition - pad.position) <=
+                    boostPadVisualRadius(pad) + 0.6f;
+                const bool entered = inside && !sPadInside[i];
+                sPadInside[i] = inside;
+                if (!entered || arenaBoostPadRemainingSeconds(i) > 0.01f)
+                    continue;
+                const float amount =
+                    pad.kind == "big" ? profile.boost.max : 12.0f;
+                const float before = state.boostCharge;
+                state.boostCharge = std::clamp(
+                    state.boostCharge + amount, 0.0f, profile.boost.max);
+                mpPredictBoostPadDepleted(
+                    i, static_cast<float>(pad.rechargeTicks) / 60.0f);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "arena.boostpad.predicted", pad.id,
+                    "client predicted a boost pad pickup", tick,
+                    {{"pad_id", pad.id},
+                     {"pad_kind", pad.kind},
+                     {"pad_index", i},
+                     {"vehicle_id", state.id},
+                     {"boost_before", before},
+                     {"boost_after", state.boostCharge},
+                     {"boost_max", profile.boost.max}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
     }
 
     // ── Dodge program ───────────────────────────────────────────────────
@@ -3011,6 +3116,27 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                 desired = vf + dir * accel * dt;
             }
         }
+        // Wall/ceiling drive assist: gravity cancels the normal engine force
+        // on a vertical wall, so a boosting car would stall and fall at ~15 m.
+        // Hold at least 10 m/s along the surface tangent while the driver is
+        // still asking to go forward. This is the arcade wall-drive rule, not
+        // extra gravity: without input the car coasts and peels off.
+        const float normalZ = (glm::dot(contactNormal, contactNormal) > 1e-6f)
+                                  ? glm::normalize(contactNormal).z
+                                  : 1.0f;
+        if (std::fabs(normalZ) < 0.7f &&
+            (drive > 0.05f || state.boostInput > 0.05f))
+        {
+            constexpr float kWallDriveMinSpeed = 10.0f;
+            constexpr float kWallDriveAssist = 18.0f;
+            const float wallTarget = std::max(vf, kWallDriveMinSpeed);
+            if (vf < wallTarget)
+                desired = std::max(
+                    desired,
+                    vf + std::min(wallTarget - vf, kWallDriveAssist * dt));
+            else
+                desired = std::max(desired, vf + kWallDriveAssist * dt);
+        }
         const float deltaV = desired - vf;
         if (std::fabs(deltaV) > 1e-5f)
             applyPhysicalEntityImpulse(entity, driveDir * (deltaV * mass), com);
@@ -3044,7 +3170,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // under acceleration or reverse (weight transfer). A grounded car keeps
     // only its yaw rate and rotates its up axis onto the averaged wheel
     // contact normal, so it drives flat on the floor and still follows ramps.
-    if (profile.ground.attitudeLock && supported && up.z > 0.7f &&
+    if (profile.ground.attitudeLock && supported &&
         !state.isFlipping &&
         !state.wheelOnBall)
     {
@@ -3055,9 +3181,55 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         if (glm::dot(surfaceNormal, surfaceNormal) > 1e-6f)
         {
             surfaceNormal = glm::normalize(surfaceNormal);
+            VehicleSurfaceFilter& filter = gVehicleSurfaceFilters[state.id];
+            // Bounded jitter evidence: a raw support-normal step larger than
+            // ~20 degrees between fixed ticks is the slope-seam snap source.
+            const float rawNormalDot =
+                glm::dot(filter.lastRaw, surfaceNormal);
+            if (rawNormalDot < 0.94f)
+            {
+                static uint64_t sLastNormalJitterLogTick = 0;
+                if (tick - sLastNormalJitterLogTick >= 30u)
+                {
+                    sLastNormalJitterLogTick = tick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics,
+                        StructuredLevel::Important,
+                        "vehicle.jitter", std::to_string(state.id),
+                        "raw support normal jumped between ticks", tick,
+                        {{"vehicle_id", state.id},
+                         {"kind", "support_normal"},
+                         {"normal_dot", rawNormalDot},
+                         {"step_deg", glm::degrees(std::acos(std::clamp(
+                             rawNormalDot, -1.0f, 1.0f)))},
+                         {"speed_mps", glm::length(entity.velocity)},
+                         {"wheel_mask", state.wheelMask}},
+                        __FILE__, __LINE__, __func__);
+                }
+            }
+            filter.lastRaw = surfaceNormal;
+            // Low-pass the target normal. Raw wheel normals step at ramp
+            // triangle seams; the chassis follows a rate-limited target so a
+            // slope cannot snap back and forth.
+            if (glm::dot(filter.smoothed, filter.smoothed) < 0.5f)
+            {
+                filter.smoothed = surfaceNormal;
+            }
+            else
+            {
+                const float maxStep = glm::radians(120.0f) * dt;
+                const float normalAngle = std::acos(std::clamp(
+                    glm::dot(filter.smoothed, surfaceNormal),
+                    -1.0f, 1.0f));
+                const float blend = normalAngle > 1e-5f
+                    ? std::min(1.0f, maxStep / normalAngle) : 1.0f;
+                filter.smoothed = glm::normalize(glm::mix(
+                    filter.smoothed, surfaceNormal, blend));
+            }
+            const glm::vec3 targetNormal = filter.smoothed;
             const glm::vec3 chassisUp = glm::normalize(
                 entity.orientation * glm::vec3(0.0f, 0.0f, 1.0f));
-            const float alignment = glm::dot(chassisUp, surfaceNormal);
+            const float alignment = glm::dot(chassisUp, targetNormal);
             if (profile.ground.alignToSurface && alignment < 0.9999f &&
                 alignment > -0.999f)
             {
@@ -3067,7 +3239,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                     angle,
                     glm::radians(profile.ground.alignRateDegPerSecond) * dt);
                 const glm::quat delta =
-                    glm::rotation(chassisUp, surfaceNormal);
+                    glm::rotation(chassisUp, targetNormal);
                 const glm::quat partial = glm::slerp(
                     glm::quat(1.0f, 0.0f, 0.0f, 0.0f), delta,
                     angle > 1e-6f ? step / angle : 0.0f);
@@ -3100,7 +3272,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             const float targetYawRate =
                 state.steer * kSteerToYaw *
                 profile.ground.maxYawRateRadPerSecond * speedFactor;
-            float yawRate = glm::dot(entity.angularVelocity, surfaceNormal);
+            float yawRate = glm::dot(entity.angularVelocity, targetNormal);
             const float yawStep =
                 profile.ground.yawAccelRadPerSecond2 * dt;
             yawRate +=
@@ -3109,7 +3281,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             // from the chassis slab resting on the floor.
             if (std::fabs(yawRate) < 0.02f)
                 yawRate = 0.0f;
-            entity.angularVelocity = surfaceNormal * yawRate;
+            entity.angularVelocity = targetNormal * yawRate;
         }
         // Lateral grip: a grounded car with no steering input does not slide
         // sideways. Powerslide is the exception - that is the whole point of it.
@@ -3319,6 +3491,14 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             support = state.upDotWorldUp > 0.7f ? "wheels" : "surface";
         else if (grounded > 0)
             support = "partial";
+        // Coarse surface classification for wall/ceiling proofs. `up` is the
+        // chassis up axis: +1 is floor, 0 is a vertical wall, -1 is ceiling.
+        const char* surfaceKind =
+            up.z > 0.7f ? "floor"
+                        : (up.z < -0.7f
+                               ? "ceiling"
+                               : (std::fabs(up.z) < 0.35f ? "wall"
+                                                          : "transition"));
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             "vehicle.state", std::to_string(state.id),
@@ -3343,6 +3523,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
              {"grounded_wheels", grounded},
              {"wheel_mask", state.wheelMask},
              {"support", support},
+             {"surface_kind", surfaceKind},
              {"pitch_input", state.pitchInput},
              {"yaw_input", state.yawInput},
              {"roll_input", state.rollInput},
@@ -3704,13 +3885,25 @@ void containArenaVehicle(VehicleState& state, PhysicalEntity& entity,
     // The car's smallest half-extent (width 0.42) is the correct clearance for
     // a car on a wall. A larger value clamped valid wall driving early.
     constexpr float kCarHalf = 0.42f;
-    const float boundX = kFieldHalfX - kCarHalf;
-    const float boundY = kFieldHalfY - kCarHalf;
+    // Contact slop: a car pressed against the wall by the solver sits a few
+    // centimetres past the exact half-width. Treating that as out-of-field made
+    // `vehicle.out_of_world` fire every two seconds during a normal wall run
+    // (run 20261129_011148 at x=50.8). The clamp still corrects real escapes.
+    constexpr float kContactSlop = 0.05f;
+    const float boundX = kFieldHalfX - kCarHalf + kContactSlop;
+    const float boundY = kFieldHalfY - kCarHalf + kContactSlop;
+    // The arena floor is z=0. The old lower bound (-3) treated a car below the
+    // floor as valid, so a corner/seam impact could leave it sitting at z=-1.6
+    // with downward-normal contacts, flipping in place forever (run
+    // 20261129_003906: 43 vehicle.penetration samples, no out_of_world).
+    // Anything below the floor is out of the field and is projected back onto
+    // it. The void kill plane remains a separate, lower authority.
     const bool inField = std::fabs(p.x) <= boundX &&
-                         std::fabs(p.y) <= boundY && p.z >= -3.0f &&
+                         std::fabs(p.y) <= boundY && p.z >= 0.0f &&
                          p.z <= 20.6f;
     const bool inGoalMouth = std::fabs(p.x) <= 60.0f - kCarHalf &&
                              std::fabs(p.y) <= goalHalf - kCarHalf &&
+                             p.z >= 0.0f &&
                              p.z <= goalHeight + 0.2f;
     if (inField || inGoalMouth)
         return;
@@ -3744,8 +3937,11 @@ void containArenaVehicle(VehicleState& state, PhysicalEntity& entity,
     state.originVelocity = velocity;
     state.originAngularVelocity = entity.angularVelocity;
 
+    const float correctionDistance = glm::length(clamped - p);
     static uint64_t sLastContainLogTick = 0;
-    if (tick > sLastContainLogTick + 120u)
+    // A centimetre of contact-slop clamp is not an out-of-world event. Log
+    // only a real projection so the diagnostic means "the car escaped".
+    if (correctionDistance > 0.15f && tick > sLastContainLogTick + 120u)
     {
         sLastContainLogTick = tick;
         StructuredLogger::instance().writeEvent(
@@ -4290,6 +4486,8 @@ void VehicleSystem::update(float dt, const World& world)
         for (int i = 0; i < static_cast<int>(spec->wheels.size()); ++i)
             updateWheel(state, *spec, i, dt, world, sWheelCandidates);
 
+        tickVehicleWallRun(
+            state, PhysicalEntitySystem::instance().simulationTick());
         if (auto profile = profileFor(state))
             updateArcadeControls(state, *profile, *entity, dt);
 

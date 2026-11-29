@@ -1,4 +1,5 @@
 #include "engine/engine-tick-state.h"
+#include "npc/npc.h"
 #include "game/window-bridge-module.h"
 #include "input/input-router.h"
 #include "engine/engine.h"

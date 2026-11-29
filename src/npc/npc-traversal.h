@@ -25,6 +25,7 @@ enum class TraversalType : uint8_t
     Drop,
     Dash,
     DashJump,
+    RocketJump,
 };
 
 const char* traversalTypeName(TraversalType type);
@@ -45,6 +46,7 @@ struct NpcTraversalStep
     bool jump = false;
     bool dash = false;
     bool downDash = false;
+    bool rocketJump = false;    // request one self-launch rocket this tick
     bool active = false;        // a traversal is currently running
     TraversalType type = TraversalType::Walk;
 };

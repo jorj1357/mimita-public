@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 
 #define GLFW_INCLUDE_NONE

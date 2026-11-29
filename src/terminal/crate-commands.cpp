@@ -9,6 +9,7 @@
 */
 
 #include "terminal/crate-commands.h"
+#include "npc/npc.h"
 
 #include <cstdio>
 #include <algorithm>

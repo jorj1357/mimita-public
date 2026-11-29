@@ -143,3 +143,39 @@ missing symbols, a repository TU that disappears from the link turns a previousl
 defined symbol into a **new missing** symbol, which `--fail-on-new-missing-symbols`
 reports by name and referrer instead of paying for the compile and failing at the
 link. The gate still needs wiring into the request path; the tool is ready.
+
+## Occurrence 2026-11-29 — a header layout edit shipped two `sizeof(Npc)` values in one DLL
+
+Reported as a gameplay crash; proven to be this cache family. Generation 851
+(`game-dll-20261128T235057104265Z-966337`, `compiled: 2`,
+`slowest_compiles` = `src/network/server-npcs.cpp` and the identity provider)
+was linked from objects built against two different `Npc` layouts:
+
+- `build/game/generation-851/game-g851.dll`,
+  `MimitaNet::serverTeamBrainTick` at `0x180754ea0`:
+  `lea 0x59a0(%rbx),%rax; cmp %rax,%rbp; je ...` then the faulting
+  `cmpb $0,0x120(%rax)` at `0x180754eb3`. Stride **0x59a0**.
+- The one TU that build recompiled, `server-npcs.cpp`
+  (`c4a85c981c6ffcbc522e.o`, 23:51:31Z), in `adoptNewServerNpcs` at
+  `0x19b20`: `add $0x59a8,%rax; cmp %rax,%rdx; je`. Stride **0x59a8**.
+
+The 8-byte difference is `src/npc/npc.h` edited at 23:24:38Z. The range-for
+exit test is equality only, so a stale stride can never equal the `end` pointer
+computed with the new stride: the loop walks off the allocation to a wild read
+(`0x283519ffe60`, run `20261129_000956`), which is the reported ACCESS_VIOLATION.
+The earlier generation-848/849 crash in `adoptNewServerNpcs` is the same
+mechanism with a different stale TU. Generation 843 was stable because every
+object predated the layout edit (uniform old layout).
+
+Gap: the `7cbbbbbb` freshness fix compares the **source** mtime against the
+object mtime. A header-only edit changes no source mtime, so hundreds of
+dependent TUs stayed "clean" and the link mixed layouts. Freshness must also
+honour the `.d` dependency mtimes (or dependency content hashes) for changed
+headers, and a pre-link check should refuse a link whose objects disagree on a
+changed type size. Tracked as `issue-c89d18d3b52b`; the user-visible crash is
+`issue-b2e5188f5c90`.
+
+Remediation used: the object cache `b10e3a31b3ae8637` was quarantined
+(`b10e3a31b3ae8637.bak-20261128T235723Z`, preserve as evidence) and a clean
+rebuild requested. No source change was required; the defensive iterator
+restructure in `adoptNewServerNpcs` is harmless hygiene, not the fix.

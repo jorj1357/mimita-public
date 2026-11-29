@@ -111,14 +111,28 @@ void AnimationProceduralConfig::load(const std::string& avatar, Entry& entry)
         if (root.contains("aim") && root["aim"].is_object()) {
             const json& j = root["aim"];
             profile.aim.enabled = readBool(j, "enabled", true);
-            profile.aim.armWeight = readFloat(j, "armWeight", 1.0f, 0.0f, 1.0f);
-            profile.aim.headWeight = readFloat(j, "headWeight", 0.8f, 0.0f, 1.0f);
+            profile.aim.absoluteArms = readBool(j, "absoluteArms", true);
+            profile.aim.armWeight = readFloat(j, "armWeight", 0.9f, 0.0f, 1.0f);
+            profile.aim.headWeight = readFloat(j, "headWeight", 0.9f, 0.0f, 1.0f);
             profile.aim.torsoYawWeight =
-                readFloat(j, "torsoYawWeight", 0.35f, 0.0f, 1.0f);
+                readFloat(j, "torsoYawWeight", 0.5f, 0.0f, 1.0f);
             profile.aim.torsoPitchWeight =
-                readFloat(j, "torsoPitchWeight", 0.25f, 0.0f, 1.0f);
+                readFloat(j, "torsoPitchWeight", 0.5f, 0.0f, 1.0f);
             profile.aim.headPitchLimitDeg =
                 readFloat(j, "headPitchLimitDeg", 55.0f, 0.0f, 90.0f);
+        }
+        if (root.contains("gait") && root["gait"].is_object()) {
+            const json& j = root["gait"];
+            profile.gait.enabled = readBool(j, "enabled", true);
+            profile.gait.weight = readFloat(j, "weight", 1.0f, 0.0f, 1.0f);
+            profile.gait.strideLengthM =
+                readFloat(j, "strideLengthM", 1.1f, 0.2f, 3.0f);
+            profile.gait.leadM = readFloat(j, "leadM", 0.15f, 0.0f, 0.6f);
+            profile.gait.swingFraction =
+                readFloat(j, "swingFraction", 0.35f, 0.1f, 0.9f);
+            profile.gait.liftM = readFloat(j, "liftM", 0.14f, 0.0f, 0.6f);
+            profile.gait.minSpeedMps =
+                readFloat(j, "minSpeedMps", 0.15f, 0.0f, 2.0f);
         }
         if (root.contains("clearance") && root["clearance"].is_object()) {
             const json& j = root["clearance"];
@@ -197,11 +211,20 @@ bool AnimationProceduralConfig::save(const AnimationProceduralProfile& profile,
         {"responseSeconds", profile.footIk.responseSeconds}};
     root["aim"] = {
         {"enabled", profile.aim.enabled},
+        {"absoluteArms", profile.aim.absoluteArms},
         {"armWeight", profile.aim.armWeight},
         {"headWeight", profile.aim.headWeight},
         {"torsoYawWeight", profile.aim.torsoYawWeight},
         {"torsoPitchWeight", profile.aim.torsoPitchWeight},
         {"headPitchLimitDeg", profile.aim.headPitchLimitDeg}};
+    root["gait"] = {
+        {"enabled", profile.gait.enabled},
+        {"weight", profile.gait.weight},
+        {"strideLengthM", profile.gait.strideLengthM},
+        {"leadM", profile.gait.leadM},
+        {"swingFraction", profile.gait.swingFraction},
+        {"liftM", profile.gait.liftM},
+        {"minSpeedMps", profile.gait.minSpeedMps}};
     root["clearance"] = {
         {"enabled", profile.clearance.enabled},
         {"minMuzzleClearanceM", profile.clearance.minMuzzleClearanceM}};

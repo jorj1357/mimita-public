@@ -329,6 +329,97 @@ void registerAimCommands()
     }, "2026-11-27", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
+        "anim_part",
+        "Select the animation edit part (name) or cycle next/prev",
+        "anim_part <name|next|prev>",
+        [](const std::vector<std::string>& args) {
+            const std::string arg = args.empty() ? "next" : args[0];
+            bool ok = false;
+            if (arg == "next")
+                ok = MapEditor::instance().animationNextPart(1);
+            else if (arg == "prev")
+                ok = MapEditor::instance().animationNextPart(-1);
+            else
+                ok = MapEditor::instance().animationSelectPart(arg);
+            Terminal::instance().addLog(std::string("[ANIM] part ") +
+                (ok ? MapEditor::instance().animationPart() : "not found"));
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_key",
+        "Add or refresh an override keyframe for the selected part and tick",
+        "anim_key",
+        [](const std::vector<std::string>&) {
+            if (!MapEditor::instance().animationKeyPart()) {
+                Terminal::instance().addLog("[ANIM] key: open a clip first");
+                return;
+            }
+            Terminal::instance().addLog("[ANIM] key " +
+                MapEditor::instance().animationPart());
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_nudge",
+        "Nudge an override channel at the selected tick",
+        "anim_nudge <rotation|translation|scale> <x|y|z> <delta>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 3) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_nudge <rotation|translation|scale> <x|y|z> <delta>");
+                return;
+            }
+            const float delta = std::atof(args[2].c_str());
+            if (!MapEditor::instance().animationNudge(args[0], args[1], delta)) {
+                Terminal::instance().addLog("[ANIM] nudge: invalid channel/axis or no clip");
+                return;
+            }
+            Terminal::instance().addLog("[ANIM] nudge " + args[0] + " " + args[1] +
+                " " + std::to_string(delta));
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_save",
+        "Save the current editable clip override",
+        "anim_save",
+        [](const std::vector<std::string>&) {
+            if (!MapEditor::instance().animationSave())
+                Terminal::instance().addLog("[ANIM] save failed");
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_reload",
+        "Reload the current clip override from disk",
+        "anim_reload",
+        [](const std::vector<std::string>&) {
+            MapEditor::instance().animationReload();
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_undo",
+        "Undo the last animation override edit",
+        "anim_undo",
+        [](const std::vector<std::string>&) {
+            if (!MapEditor::instance().animationUndo())
+                Terminal::instance().addLog("[ANIM] undo: nothing to undo");
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_redo",
+        "Redo the last animation override edit",
+        "anim_redo",
+        [](const std::vector<std::string>&) {
+            if (!MapEditor::instance().animationRedo())
+                Terminal::instance().addLog("[ANIM] redo: nothing to redo");
+        }
+    }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
         "anim_mode",
         "Select the animation editor gizmo mode",
         "anim_mode <move|rotate|scale>",

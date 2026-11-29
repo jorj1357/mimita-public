@@ -790,46 +790,58 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
             std::chrono::steady_clock::now() - phaseStart).count();
         // Apply the healthall override to the newly adopted real NPC body.
         phaseStart = std::chrono::steady_clock::now();
+        // Find the body first and process exactly one actor. Do not hold the
+        // NpcSystem iterator across finalizeServerNpcSpawn: spawn finalization
+        // can allocate and grow the NpcSystem vector, which invalidated the
+        // iterator and crashed the next increment (game-g848/849
+        // adoptNewServerNpcs, server-npcs.cpp:795).
+        Npc* adoptedNpc = nullptr;
         for (Npc& n : npcSystem.all())
         {
             if (n.id == kv.first)
             {
-                // Authoritative team lives on the real body too, so the
-                // per-tick mirror rebuild and the local brain both see it.
-                n.body.matchTeam = resolvedTeam;
-                if (serverGameOverrides().maxHpOverride > 0)
-                {
-                    n.body.maxHp = serverGameOverrides().maxHpOverride;
-                    n.body.currentHp = n.body.maxHp;
-                }
-                else if (profile.health > 0)
-                {
-                    n.body.maxHp = profile.health;
-                    n.body.currentHp = n.body.maxHp;
-                }
-                n.movementProfileId = profile.movementPreset;
-                n.actorPresetId = profile.actorPresetId;
-                serverMarkActorPresetApplied(n.id, profile.actorPresetId);
-                if (!profile.avatarName.empty())
-                    n.avatarName = profile.avatarName;
-                n.behaviorProfileId = profile.behaviorProfileId;
-                n.behavior = resolveNpcBehavior(profile.behaviorProfileId);
-                npcApplyBehaviorDifficulty(n);
-                if (n.behavior.active && n.behavior.aggression >= 0.0f)
-                    n.tuning.aggression = n.behavior.aggression;
-                if (!profile.weapons.empty())
-                    npcApplyLoadout(n, profile.weapons, profile.startingWeapon);
-                applyRoleStartingAmmo(n, profile);
-                // A declared disaster owns the NPC loadout for this life. Pure
-                // data lookup from replicated state; never a mode-name branch.
-                if (!serverGamemodeState().communityWeaponSetExplicit) {
-                    if (const std::string* disasterWeapon =
-                            MimitaGamemode::disasterWeaponForActor(
-                                serverGamemodeState().disaster, n.id))
-                        npcApplyLoadout(n, {*disasterWeapon}, *disasterWeapon);
-                }
-                finalizeServerNpcSpawn(n, ActorSpawnReason::NpcCreate);
+                adoptedNpc = &n;
+                break;
             }
+        }
+        if (adoptedNpc)
+        {
+            Npc& n = *adoptedNpc;
+            // Authoritative team lives on the real body too, so the
+            // per-tick mirror rebuild and the local brain both see it.
+            n.body.matchTeam = resolvedTeam;
+            if (serverGameOverrides().maxHpOverride > 0)
+            {
+                n.body.maxHp = serverGameOverrides().maxHpOverride;
+                n.body.currentHp = n.body.maxHp;
+            }
+            else if (profile.health > 0)
+            {
+                n.body.maxHp = profile.health;
+                n.body.currentHp = n.body.maxHp;
+            }
+            n.movementProfileId = profile.movementPreset;
+            n.actorPresetId = profile.actorPresetId;
+            serverMarkActorPresetApplied(n.id, profile.actorPresetId);
+            if (!profile.avatarName.empty())
+                n.avatarName = profile.avatarName;
+            n.behaviorProfileId = profile.behaviorProfileId;
+            n.behavior = resolveNpcBehavior(profile.behaviorProfileId);
+            npcApplyBehaviorDifficulty(n);
+            if (n.behavior.active && n.behavior.aggression >= 0.0f)
+                n.tuning.aggression = n.behavior.aggression;
+            if (!profile.weapons.empty())
+                npcApplyLoadout(n, profile.weapons, profile.startingWeapon);
+            applyRoleStartingAmmo(n, profile);
+            // A declared disaster owns the NPC loadout for this life. Pure
+            // data lookup from replicated state; never a mode-name branch.
+            if (!serverGamemodeState().communityWeaponSetExplicit) {
+                if (const std::string* disasterWeapon =
+                        MimitaGamemode::disasterWeaponForActor(
+                            serverGamemodeState().disaster, n.id))
+                    npcApplyLoadout(n, {*disasterWeapon}, *disasterWeapon);
+            }
+            finalizeServerNpcSpawn(n, ActorSpawnReason::NpcCreate);
         }
         npcProfileApplyMs += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - phaseStart).count();

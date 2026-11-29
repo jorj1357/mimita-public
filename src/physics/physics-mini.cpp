@@ -11,6 +11,7 @@
 // #pragma message("COMPILING physics-mini.cpp")
 
 #include <algorithm>
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include <chrono>
 #include <cmath>
