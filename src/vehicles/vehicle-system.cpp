@@ -2279,6 +2279,24 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             axle = glm::cross(c.normal, driveDir);
         axle = glm::normalize(axle);
 
+        // RocketSim steering: front wheels take the speed-scaled steer angle
+        // from STEER_ANGLE_FROM_SPEED_CURVE. The yaw comes from the lateral
+        // friction at the steered wheels, not from a scripted yaw rate.
+        if (ws.steer)
+        {
+            const float speed = std::fabs(glm::dot(entity->velocity, driveDir));
+            // The template owns the sign convention (right stick positive must
+            // yaw right); the profile only owns angle/falloff tuning.
+            const float steerAngle =
+                state.steer * spec.steering.directionSign *
+                mimita::rl::curve(mimita::rl::kSteerAngleFromSpeed, speed);
+            const glm::quat steerRotation =
+                glm::angleAxis(steerAngle, c.normal);
+            driveDir = glm::normalize(steerRotation * driveDir);
+            axle = glm::normalize(steerRotation * axle);
+            wheel.steerAngle = steerAngle;
+        }
+
         const glm::vec3 vContact =
             physicalEntityPointVelocity(*entity, c.point);
         const float side = glm::dot(vContact, axle);
@@ -3770,6 +3788,103 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         }
     }
 
+    // Surface and loop-phase transition evidence (spec 2b). Change-edge only:
+    // one row when the surface kind or the loop phase changes, plus a segment
+    // summary when the segment ends. RL profiles only, so legacy car telemetry
+    // is unchanged.
+    if (profile.rocketsimModel)
+    {
+        struct RlPhaseTrack
+        {
+            std::string surface;
+            uint64_t surfaceTick = 0;
+            std::string phase;
+            uint64_t phaseStart = 0;
+            float minSpeed = 1e9f;
+            float maxPenetration = 0.0f;
+        };
+        static std::unordered_map<uint32_t, RlPhaseTrack> sPhaseTracks;
+        RlPhaseTrack& track = sPhaseTracks[state.id];
+        if (track.surfaceTick == 0)
+            track.surfaceTick = tick;
+        if (track.phaseStart == 0)
+            track.phaseStart = tick;
+
+        const char* surfaceNow =
+            up.z > 0.7f ? "floor"
+                        : (up.z < -0.7f
+                               ? "ceiling"
+                               : (std::fabs(up.z) < 0.35f ? "wall"
+                                                          : "transition"));
+        const float speedNow = glm::length(entity.velocity);
+        if (track.surface != surfaceNow)
+        {
+            if (!track.surface.empty())
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.surface.transition", std::to_string(state.id),
+                    "surface kind changed", tick,
+                    {{"vehicle_id", state.id},
+                     {"from", track.surface},
+                     {"to", surfaceNow},
+                     {"normal",
+                      {entity.lastContactNormal.x,
+                       entity.lastContactNormal.y,
+                       entity.lastContactNormal.z}},
+                     {"contact_part", grounded > 0 ? "wheels" : "chassis"},
+                     {"point",
+                      {entity.transform[3].x, entity.transform[3].y,
+                       entity.transform[3].z}},
+                     {"speed", speedNow},
+                     {"boost", state.boostCharge},
+                     {"tick", tick}},
+                    __FILE__, __LINE__, __func__);
+            }
+            track.surface = surfaceNow;
+            track.surfaceTick = tick;
+        }
+
+        // Coarse loop phase: what the boost-only loop is doing right now.
+        const char* phaseNow =
+            (!supported && grounded == 0)
+                ? (entity.velocity.z < 0.0f ? "fall" : "air")
+                : (up.z > 0.7f ? "floor"
+                              : (up.z < -0.7f
+                                     ? (grounded > 0 ? "ceiling" : "roof")
+                                     : "wall"));
+        if (track.phase != phaseNow)
+        {
+            if (!track.phase.empty())
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.loop.phase", std::to_string(state.id),
+                    "loop segment ended", tick,
+                    {{"vehicle_id", state.id},
+                     {"phase", track.phase},
+                     {"duration_ticks", tick - track.phaseStart},
+                     {"duration_s",
+                      static_cast<float>(tick - track.phaseStart) / 60.0f},
+                     {"min_speed", track.minSpeed == 1e9f ? 0.0f
+                                                          : track.minSpeed},
+                     {"max_penetration", track.maxPenetration},
+                     {"corrections", 0}},
+                    __FILE__, __LINE__, __func__);
+            }
+            track.phase = phaseNow;
+            track.phaseStart = tick;
+            track.minSpeed = speedNow;
+            track.maxPenetration = 0.0f;
+        }
+        else
+        {
+            track.minSpeed = std::min(track.minSpeed, speedNow);
+            track.maxPenetration =
+                std::max(track.maxPenetration, entity.lastContactPenetration);
+        }
+    }
+
     if (tick % 12u == 0u)
     {
         // Chassis-vs-support geometry: proves the wheels are the lowest part of
@@ -4706,6 +4821,10 @@ void VehicleSystem::update(float dt, const World& world)
             continue;
         }
 
+        // Scripted test drivers must set pendingInput before this tick decodes
+        // it. Setting it after the force layers let the network write overwrite
+        // it before the next tick (the server wall drive never steered).
+        tickVehicleWallRun(state, simulationTick);
         if (state.inputOverride && state.inputOverrideTicks > 0 &&
             --state.inputOverrideTicks == 0)
             state.inputOverride = false;
@@ -4886,13 +5005,74 @@ void VehicleSystem::update(float dt, const World& world)
                            sWheelCandidates);
             rlParityWheels(state, *spec, *parityProfile, half, world,
                            sWheelCandidates);
+
+            // Swept chassis clamp. The fixed step is 1/120 s, so at 23 m/s the
+            // chassis travels 0.19 m in one step and can land inside a wall;
+            // that showed up as 0.15-0.34 m vehicle.penetration samples and as
+            // 3 containment corrections past the +Y wall plane. Cast the step
+            // along the velocity and cap the speed to the free gap ahead so the
+            // step lands on the surface instead of through it. Already-touching
+            // contacts are left to the contact solver (gap <= 0), so wall
+            // driving is untouched.
+            {
+                const float speed = glm::length(entity->velocity);
+                if (speed > 2.0f)
+                {
+                    const glm::vec3 dir = entity->velocity / speed;
+                    const glm::vec3 localX =
+                        entity->orientation * glm::vec3(1.0f, 0.0f, 0.0f);
+                    const glm::vec3 localY =
+                        entity->orientation * glm::vec3(0.0f, 1.0f, 0.0f);
+                    const glm::vec3 localZ =
+                        entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f);
+                    const float extent =
+                        std::fabs(spec->halfExtents.x *
+                                  glm::dot(dir, localX)) +
+                        std::fabs(spec->halfExtents.y *
+                                  glm::dot(dir, localY)) +
+                        std::fabs(spec->halfExtents.z *
+                                  glm::dot(dir, localZ));
+                    const float stepDistance = speed / 120.0f;
+                    float hitDistance = 0.0f;
+                    glm::vec3 hitNormal(0.0f, 0.0f, 1.0f);
+                    int hitTriangle = -1;
+                    if (raycastCandidates(
+                            world, glm::vec3(entity->transform[3]), dir,
+                            stepDistance + extent, sWheelCandidates,
+                            hitDistance, hitNormal, &hitTriangle))
+                    {
+                        const float gap = hitDistance - extent - 0.005f;
+                        if (gap > 0.0f && gap < stepDistance)
+                        {
+                            entity->velocity = dir * (gap / (1.0f / 120.0f));
+                            static uint64_t sLastSweepLogTick = 0;
+                            if (simulationTick > sLastSweepLogTick + 60u)
+                            {
+                                sLastSweepLogTick = simulationTick;
+                                StructuredLogger::instance().writeEvent(
+                                    StructuredCategory::Physics,
+                                    StructuredLevel::Important,
+                                    "vehicle.sweep.clamp",
+                                    std::to_string(state.id),
+                                    "swept chassis capped to the free gap",
+                                    simulationTick,
+                                    {{"vehicle_id", state.id},
+                                     {"gap_m", gap},
+                                     {"step_m", stepDistance},
+                                     {"speed_before", speed},
+                                     {"speed_after", gap / (1.0f / 120.0f)},
+                                     {"triangle", hitTriangle}},
+                                    __FILE__, __LINE__, __func__);
+                            }
+                        }
+                    }
+                }
+            }
         }
         else
             for (int i = 0; i < static_cast<int>(spec->wheels.size()); ++i)
                 updateWheel(state, *spec, i, dt, world, sWheelCandidates);
 
-        tickVehicleWallRun(
-            state, PhysicalEntitySystem::instance().simulationTick());
         if (parityProfile)
             updateArcadeControls(state, *parityProfile, *entity, dt);
 

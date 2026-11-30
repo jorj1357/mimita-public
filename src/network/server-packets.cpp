@@ -18,6 +18,7 @@
 #include "network/server-gamemode.h"
 #include "network/server-gamemode.h"
 #include "network/packet-route.h"
+#include "network/schema/packet-rpg-profile.h"
 #include "network/community-server-config.h"
 #include "network/multiplayer-context.h"
 #include "network/network-events.h"
@@ -26,6 +27,7 @@
 #include "network/snapshot-chunks.h"
 #include "network/network-weapons.h"
 #include "network/disagreement-visuals.h"
+#include "rpg/rpg-profile-store.h"
 #include "config/networking-config.h"
 #include "physics/movement/movement-conversion.h"
 #include "physics/movement/physics-collision.h"
@@ -50,6 +52,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <chrono>
+#include <map>
+#include <cstddef>
 #include <random>
 #include <unordered_map>
 #include <unordered_set>
@@ -57,6 +61,225 @@
 
 namespace MimitaNet {
 namespace {
+
+// This is the bounded pre-fragmentation list for the chunked snapshot path.
+// Keep MAX_SNAPSHOT_ENTITIES as the size of the legacy fixed packet instead.
+constexpr uint32_t SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY = 600;
+
+struct RpgProfilePacketAssembly {
+    uint64_t touchedMs = 0;
+    uint32_t totalBytes = 0;
+    uint16_t chunkCount = 0;
+    std::vector<std::vector<uint8_t>> chunks;
+    uint32_t receivedBytes = 0;
+};
+
+std::map<std::pair<uint32_t, uint64_t>, RpgProfilePacketAssembly>
+    gRpgProfileAssemblies;
+
+struct PendingRpgProfileSend {
+    RpgProfileChunkPacket packet{};
+    uint64_t queuedMs = 0;
+    size_t wireBytes = 0;
+};
+std::unordered_map<uint32_t, std::deque<PendingRpgProfileSend>>
+    gRpgProfileOutbox;
+
+bool enqueueRpgProfileForPlayer(uint32_t targetPlayerId, uint32_t ownerPlayerId,
+                                const RpgProfileState& profile,
+                                uint32_t tick, uint64_t now)
+{
+    nlohmann::json items = nlohmann::json::object();
+    for (const auto& [id, quantity] : profile.items) items[id] = quantity;
+    const std::string text = nlohmann::json{
+        {"revision", profile.revision}, {"gold", profile.gold},
+        {"xp", profile.xp}, {"playtime_ticks", profile.playtimeTicks},
+        {"items", std::move(items)}}.dump();
+    if (text.empty() || text.size() > RPG_PROFILE_MAX_SNAPSHOT_BYTES)
+        return false;
+    const uint16_t chunkCount = static_cast<uint16_t>(
+        (text.size() + RPG_PROFILE_CHUNK_BYTES - 1) / RPG_PROFILE_CHUNK_BYTES);
+    auto& outbox = gRpgProfileOutbox[targetPlayerId];
+    outbox.erase(std::remove_if(outbox.begin(), outbox.end(),
+        [&](const PendingRpgProfileSend& pending) {
+            return pending.packet.ownerPlayerId == ownerPlayerId &&
+                   pending.packet.profileRevision <= profile.revision;
+        }), outbox.end());
+    if (outbox.size() + chunkCount > 1024) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Errors,
+            "rpg.profile.queue.pressure", "player:" +
+                std::to_string(targetPlayerId),
+            "profile outbox is full; complete revision was not queued", tick,
+            {{"player_id", targetPlayerId}, {"owner_player_id", ownerPlayerId},
+             {"revision", profile.revision}, {"chunks", chunkCount},
+             {"queue_depth", outbox.size()}, {"queue_limit", 1024}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return false;
+    }
+    for (uint16_t index = 0; index < chunkCount; ++index) {
+        PendingRpgProfileSend pending;
+        auto& packet = pending.packet;
+        packet.header.type = PACKET_PROFILE;
+        packet.header.tick = tick;
+        packet.header.playerId = ownerPlayerId;
+        packet.kind = RPG_PROFILE_BROADCAST;
+        packet.ownerPlayerId = ownerPlayerId;
+        packet.profileRevision = profile.revision;
+        packet.totalBytes = static_cast<uint32_t>(text.size());
+        packet.chunkCount = chunkCount;
+        packet.chunkIndex = index;
+        const size_t offset = static_cast<size_t>(index) * RPG_PROFILE_CHUNK_BYTES;
+        packet.payloadBytes = static_cast<uint16_t>(std::min<size_t>(
+            RPG_PROFILE_CHUNK_BYTES, text.size() - offset));
+        std::memcpy(packet.payload, text.data() + offset, packet.payloadBytes);
+        pending.queuedMs = now;
+        pending.wireBytes = offsetof(RpgProfileChunkPacket, payload) +
+                            packet.payloadBytes;
+        outbox.push_back(std::move(pending));
+    }
+    return true;
+}
+
+bool parseRpgProfileJson(const std::string& text, RpgProfileState& profile)
+{
+    try {
+        const auto root = nlohmann::json::parse(text);
+        if (!root.is_object() || !root.contains("revision") ||
+            !root["revision"].is_number_unsigned() ||
+            !root.contains("gold") || !root["gold"].is_number_integer() ||
+            !root.contains("xp") || !root["xp"].is_number_integer() ||
+            !root.contains("playtime_ticks") ||
+            !root["playtime_ticks"].is_number_integer() ||
+            !root.contains("items") || !root["items"].is_object() ||
+            root["items"].size() > 512)
+            return false;
+        profile.revision = root["revision"].get<uint64_t>();
+        profile.gold = root["gold"].get<int64_t>();
+        profile.xp = root["xp"].get<int64_t>();
+        profile.playtimeTicks = root["playtime_ticks"].get<int64_t>();
+        for (auto it = root["items"].begin(); it != root["items"].end(); ++it) {
+            if (!it.value().is_number_integer()) return false;
+            const auto quantity = it.value().get<int64_t>();
+            if (quantity <= 0) return false;
+            profile.items.emplace(it.key(), quantity);
+        }
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void handleRpgProfileChunk(
+    SOCKET sock, const RpgProfileChunkPacket& packet, int bytes,
+    const TransportReceiveEvent& event,
+    const ServerPlayer* authenticatedPlayer,
+    std::unordered_map<uint32_t, ServerPlayer>& players,
+    uint32_t tick, uint64_t& totalPacketsOut)
+{
+    const uint64_t now = nowMs();
+    const ServerPlayer* sessionPlayer = authenticatedPlayer;
+    const char* identitySource = authenticatedPlayer ? "authenticated_transport" : "unresolved";
+    if (!sessionPlayer && event.transportKind == TransportKind::Udp) {
+        const auto playerIt = players.find(packet.header.playerId);
+        if (playerIt != players.end() && playerIt->second.hasConnectionId &&
+            playerIt->second.connectionId == makeUdpConnectionId(event.remoteEndpoint)) {
+            sessionPlayer = &playerIt->second;
+            identitySource = "udp_bound_connection";
+        }
+    }
+    const bool identityValid = sessionPlayer &&
+        packet.ownerPlayerId == sessionPlayer->id &&
+        packet.header.playerId == sessionPlayer->id;
+    const bool chunkValid = packet.kind == RPG_PROFILE_UPLOAD &&
+        packet.totalBytes > 0 && packet.totalBytes <= RPG_PROFILE_MAX_SNAPSHOT_BYTES &&
+        packet.chunkCount > 0 && packet.chunkCount <= RPG_PROFILE_MAX_CHUNKS &&
+        packet.chunkCount == (packet.totalBytes + RPG_PROFILE_CHUNK_BYTES - 1) /
+                                 RPG_PROFILE_CHUNK_BYTES &&
+        packet.chunkIndex < packet.chunkCount &&
+        packet.payloadBytes <= RPG_PROFILE_CHUNK_BYTES &&
+        bytes == static_cast<int>(offsetof(RpgProfileChunkPacket, payload) +
+                                  packet.payloadBytes) &&
+        packet.payloadBytes == std::min<uint32_t>(RPG_PROFILE_CHUNK_BYTES,
+            packet.totalBytes - packet.chunkIndex * RPG_PROFILE_CHUNK_BYTES);
+    const std::string world = getServerMapId().empty() ? "offline" : getServerMapId();
+    const bool sharingEnabled =
+        RpgProfileStore::instance().worldProfileSharingEnabled(world);
+    if (!identityValid || !chunkValid || !sharingEnabled) {
+        const char* reasonCode = !identityValid ? "session_identity_mismatch"
+            : !chunkValid ? "invalid_profile_chunk"
+                          : "world_sharing_disabled";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "rpg.profile.sync.rejected", "player:" +
+                std::to_string(packet.ownerPlayerId),
+            "RPG profile upload rejected", tick,
+            {{"reason_code", reasonCode},
+             {"transport", static_cast<int>(event.transportKind)},
+             {"identity_source", identitySource},
+             {"player_id", sessionPlayer ? sessionPlayer->id : 0},
+             {"owner_player_id", packet.ownerPlayerId},
+             {"world", world}, {"revision", packet.profileRevision},
+             {"bytes", bytes}}, __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+
+    for (auto it = gRpgProfileAssemblies.begin(); it != gRpgProfileAssemblies.end();) {
+        if (now - it->second.touchedMs > 30000) it = gRpgProfileAssemblies.erase(it);
+        else ++it;
+    }
+    const auto key = std::make_pair(packet.ownerPlayerId, packet.profileRevision);
+    auto& assembly = gRpgProfileAssemblies[key];
+    if (assembly.chunks.empty()) {
+        if (gRpgProfileAssemblies.size() > 128) {
+            gRpgProfileAssemblies.erase(key);
+            return;
+        }
+        assembly.totalBytes = packet.totalBytes;
+        assembly.chunkCount = packet.chunkCount;
+        assembly.chunks.resize(packet.chunkCount);
+    }
+    if (assembly.totalBytes != packet.totalBytes ||
+        assembly.chunkCount != packet.chunkCount) {
+        gRpgProfileAssemblies.erase(key);
+        return;
+    }
+    assembly.touchedMs = now;
+    auto& chunk = assembly.chunks[packet.chunkIndex];
+    if (chunk.empty()) {
+        chunk.assign(packet.payload, packet.payload + packet.payloadBytes);
+        assembly.receivedBytes += packet.payloadBytes;
+    }
+    if (assembly.receivedBytes != assembly.totalBytes) return;
+
+    std::string text;
+    text.reserve(assembly.totalBytes);
+    for (const auto& part : assembly.chunks)
+        text.append(reinterpret_cast<const char*>(part.data()), part.size());
+    gRpgProfileAssemblies.erase(key);
+    RpgProfileState profile;
+    if (!parseRpgProfileJson(text, profile) ||
+        profile.revision != packet.profileRevision ||
+        !RpgProfileStore::instance().storeSessionProfile(
+            world, packet.ownerPlayerId, profile))
+        return;
+
+    const uint16_t chunkCount = static_cast<uint16_t>(
+        (text.size() + RPG_PROFILE_CHUNK_BYTES - 1) / RPG_PROFILE_CHUNK_BYTES);
+    for (auto& target : players) {
+        enqueueRpgProfileForPlayer(target.first, packet.ownerPlayerId,
+                                   profile, tick, now);
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "rpg.profile.sync.sent", "player:" +
+            std::to_string(packet.ownerPlayerId),
+        "complete RPG profile revision accepted and queued for peers", tick,
+        {{"player_id", packet.ownerPlayerId}, {"world", world},
+         {"revision", profile.revision}, {"bytes", text.size()},
+         {"chunks", chunkCount}, {"roster", players.size()}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
 
 std::string boundedPacketString(const char* value, size_t capacity)
 {
@@ -505,6 +728,58 @@ void logMovementValidation(const ServerPlayer& player,
 }
 
 } // namespace
+
+void tickRpgProfileSyncOutbox(
+    SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
+    uint64_t& totalPacketsOut, uint32_t tick)
+{
+    const uint64_t now = nowMs();
+    for (auto outboxIt = gRpgProfileOutbox.begin();
+         outboxIt != gRpgProfileOutbox.end();) {
+        auto playerIt = players.find(outboxIt->first);
+        if (playerIt == players.end()) {
+            outboxIt = gRpgProfileOutbox.erase(outboxIt);
+            continue;
+        }
+        auto& outbox = outboxIt->second;
+        while (!outbox.empty() && now - outbox.front().queuedMs > 60000) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Errors,
+                "rpg.profile.queue.pressure", "player:" +
+                    std::to_string(outboxIt->first),
+                "profile fragment expired before reliable delivery", tick,
+                {{"player_id", outboxIt->first},
+                 {"owner_player_id", outbox.front().packet.ownerPlayerId},
+                 {"revision", outbox.front().packet.profileRevision},
+                 {"chunk_index", outbox.front().packet.chunkIndex},
+                 {"queue_depth", outbox.size()}, {"age_ms", now - outbox.front().queuedMs}},
+                __FILE__, __LINE__, __FUNCTION__);
+            outbox.pop_front();
+        }
+        if (outbox.empty()) {
+            outboxIt = gRpgProfileOutbox.erase(outboxIt);
+            continue;
+        }
+        ServerPlayer& player = playerIt->second;
+        size_t sent = 0;
+        while (!outbox.empty() && sent < 4 &&
+               player.pendingReliableEvents.size() < 192) {
+            auto& pending = outbox.front();
+            pending.packet.header.tick = tick;
+            pending.packet.eventId = nextReliableGameplayEventId();
+            const auto queued = queueReliableGameplayEventToPlayer(
+                sock, player, &pending.packet, pending.wireBytes,
+                pending.packet.eventId,
+                reliableGameplayEventSessionForPlayer(player), totalPacketsOut);
+            if (queued != ReliableGameplayEventQueueResult::Queued)
+                break;
+            outbox.pop_front();
+            ++sent;
+        }
+        if (outbox.empty()) outboxIt = gRpgProfileOutbox.erase(outboxIt);
+        else ++outboxIt;
+    }
+}
 
 void serverLogPlayerSessionRemoval(const ServerPlayer& player,
                                   const char* reason,
@@ -2228,7 +2503,10 @@ void handleJoinRequest(SOCKET sock, const sockaddr_in& from, const char* buffer,
         printf("%s [SERVER REJOIN] id=%u name=\"%s\" addr=%s\n",
                serverTimestamp(), id, p.name.c_str(), addressToString(from).c_str());
         beginAuthoritativeTransform(p, p.pos, p.vel, p.yaw, "rejoin");
-        p.spawned = true;
+        // A repeated initial join can arrive before ClientMapReady. Preserve
+        // the current spawn gate so that this new player still follows the
+        // map-ready path (including profile roster seeding). A true reconnect
+        // remains spawned because its existing state is already true.
     }
 
     JoinAcceptPacket accept{};
@@ -2847,6 +3125,14 @@ ServerPacketProcessResult processServerPacket(
                             projectiles, tick, totalPacketsOut, npcSystem);
         result.handled = true;
     }
+    else if (header->type == PACKET_PROFILE &&
+             bytes >= static_cast<int>(offsetof(RpgProfileChunkPacket, payload)))
+    {
+        handleRpgProfileChunk(sock,
+            *reinterpret_cast<const RpgProfileChunkPacket*>(buffer), bytes,
+            event, authenticatedPlayer, players, tick, totalPacketsOut);
+        result.handled = true;
+    }
     else if (header->type == PACKET_DUEL_REMATCH_REQUEST)
     {
         // Space on the win/lose screen: start the next duel immediately.
@@ -2926,6 +3212,12 @@ ServerPacketProcessResult processServerPacket(
                     it->second.vel = glm::vec3(0.0f);
                     it->second.clientStateUpdated = false;
                     completeAuthoritativeSpawn(sock, it->second, true);
+                    const std::string profileWorld = getServerMapId().empty()
+                        ? "offline" : getServerMapId();
+                    for (const auto& [ownerId, profile] :
+                         RpgProfileStore::instance().sessionProfiles(profileWorld))
+                        enqueueRpgProfileForPlayer(ready->assignedPlayerId, ownerId,
+                                                   profile, tick, nowMs());
                     {
                         NetworkEvents::Context context;
                         context.role = "server";
@@ -3113,7 +3405,7 @@ void buildAndSendSnapshot(SOCKET sock,
 {
     const auto snapshotStart = std::chrono::steady_clock::now();
     // Build compact entity list
-    CompactEntityData entities[MAX_SNAPSHOT_ENTITIES];
+    CompactEntityData entities[SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY];
     uint32_t entityCount = 0;
     std::unordered_set<uint32_t> snapshotEntityIds;
     uint32_t duplicateEntityIds = 0;
@@ -3135,7 +3427,7 @@ void buildAndSendSnapshot(SOCKET sock,
 
     for (const auto& kv : players)
     {
-        if (entityCount >= MAX_SNAPSHOT_ENTITIES)
+        if (entityCount >= SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY)
             break;
         if (!kv.second.spawned)
         {
@@ -3159,7 +3451,7 @@ void buildAndSendSnapshot(SOCKET sock,
     }
     for (const auto& kv : npcs)
     {
-        if (entityCount >= MAX_SNAPSHOT_ENTITIES)
+        if (entityCount >= SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY)
             break;
         if (!claimSnapshotId(kv.first, ENTITY_NPC))
             continue;
@@ -3238,7 +3530,7 @@ void buildAndSendSnapshot(SOCKET sock,
               {"npc_avatar_wire_limit", MAX_AVATAR_NAME_BYTES - 1},
               {"chunk_count", chunks.size()},
               {"max_chunk_bytes", chunks.empty() ? 0 : chunks[0].size()},
-              {"snapshot_entity_capacity", MAX_SNAPSHOT_ENTITIES},
+              {"snapshot_entity_capacity", SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY},
               {"snapshot_chunk_entity_capacity", SNAPSHOT_CHUNK_MAX_ENTITIES},
               {"avatar_field_capacity_bytes", MAX_AVATAR_NAME_BYTES} },
             __FILE__, __LINE__, __FUNCTION__);

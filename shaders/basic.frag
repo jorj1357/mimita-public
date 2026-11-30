@@ -59,6 +59,7 @@ uniform vec3 uLightDir;
 
 // Higher = brighter dark areas. Useful for gameplay readability.
 uniform float uAmbientStrength;
+uniform vec3 uAmbientColor;
 
 // Higher = stronger facing-light surfaces. Lower = flatter PS2-like look.
 uniform float uDiffuseStrength;
@@ -267,7 +268,7 @@ void main()
     float fakeAO = pow(1.0 - upward, max(uAOContrast, 0.001)) * uAODarkness;
     float aoShade = 1.0 - fakeAO;
 
-    float light = uAmbientStrength + diffuse;
+    vec3 light = uAmbientColor * uAmbientStrength + vec3(diffuse);
 
     // Dynamic point lights — PS2 / Silent Hill style
     vec3 dynamicContrib = vec3(0.0);

@@ -80,3 +80,40 @@ Reviewer: database-login
 Reviewer: database-login
 
 Recovery verified 2026-11-22: with explicit user approval, only /var/log/syslog.1 (regular non-symlink, 4,806,849,520 bytes, not open) was truncated after confirming 892,751,872 bytes free. Available space became 5,699,633,152 bytes (76%), above the 5 GiB start floor. One PostgreSQL service start was attempted; later read-only checks show unit active, Result=success, pg_isready accepting. Public homepage 200 and a single invalid-credentials login returned expected 401 (probe generated one failed login/analytics row); /api/health/ready remains 404. Regression appendix/index updated. Existing local safeguards are not deployed. Watchdog absent, Coturn verbose remains enabled, and alert provider requires account sign-in; no email notification is live/verified. Full branch pull would add/update 854 tracked game-source files on website-only VPS, so deployment remains blocked pending a safe reviewed website-only release route and exact release identity. Exact database stop cause remains unproven. Focused storage configuration unittest: 8/8 passed. Keep issue open.
+
+## Scheduled independent review
+
+### 2026-11-29T22:55:23.609Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-3592e8b0fbde after 1037 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-11-29T22:59:29.389Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent review 2026-11-29T~23:00Z by issue-review-sweeper. Bounded read-only: no source edit, build, deploy, restart, close, or fix claim.
+
+OBSERVED FACTS
+- Fresh non-mutating public probe at 2026-11-29T22:58Z: https://mimita.fun/ returned HTTP 200; https://mimita.fun/api/health/ready returned HTTP 404. The local readiness safeguard is still not active in production ~7.5 days after the 2026-11-22 recovery.
+- Current local source does contain the safeguards: website/server/health.js defines /ready (DB SELECT 1 + 5 GiB free floor + <80% used), /storage-warning, /storage-critical, and /backup (recent verified-backup file); website/server/server.js:196 mounts the router and server.js:1540 maps a database failure to sanitized 503 database_unavailable; deploy/mimita-postgres-watchdog.{sh,service,timer} exist.
+- Focused local test run now from website/: `node --test server/health.test.js` = 8 pass, 0 fail, ~5.1s against the current working tree.
+- docs/operations/website-agent-deployment.md still states: "the local allowlist/package preflight exists, but the live website-only activation path is not yet established or validated." It requires a one-time runtime separation under /root/mimita-site-live before the first website-only release. No local .dev/website-releases package exists.
+- docs/operations/website-operations.md names UptimeRobot and requires forced-down plus recovery email to contact@ravgrowth.com, using an authenticated browser session or a password-manager API credential; no alert evidence is recorded here.
+- evidence-watch list returned no live MiMITA process, so no runtime journal applies; the issue's last production evidence remains 2026-11-22.
+- Related enablement issue issue-260667351e04 is still state=assigned (updated 2026-11-22T01:59Z) with no reviews/tasks.
+
+INFERENCE / UNCERTAINTY
+- High confidence: production runs an older website revision that predates the health route; the local guard is code-complete and unit-verified but undeployed.
+- Medium confidence: the remaining acceptance is gated on two non-code prerequisites, the one-time website-only release separation and external monitor account auth, not on a source defect.
+- Unknown (not evidenced here): exact deployed commit at 2026-11-29, live VPS PostgreSQL/disk state, whether PostgreSQL stayed healthy since 2026-11-22, whether any UptimeRobot monitors were configured out-of-band, and the exact root cause of the original PostgreSQL stop.
+
+CONTRARY / LIMITING EVIDENCE
+- Homepage 200 and the earlier 401 auth probe show the site/API is currently reachable; readiness 404 is about the health endpoint and is not by itself proof of a current auth outage. This review does not claim a fresh outage.
+- Unit tests passing is not deployment or monitor proof; the live 404 is direct evidence of the deployment gap.
+
+NEXT DISCRIMINATING CHECK (smallest)
+1. Establish the one-time website-only runtime separation per docs/operations/website-agent-deployment.md, package/deploy the exact pushed commit via deploy/website_release.py, then verify /api/health/ready=200 and one invalid-credentials sign-in=401, recording deployed SHA, manifest, and rollback copy.
+2. If UptimeRobot cannot be reached because no authenticated session/API credential is available, record that specific human-only dependency and request operator sign-in or a password-manager-supplied key via the documented path; then create the five monitors and force+recover one check to capture both emails.
+Keep the issue open until both are observed; do not close on build/unit evidence alone.

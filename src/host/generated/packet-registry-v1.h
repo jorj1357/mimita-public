@@ -28,7 +28,7 @@ inline constexpr Entry kEntries[] = {
     {5, "PACKET_DISCONNECT", Path::Dll, Path::Dll},
     {6, "PACKET_PING", Path::Dll, Path::Dll},
     {7, "PACKET_PLAYER_LIST", Path::Dll, Path::Dll},
-    {8, "PACKET_PROFILE", Path::Unknown, Path::Unknown},
+    {8, "PACKET_PROFILE", Path::Dll, Path::Dll},
     {9, "PACKET_ENTITY_SPAWN", Path::Unknown, Path::Unknown},
     {10, "PACKET_ENTITY_DESPAWN", Path::Unknown, Path::Unknown},
     {11, "PACKET_SPAWN_NPC_REQUEST", Path::Dll, Path::Dll},

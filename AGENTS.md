@@ -261,6 +261,34 @@ Read these gates before doing anything else:
    target nodes/connections knowledge contract is
    `docs/specs/architecture/nodes-and-connections.md`.
 
+0e. SPEC-FIRST FOR MULTI-PASS WORK: Any change that spans more than one pass,
+   tick, frame, process, or subsystem, or that crosses owners (networking,
+   batching, replication, queues, snapshots, multi-stage pipelines, shared
+   state), must first write or update a specification under `docs/specs/` and
+   review it against the existing specs and code until the owners agree. Put
+   the intent, data shape, ordering, budgets, failure modes, open decisions,
+   and acceptance in the spec. Chat, prompts, and transient planning are not
+   durable: decisions and their reasoning belong in the spec. Implement only
+   after the spec is agreed, then prove the implementation against it and keep
+   the spec current when behavior changes. A one-pass local edit does not need
+   a new spec, but it must still follow the routed specs it touches.
+
+   CHAT IS NOT THE RECORD: Whenever the user states a requirement, preference,
+   or design decision in chat, promote it into the durable record in the same
+   activation. The prompt plugin already stores the verbatim message in the
+   shared brain; the agent must also record the interpreted decision in the
+   relevant spec's Decision log (date, decision, rationale, and the context id
+   or issue reference) when a spec exists, or file/append an issue when none
+   fits. Do not leave a design decision only in the conversation.
+
+   SPECS ARE MAGIC WANDS WITH EVENTS: A spec states the desired behavior and
+   the bounded events that prove it: good events for expected behavior, bad
+   events for wrong/stale/expensive behavior, and numeric accuracy indicators.
+   Engineering chooses the mechanism. If the spec is implemented 1:1 and every
+   good event is seen with no bad event outside the defined failure path, the
+   behavior must be observed and felt; if it is not, the spec is wrong and must
+   be amended. The spec standard and template live in `docs/specs/README.md`.
+
 1. ROUTER CHAIN: This file is not the complete instruction set. Read
    `docs/ROUTER.md` immediately and follow its routes to the relevant
    specification, architecture, workflow, operation, regression, and focused

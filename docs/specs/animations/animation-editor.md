@@ -10,6 +10,45 @@ gizmos. The same editor owns live weapon pose tuning (offset, rotation, scale,
 and per-tick action poses) so fixing a down-pointing rocket launcher or iron
 sights does not require a Blender round-trip.
 
+## Evidence contract
+
+Bounded events (edge/1 Hz), common envelope.
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `anim.editor.preview.started` | a clip preview begins | `actor`, `avatar`, `clip`, `loop`, `tick` | preview uses the real pose path |
+| `anim.editor.preview.stopped` | preview ends/restores | `actor`, `clip`, `reason` | normal animation resumes |
+| `anim.editor.scrubbed` | playhead moves (sampled) | `actor`, `clip`, `tick`, `part` | tick-accurate sampling |
+| `anim.editor.key.added` / `.deleted` | keyframe edit | `actor`, `clip`, `part`, `tick`, `channel` | keyframes are real authored data |
+| `anim.editor.override.saved` | save succeeds | `avatar`, `clip`, `path`, `part_count`, `content_hash`, `revision` | durable per-avatar override |
+| `anim.editor.phase.saved` | a phase/pose/attachment edit is saved | `action`, `phase`, `tick`, `part`, `content_hash`, `revision` | per-phase pose authoring is durable |
+| `anim.editor.target` | target actor selected | `target` (`local_player`/`avatar_preview`) | the preview actor is explicit |
+| `anim.editor.weapon.saved` | weapon pose save | `weapon`, `state`, `path`, `content_hash` | weapon pose uses the same owner |
+| `anim.editor.reloaded` | saved set reloaded | `avatar`, `clips`, `revision` | hot reload applied |
+
+### Bad events
+
+| Event | When | Fields | Means |
+|---|---|---|---|
+| `anim.editor.preview_rejected` | selected actor/clip cannot preview | `actor`, `clip`, `reason` | no partial/locked gameplay state |
+| `anim.editor.reload_rejected` | malformed override file | `path`, `reason`, `revision` | last valid override stays |
+| `anim.editor.save.rejected` | validation/conflict | `avatar`, `clip`, `reason`, `revision` | no half-written override |
+| `anim.editor.gameplay_state_changed` | collision/damage/movement/action delta while previewing | `field`, `before`, `after` | **must never fire** |
+| `anim.editor.clip_missing` | requested clip absent | `avatar`, `clip` | explicit fallback, not a silent hold |
+| `anim.editor.part_missing` | requested part absent | `avatar`, `part` | part mapping is invalid |
+| `anim.editor.phase.rejected` | empty/overlap/invalid phase edit | `action`, `phase`, `reason` | phase structure is protected |
+
+### Accuracy indicators
+
+- Preview tick == authored tick (zero off-by-one) across scrub/step/loop wrap.
+- Save → reload round-trip preserves keyframe count, values, and interpolation;
+  `content_hash` identical.
+- A previewed limb is visibly at the edited value in the same tick (human check).
+- No gameplay authority delta while previewing (zero forbidden events).
+- Save/reload p95 within the editor budget; no fixed-tick stall.
+
 ## Entry and selection
 
 1. Enter the map editor with `mapeditor 1`.
@@ -54,6 +93,33 @@ locked presentation clip using the existing one-shot/locked-clip path.
 - Edits preview immediately. `anim_save` persists an override; `anim_reload`
   discards live edits and reloads the saved set.
 
+## Phase, per-tick, and attachment authoring
+
+The editor is the authoring surface for the action phase pose contract in
+[`animations.md`](animations.md#action-phase-pose-contract-2026-11-29):
+
+- The timeline shows `windup`, `active`, `recovery`, `action.end`, and the
+  presentation-only `return` segment. Dragging a marker edits its runtime
+  `tick`; `sourceTick` is preserved so retiming never rewrites authored poses.
+  Empty or overlapping phases are rejected with `anim.editor.phase.rejected`.
+- Keys may be sparse or one per simulated tick. A per-phase "copy pose to
+  phase" and a left/right mirror action are editor commands, not a second
+  animation path.
+- The weapon layer authors an attachment transform **per phase**, in addition
+  to the existing idle/fire/reload/equip/aim states, so the visible weapon,
+  contact shape, and hit volume stay aligned through the swing.
+- Return-to-idle is authored explicitly (`return` ticks + target pose), or by
+  the existing `tickBasedReturnToIdle` clip rule; the preview must settle
+  without a snap.
+- The target actor is the local player or the avatar-editor live preview player
+  (`anim_target local|preview`); map NPC/monster targets follow in the monster
+  workflow. The panel states the target and the active pose source
+  (clip vs procedural).
+- Editing a phase/pose emits `anim.editor.phase.saved` with action, phase,
+  tick, part, and the new revision/hash. A preview never changes collision,
+  damage, hit eligibility, or movement (`anim.editor.gameplay_state_changed`
+  must never fire).
+
 ## Save contract
 
 - Save into `config/animations/overrides/<avatar-or-set>.json` by default. The
@@ -70,7 +136,8 @@ locked presentation clip using the existing one-shot/locked-clip path.
 The same panel provides a weapon layer:
 
 - Select a weapon id and an action state (`idle`, `fire`, `reload`, `equip`,
-  `aim`).
+  `aim`) and, for authored actions, a phase (`windup`, `active`, `recovery`,
+  `return`). The phase attachment is applied on top of the part pose.
 - Edit the viewmodel/hand attachment transform: position offset, rotation, and
   scale. First-person and third-person use one pose owner; there is no separate
   viewmodel-only animation path. The visible arms, weapon, and hand attachment
@@ -84,16 +151,29 @@ The same panel provides a weapon layer:
 
 - Two-bone foot/hand IK targets (`anim_ik foot|hand`) layered after the clip pose.
 - Blender/glTF animation import/export.
-- Per-face texture, UV, and vertex editing for imported GLB/OBJ assets.
-- Monster/RPG attack animation authoring using the same editor.
+- Per-face texture, UV, and vertex editing for imported GLB/OBJ assets — now
+  owned by
+  [`../creators/model-and-texture-editor.md`](../creators/model-and-texture-editor.md);
+  this editor only previews the animation of the result.
+- Monster/RPG attack animation authoring using the same editor; the monster
+  tabs and attack spheres are owned by
+  [`../creators/monster-authoring.md`](../creators/monster-authoring.md).
 
 ## Diagnostics and acceptance
 
-- `anim.editor` records play/stop/scrub/mode/save with actor, clip, tick, part.
-- `anim.editor.saved` records override path, avatar/clip key, and part count.
+- `anim.editor` records opened/closed, preview started/stopped, scrub, mode,
+  key added/deleted, target, and save/reload with actor, clip, tick, part, and
+  content hash.
+- `anim.editor.override.saved` records override path, avatar/clip key, part
+  count, and `content_hash`.
 - Acceptance: `anim_list`/`anim_play`/`anim_stop`/`anim_scrub` work live in a
   pinned run; a moved limb is visible at the edited tick; save/reload survives a
-  restart; no gameplay authority changes while previewing.
+  restart with an identical content hash; no gameplay authority changes while
+  previewing.
+- Phase acceptance: edit windup/active/recovery/return markers plus a per-tick
+  key and a per-phase attachment, play each phase, and confirm the pose, the
+  active window, and the attachment come from the authored phase; return
+  settles to idle without a snap.
 
 ## Fold-in scope
 
@@ -105,3 +185,26 @@ per-tick tracks. That combined target is
 This document remains authoritative for the animation clip list, transport,
 scrub, and override-save semantics. The combined spec adds the editor shell,
 selection, gizmos, timeline, and weapon pose.
+
+## Decision log
+
+- 2026-11-29 — Clips, transport, scrub, and override save stay in this document;
+  the shell/IK/pose/hitbox GUI is the companion spec. Model/texture/UV authoring
+  moves to `creators/model-and-texture-editor.md`, and monster attack timelines
+  stay in `creators/monster-authoring.md`. Rationale: one owner per concern.
+  Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-11-29 — The action phase pose contract (phases, per-tick tracks, per-phase
+  attachment, return-to-idle) is owned by `animations/animations.md` and authored
+  by this editor; weapons, NPC melee, and monster attacks consume it instead of
+  adding parallel phase systems. Rationale: one evaluator means the visible pose,
+  contact shape, hit volume, and preview cannot drift. Context
+  `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-11-29 — The editor target is selectable between the local player and the
+  avatar-editor preview player (`anim_target`); a spawned in-world monster
+  preview target follows in the monster slice. Rationale: the map editor already
+  shows the local actor, and the avatar preview is the only other visible actor
+  today.
+- 2026-11-29 — Overrides save per avatar/clip under
+  `config/animations/overrides/<avatar>/<clip>.json`; a world may layer its own
+  override on top (`world-projects/world-overrides.md`), but the save format is
+  unchanged. Rationale: the same authoring result works locally and in a world.

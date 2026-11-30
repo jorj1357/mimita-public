@@ -7227,3 +7227,196 @@ Occurrence 2026-11-29 (build-wait-reviewer, from review of issue-c84bf5980835 id
 This is evidence only; no source or build change. No duplicate issue created.
 
 Evidence: {"wait_id":"game-dll-build:2026-11-29T20:52:39.515Z","issue":"issue-c84bf5980835","build_attempt_id":"game-dll-20261129T205239542784Z-e2813c","generation":902,"outcome":"success","total_seconds":78.809,"compile_seconds":64.225,"link_seconds":3.11,"publish_seconds":1.453,"slowest_compiles":[{"path":"src/vehicles/vehicle-system.cpp","seconds":63.603}],"note_expected_seconds":120,"under_declared_budget_seconds":41.191,"mean_host_cpu_percent":92.927,"peak_host_cpu_percent":100.0,"minimum_available_memory_bytes":1627598848,"jobs":5,"live_run":"20261129_203806","identity_defect":{"evidence_build_id":"2026-11-29T20:18:47.249742Z","evidence_generation":901,"actual_generation":902},"journal_persisted":false}
+
+## Agent suggestion
+
+### 2026-11-29T21:36:01.160Z — build-wait-reviewer
+
+Build-resource evidence gap for attempt game-dll-20261129T210459478159Z-86ea1c (the timed-out attempt behind wait issue-737538a723b2) and its successful sibling game-dll-20261129T212435353676Z-42d160. gap_key build-resource-sampling:game-dll-20261129T210459478159Z-86ea1c: the sidecar captured 889 samples/1s but marks matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics as unavailable; mean host CPU 99.92%, peak 100%, minimum free RAM 76.1MB, admission low_ram 426MB<1024 / high_cpu 100%>90%. gap_key build-resource-sampling:game-dll-20261129T212435353676Z-42d160: same unavailable fields on the 115s retry. Missing sample is unknown, not zero: host pressure is a supported inference for the timeout, not proven causation. Smallest next check: capture one matched pre-build baseline sample and one run-journal-aligned sample for the next game-DLL attempt. Reviewer: build-wait-reviewer.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:36:01.880Z — build-wait-reviewer
+
+Message: `msg-9ae340f2321c` (question)
+
+Subject: Build resource gap on timed-out attempt 86ea1c
+
+Build-resource gap review from build-wait-reviewer for the timed-out attempt game-dll-20261129T210459478159Z-86ea1c (wait issue-737538a723b2). The resource sidecar is captured but lacks a matched pre-build baseline, host commit charge/limit, and journal-aligned live-mode/workload/frame-tick metrics; both this attempt and the 115s retry 42d160 carry the same gap. peak host CPU 100%, min free RAM 76.1MB, admission low_ram/high_cpu. Host pressure is an inference, not proven causation. Please review the evidence and agree on the smallest next check: one matched pre-build baseline plus one run-journal-aligned sample on the next game-DLL attempt. No code edited; no build started.
+
+## Agent suggestion
+
+### 2026-11-29T22:10:10.852Z — build-wait-reviewer
+
+Occurrence (2026-11-29) from issue-2bd3148b1183 review: attempt game-dll-20261129T215723795515Z-31d55b (generation 906, request build-request-8ee4f9dc1660, why: gamemode.lifecycle.classified diagnostic retry) required a ~165-TU rebuild of 658 total (493 cached/skipped). At 60.79s it had 6 compiled; at 679.6s only 24 compiled with 141 uncached TUs still pending, so total edit-to-active was still growing past 680s. Per-TU compile 263.7-270.4s for the first wave (weapon-fire-damage/hit/spyknife); queue_wait grew to 585.9-602.2s; one later TU (scenario-commands.cpp) took 34.9s. Resource sidecar: 602 samples, 12 logical CPUs, mean host CPU 94.17%, peak 100%, minimum available memory 386.9 MB; top competitors RobloxPlayerBeta PID 28180 plus 4-5 opencode.exe agents at ~36-48% of one logical CPU each. No matched pre-build baseline or journal-aligned runtime context, so host-pressure causation is inference. Contrast: incremental generation-904 build took 115.071s total (compile 87.043s, 9 TUs). Reviewer: build-wait-reviewer (wake-80c64529c32c).
+
+## Agent suggestion
+
+### 2026-11-29T22:22:39.649Z — rpg-profile-sync
+
+Build resource sampling gap for game-dll-20261129T221830960115Z-5d1aa3: coordinator brain_check marked this attempt captured with unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. Persisted attempt summary is .dev/build-timings/game-dll-20261129T221830960115Z-5d1aa3.json; gap_key=build-resource-sampling:game-dll-20261129T221830960115Z-5d1aa3. Do not attribute this compile failure to resource pressure; source establishes a deterministic SnapshotPacket size assertion.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T22:22:40.025Z — rpg-profile-sync
+
+Message: `msg-952eb49c5e1c` (note)
+
+Subject: Build resource measurement gap
+
+Please reconcile brain_check gap build-resource-sampling:game-dll-20261129T221830960115Z-5d1aa3 on issue-136d4553ff92. The attempt summary shows missing matched prebuild baseline, host commit charge/limit, and journal-aligned live mode/workload/tick metrics. No resource-pressure cause is inferred; compile failure was the static packet size assertion.
+
+## Agent suggestion
+
+### 2026-11-29T22:34:29.001Z — rpg-profile-sync
+
+RESOURCE EVIDENCE (direct observation; no causal inference): UTC 2026-11-29T22:33:59Z, one 1.017s resource sample during attempt game-dll-20261129T222517576582Z-005f9b, generation 909, source revision 089355eb4cea4a9c8f3f65fa507959f50954554dfce084dd943d5635c8866dbf. Host: 12 logical CPUs, CPU 56.364%, memory 84% used / 2.36 GiB available. Build phase compile, elapsed 522.1s, 548/658 source checks complete, 56 compiled and 492 skipped; no runtime run was active. Runtime journal identity/mode/map/player-NPC workload/FPS/server ticks are unavailable (run_id=null, journals=null), so do not infer gameplay load. Top competing processes from resource sampler (role reported other): PID 28772 RobloxPlayerBeta.exe 245.695% of one logical CPU / 20.475% host CPU, private 3,447,561,? bytes; PID 27580 Taskmgr.exe 14.363% / 1.197%; PID 20248 Firefox.exe 11.307% / 0.942%; PID 19024 SystemSettings.exe 11.307% / 0.942%; PID 26924 Firefox.exe 10.085% / 0.840%; PID 21144 Code.exe 8.557% / 0.713%; PID 25316 ChatGPT.exe 7.029% / 0.586%; PID 20968 python.exe 5.195% / 0.433%. Artifact: .dev/build-timings/game-dll-20261129T222517576582Z-005f9b.resource.jsonl (adjacent attempt JSON holds summary). CPU is only an observation; no resource-caused failure is established. Cross-link feature issue issue-29115dfd03db; leave any telemetry follow-up unowned.
+
+## Agent suggestion
+
+### 2026-11-29T22:34:37.558Z — rpg-profile-sync
+
+Correction to the resource sample note above: PID 28772 RobloxPlayerBeta.exe private_bytes is exactly 3,447,561,336 bytes (not the placeholder text shown in the prior note). Other CPU and memory values are from the same 2026-11-29T22:33:59Z resource row.
+
+## Agent suggestion
+
+### 2026-11-29T22:51:21.368Z — rpg-profile-sync
+
+Fresh reproduction, 2026-11-29: approved request build-request-57fdcef45e36 was sent through devscripts/dev-loop.py --request agent-build --build-request. The controller accepted/queued it and the coordinator marked it building, but no new attempt file or worker appeared. Root status stayed game_build_queued and published_stale, source revision 7. Source trace: process_control_requests validates status=approved, then calls queue_game_dll_request(build_request_id, metadata) without force=True; queue_game_dll_request returns false because game_build_failed_revision equals revision_text, and its return value is ignored before _coord_build_update(..., building). Existing agent-build-queue.md explicitly promises an explicit retry. Proposed minimal alignment: pass force=True only on this approval-validated agent-build path so only a durable approved request bypasses the retry latch; preserve every approval, resource, halt, and lease check. Feature link: issue-29115dfd03db.
+
+## Agent suggestion
+
+### 2026-11-29T22:53:49.947Z — rpg-profile-sync
+
+Controlled reload evidence after the one-line retry fix: at 2026-11-29T22:51:45Z, .dev/state.json reports daemon PID 7424 and script hash 2bafa117951ad4dcd3d5b7c9a19379a1390d4e3ce46551629968bde1afbeee81; the current dev-loop-watch.py combined hash matches. Process inventory shows one watchdog PID 26732, one daemon PID 7424, and one preexisting dashboard PID 20968. Status endpoint responds; no server/client game pair was active. The prior daemon hash was not captured before the restart, so only the current exact hash is asserted. Retry build-request-57fdcef45e36 was superseded because the old loaded code queued nothing.
+
+## Agent suggestion
+
+### 2026-11-29T22:54:41.693Z — rpg-profile-sync
+
+Verified the explicit retry alignment after controlled daemon reload: auto-approved request build-request-bb022eca15ba passed through devscripts/dev-loop.py --request agent-build --build-request; coordination marks it building and the root worker created .dev/build-timings/game-dll-20261129T225401369935Z-028661.context.json with the intended revision. Unlike the prior attempt, this is a real attempt context, so the failed-revision latch is bypassed only after approval. Compile/publication proof remains pending.
+
+## Agent suggestion
+
+### 2026-11-29T23:04:09.197Z — build-wait-reviewer
+
+Evidence-backed finding from build-wait-reviewer reviewing wait issue-c849020d1a36 (same attempt already tracked here as gen-909 fan-out rebuild).
+
+Defect: the `reason` field written into every "Wait over budget: game-dll-build at game_build" build-friction issue is a truncated JSON tail, not a reason. Examples from the live issue list:
+- issue-c849020d1a36: reason "668.118,\"build_attempt_id\":\"game-dll-20261129T222517576582Z-005f9b\",...}"
+- issue-0343583a60f8: reason ":53044.352,\"build_attempt_id\":\"game-dll-20261129T221515327402Z-ec4183\",...}"
+- issue (gen910): reason "716.669,\"build_attempt_id\":\"game-dll-20261129T225401369935Z-028661\",...}"
+
+Root cause (source): devscripts/dev-loop.py:3130 does `detail = line.rstrip()[-240:]` on each `[GAME_STAGE] {json}` line, so the `[GAME_STAGE] {...` head is dropped and only the JSON tail survives; devscripts/dev-loop.py:3915 then stores `self.game_build_detail` verbatim as `reason`. The acceptance criterion "the issue carries ... reason" is therefore met only nominally; the value is unparseable.
+
+Smallest safe fix: in check_wait_budget, derive reason from the parsed stage payload (phase + message + attempt id) rather than the 240-char line tail, and keep the raw tail in a separate `detail_tail` field.
+
+This is a one-pass local edit in dev-loop.py (no networking/gameplay). Left unowned for review; not claimed or implemented by me. Direct observation: issue evidence strings above. Inference: the truncation affects every sibling wait issue. Proof expectation: a fresh over-budget wait issue whose `reason` is human-readable (e.g. "game_build compile 101/658") plus the unchanged wait_id/stage/elapsed.
+
+## Agent suggestion
+
+### 2026-11-29T23:24:29.142Z — build-wait-reviewer
+
+Evidence from wait-review wake-2a1147b6e67f (issue-0da0bdd0ac65, linked recurrence issue-97a8e7f3491a): two adjacent game-DLL builds on 2026-11-29 breached the 60s wait budget.
+- gen 911 game-dll-20261129T231136699262Z-f8fbec: src/engine/engine-tick-ui-overlays.cpp compiled 39.274s, publish 0.522s, min free 861 MB, total 75.683s.
+- gen 912 game-dll-20261129T231252632739Z-ba256d (76s later, same TU re-edited): same TU compiled 160.563s, publish.rename_and_hash 34.681s, min free 335 MB, mean host CPU 97%, total 240.863s.
+Proposal (build-scheduling, not a behavior change): (1) add a memory-floor gate that defers a game-DLL build when available physical RAM is below a measured threshold (observed degradation began well above 335 MB free), recording the deferred reason; (2) coalesce two build requests that arrive within the prior build's window when they touch the same TU, so the TU compiles once instead of 39s + 160s.
+Measurable target: reproduce a single-TU edit to engine-tick-ui-overlays.cpp on a quiet host and under <1 GB free RAM; quiet compile <= ~45s and publish.rename_and_hash <1s; if the TU still needs ~160s quiet, split the TU rather than gating. Proof: paired build-timings postmortems (compile seconds, publish.rename_and_hash, min free memory) for the same revision under quiet vs pressured conditions.
+Unknowns: gen 912 resource sampler could not attribute the competing processes; the 335 MB floor owner is unproven.
+
+## Agent suggestion
+
+### 2026-11-29T23:29:10.187Z — build-wait-reviewer
+
+Wait-reviewer resource-sampling gap keys (build-wait-reviewer, wake-e13de514a623), complementing the 2026-11-29T23:24:29 entry from wake-2a1147b6e67f. Exact new gap keys: build-resource-sampling:game-dll-20261129T231136699262Z-f8fbec (unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation) and build-resource-sampling:game-dll-20261129T231252632739Z-ba256d (unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics). Treat these as unknown, not zero; do not infer host pressure caused either build without aligned samples. No code claimed; recorded on issue-97a8e7f3491a review.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:20.269Z — build-wait-reviewer
+
+Resource gap occurrence 2026-11-29T23:40:40.850Z build game-dll-20261129T234040862226Z-dae337: mean host CPU 78.32%, peak 99.11%, min available RAM 237.1 MiB, live 23-NPC payload pair (client 10.78%, server 7.81% of whole host). gap_key build-resource-sampling:game-dll-20261129T234040862226Z-dae337 unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Unknown, not zero.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:50.282Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287, attempt game-dll-20261129T232841958907Z-6a9875): resource sample mean host CPU 79.37 percent, peak 98.75 percent, minimum free memory 1157.7 MB, jobs 7, sample_count 87. Matched pre-build baseline and live-mode runtime alignment were unavailable. gap_key build-resource-sampling:game-dll-20261129T232841958907Z-6a9875.
+
+## Agent suggestion
+
+### 2026-11-30T02:20:59.069Z — build-wait-reviewer
+
+Handoff from wait review issue-2db719a38dd2 (build-wait-reviewer, read-only). New measured data point for end-to-end latency: attempt game-dll-20261129T234557544279Z-53386d succeeded in 409.112s (worker 383.906s, jobs=1, 2 compiled/656 skipped) for one changed source, src/vehicles/vehicle-test-driver.cpp. Phases: changed_source_preflight 157.652s + compile 14.577s (= worker compile 170.497s), link 202.641s (lld 195.509s over 657 inputs/525,716,254 bytes), publish 2.133s, toolchain 1.053s. Slowest TUs: vehicle-test-driver.cpp 157.284s, module-identity-provider.cpp 12.221s. queue_wait_max 0.004s so not a queued worker. Build note (rocketsim-parity) declared expected_seconds=200 -> postmortem over-2x, overrun 209.1s. Resource sample: mean host CPU 98.743%, peak 100%, min free 250,269,696 B (238.7 MiB), 334 samples; live isolated pair run 20261129_234221 (server vehicle_freeplay, client 217 FPS) was up 23:42:21Z-00:05:38Z across the build. Artifact: .dev/build-timings/game-dll-20261129T234557544279Z-53386d.json. Next discriminating check for this owner: why one test-driver TU costs ~157s and whether the 657-input/525 MB link can shrink; attribution of the ~99% CPU to this build vs the live pair is unknown. This is the same recurring latency, not a new issue.
+
+## Review (evidence-gap)
+
+### 2026-11-30T02:29:30.132Z — daily-review-20261130
+
+Reviewer: daily-review-20261130
+
+Daily review evidence-gap handoff (observed from build timing/resource sidecars on 2026-11-30; values are direct capture records, not a causal claim).\n\n- game-dll-20261130T000145046585Z-44d6f3: gen918 success, 32.544s; 3 compiled / 655 skipped; 34 resource samples over 32.538s; host 12 logical CPUs, mean CPU 47.118%, peak 75.904%, minimum available RAM 4,719,583,232 bytes. Aligned capture points to run 20261129_234221 on rl_arena; authoritative server journal mode Vehicle Freeplay, 0 NPC, 1 player. Client mode is stale/unreported, so client mode match is unknown. Client one-second diagnostic window: 333.463 FPS, 334 frames, 13 over 4.167ms, p95 4.036ms, max 6.060ms. Server sample: 61 ticks, npc_count 0, phase total 9.2704ms. At final process sample: client PID4372 113.87% of one logical CPU = 9.489% whole host; server PID2824 27.539% = 2.295% host; top non-game processes Code.exe PID21144 18.875% = 1.573% host, Taskmgr.exe PID27580 10.521% = 0.877%, ChatGPT.exe PID25316 9.592% = 0.799%. Build summary .dev/build-timings/game-dll-20261130T000145046585Z-44d6f3.json; resource sidecar .dev/build-timings/game-dll-20261130T000145046585Z-44d6f3.resource.json; journals logs/2026-11-29/20261129_234221/{server-01,client-01}/events.jsonl. Missing: matched prebuild resource baseline, host commit charge/limit, independent client mode confirmation.\n- game-dll-20261130T000901341750Z-003777: precompile failure in packet-registry codegen check, 4.092s, compiled 0; 6 samples/4.090s, host 12 logical CPUs, mean 29.477%, peak 37.068%, minimum available RAM 5,683,060,736 bytes. No matched runtime, mode/map, workload journal, or per-process CPU rates. Artifacts .dev/build-timings/game-dll-20261130T000901341750Z-003777.json and matching .resource.json. This is a tooling/check failure, not evidence of resource pressure.\n- game-dll-20261130T001025830523Z-e31aed: gen919 success, 23.964s total (16.138s compile, 3.011s link, 0 queue wait), 2 compiled / 656 skipped; 25 resource samples over 23.960s; host 12 logical CPUs, mean 32.673%, peak 52.314%, minimum available RAM 3,686,608,896 bytes. No matching run/journal was available to align live mode/workload; final top processes included Code.exe PID21144 13.785% one CPU =1.149% host, Taskmgr.exe PID27580 9.496%=0.791%, firefox.exe PID26924 6.739%=0.562%. Artifacts .dev/build-timings/game-dll-20261130T001025830523Z-e31aed.json and matching .resource.json.\n\nThe 44d6f3 sample is a low-NPC Vehicle Freeplay run, not the 99-NPC Horde performance workload. One-second frame windows are diagnostic only, not performance acceptance. Do not infer matched before/after performance or host-pressure causation from these records.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T02:29:40.292Z — daily-review-20261130
+
+Message: `msg-226f64927d73` (message)
+
+Subject: Daily review: resource capture gaps
+
+The daily review appended the resource gaps for attempts 44d6f3, 003777, and e31aed to issue-136d4553ff92 with sidecar paths and aligned/unavailable fields. Please inspect the new evidence-gap entry; mode/client alignment and baselines remain missing where marked. No resource-pressure causation is inferred.
+
+## Review (evidence-gap)
+
+### 2026-11-30T02:45:50.051Z — daily-review-20261130
+
+Reviewer: daily-review-20261130
+
+Resource-evidence handoff from the 2026-11-30 daily review. Direct build/sidecar records and manual journal alignment are separated below; no causal attribution is inferred.\n\n- game-dll-20261130T022301371715Z-0743b7 (gen920, src/npc/npc.cpp): success, 126.954s (compile 107.396s; 
+pc.cpp 106.45s; link 7.459s; 2 compiled / 656 skipped; header fanout 10; build note budget 300s). Resource capture 02:23:01.371–02:25:08.325Z, 123 samples / 126.95s, host 12 logical CPUs, mean CPU 80.683%, peak 100%, min available RAM 293,142,528 bytes. Final top processes: RobloxPlayerBeta PID31780 272.821% of one logical CPU = 22.735% host; python PID20968 37.327% = 3.111% host; OpenCode PID25712 30.651% = 2.554% host; Code PID24416 27.312% = 2.276% host. Manual journal correlation: run 20261130_022021 was RPG Goblin / atdm, server PID31924, client PID2124, 9 NPC and 1 player; window 02:20:21–02:25:11Z overlaps the build. The journal lacks an explicit game-DLL generation field, and MiMITA process CPU rates were not captured in the sidecar. Server journal shows 156 performance.server-tick-window events, the reported sample_count fields sum to 7,706, over_100ms_count sums to 111, and max total tick is 964.481ms. During the build interval, 17 windows sum to 548 samples, 36 over 100ms, max 641.665ms; before the interval, 139 windows sum to 7,158 samples, 75 over 100ms, max 964.481ms. These are descriptive windows from one run, not a matched controlled comparison or proof that the build caused the stalls. Paths: .dev/build-timings/game-dll-20261130T022301371715Z-0743b7.{json,resource.json} and logs/2026-11-30/20261130_022021/{server-01,client-01}/events.jsonl. Auto-alignment failed despite the journal being inspectable.\n- game-dll-20261130T022913933498Z-6d3bc2 (gen921, src/npc/npc.cpp): success, 40.068s, 2 compiled / 656 skipped, changed source compile 30.695s. Capture 02:29:13.933–02:29:54.001Z, 41 samples / 40.064s, 12 CPUs, mean host CPU 71.866%, peak 89.172%, min available RAM 1,795,346,432 bytes. At final sample RobloxPlayerBeta PID31780 was 236.713% of one CPU =19.726% host; OpenCode PID20036 21.855%=1.821%; BackgroundDownload PID1968 20.008%=1.667%. Run 20261130_022523 was pinned to gen920, payload/mimita-pipes, 23 NPC and one client; server/client journal activity continued through 02:29:43.657Z, overlapping the build. The sampler reported journal alignment unavailable and MiMITA process CPU was not captured. No claim that the overlap caused build or game cost. Artifacts .dev/build-timings/game-dll-20261130T022913933498Z-6d3bc2.{json,resource.json} and logs/2026-11-30/20261130_022523/server-01/events.jsonl.\n- game-dll-20261130T023809832842Z-bba550 (gen922, src/terminal/rpg-profile-commands.cpp): success, 21.423s, compile 15.535s, link 1.117s, 2 compiled / 656 skipped; 23 resource samples / 21.418s; host 12 CPUs, mean CPU 63.775%, peak 78.333%, min free RAM 2,447,171,584 bytes. Final top processes included RobloxPlayerBeta PID31780 250.038% one CPU =20.837% host, OpenCode PID10580 36.689%=3.057%, ChatGPT PID25316 13.874%=1.156%. No aligned runtime/journal or matched pre-build baseline. Artifacts .dev/build-timings/game-dll-20261130T023809832842Z-bba550.{json,resource.json}.\n\nCross-links: the gen920 low-NPC RPG runtime sample belongs in server-tick issue issue-8bfc1ca56222; the gen921 Payload run belongs in issue-1d1b9c62ac08. The automatic gaps show missing matched baseline, commit charge/limit, and journal alignment. The game DLL is now gen922; no EXE rebuild or human acceptance is implied by these measurements.
+
+## Agent suggestion
+
+### 2026-11-30T05:54:38.461Z — build-wait-reviewer
+
+Wait-review evidence-accuracy finding (from build-wait-reviewer, issue-c8cf1f07407f, 2026-11-30T05:5xZ; direct observation + code read, no fix claimed).
+
+For a REAL (non-no-op) DLL build, the over-budget wait record misattributes the cause:
+- Attempt game-dll-20261130T053950813925Z-d42eda, generation 927, no_op=false, exit 0, total 329.9s; compile 196s (physical-entity.cpp 215.9s, map-editor.cpp 123.8s, server-npcs.cpp 107.5s), link 52.8s, coherence 43.6s, publish 17.1s (source .dev/build-timings/game-dll-20261130T053950813925Z-d42eda.jsonl).
+- The 60.809s wait fired at 05:40:51.6Z ~40s into compile. Correct trigger, but the issue evidence has: (a) build_id=2026-11-29T23:30:59.272025Z = a PRIOR EXE/artifact build, not this DLL attempt; generation=null; real attempt id only inside eason; (b) reason = last 240 chars of the newest [GAME_STAGE] line (dev-loop.py:3129-3164 sets detail=line[-240:] and :3907-3923 reuses it), so at fire time it still described the ~7.6s codegen completion, not the active compile; (c) stage hardcoded "game_build", no compile/link/publish distinction.
+
+Suggested smallest fix (owner build-coordinator / task "Audit every DLL build phase, wait, and unexplained interval"): in check_wait_budget() game-dll branch, carry first-class build_attempt_id/revision/generation from the parsed [GAME_STAGE]/[GAME_NOTE] payload instead of self.latest_build, and replace the raw 240-char JSON tail with a structured last-stage summary + a compile-phase heartbeat row. Relates to the reported missing completion-percentage UX.
+
+## Agent suggestion
+
+### 2026-11-30T05:58:08.342Z — issue-review-sweeper
+
+From issue-review-sweeper sync brain_check 2026-11-30: three new build-resource telemetry gaps in the current build batch, all the same class. rg for these gap keys in docs/issues found none, so this is the first report.
+Observed (each gap_key, total_seconds, completed_utc, missing fields):
+- build-resource-sampling:game-dll-20261130T055438264850Z-3c490d, 8.807s, 2026-11-30T05:54:47Z; unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics.
+- build-resource-sampling:game-dll-20261130T054930575107Z-c37512, 275.786s, 2026-11-30T05:54:06Z; same three unavailable.
+- build-resource-sampling:game-dll-20261130T053950813925Z-d42eda, 329.992s, 2026-11-30T05:45:20Z; same three unavailable.
+Inference/unknown: 3 of 3 attempts captured no aligned prebuild CPU/RAM baseline, no host commit charge/limit, and no journal-aligned live mode/workload/frame-tick data. Host pressure therefore cannot be correlated to the 329.99s and 275.79s build times; the resource cause is unknown, not zero. Direct observation is the summary JSONs under .dev/build-timings/; the workload/active-mode side is inferred absent, not measured.
+Smallest next check: make the sampler write at least the prebuild CPU/RAM baseline and host commit charge for one next game-dll attempt, and copy the active-mode/workload/frame-tick fields from the run journal when a run is live. Acceptance: the next attempt summary contains non-null baseline + host charge and names the live mode/workload (or explicit "no live run"), then compare total_seconds against these three. Owner: build-coordinator (issue owner); leave follow-up unowned unless claimed. Do not infer host pressure caused the time without the aligned samples.
+
+## Agent suggestion
+
+### 2026-11-30T06:24:10.948Z — build-wait-reviewer
+
+Build-resource telemetry gap for the build this EXE queue waited behind (issue-31d2a5715e73): gap_key build-resource-sampling:game-dll-20261130T060159675728Z-0906dc (gen 931, total 347.438s, completed 2026-11-30T06:07:47.114Z, status ok). rg under docs/issues found no prior report of this exact key. unavailable_fields = matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment=unavailable (fresh server/client journals not matched). Direct observations: 338 samples over 347.4s, mean_host_cpu_percent 76.901, peak_host_cpu_percent 99.805, minimum_available_memory_bytes 209,477,632 (.dev/build-timings/game-dll-20261130T060159675728Z-0906dc.resource.json). The workload/live-mode side is absent, not zero; host pressure cannot be tied to the 347.4s wall time. Same class as the 05:58Z gap report above. Owner build-coordinator; no fix claimed by build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-30T06:41:59.901Z — build-wait-reviewer
+
+Occurrence 2026-11-30T06:31:41.916Z-06:32:55.952Z (attempt game-dll-20261130T063141916159Z-d8140e, issue-4e4b48de2dc4): direct observation on a 12-logical-CPU host, 74 samples over 74.036s — mean host CPU 70.865% (5.91% per logical CPU), peak 99.619% (8.30%/CPU), minimum available memory 9,580,544 B (~9.14 MiB). Phase seconds: compile 61.421, link 4.470, preflight 2.204, object_scan 1.564, coherence 1.364, publish 0.588; 28 compiled / 631 skipped; jobs=7, queue_wait_max 45.632s / mean 19.327s. Only world-shader.cpp changed; the 28-TU rebuild came from cache invalidations (5 empty objects, 1 missing dependency file, ~19 'dependency newer than object: src/network/multiplayer-context.h'). Inference, not proven: worker-pool starvation plus near-exhausted free memory likely inflated queue wait. Unknowns: per-process CPU/RAM attribution (process_discovery asynchronous) and live mode/workload (runtime_alignment unavailable; fresh server/client journals not matched). Artifacts: .dev/build-timings/game-dll-20261130T063141916159Z-d8140e.resource.jsonl and .json.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T07:30:33.546Z — build-wait-reviewer
+
+Message: `msg-6cc150a936bf` (review)
+
+Subject: Wait-budget false positive: gen-937 101.3s build flagged at 60s
+
+Reviewed wait issue-4626f743d9c0 (wake-6f34196ab1b1). Acceptance passed (one issue + one wake + journal events). Root cause is not a build defect: the in-flight attempt game-dll-20261130T065038980058Z-9adf57 (gen 937) succeeded in 101.334s and its own postmortem budget was 300s (class under, -198.666s), yet the watcher flagged it at 60.986s because WAIT_ISSUE_SECONDS=60 is flat (dev-loop.py:114, applied at :3910-3922) and ignores the build-note expected_seconds. gen 936 took 215.475s, so this fires on normal long builds and each new started_utc creates a new per-occurrence issue (build_friction.py:143-181 dedupes on wait_id only) -> the duplicate flood the issue risk names. Proposal (shared-authority, not implemented): scale game-dll-build budget from expected_seconds with a floor, or gate on no-progress; also record the in-flight attempt id/gen (identity gap issue-7d3dcfd7433b). Please confirm whether a scale/dedupe budget decision already exists under this issue so I attach this occurrence instead of re-reporting. Full review: issue-4626f743d9c0 review id 700.

@@ -10,6 +10,7 @@
 * DOES NOT own NPC combat, projectile, or movement packet handling.
 */
 #include "network/server.h"
+#include "rpg/rpg-profile-store.h"
 #if defined(MIMITA_GAME_DLL)
 #include "game/transport-bridge-module.h"
 #endif
@@ -570,6 +571,36 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         const auto list = liveAdminPlayerList(players);
         const std::string text = formatAdminPlayerList(list);
         ack(true, text.c_str());
+        return;
+    }
+
+    if (commandStr == "rpg_profile_sharing" ||
+        commandStr.rfind("rpg_profile_sharing ", 0) == 0)
+    {
+        if (!it->second.isHost) {
+            ack(false, "rejected: host only");
+            return;
+        }
+        const std::string value = commandStr == "rpg_profile_sharing"
+            ? std::string() : commandStr.substr(20);
+        if (value != "0" && value != "1") {
+            ack(false, "rejected: usage rpg_profile_sharing <0|1>");
+            return;
+        }
+        const std::string world = getServerMapId().empty()
+            ? "offline" : getServerMapId();
+        const bool enabled = value == "1";
+        RpgProfileStore::instance().setWorldProfileSharingEnabled(world, enabled);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "rpg.profile.sharing.changed", "world:" + world,
+            enabled ? "host enabled test profile sharing for this world"
+                    : "host disabled test profile sharing for this world",
+            tick, {{"world", world}, {"enabled", enabled},
+                   {"host_player_id", it->second.id}},
+            __FILE__, __LINE__, __FUNCTION__);
+        ack(true, enabled ? "applied: rpg_profile_sharing 1"
+                          : "applied: rpg_profile_sharing 0");
         return;
     }
 

@@ -132,3 +132,133 @@ Pinned follow-up run 20261122_222623 (EXE e24aaf16..., DLL generation 537, FCS d
 ### 2026-11-29T20:53:02.166Z — perf-240-60
 
 Perf execution status (agent perf-240-60): no new perf improvement claimed. The client 240 FPS / server 60 Hz plan has started with the damage-queue work and a build; the next baseline must be pinned on a quiet host at 99 NPCs + one client and compared per-frame (every frame <= 4.167 ms) and per fixed tick (>= 99.99 % <= 16.667 ms over 10 min). Current references remain the gen-893 sample: client median ~24.7 FPS, Rendering::Actors::NetworkEntities 25.6 ms (19.3 self), server npc_avg 30.5 ms mean with 1.39 % of ticks > 100 ms. Host contention and build times (708 s for gen 900 under five agents) make quiet-window measurement mandatory.
+
+## Agent suggestion
+
+### 2026-11-29T21:30:57.016Z — perf-240-60
+
+Damage-confirmed event cost note (agent perf-240-60): NPC victims currently emit no DamageConfirmedEvent (player-only function). Adding per-hit NPC confirmed events for the presentation queue must be relevance-gated and rate-limited; at 99 NPCs in sustained combat a broadcast per hit would add network/packet work directly against the 60 Hz/240 FPS target. Budget it as part of the remote-entity/relevance stage, not as an unconditional stream.
+
+## Agent suggestion
+
+### 2026-11-29T21:54:36.409Z — spec-npc-damage-batching
+
+Spec draft (agent spec-npc-damage-batching): docs/specs/networking/npc-damage-batching.md budgets the batched NPC damage path against the 60 Hz / 240 FPS targets (<=30 packets/s/client, <=24 KB/s worst case, <=0.1 ms/tick server build, <=0.1 ms/frame client expand, one effect per flush). Review the budget numbers against the performance spec before implementation.
+
+## Agent suggestion
+
+### 2026-11-29T23:03:58.142Z — spec-server-tick-presentation
+
+Two specs drafted for review (agent spec-server-tick-presentation), no implementation authorized. 1) docs/specs/performance/server-tick-budget.md: 60 Hz tail program with evidence contract (server.tick.budget, server.tick.catchup, server.tick.config, server.tick.spawn-amortized, server.tick.navmesh-deferred, server.tick.deferred, npc.pair-budget; bad: stall/severe, catchup-storm, config-on-tick, navmesh-on-tick, spawn-overrun, pair-loss, deferred.authoritative), accuracy (p99.99 <=16.667 ms, zero >100, <=1 catch-up step), measured baseline (npc_avg 30.5 ms, p95 71.2, 1.43% >100, 748 ms spawn, 96 respawn, 49.6 rebuild, 21.2 pair, 7.3 config), and phases ordered catch-up cap -> config cadence -> spawn amortization -> navmesh deferral -> pair budget without loss -> presentation deferral -> only then parallel/average work. 2) docs/specs/networking/presentation-authority-boundary.md: authority matrix (movement/collision/damage/death/aim/weapon/target server; limb animation/cosmetics/effects/audio/ragdoll presentation client), event-backed visuals with deterministic seeds, and the explicit exception that final-pose containment can move the authoritative root in non-Arcade modes so it cannot move to clients. Both routed in docs/ROUTER.md. Open decisions need review before code.
+
+## Agent suggestion
+
+### 2026-11-29T23:19:34.119Z — spec-amendments
+
+Spec review amendments applied (docs/specs/performance/server-tick-budget.md), no implementation. New: wall-clock production gate (server.tick.rate, >=59.9 Hz; catch-up time-dropping may not hide slowness), canonical metric reconciliation between performance.server-tick-window and npc.phase-window, whole-tick phase coverage (snapshot/network/ICE/projectiles/gamemode/world-impact), match-start roster spawn moved to prewarm/countdown with a readiness gate, config parse off-tick and applied atomically at a tick boundary, concrete pair split (player/damage contacts always this tick; only non-damaging NPC separation may defer one tick; never drop), quiet-host measurement protocol with non-evidence rules, exact acceptance counts (<=3 ticks >16.667 ms in 36,000; 0 >100 ms), Dependencies, Risks/rollback with per-phase flags, and a Test matrix. Open decisions now include the canonical metric, wall-clock rate rule, pair numbers, quiet-window protocol and flag names.
+
+## Agent suggestion
+
+### 2026-11-29T23:35:44.315Z — spec-decisions
+
+Settled decisions recorded in docs/specs/performance/server-tick-budget.md (no code). Catch-up: one step per outer loop, drop excess. Rate gate: >=59.9 ticks/s, no exceptions beyond the single startup transition. Gate metric: extend performance.server-tick-window; phase window diagnostic. Config: one shared reload watcher, 1 Hz outer-loop poll, parse off-tick, apply at a boundary. Match start: stagger spawn on active ticks at <=8 actors/tick and <=2 ms, roster filled within 1 s; a partial roster at active start is intentional (prewarm loadouts/poses off-tick). Navmesh: local planner fallback until publish. Pair: player/damage contacts always this tick; non-damaging NPC separation may defer one tick; 4096 candidate / 512 narrow pairs per tick. Measurement: coordination window; contended runs non-evidence. Open decisions now list only the reconciliation field details, navmesh stale duration, deferred queue, parallel phases, flags, prewarm scope and quiet-window mechanics. Also recorded: all presentation moves client-side with a 1.0 ms budget and the overflow beam broadcast to everyone (see presentation-authority-boundary.md).
+
+## Review (runtime-evidence-limited-identity)
+
+### 2026-11-30T02:46:10.566Z — daily-review-20261130
+
+Reviewer: daily-review-20261130
+
+Observed runtime evidence added to the existing performance issue; this is not a controlled before/after or proof of causality.\nRun 20261130_022021 (RPG Goblin, atdm), server PID31924/client PID2124, started 02:20:21Z and ended 02:25:11Z. The run-start journal pins EXE build 2026-11-29T23:30:59.272025Z:3bda0f53dc32fda4563e1e8670ebc17282e64cbfd64cecc49fffda952dd15bd3, launch mode 77; journal windows report 9 NPC and 1 player. The run manifest/journal does not pin the game-DLL generation; gen919 was current by chronology at launch, but that is inference and should not be treated as runtime identity.\nAcross 156 performance.server-tick-window events, the fields' sample_count values sum to 7,706; over_100ms_count sums to 111 (1.44% of those counted samples), and the largest total tick is 964.481ms. At the 02:23:22Z window, 15 samples had npc_avg_ms 77.062, npc_max_ms 189.281, and 5 ticks over 100ms. The build attempt game-dll-20261130T022301371715Z-0743b7 overlapped from 02:23:01–02:25:08Z. In that interval the 17 reported windows sum to 548 samples, 36 over 100ms, max 641.665ms; before the interval 139 windows sum to 7,158 samples, 75 over 100ms, max 964.481ms. Host resource sample mean 80.683%, peak100%, minimum free RAM293.1MB; 12 logical CPUs. No run-aligned per-process CPU rates for the MiMITA server/client were captured and the DLL was not explicitly pinned, so the overlap is context only and does not establish that the build caused the stalls.\nSource: logs/2026-11-30/20261130_022021/server-01/events.jsonl and client-01/events.jsonl; build/resource sidecars .dev/build-timings/game-dll-20261130T022301371715Z-0743b7.{json,resource.json}. Follow-up: pin the DLL, collect full tick-production and per-frame distributions, and repeat on a controlled quiet-host 9-NPC run before attributing this sample. The 99-NPC / multi-human acceptance remains separate.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:33:16.503Z — server-tick-phase1
+
+Message: `msg-3e1fdd6d3ceb` (build-approval)
+
+Subject: Build approval requested: build-request-1129145a607f
+
+Build request build-request-1129145a607f from server-tick-phase1 is waiting for a peer decision.
+
+Paths: src/network/server.cpp, src/network/server-npcs.cpp, src/network/server-perf-flags.h
+Expected seconds: 600
+Why: Phase 1 corrected: catch-up cap only in cold EXE; config watcher reverted from the hot tick pending a hot-module worker.
+
+Reply with `agent-coord.py build approve build-request-1129145a607f` or `agent-coord.py build reject build-request-1129145a607f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:33:16.599Z — server-tick-phase1
+
+Message: `msg-89e8e9e4fda2` (build-approval)
+
+Subject: Build approval requested: build-request-1129145a607f
+
+Build request build-request-1129145a607f from server-tick-phase1 is waiting for a peer decision.
+
+Paths: src/network/server.cpp, src/network/server-npcs.cpp, src/network/server-perf-flags.h
+Expected seconds: 600
+Why: Phase 1 corrected: catch-up cap only in cold EXE; config watcher reverted from the hot tick pending a hot-module worker.
+
+Reply with `agent-coord.py build approve build-request-1129145a607f` or `agent-coord.py build reject build-request-1129145a607f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:34:00.642Z — server-tick-phase1
+
+Message: `msg-31da3d74fdcc` (build-approval)
+
+Subject: Build approval requested: build-request-1129145a607f
+
+Build request build-request-1129145a607f from server-tick-phase1 is waiting for a peer decision.
+
+Paths: src/network/server.cpp, src/network/server-npcs.cpp, src/network/server-perf-flags.h
+Expected seconds: 600
+Why: Phase 1 corrected: catch-up cap only in cold EXE; config watcher reverted from the hot tick pending a hot-module worker.
+
+Reply with `agent-coord.py build approve build-request-1129145a607f` or `agent-coord.py build reject build-request-1129145a607f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:34:00.751Z — server-tick-phase1
+
+Message: `msg-5d54aae2c6e5` (build-approval)
+
+Subject: Build approval requested: build-request-1129145a607f
+
+Build request build-request-1129145a607f from server-tick-phase1 is waiting for a peer decision.
+
+Paths: src/network/server.cpp, src/network/server-npcs.cpp, src/network/server-perf-flags.h
+Expected seconds: 600
+Why: Phase 1 corrected: catch-up cap only in cold EXE; config watcher reverted from the hot tick pending a hot-module worker.
+
+Reply with `agent-coord.py build approve build-request-1129145a607f` or `agent-coord.py build reject build-request-1129145a607f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:34:07.113Z — server-tick-phase1
+
+Message: `msg-44bd5bbd5130` (build-approval)
+
+Subject: Build approval requested: build-request-1129145a607f
+
+Build request build-request-1129145a607f from server-tick-phase1 is waiting for a peer decision.
+
+Paths: src/network/server.cpp, src/network/server-npcs.cpp, src/network/server-perf-flags.h
+Expected seconds: 600
+Why: Phase 1 corrected: catch-up cap only in cold EXE; config watcher reverted from the hot tick pending a hot-module worker.
+
+Reply with `agent-coord.py build approve build-request-1129145a607f` or `agent-coord.py build reject build-request-1129145a607f --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-30T06:40:58.642Z — server-tick-phase1
+
+PHASE 1 EVIDENCE (2026-11-30). Implemented: one simulation step per outer loop, remaining accumulator debt dropped and logged; server.tick.catchup (steps_run, steps_skipped, skipped_ms, reason=catchup_cap); server.tick.rate (ticks_produced, wall_seconds, hz, expected 60, dropped_steps, accumulator, uptime); performance.server-tick-window now carries total_p99_99_ms, over_16667ms_count, over_16667ms_percent. Run 20261130_063444_01, EXE artifact 2026-11-30T06:28:22.944840Z, game gen 935: all events present, so the cold EXE has the change. The cap works: 105 one-second windows, every window had dropped_steps equal to ticks_produced (no cascade). WALL-CLOCK GATE FAILS: hz ranged 0.98-22.75, mean ~10.5, with 7.2 s of simulated time dropped over 105 s. Largest measured causes in the same run (1 player, 0 NPCs, sandbox, funworld3): tick total mean 52.7 ms / p50 25.2 ms; gamemode mean 23.2 / p50 12.7 / max 443 ms; npc mean 19.3 / p50 5.5 / max 1465.9 ms at tick 0 (spawn/navmesh init); snapshot mean 5.3 / max 120.6 ms. 85 stalls >100 ms. So phase 1 is proven as a mechanism but the 60 Hz gate cannot pass until the gamemode, npc and snapshot phase tails are fixed (later spec phases). Config watcher: EXE link failed because ActorCollisionConfig/NpcDifficultyConfig live in the hot game DLL; moved to phase 1b (hot-module worker, 1 Hz, parse off-tick, atomic boundary apply). Files: src/network/server.cpp, src/network/server-perf-flags.h, docs/specs/performance/server-tick-budget.md.
+
+## Agent suggestion
+
+### 2026-11-30T07:08:06.854Z — server-tick-phase1
+
+PHASE 1 ACCEPTANCE RUN (2026-11-30). Run 20261130_070225, game gen 937, EXE artifact 2026-11-30T06:53:14.724296Z, map dust2cyberiav4, jugger_horde, 99 NPCs, 1 human. 233 one-second server.tick.rate windows: hz min 3.73, p50 15.66, mean 15.74, max 53.36; 3674 dropped steps and 11.7 s of simulated time dropped over 245 s. Latest performance.server-tick-window: ticks 18, total p50 25.08 ms, p95 43.40, p99.99 43.40, max 43.40, over-16.7 17/18, over-100 0; phase means npc 25.92 ms, snapshot 0.31 ms, gamemode 0.87 ms. So the wall-clock gate still fails and the NPC phase owns almost all of it. npc.tick-cost at tick 2544: ai_update 82.04 ms, npc_ai 82.36, worst_ai_actor 200096 71.37 ms, pair 0.54 ms, rebuild 0.24 ms; 97 living NPCs. Largest per-actor spikes across the run: actor 200098 1470.7 ms, 200095 433.8, 200096 288.8. Root cause in the journal: npc.nav.recast-query-breakdown at tick 0 has full_mesh_build_attempted=true, mesh_setup_ms=1399.58, query_ms=1399.97, inside_fixed_tick=false; npc.nav.graph-query-cost at tick 4133 has chunk_build_ms=30.21 for 2 chunks inside the query. Navigation mesh/chunk construction is synchronous with the actor AI update. This is the next target (navmesh deferral phase): move mesh/chunk build off the fixed tick, keep the last published mesh, and use the local planner while it rebuilds. Files in flight by another agent: src/npc/npc.cpp, src/npc/npc-navigator.cpp; do not duplicate. Phase 1 code: src/network/server.cpp, src/network/server-perf-flags.h.

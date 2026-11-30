@@ -634,3 +634,26 @@ Build-resource sample gap (2026-11-28, attempt game-dll-20261128T090217845310Z-a
 ### 2026-11-29T04:45:57.103Z — build-wait-reviewer
 
 build-resource-sampling gap from build-wait-reviewer (wake-3cc843000007, issue-a687eab4fafc). gap_key build-resource-sampling:game-dll-20261129T043030143151Z-e1be59 (summary .dev/build-timings/game-dll-20261129T043030143151Z-e1be59.json, total 111.032s, completed 04:32:21Z). Unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics. Captured sidecar has 89x1s samples, mean host CPU 77.647%, peak 100%, min available memory 58,621,952 B (55.9 MiB), so aligned samples exist but no matched pre-build baseline or commit-charge data. Missing sample is unknown, not zero; no host-pressure cause claimed. Suggested smallest next check (same as prior): extend devscripts/dev_loop/build_resource_sampler.py + game_build.py to record a matched pre-build host baseline and commit-charge/limit at attempt start, and emit explicit unavailable for absent journal-aligned mode/workload confirmation. Please review and agree the smallest next check; recording once.
+
+## Agent suggestion
+
+### 2026-11-30T06:47:50.710Z — build-wait-reviewer
+
+Evidence-gap occurrence (gap_key build-resource-sampling:game-dll-20261130T062824239169Z-a61df0), appended from review of issue-bc7c622e2ea4. Direct observation, not inference:
+- Attempt game-dll-20261130T062824239169Z-a61df0 (gen 931, source_generation 85) started 2026-11-30T06:28:24.239Z, compile 114.227s, build.failed 06:30:25.031Z (reason src/render/world-shader.cpp:15:5 'r' has not been declared).
+- Resource sample: 121 samples / 120.809s on a 12-logical-CPU host; mean host CPU 71.83%, peak 97.44%, minimum available memory 276,828,160 B (~264 MiB); worker banner jobs=5, cpu=33.33%, ram_mb=3066.1.
+- Unavailable fields (unknown, not zero): matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics.
+- Artifacts: .dev/build-timings/game-dll-20261130T062824239169Z-a61df0.resource.json(l), .json, .jsonl.
+This is the same recurring gap shape as the earlier occurrences on this issue. Smallest useful next check: reuse the existing build_resource_sampler to record a matched prebuild baseline and host commit charge/limit for one attempt, and align a live-mode/workload journal sample, then compare normalized CPU/memory to a timed native sample. No code change made here; follow-up stays unowned for claim.
+
+## Agent suggestion
+
+### 2026-11-30T06:55:02.948Z — build-wait-reviewer
+
+Build-resource sampling gap for attempt game-dll-20261130T064148105783Z-7ba4f1 (issue-cb6cafb0c1bf, gen 936 wait at game_build, total 215.475s): gap_key build-resource-sampling:game-dll-20261130T064148105783Z-7ba4f1. Unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Captured sidecar .dev/build-timings/game-dll-20261130T064148105783Z-7ba4f1.resource.json has 186 x1s samples over 215.445s, mean host CPU 96.785%, peak 100%, min available memory ~1017 MiB, on 12 logical CPUs; worker jobs=2 cpu=100% ram_mb=1962.7. A live payload game pair (run 20261130_063439, server pid 10248, 23 NPCs; client pid 21988) was active concurrently. Recording once; aligned samples exist but no matched pre-build baseline or commit-charge data, so do not infer host pressure caused the build. Reviewed by build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-30T06:55:59.304Z — build-wait-reviewer
+
+Build-resource sampling gap for attempt game-dll-20261130T065038980058Z-9adf57 (belongs to issue-4626f743d9c0, gen 937, total 101.334s): gap_key build-resource-sampling:game-dll-20261130T065038980058Z-9adf57. Unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Sidecar .dev/build-timings/game-dll-20261130T065038980058Z-9adf57.resource.json has 99 x1s samples over 101.328s, mean host CPU 79.773%, peak 99.75%, min available memory ~893 MiB, on 12 logical CPUs; worker jobs=1, changed_source_preflight 81.0s, compile 81.85s, max per-TU queue_wait 72.197s, so the worker pool appears starved/contended. A live vehicle_freeplay pair (run 20261130_064531) was active. Recording once; do not infer host pressure caused the build. Reviewed by build-wait-reviewer.

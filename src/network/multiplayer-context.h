@@ -649,6 +649,7 @@ struct MultiplayerContext
     std::optional<PendingMapConfigSnapshot> pendingMapConfigSnapshot;
     uint32_t appliedGeometryRevision = 0;
     uint64_t appliedGeometrySignature = 0;
+    uint64_t appliedMapConfigHash = 0;
     uint64_t geometryTransitionStartMs = 0;
 
     // ── Remote sword state for visual reconstruction ──────────────────

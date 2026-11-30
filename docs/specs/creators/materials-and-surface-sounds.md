@@ -30,6 +30,42 @@ render owners consume the same material identity, so a creator can apply the
 same material to either. The audio owner plays sounds; this spec only selects
 which surface sound set applies.
 
+## Evidence contract
+
+Bounded events only (edge/1 Hz), common envelope.
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `material.assigned` | assignment changes | `target_kind`, `target_id`, `material_id`, `previous_id`, `revision` | explicit, revisioned assignment |
+| `material.reloaded` | set reloaded/applied | `material_id`, `revision`, `layer_count`, `surface`, `valid` | the resolved value the game uses |
+| `material.uv.applied` | UV transform resolved | `material_id`, `scale`, `rotation_deg`, `offset`, `target_kind` | UV is per assignment and rendered |
+| `surface.sound.played` | footstep/impact sound chosen | `actor_id`, `surface`, `event` (`walk`/`land`/`impact`), `asset_id`, `revision` | one surface → one sound set |
+| `surface.set.resolved` | surface set resolved for a surface | `surface`, `set_id`, `event_count`, `revision` | deterministic set identity |
+| `surface.fallback.used` | unmapped surface falls back | `surface`, `default_set`, `object`, `once` | the fallback is reported, not silent |
+
+### Bad events
+
+| Event | When | Fields | Means |
+|---|---|---|---|
+| `material.rejected` | invalid field/target | `material_id`/`target_id`, `field`, `reason`, `previous_revision` | last valid value stays |
+| `material.asset.missing` | texture/layer asset absent | `material_id`, `reference`, `fallback` | authored appearance is incomplete |
+| `material.resolve.over_budget` | per-tick resolution too slow | `ms`, `budget_ms`, `material_id` | caching/tick discipline broke |
+| `surface.sound.missing` | surface maps to no asset | `surface`, `event`, `set_id` | audio fallback must be visible |
+| `surface.second_source` | a second footstep source tries to play | `surface`, `sources` | **must never fire**: one owner |
+| `material.collision_changed` | appearance edit changed collision/damage | `material_id`, `field`, `before`, `after` | **must never fire** |
+
+### Accuracy indicators
+
+- A block face and a GLB part assigned the same material resolve identical
+  `material_id`, layers, UV, and surface in one run.
+- Layer order and values round-trip exactly after save/reload.
+- Footstep selection latency is within the same tick as the ground contact; no
+  duplicate sound per contact edge.
+- Resolve cache hit rate sampled 1 Hz; zero JSON/image reopen per draw or tick.
+- Texture upload time stays within the editor budget and off the fixed tick.
+
 ## Model
 
 A **Surface** is a stable id such as `wood`, `metal`, `ice`, `plastic`, `dirt`,
@@ -48,10 +84,21 @@ A **Material** is a stable id with:
 - an optional asset root-relative texture path.
 
 A material is defined in `config/materials.json` (shipped defaults) or in the
-owning world project (overrides). A block face or a GLB part stores a material
-id. Solid color is the degenerate material with a base color and no layers. A
-GLB part and a block face with the same material render identically, including
-UV scale and rotation.
+owning world project (overrides). That file today stores destruction properties
+(`density`, `strength`, `cutResistance`, …) by material id; appearance data is an
+`appearance` object per material id and MUST NOT change those destruction
+fields. Texture image import, per-face assignment, and UV authoring are owned by
+[the model and texture editor](../creators/model-and-texture-editor.md); this
+spec owns the material/layer/surface identity they assign to. A block face or a
+GLB part stores a material id. Solid color is the degenerate material with a base
+color and no layers. A GLB part and a block face with the same material render
+identically, including UV scale and rotation.
+
+An action phase may reference an optional **phase tint** (for example a red
+right arm during the `active` phase). The tint is authored on the action as a
+material/color reference and resolved by the render owner; it is not a
+renderer-only special case and never changes damage. The same reference works
+for player weapons, NPC claws, and monster attacks.
 
 ## Invariants
 
@@ -171,3 +218,16 @@ This spec does not define texture painting, procedural texture generation, a
 custom shader language, or per-texel authoring. It does not own weapon damage
 values, hitbox timing, or NPC movement. It does not replace the existing
 collision material/physics owner.
+
+## Decision log
+
+- 2026-11-29 — Appearance materials share the existing material id namespace and
+  live in an `appearance` object in `config/materials.json`; destruction fields
+  stay owned by the destructible-world spec. Rationale: one identity for block,
+  GLB, avatar, and weapon appearance without a second material id space.
+  Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-11-29 — Texture import, per-face assignment, and UV authoring move to
+  `creators/model-and-texture-editor.md`; materials owns the identity/layers/
+  surface those assignments target. Rationale: one owner per concern, no
+  duplicate picker. Persistence: layers and UV values are authored per
+  assignment and never rewritten into the source asset.

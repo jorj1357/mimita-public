@@ -602,6 +602,20 @@ tagged `measured` with its run ID. Values are never invented.
   with partial wheel contact receives an alignment torque toward its contact
   normal; a still body with no input is put to sleep so it cannot sway.
 
+#### RocketSim car-model profiles (2026-11-29)
+
+A profile with `"rocketsimModel": true` runs the RocketSim car model instead of
+the legacy spring/tire/attitude-lock stack: four raycast wheels, suspension at
+the contact point, friction at the centre-of-mass height, per-wheel tangent
+drive, a speed-scaled front steer angle, sticky force without a speed gate, and
+no attitude lock or scripted settle-roll. `rl_soccar` and
+`rl_soccar_freeplay` enable it.
+
+That model is specified in `docs/specs/vehicles/rocketsim-parity.md`; where it
+conflicts with the attitude-lock, wall-adhesion or settle-roll guidance below,
+the parity spec wins **for those profiles only**. The generic vehicle path and
+all other profiles keep the behaviour below.
+
 Keyboard fallbacks remain for every action so the mode is playable without a
 pad. Each device produces the same normalized `VehicleInput`, so an NPC or a
 recorded input trace uses the same contract as a human.

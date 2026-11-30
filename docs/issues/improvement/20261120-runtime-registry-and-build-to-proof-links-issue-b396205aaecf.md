@@ -284,3 +284,25 @@ No gameplay change; cross-ref issue-e5a086b0a441.
 ### 2026-11-29T20:36:45.815Z — issue-review-sweeper
 
 Process signal from issue-cf9cd77eb056 sweep 9 (2026-11-29T20:35Z, read-only). Across the last 8 independent reviews of that in_review umbrella (review ids 229,337,429,477,535,579 plus earlier) proof list --issue issue-cf9cd77eb056 returned [] every time and elated_build stayed pinned to EXE 2026-11-22T02:37:06Z / game gen 446, while the issue carries 12 tasks and daily journaled runs advanced from gen 581 to gen 898. So build->issue->proof linkage fails repeatedly even when rich journals exist: it is a systemic evidence-linkage gap, not a one-off. Measurable target: any in_review behavior issue with at least one successful journaled run in the last 24h has either a linked proof record or an explicit reasoned proof exemption, and its related_build generation is within N (propose 20) of build/game/current.json generation. Smallest experiment: add a read-only gent-coord issue lint --stale-evidence (or extend existing issue lint) that flags (a) empty proof list while run journals exist and (b) related_build generation delta > N; run it from the review-sweeper wake so each sweep surfaces the gap instead of re-reporting it manually. Metric: count of in_review behavior issues failing the check, sampled once/day for a week; target 0 after owners act. No source change is proposed here; this is an issue/proof-linkage tooling gap. Cross-link umbrella issue-cf9cd77eb056.
+
+## Agent suggestion
+
+### 2026-11-30T02:25:34.467Z — issue-review-sweeper
+
+Process/evidence improvement found during the independent review of issue-cb16e118f63c (issue-review-sweeper, 2026-11-30T~02:20Z). Read-only; no code, build, or run performed.
+
+EVIDENCE
+1) The open high-priority bug issue-cb16e118f63c cites run 20261122_011031 / server-01 / generation 437 as its only runtime evidence, but that run directory no longer exists; logs/11-22-2026 holds only flat Server_log_*.txt / Gameterminal_log_*.txt. The acceptance evidence is permanently lost to pruning.
+2) The canonical FCS issue-be1adb51b6ac proof tasks still cite pruned 2026-11-22 journal paths (task-proof-3ff7fb066ff8, task-proof-19abbe522e81) per review 644, so those proof records are dangling.
+3) The only surviving FCS run.json on disk is 20261129_204856 (gen900), created by an unrelated agent's `damage-queue-fcs` profile 37 min after the previous review correctly recorded "no FCS journal on 11-29". That journal (39.5 MB) does contain usable acceptance signal - npc.nav.goal-reached=77 across 14/19 actors, npc.stuck-episode=672 all reason=recovered with only 25 static-wall-contact, and 106 cross-team npc->npc server.damage.applied - but nothing persisted a summary, so recovering it required a manual grep of the full file and it too will be pruned.
+
+PROPOSAL
+At isolated-run end, have the root dev-loop automatically run the existing measure-events preset for the run's mode and persist a small identities+counts report under logs/proofs/<run_id>/summary.json (run_id, build/game generation, DLL sha256, mode, map, and the mode's required/forbidden event counts - for FCS: npc.nav.goal-reached, npc.stuck-episode by reason/state, server.damage.applied npc->npc, kill.reward killer_is_npc/victim_is_npc), and let proof records cite that summary path. Reject or mark dangling any proof whose cited journal or summary is absent. This reuses measure-events and the existing run manifest; no gameplay or build change.
+
+MEASURABLE TARGET
+Over the next 5 isolated runs: 100% produce a persisted summary within 60 s of run end; 0 new proof records cite a non-existent path; median run-end-to-usable-evidence under 2 min (versus >30 min of manual rediscovery here and permanent loss for run 20261122_011031).
+
+SMALLEST EXPERIMENT
+Add the post-run hook for one mode only (`fun counter strike`) reusing the measure-events preset, then run one small FCS dev-loop test and confirm logs/proofs/<run_id>/summary.json exists with identity + goal/stuck/combat counts and that a proof can reference it without a dangling journal path.
+
+This complements the existing proof-correlation and proof-integrity proposals on this issue and issue-cf9cd77eb056; it does not duplicate them because it targets durable evidence persistence at run end rather than post-hoc correlation or proof-path validation alone.

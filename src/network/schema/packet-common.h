@@ -43,7 +43,7 @@ constexpr int MAX_JOIN_TOKEN_BYTES = 64;
 constexpr int MAX_VIP_JOIN_TICKET_BYTES = 64;
 constexpr int MAX_RUNTIME_RUN_ID_BYTES = 64;
 constexpr int MAX_RUNTIME_BUILD_ID_BYTES = 96;
-constexpr int MAX_PLAYERS = 32;
+constexpr int MAX_PLAYERS = 100;
 constexpr int MAX_SNAPSHOT_ENTITIES = 90;
 constexpr int MAX_NAME_BYTES = 32;
 // Map ids are content-defined GLB basenames (for example,

@@ -1438,3 +1438,101 @@ Human acceptance (not provable by build):
 - `docs/specs/animations/blender-animation-authoring.md` (Blender action export
   proposal and unresolved exporter/rig decisions; rotation encoding is defined
   in this file)
+
+## Action phase pose contract (2026-11-29)
+
+This section is the single contract for authored action timelines used by
+weapons, NPC melee, and monster attacks. It extends the clip marker contract
+above; it does not replace it. The in-game editor authors it, the runtime
+samples it, and weapons/attacks consume it.
+
+### Data shape
+
+An action may be defined by a clip (markers + keyframes) or by procedural phase
+data when no clip is authored. Both resolve to the same evaluated pose per
+fixed tick.
+
+```json
+"action": {
+  "id": "claw_swing",
+  "total_ticks": 34,
+  "phases": { "windup": 6, "active": 8, "recovery": 12, "return": 8 },
+  "pose": {
+    "mode": "sparse",
+    "tracks": {
+      "head":     [{ "tick": 0, "rot": [0, 0, 0], "pos": [0, 0, 0] }],
+      "rightArm": [{ "tick": 0, "rot": [55, 5, 40] },
+                   { "tick": 6, "rot": [100, 25, 75] },
+                   { "tick": 14, "rot": [15, -20, -30] },
+                   { "tick": 26, "rot": [55, 5, 40] }],
+      "torso":    [{ "tick": 0, "rot": [0, 0, 0] }]
+    }
+  },
+  "attachment": {
+    "windup":   { "offset": [0, 0, 0], "rotation": [0, 0, 0] },
+    "active":   { "offset": [0, 0, 0], "rotation": [0, 0, 0] },
+    "recovery": { "offset": [0, 0, 0], "rotation": [0, 0, 0] },
+    "return":   { "offset": [0, 0, 0], "rotation": [0, 0, 0] }
+  },
+  "return_to": "idle"
+}
+```
+
+Rules:
+
+- **Phases** are half-open fixed-tick intervals. `windup` starts at tick 0;
+  `active` is the first damage-eligible tick; `recovery` is the first
+  non-damaging recovery tick; `return` is a presentation-only segment that
+  blends to `return_to` (a base/idle pose or clip) and is never damage-eligible.
+  A phase may not be empty. `total_ticks` equals the sum.
+- **Per-tick pose**: `pose.mode = "dense"` stores one key per simulated tick;
+  `"sparse"` interpolates between keys. Any rig part (head, torso, arms, legs,
+  and authored extra parts) may carry a track. A clip with markers takes
+  precedence over procedural phase data when both exist; the editor must show
+  which source is active.
+- **Attachment**: one transform per phase for the hand/weapon socket. It is
+  applied in addition to the part pose, so the visible weapon, collision shape,
+  and hit volume stay aligned.
+- **Return to idle**: `return` is authored explicitly; when it is absent the
+  runtime uses the existing `tickBasedReturnToIdle` clip rule. Both must produce
+  the same observable behavior: pose settles to the idle/base pose, never snaps.
+- **Authority**: only ticks inside `active` may damage. Damage, eligibility, and
+  hit results remain server-owned and use the shared combat owner. Presentation,
+  preview, and editor sampling may never enable a damage tick.
+- **Validation**: empty or overlapping phases, `return` before `recovery`, a key
+  outside `total_ticks`, an unknown part, or a missing attachment phase is a
+  validation error (`action.phase.invalid` / `action.attachment.missing`) that
+  keeps the last valid action.
+- **Storage**: weapon actions live in the weapon config
+  (`components.melee.actions.<id>`); monster attacks live in the monster attack
+  definition beside the avatar and reference the same shape; NPC claw swings use
+  the weapon action path. Clips remain in the animation library/overrides.
+- **Marker retiming source**: retimed markers are only authoritative when the
+  consumer reads an override-aware timeline source. Until that source exists,
+  the editor must show the base marker timing and must not present a retimed
+  marker as live gameplay. This is a named gap for the melee clip-timeline index
+  (`src/combat/weapon-melee-config.cpp`), not an editor permission.
+
+### Evaluation and ownership
+
+- One evaluator samples the action at a fixed tick and returns per-part local
+  transforms plus the attachment transform. Client rendering, server pose, hit
+  volumes, and editor preview call the same evaluator.
+- No per-tick allocation; missing data keeps the last valid pose and logs once.
+- Events: good `action.phase.resolved` (action, tick, phase), `action.pose.sampled`
+  (sampled per second, not per tick), `action.attachment.resolved` (phase);
+  bad `action.phase.invalid`, `action.pose.missing`, `action.attachment.missing`,
+  `action.damage_outside_active` (must never fire).
+
+### Acceptance
+
+1. Author a windup/active/recovery/return action with per-tick right-arm keys and
+   per-phase attachment; preview and live play show the same poses and the same
+   active window.
+2. Step to a tick in each phase and confirm the phase label, the pose, and the
+   attachment come from that phase; return settles to idle with no snap.
+3. Damage occurs only on active ticks; the same action never damages during
+   windup, recovery, or return.
+4. A clip-based action and a procedural action with the same timings produce the
+   same phase boundaries and active window.
+5. Human check of the motion, the active window, and the return-to-idle.

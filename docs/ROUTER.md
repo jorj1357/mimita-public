@@ -16,7 +16,7 @@ This is the map for the project documentation.
 
 - `AGENTS.md`: project introduction and permanent working rules.
 - `docs/ROUTER.md`: this map and the required reading order.
-- `docs/specs/`: desired behavior; the main source of truth for what the game should do. Authoring rules: `docs/specs/dev-loop/spec-authoring.md`.
+- `docs/specs/`: desired behavior; the main source of truth for what the game should do. Normative standard, template, and event proof contract: `docs/specs/README.md`. Workflow: `docs/workflows/spec-first.md`. Detailed rationale: `docs/specs/dev-loop/spec-authoring.md`.
 - `docs/architecture/`: ownership and structural rules.
 - `docs/architecture/time-and-formatting/time-and-formatting.md`: universal
   UTC, ISO 8601, folder, and generated filename rules.
@@ -39,6 +39,16 @@ The specification describes the desired behavior. If code disagrees with it,
 the code is wrong unless a human changes the specification first. Quote the
 specification, explain the disagreement, and align the implementation as far as
 the task safely allows.
+
+**Spec-first for multi-pass work.** Any change spanning more than one pass,
+tick, frame, process, or subsystem, or crossing owners, MUST update the
+relevant spec before implementation (`docs/specs/dev-loop/spec-authoring.md`).
+The spec must carry the **proof events**, **regression links**, **tried and did
+not work**, **currently working** (with build/run identity), **open gaps**, and
+a **Decision log**. Chat decisions are transient: promote them into the
+Decision log with the context id or issue reference in the same activation. If
+the spec is implemented 1:1 and all acceptance events are observed but the
+behavior is still wrong, the spec must be edited.
 
 ## Every task
 
@@ -77,14 +87,20 @@ systems first. Use this default order:
 | Current product priority, feature order, or roadmap | `ROADMAP.md` |
 | Time, dates, filenames, or generated artifacts | `docs/architecture/time-and-formatting/time-and-formatting.md` |
 | In-game UI, HUD, menus, text | `docs/specs/gui/guiv2.md`, `docs/skills/documentation-checker-v1.md` |
-| Vehicles, skateboards, BMX, vehicle controls, and the vehicle arena | `docs/specs/vehicles/vehicles.md`, `docs/specs/vehicles/vehicles-skateboard.md`, `docs/specs/vehicles/vehicles-bmx.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/gamemodes/vehicle-arena.md` |
+| Vehicles, skateboards, BMX, vehicle controls, and the vehicle arena | `docs/specs/vehicles/vehicles.md`, `docs/specs/vehicles/rocketsim-parity.md`, `docs/specs/vehicles/vehicles-skateboard.md`, `docs/specs/vehicles/vehicles-bmx.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/gamemodes/vehicle-arena.md` |
 | Replay, in-game video creation, distribution, or currency with outside value | `docs/specs/replay/replay.md`, `docs/specs/creator-tools/video-editor.md`, `docs/specs/distribution/distribution.md`, `docs/specs/data-saving/real-world-value-currency-proposal.md`, `docs/specs/performance/performance.md` |
 | Generated character speech or voice chat | `docs/specs/live-voice-generation/live-voice-generation.md`, `docs/specs/ingame-chat/voice-chat.md`, `docs/specs/moderation/moderation.md` |
-| Damage, weapons, knockback | `docs/specs/weapons/weapons.md`, `docs/specs/networking/networking.md`, `docs/specs/networking/contact-authority.md`, `docs/specs/networking/visible-hit-volumes.md` |
+| Damage, weapons, knockback | `docs/specs/weapons/weapons.md`, `docs/specs/networking/networking.md`, `docs/specs/networking/contact-authority.md`, `docs/specs/networking/visible-hit-volumes.md`, `docs/specs/networking/npc-damage-batching.md` |
 | Destructible world, map cuts, physical fragments, map reset | `docs/specs/destructible-world/destructible-world.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/networking/networking.md` |
 | Movement, physics, collision | `docs/specs/movement/movement.md`, `docs/architecture/collision/collision.md` |
 | NPC behavior, combat profiles, or authored NPC movement | `docs/features/npc-behavior.md`, `docs/specs/npc-behavior/npc-behavior.md`, `docs/architecture/player-npc-systems/npc-movement.md` |
 | Creating monster avatars, limb collision, attacks, sounds, or shareable game-content packages | `docs/specs/creators/monster-authoring.md`, `docs/specs/animations/animations.md`, `docs/specs/avatar/avatar-editor.md`, `docs/specs/npc-behavior/npc-behavior.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/actor-presets/actor-presets.md`, `docs/specs/distribution/distribution.md` |
+| Importing a 3D model, mapping its parts, editing textures/UVs/materials, or exporting a model package in-game | `docs/specs/creators/model-and-texture-editor.md`, `docs/specs/creators/materials-and-surface-sounds.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/avatar/avatar-editor.md` |
+| Making monster/NPC animation clips, IK, weapon poses, or attack hit volumes in-game | `docs/specs/animations/animation-editor.md`, `docs/specs/animations/animations.md` (action phase pose contract), `docs/specs/animations/animation-and-weapon-pose-editor.md`, `docs/specs/creators/monster-authoring.md` |
+| Per-world appearance, animation, material, preset, dialogue, shop, or whitelisted rule overrides | `docs/specs/world-projects/world-overrides.md`, `docs/specs/world-projects/world-projects.md`, `docs/specs/creators/materials-and-surface-sounds.md`, `docs/specs/animations/animation-editor.md` |
+| Materials, layered textures, per-part color, or surface footstep/impact sounds | `docs/specs/creators/materials-and-surface-sounds.md`, `docs/specs/creators/model-and-texture-editor.md`, `docs/specs/audio/audios.md` |
+| Inventory screen, equip, item drop/pickup, shops, or NPC dialogue/emotions | `docs/specs/gui/inventory.md`, `docs/specs/creators/npc-dialogue-and-shop.md`, `docs/specs/data-saving/rpg-world-profile-sync.md`, `docs/specs/interact-system/interact-system.md` |
+| World scripting with Luau, trigger volumes, or a scripting sandbox | `docs/specs/mods/luau-scripting.md` (DRAFT, human-gated), `docs/specs/gamemodes/rpg.md`, `docs/specs/world-projects/world-projects.md` |
 | Actor presets, `roles.json`, actor loadouts, or mode team rosters | `docs/specs/actor-presets/actor-presets.md`, `docs/specs/gamemodes/gamemodes.md` |
 | Creator world projects, project versions/forks, distributed content, world-scoped saves | `docs/specs/world-projects/world-projects.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/networking/networking.md` |
 | Creator entry flow, My Creations, local project launch, Community/Server browser UI | `docs/specs/creators/monster-authoring.md`, `docs/specs/gui/guiv2.md`, `docs/specs/world-projects/world-projects.md`, `docs/specs/distribution/distribution.md` |
@@ -95,9 +111,10 @@ systems first. Use this default order:
 | Zombie Tower phases, encounters, checkpoints, or monster roles | `docs/specs/gamemodes/zombie-tower/zombie-tower.md`, `docs/specs/actor-presets/actor-presets.md`, `docs/specs/npc-behavior/npc-behavior.md` |
 | Bloodtest body layers, capsule locomotion, blood/destruction test bench | `docs/specs/gamemodes/bloodtest.md`, `docs/specs/ragdoll-retrograd/ragdoll-retrograd.md`, `docs/specs/movement/movement.md`, `docs/architecture/collision/collision.md`, `docs/specs/creators/monster-authoring.md` |
 | Animation, rigs, monster/NPC clips, arbitrary body parts, flying/crawling actors | `docs/specs/animations/animations.md`, `docs/specs/animations/animation-and-weapon-pose-editor.md`, `docs/specs/avatar/avatar-editor.md`, `docs/skills/spec-behavior-review-v1.md` |
-| Multiplayer or server behavior | `docs/specs/networking/networking.md`, `docs/specs/gamemodes/gamemodes.md` |
+| Multiplayer or server behavior | `docs/specs/networking/networking.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/networking/npc-damage-batching.md`, `docs/specs/networking/presentation-authority-boundary.md` |
+| Spec-first planning for multi-pass, networked, batched, or cross-owner work | `AGENTS.md` gate 0e, `docs/specs/README.md`, `docs/workflows/spec-first.md`, `docs/specs/networking/npc-damage-batching.md` (worked example) |
 | Logging or diagnostics | `docs/specs/debug-logging/debug-logging.md`, `docs/skills/logging-checker-v1.md` |
-| Performance | `docs/specs/performance/performance.md`, `docs/specs/performance/perf-report-overlay.md`, `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/magic-wand-computational-architecture.md`, `docs/specs/hotreload/hot-layer-latency-and-language.md`, `docs/skills/efficiency-checker-v1.md` |
+| Performance | `docs/specs/performance/performance.md`, `docs/specs/performance/perf-report-overlay.md`, `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/server-tick-budget.md`, `docs/specs/performance/magic-wand-computational-architecture.md`, `docs/specs/hotreload/hot-layer-latency-and-language.md`, `docs/skills/efficiency-checker-v1.md` |
 | Visibility culling, LOD, offscreen work, or efficiency backlog | `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/performance.md`, `docs/specs/gui/guiv2.md`, `docs/architecture/collision/collision.md` |
 | Screenshots at a specific tick or visual proof | `docs/specs/dev-loop/visual-proof-screenshots.md`, `docs/specs/dev-loop/scenario-input-recording.md`, `docs/workflows/runtime-scenario-validation.md` |
 | Terminal commands | `docs/architecture/terminal-commands/terminal-commands.md`, `docs/skills/terminal-command-checker-v1.md` |

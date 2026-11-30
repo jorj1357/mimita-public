@@ -21,6 +21,7 @@
 #include "world/world.h"
 #include "map/map-glb-authored.h"
 #include "render/lighting-config.h"
+#include "render/environment-runtime.h"
 #include "config/camera-config.h"
 #include "render/dynamic-light.h"
 #include "effects/zombie-tower-effects.h"
@@ -184,6 +185,12 @@ void setUniforms(r::WorldShader& shader, const glm::vec3& cameraPos)
     setVec3(shader, "uCameraPos", cameraPos);
     setVec3(shader, "uLightDir", cfg.lightDir());
     setFloat(shader, "uAmbientStrength", cfg.ambientStrength());
+    // Only an authored map environment tints ambient light; every other path
+    // keeps the neutral white tint so the shipped look is unchanged.
+    const auto& resolvedEnv = r::EnvironmentRuntime::instance().resolved();
+    const glm::vec3 ambientTint = (cfg.authoredActive() && resolvedEnv.authored)
+        ? resolvedEnv.ambientTint : glm::vec3(1.0f);
+    setVec3(shader, "uAmbientColor", ambientTint);
     setFloat(shader, "uDiffuseStrength", cfg.diffuseStrength());
     setFloat(shader, "uEdgeDarkness", cfg.edgeDarkness());
     setFloat(shader, "uEdgeWidth", cfg.edgeWidth());
@@ -194,20 +201,32 @@ void setUniforms(r::WorldShader& shader, const glm::vec3& cameraPos)
 
     const Gamemode& mode = GamemodeRegistry::instance().get(
         MimitaNet::CommunityMatchClient::instance().mode());
-    const bool zombieFog = ZombieTowerEffects::instance().enabled() &&
+    // A map-authored environment owns fog when it exists; otherwise the
+    // existing Zombie Tower / gamemode fog path is unchanged.
+    const bool mapEnvironment = cfg.authoredActive();
+    const bool zombieFog = !mapEnvironment &&
+        ZombieTowerEffects::instance().enabled() &&
         ZombieTowerEffects::instance().fogEnabled() && cfg.fogEnabled();
-    const bool worldFog = mode.features.fog;
-    const bool fogEnabled = zombieFog || worldFog;
+    const bool worldFog = !mapEnvironment && mode.features.fog;
+    const bool fogEnabled = mapEnvironment
+        ? cfg.fogEnabled()
+        : (zombieFog || worldFog);
     setInt(shader, "uFogEnabled", fogEnabled ? 1 : 0);
     if (fogEnabled) {
-        const glm::vec3 fogColor = worldFog
-            ? mode.worldStreaming.fogColor : cfg.fogColor();
-        const float fogStart = worldFog
-            ? mode.worldStreaming.fogStartM : 0.0f;
-        const float fogEnd = worldFog
-            ? mode.worldStreaming.fogEndM : 0.0f;
+        glm::vec3 fogColor = cfg.fogColor();
+        float fogStart = 0.0f;
+        float fogEnd = 0.0f;
+        float fogDensity = cfg.fogDensity();
+        if (!mapEnvironment && worldFog) {
+            fogColor = mode.worldStreaming.fogColor;
+            fogStart = mode.worldStreaming.fogStartM;
+            fogEnd = mode.worldStreaming.fogEndM;
+        } else if (mapEnvironment) {
+            fogStart = cfg.fogStartM();
+            fogEnd = cfg.fogEndM();
+        }
         setVec3(shader, "uFogColor", fogColor);
-        setFloat(shader, "uFogDensity", cfg.fogDensity());
+        setFloat(shader, "uFogDensity", fogDensity);
         setFloat(shader, "uFogStart", fogStart);
         setFloat(shader, "uFogEnd", fogEnd);
         setVec3(shader, "uCameraPos", cameraPos);

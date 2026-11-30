@@ -23,6 +23,7 @@
 #include "camera.h"
 #include "entities/player.h"
 #include "world/world.h"
+#include "effects/effect-part.h"
 #include "npc/npc.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-registry.h"
@@ -1058,6 +1059,38 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                     // ── Payload-specific HUD ────────────────────────
                     const auto& payload = match.payloadHud();
                     if (match.mode() == "payload" && payload.active) {
+                        // Cart proximity indicator: one green sphere per
+                        // simulated tick while the local player is near the
+                        // cart. Client-side only; shared effect pool, 10 tick
+                        // life, alpha 0.5 -> 0.0, rises 0.1 m/tick.
+                        if (mpContext.active) {
+                            const glm::vec2 toCart(
+                                payload.cartPosition.x - THE_PLAYER.pos.x,
+                                payload.cartPosition.y - THE_PLAYER.pos.y);
+                            if (glm::length(toCart) <= 8.0f) {
+                                static double sCartFxAccum = 0.0;
+                                sCartFxAccum += dt;
+                                if (sCartFxAccum >= 1.0 / 60.0) {
+                                    sCartFxAccum -= 1.0 / 60.0;
+                                    EffectPart* fx =
+                                        EffectPartSystem::instance()
+                                            .spawnImpactSphereTick(
+                                                payload.cartPosition +
+                                                    glm::vec3(0.0f, 0.0f, 1.0f),
+                                                glm::vec3(0.0f, 1.0f, 0.0f), 0.5f);
+                                    if (fx) {
+                                        fx->maxLifetime = 10.0f / 60.0f;
+                                        fx->alpha = 0.5f;
+                                        fx->endAlpha = 0.0f;
+                                        fx->useEndAlpha = true;
+                                        fx->sticky = false;
+                                        fx->velocity = glm::vec3(0.0f, 0.0f, 6.0f);
+                                        fx->affectedByGravity = false;
+                                        fx->billboardText = false;
+                                    }
+                                }
+                            }
+                        }
                         const uint8_t localTeam = match.localTeam(mpContext.localPlayerId);
                         const std::string redTeam =
                             match.teamName(0).empty() ? "RED" : match.teamName(0);

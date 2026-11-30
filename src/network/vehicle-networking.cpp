@@ -37,6 +37,7 @@
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-system.h"
+#include "vehicles/vehicle-test-driver.h"
 #include "void-death/void-death.h"
 #include "world/world.h"
 
@@ -1390,9 +1391,18 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
     const std::string& mapId = map.mapId;
     const uint64_t revision = MapConfigRegistry::instance().revision();
     const uint64_t vehicleHash = mapVehicleHash(map);
+    // Per-load spawn stamp; see the comment at the spawn branch below.
+    static uint64_t sSpawnedVehicleHash = 0;
     if (!vehicleState.mapInitialized || vehicleState.mapId != mapId ||
-        vehicleState.vehicleHash != vehicleHash)
+        vehicleState.vehicleHash != vehicleHash ||
+        sSpawnedVehicleHash != vehicleHash)
     {
+        // A game-generation hot swap resets every DLL static but keeps this
+        // host-owned struct, so mapInitialized can be true while the new DLL
+        // has no vehicles at all. The DLL-local stamp starts at 0 on each load
+        // and forces exactly one spawn pass (issue-baec8078b934: run
+        // 20261130_060048 swapped at startup and never spawned a car).
+        sSpawnedVehicleHash = vehicleHash;
         // Map change or authored-vehicle edit. Drop only server-authoritative
         // vehicles; client-owned/offline vehicles never exist in this process.
         std::vector<uint32_t> doomed;
@@ -2062,6 +2072,8 @@ bool adoptClientVehiclePose(ServerPlayer& player, uint32_t vehicleId,
         return false;
     VehicleState* state = VehicleSystem::instance().find(vehicleId);
     if (!state)
+        return false;
+    if (isVehicleTestDriverActive(vehicleId))
         return false;
     PhysicalEntity* chassis =
         PhysicalEntitySystem::instance().find(state->entityId);
@@ -2936,6 +2948,8 @@ void handleVehiclePosePacket(
     VehicleState* state = VehicleSystem::instance().find(pkt->vehicleId);
     if (!state)
         return reject("vehicle_missing");
+    if (isVehicleTestDriverActive(pkt->vehicleId))
+        return reject("scripted_test");
     PhysicalEntity* chassis =
         PhysicalEntitySystem::instance().find(state->entityId);
     if (!chassis)

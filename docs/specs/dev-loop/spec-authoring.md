@@ -9,7 +9,10 @@
 
 # Specification authoring and authority
 
-**Status:** Desired behavior contract.
+**Status:** Detailed rationale. Normative standard and template:
+[`docs/specs/README.md`](../README.md); workflow:
+[`docs/workflows/spec-first.md`](../../workflows/spec-first.md). Where this file
+and the standard differ, the standard wins.
 
 ## The magic-wand rule
 
@@ -84,6 +87,15 @@ Then:
    big-bang rewrite, when migration is needed.
 9. **Acceptance** — falsifiable statements with events, paths, or measurements.
 10. **Non-goals** — what this spec deliberately does not decide.
+11. **Evidence, regressions, and history** — the shared memory every agent
+    reads before changing the feature:
+    - the exact events/fields that prove the behavior (the proof registry);
+    - links to confirmed regressions and the lesson each one taught;
+    - **tried and did not work** — the approach, why it failed, and the evidence;
+    - **currently working** — the approach, build/run identity, and measured
+      numbers;
+    - open gaps and the issue ids that track them.
+12. **Decision log** — date, decision, rationale, context id or issue reference.
 
 ## Normative language
 
@@ -161,6 +173,9 @@ Acceptance statements must be observable by a reader who was not present:
 - [ ] Acceptance is falsifiable.
 - [ ] Non-goals prevent scope drift.
 - [ ] No implementation compromise is written as the target.
+- [ ] Evidence, regressions, and history are present: proof events, regression
+      links, tried/did-not-work, currently-working with run identity, open gaps.
+- [ ] Chat decisions are promoted into the Decision log with context ids.
 
 ## Acceptance
 

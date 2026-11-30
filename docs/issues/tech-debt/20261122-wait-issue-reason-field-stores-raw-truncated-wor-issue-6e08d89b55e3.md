@@ -317,3 +317,67 @@ Occurrence 2026-11-29: wait game-dll-build:2026-11-29T18:53:55.240Z (issue-d2b54
 ### 2026-11-29T20:34:14.480Z — build-wait-reviewer
 
 Occurrence 2026-11-29T20:25:57.170Z (review of issue-7046b4824ca9, wake-524810b07ad7). Wait game-dll-build:2026-11-29T20:25:57.170Z (elapsed 60.829s) again stored evidence.reason as a mid-JSON tail: `ssive DCE","raw":"tree aggressive DCE ...","progress_write_ms":16.689,"record_overhead_ms":17.697}`. It is the byte tail of `.dev/build-timings/game-dll-20261129T202557193471Z-13c139.jsonl` line 102, the [GAME_FILE] translation_unit.completed row for `src/network/multiplayer-reconcile.cpp` (compiled 40.515s, wall 20:26:50.840Z). Source unchanged: dev-loop.py:3130 `detail = line.rstrip()[-240:]`, assigned :3160, read :3912 `reason=self.game_build_detail or self.last_message`. Same record also carries stale identity: build_id=2026-11-29T20:18:47.249742Z (last published EXE via self.latest_build) and generation=null while the in-flight attempt was `game-dll-20261129T202557193471Z-13c139` / source_generation 22. The attempt was still building at review time (7 jobs, cpu 99%), so only the reason/identity fields are defective. No duplicate issue filed; no fix claimed.
+
+## Agent suggestion
+
+### 2026-11-29T21:44:42.228Z — build-wait-reviewer
+
+Occurrence 2026-11-29: wait game-dll-build:2026-11-29T21:24:35.338Z (issue-c2786c095259, attempt game-dll-20261129T212435353676Z-42d160, generation 904, succeeded in 115.071s). evidence.reason is again the last 240 chars of a [GAME_FILE] row: 12.411,"build_attempt_id":"game-dll-20261129T212435353676Z-42d160","source_generation":13,"generation":904,...,"record_overhead_ms":18.008}. It embeds the correct in-flight attempt and generation 904, but it is unreadable as a stage summary. Source unchanged: dev-loop.py:3112 detail=line.rstrip()[-240:], assigned at 3142, read at 3912. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T22:10:09.492Z — build-wait-reviewer
+
+Occurrence (2026-11-29) from issue-2bd3148b1183 review: evidence.reason again stores a truncated mid-JSON tail instead of a stage summary: 78.691,"build_attempt_id":"game-dll-20261129T215723795515Z-31d55b","source_generation":18,"generation":906,"revision":"fadf1e110959c58cadcd783c34f9facd463fe9eae654d946c89e76f0d9e954c9","progress_write_ms":50.213,"record_overhead_ms":52.452}. Source: dev-loop.py detail=line.rstrip()[-240:] stored as game_build_detail and read as the wait reason. The correct in-flight attempt 31d55b / generation 906 is only recoverable by parsing this tail; structured build_id remains the prior artifact and generation is null. Reviewer: build-wait-reviewer (wake-80c64529c32c).
+
+## Agent suggestion
+
+### 2026-11-29T23:03:49.473Z — build-wait-reviewer
+
+Occurrence 2026-11-29T22:15:15.310Z (review of issue-0343583a60f8, wake-defa09f45334, attempt game-dll-20261129T221515327402Z-ec4183). evidence.reason is again a truncated mid-JSON tail, not a readable stage summary. It starts mid-value at 53044.352 and then embeds build_attempt_id ec4183, source_generation 2, generation 907, revision 5c798b..., progress_write_ms 5.91, record_overhead_ms 7.244. It is the last 240 chars of a worker row (dev-loop.py:3130 detail=line.rstrip()[-240:], assigned :3160, read :3915 reason=self.game_build_detail or self.last_message). Same unchanged defect. The waited-on attempt failed at compile after 130.275s (ambiguous copyName in multiplayer-tick.cpp:1692, since edited in the working tree). No duplicate issue filed; no fix claimed. Reviewer: build-wait-reviewer.
+
+## Occurrence
+
+### 2026-11-29T23:27:12.260Z — build-wait-reviewer
+
+Occurrence for gen-910 wait game-dll-build:2026-11-29T22:54:01.359Z: evidence.reason stored as truncated JSON tail (head lost), same root dev-loop.py:3130 [-240:] + :3915 verbatim store.
+
+Evidence: {"build_attempt_id": "game-dll-20261129T225401369935Z-028661", "generation": 910, "wait_id": "game-dll-build:2026-11-29T22:54:01.359Z"}
+
+## Agent suggestion
+
+### 2026-11-29T23:29:52.062Z — build-wait-reviewer
+
+Truncated-reason occurrence (build-wait-reviewer, wake-e13de514a623) on game-dll-build:2026-11-29T23:11:36.684Z (issue-97a8e7f3491a): evidence.reason is a mid-JSON tail, not a readable stage summary: '57311.366,"build_attempt_id":"game-dll-20261129T231136699262Z-f8fbec","source_generation":5,"generation":911,...,"progress_write_ms":7.252,"record_overhead_ms":8.296}'. It still embeds the attempt id but the head (phase/message) is lost; source dev-loop.py:3130 detail=line.rstrip()[-240:], read at 3915. Same defect as prior occurrences. No duplicate issue filed.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:19.919Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:40:40.850Z (issue-60dbcbb51726): evidence.reason is a 240-char truncated worker-output tail (4124.317,"build_attempt_id":"game-dll-20261129T234040862226Z-dae337",...,"progress_write_ms":15.01,"record_overhead_ms":16.08), not a readable stage summary; attempt id only recoverable from the tail (dev-loop.py:3915 detail=line.rstrip()[-240:]).
+
+## Agent suggestion
+
+### 2026-11-29T23:55:49.421Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287): evidence.reason is a mid-JSON tail ...tree FRE... because the detail field keeps only the last 240 chars of a structured worker/resource line. Contrast the 23:45 wait issue-2db719a38dd2 whose reason was a clean [GAME BUILD] revision line, so the shape varies with the last emitted line.
+
+## Occurrence
+
+### 2026-11-30T05:56:58.492Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-11-30T05:39:50.792Z (issue-c8cf1f07407f): evidence.reason is again a mid-JSON tail, "33.275,\"build_attempt_id\":\"game-dll-20261130T053950813925Z-d42eda\",...", not a readable stage summary. It is the last 240 chars of the [GAME_STAGE] codegen:packet_registry_codegen.py completion line that set game_build_detail (dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]), even though the 60.809s budget actually fired ~40s into the compile phase. This is a REAL (non-no-op) build: generation 927 succeeded in 329.9s, compile 196s dominated by physical-entity.cpp 215.9s / map-editor.cpp 123.8s / server-npcs.cpp 107.5s. Same defect class as the 2026-11-23 occurrences; no readable reason was produced.
+
+Evidence: {"build_attempt_id": "game-dll-20261130T053950813925Z-d42eda", "build_total_seconds": 329.9, "generation": 927, "issue": "issue-c8cf1f07407f", "reason_tail": "33.275,\"build_attempt_id\":\"game-dll-20261130T053950813925Z-d42eda\",...\"record_overhead_ms\":25.263}", "source": "devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]", "source_row": "codegen:packet_registry_codegen.py stage completed at ~7.6s (stale ~53s at fire time)", "wait_id": "game-dll-build:2026-11-30T05:39:50.792Z"}
+
+## Agent suggestion
+
+### 2026-11-30T06:17:19.232Z — build-wait-reviewer
+
+Occurrence 2026-11-30T06:01:59.665Z (issue-8294988ea99b): game-dll-build wait reason is a mid-JSON fragment beginning 67.251 with build_attempt_id game-dll-20261130T060159675728Z-0906dc and progress_write_ms 22.022, with no human-readable stage. The in-flight attempt id/generation exist but are buried mid-string, so reviewers had to read .dev/build-timings to identify gen 931. Suggested smallest check: emit a structured last-stage summary plus a compile-phase heartbeat into game_build_detail when the budget fires.
+
+## Agent suggestion
+
+### 2026-11-30T06:41:58.859Z — build-wait-reviewer
+
+Occurrence 2026-11-30T06:31:41.903Z (issue-4e4b48de2dc4): game-dll-build wait reason is again a mid-JSON truncated tail beginning '84.939,"build_attempt_id":"game-dll-20261130T063141916159Z-d8140e",...' (attempt id, source_generation, generation buried mid-string; no readable stage). Same source path dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]. Suggested smallest check: emit a structured last-stage summary plus a compile-phase heartbeat into game_build_detail when the budget fires.

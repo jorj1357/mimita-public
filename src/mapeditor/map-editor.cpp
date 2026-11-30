@@ -17,9 +17,11 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <process.h>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,7 @@
 #include "debug/crash-handler.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "avatar/avatar-editor-helpers.h"
 #include "entities/player-avatar-animations.h"
 #include "entities/animation-clip-sampling.h"
 #include "entities/animation-overrides.h"
@@ -49,6 +52,9 @@
 #include "gui/hud/chat-window.h"
 #include "gui/menus/pause-menu.h"
 #include "gui/ui-system.h"
+#include "gui/menus/menu-avatar-preview.h"
+#include "avatar/avatar.h"
+#include "render/render-player.h"
 #include "hot-reload/module-host.h"
 #include "input/mouse-lock.h"
 #include "input/input-router.h"
@@ -62,6 +68,7 @@
 #include "physics/movement/physics-collision.h"
 #include "physics/physics-types.h"
 #include "procedural/infinite-world-runtime.h"
+#include "render/environment-runtime.h"
 #include "renderer/renderer.h"
 #include "terminal/terminal-state.h"
 #include "vehicles/vehicle-config.h"
@@ -71,6 +78,7 @@
 #include "worldgen/worldgen-library.h"
 #include "world/world.h"
 #include "worldproject/world-project-store.h"
+#include "worldproject/world-project-sha256.h"
 
 extern Renderer* gRenderer;
 
@@ -344,7 +352,11 @@ struct MapEditor::AnimationEditState {
     WeaponPoseDef weaponPoseDraft;
     bool weaponPoseLoaded = false;
     std::string weaponPoseId;
+    // 0=windup, 1=active, 2=recovery, 3=return
+    int weaponPosePhase = 0;
 
+    // Attack timeline draft (phases + active spheres).
+    int attackSphereIndex = 0;
     // Viewport part gizmo gesture. One undo snapshot is taken at gesture start.
     bool gizmoDragging = false;
     int gizmoAxis = -1;
@@ -3690,9 +3702,36 @@ std::string MapEditor::mapMode() const
         ? "procedural" : "static";
 }
 
+Player* MapEditor::animationTargetPlayer() const
+{
+    if (mAnimationTargetPreview) {
+        if (Player* preview = avatarEditorPreviewPlayer())
+            return preview;
+    }
+    return mimita::game::playerPtr();
+}
+
+bool MapEditor::setAnimationTargetPreview(bool preview)
+{
+    if (mAnimationTargetPreview == preview)
+        return true;
+    if (mAnimationOpen)
+        stopAnimationClip();
+    mAnimationTargetPreview = preview;
+    if (mAnimationOpen)
+        refreshAnimationDraft();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.target", preview ? "avatar_preview" : "local_player",
+        "animation editor target selected", 0,
+        {{"target", preview ? "avatar_preview" : "local_player"}});
+    notify(preview ? "anim target: avatar preview" : "anim target: local player");
+    return true;
+}
+
 bool MapEditor::setAnimationOpen(bool open)
 {
-    const bool hasPlayer = mimita::game::playerPtr() != nullptr;
+    const bool hasPlayer = animationTargetPlayer() != nullptr;
     if (open && !hasPlayer) {
         notify("animation editor needs a local player");
         return false;
@@ -3718,22 +3757,442 @@ bool MapEditor::setAnimationOpen(bool open)
         }
     }
 
-    const std::string actor = hasPlayer ? THE_PLAYER.username : std::string();
-    const std::string avatar = hasPlayer ? THE_PLAYER.avatarName() : std::string();
+    const std::string actor = hasPlayer ? animationTargetPlayer()->username : std::string();
+    const std::string avatar = hasPlayer ? animationTargetPlayer()->avatarName() : std::string();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.open", actor,
+        open ? "anim.editor.opened" : "anim.editor.closed", actor,
         open ? "animation editor opened" : "animation editor closed", 0,
         {{"open", open}, {"actor", actor}, {"avatar", avatar},
-         {"clip", mAnimationClip}},
+         {"clip", mAnimationClip},
+         {"target", mAnimationTargetPreview ? "avatar_preview" : "local_player"}},
         __FILE__, __LINE__, __FUNCTION__);
     notify(open ? "animation editor open" : "animation editor closed");
     return true;
 }
 
+bool MapEditor::setEnvironmentOpen(bool open)
+{
+    if (mEnvironmentOpen == open)
+        return true;
+    if (open && mAnimationOpen)
+        setAnimationOpen(false);
+    mEnvironmentOpen = open;
+    if (open) {
+        mEnvironmentScroll.scrollY = 0.0f;
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        open ? "env.editor.opened" : "env.editor.closed", mapId(),
+        open ? "map environment panel opened" : "map environment panel closed",
+        0,
+        {{"map", mapId()},
+         {"authored", MapConfigRegistry::instance().environment().present},
+         {"remote_snapshot", MapConfigRegistry::instance().remoteSnapshot()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify(open ? "environment panel open" : "environment panel closed");
+    return true;
+}
+
+namespace {
+
+// The edit event is emitted after the caller has written the new value, so its
+// fields are the post-change state rather than the state before the mutation.
+std::string sPendingEnvironmentEventField;
+double sLastEnvironmentEventTime = 0.0;
+
+void flushEnvironmentEditEvent()
+{
+    if (sPendingEnvironmentEventField.empty()) return;
+    const double now = glfwGetTime();
+    if (now - sLastEnvironmentEventTime < 0.35) return;
+    sLastEnvironmentEventTime = now;
+    const MapEnvironmentConfig& env = MapConfigRegistry::instance().environment();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "env.edit.applied", MapEditor::instance().mapId(),
+        "map editor changed an authored environment field", 0,
+        nlohmann::json{{"map", MapEditor::instance().mapId()},
+                       {"project_id", currentWorldProjectId()},
+                       {"field", sPendingEnvironmentEventField},
+                       {"revision", MapConfigRegistry::instance().revision()},
+                       {"environment_hash", mapEnvironmentHash(env)},
+                       {"skybox_enabled", env.skyboxEnabled},
+                       {"skybox_folder", env.skyboxFolder},
+                       {"fog_enabled", env.fogEnabled},
+                       {"fog_color", {env.fogColor.r, env.fogColor.g,
+                                      env.fogColor.b}},
+                       {"fog_start_m", env.fogStartM},
+                       {"fog_end_m", env.fogEndM},
+                       {"fog_density", env.fogDensity},
+                       {"fog_density_mode", env.fogDensityMode},
+                       {"rain_enabled", env.rainEnabled},
+                       {"ambient_color", {env.ambientColor.r, env.ambientColor.g,
+                                          env.ambientColor.b}},
+                       {"ambient_intensity", env.ambientIntensity},
+                       {"daynight_enabled", env.dayNightEnabled},
+                       {"start_hour", env.startHour},
+                       {"cycle_seconds", env.cycleSeconds},
+                       {"day_intensity", env.dayIntensity},
+                       {"night_intensity", env.nightIntensity}},
+        __FILE__, __LINE__, __FUNCTION__);
+    sPendingEnvironmentEventField.clear();
+}
+
+} // namespace
+
+void MapEditor::beginEnvironmentEdit(const std::string& field)
+{
+    const double now = glfwGetTime();
+    // Coalesce a slider drag into one undo entry and one journal sample.
+    if (mLastEnvironmentField != field || now - mLastEnvironmentUndoTime > 0.75) {
+        pushUndo("environment " + field);
+        mLastEnvironmentUndoTime = now;
+        mLastEnvironmentField = field;
+    }
+    MapEnvironmentConfig& env = MapConfigRegistry::instance().environmentMutable();
+    env.present = true;
+    mLastEditTime = now;
+    MapConfigRegistry::instance().markChanged();
+    sPendingEnvironmentEventField = field;
+}
+
+
+namespace {
+
+bool parseEnvironmentBool(const std::string& value, bool& out)
+{
+    std::string v = value;
+    std::transform(v.begin(), v.end(), v.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+    if (v == "1" || v == "true" || v == "on" || v == "yes") { out = true; return true; }
+    if (v == "0" || v == "false" || v == "off" || v == "no") { out = false; return true; }
+    return false;
+}
+
+bool parseEnvironmentFloat(const std::string& value, float& out)
+{
+    try {
+        std::size_t used = 0;
+        const float parsed = std::stof(value, &used);
+        if (used != value.size() || !std::isfinite(parsed)) return false;
+        out = parsed;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+} // namespace
+
+bool MapEditor::environmentSetField(const std::string& field,
+                                    const std::vector<std::string>& values,
+                                    std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    if (registry.remoteSnapshot()) {
+        error = "environment is server-authoritative; local edit rejected";
+        return false;
+    }
+    static const char* kKnownFields[] = {
+        "skybox_enabled", "skybox_folder", "fog_enabled", "fog_color",
+        "fog_start", "fog_end", "fog_density", "fog_density_mode",
+        "rain_enabled", "ambient_color", "ambient_intensity",
+        "daynight_enabled", "start_hour", "cycle_seconds", "day_intensity",
+        "night_intensity"};
+    if (std::find(std::begin(kKnownFields), std::end(kKnownFields), field) ==
+        std::end(kKnownFields)) {
+        error = "unknown environment field: " + field;
+        return false;
+    }
+    MapEnvironmentConfig& env = registry.environmentMutable();
+    const bool needsThree = field == "fog_color" || field == "ambient_color";
+    if (values.empty() || (needsThree && values.size() < 3)) {
+        error = "missing value for " + field;
+        return false;
+    }
+    bool b = false;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    if (field == "skybox_enabled" || field == "fog_enabled" ||
+        field == "rain_enabled" || field == "daynight_enabled" ||
+        field == "fog_density_mode") {
+        if (!parseEnvironmentBool(values[0], b)) {
+            error = "expected on/off for " + field;
+            return false;
+        }
+        beginEnvironmentEdit(field);
+        if (field == "skybox_enabled") env.skyboxEnabled = b;
+        else if (field == "fog_enabled") env.fogEnabled = b;
+        else if (field == "rain_enabled") env.rainEnabled = b;
+        else if (field == "daynight_enabled") env.dayNightEnabled = b;
+        else env.fogDensityMode = b;
+    } else if (field == "skybox_folder") {
+        beginEnvironmentEdit(field);
+        env.skyboxFolder = values[0];
+    } else if (needsThree) {
+        if (!parseEnvironmentFloat(values[0], x) ||
+            !parseEnvironmentFloat(values[1], y) ||
+            !parseEnvironmentFloat(values[2], z)) {
+            error = "expected three numbers for " + field;
+            return false;
+        }
+        beginEnvironmentEdit(field);
+        if (field == "fog_color") env.fogColor = glm::vec3(x, y, z);
+        else env.ambientColor = glm::vec3(x, y, z);
+    } else {
+        if (!parseEnvironmentFloat(values[0], x)) {
+            error = "expected a number for " + field;
+            return false;
+        }
+        beginEnvironmentEdit(field);
+        if (field == "fog_start") env.fogStartM = x;
+        else if (field == "fog_end") env.fogEndM = x;
+        else if (field == "fog_density") env.fogDensity = x;
+        else if (field == "ambient_intensity") env.ambientIntensity = x;
+        else if (field == "start_hour") env.startHour = x;
+        else if (field == "cycle_seconds") env.cycleSeconds = x;
+        else if (field == "day_intensity") env.dayIntensity = x;
+        else if (field == "night_intensity") env.nightIntensity = x;
+        else {
+            error = "unknown environment field: " + field;
+            return false;
+        }
+    }
+    clampMapEnvironment(env);
+    flushEnvironmentEditEvent();
+    notify("environment " + field + " updated");
+    return true;
+}
+
+bool MapEditor::environmentReset(std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    if (registry.remoteSnapshot()) {
+        error = "environment is server-authoritative; local reset rejected";
+        return false;
+    }
+    pushUndo("environment reset");
+    registry.environmentMutable() = MapEnvironmentConfig{};
+    mLastEditTime = glfwGetTime();
+    registry.markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "env.edit.applied", mapId(),
+        "map editor reset the authored environment to shipped defaults", 0,
+        nlohmann::json{{"map", mapId()},
+                       {"project_id", currentWorldProjectId()},
+                       {"field", "reset"},
+                       {"revision", registry.revision()},
+                       {"authored", false}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("environment reset to defaults");
+    return true;
+}
+
+void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    MapEnvironmentConfig& env = registry.environmentMutable();
+    const bool readOnly = registry.remoteSnapshot();
+
+    const float contentH = 1280.0f;
+    const glm::vec4 panel{0.03f, 0.05f, 0.08f, 0.94f};
+    const glm::vec4 text{0.92f, 0.95f, 1.0f, 1.0f};
+    const glm::vec4 dim{0.62f, 0.70f, 0.82f, 1.0f};
+    const glm::vec4 accent{0.18f, 0.38f, 0.55f, 0.95f};
+    const glm::vec4 active{0.22f, 0.52f, 0.34f, 0.95f};
+    const glm::vec4 warn{0.85f, 0.55f, 0.20f, 1.0f};
+    const glm::vec4 outline{0.30f, 0.62f, 0.82f, 0.75f};
+
+    uiDrawRect(rect, panel, "map-editor-environment-panel");
+    uiDrawRectOutline(rect, outline, "map-editor-environment-panel-outline");
+    flushEnvironmentEditEvent();
+    uiBeginScrollArea(window, rect, contentH, mEnvironmentScroll);
+
+    const float x = rect.x + 12.0f;
+    const float w = rect.w - 34.0f;
+    float y = rect.y + 10.0f;
+    char line[512];
+
+    std::snprintf(line, sizeof(line), "ENVIRONMENT  %s  [%s]",
+                  mapId().c_str(), env.present ? "authored" : "shipped default");
+    uiDrawText(line, x, y, 0.32f, text);
+    y += 24.0f;
+    if (readOnly) {
+        uiDrawText("read-only: server owns this session's environment",
+                   x, y, 0.23f, warn);
+        y += 22.0f;
+    } else {
+        uiDrawText("edits preview live and save with the map/project",
+                   x, y, 0.22f, dim);
+        y += 22.0f;
+    }
+
+    auto section = [&](const char* name) {
+        uiDrawText(name, x, y, 0.26f, text);
+        y += 22.0f;
+    };
+    auto boolRow = [&](const char* label, const char* field, bool& value) {
+        bool v = value;
+        if (uiCheckbox(window, label, {x, y, 52.0f, 26.0f}, &v) &&
+            !readOnly) {
+            beginEnvironmentEdit(field);
+            value = v;
+        }
+        y += 32.0f;
+    };
+    auto floatRow = [&](const char* label, const char* field, float& value,
+                        float lo, float hi, float step) {
+        std::snprintf(line, sizeof(line), "%s: %.3f", label, value);
+        uiDrawText(line, x, y + 4.0f, 0.21f, dim);
+        char minusId[96], plusId[96];
+        std::snprintf(minusId, sizeof(minusId), "map-editor-env-%s-minus", field);
+        std::snprintf(plusId, sizeof(plusId), "map-editor-env-%s-plus", field);
+        if (uiButton(window, "-", {x + w - 70.0f, y, 30.0f, 24.0f}, accent,
+                     minusId, nullptr, nullptr, nullptr, nullptr, 0.22f).clicked &&
+            !readOnly) {
+            beginEnvironmentEdit(field);
+            value = std::max(lo, value - step);
+            clampMapEnvironment(env);
+            flushEnvironmentEditEvent();
+        }
+        if (uiButton(window, "+", {x + w - 36.0f, y, 30.0f, 24.0f}, accent,
+                     plusId, nullptr, nullptr, nullptr, nullptr, 0.22f).clicked &&
+            !readOnly) {
+            beginEnvironmentEdit(field);
+            value = std::min(hi, value + step);
+            clampMapEnvironment(env);
+            flushEnvironmentEditEvent();
+        }
+        y += 30.0f;
+    };
+    auto colorRow = [&](const char* label, const char* prefix,
+                        glm::vec3& color) {
+        std::string rLabel = std::string(label) + " R";
+        std::string gLabel = std::string(label) + " G";
+        std::string bLabel = std::string(label) + " B";
+        std::string rField = std::string(prefix) + "_r";
+        std::string gField = std::string(prefix) + "_g";
+        std::string bField = std::string(prefix) + "_b";
+        floatRow(rLabel.c_str(), rField.c_str(), color.r, 0.0f, 1.0f, 0.05f);
+        floatRow(gLabel.c_str(), gField.c_str(), color.g, 0.0f, 1.0f, 0.05f);
+        floatRow(bLabel.c_str(), bField.c_str(), color.b, 0.0f, 1.0f, 0.05f);
+    };
+
+    section("SKYBOX");
+    boolRow("enabled", "skybox_enabled", env.skyboxEnabled);
+    std::snprintf(line, sizeof(line), "folder: %s",
+                  env.skyboxFolder.empty() ? "shipped"
+                                           : env.skyboxFolder.c_str());
+    uiDrawText(line, x, y, 0.22f, dim);
+    y += 22.0f;
+    const float halfW = (w - 8.0f) * 0.5f;
+    if (uiButton(window, "Cycle folder", {x, y, halfW, 26.0f}, accent,
+                 "map-editor-env-folder-cycle", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked && !readOnly) {
+        std::vector<std::string> folders;
+        std::error_code ec;
+        const std::filesystem::path root("assets/skybox");
+        if (std::filesystem::is_directory(root, ec)) {
+            for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+                if (entry.is_directory(ec))
+                    folders.push_back(entry.path().filename().string());
+            }
+        }
+        std::sort(folders.begin(), folders.end());
+        if (!folders.empty()) {
+            auto it = std::find(folders.begin(), folders.end(), env.skyboxFolder);
+            const std::size_t next = (it == folders.end())
+                ? 0 : ((std::size_t)(it - folders.begin()) + 1) % folders.size();
+            beginEnvironmentEdit("skybox_folder");
+            env.skyboxFolder = folders[next];
+        }
+    }
+    if (uiButton(window, "Shipped", {x + halfW + 8.0f, y, halfW, 26.0f},
+                 accent, "map-editor-env-folder-shipped", nullptr, nullptr,
+                 nullptr, nullptr, 0.22f).clicked && !readOnly) {
+        beginEnvironmentEdit("skybox_folder");
+        env.skyboxFolder.clear();
+    }
+    y += 36.0f;
+
+    section("FOG");
+    boolRow("fog enabled", "fog_enabled", env.fogEnabled);
+    boolRow("use density (not distance)", "fog_density_mode",
+            env.fogDensityMode);
+    colorRow("fog color", "fog_color", env.fogColor);
+    floatRow("fog start (m)", "fog_start", env.fogStartM, 0.0f, 2000.0f, 10.0f);
+    floatRow("fog end (m)", "fog_end", env.fogEndM, 0.0f, 5000.0f, 10.0f);
+    floatRow("fog density", "fog_density", env.fogDensity, 0.0f, 0.1f, 0.002f);
+    uiDrawText(env.fogDensityMode || env.fogEndM <= env.fogStartM
+                   ? "shader path: exponential density"
+                   : "shader path: distance smoothstep",
+               x, y, 0.20f, dim);
+    y += 26.0f;
+
+    section("RAIN");
+    boolRow("rain enabled (presentation)", "rain_enabled", env.rainEnabled);
+
+    section("AMBIENT LIGHT");
+    colorRow("ambient color", "ambient_color", env.ambientColor);
+    floatRow("ambient intensity", "ambient_intensity", env.ambientIntensity,
+             0.0f, 3.0f, 0.1f);
+
+    section("DAY / NIGHT CYCLE");
+    boolRow("cycle enabled", "daynight_enabled", env.dayNightEnabled);
+    floatRow("start hour", "start_hour", env.startHour, 0.0f, 24.0f, 1.0f);
+    floatRow("cycle seconds", "cycle_seconds", env.cycleSeconds, 10.0f, 900.0f, 10.0f);
+    floatRow("day ambient", "day_intensity", env.dayIntensity, 0.0f, 3.0f, 0.1f);
+    floatRow("night ambient", "night_intensity", env.nightIntensity, 0.0f, 3.0f, 0.1f);
+    {
+        const auto& resolved =
+            mimita::game::render::EnvironmentRuntime::instance().resolved();
+        const int hour = (int)resolved.timeOfDay;
+        const int minute = (int)((resolved.timeOfDay - hour) * 60.0f);
+        std::snprintf(line, sizeof(line),
+                      "now %02d:%02d  tick %llu  clock %s",
+                      hour, minute,
+                      (unsigned long long)resolved.worldTick,
+                      resolved.sessionClock ? "server" : "local");
+        uiDrawText(line, x, y, 0.22f, dim);
+        y += 26.0f;
+    }
+
+    if (!readOnly) {
+        const float bw = (w - 12.0f) / 3.0f;
+        if (uiButton(window, "Save", {x, y, bw, 30.0f}, active,
+                     "map-editor-env-save", nullptr, nullptr, nullptr, nullptr,
+                     0.26f).clicked) {
+            save();
+        }
+        if (uiButton(window, "Reload", {x + bw + 6.0f, y, bw, 30.0f}, accent,
+                     "map-editor-env-reload", nullptr, nullptr, nullptr,
+                     nullptr, 0.26f).clicked) {
+            reload();
+        }
+        if (uiButton(window, "Reset Env", {x + (bw + 6.0f) * 2.0f, y, bw, 30.0f},
+                     accent, "map-editor-env-reset", nullptr, nullptr, nullptr,
+                     nullptr, 0.26f).clicked) {
+            std::string error;
+            environmentReset(error);
+            if (!error.empty()) notify(error);
+        }
+        y += 38.0f;
+    }
+    if (uiButton(window, "Close", {x, y, 90.0f, 28.0f}, accent,
+                 "map-editor-env-close", nullptr, nullptr, nullptr, nullptr,
+                 0.24f).clicked) {
+        setEnvironmentOpen(false);
+        uiEndScrollArea(rect, contentH, mEnvironmentScroll);
+        return;
+    }
+
+    uiEndScrollArea(rect, contentH, mEnvironmentScroll);
+}
+
 bool MapEditor::animationPlay(const std::string& clip, bool loop)
 {
-    if (mimita::game::playerPtr() == nullptr) {
+    if (animationTargetPlayer() == nullptr) {
         notify("animation play needs a local player");
         return false;
     }
@@ -3745,7 +4204,7 @@ bool MapEditor::animationPlay(const std::string& clip, bool loop)
 
 bool MapEditor::animationStop()
 {
-    if (mimita::game::playerPtr() == nullptr)
+    if (animationTargetPlayer() == nullptr)
         return false;
     stopAnimationClip();
     return true;
@@ -3753,7 +4212,7 @@ bool MapEditor::animationStop()
 
 bool MapEditor::animationScrub(int tick)
 {
-    if (mimita::game::playerPtr() == nullptr || mAnimationClip.empty())
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
         return false;
     scrubAnimationClip(tick);
     return true;
@@ -3792,6 +4251,258 @@ bool MapEditor::animationKeyPart()
     if (editingAnimationClip() == nullptr)
         return false;
     keyAnimationPart();
+    return true;
+}
+
+bool MapEditor::animationDenseKeys()
+{
+    if (!mAnimationEdit || editingAnimationClip() == nullptr)
+        return false;
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    if (duration <= 0)
+        return false;
+    pushAnimationUndo();
+    const float savedScrub = mAnimationScrubTick;
+    for (int tick = 0; tick < duration; ++tick) {
+        mAnimationScrubTick = static_cast<float>(tick);
+        ensureAnimationKeyAtTick();
+    }
+    mAnimationScrubTick = savedScrub;
+    mAnimationEdit->dirty = true;
+    const std::string part = editingAnimationPart();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.keys.dense", animationTargetPlayer()->username,
+        "dense per-tick keys baked for the selected part", 0,
+        {{"actor", animationTargetPlayer()->username},
+         {"avatar", animationTargetPlayer()->avatarName()},
+         {"clip", mAnimationClip}, {"part", part},
+         {"ticks", duration}});
+    notify("dense keys " + part + " (" + std::to_string(duration) + " ticks)");
+    return true;
+}
+
+bool MapEditor::attackEditorSelect(const std::string& id)
+{
+    Player* target = animationTargetPlayer();
+    if (target == nullptr || id.empty())
+        return false;
+    MimitaAttack::Definition def;
+    def.avatar = target->avatarName();
+    def.id = id;
+    std::string error;
+    bool found = false;
+    MimitaAttack::Definition loaded;
+    if (MimitaAttack::load(def.avatar, id, loaded, &error)) {
+        def = loaded;
+        found = true;
+    }
+    mAttackDraft = def;
+    mAttackLoaded = true;
+    mAttackStatus = found ? "attack " + id : "new attack " + id;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "attack.editor.selected", id,
+        "attack timeline draft selected", 0,
+        {{"avatar", def.avatar}, {"attack", id}, {"found", found},
+         {"error", error}});
+    notify(mAttackStatus);
+    return true;
+}
+
+bool MapEditor::attackSetPhase(const std::string& phase, int ticks)
+{
+    if (!mAttackLoaded)
+        return false;
+    const int value = std::clamp(ticks, 0, 999);
+    if (phase == "windup") mAttackDraft.phases.windup = value;
+    else if (phase == "active") mAttackDraft.phases.active = std::max(1, value);
+    else if (phase == "recovery") mAttackDraft.phases.recovery = value;
+    else if (phase == "return") mAttackDraft.phases.returnTicks = value;
+    else return false;
+    // Keep sphere windows inside the (possibly shorter) active phase.
+    for (MimitaAttack::SphereTrack& s : mAttackDraft.spheres) {
+        s.activeStart = std::clamp(s.activeStart, 0,
+                                   std::max(0, mAttackDraft.phases.active - 1));
+        if (s.activeEnd >= 0)
+            s.activeEnd = std::clamp(s.activeEnd, s.activeStart + 1,
+                                     mAttackDraft.phases.active);
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "attack.phase.edited", mAttackDraft.id,
+        "attack phase ticks edited", 0,
+        {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+         {"phase", phase}, {"ticks", value},
+         {"total_ticks", mAttackDraft.phases.total()}});
+    return true;
+}
+
+bool MapEditor::attackAddSphere(const std::string& id)
+{
+    if (!mAttackLoaded || id.empty() || mAttackDraft.spheres.size() >= 32)
+        return false;
+    for (const MimitaAttack::SphereTrack& s : mAttackDraft.spheres)
+        if (s.id == id) return false;
+    MimitaAttack::SphereTrack track;
+    track.id = id;
+    track.radius = 0.35f;
+    track.center = glm::vec3(0.0f, 0.0f, 1.0f);
+    track.activeStart = 0;
+    track.activeEnd = -1;
+    mAttackDraft.spheres.push_back(track);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "attack.sphere.edited", mAttackDraft.id,
+        "attack sphere added", 0,
+        {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+         {"sphere", id}, {"field", "add"}});
+    return true;
+}
+
+bool MapEditor::attackRemoveSphere(const std::string& id)
+{
+    if (!mAttackLoaded)
+        return false;
+    const auto before = mAttackDraft.spheres.size();
+    mAttackDraft.spheres.erase(
+        std::remove_if(mAttackDraft.spheres.begin(), mAttackDraft.spheres.end(),
+                       [&](const MimitaAttack::SphereTrack& s) {
+                           return s.id == id;
+                       }),
+        mAttackDraft.spheres.end());
+    if (mAttackDraft.spheres.size() == before)
+        return false;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "attack.sphere.edited", mAttackDraft.id,
+        "attack sphere removed", 0,
+        {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+         {"sphere", id}, {"field", "remove"}});
+    return true;
+}
+
+bool MapEditor::attackSetSphereCenter(const std::string& id,
+                                      const glm::vec3& center)
+{
+    if (!mAttackLoaded)
+        return false;
+    for (MimitaAttack::SphereTrack& s : mAttackDraft.spheres) {
+        if (s.id != id) continue;
+        s.center = glm::clamp(center, glm::vec3(-16.0f), glm::vec3(16.0f));
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "attack.sphere.edited", mAttackDraft.id,
+            "attack sphere centre edited", 0,
+            {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+             {"sphere", id}, {"field", "center"},
+             {"center", {s.center.x, s.center.y, s.center.z}}});
+        return true;
+    }
+    return false;
+}
+
+bool MapEditor::attackSetSphereRadius(const std::string& id, float radius)
+{
+    if (!mAttackLoaded)
+        return false;
+    for (MimitaAttack::SphereTrack& s : mAttackDraft.spheres) {
+        if (s.id != id) continue;
+        s.radius = std::clamp(radius, 0.05f, 10.0f);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "attack.sphere.edited", mAttackDraft.id,
+            "attack sphere radius edited", 0,
+            {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+             {"sphere", id}, {"field", "radius"}, {"radius", s.radius}});
+        return true;
+    }
+    return false;
+}
+
+bool MapEditor::attackSetSphereWindow(const std::string& id, int start, int end)
+{
+    if (!mAttackLoaded)
+        return false;
+    for (MimitaAttack::SphereTrack& s : mAttackDraft.spheres) {
+        if (s.id != id) continue;
+        s.activeStart = std::clamp(start, 0,
+                                   std::max(0, mAttackDraft.phases.active - 1));
+        s.activeEnd = end < 0 ? -1 : std::clamp(end, s.activeStart + 1,
+                                                mAttackDraft.phases.active);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "attack.sphere.edited", mAttackDraft.id,
+            "attack sphere active window edited", 0,
+            {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+             {"sphere", id}, {"field", "window"},
+             {"active_start", s.activeStart}, {"active_end", s.activeEnd}});
+        return true;
+    }
+    return false;
+}
+
+bool MapEditor::attackSave()
+{
+    if (!mAttackLoaded)
+        return false;
+    std::string path;
+    std::string error;
+    if (!MimitaAttack::save(mAttackDraft, &path, &error)) {
+        mAttackStatus = "attack save failed: " + error;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Errors,
+            "attack.save.rejected", mAttackDraft.id,
+            "attack timeline save rejected", 0,
+            {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+             {"error", error}});
+        notify(mAttackStatus);
+        return false;
+    }
+    const std::string hash = MimitaWorldProject::sha256File(path);
+    mAttackStatus = "saved " + path;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "attack.saved", mAttackDraft.id, "attack timeline saved", 0,
+        {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+         {"path", path}, {"content_hash", hash},
+         {"windup", mAttackDraft.phases.windup},
+         {"active", mAttackDraft.phases.active},
+         {"recovery", mAttackDraft.phases.recovery},
+         {"return", mAttackDraft.phases.returnTicks},
+         {"total_ticks", mAttackDraft.phases.total()},
+         {"spheres", mAttackDraft.spheres.size()}});
+    notify(mAttackStatus);
+    return true;
+}
+
+bool MapEditor::attackReload()
+{
+    if (!mAttackLoaded)
+        return false;
+    MimitaAttack::Definition loaded;
+    std::string error;
+    if (!MimitaAttack::load(mAttackDraft.avatar, mAttackDraft.id, loaded,
+                            &error)) {
+        mAttackStatus = "attack reload failed: " + error;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Errors,
+            "attack.reload.rejected", mAttackDraft.id,
+            "attack timeline reload rejected", 0,
+            {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+             {"error", error}});
+        notify(mAttackStatus);
+        return false;
+    }
+    mAttackDraft = loaded;
+    mAttackStatus = "reloaded " + mAttackDraft.id;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "attack.reloaded", mAttackDraft.id, "attack timeline reloaded", 0,
+        {{"avatar", mAttackDraft.avatar}, {"attack", mAttackDraft.id},
+         {"total_ticks", mAttackDraft.phases.total()},
+         {"spheres", mAttackDraft.spheres.size()}});
+    notify(mAttackStatus);
     return true;
 }
 
@@ -3849,11 +4560,11 @@ std::string MapEditor::animationPart() const
 // ── M2 editable clip state ────────────────────────────────────────
 const AnimClip* MapEditor::editingAnimationClip() const
 {
-    if (mimita::game::playerPtr() == nullptr || mAnimationClip.empty())
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
         return nullptr;
     const AvatarAnimationSet* set =
         AvatarAnimationRegistry::instance().getAnimationSet(
-            THE_PLAYER.avatarName());
+            animationTargetPlayer()->avatarName());
     if (set == nullptr)
         return nullptr;
     const auto it = set->clips.find(mAnimationClip);
@@ -3863,9 +4574,9 @@ const AnimClip* MapEditor::editingAnimationClip() const
 std::vector<std::string> MapEditor::animationPartNames() const
 {
     std::vector<std::string> names;
-    if (mimita::game::playerPtr() != nullptr) {
-        names.reserve(THE_PLAYER.physicalBody.parts.size());
-        for (const PhysicalBodyPart& part : THE_PLAYER.physicalBody.parts)
+    if (animationTargetPlayer() != nullptr) {
+        names.reserve(animationTargetPlayer()->physicalBody.parts.size());
+        for (const PhysicalBodyPart& part : animationTargetPlayer()->physicalBody.parts)
             names.push_back(part.name);
     }
     if (names.empty())
@@ -3901,7 +4612,7 @@ void MapEditor::refreshAnimationDraft()
     state.redo.clear();
     state.dirty = false;
     state.draft = AnimationClipOverride{};
-    state.draft.avatar = mimita::game::playerPtr() ? THE_PLAYER.avatarName()
+    state.draft.avatar = animationTargetPlayer() ? animationTargetPlayer()->avatarName()
                                                   : std::string();
     state.draft.clip = mAnimationClip;
     state.draft.baseClipSha256.clear();
@@ -3915,7 +4626,7 @@ void MapEditor::refreshAnimationDraft()
         if (const AnimationClipOverride* file =
                 registry.activeFor(state.draft.avatar, state.draft.clip)) {
             state.draft = *file;
-            state.draft.avatar = THE_PLAYER.avatarName();
+            state.draft.avatar = animationTargetPlayer()->avatarName();
             state.draft.clip = mAnimationClip;
         }
         registry.setPreview(&state.draft);
@@ -4024,9 +4735,9 @@ void MapEditor::keyAnimationPart()
         std::to_string(editingAnimationTick());
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.key", THE_PLAYER.username,
+        "anim.editor.key.added", animationTargetPlayer()->username,
         "animation keyframe added or refreshed", 0,
-        {{"actor", THE_PLAYER.username}, {"avatar", THE_PLAYER.avatarName()},
+        {{"actor", animationTargetPlayer()->username}, {"avatar", animationTargetPlayer()->avatarName()},
          {"clip", mAnimationClip}, {"part", editingAnimationPart()},
          {"tick", editingAnimationTick()}, {"dirty", state.dirty}});
     notify(state.status);
@@ -4034,7 +4745,7 @@ void MapEditor::keyAnimationPart()
 
 void MapEditor::deleteAnimationKey()
 {
-    if (!mAnimationEdit)
+    if (!mAnimationEdit || animationTargetPlayer() == nullptr)
         return;
     const std::string part = editingAnimationPart();
     const int tick = editingAnimationTick();
@@ -4056,9 +4767,9 @@ void MapEditor::deleteAnimationKey()
     mAnimationEdit->status = "deleted key " + part + " @ " + std::to_string(tick);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.key_delete", THE_PLAYER.username,
+        "anim.editor.key.deleted", animationTargetPlayer()->username,
         "animation keyframe deleted", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
          {"part", part}, {"tick", tick}});
     notify(mAnimationEdit->status);
 }
@@ -4100,9 +4811,9 @@ void MapEditor::nudgeAnimationChannel(int channel, int axis, float delta)
         std::to_string(tick);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.part", THE_PLAYER.username,
+        "anim.editor.part.selected", animationTargetPlayer()->username,
         "animation part channel edited", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
          {"part", part}, {"tick", tick},
          {"channel", channel == 0 ? "rotation" : channel == 1 ? "translation"
                                                              : "scale"},
@@ -4144,7 +4855,8 @@ void MapEditor::cycleAnimationPart()
 
 void MapEditor::undoAnimationEdit()
 {
-    if (!mAnimationEdit || mAnimationEdit->undo.empty())
+    if (!mAnimationEdit || mAnimationEdit->undo.empty() ||
+        animationTargetPlayer() == nullptr)
         return;
     AnimationEditState& state = *mAnimationEdit;
     state.redo.push_back(state.draft);
@@ -4153,15 +4865,16 @@ void MapEditor::undoAnimationEdit()
     state.dirty = true;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.undo", THE_PLAYER.username,
+        "anim.editor.undo", animationTargetPlayer()->username,
         "animation override edit undone", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
          {"part", editingAnimationPart()}, {"undo_depth", state.undo.size()}});
 }
 
 void MapEditor::redoAnimationEdit()
 {
-    if (!mAnimationEdit || mAnimationEdit->redo.empty())
+    if (!mAnimationEdit || mAnimationEdit->redo.empty() ||
+        animationTargetPlayer() == nullptr)
         return;
     AnimationEditState& state = *mAnimationEdit;
     state.undo.push_back(state.draft);
@@ -4170,9 +4883,9 @@ void MapEditor::redoAnimationEdit()
     state.dirty = true;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.redo", THE_PLAYER.username,
+        "anim.editor.redo", animationTargetPlayer()->username,
         "animation override edit redone", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
          {"part", editingAnimationPart()}, {"redo_depth", state.redo.size()}});
 }
 
@@ -4182,7 +4895,7 @@ bool MapEditor::saveAnimationOverride()
     if (!mAnimationEdit || clip == nullptr || mAnimationClip.empty())
         return false;
     AnimationEditState& state = *mAnimationEdit;
-    state.draft.avatar = THE_PLAYER.avatarName();
+    state.draft.avatar = animationTargetPlayer()->avatarName();
     state.draft.clip = mAnimationClip;
     state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
     std::string error;
@@ -4191,9 +4904,9 @@ bool MapEditor::saveAnimationOverride()
         notify(state.status);
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Animation, StructuredLevel::Errors,
-            "editor.anim.save_failed", THE_PLAYER.username,
+            "anim.editor.save.rejected", animationTargetPlayer()->username,
             "animation override save failed", 0,
-            {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+            {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
              {"error", error}});
         return false;
     }
@@ -4201,14 +4914,17 @@ bool MapEditor::saveAnimationOverride()
     state.dirty = false;
     const std::string path = AnimationOverrideRegistry::pathFor(
         state.draft.avatar, state.draft.clip);
+    std::string contentHash = MimitaWorldProject::sha256File(path);
     state.status = "saved " + path;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.save", THE_PLAYER.username,
+        "anim.editor.override.saved", animationTargetPlayer()->username,
         "animation clip override saved", 0,
-        {{"actor", THE_PLAYER.username}, {"avatar", state.draft.avatar},
+        {{"actor", animationTargetPlayer()->username}, {"avatar", state.draft.avatar},
          {"clip", state.draft.clip}, {"path", path},
          {"base_clip_sha256", state.draft.baseClipSha256},
+         {"content_hash", contentHash},
+         {"target", mAnimationTargetPreview ? "avatar_preview" : "local_player"},
          {"parts", state.draft.tracks.size()}});
     notify(state.status);
     return true;
@@ -4226,12 +4942,12 @@ bool MapEditor::reloadAnimationOverride()
         registry.activeFor(state.draft.avatar, state.draft.clip);
     if (file != nullptr) {
         state.draft = *file;
-        state.draft.avatar = THE_PLAYER.avatarName();
+        state.draft.avatar = animationTargetPlayer()->avatarName();
         state.draft.clip = mAnimationClip;
         state.status = "reloaded override";
     } else {
         state.draft = AnimationClipOverride{};
-        state.draft.avatar = THE_PLAYER.avatarName();
+        state.draft.avatar = animationTargetPlayer()->avatarName();
         state.draft.clip = mAnimationClip;
         state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
         state.status = "no override file; draft reset to base";
@@ -4242,21 +4958,22 @@ bool MapEditor::reloadAnimationOverride()
     state.dirty = false;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.reload", THE_PLAYER.username,
+        "anim.editor.reloaded", animationTargetPlayer()->username,
         "animation clip override reloaded", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
          {"found", file != nullptr},
          {"path", AnimationOverrideRegistry::pathFor(
-                      THE_PLAYER.avatarName(), mAnimationClip)}});
+                      animationTargetPlayer()->avatarName(), mAnimationClip)}});
     notify(state.status);
     return file != nullptr;
 }
 
-static const PhysicalBodyPart* animationPartByName(const std::string& name)
+static const PhysicalBodyPart* animationPartByName(Player* player,
+                                                   const std::string& name)
 {
-    if (mimita::game::playerPtr() == nullptr || name.empty())
+    if (player == nullptr || name.empty())
         return nullptr;
-    for (const PhysicalBodyPart& part : THE_PLAYER.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player->physicalBody.parts)
         if (part.name == name)
             return &part;
     return nullptr;
@@ -4304,7 +5021,7 @@ int MapEditor::animationGizmoAxisAtCursor() const
         mGizmoMode == GizmoMode::Select)
         return -1;
     const PhysicalBodyPart* part =
-        animationPartByName(editingAnimationPart());
+        animationPartByName(animationTargetPlayer(), editingAnimationPart());
     if (part == nullptr)
         return -1;
     glm::vec3 rayOrigin(0.0f);
@@ -4344,7 +5061,8 @@ bool MapEditor::beginAnimationGizmo()
     if (axis < 0)
         return false;
     const std::string partName = editingAnimationPart();
-    const PhysicalBodyPart* part = animationPartByName(partName);
+    const PhysicalBodyPart* part =
+        animationPartByName(animationTargetPlayer(), partName);
     if (part == nullptr || editingAnimationClip() == nullptr)
         return false;
 
@@ -4403,7 +5121,8 @@ void MapEditor::updateAnimationGizmo()
         return;
     AnimationEditState& state = *mAnimationEdit;
     const std::string partName = editingAnimationPart();
-    const PhysicalBodyPart* part = animationPartByName(partName);
+    const PhysicalBodyPart* part =
+        animationPartByName(animationTargetPlayer(), partName);
     const AnimClip* clip = editingAnimationClip();
     if (part == nullptr || clip == nullptr) {
         endAnimationGizmo(false);
@@ -4490,9 +5209,9 @@ void MapEditor::endAnimationGizmo(bool commit)
             editingAnimationPart() + " @ " + std::to_string(editingAnimationTick());
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Animation, StructuredLevel::Important,
-            "editor.anim.gizmo", THE_PLAYER.username,
+            "anim.editor.mode", animationTargetPlayer()->username,
             "animation part gizmo gesture committed", 0,
-            {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+            {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
              {"part", editingAnimationPart()},
              {"tick", editingAnimationTick()},
              {"mode", mGizmoMode == GizmoMode::Move ? "move" :
@@ -4577,6 +5296,12 @@ void MapEditor::renderAnimationEditSection(GLFWwindow* window, float x,
         redoAnimationEdit();
     }
     y += 36.0f;
+    if (uiButton(window, "Dense keys (one per tick)",
+                 {x, y, w, 26.0f}, accent, "map-editor-anim-dense",
+                 nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+        animationDenseKeys();
+    }
+    y += 34.0f;
     const float halfW = (w - 6.0f) / 2.0f;
     if (uiButton(window, "Save override", {x, y, halfW, 28.0f}, active,
                  "map-editor-anim-save", nullptr, nullptr, nullptr, nullptr,
@@ -4680,14 +5405,14 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
     y += 28.0f;
     if (!state.procOpen)
         return;
-    if (mimita::game::playerPtr() == nullptr) {
+    if (animationTargetPlayer() == nullptr) {
         uiDrawText("needs a local player", x, y, 0.22f, dim);
         y += 24.0f;
         return;
     }
 
     AnimationProceduralConfig& config = AnimationProceduralConfig::instance();
-    const std::string avatar = THE_PLAYER.avatarName();
+    const std::string avatar = animationTargetPlayer()->avatarName();
     if (!state.procLoaded || state.procDraft.avatar != avatar) {
         config.setPreview(nullptr);
         state.procDraft = config.forAvatar(avatar);
@@ -4760,7 +5485,7 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
     y += 22.0f;
     WeaponPoseCatalog& WeaponPoseCatalog = WeaponPoseCatalog::instance();
     if (!state.weaponPoseLoaded || state.weaponPoseId.empty()) {
-        const std::string equipped = THE_PLAYER.equippedWeaponId;
+        const std::string equipped = animationTargetPlayer()->equippedWeaponId;
         state.weaponPoseId = equipped.empty() ? "revolver" : equipped;
         const WeaponPoseDef* pose =
             WeaponPoseCatalog.forWeapon(state.weaponPoseId);
@@ -4788,6 +5513,51 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
     poseSlider("w scale x", &state.weaponPoseDraft.scale.x, 0.05f, 3.0f);
     poseSlider("w scale y", &state.weaponPoseDraft.scale.y, 0.05f, 3.0f);
     poseSlider("w scale z", &state.weaponPoseDraft.scale.z, 0.05f, 3.0f);
+    // ── Per-phase attachment (windup/active/recovery/return) ──────────
+    uiDrawText("phase attachment", x, y, 0.22f, text);
+    y += 22.0f;
+    {
+        static const char* phaseNames[4] = {
+            "windup", "active", "recovery", "return"};
+        const float phaseW = (w - 18.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            char phaseButtonId[48];
+            std::snprintf(phaseButtonId, sizeof(phaseButtonId),
+                          "map-editor-weapon-phase-%d", i);
+            if (uiButton(window, phaseNames[i],
+                         {x + i * (phaseW + 6.0f), y, phaseW, 26.0f},
+                         state.weaponPosePhase == i ? active : accent,
+                         phaseButtonId, nullptr, nullptr, nullptr, nullptr,
+                         0.22f).clicked) {
+                state.weaponPosePhase = i;
+            }
+        }
+        y += 32.0f;
+    }
+    {
+        WeaponPoseTrack* track = nullptr;
+        switch (state.weaponPosePhase) {
+        case 1: track = &state.weaponPoseDraft.active; break;
+        case 2: track = &state.weaponPoseDraft.recovery; break;
+        case 3: track = &state.weaponPoseDraft.returnPose; break;
+        default: track = &state.weaponPoseDraft.windup; break;
+        }
+        if (track != nullptr) {
+            track->enabled = true;
+            poseSlider("phase offset x", &track->offset.x, -1.0f, 1.0f);
+            poseSlider("phase offset y", &track->offset.y, -1.0f, 1.0f);
+            poseSlider("phase offset z", &track->offset.z, -1.0f, 1.0f);
+            poseSlider("phase rot x", &track->rotationDegrees.x, -180.0f,
+                       180.0f);
+            poseSlider("phase rot y", &track->rotationDegrees.y, -180.0f,
+                       180.0f);
+            poseSlider("phase rot z", &track->rotationDegrees.z, -180.0f,
+                       180.0f);
+            poseSlider("phase scale x", &track->scale.x, 0.05f, 3.0f);
+            poseSlider("phase scale y", &track->scale.y, 0.05f, 3.0f);
+            poseSlider("phase scale z", &track->scale.z, 0.05f, 3.0f);
+        }
+    }
     {
         const float halfPoseW = (w - 6.0f) / 2.0f;
         if (uiButton(window, "Save pose", {x, y, halfPoseW, 26.0f}, accent,
@@ -4817,6 +5587,101 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
         y += 34.0f;
     }
 
+    // ── Attack timeline (phases + active spheres) ─────────────────────
+    if (attackEditorActive()) {
+        uiDrawText("attack timeline", x, y, 0.22f, text);
+        y += 22.0f;
+        std::snprintf(line, sizeof(line), "%s  %s", attackId().c_str(),
+                      attackStatus().c_str());
+        uiDrawText(line, x, y, 0.21f, dim);
+        y += 24.0f;
+        auto phaseSlider = [&](const char* label, const char* phase,
+                               int value) {
+            float v = (float)value;
+            if (uiSlider(window, label, {x, y, w, 20.0f}, &v, 0.0f, 60.0f)) {
+                attackSetPhase(phase, (int)std::lround(v));
+            }
+            y += 24.0f;
+        };
+        phaseSlider("windup ticks", "windup", attackDraft().phases.windup);
+        phaseSlider("active ticks", "active", attackDraft().phases.active);
+        phaseSlider("recovery ticks", "recovery", attackDraft().phases.recovery);
+        phaseSlider("return ticks", "return", attackDraft().phases.returnTicks);
+
+        const auto& spheres = attackDraft().spheres;
+        if (spheres.empty()) {
+            uiDrawText("no sphere tracks (use attack_sphere_add)",
+                       x, y, 0.21f, dim);
+            y += 24.0f;
+        } else {
+            if (mAnimationEdit->attackSphereIndex < 0 ||
+                mAnimationEdit->attackSphereIndex >= (int)spheres.size())
+                mAnimationEdit->attackSphereIndex = 0;
+            const int shown = std::min<int>((int)spheres.size(), 6);
+            const float sw = (w - 6.0f * (shown - 1)) / (float)shown;
+            for (int i = 0; i < shown; ++i) {
+                char id[48];
+                std::snprintf(id, sizeof(id), "map-editor-attack-sphere-%d", i);
+                if (uiButton(window, spheres[(size_t)i].id.c_str(),
+                             {x + i * (sw + 6.0f), y, sw, 24.0f},
+                             mAnimationEdit->attackSphereIndex == i ? active
+                                                                    : accent,
+                             id, nullptr, nullptr, nullptr, nullptr, 0.21f)
+                        .clicked) {
+                    mAnimationEdit->attackSphereIndex = i;
+                }
+            }
+            y += 32.0f;
+            const MimitaAttack::SphereTrack& s =
+                spheres[(size_t)mAnimationEdit->attackSphereIndex];
+            glm::vec3 center = s.center;
+            if (uiSlider(window, "centre x", {x, y, w, 20.0f}, &center.x,
+                         -4.0f, 4.0f))
+                attackSetSphereCenter(s.id, center);
+            y += 24.0f;
+            if (uiSlider(window, "centre y", {x, y, w, 20.0f}, &center.y,
+                         -4.0f, 4.0f))
+                attackSetSphereCenter(s.id, center);
+            y += 24.0f;
+            if (uiSlider(window, "centre z", {x, y, w, 20.0f}, &center.z,
+                         -1.0f, 6.0f))
+                attackSetSphereCenter(s.id, center);
+            y += 24.0f;
+            float radius = s.radius;
+            if (uiSlider(window, "radius m", {x, y, w, 20.0f}, &radius,
+                         0.05f, 4.0f))
+                attackSetSphereRadius(s.id, radius);
+            y += 24.0f;
+            float aStart = (float)s.activeStart;
+            if (uiSlider(window, "active start", {x, y, w, 20.0f}, &aStart,
+                         0.0f, (float)std::max(1, attackDraft().phases.active)))
+                attackSetSphereWindow(s.id, (int)std::lround(aStart),
+                                      s.activeEnd);
+            y += 24.0f;
+            float aEnd = (float)(s.activeEnd < 0
+                                     ? attackDraft().phases.active
+                                     : s.activeEnd);
+            if (uiSlider(window, "active end", {x, y, w, 20.0f}, &aEnd,
+                         0.0f, (float)attackDraft().phases.active))
+                attackSetSphereWindow(s.id, s.activeStart,
+                                      (int)std::lround(aEnd));
+            y += 28.0f;
+        }
+        const float halfAttack = (w - 6.0f) / 2.0f;
+        if (uiButton(window, "Save attack", {x, y, halfAttack, 26.0f}, active,
+                     "map-editor-attack-save", nullptr, nullptr, nullptr,
+                     nullptr, 0.22f).clicked) {
+            attackSave();
+        }
+        if (uiButton(window, "Reload attack",
+                     {x + halfAttack + 6.0f, y, halfAttack, 26.0f}, accent,
+                     "map-editor-attack-reload", nullptr, nullptr, nullptr,
+                     nullptr, 0.22f).clicked) {
+            attackReload();
+        }
+        y += 34.0f;
+    }
+
     if (uiButton(window, "Unfreeze preview",
                  {x, y, w, 28.0f}, accent, "map-editor-anim-unfreeze",
                  nullptr, nullptr, nullptr, nullptr, 0.23f).clicked) {
@@ -4838,9 +5703,9 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
                 AnimationProceduralConfig::pathFor(avatar);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Animation, StructuredLevel::Important,
-                "editor.proc.save", THE_PLAYER.username,
+                "editor.proc.save", animationTargetPlayer()->username,
                 "procedural/IK profile saved", 0,
-                {{"actor", THE_PLAYER.username}, {"avatar", avatar},
+                {{"actor", animationTargetPlayer()->username}, {"avatar", avatar},
                  {"path", AnimationProceduralConfig::pathFor(avatar)}});
         } else {
             state.status = "proc save failed: " + error;
@@ -4859,9 +5724,9 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
         state.status = "reloaded procedural profile";
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Animation, StructuredLevel::Important,
-            "editor.proc.reload", THE_PLAYER.username,
+            "editor.proc.reload", animationTargetPlayer()->username,
             "procedural/IK profile reloaded", 0,
-            {{"actor", THE_PLAYER.username}, {"avatar", avatar},
+            {{"actor", animationTargetPlayer()->username}, {"avatar", avatar},
              {"path", AnimationProceduralConfig::pathFor(avatar)}});
         notify(state.status);
     }
@@ -4873,10 +5738,10 @@ void MapEditor::setEditorGizmoMode(int mode)
     mGizmoMode = static_cast<GizmoMode>(clamped);
     const char* name = clamped == 2 ? "move" : clamped == 3 ? "scale" :
                        clamped == 4 ? "rotate" : "select";
-    const bool hasPlayer = mimita::game::playerPtr() != nullptr;
+    const bool hasPlayer = animationTargetPlayer() != nullptr;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.gizmo", hasPlayer ? THE_PLAYER.username : std::string(),
+        "editor.gizmo", hasPlayer ? animationTargetPlayer()->username : std::string(),
         "editor gizmo mode changed", 0,
         {{"mode", name}, {"key", clamped}},
         __FILE__, __LINE__, __FUNCTION__);
@@ -4886,10 +5751,10 @@ void MapEditor::setEditorGizmoMode(int mode)
 std::vector<std::string> MapEditor::animationClipIds() const
 {
     std::vector<std::string> ids;
-    if (mimita::game::playerPtr() == nullptr) return ids;
+    if (animationTargetPlayer() == nullptr) return ids;
     const AvatarAnimationSet* set =
         AvatarAnimationRegistry::instance().getAnimationSet(
-            THE_PLAYER.avatarName());
+            animationTargetPlayer()->avatarName());
     if (set == nullptr) return ids;
     ids.reserve(set->clips.size());
     for (const auto& entry : set->clips) ids.push_back(entry.first);
@@ -4899,10 +5764,10 @@ std::vector<std::string> MapEditor::animationClipIds() const
 
 int MapEditor::animationClipDurationTicks(const std::string& clip) const
 {
-    if (mimita::game::playerPtr() == nullptr || clip.empty()) return 0;
+    if (animationTargetPlayer() == nullptr || clip.empty()) return 0;
     const AvatarAnimationSet* set =
         AvatarAnimationRegistry::instance().getAnimationSet(
-            THE_PLAYER.avatarName());
+            animationTargetPlayer()->avatarName());
     if (set == nullptr) return 0;
     const auto it = set->clips.find(clip);
     if (it == set->clips.end()) return 0;
@@ -4911,20 +5776,20 @@ int MapEditor::animationClipDurationTicks(const std::string& clip) const
 
 void MapEditor::playAnimationClip(const std::string& clip, bool loop)
 {
-    if (mimita::game::playerPtr() == nullptr || clip.empty()) return;
+    if (animationTargetPlayer() == nullptr || clip.empty()) return;
     const bool clipChanged = clip != mAnimationClip;
     mAnimationClip = clip;
     mAnimationLoop = loop;
     mAnimationPlaying = true;
     mAnimationScrubTick = 0.0f;
-    THE_PLAYER.playOneShot(clip, loop);
+    animationTargetPlayer()->playOneShot(clip, loop);
     if (mAnimationOpen && clipChanged)
         refreshAnimationDraft();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.play", THE_PLAYER.username,
+        "anim.editor.preview.started", animationTargetPlayer()->username,
         "animation editor play", 0,
-        {{"actor", THE_PLAYER.username}, {"avatar", THE_PLAYER.avatarName()},
+        {{"actor", animationTargetPlayer()->username}, {"avatar", animationTargetPlayer()->avatarName()},
          {"clip", clip}, {"loop", loop},
          {"duration_ticks", animationClipDurationTicks(clip)}},
         __FILE__, __LINE__, __FUNCTION__);
@@ -4933,30 +5798,30 @@ void MapEditor::playAnimationClip(const std::string& clip, bool loop)
 
 void MapEditor::stopAnimationClip()
 {
-    if (mimita::game::playerPtr() == nullptr) {
+    if (animationTargetPlayer() == nullptr) {
         mAnimationPlaying = false;
         return;
     }
     const bool wasPlaying = mAnimationPlaying;
-    THE_PLAYER.clearOneShot();
+    animationTargetPlayer()->clearOneShot();
     mAnimationPlaying = false;
     if (!wasPlaying) return;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.stop", THE_PLAYER.username,
+        "anim.editor.preview.stopped", animationTargetPlayer()->username,
         "animation editor stop", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip}},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip}},
         __FILE__, __LINE__, __FUNCTION__);
     notify("anim stop");
 }
 
 void MapEditor::scrubAnimationClip(int tick)
 {
-    if (mimita::game::playerPtr() == nullptr || mAnimationClip.empty()) return;
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty()) return;
     const int duration = animationClipDurationTicks(mAnimationClip);
     const int clamped = std::clamp(tick, 0, std::max(0, duration - 1));
     mAnimationScrubTick = static_cast<float>(clamped);
-    THE_PLAYER.playOneShotAtTick(mAnimationClip, clamped);
+    animationTargetPlayer()->playOneShotAtTick(mAnimationClip, clamped);
 
     static std::int64_t lastScrubLogMs = 0;
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -4965,9 +5830,9 @@ void MapEditor::scrubAnimationClip(int tick)
     lastScrubLogMs = now;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
-        "editor.anim.scrub", THE_PLAYER.username,
+        "anim.editor.scrubbed", animationTargetPlayer()->username,
         "animation editor scrub", 0,
-        {{"actor", THE_PLAYER.username}, {"clip", mAnimationClip},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
          {"tick", clamped}, {"duration_ticks", duration}},
         __FILE__, __LINE__, __FUNCTION__);
 }
@@ -4996,14 +5861,22 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& rect)
     const float w = rect.w - 28.0f;
     float y = rect.y + 10.0f;
     char line[512];
-    const bool hasPlayer = mimita::game::playerPtr() != nullptr;
+    const bool hasPlayer = animationTargetPlayer() != nullptr;
     std::snprintf(line, sizeof(line), "ANIMATION  %s  [%s]",
-                  hasPlayer ? THE_PLAYER.username.c_str() : "-",
-                  hasPlayer ? THE_PLAYER.avatarName().c_str() : "-");
+                  hasPlayer ? animationTargetPlayer()->username.c_str() : "-",
+                  hasPlayer ? animationTargetPlayer()->avatarName().c_str() : "-");
     uiDrawText(line, x, y, 0.32f, text);
     y += 24.0f;
-    uiDrawText("target: local player (actor picker next)", x, y, 0.23f, dim);
-    y += 22.0f;
+    uiDrawText("target:", x, y, 0.23f, dim);
+    if (uiButton(window,
+                 mAnimationTargetPreview ? "avatar preview" : "local player",
+                 {x + 64.0f, y - 2.0f, 180.0f, 22.0f},
+                 mAnimationTargetPreview ? active : accent,
+                 "map-editor-anim-target", nullptr, nullptr, nullptr, nullptr,
+                 0.22f).clicked) {
+        setAnimationTargetPreview(!mAnimationTargetPreview);
+    }
+    y += 26.0f;
     std::snprintf(line, sizeof(line), "clip: %s   ticks: %d",
                   mAnimationClip.empty() ? "-" : mAnimationClip.c_str(),
                   animationClipDurationTicks(mAnimationClip));
@@ -7215,6 +8088,97 @@ void MapEditor::renderWorld(Camera& camera)
 {
     if (!mActive) return;
 
+    // In-world animation preview actor: the avatar editor's preview player is
+    // otherwise rendered only in the avatar-creator screen. While the animation
+    // editor targets it, place it in front of the editor camera and render it
+    // through the shared actor render path so the authored pose is visible.
+    if (mAnimationOpen && mAnimationTargetPreview) {
+        MenuAvatarPreview& preview = MenuAvatarPreview::instance();
+        preview.update(1.0f / 60.0f, camera.front);
+        if (Player* actor = avatarEditorPreviewPlayer()) {
+            const std::string avatar = AvatarSystem::instance().currentName();
+            if (!avatar.empty() && actor->avatarName() != avatar &&
+                AvatarSystem::instance().applyAvatarToPlayer(*actor, avatar)) {
+                actor->setAvatarName(avatar);
+            }
+            glm::vec3 forward = camera.front;
+            forward.z = 0.0f;
+            if (glm::length(forward) > 0.001f)
+                forward = glm::normalize(forward);
+            glm::vec3 pos = camera.pos + forward * 4.0f;
+            pos.z = camera.pos.z - 1.4f;
+            actor->pos = pos;
+            renderNetworkPlayer(*actor, camera, 0, false, -1, -1);
+            static std::uint64_t lastPreviewEventMs = 0;
+            const std::uint64_t nowMs = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch())
+                    .count());
+            if (nowMs - lastPreviewEventMs >= 1000) {
+                lastPreviewEventMs = nowMs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.editor.preview.actor", "avatar_preview",
+                    "in-world animation preview actor rendered", 0,
+                    {{"actor", actor->username}, {"avatar", actor->avatarName()},
+                     {"position", {pos.x, pos.y, pos.z}},
+                     {"clip", mAnimationClip},
+                     {"target", "avatar_preview"}});
+            }
+        }
+    }
+
+    // Attack timeline preview: draw the active sphere tracks at the current
+    // scrub tick on the preview actor (or the local actor). Presentation only;
+    // no damage or server call.
+    if (mAnimationOpen && mAttackLoaded) {
+        glm::vec3 root(0.0f);
+        float yaw = 0.0f;
+        if (mAnimationTargetPreview) {
+            if (Player* p = avatarEditorPreviewPlayer()) {
+                root = p->pos;
+                yaw = p->yaw;
+            }
+        } else if (Player* p = mimita::game::playerPtr()) {
+            root = p->pos;
+            yaw = p->yaw;
+        }
+        const MimitaAttack::PhaseTicks& phases = mAttackDraft.phases;
+        const int tick = (int)std::lround(mAnimationScrubTick);
+        const int activeTick = tick - phases.windup;
+        const bool activePhase = activeTick >= 0 && activeTick < phases.active;
+        const glm::vec4 color{1.0f, 0.25f, 0.2f, 0.85f};
+        int drawn = 0;
+        const float cy = std::cos(yaw);
+        const float sy = std::sin(yaw);
+        for (const MimitaAttack::SphereTrack& s : mAttackDraft.spheres) {
+            if (!activePhase || !s.ActiveAt(activeTick, phases.active))
+                continue;
+            const glm::vec3 world = root + glm::vec3(
+                s.center.x * cy - s.center.y * sy,
+                s.center.x * sy + s.center.y * cy, s.center.z);
+            DebugVis::drawDiagnosticWireSphere(camera, world, s.radius, color);
+            ++drawn;
+        }
+        static std::uint64_t lastAttackPreviewMs = 0;
+        const std::uint64_t nowMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+        if (nowMs - lastAttackPreviewMs >= 1000) {
+            lastAttackPreviewMs = nowMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "attack.preview.sphere", mAttackDraft.id,
+                "non-damaging attack sphere preview", 0,
+                {{"avatar", mAttackDraft.avatar},
+                 {"attack", mAttackDraft.id}, {"tick", tick},
+                 {"active_phase", activePhase},
+                 {"drawn_spheres", drawn},
+                 {"spheres", mAttackDraft.spheres.size()}});
+        }
+    }
+
     // Hotness proof: map-editor render path identity, throttled to 1/s.
     {
         static std::uint64_t lastEditorPathMs = 0;
@@ -7280,7 +8244,7 @@ void MapEditor::renderWorld(Camera& camera)
     // are drawn in world space; 2/3/4 drag them.
     if (mAnimationOpen && mAnimationEdit) {
         const PhysicalBodyPart* part =
-            animationPartByName(editingAnimationPart());
+            animationPartByName(animationTargetPlayer(), editingAnimationPart());
         if (part != nullptr) {
             const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
             const glm::mat3 rotation(part->worldTransform);
@@ -7683,11 +8647,24 @@ void MapEditor::renderUI(GLFWwindow* window)
                  nullptr, 0.26f).clicked) {
         setAnimationOpen(!mAnimationOpen);
     }
+    if (uiButton(window, "Environment", {132.0f, 166.0f, 120.0f, 32.0f},
+                 mEnvironmentOpen ? glm::vec4{0.22f, 0.52f, 0.34f, 0.95f}
+                                  : actionColor,
+                 "map-editor.environment-toggle", nullptr, nullptr, nullptr,
+                 nullptr, 0.26f).clicked) {
+        setEnvironmentOpen(!mEnvironmentOpen);
+    }
     if (mAnimationOpen) {
         const UIRect animRect{
             16.0f, 204.0f, 480.0f,
             std::max(260.0f, h - 224.0f)};
         renderAnimationPanel(window, animRect);
+    }
+    if (mEnvironmentOpen) {
+        const UIRect envRect{
+            16.0f, 204.0f, 480.0f,
+            std::max(300.0f, h - 224.0f)};
+        renderEnvironmentPanel(window, envRect);
     }
 
     std::vector<EditorObjectRef> objects;

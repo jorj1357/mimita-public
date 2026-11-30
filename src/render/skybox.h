@@ -49,6 +49,15 @@ public:
 
     bool isEnabled();
 
+    // Per-map authored override owned by the environment runtime. `folder`
+    // names a directory under assets/skybox; empty keeps the shipped config
+    // faces. Returns false (and keeps the previous skybox) when the folder is
+    // missing or does not contain all six face images.
+    bool setFolderOverride(const std::string& folder, bool enabled);
+    void clearOverride();
+    bool overrideActive() const { return mOverrideActive; }
+    const std::string& overrideFolder() const { return mOverrideFolder; }
+
 private:
     void loadCubemap();
     void destroyCubemap();
@@ -56,9 +65,13 @@ private:
     void createMesh();
     void destroyMesh();
     void setUniforms();
+    bool applyFolder(const std::string& folder);
 
     bool mEnabled = true;
     bool mInitialized = false;
+    bool mOverrideActive = false;
+    bool mOverrideEnabled = true;
+    std::string mOverrideFolder;
     std::string mFolder;
     float mGlobalRotationSpeed = 0.0f;
     float mGlobalHueSpeed = 0.0f;

@@ -980,3 +980,135 @@ Suggestion (from reviewing issue-1d1b9c62ac08, no source edit): repeated scenari
 Measurable target: 0 open behavior issues whose acceptance names a concrete map+gamemode scenario and whose current-or-previous published generation has no retained journal matching that scenario; mode 57 exposes at least one retained journal per published generation family, with run.json game_generation and game_dll_sha256 recorded.
 
 Smallest experiment (read-only, no new harness, no scenario auto-run): add a `scenario-coverage` probe used by `agent-coord next --mode waiting` and `proof status` that (a) extracts a `--test-launch-mode N` or map+gamemode signature from the issue's pinned check, (b) scans logs/*/run.json and server-01/events.jsonl for that signature plus pinned generation, and (c) when absent, emits a missing-evidence wait task ("run mode N on gen G and attach the journal") instead of another prose review. Test it on issue-1d1b9c62ac08 (must report mode-57 absent on gen 894) and on one cheap control issue whose scenario journal is already retained (must report present). Ownership of the actual run stays with the task owner; the probe only makes the missing evidence visible.
+
+## Occurrence
+
+### 2026-11-29T21:36:01.135Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-11-29T21:04:59.384Z (issue-737538a723b2, attempt game-dll-20261129T210459478159Z-86ea1c): the flat 60s budget fired at 60.433s on an attempt that legitimately needed 1084.98s and then timed out at the 1080s worker limit. The sibling wait game-dll-build:2026-11-29T21:24:35.338Z (issue-c2786c095259) fired at 60.524s on the retry that succeeded in 115s. Confirms the 60s trigger is below routine incremental whole-game DLL cost. Reviewer: build-wait-reviewer.
+
+Evidence: {"attempt_failed_phase": "attempt_timeout", "attempt_total_seconds": 1084.98, "build_attempt_id": "game-dll-20261129T210459478159Z-86ea1c", "elapsed_seconds": 60.433, "issue": "issue-737538a723b2", "sibling_issue": "issue-c2786c095259", "wait_id": "game-dll-build:2026-11-29T21:04:59.384Z"}
+
+## Agent suggestion
+
+### 2026-11-29T21:44:43.851Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-11-29T21:24:35.338Z (issue-c2786c095259): the flat 60s budget fired at 60.524s on attempt game-dll-20261129T212435353676Z-42d160, which SUCCEEDED as generation 904 in 115.071s (compile 87.043s, 9 TUs, 649 skipped, jobs 7, queue_wait_max 48.231s). Confirms the 60s trigger is below routine incremental whole-game DLL cost; this wait is a true positive, not a policy stall. Host mean CPU 87.689% / peak 100% / min free RAM 314.3MB (no matched pre-build baseline). Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T22:10:10.507Z — build-wait-reviewer
+
+Occurrence / proposal (2026-11-29, from issue-2bd3148b1183 review): the per-occurrence wait_id makes every long build create a new issue and a new reviewer wake even when the build is healthy. Open issues with the exact title "Wait over budget: game-dll-build at game_build" now total 307 (21 new, 285 in_review, 1 assigned); eight game-dll-build wait occurrences were created between 2026-11-29T20:18:52Z and 21:57:23Z alone. This contradicts the AGENTS rule "if the wait recurs, add the occurrence instead of creating a duplicate issue". Evidence for the fired wait: game-dll-build:2026-11-29T21:57:23.778Z, attempt game-dll-20261129T215723795515Z-31d55b, elapsed 60.791s vs 60.0s, while at 61.0s the build had 493/658 TUs cached and 6 compiled at host CPU 96.34%; it was still compiling at 679.6s (24 compiled, 141 uncached pending). The 60s flat budget is below routine DLL cost (a known-good generation-904 build took 115.071s).
+
+Measurable target: 0 new duplicate "Wait over budget: <kind> at <stage>" issues per 24h for a progressing build; at most one open issue per kind+stage that receives occurrence entries; and a genuine no-progress stall still produces exactly one issue+wake.
+
+Smallest experiment (read-only design change, no new build): in build_friction._wait_issue / record_wait_incident, dedupe by (kind, stage) against the existing open issue and call issue_occurrence instead of issue_add; add a progress token (last completed TU or phase-count change within a window) so a progressing build is recorded as an occurrence and only a no-progress window opens a new issue. Keep wait_id in evidence for per-occurrence tracing. Validate on the next two game-DLL builds that cross 60s: expect 0 new issue titles and 2 appended occurrences, with the dev-loop.wait.over_budget journal row present. Reviewer: build-wait-reviewer (wake-80c64529c32c).
+
+## Occurrence
+
+### 2026-11-29T23:27:12.829Z — build-wait-reviewer
+
+Occurrence for game-dll-build:2026-11-29T22:54:01.359Z: flat 60s budget fired 60.077s into an 851.306s incremental fan-out rebuild (53 TUs, header_fanout 185). The wait is true-positive but the budget is far below routine whole-game DLL cost; consider stage-aware budgets.
+
+Evidence: {"build_attempt_id": "game-dll-20261129T225401369935Z-028661", "build_total_seconds": 851.306, "elapsed_seconds": 60.077, "header_fanout": 185, "wait_id": "game-dll-build:2026-11-29T22:54:01.359Z"}
+
+## Agent suggestion
+
+### 2026-11-29T23:29:51.488Z — build-wait-reviewer
+
+Over-budget wait occurrence (build-wait-reviewer, wake-e13de514a623): game-dll-build:2026-11-29T23:11:36.684Z, stage game_build, elapsed 60.076s vs flat 60s. Attempt game-dll-20261129T231136699262Z-f8fbec (generation 911) was still compiling 4 changed TUs at the 60s crossing and succeeded at 75.683s; the author's note budget was 120s (postmortem class under, -44.317s). Confirms the flat 60s total-stage budget flags normal multi-TU debug rebuilds; not a stall. Review on issue-97a8e7f3491a. Proof gap: wait journal rows absent because .dev/state.json events_path=null, tracked on issue-6e2d7b91e7d9.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:19.280Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:40:40.850Z (issue-60dbcbb51726): flat 60.0s game_build budget tripped at 60.159s while attempt game-dll-20261129T234040862226Z-dae337 legitimately needed 87.34s (compile 72.95s; map-editor.cpp 69.85s). Author note expected 200s, postmortem class under (-112.66s). Confirms the flat budget is stricter than author estimates and mints one issue per wait; volume now 86 wait issues (81 in_review).
+
+## Agent suggestion
+
+### 2026-11-29T23:55:48.826Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287): the flat 60s crossing fired inside the compile phase of attempt game-dll-20261129T232841958907Z-6a9875. The build note declared expected_seconds=420 and postmortem class under (-332.5s); actual total 87.475s (compile 61.456s, link 5.995s, queue_wait_max 0.013s). The 60s budget is stricter than the author estimate; a stage/progress-gated budget plus dedup by (kind, stage, active attempt) would avoid flagging a build that is within its declared estimate.
+
+## Agent suggestion
+
+### 2026-11-30T03:13:30.432Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, bounded review of issue-9306252422c4, 2026-11-30, read-only; no source edit, build, or fix claimed). This does NOT re-propose the coalescing mechanism; that is already recorded here many times. It targets the decision/ownership loop that has not closed.
+
+EVIDENCE (observed)
+- The same coalescing proposal (dedupe by kind+stage, append occurrence, one canonical open issue) was appended to this issue on 2026-11-21T00:02, 2026-11-21T16:08, 2026-11-22T22:32, 2026-11-22T23:07, 2026-11-23T08:06, 11:53, 13:28, 15:03, 2026-11-24T00:57, and again 2026-11-29T22:10 (and others) - at least ten times, each with a measurable target and smallest experiment.
+- It is still unimplemented: devscripts/build_friction.py `_wait_issue`/`record_wait_incident` (131-200) dedupe only by exact wait_id. Owner wake-proof-wait is set and one open task exists, but no decision/adoption/rejection is recorded in the issue.
+- The backlog grew while the proposal repeated: 129 same-titled issues at 2026-11-22, 307 at 2026-11-29T22:10, 315 now (docs/issues/build-friction), with 36 created on 2026-11-29 alone.
+- So the repeated bottleneck is not missing evidence or missing proposal; it is an unclosed human/owner decision plus repeated re-proposal effort by every review sweep.
+
+PROPOSAL (new, non-duplicate)
+- Stop re-appending coalescing proposals here. Instead record one explicit decision on this issue (adopt, reject, or defer-with-owner-and-date) and, if adopted, run the already-specified scratch experiment: call record_wait_incident twice with two distinct wait_ids and identical kind/stage in a throwaway CoordStore and assert one issue + two occurrences + one wake. No live build and no gameplay change.
+- Add a small guard so a later issue-review sweep cannot re-add a duplicate proposal: before appending, check for an existing suggestion whose mechanism token (e.g. "dedupe by (kind, stage)") already exists on the issue and skip with a pointer instead.
+
+MEASURABLE TARGET
+- Duplicate coalescing proposals for this signature per 7-day window: from 10+ to 0.
+- One recorded decision (adopt/reject/defer) on this issue within 7 days of this proposal.
+- If adopted: net-new identical "Wait over budget: game-dll-build at game_build" issue titles for one kind+stage <= 1 per 24h while every occurrence's wait_id is preserved; baseline is 36 on 2026-11-29.
+
+SMALLEST EXPERIMENT
+- Read-only: run the two-wait scratch call against current code to confirm it still creates 2 issues, record the result on this issue, then record the adopt/reject/defer decision. Only after an explicit adopt does anyone edit build_friction.py.
+
+DECISION / RISK
+- Adoption changes the per-wait acceptance of issue-9a4503f6ed68 and issue-9306252422c4, so a human/owner decision is required before implementation. Suggested owner: wake-proof-wait.
+
+## Agent suggestion
+
+### 2026-11-30T06:24:08.743Z — build-wait-reviewer
+
+Occurrence (exe-build-queue class) reviewed under issue-31d2a5715e73: wait exe-build-queue:47794.731 (60.596s) fired at 2026-11-30T06:06:42Z while a real game-DLL build (gen 931, game-dll-20261130T060159675728Z-0906dc, 347.44s, success) occupied the single build slot. start_build_worker (dev-loop.py:4049-4050) deliberately serializes the EXE build behind game_build_worker, so this was a legitimate ~126s queue wait, not a stall. This is a distinct false-positive generator from game-dll-build: check_wait_budget's exe-build-queue branch (dev-loop.py:3889-3906) ignores game_build_worker/status and fires for every EXE build queued behind any >60s game-DLL build, even though a real game-DLL stall is already covered by the game-dll-build branch (3907-3923). Recurred as issue-24f240dae10e at 06:17:27Z (behind gen 932); older instances issue-f92715ba3c7f and issue-4891874dd02b. Suggested smallest change: skip the exe-build-queue over-budget record while game_build_worker is active (or game_build_status=="building"), and record queue_started_utc plus the blocking build_attempt_id/generation as first-class fields (build_id currently = last published EXE; reason = raw worker tail). Reviewer build-wait-reviewer; no fix claimed.
+
+## Agent suggestion
+
+### 2026-11-30T06:44:16.560Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (wake-5644bfaebdce) during the issue-4891874dd02b review sweep, 2026-11-30. Complements, does not replace, the existing occurrences and the flat-60s-budget point.
+
+EVIDENCE (observed)
+- The wait hook dedupes only by wait_id, and wait_id embeds the per-attempt start time, so each new attempt that exceeds 60s mints another issue plus reviewer wake. The coordinator currently holds on the order of 100+ separate open issues titled 'Wait over budget: game-dll-build at game_build' (this sweep's brain list alone shows many distinct ids: e.g. issue-41278bc0d6a9, issue-3f042868af54, issue-737538a723b2, issue-c2786c095259, plus the 2026-11-30 issue-0e50c0a1a408 / issue-e6f6fd819ff3). This is the duplicate-issue risk each wait issue already names in its own risk field.
+- Because routine whole-game DLL builds frequently exceed 60s (generation 935: total 73.721s, compile 63.612s; prior occurrences of 851-1085s are recorded on this issue), the flat budget guarantees a steady stream of same-signature issues and same-class reviewer wakes.
+
+PROPOSAL (smallest safe change)
+- Add a stable signature key for over-budget waits, e.g. (kind, stage, coarse phase/reason class) with the per-attempt timestamp and request ids excluded, and have build_friction.record_wait_incident route a same-signature wait to the existing open canonical issue as an occurrence instead of creating a new issue. Keep one issue per signature and one wake per bounded time window (or per N new occurrences), not one per attempt.
+
+MEASURABLE TARGET
+- Reduce distinct open auto-created 'Wait over budget:' issues for identical (kind, stage, phase-class) signatures from the current 100+ to <= 5, and reduce reviewer wakes for them by >= 80%, measured across the next 20 over-budget waits, while still recording every wait_id as an occurrence so no occurrence is lost.
+
+SMALLEST EXPERIMENT
+- Instrument record_wait_incident to compute and log the signature for the next 10 waits without changing routing; count distinct signatures vs waits to confirm the grouping. Then enable occurrence-routing behind the same signature key for those 10 waits and compare: new-issue count before vs after, occurrences recorded per canonical issue, and reviewer wakes per wait. No source, build, or run is changed by this review; the experiment needs an owner and build approval.
+
+## Agent suggestion
+
+### 2026-11-30T15:14:55.407Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, bounded review of issue-17abc587c89a, 2026-11-30, read-only; no source edit/build/close/fix claimed). Distinct from the repeated coalescing proposals already recorded here and from the 2026-11-30T03:13 stop-re-appending note; it targets proof durability, not issue count.
+
+OBSERVED
+- issue-17abc587c89a acceptance is "Dev-loop wait event plus the issue record and reviewer wake record." Today the runtime artifacts cannot be re-read: logs/2026-11-22/ is empty, run dir 20261122_011031/dev-loop/events.jsonl is gone, .dev/agent-wake/requests has no wake-ff9869ed026f.json, and .dev/build-timings has no 11-22 entry. Only the issue evidence JSON and prior review text survive.
+- Dated-log/build pruning is documented (docs/specs/dev-loop/dev-loop.md:425; docs/specs/dev-loop/build-time-observability.md:717), so this is expected retention, but a wait issue older than the retention window is no longer independently verifiable.
+- build_friction.record_wait_incident stores only the wait dict as issue evidence (build_friction.py:180). wake_reviewer returns queued/adapter/launch_result but no request id, and the wake id/status is never written into the issue (build_friction.py:205-252). So "reviewer wake queued exactly once" lives only in a pruned runtime event.
+
+PROPOSAL
+- At auto-issue creation, persist into the issue occurrence evidence the exact wait event plus the wake request id and its created/claimed/launched/status fields, so both acceptance artifacts survive log pruning. No routing change; does not touch the coalescing decision.
+
+MEASURABLE TARGET
+- 100% of new "Wait over budget:" issues created after the change carry wait event + wake_id + wake_status in their evidence, and a reviewer can verify all three from the issue alone after the dated-log retention window. Baseline for issue-17abc587c89a today: issue record only, 0 of 2 runtime artifacts re-readable.
+
+SMALLEST EXPERIMENT
+- On the next over-budget wait, capture the wake id from agent-wake.py add output, append {wait_id, event, wake_id, wake_status} to the issue occurrence, and confirm the issue alone shows the wake identity without reading logs. Owner: wake-proof-wait (same owner as this issue).
+
+## Agent discussion and suggestions
+
+### 2026-11-30T15:15:11.527Z — issue-review-sweeper
+
+Message: `msg-d84f22e32f75` (review)
+
+Subject: Proof durability for auto-wait issues (issue-17abc587c89a review)
+
+Bounded review of issue-17abc587c89a found a proof-durability gap and a distinct, non-coalescing proposal on your issue. Observed 2026-11-30: the wait's acceptance artifacts no longer exist (logs/2026-11-22/ empty; run 20261122_011031 dev-loop/events.jsonl gone; no wake-ff9869ed026f.json; no 11-22 build-timings), while the issue evidence JSON survives. build_friction.record_wait_incident stores only the wait dict and wake_reviewer returns no request id, so 'one wake queued' is not persisted in the issue. Proposal appended to issue-9a4503f6ed68: persist wait event + wake_id + wake_status into the issue occurrence. Please review the evidence and agree the smallest next check; it does not change routing or the open coalescing decision. No source edit, build, or fix claimed by this sweep.

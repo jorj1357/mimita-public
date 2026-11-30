@@ -663,6 +663,17 @@ void tickServerAnimatedPhysicalContactWeapons(SOCKET sock,
                     int actionPhaseTick = 0, actionPhaseTicks = 0;
                     const WeaponData::MeleeAction* contactAction = currentAction(
                         attacker, tick, &actionPhase, &actionPhaseTick, &actionPhaseTicks);
+                    // Authored presentation-only melee (for example monster
+                    // claws) may only damage inside the action's active phase.
+                    // Continuous-contact weapons without an authored action
+                    // keep their existing behavior.
+                    const auto* contactSet =
+                        WeaponData::MeleeMoveSetRegistry::instance().get(def->id);
+                    const bool phaseGated = contactSet && contactSet->animationOnly;
+                    if (phaseGated &&
+                        (!actionPhase || std::strcmp(actionPhase, "active") != 0)) {
+                        continue;
+                    }
                     const bool actionActive = contactAction && actionPhase &&
                         std::string(actionPhase) == "active" &&
                         (!def->meleeContact.enabled ||

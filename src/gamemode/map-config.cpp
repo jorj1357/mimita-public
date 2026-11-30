@@ -35,6 +35,71 @@ uint64_t diagnosticContentHash(const std::string& value)
     return hash;
 }
 
+float wrapHours(float hour)
+{
+    hour = std::fmod(hour, 24.0f);
+    if (hour < 0.0f) hour += 24.0f;
+    return hour;
+}
+
+} // namespace
+
+void clampMapEnvironment(MapEnvironmentConfig& env)
+{
+    auto clamp01 = [](float value) {
+        return std::clamp(value, 0.0f, 1.0f);
+    };
+    env.fogColor = glm::vec3(clamp01(env.fogColor.r), clamp01(env.fogColor.g),
+                             clamp01(env.fogColor.b));
+    env.ambientColor = glm::vec3(clamp01(env.ambientColor.r),
+                                 clamp01(env.ambientColor.g),
+                                 clamp01(env.ambientColor.b));
+    env.fogStartM = std::clamp(env.fogStartM, 0.0f, 5000.0f);
+    env.fogEndM = std::clamp(env.fogEndM, 0.0f, 5000.0f);
+    if (env.fogEndM > 0.0f && env.fogEndM < env.fogStartM)
+        env.fogEndM = env.fogStartM;
+    env.fogDensity = std::clamp(env.fogDensity, 0.0f, 0.25f);
+    env.ambientIntensity = std::clamp(env.ambientIntensity, 0.0f, 4.0f);
+    env.startHour = wrapHours(env.startHour);
+    env.cycleSeconds = std::clamp(env.cycleSeconds, 10.0f, 86400.0f);
+    env.dayIntensity = std::clamp(env.dayIntensity, 0.0f, 4.0f);
+    env.nightIntensity = std::clamp(env.nightIntensity, 0.0f, 4.0f);
+    env.skyboxFolder.erase(0, env.skyboxFolder.find_first_not_of(" \t\r\n"));
+    if (!env.skyboxFolder.empty())
+        env.skyboxFolder.erase(env.skyboxFolder.find_last_not_of(" \t\r\n") + 1);
+}
+
+uint64_t mapEnvironmentHash(const MapEnvironmentConfig& env)
+{
+    std::ostringstream out;
+    out.precision(6);
+    out << (env.present ? 1 : 0) << '|'
+        << (env.skyboxEnabled ? 1 : 0) << '|' << env.skyboxFolder << '|'
+        << (env.fogEnabled ? 1 : 0) << '|'
+        << env.fogColor.r << ',' << env.fogColor.g << ',' << env.fogColor.b << '|'
+        << env.fogStartM << ',' << env.fogEndM << ',' << env.fogDensity << '|'
+        << (env.fogDensityMode ? 1 : 0) << '|'
+        << (env.rainEnabled ? 1 : 0) << '|'
+        << env.ambientColor.r << ',' << env.ambientColor.g << ',' << env.ambientColor.b << '|'
+        << env.ambientIntensity << '|'
+        << (env.dayNightEnabled ? 1 : 0) << '|'
+        << env.startHour << ',' << env.cycleSeconds << ','
+        << env.dayIntensity << ',' << env.nightIntensity;
+    return diagnosticContentHash(out.str());
+}
+
+float mapEnvironmentTimeOfDay(const MapEnvironmentConfig& env, uint64_t tick)
+{
+    const float cycle = std::max(10.0f, env.cycleSeconds);
+    const double tickSeconds = (double)tick / 60.0;
+    const double dayLength = (double)cycle;
+    double phase = std::fmod(tickSeconds / dayLength, 1.0);
+    if (phase < 0.0) phase += 1.0;
+    return wrapHours(env.startHour + (float)(phase * 24.0));
+}
+
+namespace {
+
 std::filesystem::file_time_type getLastWrite(const std::string& path)
 {
     std::error_code ec;
@@ -394,6 +459,33 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"radius", pad.radius}, {"rechargeTicks", pad.rechargeTicks},
             {"enabled", pad.enabled}
         });
+    }
+    if (current.environment.present) {
+        const MapEnvironmentConfig& env = current.environment;
+        root["environment"] = {
+            {"present", true},
+            {"skybox_enabled", env.skyboxEnabled},
+            {"skybox_folder", env.skyboxFolder},
+            {"fog_enabled", env.fogEnabled},
+            {"fog_color", {env.fogColor.r, env.fogColor.g, env.fogColor.b}},
+            {"fog_start_m", env.fogStartM},
+            {"fog_end_m", env.fogEndM},
+            {"fog_density", env.fogDensity},
+            {"fog_density_mode", env.fogDensityMode},
+            {"rain_enabled", env.rainEnabled},
+            {"ambient_color", {env.ambientColor.r, env.ambientColor.g,
+                               env.ambientColor.b}},
+            {"ambient_intensity", env.ambientIntensity},
+            {"daynight_enabled", env.dayNightEnabled},
+            {"start_hour", env.startHour},
+            {"cycle_seconds", env.cycleSeconds},
+            {"day_intensity", env.dayIntensity},
+            {"night_intensity", env.nightIntensity}
+        };
+    } else {
+        // The registry owns this key now: a reset removes the authored block
+        // instead of leaving the previous file copy in place.
+        root.erase("environment");
     }
     return root;
 }
@@ -1132,6 +1224,46 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 pad.enabled = item.value("enabled", true);
                 next.boostPads.push_back(std::move(pad));
             }
+        }
+
+        if (root.contains("environment") && root["environment"].is_object()) {
+            const auto& envJson = root["environment"];
+            MapEnvironmentConfig env;
+            env.present = envJson.value("present", true);
+            env.skyboxEnabled = envJson.value("skybox_enabled", env.skyboxEnabled);
+            env.skyboxFolder = envJson.value("skybox_folder", std::string{});
+            env.fogEnabled = envJson.value("fog_enabled", env.fogEnabled);
+            if (envJson.contains("fog_color") && envJson["fog_color"].is_array() &&
+                envJson["fog_color"].size() >= 3) {
+                env.fogColor = glm::vec3(
+                    envJson["fog_color"][0].get<float>(),
+                    envJson["fog_color"][1].get<float>(),
+                    envJson["fog_color"][2].get<float>());
+            }
+            env.fogStartM = envJson.value("fog_start_m", env.fogStartM);
+            env.fogEndM = envJson.value("fog_end_m", env.fogEndM);
+            env.fogDensity = envJson.value("fog_density", env.fogDensity);
+            env.fogDensityMode = envJson.value("fog_density_mode", env.fogDensityMode);
+            env.rainEnabled = envJson.value("rain_enabled", env.rainEnabled);
+            if (envJson.contains("ambient_color") &&
+                envJson["ambient_color"].is_array() &&
+                envJson["ambient_color"].size() >= 3) {
+                env.ambientColor = glm::vec3(
+                    envJson["ambient_color"][0].get<float>(),
+                    envJson["ambient_color"][1].get<float>(),
+                    envJson["ambient_color"][2].get<float>());
+            }
+            env.ambientIntensity =
+                envJson.value("ambient_intensity", env.ambientIntensity);
+            env.dayNightEnabled =
+                envJson.value("daynight_enabled", env.dayNightEnabled);
+            env.startHour = envJson.value("start_hour", env.startHour);
+            env.cycleSeconds = envJson.value("cycle_seconds", env.cycleSeconds);
+            env.dayIntensity = envJson.value("day_intensity", env.dayIntensity);
+            env.nightIntensity =
+                envJson.value("night_intensity", env.nightIntensity);
+            clampMapEnvironment(env);
+            next.environment = std::move(env);
         }
 
         Debug::warn(Debug::Category::Duel,

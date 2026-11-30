@@ -85,6 +85,12 @@ animation, active hit volumes, damage bounds, sounds, and cooldown are data;
 the existing shared melee, animation, and damage owners execute them.
 
 The initial swing timeline is idle -> windup -> active -> recovery -> idle.
+Each phase carries an authored attachment transform on top of the part pose
+(see the action phase pose contract in
+[`../animations/animations.md`](../animations/animations.md#action-phase-pose-contract-2026-11-29)).
+`return` is a presentation-only segment that settles to idle; it is never
+damage-eligible. The same action data is used by player swings, NPC melee, and
+monster attacks; no weapon-only damage or phase path exists.
 The bat's authored dense feel is visual/physics presentation metadata and must
 not be inferred from its visible volume for actor damage. If world impact mass
 or destructible-world interaction is requested, it remains governed by that
@@ -97,7 +103,10 @@ separate contact profile.
 - Reopen the item and verify the primitive model, keyframes, and phase markers
   persist through save/reload and undo/redo.
 - Equip the bat in a live Juggernaut match and confirm idle, windup, active,
-  recovery, and return-to-idle presentation.
+  recovery, and return-to-idle presentation; the attachment transform follows
+  each phase and the active window matches the authored markers.
+- Confirm an NPC using the same action data (claws/melee) samples the same
+  phases and attachment from the server-owned evaluator.
 - Confirm the active red hit volumes match the damaging swept geometry.
 - Record close and edge contacts in the live `events.jsonl`; each accepted hit
   applies at least 10 damage, proximity affects damage monotonically, and each

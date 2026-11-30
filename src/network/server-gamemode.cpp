@@ -5529,6 +5529,17 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
                 MatchRoleRegistry::instance().get(gm.teams[team].role)) {
             if (role->health > 0) rosterNpcHealth = role->health;
         }
+        // The roster mirror is broadcast before the real body exists, so it must
+        // already carry the authored avatar identity. Otherwise the client binds
+        // the default model on the first snapshot and never rebinds for an NPC
+        // whose role avatar arrives one tick later.
+        std::string rosterNpcAvatar;
+        const MatchRoleDefinition* rosterRole =
+            MatchRoleRegistry::instance().get(gm.teams[team].npcRole);
+        if (!rosterRole)
+            rosterRole = MatchRoleRegistry::instance().get(gm.teams[team].role);
+        if (rosterRole && !rosterRole->avatarName.empty())
+            rosterNpcAvatar = rosterRole->avatarName;
         while (have < needed) {
             while (npcs.find(nextId) != npcs.end() || players.find(nextId) != players.end()) ++nextId;
             ServerNpc npc;
@@ -5538,6 +5549,7 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
             npc.yaw = team == 0 ? 0.0f : 3.14159265f;
             npc.health = rosterNpcHealth;
             npc.matchTeam = (int)team;
+            npc.avatarName = rosterNpcAvatar;
             npcs.emplace(nextId, npc);
             d.teamRosterNpcIds.push_back(nextId);
             StructuredLogger::instance().writeEvent(
@@ -9228,6 +9240,18 @@ bool rebuildServerAuthoredGeometry(SOCKET sock,
 
 } // namespace
 
+namespace {
+// File-local environment replication tracker. The map-load branch initializes
+// it, so a generation reload starts from the current authored hash instead of
+// broadcasting an unchanged environment.
+struct EnvironmentBroadcastTracker {
+    uint64_t lastHash = 0;
+    uint64_t pendingHash = 0;
+    uint64_t pendingSinceMs = 0;
+};
+EnvironmentBroadcastTracker gEnvBroadcast;
+} // namespace
+
 void serverGamemodeTick(SOCKET sock,
                     std::unordered_map<uint32_t, ServerPlayer>& players,
                     HeadlessWorld& world,
@@ -9274,6 +9298,9 @@ void serverGamemodeTick(SOCKET sock,
         loadedMapConfigId = d.mapId;
         lastMapConfigPollMs = mapPollNow;
         serverMarkAuthoredGeometryApplied();
+        gEnvBroadcast.lastHash =
+            mapEnvironmentHash(MapConfigRegistry::instance().environment());
+        gEnvBroadcast.pendingHash = gEnvBroadcast.lastHash;
     } else if (mapPollNow - lastMapConfigPollMs >= 250) {
         MapConfigRegistry::instance().pollReload();
         lastMapConfigPollMs = mapPollNow;
@@ -9330,6 +9357,42 @@ void serverGamemodeTick(SOCKET sock,
             !d.authoredRebuildInFlight)
             serverQueueAuthoredGeometryRebuild(d, world, d.mapId, signature,
                                                 tick);
+    }
+    // Environment-only edits do not change the geometry signature, so nothing
+    // above resends the authored config. Detect a saved environment change and
+    // reuse the existing reliable map config snapshot as the replication path.
+    // Preview edits stay local until the author saves (registry not dirty).
+    {
+        const uint64_t envHash =
+            mapEnvironmentHash(MapConfigRegistry::instance().environment());
+        if (envHash != gEnvBroadcast.lastHash) {
+            if (gEnvBroadcast.pendingHash != envHash) {
+                gEnvBroadcast.pendingHash = envHash;
+                gEnvBroadcast.pendingSinceMs = mapPollNow;
+            } else if (!MapConfigRegistry::instance().dirty() &&
+                       mapPollNow - gEnvBroadcast.pendingSinceMs >= 250 &&
+                       !d.geometryRebuildPending && !d.authoredRebuildInFlight) {
+                gEnvBroadcast.lastHash = envHash;
+                serverBroadcastMapConfigSnapshot(sock, players, totalPacketsOut);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "env.snapshot.broadcast", d.mapId,
+                    "saved environment edit replicated through the authored "
+                    "map config snapshot",
+                    tick,
+                    nlohmann::json{{"map", d.mapId},
+                                   {"environment_hash", envHash},
+                                   {"environment_present",
+                                    MapConfigRegistry::instance()
+                                        .environment().present},
+                                   {"config_revision",
+                                    MapConfigRegistry::instance().revision()},
+                                   {"players", players.size()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        } else {
+            gEnvBroadcast.pendingHash = envHash;
+        }
     }
     payloadSyncCartFromMap(d, tick);
     if (d.hasPendingObjectiveGive) {
@@ -10180,13 +10243,52 @@ void serverGamemodeTick(SOCKET sock,
     }
 
     // ── Shared FFA/TDM/elimination match mode state machine ─────────
-    // Any mode with a generic win condition (e.g. last_team_standing) uses the
-    // same lifecycle instead of requiring a mode-specific branch.
-    if (d.npcWaves || d.persistentNpcSpawns || d.matchMode == "ffa" || d.matchMode == "tdm" ||
-        d.matchMode == "bloodtest" ||
-        d.winCondition == "first_to_score" ||
+    // Any mode with a generic win condition (e.g. last_team_standing) or a
+    // managed team-roster NPC policy uses the same lifecycle instead of
+    // requiring a mode-specific branch. The roster policy is checked here so a
+    // newly registered community mode (e.g. rpg_goblin -> goblin_test) starts
+    // rounds without adding its id to a hardcoded list.
+    const bool managedByPolicy = activeModeRules.npcSpawnPolicy == "team_roster";
+    const bool managedByWinCondition = d.winCondition == "first_to_score" ||
         d.winCondition == "last_team_standing" ||
-        d.winCondition == "last_actor_alive")
+        d.winCondition == "last_actor_alive";
+    const bool managedLifecycle = d.npcWaves || d.persistentNpcSpawns ||
+        d.matchMode == "ffa" || d.matchMode == "tdm" ||
+        d.matchMode == "bloodtest" || managedByPolicy || managedByWinCondition;
+    // One owner-level diagnostic per match: which branch the running mode takes
+    // and the exact inputs behind that decision. Without it a managed mode that
+    // silently falls through to the 1v1 duel machine leaves no journal trace.
+    static uint32_t sLastLifecycleClassDuelId = 0;
+    if (sLastLifecycleClassDuelId != d.duelId) {
+        sLastLifecycleClassDuelId = d.duelId;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "gamemode.lifecycle.classified", d.matchMode,
+            managedLifecycle ? "managed FFA/TDM lifecycle"
+                             : "1v1 duel lifecycle",
+            tick,
+            nlohmann::json{
+                {"mode", d.matchMode},
+                {"community_mode", d.communityMode},
+                {"registry_has_mode",
+                 GamemodeRegistry::instance().has(d.matchMode)},
+                {"npc_spawn_policy", activeModeRules.npcSpawnPolicy},
+                {"npc_waves", d.npcWaves},
+                {"persistent_npc_spawns", d.persistentNpcSpawns},
+                {"win_condition", d.winCondition},
+                {"victory_condition", d.victoryCondition},
+                {"objective_rounds", d.objectiveRounds},
+                {"phase", (int)d.phase},
+                {"map_only", d.mapOnly},
+                {"enabled", d.enabled},
+                {"teams", activeModeRules.teams.size()},
+                {"managed_lifecycle", managedLifecycle},
+                {"active_players", countActivePlayers(players)},
+                {"npc_count", npcs.size()},
+                {"duel_id", d.duelId}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    if (managedLifecycle)
     {
         if (d.stateBroadcastPending)
         {

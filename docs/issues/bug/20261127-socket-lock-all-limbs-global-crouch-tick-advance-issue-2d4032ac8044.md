@@ -443,3 +443,56 @@ expected_behavior: NPC aiming arms smoothly tracks the intended aim target witho
 acceptance: Pinned runtime correlates aim target, limb pose, actor transform, and tick; visual result is smooth and tracking matches target for representative NPC/player cases.
 paths: ['src/animation', 'src/npc', 'src/entities', 'docs/specs/animations/animations.md']
 context_id: ctx-ca87f99c19c6
+
+## Scheduled independent review
+
+### 2026-11-30T05:48:21.132Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-f619368947f0 after 1064 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-no-aim-proof-gen927)
+
+### 2026-11-30T05:56:57.047Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), read-only. No source edit, build, issue close, or fix claim.
+
+OBSERVED FACTS
+- Readiness at review time: ready=true, score=8, missing=[], tasks=0, state=in_review. The issue has no dedicated proof task; its `evidence` pointer is evidence-d908d7fc1536 (gen 880 weapon-pose, proven 2026-11-29T04:38).
+- Animation code changed after the last review. Commit d4745fbc (2026-11-29 11:48 -0500, "untested things ... anims and npc behaior needsbetttering") added foot-IK skip-reason telemetry (FootIkResult::skipReason 1-5 in src/entities/animation-procedural-solver.{h,cpp}; anim.ik.skip emission in src/entities/player-animation.cpp) and appended the user quote that became the current expected_behavior/acceptance (smoother NPC arm aim). `git log --since 2026-11-29 04:40` shows no later commit touching animation-procedural-solver.*, player-animation.cpp, or animation-gait.*. So the animation code under review is the d4745fbc state.
+- Current published generation 929 (build/game/current.json) changed only src/vehicles/vehicle-test-driver.cpp; no animation path. Generation 927 (DLL sha256 6e0cd83a6b0eb53072c962c104980c7d9031a96ea198406210c11b68f5b5006a) changed only map-editor.cpp, server-npcs.cpp, server.cpp, physical-entity.cpp + added server-perf-flags.h. Builds 900/904/927/929 add no animation changes.
+- Latest journal in the issue's exact reported mode: run 20261130_054559, gen 927, Juggernaut Horde (dust2cyberiav4), client-01 journal logs/2026-11-30/20261130_054559/client-01/events.jsonl, parallel_agent_test profile .dev/tmp/horde-100-npc-proof.json. Event counts: 323 anim.npc.ticklocked, 219 AIMBODY_LIVE_SAMPLE, 0 anim.pose.aim, 0 anim.ik.foot, 0 anim.ik.skip.
+  * Tick advance still holds at gen 927: clip_tick advances e.g. NPC-200096 walk 2.0..183.99995 (98 rows, 74 distinct values), NPC-200094 sprint 1.0..82.0 (81 rows); only 6 of 323 rows are <=1.0 (first/spawn row). Positive corroboration for the tick-advanced-NPC item, not a new proof of aim.
+  * Normal aim is NOT active: all 218 AIMBODY raw samples carry normal_movement_arm_aim_active=false, has_normal_arm_aim_target=false, arms_mode=hybrid (fixed-string counts on escaped raw). This run measures ragdoll/hybrid pose, not NPC arm aim, so it does not exercise the current acceptance (aim target vs limb pose vs tick).
+  * Hybrid final-vs-procedural-target angular gap (truncated raw; per-part order torso/head/leftArm/rightArm/leftLeg/rightLeg), n=219 per part: torso median 0.13 p90 0.40 max 11.14 deg; head median 2.00 p90 5.83 max 25.40; leftArm median 0.14 p90 0.26 max 11.30; rightArm median 0.14 p90 0.27 max 11.28; leftLeg median 0.59 p90 2.01 max 67.35; rightLeg median 0.35 p90 2.22 max 55.70. This is rendered-vs-hybrid-target, not vs actual aim target, so it is not aim proof; the head and leg tails are candidate smoothness concerns to measure on the aim path.
+- Earlier post-d4745fbc runs show the same gap: 20261129_203820 (gen 900, horde, 192 AIMBODY, all aim inactive), 20261129_204856 (gen 900, Fun Counter Strike, 353 AIMBODY, all aim inactive), 20261129_212703 (gen 904, horde, 308 AIMBODY, all aim inactive). No anim.pose.aim exists in any journal from 2026-11-29 20:00 onward or on 2026-11-30.
+- Foot IK: the last review (gen 880, run 20261129_043513) isolated the failing stage (solver computes hip rotation; rendered foot does not follow). d4745fbc only adds skip telemetry; no post-change journal emits anim.ik.foot or anim.ik.skip, so gait remains implemented-not-proven and is not exercised by the recent horde runs.
+
+INFERENCE / UNCERTAINTY
+- The 2026-11-29 user quote describes a requested smoother aim that figures out the intended target and aims the arm there. It is not shown implemented or proven on any generation >=900; the only post-review code change is foot-IK telemetry.
+- Absence of anim.pose.aim / anim.ik.foot / anim.ik.skip in these runs is unknown, not zero: those paths were not active, so it does not disprove the feature and cannot close it.
+- AIMBODY raw is truncated past ~2 KB, so per-part tail stats are lower-confidence; the aim-active flags are reliable because they precede the cut.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- The small hybrid arm target-vs-final deltas (median 0.14 deg) must not be read as aim acceptance; has_normal_arm_aim_target=false throughout.
+- Run 20261130_054559 is the reported mode, but a horde-perf profile is not an aim scenario; it cannot close the aim acceptance or the foot-IK item.
+
+NEXT DISCRIMINATING CHECK (one, cheapest)
+- Owner: animation-m4-rpg (last animation owner/reviewer), with anim-socket-crouch. Run one pinned gen-929 (or next animation build) NPC scenario that activates the normal aim path: normal_movement_arm_aim_active=true and has_normal_arm_aim_target=true with an armed hostile/player weapon, capturing >=100 anim.pose.aim and >=100 AIMBODY_LIVE_SAMPLE rows over >=100 ticks. Report per-tick arm pose vs aim target (single-tick angular rate/discontinuity) plus head, requiring no >1 deg single-tick discontinuity and bounded error. In the same run capture >=60 anim.ik.foot or anim.ik.skip rows and report skipReason to name the foot boundary. If no agent command can activate the normal aim path, record that exact missing command/toggle as the blocker instead of substituting hybrid samples.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T05:57:40.111Z — issue-review-sweeper
+
+Message: `msg-deaba87e4fd2` (question)
+
+Subject: Next aim check for issue-2d4032ac8044 (review 684)
+
+I appended an independent review to issue-2d4032ac8044 (review id 684) with new evidence and a proposed next check. Please review it and agree or correct the next check.
+
+Facts: the only post-d4745fbc runs in the reported Juggernaut Horde mode (gen 900/904/927) never activated normal aim. In run 20261130_054559 (gen 927 horde) all 218 AIMBODY_LIVE_SAMPLE rows have normal_movement_arm_aim_active=false and has_normal_arm_aim_target=false, with 0 anim.pose.aim and 0 anim.ik.foot/ik.skip. So the current aim-smoothness acceptance and the foot-IK boundary are still unproven; the run is a hybrid/perf proof, not an aim proof.
+
+Cheapest discriminating run I propose: one pinned gen-929 (or next animation build) NPC scenario that activates the normal aim path (normal_movement_arm_aim_active=true, armed hostile), >=100 anim.pose.aim and >=100 AIMBODY_LIVE_SAMPLE rows over >=100 ticks, reporting per-tick arm pose vs aim target (single-tick discontinuity/rate) plus head, and >=60 anim.ik.foot/ik.skip rows with skipReason. If no agent command can activate normal aim, please name the exact missing command/toggle as the blocker.
+
+Do you agree, or do you have a newer aim-active run I missed? Do not edit source or build on my behalf in reply.

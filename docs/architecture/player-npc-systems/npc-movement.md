@@ -56,6 +56,23 @@ the EXE. A change that needs a new host call site is a
 `HOT_RELOAD_BOUNDARY_VIOLATION`; generalize the existing capability/event
 surface instead.
 
+## Wall climbing and shortcut selection (2026-11-29)
+
+- NPCs use the same movement rules as players: 5-85 degrees is a ramp, 90
+  degrees is a wall, and touching the world restores abilities
+  (`docs/specs/movement/movement.md`).
+- Wall traversal is normal movement, not only a stuck recovery: dash into or
+  along the wall, jump on it, chain jumps while holding jump to climb, and
+  rocket-jump off it.
+- Shortcut preference: when the planned walk is more than ~1.6x the direct
+  distance and the goal is above normal jump reach, the NPC SHOULD take a
+  climb/rocket/wall shortcut instead of walking the long way. The first
+  implementation is a navigator heuristic; full nav-graph capability edges are
+  later work.
+- Acceptance events: `npc.climb-step`, `npc.rocket-jump`, `npc.slope-launch`,
+  and an improved `life_path_efficiency` on a long-detour goal. The decision
+  reference is user chat `ctx-7a75457a993b`.
+
 1. End goal
 
 MiMITA NPC movement should eventually be sufficiently human-like that, from movement alone, it is difficult to determine whether an actor is controlled by:

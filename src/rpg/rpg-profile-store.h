@@ -46,6 +46,7 @@ public:
     bool setXp(int64_t value);
     bool setPlaytime(int64_t value);
     bool setItem(const std::string& itemId, int64_t quantity);
+    bool applyCurrentProfileSnapshot(const RpgProfileState& profile);
     bool storeSessionProfile(const std::string& worldId, uint32_t playerId,
                              const RpgProfileState& profile);
     std::vector<std::pair<uint32_t, RpgProfileState>> sessionProfiles(

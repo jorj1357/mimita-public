@@ -146,6 +146,7 @@ static void setupPlayerPreviewLighting()
     r::uniform1i(ul("uShadowsEnabled"), 0);
     // Brighter preview lighting (separate from world config)
     r::uniform3f(ul("uLightDir"), -0.35f, -0.1f, -1.0f);
+    r::uniform3f(ul("uAmbientColor"), 1.0f, 1.0f, 1.0f);
     r::uniform1f(ul("uAmbientStrength"), 0.65f);
     r::uniform1f(ul("uDiffuseStrength"), 0.75f);
     r::uniform1f(ul("uEdgeDarkness"), 0.05f);

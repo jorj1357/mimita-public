@@ -63,8 +63,11 @@ bool mpApplyPendingMapConfig(MultiplayerContext& ctx, World& world,
 
     auto pending = std::move(*ctx.pendingMapConfigSnapshot);
     ctx.pendingMapConfigSnapshot.reset();
+    const bool sameGeometry =
+        ctx.appliedGeometrySignature == pending.geometrySignature;
+    const bool sameContent = ctx.appliedMapConfigHash == pending.contentHash;
     if (MapConfigRegistry::instance().mapId() == pending.mapId &&
-        ctx.appliedGeometrySignature == pending.geometrySignature) {
+        sameGeometry && sameContent) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Verbose,
             "map.geometry.snapshot.skipped", pending.mapId,
@@ -91,6 +94,32 @@ bool mpApplyPendingMapConfig(MultiplayerContext& ctx, World& world,
         return false;
     }
 
+    // An environment-only edit keeps the geometry signature; applying the new
+    // JSON is enough and MUST NOT rebuild collision (spec: environment
+    // application never rebuilds level geometry).
+    if (sameGeometry) {
+        ctx.appliedMapConfigHash = pending.contentHash;
+        ctx.appliedGeometryRevision = pending.geometryRevision;
+        ctx.geometryTransitionStartMs = nowMs();
+        const double durationMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "env.snapshot.applied", pending.mapId,
+            "remote client applied an environment-only authored config revision",
+            ctx.tick,
+            {{"map", pending.mapId},
+             {"config_revision", pending.configRevision},
+             {"environment_hash",
+              mapEnvironmentHash(MapConfigRegistry::instance().environment())},
+             {"environment_present",
+              MapConfigRegistry::instance().environment().present},
+             {"geometry_rebuild", false},
+             {"bytes", pending.json.size()},
+             {"duration_ms", durationMs}});
+        return true;
+    }
+
     AuthoredGeometryOptions options;
     options.rebuildCollision = true;
     options.staticFaceRemoval = true;
@@ -108,6 +137,7 @@ bool mpApplyPendingMapConfig(MultiplayerContext& ctx, World& world,
 
     ctx.appliedGeometryRevision = pending.geometryRevision;
     ctx.appliedGeometrySignature = pending.geometrySignature;
+    ctx.appliedMapConfigHash = pending.contentHash;
     ctx.geometryTransitionStartMs = nowMs();
     const double durationMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start).count();

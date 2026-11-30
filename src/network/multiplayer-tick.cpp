@@ -15,9 +15,13 @@
 #include "game/socket-bridge-module.h"
 #include "game/resident-state-module.h"
 #include "network/packets.h"
+#include "network/schema/packet-rpg-profile.h"
 #include "network/packet-route.h"
 #include "duel/duel-queue.h"
 #include "network/community-match-client.h"
+#include "rpg/rpg-profile-store.h"
+#include "profile/local-profile-system.h"
+#include "network/server-gamemode.h"
 #include "gamemode/gamemode.h"
 #include "gamemode/map-config.h"
 #include "network/snapshot-chunks.h"
@@ -54,12 +58,14 @@
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <cstring>
+#include <nlohmann/json.hpp>
 
 namespace MimitaNet {
 
@@ -82,6 +88,138 @@ std::string chatUtcNow()
 constexpr uint32_t POST_GAP_RESYNC_TICKS = 30;
 // How long the post-gap resync stays armed after the gap is detected.
 constexpr uint64_t POST_GAP_RESYNC_WINDOW_MS = 1000;
+
+struct ClientRpgProfileAssembly {
+    uint64_t revision = 0;
+    uint64_t touchedMs = 0;
+    uint32_t ownerPlayerId = 0;
+    uint32_t totalBytes = 0;
+    uint32_t receivedBytes = 0;
+    uint16_t chunkCount = 0;
+    std::vector<std::vector<uint8_t>> chunks;
+};
+std::unordered_map<const MultiplayerContext*,
+    std::map<std::pair<uint32_t, uint64_t>, ClientRpgProfileAssembly>>
+    gClientRpgProfileAssemblies;
+
+void processRpgProfileChunk(MultiplayerContext& ctx,
+                            const RpgProfileChunkPacket& packet,
+                            uint64_t now)
+{
+    if (packet.kind != RPG_PROFILE_BROADCAST || packet.ownerPlayerId == 0 ||
+        packet.totalBytes == 0 || packet.totalBytes > RPG_PROFILE_MAX_SNAPSHOT_BYTES ||
+        packet.chunkCount == 0 || packet.chunkCount > RPG_PROFILE_MAX_CHUNKS ||
+        packet.chunkCount != (packet.totalBytes + RPG_PROFILE_CHUNK_BYTES - 1) /
+                                 RPG_PROFILE_CHUNK_BYTES ||
+        packet.chunkIndex >= packet.chunkCount ||
+        packet.payloadBytes > RPG_PROFILE_CHUNK_BYTES ||
+        packet.payloadBytes != std::min<uint32_t>(RPG_PROFILE_CHUNK_BYTES,
+            packet.totalBytes - packet.chunkIndex * RPG_PROFILE_CHUNK_BYTES))
+        return;
+
+    if (!mpAcceptReliableEventOnce(ctx, packet.eventId, packet.eventSessionId))
+        return;
+    auto& playerAssemblies = gClientRpgProfileAssemblies[&ctx];
+    for (auto it = playerAssemblies.begin(); it != playerAssemblies.end();) {
+        if (now - it->second.touchedMs > 30000)
+            it = playerAssemblies.erase(it);
+        else
+            ++it;
+    }
+    const auto key = std::make_pair(packet.ownerPlayerId, packet.profileRevision);
+    auto found = playerAssemblies.find(key);
+    if (found == playerAssemblies.end()) {
+        if (playerAssemblies.size() >= 8) {
+            auto oldest = std::min_element(playerAssemblies.begin(),
+                playerAssemblies.end(), [](const auto& a, const auto& b) {
+                    return a.second.touchedMs < b.second.touchedMs;
+                });
+            if (oldest != playerAssemblies.end()) playerAssemblies.erase(oldest);
+        }
+        ClientRpgProfileAssembly fresh;
+        fresh.revision = packet.profileRevision;
+        fresh.ownerPlayerId = packet.ownerPlayerId;
+        fresh.totalBytes = packet.totalBytes;
+        fresh.chunkCount = packet.chunkCount;
+        fresh.chunks.resize(packet.chunkCount);
+        found = playerAssemblies.emplace(key, std::move(fresh)).first;
+    }
+    auto& assembly = found->second;
+    if (assembly.totalBytes != packet.totalBytes ||
+        assembly.chunkCount != packet.chunkCount)
+        return;
+    assembly.touchedMs = now;
+    auto& chunk = assembly.chunks[packet.chunkIndex];
+    if (chunk.empty()) {
+        chunk.assign(packet.payload, packet.payload + packet.payloadBytes);
+        assembly.receivedBytes += packet.payloadBytes;
+    }
+    if (assembly.receivedBytes != assembly.totalBytes) return;
+
+    std::string text;
+    text.reserve(assembly.totalBytes);
+    for (const auto& part : assembly.chunks)
+        text.append(reinterpret_cast<const char*>(part.data()), part.size());
+    const uint32_t owner = assembly.ownerPlayerId;
+    const uint64_t revision = assembly.revision;
+    playerAssemblies.erase(key);
+    if (playerAssemblies.empty()) gClientRpgProfileAssemblies.erase(&ctx);
+    try {
+        const auto root = nlohmann::json::parse(text);
+        if (!root.is_object() || root.value("revision", uint64_t{0}) != revision ||
+            !root.contains("gold") || !root["gold"].is_number_integer() ||
+            !root.contains("xp") || !root["xp"].is_number_integer() ||
+            !root.contains("playtime_ticks") ||
+            !root["playtime_ticks"].is_number_integer() ||
+            !root.contains("items") || !root["items"].is_object() ||
+            root["items"].size() > 512)
+            return;
+        RpgProfileState profile;
+        profile.revision = revision;
+        profile.gold = root["gold"].get<int64_t>();
+        profile.xp = root["xp"].get<int64_t>();
+        profile.playtimeTicks = root["playtime_ticks"].get<int64_t>();
+        for (auto it = root["items"].begin(); it != root["items"].end(); ++it) {
+            if (!it.value().is_number_integer()) return;
+            profile.items.emplace(it.key(), it.value().get<int64_t>());
+        }
+        const std::string world = ctx.requiredMapId;
+        if (world.empty()) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Errors,
+                "rpg.profile.sync.rejected", "player:" + std::to_string(owner),
+                "profile snapshot has no accepted session world identity",
+                ctx.tick,
+                {{"player_id", owner}, {"revision", revision},
+                 {"reason_code", "missing_session_world"},
+                 {"bytes", text.size()}},
+                __FILE__, __LINE__, __FUNCTION__);
+            return;
+        }
+        auto& store = RpgProfileStore::instance();
+        std::string localName = LocalProfileSystem::instance().currentUsername();
+        if (localName.empty()) localName = "local-player";
+        store.setScope(world, localName);
+        if (!store.storeSessionProfile(world, owner, profile)) return;
+        const bool local = owner == ctx.localPlayerId;
+        const bool applied = local && store.applyCurrentProfileSnapshot(profile);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "rpg.profile.sync.applied", "player:" + std::to_string(owner),
+            "complete RPG profile revision reassembled", ctx.tick,
+            {{"player_id", owner}, {"revision", revision}, {"world", world},
+             {"bytes", text.size()}, {"item_types", profile.items.size()},
+             {"local_profile", local}, {"local_applied", applied}},
+            __FILE__, __LINE__, __FUNCTION__);
+    } catch (...) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Errors,
+            "rpg.profile.sync.rejected", "player:" + std::to_string(owner),
+            "malformed complete RPG profile revision", ctx.tick,
+            {{"player_id", owner}, {"revision", revision}, {"bytes", text.size()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
 
 // Runtime run/build identity differences are diagnostic metadata, not a
 // connection security boundary. A locally hosted server or a restarted
@@ -1006,7 +1144,7 @@ bool isSameAddress(const sockaddr_in& a, const sockaddr_in& b)
         a.sin_addr.s_addr == b.sin_addr.s_addr;
 }
 
-void copyName(char (&dst)[MAX_NAME_BYTES], const std::string& name)
+void copyTickName(char (&dst)[MAX_NAME_BYTES], const std::string& name)
 {
     std::memset(dst, 0, sizeof(dst));
     std::strncpy(dst, name.c_str(), sizeof(dst) - 1);
@@ -1562,7 +1700,7 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 HelloPacket hello{};
                 hello.header.type = PACKET_HELLO;
                 hello.header.tick = ctx.tick;
-                copyName(hello.name, playerName);
+                copyTickName(hello.name, playerName);
                 std::memset(hello.avatarName, 0, sizeof(hello.avatarName));
                 std::strncpy(hello.avatarName, GetPlayerSettings().avatarName.c_str(), sizeof(hello.avatarName) - 1);
                 mpSendPacket(ctx, &hello, sizeof(hello));
@@ -2440,6 +2578,12 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                  bytes >= (int)sizeof(NpcDamageEventPacket))
         {
             mpProcessNpcDamageEventPacket(ctx, reinterpret_cast<const NpcDamageEventPacket*>(buffer));
+        }
+        else if (header->type == PACKET_PROFILE &&
+                 bytes >= static_cast<int>(offsetof(RpgProfileChunkPacket, payload)))
+        {
+            processRpgProfileChunk(ctx,
+                *reinterpret_cast<const RpgProfileChunkPacket*>(buffer), nowMs());
         }
         else if (header->type == PACKET_PLAYER_RESPAWNED &&
                  bytes >= (int)sizeof(PlayerRespawnedPacket))

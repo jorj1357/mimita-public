@@ -547,6 +547,14 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             if (!whiteOverride && i < outfitPartColors.size() &&
                 layer == ActorBodyLayer::Skin)
                 tint = outfitPartColors[i];
+            // Authored monster melee: flash the attacking right arm red only
+            // while the replicated action is in its active phase.
+            if (!whiteOverride && layer == ActorBodyLayer::Skin &&
+                part.name == "rightArm" &&
+                weaponPoseActionState.size() >= 7 &&
+                weaponPoseActionState.compare(
+                    weaponPoseActionState.size() - 7, 7, "_active") == 0)
+                tint = glm::vec3(1.0f, 0.0f, 0.0f);
             r::uniform4f(uColorLoc, outlinePass ? outlineColor.r : tint.r,
                         outlinePass ? outlineColor.g : tint.g,
                         outlinePass ? outlineColor.b : tint.b,

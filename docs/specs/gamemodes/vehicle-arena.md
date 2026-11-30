@@ -379,7 +379,10 @@ input and physics owners; it does not add an arena-only car solver or an
   ticks (5 s) at 60 Hz; this is a MiMITA choice, not the 3 s comparison baseline.
 - Wall driving uses a data-driven adhesion force on near-vertical contacts and
   slides slowly under gravity. Ceiling contacts do not adhere, so gravity pulls
-  the car off.
+  the car off. **Exception:** a profile with `"rocketsimModel": true` uses the
+  RocketSim contact model instead, where sticky force is present on any wheel
+  contact and ceiling drive is possible; see
+  `docs/specs/vehicles/rocketsim-parity.md`.
 - Chassis contact uses shared restitution. Wheel-to-ball contact is much weaker
   than chassis-to-ball contact but still counts as a wheel surface for flip
   resets.
@@ -1158,6 +1161,25 @@ Rules:
 | Landing stability | mode 65 run `20261128_084634`, gen 817 | `vehicle.fuzz.report`, `vehicle.autoroll` | 16/16 kicks on wheels, 0 tilted; auto-roll gated to the roof; damping 1900 and 3 cm chassis clearance |
 | Boost pads / axes | gen 819 (user visual) | pad orbs, grey recharge timer, boost trail, axis arrows | implementation + packet; pending user visual confirmation |
 | Tick VFX | mode 60 | one event per cue, rate limit | not started |
+
+## 23. Boost-only wall/ceiling loop (2026-11-29)
+
+The Rocket League car must be able to hold **boost only** (no throttle) and
+loop indefinitely: cross the field, climb any wall, drive onto the arena
+ceiling on the wheels, fall off naturally, land on the car's roof, keep
+boosting roof-down, climb the opposite wall **roof-first**, and repeat.
+
+- Randomization: a ±10° heading change every 300–900 ticks (5–15 s), only
+  after wall/ceiling contact; no randomization during the approach.
+- The roof-first climb is a required outcome of the base model; **no
+  dedicated boost-tangent, contact-redirect or roof-drive rule** may be added.
+- Proof: one 60 s continuous boost run with **≥ 2 full loops**, loop period
+  ≤ 20 s, supersonic speed on straights, no stopping, no jitter, no
+  out-of-world, no random/unexplained collisions, and every client correction
+  named.
+- The full model contract, good/bad events and numeric bounds are in
+  `docs/specs/vehicles/rocketsim-parity.md` §2b and §9.4. This section is the
+  mode-level summary; the parity spec is authoritative for physics.
 
 ## Related specifications
 

@@ -3450,7 +3450,10 @@ class DevLoop:
                     "base_generation": int(brain.get("base_generation") or 0),
                     "overlay_paths": overlay_paths,
                 }
-                self.queue_game_dll_request(build_request_id, metadata)
+                # An approved agent-build is the explicit retry signal for a
+                # failed source revision; approval remains the retry gate.
+                self.queue_game_dll_request(
+                    build_request_id, metadata, force=True)
                 _coord_build_update(brain, "building")
                 self.start_game_build_worker()
                 self.last_message = (

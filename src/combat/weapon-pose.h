@@ -19,6 +19,7 @@ struct WeaponPoseTrack {
     float durationSeconds = 0.12f;
     glm::vec3 offset{0.0f};
     glm::vec3 rotationDegrees{0.0f};
+    glm::vec3 scale{1.0f};
 };
 
 struct WeaponPoseSupportHand {
@@ -38,6 +39,13 @@ struct WeaponPoseDef {
     WeaponPoseTrack fire;
     WeaponPoseTrack reload;
     WeaponPoseTrack ads;
+    // Action-phase attachment used by authored windup/active/recovery/
+    // return-to-idle actions. Applied on top of the base pose while the actor's
+    // replicated action phase matches; never changes damage.
+    WeaponPoseTrack windup;
+    WeaponPoseTrack active;
+    WeaponPoseTrack recovery;
+    WeaponPoseTrack returnPose;
     WeaponPoseSupportHand supportHand;
 };
 

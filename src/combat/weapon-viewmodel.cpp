@@ -245,6 +245,24 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
         poseAdsEnabled = poseDef->ads.enabled;
         poseAdsOffset = poseDef->ads.offset;
         poseAdsRotation = poseDef->ads.rotationDegrees;
+        // Authored action-phase attachment: applied only while the replicated
+        // pose state is in that phase, on top of the base pose.
+        const std::string& poseState = player.weaponPoseActionState;
+        auto phaseSuffix = [&](const char* suffix) {
+            const size_t len = std::strlen(suffix);
+            return poseState.size() >= len &&
+                poseState.compare(poseState.size() - len, len, suffix) == 0;
+        };
+        const WeaponPoseTrack* phaseTrack = nullptr;
+        if (phaseSuffix("_windup")) phaseTrack = &poseDef->windup;
+        else if (phaseSuffix("_active")) phaseTrack = &poseDef->active;
+        else if (phaseSuffix("_recovery")) phaseTrack = &poseDef->recovery;
+        else if (phaseSuffix("_return")) phaseTrack = &poseDef->returnPose;
+        if (phaseTrack != nullptr && phaseTrack->enabled) {
+            poseBaseOffset += phaseTrack->offset;
+            poseBaseRotation += phaseTrack->rotationDegrees;
+            poseBaseScale *= phaseTrack->scale;
+        }
     }
 
     // Camera/ADS presentation blend. This is a sight-alignment offset relative

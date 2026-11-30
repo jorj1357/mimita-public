@@ -1,0 +1,59 @@
+{
+  "actor": "auto:no_response",
+  "agent": "map-environment-editor",
+  "applied": true,
+  "approved": false,
+  "decision": "ask",
+  "dry_run": false,
+  "policy": {
+    "ask": [
+      {
+        "agent": "server-tick-phase1",
+        "phase": "building",
+        "reason": "peer_active"
+      }
+    ],
+    "decision": "ask",
+    "evidence": {
+      "active_build": null,
+      "path_conflicts": [],
+      "paths": [
+        "src/render/environment-runtime.cpp",
+        "src/mapeditor/map-editor.cpp",
+        "src/mapeditor/map-editor-commands.cpp"
+      ],
+      "peers": [
+        {
+          "activity_age_minutes": 13.67,
+          "agent": "server-tick-phase1",
+          "heartbeat_age_minutes": 0.82,
+          "leases": [],
+          "phase": "building",
+          "runtime": null,
+          "working": true
+        }
+      ],
+      "reaped_stale": null,
+      "request": "build-request-f6c4ea6b4c20",
+      "requester": "map-environment-editor",
+      "resource": {
+        "available": true,
+        "available_ram_mb": 2120.5,
+        "cpu_percent": 96.1,
+        "max_cpu_percent": 90.0,
+        "min_available_ram_mb": 1024.0,
+        "over_limit": true
+      },
+      "simulate": "",
+      "ttl_minutes": 5.0,
+      "working_peers": [
+        "server-tick-phase1"
+      ]
+    },
+    "reason": "peer_active",
+    "request": "build-request-f6c4ea6b4c20"
+  },
+  "reason": "peer_active",
+  "request": "build-request-f6c4ea6b4c20",
+  "status": "approved"
+}

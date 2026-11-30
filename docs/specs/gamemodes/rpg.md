@@ -229,6 +229,102 @@ The RPG design inherits the no-pay-to-win direction from the Zombie Tower
 specification. No random paid rewards, daily login pressure, or required
 platform purchase is part of this direction.
 
+### Managed mode lifecycle (2026-11-29)
+
+A community mode in `config/onlinemodes.json` bridges to gameplay rules through
+its `gamemode_id` (`rpg_goblin` -> `goblin_test`). The server must not decide
+whether a mode has rounds from a hardcoded list of mode names. A mode is on the
+shared managed lifecycle when its gamemode config declares `npc_spawn.policy =
+team_roster`, or a generic win condition (`first_to_score`,
+`last_team_standing`, `last_actor_alive`), or the wave/persistent spawn
+policies. The shared lifecycle owns intermission, countdown, GO, ACTIVE,
+results, roster reconciliation, and participant/team assignment.
+
+Acceptance for a newly registered community mode: a pinned dev-loop run reaches
+`network.mode.start` on the client (stages countdown, go, active), the server
+emits `match.countdown.start`, `match.countdown.complete`, and
+`network.mode.start` with `stage=active`, the roster NPCs spawn with their role
+preset/loadout, and the dev-loop reports the run online. A mode that silently
+falls through to the 1v1 duel machine has failed this contract.
+
+The mode lifecycle classification is recorded once per match in
+`gamemode.lifecycle.classified` (mode, registry presence, spawn policy, win and
+victory condition, objective rounds, phase, map-only, enabled, teams, active
+players, NPC count) so a future fall-through is visible in the journal instead
+of only in behavior.
+
+#### Acceptance events
+
+Good events (expected behavior):
+
+- `gamemode.lifecycle.classified` with `managed_lifecycle: true` and a
+  non-empty `npc_spawn_policy` for a policy-managed mode.
+- Server `network.mode.start` at stages `waiting`, `countdown`, and `active`;
+  `match.countdown.start` then `match.countdown.complete`; client
+  `network.mode.start` observes `phase` 4 -> 1 -> 7 -> 2.
+- Roster NPCs replicate their authored identity: `client.npc.avatar.bind` with
+  the role avatar (for example `goblin`) and `fallback_reason: "none"` for every
+  roster actor id.
+- Authored melee presentation: `weapon.action.start` with the weapon/action
+  ids, and contact damage from `server.damage.applied` by roster actors.
+
+Bad events (wrong, stale, or expensive behavior):
+
+- Any `weapon.contact.pose_unavailable`, `role.weapon-set.missing`, or
+  `client.npc.avatar.bind` with `fallback_reason: "empty_identity"` on a role
+  actor.
+- Silence after `gamemode.match.configured`: no `network.mode.start`,
+  `match.countdown.start`, or phase change before the intermission budget
+  expires.
+- A roster larger than the configured team capacity or spawn cap.
+
+Numeric indicators: countdown length, GO length, ticks from phase 4 to phase 2,
+participant and NPC counts versus configured capacities, and the number of
+roster NPCs bound to the authored avatar versus the default model.
+
+### Decision log
+
+- 2026-11-29 — The managed match lifecycle is selected from gamemode data
+  (`npc_spawn.policy = team_roster`, the wave/persistent policies, or a generic
+  win condition), not from a hardcoded list of mode names. Rationale:
+  `rpg_goblin` (`goblin_test`) configured but silently fell into the 1v1 duel
+  machine, which has no intermission handling, so a registered community mode
+  could never start a round. Reference: `issue-f671d8d149fd`, user context
+  `ctx-ca79fa5a6f79`.
+- 2026-11-29 — Goblin claws keep the physical-contact path as the single
+  damage owner. The authored `claw_swing` action is presentation-only
+  (`animation_only`) and exists for the windup/active/recovery arm motion and
+  the red active-phase arm tint. Rationale: no second damage authority, and NPC
+  damage stays server-owned. Reference: `issue-f671d8d149fd`, user context
+  `ctx-ca79fa5a6f79`.
+- 2026-11-29 — The creator-facing RPG pipeline is split into owned specs rather
+  than this document: model/texture import and UV/material assignment
+  (`creators/model-and-texture-editor.md`; freehand painting deferred to a later
+  phase), in-game animation GUI (`animations/animation-editor.md`,
+  `animations/animation-and-weapon-pose-editor.md`), monster tabs/attacks
+  (`creators/monster-authoring.md`), materials/surface sounds
+  (`creators/materials-and-surface-sounds.md`), per-world isolation
+  (`world-projects/world-overrides.md`), inventory/shop/drop
+  (`gui/inventory.md`, `creators/npc-dialogue-and-shop.md`), and scripting
+  (`mods/luau-scripting.md`, DRAFT and human-gated). Rationale: one owner per
+  concern and a testable event contract per feature. Reference:
+  `issue-f671d8d149fd`, user context `ctx-ca79fa5a6f79`.
+
+### Creator workflow scope (2026-11-29)
+
+A creator must be able to make a first playable monster entirely in-game: import
+a GLB, map parts and collision, author idle/walk/attack/hurt/death clips on the
+tick timeline, place attack phases and active spheres, bind sounds, preview it,
+and play it in a local world. Model/texture editing covers import, part mapping,
+texture assignment, UV transform, and materials; **freehand painting is a later
+phase** and not part of the first release. World overrides isolate one world's
+appearance/animation/material/preset/dialogue/shop/spawn/rule changes from every
+other world, with precedence `world > global override > base library` and a
+whitelist of overridable gameplay rules; collision geometry, damage formulas,
+networking, anti-cheat, and profile authority are never overridable. Scripting is
+specified as a DRAFT sandbox with a human gate and no implementation
+authorization.
+
 ### extra
 
 2026 11 05 1626 jorj

@@ -254,6 +254,9 @@ void Skybox::pollReload() {
     // Shader sources are hot: recompile when either file changed. The previous
     // program stays active if the candidate fails.
     mProgram.reloadIfChanged();
+    // A map-authored skybox selection wins over the shipped config file; do not
+    // let a config edit replace the author's choice while the override is active.
+    if (mOverrideActive) return;
     if (mConfigPath.empty()) return;
     std::error_code ec;
     auto wt = std::filesystem::last_write_time(mConfigPath, ec);
@@ -263,6 +266,69 @@ void Skybox::pollReload() {
         Debug::log(Debug::Category::Render, "[SKYBOX] hot reload triggered\n");
         loadConfig(mConfigPath);
     }
+}
+
+bool Skybox::applyFolder(const std::string& folder) {
+    if (folder.empty()) return false;
+    std::string paths[6];
+    for (int i = 0; i < 6; ++i) {
+        paths[i] = "assets/skybox/" + folder + "/" +
+                   SKYBOX_FACE_NAMES[i] + ".png";
+        if (!fileExists(paths[i])) {
+            Debug::log(Debug::Category::Render,
+                       "[SKYBOX] override folder '%s' missing %s\n",
+                       folder.c_str(), paths[i].c_str());
+            return false;
+        }
+    }
+    for (int i = 0; i < 6; ++i) {
+        mFaces[i] = SkyboxFaceConfig{};
+        mFaces[i].path = paths[i];
+        mFaceAnim[i] = SkyboxFaceAnim{};
+    }
+    mFolder = folder;
+    mGlobalRotation = 0.0f;
+    mGlobalHue = 0.0f;
+    loadCubemap();
+    if (mCubemapTex == 0) {
+        Debug::log(Debug::Category::Render,
+                   "[SKYBOX] override folder '%s' produced no cubemap\n",
+                   folder.c_str());
+        return false;
+    }
+    Debug::log(Debug::Category::Render,
+               "[SKYBOX] map override applied folder=%s tex=%u\n",
+               folder.c_str(), mCubemapTex);
+    return true;
+}
+
+bool Skybox::setFolderOverride(const std::string& folder, bool enabled) {
+    if (!mInitialized) init();
+    if (mOverrideActive && mOverrideFolder == folder &&
+        mOverrideEnabled == enabled)
+        return true;
+
+    const std::string previousFolder = mFolder;
+    const bool previousEnabled = mEnabled;
+    const bool folderChanged = !folder.empty() && folder != mFolder;
+    mOverrideActive = true;
+    mOverrideFolder = folder;
+    mOverrideEnabled = enabled;
+    if (folderChanged && !applyFolder(folder)) {
+        mOverrideFolder = previousFolder;
+        mOverrideEnabled = previousEnabled;
+        return false;
+    }
+    mEnabled = enabled;
+    return true;
+}
+
+void Skybox::clearOverride() {
+    if (!mOverrideActive) return;
+    mOverrideActive = false;
+    mOverrideFolder.clear();
+    mOverrideEnabled = true;
+    if (!mConfigPath.empty()) loadConfig(mConfigPath);
 }
 
 bool Skybox::isEnabled() {

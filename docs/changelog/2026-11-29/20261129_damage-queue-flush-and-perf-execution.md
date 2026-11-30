@@ -68,6 +68,34 @@ playtest, or a test-only injector that queues 3 confirmed hits), then verify
 one `client.damage.queue-flush`, no unbounded queue growth, and the visible
 beam/bass/label. Do not claim the user-visible effect until that run exists.
 
+## All-victim queue extension (generation 904) and the server-event blocker
+
+Added `src/network/pending-victim-damage.{h,cpp}`: a bounded presentation queue
+for **non-local victims** (remote players and NPC replicas), fed from
+`DamageConfirmedEventPacket`. Same bounds as the local player (3 entries,
+120 ms, 512-entry cap). When any victim crosses the bound, `mpDrainPendingVictimHealth`
+flushes the local queue and `mpDrainRemoteVictimHealth(ctx, true)` flushes every
+remote/NPC queue in one step, then spawns the single disagreement effect and
+logs `client.damage.queue-flush` with `local_applied`/`remote_applied`.
+
+Build generation 904 (`changed_paths` includes `pending-victim-damage.cpp` and
+`multiplayer-reconcile.cpp`; `multiplayer-projectiles.cpp` compiled at 658/658;
+postmortem 115 s total, compile 87 s, link 8.3 s).
+
+**Blocker found:** `queueServerDamageConfirmedEvent` (server-damage.cpp) only
+takes a `const ServerPlayer& target` and is called only when the victim is a
+player. NPC-vs-NPC damage goes through `applyActorDamage` with no confirmed
+event, so the client never receives per-hit NPC damage — NPC health only arrives
+in snapshots. The remote queue therefore has no NPC input yet, and a 99-NPC
+Horde run on generation 904 logged zero `client.damage.queue-flush` events.
+
+Next step (server owner): generalize the confirmed-event send to an actor victim
+(id, kind, spawn generation, health before/after, killed), call it from the NPC
+damage paths, and send it only to relevant clients (distance/visibility gated
+and rate-limited, because 99 NPCs in sustained combat cannot broadcast one
+packet per hit). The client queue is already ready for those events.
+
+
 ## Perf baseline (unchanged by this session)
 
 Still the generation-893 sample: client median ~24.7 FPS with

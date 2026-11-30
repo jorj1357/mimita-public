@@ -647,8 +647,16 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
     const glm::vec2 toObjective(
         npc.utilityContext.objectivePos.x - npc.body.pos.x,
         npc.utilityContext.objectivePos.y - npc.body.pos.y);
+    // Payload attackers are the offense team (team 0 in config/gamemodes/
+    // payload.json), while FCS terrorists are team 1. Without this the payload
+    // attackers had no hard travel lock to the cart and could be pulled away by
+    // combat utility scores, so they did not arrive or clear the box as a unit.
+    const bool payloadAttacker = npc.utilityContext.payloadObjective &&
+        npc.body.matchTeam == 0;
+    const bool objectiveRushTeam =
+        npc.body.matchTeam == 1 || payloadAttacker;
     const bool terroristObjectiveRush = npc.behavior.active &&
-        npc.behavior.objectiveRush && npc.body.matchTeam == 1 &&
+        npc.behavior.objectiveRush && objectiveRushTeam &&
         npc.utilityContext.objectiveKnown && !npc.utilityContext.planted &&
         !npc.utilityContext.isRecoverer && !npc.utilityContext.canPlant &&
         !npc.utilityContext.hazardActive && glm::length(toObjective) > 4.0f;
@@ -3089,8 +3097,11 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
     }
 
-    // Wall climb (disabled while following a route; airborne turns cause orbits)
-    if (npc.sensors.touchFloor && !jump && !navHasPathThisTick &&
+    // Wall climb. A climbable wall is normal movement, including while a
+    // route is being followed: jump on the wall and keep steering into it so
+    // the shared contact reset can chain the climb. Airborne orbit risk is
+    // bounded by the wall probe and the moveDir requirement.
+    if (npc.sensors.touchFloor && !jump &&
         !npc.navigator.areaEscapeActive && glm::length(moveDir) > 0.1f)
     {
         glm::vec3 wallNormal;
@@ -3098,6 +3109,24 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         {
             jump = true;
             jumpReason = NpcJumpReason::Climbable;
+            static thread_local auto sLastWallJumpLog =
+                std::chrono::steady_clock::time_point{};
+            const auto wallNow = std::chrono::steady_clock::now();
+            if (wallNow - sLastWallJumpLog >= std::chrono::seconds(1)) {
+                sLastWallJumpLog = wallNow;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement, StructuredLevel::Important,
+                    "npc.wall-jump", std::to_string(npc.id),
+                    "climbable wall jump",
+                    static_cast<uint32_t>(npc.sensors.time * 60.0f),
+                    nlohmann::json{{"actor", npc.id},
+                                   {"team", npc.body.matchTeam},
+                                   {"wall_normal", {wallNormal.x, wallNormal.y,
+                                                    wallNormal.z}},
+                                   {"z", npc.body.pos.z},
+                                   {"nav_has_path", navHasPathThisTick}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
         }
     }
 
@@ -3628,7 +3657,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 
     // Bound recovery hopping (live-tunable). Without this an actor pinned
     // against geometry jumped nearly every tick.
-    if (jump)
+    // Wall jumps are legal repeated contact jumps; do not gate them behind the
+    // recovery-hop cooldown or a wall climb can never chain.
+    if (jump && jumpReason != NpcJumpReason::Climbable)
         npc.jumpCooldown = std::max(npc.jumpCooldown,
             NpcDifficultyConfig::instance().settings().jumpCooldownSeconds);
 
@@ -3783,29 +3814,71 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     {
         glm::vec3 slopeNormal(0.0f, 0.0f, 1.0f);
         float slopeZ = 0.0f;
-        if (NpcNavigation::groundNormalAt(world, npc.body.pos, 1.5f, 0.35f,
-                                          slopeNormal, slopeZ))
+        // The capsule center sits ~1.75 units above the feet (3.5 unit capsule),
+        // so a 1.5 m downward search misses the floor. Use the capsule height
+        // plus margin.
+        const float slopeSearch = std::max(
+            2.0f, glm::length(npc.body.getCapsule().b -
+                              npc.body.getCapsule().a) + 1.5f);
+        if (NpcNavigation::groundNormalAt(world, npc.body.pos, slopeSearch,
+                                          0.35f, slopeNormal, slopeZ))
         {
             const glm::vec3 velH(npc.body.vel.x, npc.body.vel.y, 0.0f);
             const float speed = glm::length(velH);
             // Up-slope is opposite the horizontal part of the surface normal.
             const glm::vec3 upSlope(-slopeNormal.x, -slopeNormal.y, 0.0f);
-            const bool ramp = slopeNormal.z > 0.45f && slopeNormal.z < 0.92f;
-            const bool climbing = ramp && speed > 1.0f &&
-                glm::length(upSlope) > 0.05f &&
-                glm::dot(glm::normalize(velH), glm::normalize(upSlope)) > 0.5f;
+            // Any slope from 5 to 85 degrees is a launch ramp (90 deg is a wall,
+            // and the shared wall traversal owns that case). 5 deg = 0.996,
+            // 85 deg = 0.087.
+            const bool ramp = slopeNormal.z > 0.08f && slopeNormal.z < 0.996f;
+            float upDot = 0.0f;
+            if (speed > 0.5f && glm::length(upSlope) > 0.05f)
+                upDot = glm::dot(glm::normalize(velH),
+                                 glm::normalize(upSlope));
+            const bool climbing = ramp && speed > 1.0f && upDot > 0.5f;
+            glm::vec3 aheadNormal(0.0f, 0.0f, 1.0f);
+            float aheadZ = 0.0f;
+            bool lipAhead = false;
+            if (climbing && glm::length(upSlope) > 0.05f) {
+                lipAhead = !NpcNavigation::groundNormalAt(
+                    world,
+                    npc.body.pos + glm::normalize(upSlope) * 0.9f,
+                    slopeSearch, 0.35f, aheadNormal, aheadZ) ||
+                    aheadNormal.z > 0.98f;
+            }
+            // Diagnostic: one bounded sample per actor per second, so the
+            // surface normal/speed/up-slope distribution on a map is visible.
+            // Remove or gate once slope launch is proven.
+            static thread_local std::unordered_map<uint32_t,
+                std::chrono::steady_clock::time_point> sSlopeProbeTimes;
+            const auto slopeProbeNow = std::chrono::steady_clock::now();
+            auto& lastSlopeProbe = sSlopeProbeTimes[npc.id];
+            if (slopeProbeNow - lastSlopeProbe >= std::chrono::seconds(1)) {
+                lastSlopeProbe = slopeProbeNow;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement,
+                    StructuredLevel::Important, "npc.slope-probe",
+                    std::to_string(npc.id), "grounded surface sample",
+                    static_cast<uint32_t>(npc.sensors.time * 60.0f),
+                    nlohmann::json{{"actor", npc.id},
+                                   {"normal_z", slopeNormal.z},
+                                   {"speed", speed},
+                                   {"up_dot", upDot},
+                                   {"ramp", ramp},
+                                   {"climbing", climbing},
+                                   {"lip_ahead", lipAhead},
+                                   {"z", npc.body.pos.z}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
             if (climbing && speed > 6.0f)
             {
                 if (npc.body.dash.dashAvailable)
                     dash = true;
-                glm::vec3 aheadNormal(0.0f, 0.0f, 1.0f);
-                float aheadZ = 0.0f;
-                const bool lipAhead = !NpcNavigation::groundNormalAt(
-                    world,
-                    npc.body.pos + glm::normalize(upSlope) * 0.9f,
-                    1.0f, 0.35f, aheadNormal, aheadZ) ||
-                    aheadNormal.z > 0.98f;
-                if (lipAhead && npc.jumpCooldown <= 0.0f)
+                // Jump on the ramp itself: the along-ramp velocity is already
+                // in the body, so the jump converts it into height and
+                // distance. The lip is a bonus, not a requirement; requiring it
+                // meant long ramps never launched.
+                if (npc.jumpCooldown <= 0.0f)
                 {
                     jump = true;
                     jumpReason = NpcJumpReason::Navigation;
@@ -3826,6 +3899,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                                 {"speed", speed},
                                 {"normal", {slopeNormal.x, slopeNormal.y,
                                             slopeNormal.z}},
+                                {"lip_ahead", lipAhead},
                                 {"z", npc.body.pos.z}},
                             __FILE__, __LINE__, __FUNCTION__);
                     }
@@ -4096,6 +4170,19 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 glm::vec2(measuredPos.x - npc.movementMetricsLocalAnchor.x,
                           measuredPos.y - npc.movementMetricsLocalAnchor.y));
             const bool airborne = !npc.sensors.touchFloor;
+            // Per-second gain windows for the two movement questions: does air
+            // strafe add speed, and does a bhop landing preserve/add speed?
+            static thread_local std::unordered_map<uint32_t, float> sAirGain;
+            static thread_local std::unordered_map<uint32_t, uint32_t> sAirGainTicks;
+            static thread_local std::unordered_map<uint32_t, float> sBhopGain;
+            if (airborne && input.movementPressed) {
+                const float gain = std::max(0.0f,
+                    planarSpeedAfter - planarSpeedBefore);
+                if (gain > 0.0f) {
+                    sAirGain[npc.id] += gain;
+                    ++sAirGainTicks[npc.id];
+                }
+            }
             const float planarSpeedUnits = glm::length(glm::vec2(
                 npc.body.vel.x + npc.body.externalImpulse.x,
                 npc.body.vel.y + npc.body.externalImpulse.y));
@@ -4146,8 +4233,12 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             if (jumpTopped)
                 ++npc.movementMetricsJumpCount;
             if (jump && npc.sensors.touchFloor &&
-                npc.movementMetricsWasAirborne)
+                npc.movementMetricsWasAirborne) {
                 ++npc.movementMetricsBhopCount;
+                const float gain = std::max(0.0f,
+                    planarSpeedAfter - planarSpeedBefore);
+                if (gain > 0.0f) sBhopGain[npc.id] += gain;
+            }
             npc.movementMetricsJumpHeldLast = jump;
             npc.movementMetricsWasAirborne = airborne;
             npc.movementMetricsMaxPlanarSpeedUnits = std::max(
@@ -4274,6 +4365,11 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                     {"bhop_count", npc.movementMetricsBhopCount},
                     {"bhop_count_per_minute",
                      npc.movementMetricsBhopCount * perMinuteScale},
+                    {"air_strafe_gain_mps",
+                     sAirGain[npc.id] * kNpcMetersPerWorldUnit},
+                    {"air_strafe_gain_ticks", sAirGainTicks[npc.id]},
+                    {"bhop_gain_mps",
+                     sBhopGain[npc.id] * kNpcMetersPerWorldUnit},
                     {"dash_count", npc.movementMetricsDashCount},
                     {"dash_count_per_minute",
                      npc.movementMetricsDashCount * perMinuteScale},
@@ -4302,6 +4398,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                     std::to_string(npc.id), "one_second_sample",
                     static_cast<uint32_t>(npc.sensors.time * 60.0f),
                     fields, __FILE__, __LINE__, __FUNCTION__);
+                sAirGain[npc.id] = 0.0f;
+                sAirGainTicks[npc.id] = 0;
+                sBhopGain[npc.id] = 0.0f;
                 npc.movementMetricsSampleSeconds -= 1.0f;
             }
         }

@@ -117,7 +117,7 @@ void registerMapEditorCommands()
     auto& terminal = Terminal::instance();
     terminal.registerCommand({
         "mapeditor", "Enter/leave the freecam map editor or run an editor action",
-        "mapeditor [0|1|status|save|reload|freeze <0|1>|rebuild_collision|autosave|focus|add <entity <type>|block|vehicle [template]|bombsite|route|cart|chunk <geometry>|zone <seed>> [id]|chunk_connector <chunkId> <connectorId> <side> <orientation> [tags...]|spawn_vehicle [id]|vehicle_wheel <index> <hub x y z|radius|width> [values]|route_checkpoint <0|1>|route_final <0|1>|route_enabled <0|1>|route_radius <m>|route_bonus <sec>|route_wait <ticks>|route_move <up|down>|route_validate|cart_origin_to_route_start|route_start_to_cart_origin|nudge <dx> <dy> <dz>|set_position <x> <y> <z>|set_radius <m>|select <id>|select_kind <entity|block|vehicle|bombsite|route|cart|glb|all>|select_route|selectall|copy|paste|cut|duplicate|delete|undo|redo|glbdump|chunk_field <id> <field> <value>|zone_field <id> <field> <value>|help]",
+        "mapeditor [0|1|status|save|reload|freeze <0|1>|rebuild_collision|autosave|focus|add <entity <type>|block|vehicle [template]|bombsite|route|cart|chunk <geometry>|zone <seed>> [id]|chunk_connector <chunkId> <connectorId> <side> <orientation> [tags...]|spawn_vehicle [id]|vehicle_wheel <index> <hub x y z|radius|width> [values]|route_checkpoint <0|1>|route_final <0|1>|route_enabled <0|1>|route_radius <m>|route_bonus <sec>|route_wait <ticks>|route_move <up|down>|route_validate|cart_origin_to_route_start|route_start_to_cart_origin|nudge <dx> <dy> <dz>|set_position <x> <y> <z>|set_radius <m>|select <id>|select_kind <entity|block|vehicle|bombsite|route|cart|glb|all>|select_route|selectall|copy|paste|cut|duplicate|delete|undo|redo|glbdump|chunk_field <id> <field> <value>|zone_field <id> <field> <value>|env|env_set <field> <value...>|env_panel <0|1>|help]",
         [](const std::vector<std::string>& args) {
             MapEditor& editor = MapEditor::instance();
             if (args.empty()) {
@@ -139,6 +139,80 @@ void registerMapEditorCommands()
             }
             if (command == "list") {
                 creatorProjectListCommand();
+                return;
+            }
+            if (command == "env") {
+                const auto& env = MapConfigRegistry::instance().environment();
+                auto b = [](bool v) { return v ? "on" : "off"; };
+                char buffer[768];
+                std::snprintf(buffer, sizeof(buffer),
+                    "[ENV] map=%s authored=%s remote=%d skybox=%s folder=%s "
+                    "fog=%s color=(%.2f,%.2f,%.2f) start=%.1f end=%.1f "
+                    "density=%.4f density_mode=%s rain=%s "
+                    "ambient=(%.2f,%.2f,%.2f) intensity=%.2f "
+                    "daynight=%s start_hour=%.2f cycle_s=%.1f day=%.2f night=%.2f",
+                    MapConfigRegistry::instance().mapId().c_str(),
+                    b(env.present),
+                    (int)MapConfigRegistry::instance().remoteSnapshot(),
+                    b(env.skyboxEnabled), env.skyboxFolder.c_str(),
+                    b(env.fogEnabled), env.fogColor.r, env.fogColor.g,
+                    env.fogColor.b, env.fogStartM, env.fogEndM, env.fogDensity,
+                    b(env.fogDensityMode), b(env.rainEnabled),
+                    env.ambientColor.r, env.ambientColor.g, env.ambientColor.b,
+                    env.ambientIntensity, b(env.dayNightEnabled), env.startHour,
+                    env.cycleSeconds, env.dayIntensity, env.nightIntensity);
+                Terminal::instance().addLog(buffer);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "env.state.reported",
+                    MapConfigRegistry::instance().mapId(),
+                    "authored environment report from the shared command surface",
+                    0,
+                    nlohmann::json{
+                        {"map", MapConfigRegistry::instance().mapId()},
+                        {"remote_snapshot",
+                         MapConfigRegistry::instance().remoteSnapshot()},
+                        {"authored", env.present},
+                        {"skybox_enabled", env.skyboxEnabled},
+                        {"skybox_folder", env.skyboxFolder},
+                        {"fog_enabled", env.fogEnabled},
+                        {"fog_color", {env.fogColor.r, env.fogColor.g,
+                                       env.fogColor.b}},
+                        {"fog_start_m", env.fogStartM},
+                        {"fog_end_m", env.fogEndM},
+                        {"fog_density", env.fogDensity},
+                        {"fog_density_mode", env.fogDensityMode},
+                        {"rain_enabled", env.rainEnabled},
+                        {"ambient_color", {env.ambientColor.r,
+                                           env.ambientColor.g,
+                                           env.ambientColor.b}},
+                        {"ambient_intensity", env.ambientIntensity},
+                        {"daynight_enabled", env.dayNightEnabled},
+                        {"start_hour", env.startHour},
+                        {"cycle_seconds", env.cycleSeconds},
+                        {"day_intensity", env.dayIntensity},
+                        {"night_intensity", env.nightIntensity}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                return;
+            }
+            if (command == "env_set") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog(
+                        "[ENV] env_set <field> <value...>; use 'mapeditor env' "
+                        "for the current values");
+                    return;
+                }
+                std::string error;
+                std::vector<std::string> values(args.begin() + 2, args.end());
+                if (!editor.environmentSetField(args[1], values, error))
+                    Terminal::instance().addLog("[ENV] " + error);
+                else
+                    Terminal::instance().addLog("[ENV] set " + args[1]);
+                return;
+            }
+            if (command == "env_panel") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                editor.setEnvironmentOpen(args.size() < 2 || args[1] != "0");
                 return;
             }
             if (command == "play_local") {

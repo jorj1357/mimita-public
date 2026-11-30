@@ -66,3 +66,32 @@ Inference: In the newest observed melee run the first divergence is not packet d
 Uncertainty: target=1000 identity (npc/player/actor id range) is unconfirmed from the reviewed lines; the world_occluded rejection does not log attackerContactPos, hitPos, blockedPos, or blockedNormal, so it is not possible to tell whether the occlusion ray legitimately hits world geometry or starts inside/behind a client/server mesh discrepancy. The earlier cited run 20261120_034533 is gone, so its "171 unanswered claims" cannot be re-verified.
 
 Next discriminating check (bounded, owner melee-networking): on a fresh pinned run using the same weapon/map where the user sees a contact, add bounded owner-level fields to melee.contact.claim.rejected (attackerContactPos, hitPos, blockedPos, blockedNormal, target kind) and pair one client visible-contact event with the claim by contact_id. Then determine for each world_occluded rejection whether the ray starts inside a collider or hits a different mesh than the client rendered. Success criterion: either the false occlusion is shown and fixed, or the client claim is shown not to correspond to a rendered contact. No fix or closure claimed here.
+
+## Scheduled independent review
+
+### 2026-11-29T22:02:56.527Z — spec-npc-damage-batching
+
+A bounded independent review was queued as wake wake-208b49589a39 after 1033 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-11-29T22:09:31.858Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (bounded independent review, wake-208b49589a39). Read-only: no source edits, build, run, close, or fix claim.
+
+Issue/readiness: issue-04079f42c6f9 remains in_review, readiness=false (score 1/8; missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk). Task melee-visible-contact is open with empty evidence, and `proof list` has no record for it. Prior reviews (id 2, id 81) cite runs 20261120_034533 and 20261121_224058; both are now absent (logs/11-20-2026 and logs/11-21-2026 do not exist), so neither can be re-verified. The gen-416 accepted-run contra-evidence from review 81 is also gone.
+
+Observed facts (retained journals, newest first):
+1) 20261129_214849: build 2026-11-29T20:18:47.249742Z, game generation 905, dll sha256 a215a378c869be9fe021de11a29f490a9b4537146fc7c57cf38a6f1253755a17, mode "RPG goblin mode - atdm" (weapon_set 29). The local player equips only "revolver" (94 weapon.spawn.equipped_applied, all weapon=revolver). Client journal: 33 melee.contact.fx, but ZERO melee.client.contact_claim, ZERO melee.client.contact_claim.batch, ZERO melee.client.scan. Server journal: 9 weapon.contact.result, all attacker_type=2 (NPC) claw_swing (attacker ids 200004/200005/200007/200008), and ZERO melee.contact.* claim decisions.
+2) 20261129_214820 and 20261129_212138: same shape. Both equip only revolver; zero melee.client.contact_claim events.
+3) 20261128_203120 (artifact 2026-11-28T20:17:44.094847Z, source_generation 103, mode "Bloodtest - Slaughterhouse 1 with NPC"): the only retained run that engaged the client claim path. Client: melee.client.contact_claim=2, melee.client.contact_claim.batch=2 (e.g. batch_id 2, count 1, sent=true, contact_id 1, weapon=swordsword, target=1000 npc, contact_source=blade_fallback). Server events written into the client-01 journal: melee.contact.batch.received=29, melee.contact.batch.dispatch=29, melee.contact.claim.accepted=0, melee.contact.claim.rejected=0.
+
+Inference: The newest gen-905 runs do NOT exercise the reported bug. The 33 melee.contact.fx are a rate-limited (1/30-tick) presentation log emitted from confirmed-damage-presentation.cpp and weapon-clash paths; here they correspond to NPC claw hits on the player, not the local player's melee claim path. So no current-build evidence supports or refutes the user report yet.
+
+The only retained claim-path run (203120, older build) shows batches received and dispatched but no per-contact accepted/rejected decision, which is consistent with a server resolution-path gap. However it is not a clean join: 47,444 events with pid 27288/process=server/instance_id=client-01 were written into client-01/events.jsonl; server-01/events.jsonl is missing and run.json lists server-01 state=offline, pid=null. It also predates gen 905, so it cannot be treated as current state.
+
+Uncertainty: target=1000 identity is unconfirmed. The 203120 server events show attackers 1 and 2, implying a second client whose journal is not retained; the 29 received vs 2 client claim events cannot be reconciled from this journal alone. Whether any of the 29 was a false-positive claim is unknown.
+
+Next discriminating check (bounded, owner melee-networking): run the existing scenario devscripts/scenarios/melee_tdm_ai_v1.json (forces Mace, NPC navigation; asserts melee.client.contact_claim(mace)>=1, melee.contact.claim.accepted(mace)>=1, server.damage.applied source=physical_contact>=1, player.ai.fall_detected=0) on the current gen-905 build. Retain pinned client-01 and server-01 journals with correct instance ownership. If it fails, add bounded fields to melee.contact.claim.rejected (attackerContactPos, hitPos, blockedPos, blockedNormal, target kind) and report the first divergence by contact_id. Success criterion: claimed->accepted parity, or a proven false occlusion with positions. No fix or closure claimed here.

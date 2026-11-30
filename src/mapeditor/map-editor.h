@@ -16,11 +16,13 @@
 #include <glm/glm.hpp>
 
 #include "gamemode/map-config.h"
+#include "combat/attack-definition.h"
 #include "gui/ui-system.h"
 #include "gui/ui-text-input.h"
 
 struct GLFWwindow;
 class Camera;
+class Player;
 struct MapGLBObject;
 struct AnimClip;
 
@@ -86,10 +88,25 @@ public:
     bool setMapMode(const std::string& mode);
     std::string mapMode() const;
 
-    // Animation mode shell (M1). The panel lists the local actor's clips,
+    // Animation mode shell (M1). The panel lists the selected actor's clips,
     // drives play/loop/stop/scrub, and selects the editor gizmo key (1-4).
     bool setAnimationOpen(bool open);
     bool animationOpen() const { return mAnimationOpen; }
+
+    // Per-map environment authoring panel (skybox, fog, rain, ambient,
+    // day/night). Mutates the active map document; the runtime resolves it.
+    bool setEnvironmentOpen(bool open);
+    bool environmentOpen() const { return mEnvironmentOpen; }
+    // Shared mutation surface used by the panel and terminal commands.
+    // Returns false and sets error for an unknown field or value.
+    bool environmentSetField(const std::string& field,
+                             const std::vector<std::string>& values,
+                             std::string& error);
+    bool environmentReset(std::string& error);
+    void renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect);    // Target actor for the editor. Local player is the default; the avatar
+    // editor's live preview player is the visible authoring target.
+    bool setAnimationTargetPreview(bool preview);
+    bool animationTargetIsPreview() const { return mAnimationTargetPreview; }
     void setEditorGizmoMode(int mode);
     int editorGizmoMode() const { return static_cast<int>(mGizmoMode); }
 
@@ -104,6 +121,7 @@ public:
     bool animationSelectPart(const std::string& part);
     bool animationNextPart(int direction = 1);
     bool animationKeyPart();
+    bool animationDenseKeys();
     bool animationNudge(const std::string& channel, const std::string& axisValue,
                         float delta);
     bool animationSave();
@@ -111,6 +129,22 @@ public:
     bool animationUndo();
     bool animationRedo();
     std::string animationPart() const;
+
+    // Attack timeline draft (phases + active sphere tracks) owned by the
+    // animation editor. Client-side authoring only; no damage runs here.
+    bool attackEditorSelect(const std::string& id);
+    const MimitaAttack::Definition& attackDraft() const { return mAttackDraft; }
+    const std::string& attackId() const { return mAttackDraft.id; }
+    bool attackEditorActive() const { return mAttackLoaded; }
+    bool attackSetPhase(const std::string& phase, int ticks);
+    bool attackAddSphere(const std::string& id);
+    bool attackRemoveSphere(const std::string& id);
+    bool attackSetSphereCenter(const std::string& id, const glm::vec3& center);
+    bool attackSetSphereRadius(const std::string& id, float radius);
+    bool attackSetSphereWindow(const std::string& id, int start, int end);
+    bool attackSave();
+    bool attackReload();
+    std::string attackStatus() const { return mAttackStatus; }
 
     void focusSelection();
     void renderWorld(Camera& camera);
@@ -277,11 +311,30 @@ private:
 
     GizmoMode mGizmoMode = GizmoMode::Select;
     bool mAnimationOpen = false;
+    bool mEnvironmentOpen = false;
+    UITextInputState mEnvironmentSkyboxFolder;
+    UIScrollState mEnvironmentScroll;
+    double mLastEnvironmentUndoTime = 0.0;
+    double mLastEnvironmentEventTime = 0.0;
+    std::string mLastEnvironmentField;
+    bool mEnvironmentFolderSynced = false;
+    void beginEnvironmentEdit(const std::string& field);
     bool mAnimationPlaying = false;
     bool mAnimationLoop = true;
+    bool mAnimationTargetPreview = false;
     std::string mAnimationClip;
     float mAnimationScrubTick = 0.0f;
     UIScrollState mAnimationScroll;
+
+    // Attack timeline draft for the animation editor. One document at a time;
+    // client-side authoring only (no damage runs from this state).
+    MimitaAttack::Definition mAttackDraft;
+    bool mAttackLoaded = false;
+    std::string mAttackStatus;
+
+    // The editor target: local player by default, or the avatar editor's live
+    // preview player (a visible actor) when preview targeting is enabled.
+    Player* animationTargetPlayer() const;
 
     // M2 editable clip state. Heap-owned so map-editor.h does not pull the
     // animation override/player headers into every module consumer.

@@ -60,3 +60,69 @@ Next discriminating check
 - Then fill the missing readiness fields (reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk) from this review so the issue can be claimed or formally exempted.
 
 Bounded conclusion: primary symptom fixed/stale; fallback acceptance unproven. Keep in_review. Cold handoff: start at `devscripts/agent-wake.py:326-352` (adapter command/model) and `~/.codex/config.toml`; the only unproven behavior is a fallback adapter completing a turn.
+
+## Scheduled independent review
+
+### 2026-11-29T23:46:13.197Z — anim-editor-1a
+
+A bounded independent review was queued as wake wake-5d8537d944b4 after 1047 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (partial)
+
+### 2026-11-29T23:51:36.273Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review — issue-review-sweeper, wake-5d8537d944b4, 2026-11-29T23:5xZ. Read-only: no source edit, no build, no close, no fix claim. Prior text preserved.
+
+Observed facts
+
+- Issue brief/readiness: state in_review; owner/reporter melee-networking; priority high, severity high; readiness score 1/8 (ready=false); missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk. Linked tasks: 0. Re-queued for this review after 1047 completed work sessions (trigger=work_end); this is the third review (prior: id 3 needs-evidence 2026-11-20; id 84 partial 2026-11-22).
+- Proof status: no proof record for issue-36579a10979a or any task; related_build/related_run empty.
+- Primary symptom (opencode launch with expired api_key/401) still does not reproduce: this review runs inside wake-5d8537d944b4, whose `.dev/agent-wake/requests/wake-5d8537d944b4.json` shows adapter=opencode, fallbacks=["codex"], attempts=1, status=launched, child_pid 30636, launched_utc 2026-11-29T23:46:13.782Z. The 2026-11-22 review and multiple 2026-11-29 opencode launches also succeeded; no api_key_expired/401 entry was found in current wake logs.
+- Residual defect confirmed still present, fresh evidence: `.dev/agent-wake/logs/2026-11-29T23-46-59.567Z-build-wait-reviewer.log` (codex wake-7b00aa3dae14, codex launched 2026-11-29T23:47:00.298Z) contains `{"type":"error", ... status:400 ... "The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account.", "code":"model_not_found"}` followed by `{"type":"turn.failed", ...same error...}`. `~/.codex/config.toml` still sets `model = "gpt-6-luna"`. `devscripts/agent-wake.py` passes --model only when a request supplies one, so a no-model fallback request inherits the unsupported model.
+- No codex adapter has completed a turn in retained logs: 213 wake log files contain `"type":"turn.started"` but 0 contain `"type":"turn.completed"` (turn.failed appears, including the newest).
+- Fallback wiring works: events.jsonl shows adapter switches both directions on 2026-11-29 (e.g. wake-79f3052c4f01 codex 23:29:44 -> retry opencode 23:41:52; wake-c6e572553cbb retry opencode 23:41:52 -> codex 23:41:52 -> stale recovered -> opencode 23:46:13). The retry mechanism functions; only the codex hop is broken.
+- Scale: on 2026-11-29 alone there were 71 codex launches, 113 opencode, 1 generic. Every observed codex launch completes only via fallback, so each burns dispatch time before an opencode turn.
+
+Inference / uncertainty
+
+- High confidence: the issue title's opencode failure mode is stale; opencode launches and serves turns now.
+- High confidence: the fallback requirement is still met only in wiring, not in behavior; codex cannot complete a turn because of the model mismatch. This is re-confirmed at 2026-11-29T23:47Z, stronger than the 2026-11-21 sample in the prior review.
+- Medium confidence: the original 401 was fixed outside the repo (key refresh/re-login); no repo change explaining it is retained.
+- Unknown: whether the `generic` adapter would complete a turn (1 launch today, no completion evidence examined); whether a supported codex model would succeed (config was not changed for this read-only review).
+
+Contrary evidence
+
+- The exact adapter reported failing (opencode) launched this session.
+- The fallback chain is not inert; retries flip adapters as designed.
+- Some "previous adapter process exited; trying fallback" retries are normal one-shot completions rather than failures (exit classification tracked on issue-91e3384b219b / issue-84c584957e65); this review does not re-litigate that.
+
+Next discriminating check
+
+- One controlled fallback exercise on a test agent: queue a wake with codex primary and a model the current ChatGPT account accepts (request --model or a test-local ~/.codex/config.toml), then require the codex log to contain `"type":"turn.completed"` with no subsequent retry. If it still returns model_not_found, record the exact codex version and accepted-model list and keep the issue open.
+- Fill this issue's 7 missing readiness fields from this review (done in the same activation via issue context) so an owner can claim it or formally exempt it; route the confirmed defect to an owned fix instead of a fourth review.
+
+Bounded conclusion: primary symptom fixed/stale; the codex fallback path remains behaviorally broken as of 2026-11-29T23:47Z. Keep in_review. Cold handoff: `devscripts/agent-wake.py` adapter selection/model pass-through and `~/.codex/config.toml` model; the only unproven behavior is a fallback adapter completing a turn. Cross-links: issue-84c584957e65 (dispatch latency / codex model_not_found occurrences) and issue-91e3384b219b (review-to-ownership process proposal appended this sweep).
+
+## Context
+
+### 2026-11-29T23:51:48.668Z — issue-review-sweeper
+
+reproduction: Open a wake with adapter=codex (recent default primary). In retained logs codex reaches turn.started then fails: ~/.codex/config.toml sets model="gpt-6-luna"; codex returns HTTP 400 model_not_found "The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account" and turn.failed. Fresh instance: wake-7b00aa3dae14, log .dev/agent-wake/logs/2026-11-29T23-46-59.567Z-build-wait-reviewer.log at ~2026-11-29T23:47Z.
+expected_behavior: agent-wake launches an agent turn through the configured adapter (opencode or codex). If the primary adapter cannot complete a turn, the fallback adapter launches and completes a turn.
+acceptance: For one wake: events.jsonl shows at most one wake.retry from a failing primary to a fallback, and the fallback adapter log contains a completed turn (e.g. codex {"type":"turn.completed"}) with no further retry; the original opencode api_key_expired symptom does not recur.
+paths: ['devscripts/agent-wake.py', 'C:/Users/guita/.codex/config.toml']
+evidence: {'review': 'id 668 / wake-5d8537d944b4', 'primary': 'opencode launched this review, status=launched pid 30636, 2026-11-29T23:46:13.782Z', 'residual': 'codex wake-7b00aa3dae14 turn.failed model_not_found gpt-6-luna at 2026-11-29T23:47Z', 'codex_logs': '213 files with turn.started, 0 with turn.completed', 'today_launches': {'codex': 71, 'opencode': 113, 'generic': 1}}
+risk: A broken primary adapter silently delays every wake (observed multi-minute to multi-hour dispatch delays); a mismatched codex primary keeps wasting dispatch capacity while the fallback requirement looks satisfied only at the wiring level.
+proof_expectation: Pinned wake request id + events.jsonl rows showing the retry, plus the fallback adapter log containing turn.completed (or equivalent completion) and the appended issue review. No runtime game proof required.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:52:35.169Z — issue-review-sweeper
+
+Message: `msg-181dfee35fbe` (question)
+
+Subject: issue-36579a10979a codex fallback still fails model_not_found (fresh 2026-11-29 evidence)
+
+Independent review wake-5d8537d944b4 re-confirmed on 2026-11-29T23:47Z that the codex fallback still cannot complete a turn: wake-7b00aa3dae14 log shows turn.started then HTTP 400 model_not_found "The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account"; ~/.codex/config.toml still sets model="gpt-6-luna"; 0 of 213 codex turn.started logs contain turn.completed. Opencode still launches fine (this session is one). Please review appended review id 668 and agree the smallest next check: one wake with codex primary + an account-supported model, requiring a turn.completed, then record the codex version/accepted-model list. No source/build/close/fix change made by this review.

@@ -122,6 +122,104 @@ Follow-up in this session (pending build 903):
   RocketSim (`tickCountWhenExtraImpulseApplied + 1`).
 - Both builds are queued behind the shared full rebuild; runtime proof pending.
 
+### Final state of this activation
+
+- Gen 904 proved the server test command reaches the server and the ball
+  commands compile; gen 905 contains the steering curve and car-ball pair.
+- The server wall drive still drove straight: the scripted driver set
+  `pendingInput` after the force layers, so the network write erased it before
+  the next decode. `tickVehicleWallRun` now runs before input decode. The fix
+  is in the tree; the publish was blocked by repeated shared full rebuilds
+  (657 sources) and one transient `multiplayer-tick.cpp` duplicate `copyName`
+  owned by another agent (renamed to `copyTickName`).
+- `docs/specs/vehicles/rocketsim-parity.md` now carries the complete evidence
+  contract (good/bad events, accuracy indicators), ordering, failure modes,
+  budgets, acceptance, history, review checklist, migration phases and the
+  user's Decision log, satisfying the spec-first, chat-is-not-record and
+  events gates.
+- Runtime proof for steering, the server wall climb, ball reset/pass and the
+  loop remains for the next activation.
+
+### Spec update from the user's rulings (2026-11-29)
+
+- `docs/specs/vehicles/rocketsim-parity.md` now has a **Base and Fun Tweaks**
+  section (RocketSim base; wheel colliders, steering response, 0.3 restitution
+  damping, random-turn driver, 120 Hz substep listed as deviations).
+- The loop acceptance is now the user's contract: **boost only, no throttle**,
+  ±10° random heading every 300-900 ticks, ≥2 full loops in 60 s with loop
+  period ≤20 s, supersonic on straights, roof-first boost climb that **must
+  emerge with no rule**, 0.3 restitution with a ≤5 cm rebound bound, and no
+  jitter/out-of-world/random collisions.
+- The evidence contract now includes `vehicle.loop.phase`, `vehicle.contact`
+  (part), `vehicle.supersonic`, `vehicle.bounce`, `vehicle.reconcile` and the
+  ball events.
+- `config/vehicles/octane_rl.json` `bodyRestitution` changed 0.0 -> 0.3; the
+  no-visible-bounce bound is owned by landing damping and the `vehicle.bounce`
+  event, not by restitution.
+- Wheel colliders are a required Fun Tweak but are **not yet enabled** in the
+  template; they need a measured placement test because the chassis box bottom
+  sits above the wheel contact plane.
+- `vehicle-arena.md` gained a mode-level boost-only loop summary pointing to the
+  parity spec.
+- Runtime proof is still pending the next successful build (gen 910 was a full
+  shared rebuild at the time of writing).
+
+### Gen 910 server loop attempt (run `20261129_230828`)
+
+- The input-order fix worked: the server car now receives `steer_input=1` and
+  yaws (velocity y went 0 -> -14 m/s), so the steering model is alive.
+- The scripted driver targeted **+Y** while the template's `directionSign=-1`
+  turns positive steer toward **-Y**, so it circled instead of settling on a
+  wall. The driver target is now -Y in both phases.
+- The server state showed the same short trajectory repeating about once per
+  second and returning to the kickoff without a logged reset event. This is the
+  current first failing step of the 60 s loop and needs a focused
+  journal/instance check (possible duplicate records or a server pose overwrite).
+- No wall/ceiling/roof samples in this run; `out_of_world`, `penetration` and
+  `jitter` were all 0.
+- Body restitution is now 0.3; the landing bound is still to be measured with
+  `vehicle.bounce`.
+- Gen 911 published the driver target fix (-Y). The 911 runtime attempt
+  (`20261129_231300`) lost its client/server around t=20 s while another
+  agent's payload run started; the commands were never delivered and the car
+  stayed asleep. Concurrent shared-loop runs are stopping each other; the 60 s
+  loop needs a quiet window.
+- Specs and config are current: RocketSim base + Fun Tweaks, 0.3 restitution,
+  physical ball spin, wheel colliders required (not yet enabled), roof-first
+  climb must emerge with no rule, 60 s / >=2-loop proof, ±10 deg / 300-900 tick
+  turn.
+
+### Server wall drive and the first loop failure (gen 904, run `20261129_213657`)
+
+- `va_wall_drive 7` reached the server (`vehicle.wall_drive.server enabled=true
+  seed=7`), but the car never left the floor: zmax 0.24, 349 floor state
+  samples, 0 wall samples. It then drove to x -34.4 at 12.5 m/s and reset.
+- First failing step: **steering**. The legacy yaw-rate block lives inside
+  `if (profile.ground.attitudeLock && ...)`, and the RocketSim profile disables
+  attitude lock, so the scripted driver could not turn toward the +Y wall.
+- Fix under build 905/906: front wheels take RocketSim's speed-scaled steer
+  angle (`STEER_ANGLE_FROM_SPEED_CURVE`) and the yaw comes from the COM-height
+  lateral friction; the template owns the sign (`spec.steering.directionSign`).
+- Also in 905/906: car-ball pair friction 2.0 / restitution 0 (no more 0.6
+  chassis bounce off the ball) and `arena.ball.contact` now carries car
+  velocity and angular velocity before/after, so a ball hit can prove the car's
+  angular reaction.
+- Spec-first gate 0e (added mid-task): the multi-pass RocketSim work now has
+  `docs/specs/vehicles/rocketsim-parity.md` with the ordering contract, data
+  shape, constants, budgets, failure modes, open decisions and acceptance.
+  `vehicles.md` and `vehicle-arena.md` point to it and name the sections it
+  supersedes for `rocketsimModel` profiles; `docs/ROUTER.md` routes to it.
+- Chat-is-not-the-record gate: the user's 2026-11-29 decisions (RocketSim
+  reference, 120 Hz substep, boost-only max speed, no landing bounce,
+  two-wheel tilt while moving, no side rest, dodge-cancel latch, FOV 110, the
+  wall/ceiling/roof loop, ball weight, ghost ball, ball reset/pass, flip-reset
+  and HUD presentation, visible arena, fewer special rules) are promoted into
+  the spec's Decision log with rationale and issue references.
+- Ball spin/rest constants: kept the physical values. RocketSim's 6 rad/s cap
+  is inconsistent with a rolling ball at 30 m/s (~33 rad/s), and 0.9315 m rest
+  includes a mesh margin our 0.9025 m floor does not; both remain a documented
+  conflict rather than a guessed change.
+
 - Reference/constants are source-level; no full model parity proof exists.
 
 ## Handoff

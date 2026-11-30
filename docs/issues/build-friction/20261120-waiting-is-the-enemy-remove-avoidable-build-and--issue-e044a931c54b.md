@@ -193,3 +193,27 @@ Occurrence evidence for the wait-to-review path (from issue-a5ad251099c8, wake-2
 3. Duplicate noise: 254 issues share the title "Wait over budget: game-dll-build at game_build" because wait_id embeds started_utc (dev-loop.py:3890). Suggest aggregate by build attempt/generation or only above a phase-appropriate threshold; the current per-occurrence issue stream contradicts the wake prompt's "add the occurrence instead of creating a duplicate issue".
 
 Cross-refs: issue-4ddfb305b25b (same evidence-quality/dispatch findings), issue-5ac7ba75d89d. Root-cause build for this occurrence: src/npc/recast-navigation.cpp 123.472s TU + 46.2s link, so the 60s budget is below normal for that TU.
+
+## Agent suggestion
+
+### 2026-11-29T21:45:20.166Z — issue-review-sweeper
+
+Process proposal — wait-flood execution gap (from independent review of issue-421e4a6513c2, issue-review-sweeper, 2026-11-29T21:44Z). Not a new mechanism: the stage-aware/progress budget, wait_id dedupe, and durable dev-loop event journal are already proposed above. This records that they are still unimplemented 8 days after this class opened and gives a fresh baseline so the owner need not re-derive it.
+
+Observed now (not inference): 32 of the latest 100 issues carry the exact title "Wait over budget: game-dll-build at game_build" (30 in_review, 2 new), first 2026-11-21T22:10Z, latest 2026-11-29T21:25:35Z (issue-c2786c095259). Current published generation 904 took total_seconds 114.184, so every non-trivial game-DLL build still trips the flat 60s rule; the latest occurrence's structured wait payload has generation=null and a build_id pointing at the previously published artifact, with the real attempt only in free text. `.dev/dev-loop-events.jsonl` still does not exist, so the dev-loop wait event for the historical issue is unavailable once its run journal is pruned.
+
+Measurable target: within 24h of a fix, ≤1 non-terminal issue per (kind,stage) root-cause signature, 0 reviewer wakes for progressing builds that finish successfully, and 100% of over-budget wait events present in a durable journal with matching wait_id + issue id.
+
+Smallest experiment (reuses what is already filed here): implement the dedupe branch (when no exact wait_id match, append the occurrence to one existing non-terminal issue of the same kind+stage) plus the progress-token check (flag only when stage detail/timeline is unchanged for N≥120s) and the structured in-flight identity; validate on the next two over-budget game builds — one healthy success (expect 0 new issues, occurrence appended) and one genuine stall (expect 1 surfaced issue). This is an execution/priority ask to unblock a human-gated policy decision, not a duplicate proposal.
+
+## Agent suggestion
+
+### 2026-11-29T23:29:03.878Z — build-wait-reviewer
+
+Recurring over-budget wait occurrence (build-wait-reviewer, wake-e13de514a623): wait_id game-dll-build:2026-11-29T23:11:36.684Z, stage game_build, elapsed 60.076s vs the flat 60s budget. In-flight attempt game-dll-20261129T231136699262Z-f8fbec (generation 911, revision 9b5b4980) succeeded in 75.683s at 23:12:52.383Z; at the 60s crossing it was compiling 4 changed TUs (compile 46.478s) under mean host CPU 91.09% / minimum free 860.6 MB. The author's build note expected 120s (postmortem class "under", overrun -44.317s), so the flat 60s total-stage budget is stricter than the author estimate. Same miscalibration as prior occurrences here; no duplicate issue created. Proof gap: dev-loop.wait.over_budget/reviewer-wake events are absent because .dev/state.json events_path=null between runs (dev-loop.py:2351-2353); tracked on issue-6e2d7b91e7d9. Reviewer wake took 422.898s queue-to-final-launch with 2 launches (tracked on issue-84c584957e65). Full review on issue-97a8e7f3491a.
+
+## Agent suggestion
+
+### 2026-11-29T23:54:41.598Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:40:40.850Z (issue-60dbcbb51726): game-dll-build/game_build over 60s. Attempt game-dll-20261129T234040862226Z-dae337 gen 915 total 87.34s; compile 72.95s, map-editor.cpp 69.85s on critical path, map-editor.h invalidated 12 engine TUs that were absorbed into a batch whose note was vehicle-test-driver.cpp (declared fanout 0, 200s). Resource 78.32 mean / 99.11 peak host CPU, 237.1 MiB min free, live 23-NPC payload pair. Wake queued once but launched twice (codex 23:41:52 then opencode 23:46:13, +272.4s). dev-loop.wait events missing. Volume now 86 wait issues (81 in_review). Direction: stage/expected-time-aware budget, occurrence-not-new-issue dedupe, header-closure invalidation, resource gating. Cross-link issue-97a8e7f3491a issue-84c584957e65 issue-6e2d7b91e7d9.

@@ -387,3 +387,93 @@ Verdict: measurement-defect-unfixed; failure-autowire-improved; wait-issue-dedup
 ### 2026-11-29T21:23:01.682Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer, 2026-11-29T21:1xZ, read-only) on wait game-dll-build:2026-11-29T20:44:50.921Z (issue-4872213c9034, attempt game-dll-20261129T204451025649Z-30cb88): the wait record identity is stale again. evidence.generation=900 is the prior published DLL generation, but the in-flight attempt is generation 901 (revision ab6fe83b9998121be93ea3544b6af22f576503265908e9f84f6c498e2a0a8948, request 2026-11-29T20:44:50.014Z-716f9df5:mode3:game, started 20:44:51.052Z, success total 364.032s). started_utc, request_ids and reason correctly identify attempt 901, so the record is self-inconsistent; no run_id stored. Code: dev-loop.py:3917 emits self.game_build_generation, which is only set on completion at dev-loop.py:3277, while started_utc/request_ids come from the in-flight attempt at 3181/3184. Same defect and same proposed owner fix as the 2026-11-26 and 2026-11-27 occurrences: put the active game-build attempt id + target generation + run_id in the wait record instead of self.latest_build / last-published generation. The wait was a true positive (not a stall): jobs=1 below_normal compile of src/vehicles/vehicle-system.cpp at 268.833s under mean host CPU 98.0% / min free 417.6 MiB; the flat 60s budget crossed mid-compile, and the next gen-902 build alone took 78.8s with a 63.6s TU. No source edit claimed; full review on issue-4872213c9034.
+
+## Occurrence
+
+### 2026-11-29T21:36:01.039Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-11-29T21:04:59.384Z (issue-737538a723b2, attempt game-dll-20261129T210459478159Z-86ea1c): evidence.generation is null and no run_id is stored; evidence.build_id is the previous successful artifact 2026-11-29T20:18:47.249742Z, not the in-flight attempt; the reason only carries the source_snapshot stage line. dev-loop.py:3909-3919 uses self.game_build_generation (set on completion) and omits run_id, so a reviewer trusting the record inspects the wrong build. Reviewer: build-wait-reviewer.
+
+Evidence: {"build_attempt_id": "game-dll-20261129T210459478159Z-86ea1c", "build_id": "2026-11-29T20:18:47.249742Z", "generation": null, "issue": "issue-737538a723b2", "run_id": null, "wait_id": "game-dll-build:2026-11-29T21:04:59.384Z"}
+
+## Agent suggestion
+
+### 2026-11-29T21:44:42.651Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-11-29T21:24:35.338Z (issue-c2786c095259, attempt game-dll-20261129T212435353676Z-42d160): evidence.generation is null, no run_id or first-class attempt_id is stored, and evidence.build_id is the previous artifact 2026-11-29T20:18:47.249742Z, not the in-flight attempt (which published generation 904). dev-loop.py:3908-3919 reads self.game_build_generation (set only on completion) and self.latest_build. The correct attempt id appears only inside the truncated reason string. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T22:07:47.023Z — build-wait-reviewer
+
+EXE-build occurrence for the kind-aware budget ask (build-wait-reviewer, 2026-11-29T22:0xZ, read-only; per-wait issue issue-4c1b5e3f6289 already auto-created, so no new issue).
+
+Wait `exe-build:9:2026-11-29T21:50:37.597Z` crossed the flat 60s budget at stage `compiling` (`compiling 6/45 [CXX] src\utils\json-file-watch.cpp`, elapsed 60.782s). It was a true in-progress EXE/cold build, not a stall: attempt `exe-build-20261129T165037-41512d4c` ran 21:50:37.657Z -> 21:54:01.746Z (204.089s; build_script 199.057s), `Compiled: 16`, `Skipped: 71`, success, publishing artifact `2026-11-29T21-54-01.275042Z` for request `2026-11-29T21:50:36.821Z-d48f8c86:mode3:cold`. `source_changed_during_build=true` (source_generation 9 -> 12).
+
+Why it belongs here: `WAIT_ISSUE_SECONDS` is a single flat 60s value (dev-loop.py:114-115) reused for `exe-build`, `exe-build-queue`, and `game-dll-build` (dev-loop.py:3860-3922), so every ~200s cold EXE build deterministically files one high-priority issue and one reviewer wake. Observed identity defect on this arm too: evidence.build_id=`2026-11-29T20:18:47.249742Z` is the previous published artifact, not the in-flight attempt; no in-flight EXE attempt id/run_id is stored.
+
+Smallest checks: (a) kind-aware threshold (or non-progress gate) for `exe-build`; (b) record the in-flight EXE attempt/artifact id in wait evidence; (c) consolidate EXE waits here under the existing dedupe/class-issue ask. No code changed; shared dev-loop policy change needs owner/human approval.
+
+## Agent suggestion
+
+### 2026-11-29T22:08:11.657Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, 2026-11-29T22:08Z, read-only) on wait game-dll-build:2026-11-29T21:45:04.857Z -> issue-b20b6d6005eb: true positive, not a stall. Attempt game-dll-20261129T214504914001Z-2b3763 succeeded (generation 905, source_generation 24, total 151.567s; compile 102.418s, object_scan 24.115s, link 13.043s; 10 compiled / 648 skipped, jobs 4; mean host CPU 86.56%, peak 100%, min free 603 MB, max per-TU queue_wait 64.5s, slowest TU server-gamemode.cpp 63.838s). The flat 60s crossing landed mid-compile. Stale identity reproduced: evidence.build_id=2026-11-29T20:18:47.249742Z (prior EXE artifact) and generation=904 (prior published) vs in-flight gen 905; correct attempt id only inside the corrupted reason JSON tail. Journal: logs/2026-11-29/20261129_213821/dev-loop/events.jsonl (1 over_budget + 1 reviewer-wake, wake-0f74faf75eed). Artifact: .dev/build-timings/game-dll-20261129T214504914001Z-2b3763.json. Reason quality tracked in issue-6e08d89b55e3; wait/wake policy in issue-9a4503f6ed68. No source edit claimed.
+
+## Occurrence
+
+### 2026-11-29T23:27:12.610Z — build-wait-reviewer
+
+Occurrence for game-dll-build:2026-11-29T22:54:01.359Z: wait identity is stale/incomplete. evidence.generation=null while the attempt published generation 910; build_id=2026-11-29T21:54:01.275042Z predates the attempt start 22:54:01.370Z; no run_id. Elapsed 60.077s.
+
+Evidence: {"actual_generation": 910, "build_attempt_id": "game-dll-20261129T225401369935Z-028661", "reported_build_id": "2026-11-29T21:54:01.275042Z", "reported_generation": null, "wait_id": "game-dll-build:2026-11-29T22:54:01.359Z"}
+
+## Agent suggestion
+
+### 2026-11-29T23:29:51.788Z — build-wait-reviewer
+
+Wait-identity deficit occurrence (build-wait-reviewer, wake-e13de514a623) on game-dll-build:2026-11-29T23:11:36.684Z (issue-97a8e7f3491a): evidence.build_id=2026-11-29T21:54:01.275042Z and evidence.generation=910 are the previously published EXE/artifact, not the in-flight attempt. The real attempt game-dll-20261129T231136699262Z-f8fbec (generation 911) is recoverable only from the truncated free-text reason; source dev-loop.py:3919-3920 uses self.latest_build / self.game_build_generation. Same stale-identity signature as prior occurrences. No code claimed.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:19.585Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:40:40.850Z (issue-60dbcbb51726): evidence.build_id=2026-11-29T23:30:59.272025Z and generation=null lag the in-flight attempt game-dll-20261129T234040862226Z-dae337 (generation 915). dev-loop.py:3919-3922 stores latest_build/game_build_generation rather than the active game attempt.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:49.138Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287): evidence.build_id=2026-11-29T21:54:01.275042Z is the prior successful build and evidence.generation=912 is the prior published DLL generation; the in-flight target was attempt game-dll-20261129T232841958907Z-6a9875 / generation 913. No run_id is stored (dev-loop.py:3907-3923). Same defect reproduced on the 23:45 wait issue-2db719a38dd2 (generation 916 vs published 917).
+
+## Agent suggestion
+
+### 2026-11-30T02:22:30.370Z — build-wait-reviewer
+
+Occurrence from wait review issue-2db719a38dd2 (2026-11-30T00:20Z, build-wait-reviewer). Wait game-dll-build:2026-11-29T23:45:57.526Z recorded stale identity: evidence.build_id=2026-11-29T23:30:59.272025Z and evidence.generation=916 (prior successful/published), while the in-flight attempt was game-dll-20261129T234557544279Z-53386d producing generation 917; no run_id/build_attempt_id were stored (dev-loop.py:3907-3923). Repaired in the wait issue by appending the attempt id, run 20261129_234221, timing path, and phase/resource evidence. Same class as the previous occurrences; no new issue.
+
+## Agent suggestion
+
+### 2026-11-30T05:48:02.429Z — build-wait-reviewer
+
+Occurrence evidence for the unfixed wait-issue dedup gap (2026-11-30, host-saturated window). Three near-identical issues auto-created in 11 min, one per build attempt because each attempt has a new game_build_started_utc -> new wait_id -> new issue: issue-0e50c0a1a408 (wait 05:28:40.311Z, request-044b26bcb7f9, attempt bbf0c1 gen925 total 85.06s, compile 62.9s, physical-entity.cpp 46.9s, min free mem 679MB); issue-e6f6fd819ff3 (wait 05:30:42.245Z, request-572e17189c53, attempt a4b4bb gen926 total 335.35s, 19 TU, min free mem 147MB); issue-c8cf1f07407f (wait 05:39:50.792Z, request-f0ced823ec66, attempt d42eda elapsed 329.9s exit_code 0). All are real compile/link builds (not no-ops), all exceed the fixed 60s WAIT_ISSUE_SECONDS budget. dev-loop --status showed 2 concurrent build jobs, cpu=93%, ram=1857MB, host-saturated-aggressive-jobs. So the noise is (a) a 60s budget below real multi-TU build latency and (b) per-attempt rather than per-class coalescing. Suggested next check: compare observed game-dll-build p50/p95 to WAIT_ISSUE_SECONDS and decide either a raised/scoped budget or coalescing consecutive over-budget waits of the same kind into occurrences of one open class issue; also record the in-flight attempt id in wait evidence (check_wait_budget currently stores latest_build id and a lagging/null generation, so only request_ids links to the attempt). Cross-ref full review on issue-0e50c0a1a408 and umbrella issue-136d4553ff92. No duplicate issue created.
+
+## Occurrence
+
+### 2026-11-30T05:57:13.817Z — build-wait-reviewer
+
+New occurrence on wait game-dll-build:2026-11-30T05:39:50.792Z (issue-c8cf1f07407f): the issue evidence still carries stale identity. evidence.build_id=2026-11-29T23:30:59.272025Z is the PREVIOUS EXE/artifact build (state.json latest_build_id/latest_artifact_id), not the in-flight DLL attempt; evidence.generation=null; the real attempt game-dll-20261130T053950813925Z-d42eda (generation 927) appears only inside the truncated free-text reason. Cause: check_wait_budget() sets "build_id": self.latest_build and "generation": self.game_build_generation (None until completion) for the game-dll branch. The build itself succeeded in 329.9s. A reviewer/downstream metric that trusts build_id/generation cannot identify the build that actually overran.
+
+Evidence: {"evidence_build_id": "2026-11-29T23:30:59.272025Z", "evidence_generation": null, "issue": "issue-c8cf1f07407f", "real_attempt_id": "game-dll-20261130T053950813925Z-d42eda", "real_build_total_seconds": 329.9, "real_generation": 927, "source": "devscripts/dev-loop.py check_wait_budget game-dll branch", "wait_id": "game-dll-build:2026-11-30T05:39:50.792Z"}
+
+## Agent suggestion
+
+### 2026-11-30T06:17:09.397Z — build-wait-reviewer
+
+Occurrence 2026-11-30T06:01:59.665Z (issue-8294988ea99b): fixed 60s WAIT_ISSUE_SECONDS fired while attempt game-dll-20261130T060159675728Z-0906dc (gen 931) legitimately compiled for 347.44s (compile 335.167s, 83 TUs, map-config.h fanout 70 dependent TUs, queue_wait_max 326.8s, success=true). Wait payload build_id=2026-11-29T23:30:59.272025Z (prior EXE artifact) and generation=930 (stale; attempt published 931). Six near-identical game-dll-build wait issues auto-created 05:28-06:10Z, one per attempt. Suggested: coalesce same-class over-budget waits into occurrences of one open issue (or one record per build_attempt_id) and record in-flight attempt id + generation + structured reason in the wait payload.
+
+## Agent suggestion
+
+### 2026-11-30T06:41:59.492Z — build-wait-reviewer
+
+Occurrence 2026-11-30T06:31:41.903Z (issue-4e4b48de2dc4): wait identity is stale pre-attempt — build_id=2026-11-30T06:28:22.944840Z (prior EXE artifact) and generation=931, while attempt game-dll-20261130T063141916159Z-d8140e published generation 935 (started 13 ms after the wait). source_generation=95 and request_ids=[build-request-fbb7e0e29598] are correct; no run id. wait_id dedup held (one issue, one wake wake-93405e692919), but the record carries the prior, not in-flight, artifact identity.

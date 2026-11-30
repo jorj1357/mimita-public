@@ -30,6 +30,23 @@ Scope: Player-controlled movement, collision, touch resets, knockback interactio
 > only samples raw key state. A buffer or cooldown added to the default path is
 > a regression: see `docs/regressions/collisions/dash-down-dash-REG-2026-09-23.md`.
 
+## Ramps, walls, and contact-reset traversal (2026-11-29)
+
+- Any slope angle is valid traversal geometry: **5-85 degrees is a ramp**;
+  **90 degrees is a wall**.
+- Touching literally anything restores movement abilities (already an invariant
+  above). This applies to walls as well as floors.
+- An actor MAY dash into or along a wall, jump on it, and chain jumps while
+  holding jump to climb it. A rocket jump off a wall is legal.
+- There is no angle-based ability gate: the surface normal decides what the
+  surface is for steering, not whether movement is allowed.
+- NPCs use the same rules. The NPC movement/traversal layer MUST be able to
+  select a wall climb, a wall jump, and a wall rocket jump as normal movement,
+  not only as a stuck-recovery fallback.
+- Decision reference: user chat `ctx-7a75457a993b`; Payload §22 links this
+  requirement. Acceptance is event-based: wall contact + repeated jump/dash/
+  rocket events and net height gain, with no tunneling.
+
 ________________
 
 

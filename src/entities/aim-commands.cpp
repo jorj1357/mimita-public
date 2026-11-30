@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <glm/glm.hpp>
 
 #include "devtools/terminal.h"
 #include "entities/aimbody-config.h"
@@ -240,6 +241,20 @@ void registerAimCommands()
     }, "2026-11-27", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
+        "anim_target",
+        "Select the animation editor target actor (local player or avatar preview)",
+        "anim_target [local|preview]",
+        [](const std::vector<std::string>& args) {
+            const bool wantPreview = args.empty()
+                ? !MapEditor::instance().animationTargetIsPreview()
+                : (args[0] == "preview" || args[0] == "1" || args[0] == "avatar");
+            const bool ok = MapEditor::instance().setAnimationTargetPreview(wantPreview);
+            Terminal::instance().addLog(std::string("[ANIM] target ") +
+                (ok ? (wantPreview ? "preview" : "local") : "failed"));
+        }
+    }, "2026-11-29", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
         "anim_list",
         "List the local avatar animation clips by stable number and id",
         "anim_list",
@@ -361,6 +376,20 @@ void registerAimCommands()
     }, "2026-11-28", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
+        "anim_dense",
+        "Bake one override key per tick for the selected part from the base clip",
+        "anim_dense",
+        [](const std::vector<std::string>&) {
+            if (!MapEditor::instance().animationDenseKeys()) {
+                Terminal::instance().addLog("[ANIM] dense: open a clip first");
+                return;
+            }
+            Terminal::instance().addLog("[ANIM] dense keys " +
+                MapEditor::instance().animationPart());
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
         "anim_nudge",
         "Nudge an override channel at the selected tick",
         "anim_nudge <rotation|translation|scale> <x|y|z> <delta>",
@@ -398,6 +427,144 @@ void registerAimCommands()
             MapEditor::instance().animationReload();
         }
     }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_edit",
+        "Select or create an attack timeline draft for the preview avatar",
+        "attack_edit <attack_id>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[ATTACK] usage: attack_edit <attack_id>");
+                return;
+            }
+            if (!MapEditor::instance().attackEditorSelect(args[0])) {
+                Terminal::instance().addLog(
+                    "[ATTACK] select an animation target first");
+                return;
+            }
+            Terminal::instance().addLog(
+                "[ATTACK] " + MapEditor::instance().attackStatus());
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_phase",
+        "Set an attack phase tick count (windup/active/recovery/return)",
+        "attack_phase <phase> <ticks>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[ATTACK] usage: attack_phase <windup|active|recovery|return> <ticks>");
+                return;
+            }
+            if (!MapEditor::instance().attackSetPhase(
+                    args[0], std::atoi(args[1].c_str()))) {
+                Terminal::instance().addLog("[ATTACK] phase set failed");
+                return;
+            }
+            Terminal::instance().addLog("[ATTACK] phase " + args[0] + "=" +
+                                        args[1]);
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_sphere_add",
+        "Add an active sphere track to the attack timeline",
+        "attack_sphere_add <sphere_id>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty() ||
+                !MapEditor::instance().attackAddSphere(args[0])) {
+                Terminal::instance().addLog(
+                    "[ATTACK] usage: attack_sphere_add <id> (unique, <=32)");
+                return;
+            }
+            Terminal::instance().addLog("[ATTACK] sphere " + args[0]);
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_sphere_center",
+        "Set an attack sphere centre (actor-relative metres)",
+        "attack_sphere_center <id> <x> <y> <z>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 4) {
+                Terminal::instance().addLog(
+                    "[ATTACK] usage: attack_sphere_center <id> <x> <y> <z>");
+                return;
+            }
+            const glm::vec3 center(std::atof(args[1].c_str()),
+                                   std::atof(args[2].c_str()),
+                                   std::atof(args[3].c_str()));
+            MapEditor::instance().attackSetSphereCenter(args[0], center);
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_sphere_radius",
+        "Set an attack sphere radius",
+        "attack_sphere_radius <id> <radius>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[ATTACK] usage: attack_sphere_radius <id> <radius>");
+                return;
+            }
+            MapEditor::instance().attackSetSphereRadius(
+                args[0], (float)std::atof(args[1].c_str()));
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_sphere_window",
+        "Set an attack sphere active-phase window (start end, -1 = full)",
+        "attack_sphere_window <id> <start> <end>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 3) {
+                Terminal::instance().addLog(
+                    "[ATTACK] usage: attack_sphere_window <id> <start> <end>");
+                return;
+            }
+            MapEditor::instance().attackSetSphereWindow(
+                args[0], std::atoi(args[1].c_str()),
+                std::atoi(args[2].c_str()));
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_sphere_remove",
+        "Remove an attack sphere track",
+        "attack_sphere_remove <id>",
+        [](const std::vector<std::string>& args) {
+            if (!args.empty())
+                MapEditor::instance().attackRemoveSphere(args[0]);
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_save",
+        "Save the attack timeline to config/attacks/<avatar>/<id>.json",
+        "attack_save",
+        [](const std::vector<std::string>&) {
+            if (!MapEditor::instance().attackSave())
+                Terminal::instance().addLog(
+                    "[ATTACK] " + MapEditor::instance().attackStatus());
+            else
+                Terminal::instance().addLog(
+                    "[ATTACK] " + MapEditor::instance().attackStatus());
+        }
+    }, "2026-11-30", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "attack_reload",
+        "Reload the attack timeline from disk",
+        "attack_reload",
+        [](const std::vector<std::string>&) {
+            MapEditor::instance().attackReload();
+            Terminal::instance().addLog(
+                "[ATTACK] " + MapEditor::instance().attackStatus());
+        }
+    }, "2026-11-30", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
         "anim_undo",

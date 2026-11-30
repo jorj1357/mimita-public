@@ -1827,10 +1827,43 @@ void updateRenderedReplica(
                 player.weaponPoseActionState = action.id;
             } else if (player.equippedWeaponId == "mace") {
                 const int clampedElapsed = std::max(0, std::min(elapsed, action.totalTicks() - 1));
-                const char* posePhase = clampedElapsed >= action.windup.ticks + action.active.ticks
+                const int recoveryEnd = action.windup.ticks + action.active.ticks +
+                    action.recovery.ticks;
+                const char* posePhase = (action.returnTicks > 0 &&
+                    clampedElapsed >= recoveryEnd)
+                    ? "return"
+                    : clampedElapsed >= action.windup.ticks + action.active.ticks
                     ? "recovery"
                     : clampedElapsed >= action.windup.ticks ? "active" : "windup";
                 player.weaponPoseActionState = action.id + "_" + posePhase;
+            } else if (set->animationOnly) {
+                // Presentation-only actions (e.g. authored monster melee) expose
+                // their current phase so the renderer can flash the attacking
+                // limb during the active window and settle the attachment during
+                // the presentation-only return segment.
+                const int clampedElapsed = std::max(0, std::min(elapsed, action.totalTicks() - 1));
+                const int recoveryEnd = action.windup.ticks + action.active.ticks +
+                    action.recovery.ticks;
+                const char* posePhase = (action.returnTicks > 0 &&
+                    clampedElapsed >= recoveryEnd)
+                    ? "return"
+                    : clampedElapsed >= action.windup.ticks + action.active.ticks
+                    ? "recovery"
+                    : clampedElapsed >= action.windup.ticks ? "active" : "windup";
+                const std::string nextPoseState = action.id + "_" + posePhase;
+                if (player.weaponPoseActionState != nextPoseState) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Weapons,
+                        StructuredLevel::Important,
+                        "action.phase.resolved", player.username,
+                        "authored action phase resolved for presentation", 0,
+                        {{"actor", player.username},
+                         {"actor_id", interpolation.networkEntityId},
+                         {"action", action.id},
+                         {"phase", posePhase},
+                         {"elapsed_tick", clampedElapsed}});
+                }
+                player.weaponPoseActionState = nextPoseState;
             } else {
                 player.weaponPoseActionState.clear();
             }

@@ -77,6 +77,7 @@ WeaponPoseTrack readTrack(const json& root, const char* key)
     track.offset = readVec3(j, "offset", glm::vec3(0.0f), -2.0f, 2.0f);
     track.rotationDegrees =
         readVec3(j, "rotationDegrees", glm::vec3(0.0f), -180.0f, 180.0f);
+    track.scale = readVec3(j, "scale", glm::vec3(1.0f), 0.05f, 8.0f);
     return track;
 }
 
@@ -90,7 +91,8 @@ json trackJson(const WeaponPoseTrack& track)
     return json{{"enabled", track.enabled},
                 {"durationSeconds", track.durationSeconds},
                 {"offset", vecJson(track.offset)},
-                {"rotationDegrees", vecJson(track.rotationDegrees)}};
+                {"rotationDegrees", vecJson(track.rotationDegrees)},
+                {"scale", vecJson(track.scale)}};
 }
 
 } // namespace
@@ -148,6 +150,10 @@ void WeaponPoseCatalog::load(const std::string& weaponId, Entry& entry)
         pose.fire = readTrack(root, "fire");
         pose.reload = readTrack(root, "reload");
         pose.ads = readTrack(root, "ads");
+        pose.windup = readTrack(root, "windup");
+        pose.active = readTrack(root, "active");
+        pose.recovery = readTrack(root, "recovery");
+        pose.returnPose = readTrack(root, "return");
         if (root.contains("supportHand") && root["supportHand"].is_object()) {
             const json& j = root["supportHand"];
             pose.supportHand.enabled = readBool(j, "enabled", false);
@@ -212,6 +218,10 @@ bool WeaponPoseCatalog::save(const WeaponPoseDef& pose, std::string* error)
     root["fire"] = trackJson(pose.fire);
     root["reload"] = trackJson(pose.reload);
     root["ads"] = trackJson(pose.ads);
+    root["windup"] = trackJson(pose.windup);
+    root["active"] = trackJson(pose.active);
+    root["recovery"] = trackJson(pose.recovery);
+    root["return"] = trackJson(pose.returnPose);
     root["supportHand"] = {{"enabled", pose.supportHand.enabled},
                            {"target", pose.supportHand.target}};
 

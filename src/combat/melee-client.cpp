@@ -1378,7 +1378,14 @@ void clientTick(Player& player,
     std::string clip = action->animationClipId.empty()
         ? action->windup.clipId : action->animationClipId;
     const char* phaseName = "windup";
-    if (elapsed >= windup + active) {
+    if (action->returnTicks > 0 &&
+        elapsed >= windup + active + recovery) {
+        phaseIndex = 3;
+        phaseTick = elapsed - windup - active - recovery;
+        phaseTicks = action->returnTicks;
+        if (action->animationClipId.empty()) clip = action->recovery.clipId;
+        phaseName = "return";
+    } else if (elapsed >= windup + active) {
         phaseIndex = 2;
         phaseTick = elapsed - windup - active;
         phaseTicks = recovery;

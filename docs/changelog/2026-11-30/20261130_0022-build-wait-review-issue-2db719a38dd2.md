@@ -1,0 +1,17 @@
+# Build-wait review: game-dll-build wait at game_build (issue-2db719a38dd2)
+
+- Timestamp: `2026-11-30T00:22Z`
+- Agent: `build-wait-reviewer`
+- Wake: `wake-7b00aa3dae14` (queued 2026-11-29T23:46:59.575Z; claimed/launched under opencode 2026-11-30T00:16:38.856/872Z, attempts=2, same wake id)
+- Issue: `issue-2db719a38dd2`
+- Result: reviewed the over-budget wait, repaired the missing attempt/run identity and phase/resource evidence, appended one evidence-backed review (verdict `confirmed true-positive wait; acceptance met; evidence repaired; no code fix at wait layer`), and recorded one occurrence on each existing tracking issue. No source edit, no build, no test run, no process stopped.
+
+The wait `game-dll-build:2026-11-29T23:45:57.526Z` (61.142s vs flat 60s, request `build-request-acf855fedc4f`, source_generation 36) matched attempt `game-dll-20261129T234557544279Z-53386d`, which SUCCEEDED in 409.112s (generation 917, revision `fc9c63d2...`, worker 383.906s, jobs 1, 2 compiled / 656 skipped) for one changed source, `src/vehicles/vehicle-test-driver.cpp`. The build attempt started 18 ms after the wait (23:45:57.544Z) and completed 23:52:46.656Z, ~348s after the issue was filed, so this is a real over-budget build, not a detector false alarm or a stalled worker (`queue_wait_max` 0.004s).
+
+Measured phases: `changed_source_preflight` 157.652s + `compile` 14.577s (= worker compile 170.497s), `link` 202.641s (`lld_linker` 195.509s over 657 inputs / 525,716,254 bytes), `publish` 2.133s, `toolchain_setup` 1.053s. Slowest TUs: `vehicle-test-driver.cpp` 157.284s, `module-identity-provider.cpp` 12.221s. Build note (rocketsim-parity) declared `expected_seconds=200`; postmortem class `over-2x`, overrun 209.1s. Resource sidecar: mean host CPU 98.743% / peak 100%, minimum available memory 250,269,696 B (238.7 MiB), 334 samples; live isolated pair run `20261129_234221` (server `vehicle_freeplay`, client 217 FPS) was up 23:42:21Z-00:05:38Z across the whole build. Attribution of the ~99% CPU to this build vs the live pair is unknown (no per-process attribution during compile, no matched pre-build baseline).
+
+Acceptance met: wait_id/stage/reason/elapsed/budget/source_generation/request_ids present; exactly one issue for the wait_id; exactly one reviewer wake queued (`wake-7b00aa3dae14`; adapter retry reused the same id). Proof gap: no retained dev-loop `wait.over_budget`/`wait.reviewer-wake` rows were found for the 23:45-23:52 window under `logs/2026-11-29`; durable evidence is the issue record, wake events/request, and `.dev/build-timings/game-dll-20261129T234557544279Z-53386d.json`.
+
+Recurring defects reproduced and were recorded on their existing tracking issues rather than re-filed: stale wait identity with a pre-attempt `build_id`/`generation` (916 vs in-flight 917) and no run id (`issue-7d3dcfd7433b`), missing dev-loop wait journal rows (`issue-6e2d7b91e7d9`), and late reviewer dispatch ~1779s (`issue-84c584957e65`). The measured single-TU compile + link latency was handed to `issue-136d4553ff92` (owner build-coordinator); flat 60s budget remains with `issue-9a4503f6ed68`. This wait is a separate occurrence from `issue-75bf96f2f287` (wait_id 23:28:41.934Z) and `issue-9306252422c4`; wait_id is the dedup key per `docs/specs/dev-loop/change-to-evidence-latency.md:122-127`.
+
+No source, build, or runtime proof is claimed. The wait-detection path matches spec and needs no code change; the remaining work is latency and record-quality work on the owner issues above.

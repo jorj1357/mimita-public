@@ -408,6 +408,16 @@ bool parseAction(const std::string& actionId, const json& j, MeleeAction& out)
         if (p.contains("recovery")) parsePhase(p["recovery"], out.recovery);
     }
 
+    if (j.contains("return_ticks") && j["return_ticks"].is_number())
+        out.returnTicks = std::clamp(j["return_ticks"].get<int>(), 0, 999);
+    if (j.contains("phases") && j["phases"].is_object() &&
+        j["phases"].contains("return") &&
+        j["phases"]["return"].is_object() &&
+        j["phases"]["return"].contains("ticks") &&
+        j["phases"]["return"]["ticks"].is_number())
+        out.returnTicks = std::clamp(
+            j["phases"]["return"]["ticks"].get<int>(), 0, 999);
+
     if (j.contains("contact_min_damage") && j["contact_min_damage"].is_number())
         out.contactMinDamage = j["contact_min_damage"].get<float>();
     if (j.contains("contact_max_damage") && j["contact_max_damage"].is_number())
@@ -433,8 +443,11 @@ bool parseAction(const std::string& actionId, const json& j, MeleeAction& out)
         if (p.contains("windup")) parseProceduralPose(p["windup"], out.proceduralWindup);
         if (p.contains("active")) parseProceduralPose(p["active"], out.proceduralActive);
         if (p.contains("recovery")) parseProceduralPose(p["recovery"], out.proceduralRecovery);
+        if (p.contains("return")) parseProceduralPose(p["return"], out.proceduralReturn);
+        out.hasReturnPose = out.proceduralReturn.valid;
         out.hasProceduralPose = out.proceduralBase.valid || out.proceduralWindup.valid ||
-            out.proceduralActive.valid || out.proceduralRecovery.valid;
+            out.proceduralActive.valid || out.proceduralRecovery.valid ||
+            out.proceduralReturn.valid;
     }
 
     if (j.contains("hitboxes") && j["hitboxes"].is_array()) {
@@ -540,6 +553,8 @@ bool resolveMeleeProceduralPose(const MeleeAction& action, const char* phase,
         action.proceduralActive.valid ? action.proceduralActive : windup;
     const MeleeProceduralPose& recovery =
         action.proceduralRecovery.valid ? action.proceduralRecovery : base;
+    const MeleeProceduralPose& returnPose =
+        action.proceduralReturn.valid ? action.proceduralReturn : base;
 
     const MeleeProceduralPose* from = &base;
     const MeleeProceduralPose* to = &windup;
@@ -550,6 +565,9 @@ bool resolveMeleeProceduralPose(const MeleeAction& action, const char* phase,
     } else if (p == "recovery") {
         from = &active;
         to = &recovery;
+    } else if (p == "return") {
+        from = &recovery;
+        to = &returnPose;
     }
 
     const float denom = (float)std::max(1, phaseTicks);

@@ -33,6 +33,48 @@ chat-bubble owner displays lines. The physical-object owner represents dropped
 items. This spec does not create a second economy, inventory, chat, or
 interaction system.
 
+## Evidence contract
+
+Bounded events only (edge/1 Hz), common envelope. The structured event names
+below are the contract; the "Events and commands" section lists the commands.
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `npc.dialogue.line` | an authored line is shown | `actor`, `emotion`, `line_id`, `channel` (`local`/`chat`), `rate_state` | emotion/line data resolved |
+| `npc.dialogue.emotion` | emotion changes | `actor`, `previous`, `next`, `reason`, `tick` | emotion is a bounded state |
+| `rpg.shop.open` / `.close` | shop UI/physical shop opens/closes | `shop_id`, `actor_id`, `player_id`, `mode` | one shop transaction surface |
+| `rpg.shop.purchase.applied` | purchase commits | `shop_id`, `item_id`, `quantity`, `price`, `currency`, `gold_before`, `gold_after`, `profile_revision`, `event_id` | exact debit + item grant |
+| `rpg.item.dropped` | drop commits | `instance_id`, `definition_id`, `actor_id`, `position`, `profile_revision`, `event_id` | inventory leaves with a world entity |
+| `rpg.item.picked_up` | pickup commits | `instance_id`, `player_id`, `position`, `profile_revision`, `event_id` | world entity returns exactly once |
+| `rpg.inventory.changed` | profile items changed | `player_id`, `revision`, `item_count`, `reason` | one inventory authority |
+| `rpg.shop.stock.resolved` | stock/prices resolved | `shop_id`, `entries`, `revision` | authored stock, not hardcoded |
+
+### Bad events
+
+| Event | When | Fields | Means |
+|---|---|---|---|
+| `rpg.shop.purchase.rejected` | insufficient/unknown/full | `shop_id`, `item_id`, `reason`, `profile_revision` | no balance or item change |
+| `rpg.shop.price.missing` | entry has no valid price | `shop_id`, `item_id` | authored data incomplete |
+| `rpg.item.duplicate_detected` | conservation would break | `instance_id`, `definition_id`, `player_id`, `copies` | **must never fire** |
+| `rpg.item.drop.failed` | drop transaction fails | `item_id`, `reason`, `profile_revision` | inventory must remain unchanged |
+| `rpg.item.pickup.failed` | pickup transaction fails | `instance_id`, `reason` | world entity must remain |
+| `npc.dialogue.line_missing` | emotion has no line | `actor`, `emotion`, `channel` | fallback is explicit |
+| `npc.chat.rate_limited` | line suppressed by budget | `actor`, `channel`, `lines_in_window` | rate limit held |
+| `npc.dialogue.authority.attempt` | client tried to author line/emotion | `actor`, `field` | **must never succeed** |
+
+### Accuracy indicators
+
+- Gold delta equals the price exactly; a replayed `event_id` changes nothing.
+- Buy/sell/drop/pickup keep item conservation: total copies (inventory + world)
+  are unchanged; a reconnect shows no duplicate and no loss.
+- Each shop entry resolves one price and one stock source; a purchase decrements
+  stock at most once.
+- Dialogue lines per actor per minute stay under the configured budget.
+- Profile writes are one aggregate transaction; no per-tick writes.
+- Dropped-entity replication is bounded (1 Hz aggregate), not per frame.
+
 ## Model
 
 ### Dialogue
@@ -249,4 +291,17 @@ Structured events:
 This spec does not define player-to-player trading, real-world-value currency,
 paid loot boxes, cross-world item transfer, or an LLM dialogue generator. It
 does not own NPC movement, combat damage, or quest scripting. It does not allow
-downloaded or arbitrary scripts; the Luau decision is separate and gated.
+downloaded or arbitrary scripts; the Luau decision is separate and gated
+(`docs/specs/mods/luau-scripting.md`).
+
+## Decision log
+
+- 2026-11-29 — Profile/world authority stays with the RPG profile owner; this
+  spec's transactions are one idempotent operation per confirmed action. The
+  inventory screen (`gui/inventory.md`) renders the profile revision and never
+  mutates locally. Rationale: one source of truth, safe reconnect.
+  Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-11-29 — Drop/pickup is a real world entity reusing the physical object
+  system with bounded (approximately 1 Hz) authoritative replication, and drops
+  are committed through the same profile transaction path. Rationale: no
+  duplication/loss and no new per-frame snapshot payload.

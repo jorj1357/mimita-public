@@ -788,3 +788,110 @@ WHAT IS NOT PROVEN:
 - npc.slope-launch is 0: no mimita-pipes surface met the normal/speed/lip condition. The event and query exist but are unexercised; do not claim it.
 
 RECOMMENDATION: to make the attacker finish reachable while keeping the contest, give the attackers a window: raise payload respawn_seconds from 0.01 to a few seconds (the real lever - defenders currently re-contest instantly), or make defenders slow the cart rather than fully negate a pusher. Do not simply raise the push rate further; at 2.0 the cart still only reached 215 m because it was net-blocked most of the round.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:33:52.347Z — payload-next-steps
+
+Message: `msg-8455e0f7393b` (build-approval)
+
+Subject: Build approval requested: build-request-001cfd3fe271
+
+Build request build-request-001cfd3fe271 from payload-next-steps is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 300
+Why: Slope probe diagnostic after 0 slope launches on gen 911.
+
+Reply with `agent-coord.py build approve build-request-001cfd3fe271` or `agent-coord.py build reject build-request-001cfd3fe271 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:33:52.453Z — payload-next-steps
+
+Message: `msg-72c9bd536a26` (build-approval)
+
+Subject: Build approval requested: build-request-001cfd3fe271
+
+Build request build-request-001cfd3fe271 from payload-next-steps is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 300
+Why: Slope probe diagnostic after 0 slope launches on gen 911.
+
+Reply with `agent-coord.py build approve build-request-001cfd3fe271` or `agent-coord.py build reject build-request-001cfd3fe271 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:33:53.007Z — payload-next-steps
+
+Message: `msg-a8135e0bdea1` (build-approval)
+
+Subject: Build approval requested: build-request-001cfd3fe271
+
+Build request build-request-001cfd3fe271 from payload-next-steps is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 300
+Why: Slope probe diagnostic after 0 slope launches on gen 911.
+
+Reply with `agent-coord.py build approve build-request-001cfd3fe271` or `agent-coord.py build reject build-request-001cfd3fe271 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:33:53.109Z — payload-next-steps
+
+Message: `msg-f4fdaad5f87a` (build-approval)
+
+Subject: Build approval requested: build-request-001cfd3fe271
+
+Build request build-request-001cfd3fe271 from payload-next-steps is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 300
+Why: Slope probe diagnostic after 0 slope launches on gen 911.
+
+Reply with `agent-coord.py build approve build-request-001cfd3fe271` or `agent-coord.py build reject build-request-001cfd3fe271 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:33:53.754Z — payload-next-steps
+
+Message: `msg-d78475d79f50` (build-approval)
+
+Subject: Build approval requested: build-request-001cfd3fe271
+
+Build request build-request-001cfd3fe271 from payload-next-steps is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 300
+Why: Slope probe diagnostic after 0 slope launches on gen 911.
+
+Reply with `agent-coord.py build approve build-request-001cfd3fe271` or `agent-coord.py build reject build-request-001cfd3fe271 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:33:53.864Z — payload-next-steps
+
+Message: `msg-b4c68457ad24` (build-approval)
+
+Subject: Build approval requested: build-request-001cfd3fe271
+
+Build request build-request-001cfd3fe271 from payload-next-steps is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 300
+Why: Slope probe diagnostic after 0 slope launches on gen 911.
+
+Reply with `agent-coord.py build approve build-request-001cfd3fe271` or `agent-coord.py build reject build-request-001cfd3fe271 --reason "..."`.
+
+## Review (runtime-evidence-partial)
+
+### 2026-11-30T02:47:00.268Z — daily-review-20261130
+
+Reviewer: daily-review-20261130
+
+Runtime evidence appended; this advances the slope-launch subclaim but does not close Payload acceptance.
+User report ctx-382749819dc6 is linked here verbatim: “slopes are in mimita pipes all over”. On gen920, run 20261130_022523 (Payload / mimita-pipes, 23 NPC, 259.76s) had 2 npc.slope-probe samples, both flat (normal_z 0.999–1.0), and 0 npc.slope-launch; it also had 101 npc.climb-step, 40 npc.rocket-jump, 0 below-map respawns and 0 crashes. It ended without payload.finished/overtime evidence.
+After gen921 changed src/npc/npc.cpp, run 20261130_023010 pinned game DLL gen921 (b0442a52...), Payload / mimita-pipes, 23 NPC, 199.56s, produced 129 npc.slope-launch events across 22 actors, both teams (60/69), speed 6.09–67.41; it also recorded 45 climb steps, 49 rocket jumps, 5 npc.below-map.respawned, 0 process.crash, and 17 payload.team-metrics. This confirms the slope-launch event path ran on the reported map after the search change. It does not prove each launch completed a useful traversal or was visually accepted.
+No payload.finished, payload.overtime-expired, or round.result appeared before the bounded run stopped; full contested-round acceptance remains open. The EXE was artifact 2026-11-29T23:30:59.272025Z and was not pinned as current; game DLL gen921 was pinned. Gen922 later changed only src/terminal/rpg-profile-commands.cpp, so npc.cpp was unchanged at this review. Journals: logs/2026-11-30/20261130_022523/server-01/events.jsonl and logs/2026-11-30/20261130_023010/server-01/events.jsonl. Next discriminating check: longer current-source Payload round with slope-launch actor progress/height and below-map metrics plus end condition; preserve separate human visual acceptance.

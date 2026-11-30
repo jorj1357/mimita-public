@@ -37,6 +37,7 @@
 #include "shadow/shadow-render.h"
 #include "shadow/shadow-config.h"
 #include "render/lighting-config.h"
+#include "render/environment-runtime.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-rocket-launcher.h"
 #include "combat/weapon-registry.h"
@@ -523,6 +524,10 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         gReplayActorAvatarNames.clear();
     }
     } // Rendering::Prepare::ReplayState
+
+    // Resolve the authored map environment before any owner consumes it.
+    { MIMITA_PERF_SCOPE("Rendering::Environment::Update");
+      mimita::game::render::EnvironmentRuntime::instance().update(dt); }
 
     // Update skybox animations and check for hot-reload
     { MIMITA_PERF_SCOPE("Rendering::Skybox::Reload"); gSkybox.pollReload(); }
@@ -1048,8 +1053,13 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     fx.setFogEnabled(ztMode && match.ztFog());
     fx.setRainEnabled(ztMode && match.ztRain());
     fx.setTorchEnabled(ztMode && match.ztTorchLighting());
-    RainSystem::instance().setEnabled(
-        fx.enabled() && fx.rainEnabled());
+    const auto& resolvedEnv =
+        mimita::game::render::EnvironmentRuntime::instance().resolved();
+    // A map-authored environment owns its rain answer; otherwise the existing
+    // Zombie Tower presentation gate is unchanged.
+    RainSystem::instance().setEnabled(resolvedEnv.authored
+        ? resolvedEnv.rainEnabled
+        : (fx.enabled() && fx.rainEnabled()));
     RainSystem::instance().updateAndRender(camera, dt);
     if (fx.enabled() && fx.torchEnabled()) {
         const float flicker = 0.85f + 0.15f * std::sin((float)glfwGetTime() * 9.0f);

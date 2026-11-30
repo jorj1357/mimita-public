@@ -405,6 +405,46 @@ struct MapAttachment
     float materialStrength = 100.0f;
 };
 
+// Per-map environment authoring. Values live in the map document so they save,
+// version, and replicate with the rest of the authored map. `present` is false
+// until the author edits a field; the runtime then keeps the shipped defaults.
+struct MapEnvironmentConfig
+{
+    bool present = false;
+    // Skybox: folder under assets/skybox. Empty keeps config/skybox.json.
+    bool skyboxEnabled = true;
+    std::string skyboxFolder;
+    // Fog. The world shader uses distance fog when end > start, otherwise the
+    // exponential density path; `fogDensityMode` forces the density path.
+    bool fogEnabled = false;
+    glm::vec3 fogColor{0.7f, 0.8f, 1.0f};
+    float fogStartM = 80.0f;
+    float fogEndM = 600.0f;
+    float fogDensity = 0.002f;
+    bool fogDensityMode = false;
+    // Weather (presentation only).
+    bool rainEnabled = false;
+    // Ambient light.
+    glm::vec3 ambientColor{1.0f, 1.0f, 1.0f};
+    float ambientIntensity = 1.0f;
+    // Day/night cycle driven from the shared world tick.
+    bool dayNightEnabled = false;
+    float startHour = 12.0f;
+    float cycleSeconds = 240.0f;
+    float dayIntensity = 1.0f;
+    float nightIntensity = 0.25f;
+};
+
+// Clamp every environment field to its supported range. Invalid values keep the
+// section usable instead of failing the map load.
+void clampMapEnvironment(MapEnvironmentConfig& env);
+// Stable content hash of the environment block, used to detect env-only edits
+// without resending geometry.
+uint64_t mapEnvironmentHash(const MapEnvironmentConfig& env);
+// Deterministic time of day (0..24) for one world tick. Same values and tick
+// produce the same result on every client.
+float mapEnvironmentTimeOfDay(const MapEnvironmentConfig& env, uint64_t tick);
+
 struct MapObjectiveConfig
 {
     std::string mapId;
@@ -422,6 +462,7 @@ struct MapObjectiveConfig
     std::string worldMode;
     std::vector<AuthoredInteraction> interactions;
     bool generateWholeWorld = false;
+    MapEnvironmentConfig environment;
     PayloadConfig payload;
     ArenaConfig arena;
     std::vector<BoostPadConfig> boostPads;
@@ -533,6 +574,13 @@ public:
     const std::vector<WorldWeaponOverride>& weaponOverrides() const { return mCurrent.weaponOverrides; }
     std::vector<AuthoredInteraction>& interactionsMutable() { return mCurrent.interactions; }
     const std::vector<AuthoredInteraction>& interactions() const { return mCurrent.interactions; }
+
+    // Per-map environment authoring.
+    const MapEnvironmentConfig& environment() const { return mCurrent.environment; }
+    MapEnvironmentConfig& environmentMutable() { return mCurrent.environment; }
+    // True when the current document came from an authoritative server
+    // snapshot; local saves and local environment edits are not authoritative.
+    bool remoteSnapshot() const { return mRemoteSnapshot; }
 
     const PayloadConfig& payload() const { return mCurrent.payload; }
     PayloadConfig& payloadMutable() { return mCurrent.payload; }

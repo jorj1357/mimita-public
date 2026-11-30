@@ -5,12 +5,18 @@
 #include "terminal/terminal-state.h"
 #include "profile/local-profile-system.h"
 #include "network/server-gamemode.h"
+#include "network/multiplayer-context.h"
+#include "network/schema/packet-rpg-profile.h"
 #include "debug/structured-log.h"
 
 #include <charconv>
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <nlohmann/json.hpp>
 
 namespace {
 bool parseValue(const std::string& text, int64_t& value)
@@ -30,6 +36,64 @@ void refreshScope()
     std::string player = LocalProfileSystem::instance().currentUsername();
     if (player.empty()) player = "local-player";
     RpgProfileStore::instance().setScope(world, player);
+}
+
+bool publishProfileSnapshot(const RpgProfileState& profile, bool automatic)
+{
+    if (automatic && (!MP_CONTEXT.active || MP_CONTEXT.localPlayerId == 0))
+        return true;
+
+    nlohmann::json items = nlohmann::json::object();
+    for (const auto& [id, quantity] : profile.items)
+        items[id] = quantity;
+    const std::string payload = nlohmann::json{
+        {"revision", profile.revision}, {"gold", profile.gold},
+        {"xp", profile.xp}, {"playtime_ticks", profile.playtimeTicks},
+        {"items", std::move(items)}}.dump();
+    if (payload.empty() || payload.size() > MimitaNet::RPG_PROFILE_MAX_SNAPSHOT_BYTES ||
+        MP_CONTEXT.localPlayerId == 0) {
+        if (!automatic)
+            Terminal::instance().addLog("[RPG DATA] profile sync unavailable or snapshot too large");
+        return false;
+    }
+
+    const uint16_t chunks = static_cast<uint16_t>(
+        (payload.size() + MimitaNet::RPG_PROFILE_CHUNK_BYTES - 1) /
+        MimitaNet::RPG_PROFILE_CHUNK_BYTES);
+    bool sentAll = true;
+    for (uint16_t index = 0; index < chunks; ++index) {
+        MimitaNet::RpgProfileChunkPacket packet{};
+        packet.header.type = MimitaNet::PACKET_PROFILE;
+        packet.header.playerId = MP_CONTEXT.localPlayerId;
+        packet.ownerPlayerId = MP_CONTEXT.localPlayerId;
+        packet.profileRevision = profile.revision;
+        packet.totalBytes = static_cast<uint32_t>(payload.size());
+        packet.chunkIndex = index;
+        packet.chunkCount = chunks;
+        packet.kind = MimitaNet::RPG_PROFILE_UPLOAD;
+        const size_t offset = static_cast<size_t>(index) *
+            MimitaNet::RPG_PROFILE_CHUNK_BYTES;
+        packet.payloadBytes = static_cast<uint16_t>(std::min<size_t>(
+            MimitaNet::RPG_PROFILE_CHUNK_BYTES, payload.size() - offset));
+        std::memcpy(packet.payload, payload.data() + offset, packet.payloadBytes);
+        sentAll = MimitaNet::mpSendPacket(MP_CONTEXT, &packet,
+            static_cast<int>(offsetof(MimitaNet::RpgProfileChunkPacket, payload) +
+                             packet.payloadBytes)) && sentAll;
+    }
+    if (!automatic || !sentAll)
+        Terminal::instance().addLog(std::string("[RPG DATA] profile revision ") +
+            std::to_string(profile.revision) + (sentAll ? " sync queued" : " sync send failed"));
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network,
+        sentAll ? StructuredLevel::Important : StructuredLevel::Errors,
+        sentAll ? "rpg.profile.sync.sent" : "rpg.profile.sync.failed",
+        "player:" + std::to_string(MP_CONTEXT.localPlayerId),
+        "complete local test profile revision sent to the session host", MP_CONTEXT.tick,
+        {{"player_id", MP_CONTEXT.localPlayerId}, {"revision", profile.revision},
+         {"bytes", payload.size()}, {"chunks", chunks}, {"success", sentAll},
+         {"trigger", automatic ? "committed_change" : "manual"}},
+        __FILE__, __LINE__, __func__);
+    return sentAll;
 }
 
 void reportResults()
@@ -54,6 +118,8 @@ void reportResults()
              {"path", result.path}, {"applied", result.applied},
              {"success", result.success}},
             __FILE__, __LINE__, __func__);
+        if (result.action == "load" && result.success && result.applied)
+            publishProfileSnapshot(store.snapshot(), true);
     }
 }
 }
@@ -61,8 +127,31 @@ void reportResults()
 void registerRpgProfileCommands()
 {
     Terminal::instance().registerCommand({
+        "rpg_profile_sharing", "Allow or reject test profile sharing for this world",
+        "rpg_profile_sharing <0|1>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() != 1 || (args[0] != "0" && args[0] != "1")) {
+                Terminal::instance().addLog(
+                    "[RPG DATA] usage: rpg_profile_sharing <0|1> (host only)");
+                return;
+            }
+            if (!MP_CONTEXT.active) {
+                Terminal::instance().addLog(
+                    "[RPG DATA] sharing requires a connected server session");
+                return;
+            }
+            MimitaNet::mpSendServerCommand(
+                MP_CONTEXT, "rpg_profile_sharing " + args[0]);
+            Terminal::instance().addLog(
+                "[RPG DATA] requested world profile sharing=" + args[0] +
+                " (host only; server validates)");
+        },
+        "2026-11-29", CommandCategory::Network
+    });
+
+    Terminal::instance().registerCommand({
         "data_profile", "Inspect or edit the local RPG test profile",
-        "data_profile <show|gold <amount>|xp <amount>|playtime <ticks>|item <id> <quantity>>",
+        "data_profile <show|players|sync|gold <amount>|xp <amount>|playtime <ticks>|item <id> <quantity>>",
         [](const std::vector<std::string>& args) {
             refreshScope();
             auto& store = RpgProfileStore::instance();
@@ -91,6 +180,27 @@ void registerRpgProfileCommands()
                      {"path", store.scopePath()}}, __FILE__, __LINE__, __func__);
                 return;
             }
+            if (args[0] == "players" && args.size() == 1) {
+                const std::string world = std::filesystem::path(
+                    store.scopePath()).parent_path().parent_path().filename().string();
+                const auto profiles = store.sessionProfiles(world);
+                Terminal::instance().addLog("[RPG DATA] shared test profiles world=" +
+                    world + " players=" + std::to_string(profiles.size()));
+                for (const auto& [playerId, profile] : profiles) {
+                    Terminal::instance().addLog("[RPG DATA] player=" +
+                        std::to_string(playerId) + " revision=" +
+                        std::to_string(profile.revision) + " gold=" +
+                        std::to_string(profile.gold) + " xp=" +
+                        std::to_string(profile.xp) + " playtime_ticks=" +
+                        std::to_string(profile.playtimeTicks) + " item_types=" +
+                        std::to_string(profile.items.size()));
+                }
+                return;
+            }
+            if (args[0] == "sync" && args.size() == 1) {
+                publishProfileSnapshot(store.snapshot(), false);
+                return;
+            }
             int64_t value = 0;
             if (args[0] == "gold" && args.size() == 2 && parseValue(args[1], value) &&
                 store.setGold(value)) {
@@ -101,6 +211,7 @@ void registerRpgProfileCommands()
                     "local test gold edited", MP_CONTEXT.tick,
                     {{"field", "gold"}, {"value", value},
                      {"revision", store.snapshot().revision}}, __FILE__, __LINE__, __func__);
+                publishProfileSnapshot(store.snapshot(), true);
                 return;
             }
             if (args[0] == "xp" && args.size() == 2 && parseValue(args[1], value) &&
@@ -112,6 +223,7 @@ void registerRpgProfileCommands()
                     "local test XP edited", MP_CONTEXT.tick,
                     {{"field", "xp"}, {"value", value},
                      {"revision", store.snapshot().revision}}, __FILE__, __LINE__, __func__);
+                publishProfileSnapshot(store.snapshot(), true);
                 return;
             }
             if (args[0] == "playtime" && args.size() == 2 && parseValue(args[1], value) &&
@@ -124,6 +236,7 @@ void registerRpgProfileCommands()
                     "local test playtime edited", MP_CONTEXT.tick,
                     {{"field", "playtime"}, {"value", value},
                      {"revision", store.snapshot().revision}}, __FILE__, __LINE__, __func__);
+                publishProfileSnapshot(store.snapshot(), true);
                 return;
             }
             if (args[0] == "item" && args.size() == 3 && parseValue(args[2], value) &&
@@ -136,6 +249,7 @@ void registerRpgProfileCommands()
                     "local test item edited", MP_CONTEXT.tick,
                     {{"field", "item"}, {"item_id", args[1]}, {"quantity", value},
                      {"revision", store.snapshot().revision}}, __FILE__, __LINE__, __func__);
+                publishProfileSnapshot(store.snapshot(), true);
                 return;
             }
             Terminal::instance().addLog(

@@ -34,6 +34,29 @@ bool gRocketPreview = false;
 namespace {
 WeaponPoseDef gWeaponPoseDraft;
 bool gWeaponPoseDraftActive = false;
+// 0=base, 1=windup, 2=active, 3=recovery, 4=return
+int gWeaponPosePhase = 0;
+
+WeaponPoseTrack* gWeaponPosePhaseTrack(WeaponPoseDef& pose, int phase)
+{
+    switch (phase) {
+    case 1: return &pose.windup;
+    case 2: return &pose.active;
+    case 3: return &pose.recovery;
+    case 4: return &pose.returnPose;
+    default: return nullptr;
+    }
+}
+const char* gWeaponPosePhaseName(int phase)
+{
+    switch (phase) {
+    case 1: return "windup";
+    case 2: return "active";
+    case 3: return "recovery";
+    case 4: return "return";
+    default: return "base";
+    }
+}
 } // namespace
 #include "combat/weapon-data.h"
 #include "combat/weapon-config.h"
@@ -826,22 +849,36 @@ void registerWeaponCommands()
             } catch (...) {
                 return;
             }
-            if (args[0] == "offset")
-                gWeaponPoseDraft.offset = value;
-            else if (args[0] == "rot")
-                gWeaponPoseDraft.rotationDegrees = value;
-            else if (args[0] == "scale")
-                gWeaponPoseDraft.scale = glm::vec3(
-                    std::max(0.05f, value.x), std::max(0.05f, value.y),
-                    std::max(0.05f, value.z));
-            else
+            if (args[0] == "offset" || args[0] == "rot" ||
+                args[0] == "scale") {
+                if (WeaponPoseTrack* track =
+                        gWeaponPosePhaseTrack(gWeaponPoseDraft,
+                                              gWeaponPosePhase)) {
+                    track->enabled = true;
+                    if (args[0] == "offset") track->offset = value;
+                    else if (args[0] == "rot") track->rotationDegrees = value;
+                    else track->scale = glm::vec3(
+                        std::max(0.05f, value.x), std::max(0.05f, value.y),
+                        std::max(0.05f, value.z));
+                } else if (args[0] == "offset") {
+                    gWeaponPoseDraft.offset = value;
+                } else if (args[0] == "rot") {
+                    gWeaponPoseDraft.rotationDegrees = value;
+                } else {
+                    gWeaponPoseDraft.scale = glm::vec3(
+                        std::max(0.05f, value.x), std::max(0.05f, value.y),
+                        std::max(0.05f, value.z));
+                }
+            } else {
                 return;
+            }
             WeaponPoseCatalog::instance().setPreview(&gWeaponPoseDraft);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
                 "editor.weapon.pose", gWeaponPoseDraft.weapon,
                 "weapon pose draft edited", 0,
                 {{"weapon", gWeaponPoseDraft.weapon}, {"field", args[0]},
+                 {"phase", gWeaponPosePhaseName(gWeaponPosePhase)},
                  {"offset", {gWeaponPoseDraft.offset.x,
                              gWeaponPoseDraft.offset.y,
                              gWeaponPoseDraft.offset.z}},
@@ -851,6 +888,36 @@ void registerWeaponCommands()
                  {"scale", {gWeaponPoseDraft.scale.x,
                             gWeaponPoseDraft.scale.y,
                             gWeaponPoseDraft.scale.z}}});
+        },
+        std::string(),
+        CommandCategory::Weapon
+    });
+
+    Terminal::instance().registerCommand({
+        "weapon_pose_phase",
+        "Select the attachment phase to author: base|windup|active|recovery|return",
+        "weapon_pose_phase <phase>",
+        [](const std::vector<std::string>& args) {
+            if (!gWeaponPoseDraftActive) {
+                Terminal::instance().addLog(
+                    "[WEAPON POSE] select a weapon first");
+                return;
+            }
+            const std::string phase = args.empty() ? "base" : args[0];
+            if (phase == "windup") gWeaponPosePhase = 1;
+            else if (phase == "active") gWeaponPosePhase = 2;
+            else if (phase == "recovery") gWeaponPosePhase = 3;
+            else if (phase == "return") gWeaponPosePhase = 4;
+            else gWeaponPosePhase = 0;
+            Terminal::instance().addLog(
+                std::string("[WEAPON POSE] phase ") +
+                gWeaponPosePhaseName(gWeaponPosePhase));
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "editor.weapon.phase", gWeaponPoseDraft.weapon,
+                "weapon pose phase selected", 0,
+                {{"weapon", gWeaponPoseDraft.weapon},
+                 {"phase", gWeaponPosePhaseName(gWeaponPosePhase)}});
         },
         std::string(),
         CommandCategory::Weapon
@@ -877,6 +944,33 @@ void registerWeaponCommands()
                 {{"weapon", gWeaponPoseDraft.weapon},
                  {"path", WeaponPoseCatalog::pathFor(gWeaponPoseDraft.weapon)},
                  {"error", error}});
+            if (saved) {
+                const WeaponPoseTrack* phases[4] = {
+                    &gWeaponPoseDraft.windup, &gWeaponPoseDraft.active,
+                    &gWeaponPoseDraft.recovery, &gWeaponPoseDraft.returnPose};
+                const char* phaseNames[4] = {
+                    "windup", "active", "recovery", "return"};
+                for (int i = 0; i < 4; ++i) {
+                    if (!phases[i]->enabled) continue;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Weapons, StructuredLevel::Important,
+                        "anim.editor.phase.saved", gWeaponPoseDraft.weapon,
+                        "weapon phase attachment saved", 0,
+                        {{"weapon", gWeaponPoseDraft.weapon},
+                         {"phase", phaseNames[i]},
+                         {"path", WeaponPoseCatalog::pathFor(
+                                      gWeaponPoseDraft.weapon)},
+                         {"offset", {phases[i]->offset.x,
+                                     phases[i]->offset.y,
+                                     phases[i]->offset.z}},
+                         {"rotationDegrees", {phases[i]->rotationDegrees.x,
+                                              phases[i]->rotationDegrees.y,
+                                              phases[i]->rotationDegrees.z}},
+                         {"scale", {phases[i]->scale.x,
+                                    phases[i]->scale.y,
+                                    phases[i]->scale.z}}});
+                }
+            }
             Terminal::instance().addLog(
                 saved ? "[WEAPON POSE] saved" : "[WEAPON POSE] save failed");
         },

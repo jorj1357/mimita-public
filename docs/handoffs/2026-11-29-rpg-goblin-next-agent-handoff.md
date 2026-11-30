@@ -179,3 +179,37 @@ python devscripts/agent-coord.py --agent <name> proof record issue-f671d8d149fd 
 - No authored swing, no active-frame tint (Task 3).
 - No reward-on-kill yet (Task 4, profile owner).
 - Materials, footstep surfaces, chat/emotions, shop/inventory, drop/pickup, Luau: not started.
+
+## Status update — 2026-11-29 22:10Z (`rpg-goblin-next`)
+
+Tasks 1 and 2 are done and runtime-proven; Task 3 is wired and firing but needs
+a human visual check.
+
+- **Task 1 fixed.** The managed lifecycle is now selected from gamemode data
+  (`npc_spawn.policy = team_roster`) instead of a hardcoded mode-name list, plus
+  a once-per-match `gamemode.lifecycle.classified` diagnostic. Pinned gen 905,
+  run `20261129_214849`: dev-loop status online; server
+  `match.countdown.start` (tick 1199), `match.countdown.complete` (tick 1360),
+  `network.mode.start` stage=active (tick 1406, participants=10); client
+  observed phases 4 -> 1 -> 7 -> 2. Proof `evidence-51bfb6b2b64a`. Spec and
+  decision log: `docs/specs/gamemodes/rpg.md`.
+- **Task 2 done.** `assets/objects/weapons/goblin-claws.glb` (90 verts,
+  elongated) is the claws model; zero `pose_unavailable`, contact capsules
+  derived, damage applied from startup goblin 1000 and roster goblin 200008.
+- **Task 3 partially proven.** `claw_swing` (`animation_only`) fires on NPCs
+  (`weapon.action.start`), client loads the moveset, and the right-arm
+  `_active` tint is wired in `src/entities/player-render.cpp` +
+  `src/network/multiplayer-interpolation.cpp`. A human must look at the red
+  active window and the ragdoll/blood death.
+- Open: 5 startup NPCs + 4 roster goblins = 9 NPCs although
+  `npc_spawn.max_count=4`; decide whether RPG modes clear startup NPCs.
+- Open: roster NPCs bound the client with an empty avatar identity
+  (`fallback_reason=empty_identity`) and rendered the default model; a fix that
+  seeds the authored `npc_role` avatar on the roster mirror is in the working
+  tree but **unverified** because the shared tree currently fails to compile on
+  a peer packet-size change (`SnapshotPacket 121232 > 32768`).
+  See `docs/handoffs/2026-11-29-rpg-goblin-verification-handoff.md`.
+- Reward-on-kill is still owned by `rpg-data-saving-implementation`. The later
+  slices (per-world overrides, materials, surface footsteps, inventory/shop,
+  drop/pickup, NPC chat, Luau) remain unstarted.
+- Changelog: `docs/changelog/2026-11-29/20261129_2205-rpg-goblin-managed-start-claw-mesh-swing.md`.

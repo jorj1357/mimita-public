@@ -87,6 +87,8 @@ bool LightingConfig::load(const std::string& path)
             d.fogColor.r = f.value("r", d.fogColor.r);
             d.fogColor.g = f.value("g", d.fogColor.g);
             d.fogColor.b = f.value("b", d.fogColor.b);
+            d.fogStartM = f.value("start_m", d.fogStartM);
+            d.fogEndM = f.value("end_m", d.fogEndM);
         }
 
         if (j.contains("post")) {
@@ -112,6 +114,7 @@ bool LightingConfig::load(const std::string& path)
 void LightingConfig::reset()
 {
     mData = LightingConfigData{};
+    mAuthoredActive = false;
     printf("[LIGHTING] Reset to defaults\n");
 }
 

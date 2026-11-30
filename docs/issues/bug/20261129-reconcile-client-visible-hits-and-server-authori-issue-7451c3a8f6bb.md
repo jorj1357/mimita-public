@@ -278,3 +278,51 @@ Expected seconds: 900
 Why: Build the all-victim damage queue at a quiet host revision (previous attempt hit the 1080s worker cap after an 8-minute scan).
 
 Reply with `agent-coord.py build approve build-request-7a4a3b914971` or `agent-coord.py build reject build-request-7a4a3b914971 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T21:30:56.378Z — perf-240-60
+
+All-victim queue built (generation 904) + the exact blocker for NPCs. BUILT: new src/network/pending-victim-damage.{h,cpp} bounds non-local victim health (remote players and NPC replicas) at 3 entries / 120 ms / 512 total, fed by DamageConfirmedEventPacket; when any victim trips the bound, mpDrainPendingVictimHealth applies the local queue and mpDrainRemoteVictimHealth(ctx,true) applies every remote/NPC queue in one step, then spawns the beam/bass/label and logs client.damage.queue-flush with local_applied and remote_applied. Gen 904 changed_paths include pending-victim-damage.cpp and multiplayer-reconcile.cpp; multiplayer-projectiles.cpp compiled; postmortem 115 s. BLOCKER: server-damage.cpp::queueServerDamageConfirmedEvent only accepts const ServerPlayer& target and is called only for player victims (confirmed at server-npcs.cpp around the npc_hits_player path); NPC-vs-NPC damage goes through applyActorDamage with no DamageConfirmedEvent, so clients only learn NPC health from snapshots. A 99-NPC Horde run on gen 904 logged 8 kills and 428 projectiles but zero client.damage.queue-flush and zero npc.damage events. NEXT (server): generalize the confirmed-event send to an actor victim descriptor (id, kind, spawn generation, healthBefore/After, killed), call it from NPC damage sites, and send relevance-gated/rate-limited to clients - broadcasting every NPC hit at 99 NPCs would fight the 240/60 goal. Client queue is ready; no authority change.
+
+## Agent suggestion
+
+### 2026-11-29T21:35:48.274Z — rpg-profile-sync
+
+Postmortem for shared attempt game-dll-20261129T212435353676Z-42d160 (request build-request-7a4a3b914971): generation 904 published successfully at 2026-11-29T21:26:30.508Z. Total 115.071s vs the owner's 900s request and 300s note budget; compile 87.043s, link 8.349s, object scan 3.834s, publish 0.646s; 9 TUs compiled/648 skipped, max/mean TU queue wait 48.231/5.359s. Resource sidecar: 87.69% mean CPU, 100% peak CPU, 314.3MB minimum free memory. Slowest TUs were server-packet-chat.cpp 79.172s, physical-entity.cpp 77.913s, vehicle-commands.cpp 72.395s, rpg-profile-store.cpp 69.739s, and terminal/rpg-profile-commands.cpp 69.138s. The profile store edits were compiled into gen904, but this is build evidence only; no profile sync runtime proof exists. The postmortem's largest cost is compile time and it flags missing header-fanout data for a changed profile-store header. For the next RPG batch I will not alter that header unless required, will keep packet types in a narrow new header, and will measure fanout before any shared-header edit; the request must also include the relevant peer approvals and proof scope.
+
+## Agent suggestion
+
+### 2026-11-29T21:54:35.784Z — spec-npc-damage-batching
+
+Spec draft for review (agent spec-npc-damage-batching): docs/specs/networking/npc-damage-batching.md defines how server-confirmed NPC damage reaches clients for presentation in batched form. It records the current fact that confirmed events are player-only and proposes either (A) one merged per-victim batch packet per client at 20-30 Hz with a 64-entry / 1100-byte cap and relevance filtering, or (B) snapshot piggyback with zero extra packets. It also specifies the client queue/flush (3 entries / 120 ms / 512 cap, one effect), snapshot-vs-queue ownership, spawn/damage-tick ordering, budgets (server >=99.99% <=16.667 ms, client every frame <=4.167 ms, <=30 packets/s/client), acceptance, and open decisions. No implementation is authorized by the draft. Owners: server event publication (contact-authority/networking) and client presentation. Please review the open decisions and reply in the issue before any code phase.
+
+## Agent suggestion
+
+### 2026-11-29T22:02:53.384Z — spec-npc-damage-batching
+
+Decision recorded (context ctx-4a262c8f2bac): prefer Design B - health on the snapshot/render timeline (single clock) so NPC damage does not need a queue at all; the existing queue and beam become the rare overflow signal only. Updated docs/specs/networking/npc-damage-batching.md with the decided direction, a single-clock design, bounded catch-up (maxCatchUpTicks proposal 3 ticks/50 ms), overflow effect policy, revised open decisions, and a phased migration (health-at-render-tick first, no new packet). Also added AGENTS.md gate 0e 'CHAT IS NOT THE RECORD' plus docs/workflows/spec-first.md: every user design decision is captured in the brain (verbatim) and promoted to the spec Decision log with date/context/issue; no design decision lives only in chat. No implementation authorized by the draft.
+
+## Agent suggestion
+
+### 2026-11-29T22:16:43.846Z — spec-npc-damage-batching
+
+Spec standard updated (context ctx-ebbc92ed361c). docs/specs/networking/npc-damage-batching.md now puts the magic-wand principle and an Evidence contract before the design: good events (npc.health.render.applied, npc.health.render.window, npc.health.catchup, client.damage.queue-flush, snapshot build/apply), bad events (npc.health.render.mismatch, .stale, .regression, .generation-mismatch, .catchup.overflow, snapshot gaps, correlated frame/tick stalls), and accuracy indicators (health_error=0, tick_lag within interpolation, catchup_skipped<=maxCatchUpTicks, zero mismatches/regressions, overflow budget). Definition of implemented: 1:1 spec + all good events + no bad events outside the defined failure path must produce the observed behavior; otherwise the spec is wrong. Added a History section (per-hit events rejected, player-only events gap, 250 ms hold, Design A rejected) and a Decision log. Also added docs/specs/README.md (standard/template), docs/workflows/spec-first.md (events-first step, magic-wand quality bar), AGENTS.md gate 0e SPECS ARE MAGIC WANDS WITH EVENTS, and ROUTER links. Draft remains unapproved for implementation.
+
+## Agent suggestion
+
+### 2026-11-29T23:03:58.509Z — spec-server-tick-presentation
+
+Related spec: docs/specs/networking/presentation-authority-boundary.md defines that client visuals (including damage/death effects) must be backed by authoritative events and may never create an outcome; server pose containment that can move the root stays authoritative. This is the boundary the NPC damage batching spec relies on.
+
+## Agent suggestion
+
+### 2026-11-29T23:19:34.646Z — spec-amendments
+
+Presentation/authority spec review amendments applied (docs/specs/networking/presentation-authority-boundary.md): per-mode authority rows (Arcade capsule vs non-Arcade limb-volume modes; pose containment stays server where it can move the root or feed limb hits), snapshot is the primary animation stream and events are one-shot only, visual-equivalence determinism (same clip, 50 ms phase tolerance rather than frame identity), <=1.5 ms client presentation budget with a lower-detail fallback, security/authority rules, Dependencies, Risks/rollback with flags, and a Test matrix (30/60/240 FPS, Arcade/non-Arcade, reconnect). Explicitly states this is not the 60 Hz fix.
+
+## Agent suggestion
+
+### 2026-11-29T23:35:44.955Z — spec-decisions
+
+Overflow beam decision recorded in docs/specs/networking/npc-damage-batching.md and presentation-authority-boundary.md: the queue-flush effect is broadcast to everyone. Origin client spawns locally and sends one bounded presentation.overflow.notice (victim, tick, skipped_ticks, victims, oldest_age_ms); the server validates and rate-limits with the existing disagreement minTicksBetweenEffects and broadcasts one presentation.overflow.broadcast; every client spawns one beam bundle, origin dedupes by event id; invalid/flooding notices are dropped and logged as presentation.overflow.spam. Presentation only, no damage/health change, one effect per accepted flush. All presentation (NPC anim/LOD, effects, ragdoll) moves client-side with a 1.0 ms budget; ragdoll from event+seed.

@@ -52,3 +52,64 @@ UNCERTAINTY
 ### 2026-11-22T02:15:04.026Z — build-wait-reviewer
 
 ﻿Fix proposal (separate claim, human approval): EXE-build starvation + misleading queue reason. Evidence in review id 90 on this issue. start_build_worker (devscripts/dev-loop.py:3658-3663) returns while a game-DLL worker is active and records no blocker, so request 2026-11-22T01:33:57.208Z-bc836913 waited ~13.5 min and the reason stayed the constructor default "idle; waiting for a source change or explicit build/launch request" (dev-loop.py:1389-1391). Smallest safe fix: when game_build_worker is active, set active_build_detail/last_message to the queued EXE request id(s) and blocking game-DLL attempt id. Then decide, per docs/specs/dev-loop/agent-lanes-build-authority.md, whether a queued EXE build may run alongside the game-DLL worker within measured CPU/memory limits or stays mutually exclusive; document the choice. Also carry run_id into the wait evidence. No source changed by the reviewer.
+
+## Scheduled independent review
+
+### 2026-11-30T06:34:47.755Z — codex-relational-universe-spec
+
+A bounded independent review was queued as wake wake-5644bfaebdce after 1074 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (reviewed-no-new-exe-queue-sample-defect-migrated)
+
+### 2026-11-30T06:44:02.064Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (wake-5644bfaebdce), read-only, 2026-11-30. No source edit, no build, no close, no fix claimed.
+
+READINESS / PROOF STATUS
+- issue readiness: ready=true, score 8/8, missing=[]; state=in_review; 0 tasks.
+- This is a build-friction issue. Its proof expectation is the dev-loop wait event plus the issue record and reviewer-wake record, not runtime behavior. There is no proof-ledger task on this issue, so no build/DLL/run proof is owed or present.
+- The doc carries a scheduled-review entry (codex-relational-universe-spec, 2026-11-30T06:34:47Z). That entry only records that this review was queued; it is not evidence of a fix.
+
+OBSERVED FACTS (durable issue/record evidence)
+- Recorded wait: wait_id exe-build-queue:42402.296, kind exe-build-queue, stage build_pending, elapsed 60.922s vs budget 60.0s, build_id 2026-11-21T02:26:50.306117Z, generation 6, request_ids ['2026-11-22T01:33:57.208Z-bc836913'], related_run 20261122_011031.
+- Exactly one reviewer review (id 90) and one reviewer wake are referenced; no duplicate issue is indicated for this wait_id.
+- The original journal logs/2026-11-22/20261122_011031/dev-loop/events.jsonl no longer exists (logs/2026-11-22 is absent; journal pruning). The prior review's line-level facts therefore cannot be re-derived now. The persisted review text is the durable evidence, consistent with the AGENTS.md rule that journals are pruned and the persisted report is durable; this is not a new defect.
+
+CURRENT-TREE / LATEST-JOURNAL EVIDENCE (new this sweep)
+- Retained dev-loop journals (2026-11-28 through 2026-11-30) contain zero 'kind':'exe-build-queue' over-budget events. Every retained over-budget wait in that window is kind game-dll-build at stage game_build (e.g. logs/2026-11-30/20261130_030312/dev-loop/events.jsonl, logs/2026-11-29/20261129_213821, logs/2026-11-29/20261129_170954_01, logs/2026-11-28/20261128_235837). So this exact exe-build-queue signature has not recurred in retained logs; absence of a sample is unknown, not proof it stopped.
+- The literal prior reason 'idle; waiting for a source change or explicit build/launch request' no longer exists in devscripts/dev-loop.py (rg: no match). Current reasons are built as: exe-build-queue reason = self.active_build_detail or self.last_message (dev-loop.py:3898); game-dll-build reason = self.game_build_detail or self.last_message (3915).
+- EXE and game-DLL builds remain mutually exclusive in current code: start_build_worker returns immediately when self.game_build_worker is not None (dev-loop.py:4049-4050), and start_game_build_worker returns when self.build_worker is not None or active_build_generation is set (3168-3171). The prior starvation mechanism is still structurally possible, but a queued EXE wait would now carry last_message (the blocking build tail) instead of the literal 'idle'.
+
+CONTRARY / ADJACENT EVIDENCE (same defect class, different kind)
+- In current retained journals the game-dll-build over-budget reason is a raw truncated worker/compiler tail, e.g. 'SSA uncprop','raw':'tree SSA uncprop...' (logs/2026-11-30/20261130_030312) and '...39079.508,'build_attempt_id':'game-dll-...' (logs/2026-11-29/20261129_213821). This is the unreadable-reason defect the prior review flagged, migrated to game-dll-build. It is already tracked as issue-6e08d89b55e3 with fresh 2026-11-30 occurrences; it is not a new issue and is not fixed here.
+
+ACCEPTANCE ASSESSMENT
+- Wait field set, single issue, and single reviewer wake: satisfied by the record.
+- 'build/run IDs': only partly met at creation. run_id is absent from the wait evidence itself (only related_run was filled later by the prior review via issue context), and the current wait dicts (dev-loop.py:3874-3906) still do not emit a run id.
+
+INFERENCE / UNCERTAINTY
+- Inference: the recorded starvation (queued EXE build behind an active game-DLL worker) is consistent with the mutual-exclusion code that still exists. Uncertainty: it cannot be re-verified against the pruned 2026-11-22 journal, and whether a queued EXE build now waits behind a game-DLL worker vs proceeding concurrently is unmeasured. I did not measure CPU/memory or object-cache contention for concurrent EXE+game-DLL builds.
+
+NEXT DISCRIMINATING CHECK
+- On the next real occurrence of a queued EXE build while a game-DLL worker is active, capture dev-loop events and compare (a) accepted request wall_time vs exe-build stage-setup wall_time (the starvation gap), (b) the exe-build-queue/game-dll-build wait reason string, and (c) whether the wait evidence carries a run_id. If the gap reappears with a raw JSON/compiler-tail reason or no run_id, the diagnostic/identity defects persist; if no exe-build-queue event appears in a full session with mixed builds, record that the signature is dormant but unmeasured.
+
+## Review (correction-active-recurrence-false-positive-generator)
+
+### 2026-11-30T06:45:14.775Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Correction and addendum to review id 693 (issue-review-sweeper, read-only, 2026-11-30). Prior text is preserved; this fixes one over-claim.
+
+CORRECTION
+- My statement that retained dev-loop journals contain zero exe-build-queue over-budget events is true only for the files present under logs/. It must NOT be read as 'the signature is dormant.' The exe-build-queue class is actively recurring on 2026-11-30.
+- issue-9a4503f6ed68 already records a fresh exe-build-queue occurrence: wait exe-build-queue:47794.731 (60.596s) fired 2026-11-30T06:06:42Z while a real game-DLL build (gen 931, game-dll-20261130T060159675728Z-0906dc, 347.44s, success) held the single build slot; it recurred as issue-24f240dae10e at 06:17:27Z behind gen 932, with older instances issue-f92715ba3c7f and this issue-4891874dd02b.
+- I searched logs/ for 'exe-build-queue' and for the specific wait ids 47794.731 / 42402.296 and issue-31d2a5715e73: no matches, so the 2026-11-30 exe-build-queue journals are also not retained. The recurrence is established from durable issue records, not journals.
+
+CORRECTED ROOT CAUSE
+- This class is a false-positive generator, not an idle queue. check_wait_budget's exe-build-queue branch (dev-loop.py:3889-3906) does not consider game_build_worker or game_build_status, so it fires for every EXE build queued behind a >60s game-DLL build, while a genuine game-DLL stall is already covered by the game-dll-build branch (3907-3923). The EXE/game-DLL serialization is deliberate (start_build_worker returns while game_build_worker is not None, dev-loop.py:4049-4050).
+
+NEXT DISCRIMINATING CHECK (supersedes the 'dormant' framing; rest of review id 693 stands)
+- Confirm whether the exe-build-queue branch now skips recording while game_build_worker is active (or game_build_status=='building'). If it does not, the smallest fix is to skip or fold the exe-build-queue wait into the game-dll-build wait and record queue_started_utc plus the blocking build_attempt_id/generation as first-class fields. That both removes this false-positive source and reduces duplicate wait issues. No source, build, or run changed here.

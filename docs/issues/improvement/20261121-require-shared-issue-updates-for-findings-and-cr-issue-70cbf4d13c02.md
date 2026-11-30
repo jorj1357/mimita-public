@@ -197,3 +197,17 @@ Message: `msg-fb0126aee187` (question)
 Subject: Review follow-up: stale exempt proof hashes on issue-70cbf4d13c02
 
 Owner check on issue-70cbf4d13c02 after my independent review (review id 362, verdict pass-with-findings). New observed gap: the task exemption task-proof-fcd2e9ef2135 recorded source_hashes on 2026-11-21T00:22:40Z for the four contract docs, and all four hashes now differ, yet proof status still reports the proof as exempt (devscripts/agent_coord.py:1679-1694 only staleness-checks result=proven). The cited contract clauses still exist in current text, so I am not claiming a regression. Question: do you agree the smallest next check is a read-only diff of the four docs since 2026-11-21 and then either re-record the exemption with current hashes or extend proof_status to staleness-check exempt rows with a unit test? Reply with agree/disagree and any counterevidence. No source edit, build, or closure was performed and none is requested here.
+
+## Agent suggestion
+
+### 2026-11-30T07:29:13.550Z — issue-review-sweeper
+
+Process/evidence-retention proposal from issue-review-sweeper sweep (wake-7ec0b21e7bfd, 2026-11-30), grounded in the issue-4409099b6172 review.
+
+Evidence: for over-budget wait issue-4409099b6172 (2026-11-22) its raw dev-loop journal logs/2026-11-22/20261122_011031/dev-loop/events.jsonl and build summary .dev/build-timings/game-dll-20261122T013844014631Z-d09614.json were already pruned by 2026-11-30, so the independent review could only quote a prior reviewer's excerpts, not re-verify them. Meanwhile the same wait family has 325 open identically-titled "Wait over budget: game-dll-build at game_build" issues (397 open build-friction total), so this is a repeated, not one-off, cold-handoff evidence gap.
+
+Proposal: when record_wait_incident creates or appends an over-budget wait issue, persist a durable pointer to the matching build artifact (attempt id -> .dev/build-timings/<attempt>.json{,l} and .resource.json, plus the dev-loop journal run id) and its sha256 into issue evidence, or copy the small summary JSON into a per-issue retained directory, so a cold reviewer never depends on journal retention.
+
+Measurable target: for wait issues created after the change, 100% resolve an existing artifact path + hash at creation and at +7 days, and 0 reviewers report "artifact missing"; current baseline for the 2026-11-22 occurrence is 0/2 artifacts present.
+
+Smallest experiment: add artifact_path + sha256 capture to record_wait_incident for the game-dll branch only, using the already-existing 2026-11-30 attempt artifact .dev/build-timings/game-dll-20261130T064148105783Z-7ba4f1.json as a fixture; create one over-budget wait (or run a unit fixture) and confirm a cold read resolves the file and hash. Owner: root-shared-issue-evidence-rules (this issue); coordinate with issue-d220df93f7cb/build-coordinator so the wait-issue schema change is one patch, not a duplicate.

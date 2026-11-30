@@ -1184,6 +1184,11 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
             // vehicle.penetration samples (8-19 cm) where prior runs logged 0.
             if (e.vehicleChassis && e.lastContactPenetration > 0.01f)
             {
+                // One normal, not an average: an averaged corner lift was tried
+                // on 2026-11-30 and regressed (run 20261130_053011: 29 new
+                // vehicle.out_of_world projections, contact.dump 123, max depth
+                // 0.50 m). Keep the single deepest-contact lift until a
+                // multi-plane resolver exists.
                 const glm::vec3 normal =
                     glm::dot(e.lastContactNormal, e.lastContactNormal) > 1e-6f
                         ? glm::normalize(e.lastContactNormal)
@@ -1686,14 +1691,26 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
 
     const MimitaImpact::DestructibleWorldConfig& config =
         MimitaImpact::DestructibleWorldConfig::instance();
-    const float restitution =
-        std::fabs(normalSpeed) < config.objectMinBounceSpeed()
-            ? 0.0f : std::max(a.restitution, b.restitution);
-    const float normalImpulse = -(1.0f + restitution) * normalSpeed / normalMass;
     const bool arenaBallA = a.persistenceId == "arena-ball";
     const bool arenaBallB = b.persistenceId == "arena-ball";
+    const bool carBall =
+        (arenaBallA && b.persistenceId.rfind("vehicle-", 0) == 0) ||
+        (arenaBallB && a.persistenceId.rfind("vehicle-", 0) == 0);
+    // RocketSim car-ball pair: friction 2.0, restitution 0. The ball keeps
+    // 0.35/0.6 against the world; the car body keeps 0.3/0.1 against the world.
+    const float restitution =
+        carBall ? 0.0f
+                : (std::fabs(normalSpeed) < config.objectMinBounceSpeed()
+                       ? 0.0f
+                       : std::max(a.restitution, b.restitution));
+    const float normalImpulse = -(1.0f + restitution) * normalSpeed / normalMass;
     const glm::vec3 ballVelocityBefore = arenaBallA ? a.velocity
                                      : arenaBallB ? b.velocity : glm::vec3(0.0f);
+    const glm::vec3 carVelocityBefore =
+        carBall ? (arenaBallA ? b.velocity : a.velocity) : glm::vec3(0.0f);
+    const glm::vec3 carAngularBefore =
+        carBall ? (arenaBallA ? b.angularVelocity : a.angularVelocity)
+                : glm::vec3(0.0f);
     applyImpulseAtPoint(a, normal * normalImpulse, point, false);
     applyImpulseAtPoint(b, -normal * normalImpulse, point, false);
 
@@ -1803,6 +1820,10 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                 {"tick", PhysicalEntitySystem::instance().simulationTick()},
                 {"velocity_before", {ballVelocityBefore.x, ballVelocityBefore.y, ballVelocityBefore.z}},
                 {"velocity_after", {ball.velocity.x, ball.velocity.y, ball.velocity.z}},
+                {"car_velocity_before", {carVelocityBefore.x, carVelocityBefore.y, carVelocityBefore.z}},
+                {"car_velocity_after", {other.velocity.x, other.velocity.y, other.velocity.z}},
+                {"car_angular_before", {carAngularBefore.x, carAngularBefore.y, carAngularBefore.z}},
+                {"car_angular_after", {other.angularVelocity.x, other.angularVelocity.y, other.angularVelocity.z}},
                 {"contact_point", {point.x, point.y, point.z}},
                 {"normal", {normal.x, normal.y, normal.z}}},
             __FILE__, __LINE__, __FUNCTION__);
@@ -1822,7 +1843,9 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
     if (tangentMass <= 1e-8f)
         return;
     const float desired = -glm::dot(postA - postB, tangent) / tangentMass;
-    const float limit = std::max(a.friction, b.friction) * normalImpulse;
+    const float pairFriction =
+        carBall ? 2.0f : std::max(a.friction, b.friction);
+    const float limit = pairFriction * normalImpulse;
     const float tangentImpulse = glm::clamp(desired, -limit, limit);
     applyImpulseAtPoint(a, tangent * tangentImpulse, point, false);
     applyImpulseAtPoint(b, -tangent * tangentImpulse, point, false);

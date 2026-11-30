@@ -12,6 +12,45 @@
 
 **Status:** Desired behavior contract.
 
+## Evidence contract
+
+Bounded events (edge/1 Hz), common envelope. Clip/transport/save events live in
+[`animation-editor.md`](animation-editor.md); this table covers the shell, IK,
+pose, and hit-volume modes.
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `anim.editor.mode` | mode switch | `mode` (`animation`/`ik`/`weapon`/`hitbox`), `actor`, `part` | one editor, explicit modes |
+| `anim.editor.ik.target.set` | IK target placed/edited | `actor`, `part`, `target`, `pole`, `tick` | IK target is authored data |
+| `anim.editor.ik.solved` | solve applied at a tick | `actor`, `chain`, `error_m`, `tick` | solve result is measurable |
+| `anim.editor.pose.applied` | weapon/hand pose applied | `weapon`, `state`, `offset`, `rotation`, `scale` | pose uses one owner |
+| `anim.editor.hitbox.edited` | hit volume added/moved/resized | `attack`, `track_id`, `tick`, `center`, `radius`, `enabled` | attack volume is authored |
+| `anim.editor.preview.restored` | preview exits cleanly | `actor`, `mode` | gameplay state restored |
+
+### Bad events
+
+| Event | When | Fields | Means |
+|---|---|---|---|
+| `anim.editor.ik.unreachable` | target beyond chain reach | `actor`, `chain`, `error_m` | the pose is not silently clamped as authored |
+| `anim.editor.ik.jitter` | solve oscillation over budget | `actor`, `chain`, `peak_m`, `window` | smoothness failed |
+| `anim.editor.tether.over_budget` | torso tether over 0.01 m | `actor`, `offset_m` | pose broke the locked rule |
+| `anim.editor.hitbox.outside_active` | volume active outside the active phase | `attack`, `track_id`, `phase` | **must never fire** |
+| `anim.editor.hitbox.unsaved` | preview used an unsaved volume | `attack`, `track_id` | preview/apply mismatch |
+| `anim.editor.gameplay_state_changed` | any authority delta while previewing | `field`, `before`, `after` | **must never fire** |
+
+### Accuracy indicators
+
+- IK target error reported in metres; a reachable target solves under the stated
+  tolerance at every previewed tick.
+- Torso tether offset stays ≤ 0.01 m throughout the clip.
+- Weapon pose sight/muzzle/hand-grip distances reported before and after; the
+  saved value reproduces them.
+- Hit volume center/radius evaluated per active tick matches the saved track;
+  no active volume outside the active phase.
+- Zero gameplay authority deltas while previewing.
+
 ## Decisions locked for the first release
 
 - Gizmo keys are **1 select/drag, 2 move, 3 scale, 4 rotate**. G/R/S remain
@@ -225,10 +264,18 @@ This fixes “the gun goes into the ground” and “the rocket hits the ground�
 - select weapon, attachment socket, hand;
 - offset/rotation/scale with 2/3/4;
 - per-tick tracks: equip, idle, fire, reload, holster;
+- **per-phase attachment** for authored actions: windup, active, recovery, and
+  the presentation-only return-to-idle, in addition to the state tracks above.
+  The phase attachment is applied on top of the part pose and is shared by the
+  rendered weapon, contact shape, and hit volume;
+- edit the action markers and per-tick part keys in the action phase editor
+  (`animation-editor.md`); this mode owns the attachment transform only;
 - ADS, left-hand support, recoil;
 - muzzle, projectile origin, and hit origin preview;
 - weapon clearance preview;
-- shared first/third-person pose.
+- shared first/third-person pose;
+- target: local player or the avatar-editor preview player; monster/NPC targets
+  use the same mode through the monster workflow.
 
 ## Hitbox mode
 
@@ -362,11 +409,14 @@ clip.
 - joints, chains, IK targets, pole vectors, limits;
 - Source/CS-style skinned mesh: skeleton, weights, materials, UV sets;
 - GLB/GLTF import and Blender round-trip;
-- map editor UV editing with the texture visible;
+- map editor UV editing with the texture visible — now owned by
+  [`../creators/model-and-texture-editor.md`](../creators/model-and-texture-editor.md);
 - LODs, collision mesh vs render mesh;
 - hitboxes authored on the mesh or generated from parts.
 
-No implementation until M1–M4 are proven.
+No implementation until M1–M4 are proven. The UV/texture half of M5 is owned by
+the model and texture editor spec; this spec owns the rig, pose, IK, and hitbox
+half and consumes that editor's part mapping.
 
 ## Non-goals
 

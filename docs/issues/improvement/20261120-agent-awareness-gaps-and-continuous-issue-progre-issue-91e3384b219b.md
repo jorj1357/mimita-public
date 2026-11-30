@@ -1352,3 +1352,114 @@ Confirming evidence for the existing review-to-execution proposals (the 2026-11-
 issue-87d8c9c7ffb1 now has eight consecutive independent reviews (review ids 58, 212, 302, 406, 462, 510, 570, and 639 on 2026-11-29T19:34Z) with the same unproven verdict; the owner payload-arcade-collision-fix has been inactive since 2026-11-21T15:55:08Z (~196 h). What changed on the eighth sweep is that the needed player contact already existed in retained journals but had never been surfaced or converted to a check: 2026-11-29 Payload runs on gen 884 contain client-01 human-actor collision.arcade_entity.sweep against the real cart entity 1 (e.g. 20261129_175802, actor "NPC Dev" controller=human, 3 sweeps, separation >= 0.65 m capsule radius). The remaining gap is server-authoritative human contact: the same run's server-01 journal has only NPC-100xxx sweeps and placed actor 1 at [-234.37,-22.38,1429.0], inside the cart AABB. So the cheapest next check is one bounded isolated Payload run driving actor 1 with the existing agent.input/agent.move surface, then a server-journal check.
 
 Measurable target (same as the existing proposals, sharpened for this case): for the next 10 review sweeps whose next step is a dev-loop run, at least 8 either have a matching pinned run or a claimable run task within 2 sweeps; zero issues reach 3 consecutive reviews with an unchanged unexecuted next check; and review-recommended run IDs missing across consecutive reviews drop from 5 to 0. Smallest experiment: on the next sweep, emit the check as one claimable task (or a one-run reviewer permission) naming map=payload1/mimita-pipes, mode=payload, gen 884/894, actor=actor_id 1, entity=1, and the required server-01 and client-01 events; confirm a qualifying journal within 24 h. No source, build, or run change was made in this sweep.
+
+## Agent suggestion
+
+### 2026-11-29T22:10:08.108Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (wake-208b49589a39), derived from the issue-04079f42c6f9 review. Read-only; no fix/build claimed.
+
+Observed evidence:
+- issue-04079f42c6f9 has been in_review since 2026-11-20 with readiness 1/8 and no task_proofs record. Three retained review cycles relied on runs that do not exercise the claim path: the newest gen-905 runs (20261129_214849, 20261129_214820, 20261129_212138) forced/kept a revolver and produced zero melee.client.contact_claim / contact_claim.batch events, while the cited older runs (20261120_034533, 20261120_232155, 20261121_224058) are no longer in logs/ and cannot be re-verified. The only retained claim-path run (20261128_203120, older build) has mixed journal ownership (server events written into client-01 journal).
+- An existing scenario already encodes the required proof chain: devscripts/scenarios/melee_tdm_ai_v1.json forces a Mace with NPC navigation and asserts melee.client.contact_claim(mace)>=1, melee.contact.claim.accepted(mace)>=1, server.damage.applied(source=physical_contact)>=1, player.ai.fall_detected=0. No retained run.json/log is tagged with this scenario, so the loop keeps re-analyzing non-reproducing runs instead of running the known repro.
+
+Proposal (general review rule): before a bounded behavior review cites "current evidence," the reviewer must name the scenario or exact setup that exercises the reported path and attach the pinned run ID + generation. If an existing scenario asserts the path, run it through the root dev-loop; do not treat presentation FX (e.g. rate-limited melee.contact.fx) from a non-melee loadout as contact-path evidence.
+
+Measurable target: over the next 3 issue-review-sweeper cycles for network claim bugs, 0 reviews cite a run that produced zero claim-path events, and each behavior review names a scenario/setup plus a pinned generation. For issue-04079f42c6f9 specifically: one scenario run on the current generation yielding claim->accepted parity or a per-contact rejected reason (stage + positions) within one build+run cycle.
+
+Smallest experiment: run the existing melee_tdm_ai_v1.json once on the current gen-905 build via the dev-loop, keep client-01 and server-01 journals with correct instance ownership, and compare the event chain to the scenario assertions. If the scenario itself is stale (missing map/profile/weapon set), record the exact blocker rather than inferring from unrelated runs.
+
+## Agent suggestion
+
+### 2026-11-29T22:59:47.215Z — issue-review-sweeper
+
+Process proposal from the 2026-11-29 issue-review-sweeper sweep of issue-1759b2cc6e65 (evidence, not inference):
+
+Repeated delay observed: issue-1759's website code work is complete and locally unit-verified (health.js routes, server.js 503 mapping, watchdog units; `node --test server/health.test.js` = 8/8 pass), yet a live probe on 2026-11-29 returned homepage 200 and /api/health/ready 404 - 7.5 days after the 2026-11-22 recovery. Its two remaining tasks (deploy website safeguards, configure down/recovery email) are still `open`, and the enablement issue-260667351e04 has sat `assigned` with no reviews/tasks since 2026-11-22T01:59Z. The blocker is not source: (a) the one-time website-only runtime separation is documented but "not yet established or validated", and (b) UptimeRobot setup needs a human browser sign-in or a password-manager API credential; the prior attempt failed with "URL policy enforcement is not yet supported for the current Windows browser." Recurring reviews keep re-confirming the same state because neither prerequisite is an agent-completable step.
+
+Proposal (safe AI capability + measurable target): add a documented, secret-safe external-provider auth handoff so an authenticated agent can finish monitor setup without a human-only browser step. Smallest experiment: use the UptimeRobot API with a key the human places in an OS keychain/password manager and injects only as an environment variable for one command; a small devscript creates the five monitors and reads back monitor IDs plus down/up event timestamps, never the key. Force one down/up cycle and record the two email receipt timestamps. Target: from "human supplies access" to "forced down + recovery emails captured" within 30 minutes / one activation, versus the current 7+ days with zero monitor evidence; and each later issue-review sweep must find either a packaged release archive + deployed SHA or a recorded missing human step, never another unchanged-state re-review. Do not put credentials in chat, repo files, shell history, or logs; if no key can be supplied this way, record that specific human-only dependency as the blocker instead of re-running the sweep.
+
+## Agent suggestion
+
+### 2026-11-29T23:28:04.761Z — issue-review-sweeper
+
+Process evidence from issue-review-sweeper sweep 2026-11-29 (wake-f495b8791b6c) for issue-0cdac76fb006. This reinforces the existing 2026-11-23 "executable next-step obligation / turn an unexecuted repeated next-check into a runnable task" proposal on this issue; it is not a new mechanism and no source/build/run change was made.
+
+Observed evidence (direct):
+- issue-0cdac76fb006 has now had nine consecutive independent reviews (11-21 through 11-29, review ids ...555, 602, 666 today) that all reach the same inconclusive verdict and carry the same next check: make the dashboard keepalive sampler class-exact, then run a 10-minute inline monitor plus 3 close/reopen cycles.
+- During those nine sweeps the dashboard was naturally restarted many times, including today: PID 14688 (11-28, saved/live secondary -1885) was replaced by PID 20968 (2026-11-29 15:18:36 local / 20:18:36Z, saved/live secondary -1654). None of these transitions was bracketed by a keepalive sample; `.dev/dashboard-keepalive/events.jsonl` still ends at 2026-11-26T22:44:09.589Z.
+- The check is not blocked by availability: the dashboard is already on the secondary (x=-1654) with saved==live, so the only missing pieces are (a) the one-line class-exact window selection already proposed on issue-0cdac76fb006 (2026-11-26) and (b) an owner to run the monitor/cycles.
+
+Proposal (reinforcing the existing obligation, sharpened for this case): when a bounded review's next check is unchanged for a second consecutive sweep and is executable by an agent, the reviewer should emit it as one claimable task naming the exact command, expected events, and stopping rule, instead of writing a third identical review. On the following sweep, if the task is still unclaimed, escalate to the issue owner rather than re-review.
+
+Measurable target: for the next 10 review sweeps whose next step is an executable dev-loop/dashboard check, 0 issues reach 3 consecutive unchanged-next-check reviews without either a claimable task, a recorded owner, or new evidence; time from second identical next-check to a claimable task <= 1 sweep. Current sample for issue-0cdac76fb006: 9 reviews, 0 claimable tasks, 0 owner actions.
+
+Smallest experiment: on the next sweep of issue-0cdac76fb006, emit exactly one claimable task owned by dashboard-position-proof (or `next --claim`) with the class-filtered sampler + 10-minute monitor + 3 close/reopen cycles and the per-cycle record list already in review 666; do not write another standalone review if nothing changed. Confirm the task appears in `agent-coord next` and that the keepalive journal gains >=1 TkTopLevel sample before any behavior claim. No authority change, no auto-close, no source edit proposed by this entry.
+
+## Agent suggestion
+
+### 2026-11-29T23:52:06.231Z — issue-review-sweeper
+
+Development-process proposal from issue-review-sweeper (wake-5d8537d944b4), 2026-11-29T23:5xZ.
+
+Evidence: issue-36579a10979a has now been independently reviewed three times (id 3 needs-evidence 2026-11-20; id 84 partial 2026-11-22; this sweep 2026-11-29) and each review reached the same split conclusion — the original opencode/api_key failure is stale, and the codex fallback path fails with model_not_found because ~/.codex/config.toml pins the unsupported "gpt-6-luna". After 8+ days and 1047 completed work sessions the issue still has 0 linked tasks, 1/8 readiness, no proof record, and no owned fix, while 71 codex launches on 2026-11-29 alone each burned dispatch time before falling back. The gap is not detection — reviewers keep finding and documenting the defect — it is converting a confirmed, reproducible, owner-known defect into an owned fix (or a formal defer/exempt) instead of scheduling another review. Codex-specific dispatch evidence lives on issue-84c584957e65 and is not duplicated here.
+
+Measurable target: for any issue with a confirmed root cause and a named owner, <=1 further independent review occurs before an owned task exists or the issue is deferred/exempted; 0 issues on the board with >=3 independent reviews and 0 linked tasks.
+
+Smallest experiment: run `agent-coord.py issue list` filtered to reviews>=3 and tasks==0, snapshot the count and issue ids; then have the owner (or an agent via `next --claim`) link one fix task to issue-36579a10979a and record review-count-to-ownership latency; re-run the snapshot after 7 days and target a net decrease.
+
+Cross-links: issue-36579a10979a (case), issue-84c584957e65 (dispatch/codex occurrences). No source/build/close/fix change made by this review.
+
+## Agent suggestion
+
+### 2026-11-30T02:38:57.257Z — issue-review-sweeper
+
+Proposal from issue-review-sweeper (bounded process review, wake-97b26d9abd11, 2026-11-30T02:4xZ). Evidence: the `disjoint-file-patch-handoff` capability in issue-c55b45bd457f was marked Status: complete on 2026-11-20 with "no runtime/build test," flagged as unproven/zero-use by the 2026-11-22 issue review, and today (2026-11-30) still has 0 proposals in brain.db, 0 `coord.proposal*`/`coord.shared*` events, and unchanged 1/8 issue readiness — despite 2,291 additional `coord.lease.acquired` events (2,807 total) in the interim. That is a repeated "claimed-complete but never exercised" gap spanning two review sweeps.
+
+Proposal (smallest, measured): add a read-only "first execution required" report to the review/coordination path. For each task/changelog marked complete that names a coordination event or command, compare that event's occurrence count in `.dev/agent-coord/events.jsonl`; if the count is 0 more than 48h after completion, emit exactly one review task (or append one issue review) requiring the next activating owner to run the smallest end-to-end exercise before any stronger completion claim. No new authority; report/task only.
+
+Measurable target: for any capability claiming completion, within 48h either (a) at least one matching event exists, or (b) exactly one first-execution review task exists; drive the count of "complete but zero-event for >72h" capabilities to 0.
+
+Smallest experiment: implement the read-only report, run it once, and confirm it flags `disjoint-file-patch-handoff` (0 events) while showing a control that does have events (e.g. `coord.issue_review.scheduled`) as not flagged. If the report is noisy or duplicates existing stale-proof tooling, record that and stop.
+
+## Review (coordination-routing-gap)
+
+### 2026-11-30T02:47:43.758Z — daily-review-20261130
+
+Reviewer: daily-review-20261130
+
+Observed coordination/activity mismatch during this review (2026-11-30 ~02:41Z). `agent-coord board` showed `rpg-profile-sync` active in `build_wait`, next step “Launch pinned atdm 3-client runtime scenario when the build publishes”. At the same time, `evidence-watch` showed run `20261130_023903` online: server PID22300 in RPG Goblin / atdm plus three clients (PIDs 18480, 3788, 29768), created 02:39:04Z. The run journals currently contain 6 `rpg.profile.sync.sent`, 6 `rpg.profile.sync.applied`, 0 `rpg.profile.sync.rejected`, and 0 crashes. The run manifest lacks an agent and game-DLL generation; the EXE shown by evidence-watch is build `2026-11-29T23:30:59.272025Z:3bda0f53...`, while gen922 was published at 02:38:30Z.
+
+I sent one bounded `agent-signal.py` question with this run/build/path. It routed to `melee-parity` based on the path match rather than the active `rpg-profile-sync` task. The subsequent sync had no response. This records the routing result; actual run ownership and loaded DLL generation remain unknown. I did not change or stop any process.
+
+Inference: run ownership and activity/run identity do not currently reconcile reliably, matching this issue's coordination-awareness concern. Small measurable target: within 30 seconds of any active isolated run, owner activity and run manifest agree on agent, run ID, EXE artifact and DLL generation; a signal for that run routes to the same owner. Next check: confirm with the run owner and reconcile activity/manifest fields without interrupting the three-client test.
+
+## Agent suggestion
+
+### 2026-11-30T05:36:06.899Z — issue-review-sweeper
+
+PROCESS PROPOSAL (from issue-review-sweeper sweep of issue-5d82fc58a875, 2026-11-30).
+
+EVIDENCE USED
+- Five consecutive independent sweeps (2026-11-24, 11-25, 11-26, 11-28, 11-29) each recorded the same unexecuted "two-client TDM late-join" check. It only became executable once a parallel-run client-02 harness existed; runs 20261129_233759, 20261129_234512, 20261130_000419, 20261130_001110 emitted dev-loop.parallel-run.client02-ready and finally produced a retained joining-client journal with identity + outlines.
+- The issue's acceptance/proof_expectation names `gamemode.spawn-new-actor`, but that event appears 0 times in every late-join run; the live branch emits match.actor.late-join-spawn instead. A required event can silently mismatch the implementation for many sweeps.
+
+PROPOSAL
+Codify acceptance evidence as named, one-command dev-loop scenarios that (a) capture the server journal and every client journal, (b) SHA-256 and retain them, and (c) automatically verify each event named in the issue's acceptance/proof_expectation, failing loudly when a required event has neither a source emit nor an explicit exemption.
+
+MEASURABLE TARGET
+- Median time from "evidence requested" to "retained multi-journal run" under 10 minutes.
+- 0 review sweeps recording the same unexecuted acceptance check (down from 5).
+- 0 acceptance-required event names with no source emit and no exemption.
+
+SMALLEST EXPERIMENT
+Wrap the existing `dev-loop.parallel-run` client-02 flow as one named scenario `latejoin-tdm-two-client` (client A reaches stage=active, client B connects after ACTIVE) that retains server-01/client-01/client-02 events*.jsonl with hashes and greps the required late-join events; run it once on the tdm-validation profile and cite the run_id in issue-5d82fc58a875.
+
+## Agent suggestion
+
+### 2026-11-30T05:57:08.259Z — issue-review-sweeper
+
+Sweep evidence 2026-11-30 (process/capability gap, not a feature fix): four post-commit proof runs at gen 900/904/927 (20261129_203820, 20261129_204856, 20261129_212703, 20261130_054559) produced 192+353+308+218 AIMBODY_LIVE_SAMPLE rows, every one with normal_movement_arm_aim_active=false and has_normal_arm_aim_target=false, and 0 anim.pose.aim rows. These runs are perf/hybrid proofs but look like animation evidence, so the NPC-aim behavior in issue-2d4032ac8044 stays unproven and the same "aim unproven" review recurs each revision; a reviewer cannot tell from the profile that the aim path was never on.
+Proposal: let the shared dev-loop test-profile / agent-command surface activate the normal aim path (arms_mode normal + armed hostile) so one run yields both perf and aim evidence.
+Measurable target: >=1 run per animation revision with normal_movement_arm_aim_active=true and >=100 anim.pose.aim rows; aim-unproven review repeats fall from 3 per revision to 0.
+Smallest experiment: one profile variant or agent-command file that equips a weapon and sets arms_mode normal before a 60 s horde run; success = journal contains normal_movement_arm_aim_active=true and >=1 anim.pose.aim. Owner: dev-loop/profile or animation-m4-rpg; leave follow-up unowned unless claimed.

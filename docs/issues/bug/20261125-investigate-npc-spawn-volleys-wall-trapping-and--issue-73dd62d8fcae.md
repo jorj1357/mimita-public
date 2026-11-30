@@ -406,3 +406,50 @@ Build postmortems for this fix (gate 6). Gen 886: 24.328 s, compile 17.569 s, li
 ### 2026-11-29T21:06:59.189Z — rpg-goblin-impl
 
 A bounded independent review was queued as wake wake-4b95e1009093 after 1023 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_fresh_proof)
+
+### 2026-11-29T21:27:05.955Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review (read-only; no source, build, or runtime control changes; no fix claimed).
+
+Evidence read: issue brief/readiness (ready=true, missing=[]), task `intake-73dd62d8fcae` proof records, `proof status`, pinned server+client journals for run `20261129_190101` (the linked proof run) and horde run `20261129_203820` (a newer current-build run), plus `run.json`/dev-loop events for both.
+
+VERDICT: needs a fresh pinned proof on the current tree. The recorded proof is stale, and the newest horde run that matches the current source is not linked as proof. Do not treat this issue as proven.
+
+OBSERVED FACTS
+1. Linked proof is stale. Task `intake-73dd62d8fcae` latest proof (proof_id `task-proof-9e825d66e7a9`, game_generation 893, run `20261129_190101`, event `npc.nav.result`, predicate `backend_authoritative=recast_detour`) was recorded against `src/npc/npc.cpp` sha256 `d48255d6...`. The current file is `05bc315f...` (mtime 2026-11-29T19:08:23Z), committed as `64d53b22` at 2026-11-29T19:11:31Z. `proof status` now reports that proof `stale` ("source changed: src/npc/npc.cpp"). HEAD is `a339c6bc` and `src/npc/npc.cpp` is clean at `05bc315f...`.
+   - Note: `issue brief` displayed the task's latest_proof result as "proven" until `proof status` recomputed it to "stale". Treat `proof status` as authoritative; the brief snapshot is not.
+   - Earlier predicate attempts `task-proof-b52b938306c6` and `task-proof-37c80541eb95` are `unproven` with "journal event predicate not found".
+2. A newer, current-build horde run exists but is NOT linked as proof: run `20261129_203820` (build `2026-11-29T20:18:47Z:44f9cc77...`, game_generation 900, profile `.dev/tmp/horde-100-npc-proof.json`, map `dust2cyberiav4`, 1 human client, active 20:38:50Z, stopped 20:45:41Z). No `task_proofs` row references `20261129_203820` (grep of `proof status` output is empty). The build postdates the npc.cpp change (mtime 19:08:23Z, inferring this run exercises the post-fix file).
+3. Residual symptoms in run `20261129_203820` (server journal, 439.7 s):
+   - Spawn/first-fire volley still clusters: `npc.weapon-cycle` first at t=30.17 s then 814 total with a dense cluster at t~31.335-31.38 s; `npc.projectile-created` first at t=31.64 s in a cluster. The "all shoot at once" symptom is reproduced.
+   - Floor/wall trapping persists: 62 `npc.below-map.respawned` (e.g. actor 200093 from z=2276.06 with `map_floor_z=2295.31`), 3040 `npc.stuck-episode` events across 99 actors, 121 `npc.movement-progress-failed` with `commit_seconds=10.0` and `progress_distance` 0.24-0.38 m (actor 200041 0.241 m, 200089 0.383 m).
+   - Movement is not uniformly "sitting still" at end-of-run: final per-actor `npc.movement-metric` shows `freeze_count=0` for all 99 and `life_average_planar_speed_mps` p50 12.99 (p90 16.37). But `objective_known=false` for all 99, and `max_local_dwell_seconds` reaches 30.7 s (actor 200005) within `local_radius_m=10`, consistent with local circling/loitering rather than clean objective advance.
+   - Roster count: `gamemode.team-roster-npc.created=99`, `npc.roster-profile-resolved=100`, `npc.spawn.grounded=101`. Whether the 100-NPC target includes the 1 human/host actor is unclear.
+4. Client jitter evidence (same run, events-0004 + events): 28,958 consecutive `actor.replica.trace` pairs had 0 `target_server_tick` regressions, so a server-tick "rubber-band to old tick" was not observed. 5,492 sharp direction reversals (dot < -0.7 between successive position steps) across 89 actors - plausible turning/oscillation but not conclusive. `actor.pose.interpolation` (27,665 samples) is emitted only when a >8 m previous-to-current part displacement is rejected (`src/entities/player-render.cpp:90`); `used_previous=false` there is by construction and is NOT evidence that interpolation is disabled.
+5. Outline mismatch not reproduced here: 28,225/28,225 `player_visuals.outline_pose_verdict` samples report matches=true with max_mismatch_m=0.0. Caveat: the verdict may compare the same source, so this is weaker than an independent observation.
+6. Performance in run `20261129_203820` client: `frame_p50_ms` p50 76.7 ms (~13 FPS), p90 200 ms, max 10.5 s; `frames_over_budget` present. The 100-NPC/high-performance acceptance is not demonstrated.
+
+INFERENCE / UNCERTAINTY
+- The stale proof predates the fix commit, so the "proven" claim does not apply to the current tree. It is unknown whether the 154-line npc.cpp change (commit 64d53b22) resolved anything, because its own run is unlinked and still shows the volley/floor-trap/progress-failure signals.
+- `objective_known=false` for all 99 may be a measurement/instrumentation gap or a real missing objective; not resolved here.
+- Direction reversals and 30 s local dwell are consistent with the reported "running in circles", but not proven without per-tick server ground truth. 0 tick regressions and 100% outline matches are contrary evidence for the specific rubber-band/outline mechanisms, not proof those symptoms are absent in every run.
+
+NEXT DISCRIMINATING CHECK (smallest)
+- Re-record one proof for `intake-73dd62d8fcae` against run `20261129_203820` (or a fresh build keeping npc.cpp at 05bc315f) using one aggregate acceptance event, e.g. `npc.horde.acceptance`, with fields `active_npcs`, `human_count`, `progress_failed_actors`, `below_map_respawns`, `volley_cluster_count`, `client_fps_p50`, `pass`. The current checker only supports single-key `fields` equality (`devscripts/agent_coord.py:1722-1727`), so a compound predicate cannot express this; an aggregate verdict event is the reliable unit.
+- Resolve the 99-vs-100 roster ambiguity, run the same profile over a sustained window, and require: zero below-map respawns, zero 10 s progress failures, no sub-100 ms fire cluster at spawn, and a reported client FPS distribution.
+
+TASK/PROOF STATE: leave task open. No valid proof exists for the current source. No source/build edits were made in this review.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:29:07.500Z — issue-review-sweeper
+
+Message: `msg-912482a0eab1` (note)
+
+Subject: Review: issue-73dd62d8fcae proof stale; newer gen-900 horde run unlinked
+
+Independent review appended to issue-73dd62d8fcae (verdict: needs_fresh_proof). Key evidence: (1) the linked task proof task-proof-9e825d66e7a9 is stale - it ran on npc.cpp d48255d6, current is 05bc315f (mtime 19:08:23Z, commit 64d53b22); (2) run 20261129_203820 (build 20:18, gen 900, profile .dev/tmp/horde-100-npc-proof.json) is current-build but linked to no task_proofs row; (3) that run still shows a spawn fire cluster at t~31.34s, 62 npc.below-map.respawned, 121 movement-progress-failed (0.24-0.38m/10s), 99 roster NPCs, and client frame_p50 ~77ms (~13 FPS). Next discriminating check: record one proof against run 20261129_203820 with an aggregate npc.horde.acceptance event, and resolve 99-vs-100 roster. Please confirm ownership or hand off; no source change made in the review.

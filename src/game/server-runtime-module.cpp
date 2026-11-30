@@ -29,6 +29,12 @@
 #include "npc/npc.h"
 #include "procedural/procedural-world.h"
 
+namespace MimitaNet {
+void tickRpgProfileSyncOutbox(
+    SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
+    uint64_t& totalPacketsOut, uint32_t tick);
+}
+
 namespace mimita::game {
 namespace {
 
@@ -506,6 +512,7 @@ int serverRuntimePublish(void* rawFrame) {
         packetsOut);
     disagreementRetryUs = microsecondsSince(phaseStart);
     phaseStart = Clock::now();
+    MimitaNet::tickRpgProfileSyncOutbox(sock, players, packetsOut, frame.tick);
     MimitaNet::tickReliableGameplayEvents(sock, players, packetsOut);
     reliableEventsUs = microsecondsSince(phaseStart);
     if (frame.set_spawn_override) {

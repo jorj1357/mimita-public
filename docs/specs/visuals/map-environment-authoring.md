@@ -75,6 +75,68 @@ code.
 - Diagnostics MUST NOT log secret or user-identifying data; environment events
   carry profile ids, revisions, and numeric values only.
 
+## Decision log
+
+- **2026-11-30 — implementation slice (issue-1e01f275c858, ctx-a0ec4072c9e7).**
+  The map document (`MapObjectiveConfig`) owns one `environment` block; the
+  world-project store versions and forks it unchanged. Section inheritance is
+  limited to "authored block present or shipped default" for this slice; per-zone
+  overrides and the inheritance display remain future work.
+- **2026-11-30 — one resolution point.** A new `EnvironmentRuntime` resolves the
+  authored profile once per rendered frame and writes the existing
+  `Skybox`/`LightingConfig`/`RainSystem` owners. The renderer and shadow pass
+  therefore read identical light. Ambient color is carried by a new
+  `uAmbientColor` shader uniform so the control has a real effect; the default
+  tint stays white, so maps without an authored environment look unchanged.
+- **2026-11-30 — day/night clock.** The cycle is a pure function of
+  `(startHour, cycleSeconds, worldTick)`. A shared session uses the
+  authoritative server tick; the local editor/playtest uses monotonic render
+  time so a frozen editor world still previews. The same authored values and
+  tick therefore produce the same sun/ambient/fog on every client; no per-frame
+  packet is sent.
+- **2026-11-30 — replication reuses the map config snapshot.** The environment
+  rides the authored map JSON that the server already ships reliably to non-host
+  clients. An environment-only revision keeps the geometry signature, so the
+  client loads the new JSON without rebuilding level geometry. The server sends
+  the snapshot only after the author saves (the registry is no longer dirty) and
+  the environment content hash changed, so slider drags and preview edits do not
+  stream snapshots. A client's environment editor is read-only while it holds an
+  authoritative server snapshot.
+- **2026-11-30 — authored environment wins over mode weather.** When a map
+  authors an environment block, its fog and rain answers replace the gamemode /
+  Zombie Tower presentation flags for that map. A map without the block keeps
+  the existing behavior.
+
+## Implementation status
+
+Implemented (2026-11-30, issue-1e01f275c858): the environment block and its
+save/version/parse path; skybox folder + enable override; fog color, distance,
+density, and density mode; rain enable; ambient color/intensity; day/night
+enable, start hour, cycle length, and day/night ambient intensity; the Map
+Editor Environment panel; `mapeditor env`, `env_set`, and `env_panel`; the
+`EnvironmentRuntime` binding; env-only snapshot apply without a geometry
+rebuild; the server's debounced environment snapshot broadcast; and the remote
+read-only guard. Build/run identity and the exact journal/screenshot evidence
+are recorded in the issue and the session changelog.
+
+Open gaps: per-zone overrides and inheritance display; network environment
+revision is the existing map config revision/content hash rather than a
+dedicated packet; the skybox is static under the day/night cycle (only lighting,
+ambient, and fog cycle); rain audio intensity/volume is not authored yet;
+human visual acceptance is reported separately.
+
+Currently working (2026-11-30): generation 937 / 940. Run `20261130_072103`
+(gen 940) created, saved, reopened, and switched between projects
+`envproof-a2` and `envproof-b2`; each kept its own environment
+(`env.state.reported`). Run `20261130_071323` (gen 937 replication code) proved
+`env.snapshot.broadcast` -> `env.snapshot.applied` with
+`geometry_rebuild=false` on a remote client, and matching `env.time.applied`
+values at equal server ticks. Window captures show the authored warm ambient
+and blue fog by day and the darkened night phase. The editor panel uses -/+
+step rows rather than sliders because the 1024x768 window scales the editor UI
+and slider labels were unreadable; field values are journal-proven. Shipped maps
+were restored after the multiplayer proof.
+
 ## Behavior
 
 ### Editing
@@ -127,7 +189,13 @@ Structured events:
   (default/project/zone), result, and rejection reason.
 - `env.edit.applied` — profile id, section, changed fields, before/after values,
   revision.
+- `env.runtime.applied` — the resolved skybox/fog/rain/ambient/sun values and
+  the environment content hash after the runtime binds them to the owners.
 - `env.time.applied` — world tick, time of day, cycle enabled, paused state.
+- `env.snapshot.applied` — a remote client applied an environment-only revision
+  with `geometry_rebuild=false`.
+- `env.snapshot.broadcast` — the server replicated a saved environment revision
+  through the authoritative map config snapshot.
 - `env.sync.sent` / `.received` / `.applied` — session id, profile id, revision,
   bytes, tick.
 - `env.asset.missing` — section, reference, fallback used.

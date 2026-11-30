@@ -46,3 +46,38 @@ CONTRARY EVIDENCE
 
 NEXT DISCRIMINATING CHECK
 Run one real two-agent workflow on a scratch leased file (no shared source writes): A `edit begin`; B prepares a patch file and runs `edit propose`; A releases; A runs `proposal apply`. Require journal events `coord.lease.acquired`, `coord.proposal.created`, `coord.shared.requested`, `coord.proposal.applied` and the expected final file hash. That single run either satisfies the acceptance or exposes the first usability/failure point.
+
+## Scheduled independent review
+
+### 2026-11-30T02:34:26.754Z — daily-review-20261130
+
+A bounded independent review was queued as wake wake-97b26d9abd11 after 1053 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_evidence)
+
+### 2026-11-30T02:38:57.232Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-97b26d9abd11), 2026-11-30T02:4xZ. Read-only: no source edit, build, run, close, or fix claim. This supersedes nothing prior; the 2026-11-22 review below still stands and its next check remains unexecuted.
+
+OBSERVED FACTS
+- Readiness unchanged: `agent-coord issue readiness issue-c55b45bd457f` -> ready=false, score 1/8, missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk. Linked task `disjoint-file-patch-handoff` is still state=open with empty evidence and method (brain.db tasks query + `issue show`).
+- Proof: `agent-coord proof status` has no proof row for `disjoint-file-patch-handoff` or this issue. There is no verified or exempt proof.
+- Implementation still present at HEAD 56cb23196f2cb049ad86215da74700718899f1cb, behavior unchanged since the prior review. A blocked `edit begin` still tells the agent direct same-file writes stay serialized and names `edit propose` (`devscripts/agent_coord.py:4281-4295`). `edit_propose` creates a proposal and sends the holder a `shared.request` without touching the leased file (`:4329-4364`). `proposal_create` writes the stored patch + `coord.proposal.created` (`:4414-4435`). `proposal_apply` requires the recipient and a free lease, then runs `git apply --check` and `git apply` (`:4450-4478`). `shared_begin` (`:4231`) still only rejects duplicate region names.
+- Spec still describes region labels as coordination labels, not enforced source ranges, with prepare-then-handoff-then-serialized-apply (`docs/specs/dev-loop/agent-coordination.md:657-671`, `:690-695`, `:825-827`). No spec drift observed.
+- Tests still do not exercise the handoff. `devscripts/quality/test_agent_coord.py` covers `shared_begin`/`shared_accept` and duplicate region names (`:141-165`) but contains no reference to `edit_propose`, `proposal_create`, or `proposal_apply`.
+- Journal: `.dev/agent-coord/events.jsonl` now has 2,807 `coord.lease.acquired` total, of which 2,291 occurred after the prior review timestamp (2026-11-22T01:26Z), yet still 0 `coord.proposal.created`, 0 `coord.proposal.applied`, 0 `coord.shared.requested`, and 0 `coord.shared.accepted`. Descriptor is `wall_time`; verified by parsing the file directly.
+- Persistence check: brain.db `proposals` table = 0 rows; `.dev/agent-coord/proposals/` = 0 files. The capability has never been used, not merely missing journal lines.
+- Session record unchanged: `docs/changelog/2026-11-20/20261120_041150-safe-same-file-patch-handoff.md` marks Status: complete while its summary says "Validated CLI help, Python syntax, and diff whitespace; no runtime/build test."
+
+INFERENCE / UNCERTAINTY
+- The acceptance clause "one real coordination workflow demonstrates the patch can be prepared before the lease is released" remains unmet. This is stronger evidence than last sweep: 2,291 additional real file leases were taken in the interim and the proposal path was still never chosen or exercised even once. Confidence: high that the workflow is unused; the reason (agents default to waiting, discoverability, or friction) is unknown.
+- "Shared regions stay disjoint" is still a name-level contract only (duplicate names rejected), not a source-range guarantee; the spec says so explicitly. This should not be read as concurrent section safety.
+- `proposal_apply` still applies the whole stored diff without verifying it touches only the declared `path`; the apply check proves patch context only (`:4462-4471`). That safety gap remains tracked under issue-52b59bdd440c and is not introduced here.
+
+CONTRARY EVIDENCE
+- Preserving one-writer protection instead of the literal "edit the file anyway" request still matches triage and the spec (whole-file saves can clobber another region). No lost-edit or failed-handoff incident was found. The defect is missing proof/zero real use plus a stale "complete" label, not a demonstrated behavior bug.
+
+NEXT DISCRIMINATING CHECK
+Unchanged and still the highest-value step: run one real two-agent workflow on a scratch leased file (no shared source writes). A holds `edit begin`; B prepares a patch file and runs `edit propose`; A releases; A runs `proposal apply`. Require `coord.lease.acquired`, `coord.proposal.created`, `coord.shared.requested`, `coord.proposal.applied`, a 1+ row `proposals` table, and the expected final file hash. That single run either satisfies the acceptance or exposes the first usability/failure point. Owner: coordination-region-leases (task disjoint-file-patch-handoff).

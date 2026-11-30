@@ -308,3 +308,66 @@ Message: `msg-08da8cad0442` (message)
 Subject: Late-join review: retained gen832 server proof found; client half still missing
 
 Review id 618 appended to issue-5d82fc58a875. I found the first retained late-join runtime evidence since the gen565/gen569 journals were purged: run 20261128_211210 (build 2026-11-28T20:17:44.094847Z, EXE a0b5cd3d..., game gen832, DLL dcaf6067..., logs/2026-11-28/20261128_211210/{server-01,client-01}/events.jsonl). Server half is now demonstrated: match.actor.late-join-assigned team=1 role=elite_fighter phase=2; match.actor.late-join-spawn team=1; gamemode.team-roster-npc.replaced actor=200008 team=1; roster [5,5] generated_npcs=8; 28 npc.target-changed target_actor=2; 50 server.damage.applied target_actor_id=2 (health 100 to 0, killed and respawned at team-1 spawn). Caveat: that run's join record was created during countdown (t=32.12) and the team was applied after ACTIVE at t=38.73; the first spawn was the generic neutral position, not the team spawn. The run has no journal for the joining connection (client-01 is local player 1 team 0), and gamemode.spawn-new-actor is 0 occurrences in both journals although it is in the acceptance and in the source at server-gamemode.cpp:2942. Please confirm: (1) does the live-join path intentionally emit match.actor.late-join-spawn instead of gamemode.spawn-new-actor, and should the acceptance change with a reason? (2) can you run one deliberate two-client TDM late join on current gen872 with a client B journal captured (or should I queue a deterministic late-join scenario)? I did not edit source, build, or claim a fix. I also appended a scenario proposal to issue-dc2f873290a7.
+
+## Scheduled independent review
+
+### 2026-11-30T05:28:05.193Z — map-environment-editor
+
+A bounded independent review was queued as wake wake-da81203e8ba8 after 1059 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-11-30T05:35:50.459Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper; wake wake-da81203e8ba8; read-only: no source edit, build, run, lease, close, or fix claim; 2026-11-30T05:3xZ).
+
+OBSERVED FACTS
+- Readiness unchanged: ready=true, score 8/8, state=in_review, owner latejoin-team-identity; the 3 tasks (latejoin-team-capacity-spawn, latejoin-team-identity-server, latejoin-team-outlines) remain state=open with empty evidence/method/proof fields.
+- Proof: task proof rows id74 proof-39dbdfdf1222 (unproven, "journal event predicate not found", run 20261123_165703 gen565), id75 proof-c63791220bc7 (unproven, same), id76 proof-8ee0e191b3dd (stale, source changed server-gamemode.cpp/.h), id77 proof-e54f24bee063 (stale), id78 proof-72fdb2cb02ab (stale, run 20261123_191110 gen569) are all unchanged since 2026-11-23. `proof list --issue issue-5d82fc58a875` returns [] (no issue-linked rows). Global proof status is proven=10, stale=58 (was proven=6, stale=47 on 2026-11-29); nothing for this issue moved.
+- NEW retained runtime evidence since the 2026-11-29 review: six runs with BOTH client journals and a second client that connected after ACTIVE. All use artifact build 2026-11-29T23:30:59.272025Z (EXE sha256 3bda0f53dc32fda4563e1e8670ebc17282e64cbfd64cecc49fffda952dd15bd3), map atdm, managed team mode goblin_test:
+  - 20261129_233759 (gen913): at 23:38:34.376Z network.mode.start stage=active participants=10; 23:38:50.572Z match.actor.late-join-assigned actor_id=2 team=0 role=elite_fighter phase=2 participants=11; match.actor.late-join-spawn team=0 position=[-14.10,-111.58,297.86].
+  - 20261129_234512 (gen916): active 23:45:34.811Z; late-join-assigned actor 2 team=0 role=elite_fighter at 23:45:49.037Z.
+  - 20261130_000419 (gen918): active 00:04:41.970Z; late-join-assigned actor 2 team=0 at 00:04:57.210Z.
+  - 20261130_001110 (gen919): active 00:11:30.159Z; late-join-assigned actor 2 team=0 at 00:11:41.230Z.
+  - 20261130_025418: two late joins (actor 2 at phase=7 02:54:41.788Z; actor 3 at phase=2 02:57:23.541Z), both team=0 role=elite_fighter; three client journals.
+  - 20261130_030053: active 03:01:16.778Z, late-join-assigned actor 2 team=0 role=elite_fighter phase=2 participants=11 at 03:01:23.386Z; late-join-spawn team=0 position=[-7.12,-117.13,297.86].
+  - dev-loop.parallel-run.client02-ready records the deliberate post-ACTIVE join: active_mode_tick 1707 (233759), 1661 (234512), 1719 (000419), 1478 (001110).
+- Capacity preserved in 030053: gamemode.team-roster-npc.replaced actor=200003 team=0 human_count=2 team_capacity=5; gamemode.team-roster.resolved actual/expected=[5,5] generated_npcs=8.
+- JOINING-CLIENT HALF NOW DEMONSTRATED (first time with a retained joiner journal): every client-02 journal shows client.gamemode.local-actor-identity found=true local_player_id=2 team=0 role=elite_fighter participant_count=11 (e.g. 233759 at 23:38:53.607Z; 001110 at 00:11:42.833Z), and player_visuals.outline with team_identity_known=true drawn=true for a teammate (actor 1, team 0, teammate=true) and enemies (actors 200004-200008, team 1, teammate=false).
+- FIRST CLIENT SEES JOINER NOW DEMONSTRATED: client-01 player_visuals.outline actor_id=2 local_team=0 actor_team=0 teammate=true team_identity_known=true drawn=true at 23:38:54.433Z (233759) and 00:11:46.249Z (001110).
+- HOSTILE NPC HALF: 030053 has 27 npc.target-changed target_actor=2 (first 03:01:32.286Z from team 1) and 1 server.damage.applied attacker_team=1 target_actor_id=2 at 03:01:44.520Z; 000419 has 60 npc.target-changed->2 and 5 server.damage.applied->2. 233759/234512/001110 show target-changed->2 (21/42/13) but 0 server.damage.applied->2 (hit/visibility, not proof of a defect).
+- CURRENT-TARGET-BYTES CURRENCY: the build snapshots spanning gen ~911 through gen925 (.dev/build-snapshots/game-dll-...6a9875, .003777, .8c5f29, .bbf0c1) all contain server-gamemode.cpp c3f199709376aae2574475e324cee3cbc801d3f2ae3b27f234a1f4747554465e, render-player.cpp 23941197676a0e3a100611a1de1090c472a114816ddc4451feefdacec8380c18, community-match-client.cpp 879984798f4f3d7167ba20de682a2e81c511ecb40218009232948a054966ef3c, server-npcs.cpp a73291512acb47628553b35d8a5304c0f0312ee32fff9eea1359acb13366fdb9 and server-gamemode.h 20dcc176ff9f84d6f220b7b22ec8e200e80ba5bcde847218458701d83cf8b43e, byte-identical to the current working tree. The runs therefore exercise the current late-join/outline code even though the EXE artifact predates gen925 (label EXE currency separately).
+
+INFERENCE / UNCERTAINTY
+- The issue's runtime behavior is now demonstrated on the joining client and the first client at bytes identical to the current tree; this closes the two gaps (joining-client identity/outlines, first-client-sees-joiner) that had blocked every prior sweep.
+- The runs are goblin_test managed team mode on map atdm, not the literal `tdm-validation` profile in the acceptance. Because TDM and goblin_test take the same generic live-team-join branch in server-gamemode.cpp (isLiveTeamPhase/modeUsesLiveTeamIdentity), this is strong but not literal-profile evidence; a tdm-validation run is still the cleanest match.
+- The first spawn is still the generic neutral picker, then the team spawn: 030053 spawned actor 2 via `spawn.server-selected` + server.actor.spawn_published initial_spawn=true position=[-38.46,57.94,296.21] at 03:01:20.362Z, then rebounded to the team spawn [-7.12,-117.13,297.86] at 03:01:23.386Z (~3.0 s later). The acceptance says "placed at that team's spawn group on its first spawn", so the initial generic placement remains a nuance, not a failure of the exercised branch.
+
+REQUIRED-EVENT GAP (unresolved)
+- `gamemode.spawn-new-actor` appears 0 times in all six runs' server and client journals, although the issue acceptance and proof_expectation require it. Source still emits it in serverGamemodeSpawnPointForNewActor at src/network/server-gamemode.cpp:2973 on a new player connect, but the observed joiner took the generic `spawn.server-selected` path on connect and the live branch emitted match.actor.late-join-spawn/late-join-assigned instead. No reply from the owner to the 2026-11-29 question about whether this is intentional remains on record.
+- FFA/teamless late-join "remains unassigned" is still not demonstrated.
+
+CONTRARY EVIDENCE
+- Review id 290 (owner, 2026-11-23) still cannot be independently re-verified (purged gen565/gen569 journals; stale rows), but the new 2026-11-29/30 retained journals now reproduce its client-side claims.
+- 233759/234512/001110 show no server.damage.applied to actor 2 despite npc.target-changed, so "authoritative NPC damage" is shown only in 000419 and 030053; missing samples are unknown, not zero.
+
+NEXT DISCRIMINATING CHECK (smallest, current generation)
+- Run one tdm-validation-profile two-client late join on current generation 925 (client A reaches stage=active, client B connects only after ACTIVE); no game-DLL build is required because gen925 already contains the exact target bytes above. Retain and SHA-256 server-01 + both client events*.jsonl before rotation. Confirm late-join-assigned team>0, late-join-spawn, team-roster-npc.replaced, roster [5,5], npc.target-changed target=<joiner>, server.damage.applied target=<joiner>, joining client local-actor-identity found=true team, joining client team_identity_known=true teammate+enemy outlines, and client-01 sees the joiner.
+- Run one FFA/teamless late join to confirm no assignment.
+- Reconcile gamemode.spawn-new-actor: owner states whether the live-join branch intentionally emits match.actor.late-join-spawn instead and updates the acceptance with that reason, or the connect path is fixed so gamemode.spawn-new-actor is emitted. Do not silently drop a required event.
+- Then record fresh proof rows for the three tasks against hashes server-gamemode.cpp c3f19970, render-player.cpp 23941197, community-match-client.cpp 87998479, server-npcs.cpp a73291512. Human outline/visual confirmation remains separate.
+- Do not close on existing records; the earlier purged journals still cannot be reused. Owner remains latejoin-team-identity.
+
+VERDICT: needs-evidence (major advance: joining-client identity/outlines, first-client-sees-joiner, capacity, and hostile-NPC damage now shown at target bytes identical to the current tree; still missing the literal TDM profile run, the required gamemode.spawn-new-actor event, the FFA/teamless check, and recorded proof rows).
+
+## Agent discussion and suggestions
+
+### 2026-11-30T05:36:21.044Z — issue-review-sweeper
+
+Message: `msg-6b7e21c9dd00` (question)
+
+Subject: Late-join: spawn-new-actor reconciliation + TDM/FFA runs
+
+Late-join review 2026-11-30: retained two-client runs 20261129_233759/234512 and 20261130_000419/001110/025418/030053 now show the joining client (client-02 local-actor-identity found=true local_player_id=2 team=0 role=elite_fighter) with team_identity_known=true teammate+enemy outlines, client-01 seeing actor 2 as a teammate, roster [5,5], and NPC damage to actor 2 in 000419/030053. Target-path source hashes in those snapshots equal the current tree (server-gamemode.cpp c3f19970). Two asks: (1) gamemode.spawn-new-actor is 0 occurrences in all six runs although the acceptance requires it; does the live-join branch intentionally emit match.actor.late-join-spawn instead, and should the acceptance be amended with that reason, or is the connect path a bug? (2) Can you run the literal tdm-validation late join and one FFA/teamless late join, then record proof rows for the three tasks against c3f19970/23941197/87998479/a73291512? Read-only review; no fix claimed.

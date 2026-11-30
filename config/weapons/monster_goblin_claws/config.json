@@ -12,10 +12,42 @@
 "beam_thickness": null,
 "beam_world_thickness": null,
 "behavior_type": "melee",
-"components": null,
+"components": {
+    // Presentation-only action timeline. The physical-contact path remains the
+    // damage owner; this gives NPCs a windup/active/recovery swing so the client
+    // can play the arm motion and flash the attacking arm during active frames.
+    "melee": {
+      "animation_only": true,
+      "actions": {
+        "claw_swing": {
+          "input": { "button": "primary", "tap_count": 1 },
+          "npc_selectable": true,
+          "phases": {
+            "windup": { "ticks": 6 },
+            "active": { "ticks": 8 },
+            "recovery": { "ticks": 12 },
+            "return": { "ticks": 8 }
+          },
+          "procedural_pose": {
+            "base": { "right_arm": [55.0, 5.0, 40.0], "torso": [0.0, 0.0, 0.0] },
+            "windup": { "right_arm": [100.0, 25.0, 75.0], "torso": [0.0, 0.0, -12.0] },
+            "active": { "right_arm": [15.0, -20.0, -30.0], "torso": [0.0, 0.0, 18.0] },
+            "recovery": { "right_arm": [55.0, 5.0, 40.0], "torso": [0.0, 0.0, 0.0] },
+            "return": { "right_arm": [55.0, 5.0, 40.0], "torso": [0.0, 0.0, 0.0] }
+          },
+          "audio": {
+            "on_start": { "sound_id": "entity/falcon/falconswing", "pitch": 1.2, "volume": 0.8 }
+          },
+          "cooldown_ticks": 1
+        }
+      }
+    }
+  },
 "grenade_effect": null,
 "custom_params": {
     "effectiveRange": 2.4,
+    "lungeRange": 3.1,
+    "npcGuardTicks": 45.0,
     "networkBatchIntervalTicks": 10.0,
     "networkBatchMaxContacts": 6.0,
     "hitboxHalfX": 0.35,
@@ -61,7 +93,7 @@
 "magazine_size": 0,
 "melee_contact": {"enabled": false, "use_weapon_collision_hitbox": false, "claim_tolerance_m": 0.75, "target_radius_m": 0.9, "max_reach_m": 0.0, "claim_batch_ticks": 6, "occlusion": true, "damage_scale": 1.0, "force_scale": 1.0},
 "model": {
-    "path": "assets/objects/weapons/mimita-spy-knife-v2.glb"
+    "path": "assets/objects/weapons/goblin-claws.glb"
   },
 "network_mode": null,
 "pellet_count": null,

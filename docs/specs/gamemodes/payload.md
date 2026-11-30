@@ -14,8 +14,27 @@ but expand this
 
 # MiMITA Payload v1.0 — Working Design Specification
 
-**Status:** Implemented vertical slice; active bug-fix/handoff phase  
-**Target:** 12v12 objective-based combat, including NPC fills  
+**Status:** TARGET CONTRACT. The NPC-vs-NPC contest is implemented on
+generation 897-900; the attacker win, bhop/air-strafe speed gain, slope launch,
+and shortcut planning are not yet proven. A 1:1 implementation with every good
+event present and no bad event must produce the desired behavior; if it does
+not, this spec is wrong and must be amended.
+
+**Owner:** `src/gamemode/payload-runtime.*` (cart rules), `src/network/server-gamemode.cpp`
+(phases, roster, presentation), `src/npc/npc-behavior-module.cpp` (contest
+roles), `src/npc/npc.cpp` / `src/npc/npc-traversal.cpp` / `src/npc/npc-navigation.*`
+(movement tech and navigation).
+
+**Companions:** [`docs/specs/README.md`](../README.md),
+[`docs/workflows/spec-first.md`](../../workflows/spec-first.md),
+[`../movement/movement.md`](../movement/movement.md),
+[`../../architecture/player-npc-systems/npc-movement.md`](../../architecture/player-npc-systems/npc-movement.md),
+[`../npc-behavior/npc-behavior.md`](../npc-behavior/npc-behavior.md),
+[`../effects/effects.md`](../effects/effects.md),
+[`../../architecture/vision-mentality/mapping.md`](../../architecture/vision-mentality/mapping.md).
+
+**Target:** 12v12 objective-based combat, including NPC fills
+
 **Design philosophy:** Make the game playable first, then improve it through repeated testing. Preserve the freedom of MiMITA's movement system.
 
 ---
@@ -224,6 +243,127 @@ Runtime journals to inspect:
 7. Add remote-damage and decal-opacity visual checks to the acceptance list.
 8. Add `payload2` to the allowed dev map pool only after its config is real.
 
+### 0.12 Implementation update - 2026-11-29 (NPC vs NPC contest and movement)
+
+Published generation at this update: `904`. The rules below supersede the
+older "any defender freezes the cart" sketch and the 0.2 m/s / six-pusher
+numbers in Section 5. Runtime evidence is from mimita-pipes, payload,
+23 roster NPCs, generations 897 and 900.
+
+**Cart movement rule (implemented in `src/gamemode/payload-runtime.cpp`)**
+
+```text
+attackers = living offense actors whose capsule intersects the interaction box
+defenders = living defense actors whose capsule intersects the interaction box
+net       = max(0, attackers - defenders)
+
+if cart is in an authored wait:            hold
+else if net > 0:                           advance at net * push_rate
+else if defenders > 0:                     blocked, no movement
+else if attackers > 0 but net == 0:        blocked (defenders cancel them)
+else:                                      unattended rollback rule
+```
+
+- One defender cancels one attacker. 10 attackers + 10 defenders = no
+  movement. 10 attackers + 9 defenders = one net pusher of forward movement.
+- `push_rate` is `payload.push_meters_per_second_per_attacker`
+  (`config/gamemodes/payload.json`); current value **2.0 m/s**.
+- `payload.max_push_attackers` is the net-pusher cap; current value **64**, which
+  in practice means every attacker counts (12 per team).
+- There is no cart speed cap: the user decision is that speed is purely
+  `net * base_push_value`, so team play decides the outcome.
+- `blocked_meters` counts the negated pushers (`min(attackers, defenders)`), so
+  it is the advance the defense denied, not a second movement formula.
+
+**NPC contest roles (implemented in `src/npc/npc-behavior-module.cpp`,
+`assignPayloadRole`)**
+
+- Every attacker gets role `1` (push) and every defender role `3` (contest).
+  There is no push-cap slot split and no outside holding ring.
+- Attackers are placed on a ring at the cart hull (~1.2 m); defenders on a ring
+  at the interaction-box mid-radius (~5.5 m). Both teams are inside the box.
+- This is the desired behavior for the NPC-vs-NPC acceptance: both teams are at
+  the cart, not one team parked outside.
+
+**Movement technology**
+
+All movement options are first-class and equivalent; see Section 12 for the
+full list and the equality rule.
+
+**Metrics and evidence**
+
+- `payload.team-metrics` carries the occupancy/blocked fields plus
+  `attacker_absent_seconds`, `max_attacker_absent_seconds`,
+  `defender_absent_seconds`, `max_defender_absent_seconds`, and (spec
+  requirement) `net_pushers` / `net_push_mps`.
+- `npc.movement-metric` runs for every NPC at 1 Hz; the `npc_movement` level in
+  `config/debuglogger.json` is the switch.
+- Proven on 2026-11-29: both teams contest the box at up to 10 vs 10, 314-446 s
+  of both-team box time, and the round terminates with
+  `payload.overtime-expired` + `round.result` winner Defense (`task-proof-b03a61010430`).
+- Not proven: an attacker win by `payload.finished`; the cart peaked at 287.8 m
+  of 787.34 m. Bhop/air-strafe speed gain is also unproven. Slope launch is
+  proven on gen 921 (129 events, `task-proof-adb53fd7b206`).
+
+---
+
+## Evidence contract
+
+The proof contract for this spec. Standard: `docs/specs/README.md`; workflow:
+`docs/workflows/spec-first.md`. Every claim below is a bounded event, sampled
+event, or numeric comparison, never a narrative.
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `payload.team-metrics` | every 10 s + `final=true` at cart finish / overtime expiry | `attackers`, `defenders`, `net_pushers`, `net_push_mps`, `both_seconds`, `attacker_seconds`, `defender_seconds`, `blocked_meters`, `blocked_seconds`, `max_attackers`, `max_defenders`, `attacker_absent_seconds`, `max_attacker_absent_seconds`, `defender_absent_seconds`, `max_defender_absent_seconds`, `pushed_meters`, `elapsed_seconds` | the box is contested and the defense denies progress |
+| `payload.cart-state` | on state change / sampled | `pushed_meters`, `distance`, `state`, `overtime`, `attackers`, `defenders` | cart progress and overtime |
+| `payload.cart-trace` | 1 Hz | `attackers`, `defenders`, `advancing`, `blocked`, per-NPC `cart_local_position` | who is actually near the cart |
+| `payload.finished` | cart reaches the final route point | `distance`, `total_distance`, `attackers`, `defenders` | attackers win |
+| `payload.overtime-expired` | overtime window expires with no attacker in the box | `distance` | defenders win by holding |
+| `round.result` | round end | `winner_team`, `winner_name`, `reason`, `match_over` | the round terminated |
+| `npc.movement-metric` | 1 Hz per NPC | `bhop_count`, `dash_count`, `air_dash_count`, `down_dash_count`, `jump_count`, `max_planar_speed_mps`, `air_seconds`, `life_path_efficiency` | movement variety and shortcut gain |
+| `npc.rocket-jump` | on self-launch | `weapon`, `hp`, `ammo`, `origin` | rocket jump in normal play |
+| `npc.slope-launch` | on ramp-lip launch (1 Hz max) | `speed`, `normal`, `z` | slope launch |
+| `npc.climb-step` | on a goal-directed climb target | `rise`, `jump_reach`, `actor_bounce` | vertical navigation / shortcut |
+| `npc.spawn.grounded` | once per spawn when snapped | `from`, `to`, `corrected_m` | safe spawn |
+
+The cart proximity VFX has no server event by design. Its acceptance is a
+pinned client visual capture (sphere present only near the cart, 10 ticks,
+alpha 0.5 -> 0.0, rises 0.1 m/tick) plus the absence of any server or network
+event for it.
+
+### Bad events
+
+| Event | When | Means |
+|---|---|---|
+| `process.crash` | any time | hard failure |
+| `npc.below-map.respawned` | above the 843 baseline (0) | NPCs fall through the world |
+| `collision.speed_collapse` | repeated spikes on the cart approach | physics instability |
+| `npc.stuck-episode` / `npc.movement-progress-failed` | high rate with an active travel goal | navigation/steering failure |
+| `payload.team-metrics` `both_seconds == 0` | a full round | no contest (roles failed) |
+| `max_attacker_absent_seconds > 10` during active play | attacker-win goal | attackers are not at the cart as a unit |
+| no `payload.finished` and no `payload.overtime-expired` | after 300 s + overtime window | unbounded round (defect) |
+| `npc.rocket-jump` = 0 | a rocket weapon is in the loadout and a rise needs it | rocket-jump path stale |
+| `npc.slope-launch` = 0 | a ramp/lip is present in the route | slope gate stale |
+| `match.actor.identity-assigned` < 23 | roster build | roster incomplete |
+
+### Accuracy indicators
+
+| Indicator | Target | Method |
+|---|---|---|
+| Cart route length | `payload.finished` `distance == total_distance` (787.34 m on mimita-pipes) | event comparison |
+| Cart speed | `pushed_meters` matches `net * push_rate * time` within sampling error | 10 s metrics vs tick model |
+| Contest occupancy | `both_seconds / elapsed_seconds` >= 0.5 | 10 s metrics |
+| Unit push (attacker win behavior) | at least one sustained window with `attackers > defenders` and `pushed_meters` rising, ending in `payload.finished` | 10 s metrics + cart-state |
+| Net-pusher budget | cumulative `net * seconds` >= `total_distance / push_rate` (the cart cannot finish otherwise) | 10 s metrics |
+| Attackers near cart | `max_attacker_absent_seconds` <= 10 s (defender win requires a 10 s streak) | 10 s metrics |
+| Defenders near cart | `max_defenders` near team size (12) | 10 s metrics |
+| NPC roster | 23 simulated for the whole round | `npc.adoption.breakdown`, `server.npc.lifecycle.trace` |
+| Movement density | 1 Hz metric for all 23 NPCs; bhop/dash/air-dash/down-dash counts > 0 | 1 Hz metric |
+| Event budget | metrics every 10 s, traces 1 Hz, one spawn event per spawn | journal size/rate |
+
 ---
 
 
@@ -320,14 +460,21 @@ Overtime behavior for v1:
 
 ## 5. Payload movement
 
-The initial system is inspired by TF2's automatic proximity-based pushing.
+The implemented system is a **net contest** (2026-11-29). Each defender cancels
+one attacker, and only the surplus attackers push. The older 0.2 m/s /
+six-pusher / "one defender freezes the cart" numbers are superseded.
 
-- Team A actors whose collision body overlaps the configured cart interaction area can push it forward.
-- Each nearby Team A actor adds **0.2 meters per second** of cart speed.
-- Six or more nearby attackers produce the maximum speed of **1.2 meters per second**; additional attackers do not increase it.
-- One attacker therefore moves the cart at 0.2 m/s; two at 0.4 m/s; three at 0.6 m/s; four at 0.8 m/s; five at 1.0 m/s; and six or more at 1.2 m/s.
-- Movement acceleration and participant counts should be JSON-configurable.
-- Team B actors whose collision body overlaps that same area contest it and prevent forward progress. One qualifying Team B actor is enough to block forward progress.
+- Attackers and defenders are counted when their collision body overlaps the
+  transformed cart interaction box.
+- `net = max(0, attackers - defenders)`.
+- Cart speed = `net * push_meters_per_second_per_attacker`, with no speed cap.
+  Current push rate: **2.0 m/s**; current net-pusher cap: **64** (all attackers
+  count).
+- 10 attackers + 10 defenders = no movement. 10 attackers + 9 defenders = one
+  net pusher of forward movement. 1 defender cancels 1 attacker.
+- A defender in the box also denies the advance: `blocked_meters` accumulates
+  `min(attackers, defenders) * push_rate`, which is the distance the defense
+  prevented.
 - An unattended cart eventually begins rolling backward.
 - Suggested unattended delay: 30 seconds.
 - Rollback proceeds toward the previous stable/checkpoint position.
@@ -351,14 +498,19 @@ each server gameplay tick:
     nearbyActors = living actors whose collision bodies intersect interactionBox
     attackers = nearby Team A actors
     defenders = nearby Team B actors
+    net = max(0, count(attackers) - count(defenders))
 
-    if defenders is not empty:
-        cartSpeed = 0
-    else if attackers is not empty:
-        pushCount = min(count(attackers), 6)
-        speedMetersPerSecond = min(pushCount * 0.2, 1.2)
+    if cart is in an authored wait:
+        hold
+    else if net > 0:
+        pushCount = min(net, configured_max_push_attackers)
+        speedMetersPerSecond = pushCount * push_meters_per_second_per_attacker
         distanceThisTickMeters = speedMetersPerSecond / 60
         advance cart along its configured route by distanceThisTickMeters
+    else if defenders is not empty:
+        blocked = true
+    else if attackers is not empty:
+        blocked = true                      # equal counts: net zero
     else:
         apply the configured unattended-cart rule
 
@@ -371,11 +523,13 @@ each server gameplay tick:
                 Team B wins
 ```
 
-`configuredOvertimeSeconds` starts at 10 seconds (600 ticks) and is JSON-configurable. `pushCount` is capped at six for speed calculation. A defender in the box makes cart speed zero, but does not stop a living Team A actor in the box from refreshing overtime.
+`configuredOvertimeSeconds` starts at 10 seconds (600 ticks) and is JSON-configurable. `pushCount` is the net surplus, capped by `payload.max_push_attackers` (64, i.e. every attacker). A defender in the box cancels one attacker but does not stop a living attacker in the box from refreshing overtime.
 
-At 60 ticks per second, one attacker moves the cart about **0.0033 m per tick**; five attackers move it about **0.0167 m per tick**; six or more move it **0.02 m per tick**. The server stores overtime as an integer tick count; the HUD presents the remaining time in seconds.
+At 60 ticks per second and a 2.0 m/s rate, one net pusher moves the cart about **0.0333 m per tick** and ten net pushers about **0.333 m per tick**. The server stores overtime as an integer tick count; the HUD presents the remaining time in seconds. The per-net-pusher rate is not capped; the cart speed is a direct consequence of team play.
 
-This is a behavior sketch, not a claim that the current game already has a Payload cart, loader, or overlap query.
+This is the behavior contract. The implemented state and its evidence are in
+§0.12 and the Evidence contract; do not treat the pseudocode as a claim about
+current code.
 
 The cart cannot be damaged, destroyed, or repaired in v1.
 
@@ -395,6 +549,28 @@ The cart initially looks like a large, approximately 1-meter-tall box or simple 
 - No vehicle seats, driving interface, or attachments in v1.
 - Movement and collision must behave consistently under server authority.
 
+### Cart proximity indicator (client-side VFX)
+
+The cart MUST present a cheap local "you are at the cart" visual. It is a
+presentation aid only and MUST NOT affect gameplay.
+
+- The check is **client-side and lazy**: a bounded distance test between the
+  local player and the cart interaction box, run on the client's update. No
+  server event, no replication, no network cost.
+- When the local player is near the cart, the client spawns one green sphere
+  per tick at the cart position.
+- Color `(0, 255, 0)`, full green.
+- Diameter **1.0** world unit, edge to edge.
+- Start alpha **0.5**, end alpha **0.0**, linear over the lifetime.
+- Lifetime **10 ticks** (~0.1667 s at 60 Hz), then it disappears.
+- It rises **0.1 m per tick** (6.0 m/s) and is not affected by gravity.
+- It MUST use the shared effect pool (`src/effects/effect-part.*`) so it
+  allocates no memory per spawn, expires on its lifetime, and returns its slot
+  to the free list for reuse. At most one live sphere per local player.
+- If the client POV replay must show it, the spawn must go through the same
+  effect event path; otherwise it is presentation-only and excluded from
+  replay.
+
 ### Payload healing
 
 Nearby friendly attackers receive healing from the cart. The earlier estimate of 20 HP to 100 HP in 10 seconds is superseded by the tick rule below.
@@ -405,7 +581,28 @@ Whether defenders also receive payload healing remains undecided.
 
 ## 7. Tower map
 
-**Proposed direction:** Create a dedicated Payload map rather than directly modifying the existing city map. The map has not been made yet, so its exact visual description and final geometry must come from building and playing it.
+**Direction:** Payload may use **any map** that authors the cart route, cart
+origin, and team spawns. The tower is one strong idea; it is not a requirement.
+A Payload map's exact visual description and final geometry must come from
+building and playing a greybox.
+
+### Greybox-first map method (MUST)
+
+1. **Decide the fights first.** Write down the fights you want to have: the
+   first contact, the choke, the high-ground fight, the last stand.
+2. **Greybox only.** Place plain gray blocks for floors, walls, ramps, and
+   cover. Do not texture or decorate yet.
+3. **Author the cart route.** Walk the greybox with the intended route and
+   place the route points/checkpoints against real geometry.
+4. **Check the fights, sightlines, angles, and movement options.** Adjust the
+   gray blocks until the intended fights and routes work.
+5. **Only then replace gray with finished geometry**, keeping the tested route,
+   cover, choke points, and movement choices.
+
+This follows the project mapping philosophy in
+[`mapping.md`](../../architecture/vision-mentality/mapping.md). A Payload map is
+not accepted on looks before the greybox fights and the cart route have been
+played.
 
 ### Environment inspiration — not a finished map description
 
@@ -441,10 +638,18 @@ The environment should encourage creative movement without artificially restrict
 
 - Team A has one fixed spawn location.
 - Team B has one fixed spawn location.
-- Spawn points do not advance with checkpoints in v1.
-- Both teams instantly respawn after death.
+- Spawn points do not advance with checkpoints in v1. This is confirmed by
+  decision on 2026-11-29: no forward spawn and no cart-follow spawn; movement
+  quality and team grouping decide the cart, not respawn position.
+- Both teams instantly respawn after death: `respawn_seconds: 0.01` (one tick).
+  This is a deliberate decision; the attacker-finish lever is the cart rule and
+  team play, not a respawn delay.
 - Suggested spawn protection: 60 server ticks.
 - Players retain MiMITA's fast traversal mechanics.
+- **Multiple spawns per team per map are later work.** One authored spawn per
+  team is enough for v1 and is what the current map configs use. The data shape
+  should stay list-friendly so a later version can pick among several spawns
+  without changing the rule.
 
 Spawn locations and protection should be editable in JSON.
 
@@ -529,7 +734,56 @@ NPC behavior and NPC movement are two different jobs:
 
 Payload needs both jobs to work together. For example, a Team A NPC may choose “help push the cart,” while the movement system finds a route to the cart. If an enemy attacks, behavior may choose “fight back”; after the threat is handled, it should return to helping with the cart. A Team B NPC may choose “block the cart” or “intercept attackers.” These priorities and when one interrupts another need their own detailed behavior rules.
 
-**Current-code finding:** NPC combat, target selection, state choice, navigation, and shared actor movement have separate owners. The general game-mode code already runs a `TeamBrain` for team coordination and gives it bomb/site objectives for the current round-based objective modes. The NPC utility system can use that information to choose an objective goal. However, this does not prove Payload behavior: there is no Payload mode/configuration in `config/gamemodes/`, and the current objective code supplies bomb/site targets, not a moving cart route or push/block rules. Payload NPCs must not be described as already knowing how to push or defend the cart.
+**Current-code finding (updated 2026-11-29):** NPC combat, target selection,
+state choice, navigation, and shared actor movement still have separate owners.
+Payload now has `config/gamemodes/payload.json` and the roster resolves a
+Payload role per actor (`npc.payload-role`), so the older statement that there
+is no Payload NPC configuration is superseded. The role assignment and cart
+goal exist; the full priority system (when combat interrupts travel and when
+the NPC returns) is still the desired behavior described below and is not
+proven.
+
+### Payload contest role assignment (implemented 2026-11-29)
+
+`assignPayloadRole` in `src/npc/npc-behavior-module.cpp` assigns every
+attacker role 1 (push) and every defender role 3 (contest). There is no
+push-cap slot split and no outside holding ring. Attackers are placed on a ring
+at the cart hull (~1.2 m) and defenders on a ring at the interaction-box
+mid-radius (~5.5 m), so both teams are inside the box and the cart is
+contended. This is deliberate: the acceptance goal is a heavily contested
+NPC-vs-NPC round where at least once the whole team is at the cart, not one
+team parked outside.
+
+### Movement technology requirements (2026-11-29)
+
+Payload NPCs use the shared movement/traversal surface, not Payload-specific
+movement code. **All of these are first-class, equivalent navigation options.**
+None is a special case or a recovery-only trick; NPCs SHOULD combine them
+continuously:
+
+```text
+walk = jump = fall off a ledge = rocket jump = bhop = air strafe =
+down-dash onto a slope for speed = dash into a slope to launch =
+run into another actor for bounce speed = wall jump/climb =
+wall rocket jump
+```
+
+- **Bhop:** elite and ultra_elite hold the shared jump input (ultra longer);
+  air strafe alternates the wish direction while airborne.
+- **Rocket jump:** a rise above jump + dash reach selects `RocketJump` when the
+  loadout has a rocket-family weapon with ammo and HP >= 45; the launcher is
+  equipped for the launch tick and the shared explosion applies the impulse.
+- **Slope launch:** surface-normal driven; any 5-85 degree ramp qualifies, and
+  the lip is where the launch happens.
+- **Wall traversal:** 90 degrees is a wall; contact restores abilities, so dash
+  into/along the wall, jump, hold jump to chain, and rocket-jump off it.
+- **Shortcuts:** prefer the short line over the long walk. The navigator
+  heuristic is approved; full nav-graph capability edges are deferred (Section
+  23).
+
+Acceptance for the movement goal is event-based: `npc.movement-metric` counts
+(bhop/dash/air-dash/down-dash), `npc.rocket-jump`, `npc.slope-launch`, and a
+path-efficiency improvement when a shortcut exists.
 
 Fill all unused combat slots with NPCs.
 
@@ -776,6 +1030,27 @@ The same sequence should work in repeated tests without accumulating incorrect s
 - Not yet accepted: NPC visual visibility, team-separated spawn clusters, remote damage-number visibility, decal-opacity parity, ragdoll appearance, Payload 2 content correctness, and the full 20-step sequence on one journal.
 - The provided acceptance list is intentionally not marked fully passed until a human watches the sequence and the open defects in Section 0 are closed.
 
+### Current acceptance status (2026-11-29, NPC vs NPC)
+
+- **Proven:** the NPC game is heavily contested (up to 10 attackers and 10
+  defenders in the box; 314-446 s of both-team box time), and the round
+  terminates. Two generation-900 mimita-pipes rounds ended with
+  `payload.overtime-expired` and `round.result` winner Defense (reason 3).
+  Proofs `task-proof-b03a61010430`, `task-proof-fa01db187e68`.
+- **Proven:** rocket jump is reachable in normal payload play (106-130
+  `npc.rocket-jump` events per round) and every NPC emits the 1 Hz
+  `npc.movement-metric` (bhop, dash, air-dash, down-dash counts).
+- **Not accepted:** an attacker win. The cart peaked at 215.0 m of 787.34 m
+  (27%); `payload.finished` has not been observed. The desired attacker-win
+  behavior is unit coordination: attackers move as one group, kill or push the
+  defenders off the cart, then keep pushing by staying near it.
+- **Not accepted:** bhop/air-strafe speed gain (counts exist, gain is not
+  measured) and slope launch (`npc.slope-launch` = 0 on mimita-pipes).
+- **Not accepted:** "never take the long way" shortcut planning (climb/rocket
+  are fallbacks, not planned shortcuts).
+- Human visual acceptance of the full 20-step sequence is still outstanding and
+  must be recorded separately from these runtime events.
+
 
 ## 21. Follow-up files to review
 
@@ -926,3 +1201,291 @@ These remain documented future goals rather than being discarded.
 > “i want a longer map with a lot of parts to the map”
 
 Interpretation: Payload's long-form route should receive a deliberate texture and visual pass, with distinct readable areas across multiple map sections. Texture work must preserve objective visibility, route readability, and the existing payload gameplay contract. The note does not choose an art style, specific assets, or a final round duration; those remain authored-map decisions.
+
+## 23. Decision log
+
+### 2026-11-29 - Cart contest is a net push
+
+- **Decision:** cart speed uses `net = max(0, attackers - defenders)`; each
+  defender cancels one attacker. 10 attackers + 10 defenders = no movement;
+  10 attackers + 9 defenders = one net pusher forward. Every attacker counts
+  (`max_push_attackers` 64, no six-pusher cap). Every defender is assigned to
+  contest the cart box.
+- **Rationale:** the user wants a heavily contested NPC-vs-NPC round where both
+  teams are at the cart, not one team parked outside or a single defender
+  freezing it. The net rule makes the contest readable and keeps a surplus push
+  meaningful.
+- **Reference:** user chat `ctx-27e7bbfa2b50`, issue `issue-1d1b9c62ac08`.
+- **Acceptance:** `payload.team-metrics` shows both-team occupancy, blocked
+  meters/seconds, max attackers/defenders; the round ends by
+  `payload.finished` or `payload.overtime-expired`.
+
+### 2026-11-29 - Respawn stays instant (0.01 s)
+
+- **Decision:** keep `respawn_seconds: 0.01` (one tick) for all payload teams.
+  Do not add a respawn-delay window as the attacker-finish lever.
+- **Rationale:** instant respawn is the mode's design and the user explicitly
+  kept it. The consequence is recorded: with instant respawn both teams are
+  almost always in the box, so net-positive time is small and the cart advances
+  slowly. The attacker-finish lever is team play and the cart rule, not respawn
+  timing.
+- **Reference:** user chat `ctx-5e6c4f079d7b`, issue `issue-1d1b9c62ac08`.
+
+### 2026-11-29 - Attacker win is unit coordination
+
+- **Decision:** the desired attacker-win behavior is that attackers coordinate
+  and move as one unit: kill or push the defenders off the cart, then keep
+  pushing by staying near it. The proof is `payload.finished` with a sustained
+  window where `attackers > defenders` and `pushed_meters` rises; not a single
+  lucky sample.
+- **Rationale:** the user defined the win as team play, not a cart-speed
+  trick. The cart rule is already net-based; the missing behavior is the
+  coordinated clear-and-hold.
+- **Reference:** user chat `ctx-56c118a75e74`, issue `issue-1d1b9c62ac08`.
+- **Acceptance:** `payload.finished` + `payload.team-metrics` net-positive
+  window + `max_attacker_absent_seconds <= 10 s` during the push.
+
+### 2026-11-29 - Proof goals for NPC-vs-NPC payload
+
+- **Decision:** the mode is accepted only when events prove: (1) attackers can
+  win by `payload.finished`, (2) defenders can win by
+  `payload.overtime-expired` + `round.result`, (3) `npc.rocket-jump` fires in
+  payload play, (4) bhop and air strafe add measurable speed, and (5) NPCs take
+  a vertical shortcut rather than a long walk when one exists
+  (path-efficiency improvement).
+- **Rationale:** the user asked to prove each branch rather than infer it from
+  code. Counts alone are not "fun"; pair movement with contest and cart
+  progress.
+- **Reference:** user chat `ctx-5e6c4f079d7b`, `ctx-27e7bbfa2b50`, issue
+  `issue-1d1b9c62ac08`.
+- **Current status:** (2) and (3) proven (proofs `task-proof-b03a61010430`,
+  `task-proof-fa01db187e68`); (1), (4), (5) not proven.
+
+### 2026-11-29 - No cart speed cap, no push cap
+
+- **Decision:** `max_cart_speed` is effectively unlimited (999,999 m/s); the
+  base per-attacker push value stays as configured; there is no maximum number
+  of pushers. Cart speed is purely `net * base_push_value`, so the outcome
+  depends on how many attackers and defenders are at the cart, i.e. on team
+  play. Teams must move as a unit to move the cart meaningfully.
+- **Rationale:** the user wants the cart speed to be a direct consequence of
+  the contest, not an artificial throttle. A cap would hide the team-play
+  outcome.
+- **Reference:** user chat `ctx-7a75457a993b`, issue `issue-1d1b9c62ac08`.
+- **Consequence:** with instant respawn and both teams at the cart, net-positive
+  time is small; an attacker win requires the attackers to actually clear the
+  box as a unit. That is a team-play proof, not a cart-cap tuning knob.
+
+### 2026-11-29 - Ramps, walls, and ability reset on world contact
+
+- **Decision:** any slope angle is valid movement geometry: 5-85 degrees is a
+  ramp; 90 degrees is a wall. NPCs (and players) may dash into or along a wall,
+  jump on it, and use the shared "touched world" ability reset to chain jumps
+  and climb it. Rocket-jumping off a wall is legal. Slope launch uses the
+  surface normal, not a fixed 23-degree floor.
+- **Rationale:** the user wants all movement tech to be legal and combinable:
+  dash, wall jump, wall climb, rocket jump, air strafe, bhop, slope launch.
+- **Reference:** user chat `ctx-7a75457a993b`, issue `issue-1d1b9c62ac08`.
+- **Implementation note:** the exact ability-reset rule (which touches refresh
+  which abilities and on what cooldown) belongs to the shared movement spec;
+  Payload only requires that the tech is allowed and measurable. The 5-85
+  degree gate and capsule-height normal query are implemented and slope launch
+  is proven (129 events, gen 921); wall jump/climb and wall rocket jump remain
+  open, not part of the current build.
+
+### 2026-11-29 - All movement options are equal and combined
+
+- **Decision:** walk, jump, falling off a ledge, rocket jump, bhop, air strafe,
+  down-dash onto a slope for speed, running into another actor for bounce speed,
+  dashing into a slope to launch, wall jump/climb, and wall rocket jump are all
+  valid, first-class navigation options. NPCs SHOULD combine and use them
+  constantly; none is a special case or a recovery-only trick.
+- **Rationale:** the user's movement goal is that NPCs navigate like a skilled
+  human, choosing whichever option gets them to the objective.
+- **Reference:** user chat `ctx-56c118a75e74`, issue `issue-1d1b9c62ac08`.
+- **Acceptance:** `npc.movement-metric` shows the mix (bhop/dash/air-dash/
+  down-dash counts), `npc.rocket-jump` and `npc.slope-launch` fire, and
+  `life_path_efficiency` improves when a shortcut exists.
+
+### 2026-11-29 - Shortcuts are preferred over long walks
+
+- **Decision:** when a vertical shortcut (climb step, rocket jump, wall climb)
+  reaches the goal faster than the planned walk, the NPC SHOULD take the
+  shortcut. The first implementation is the navigator heuristic: if the planned
+  walk is >1.6x the direct distance and the goal is above jump reach, take the
+  climb/rocket step. Full nav-graph capability edges are deferred.
+- **Reference:** user chat `ctx-7a75457a993b`, `ctx-56c118a75e74`, issue
+  `issue-1d1b9c62ac08`.
+- **Acceptance:** `life_path_efficiency` improves, `npc.climb-step` /
+  `npc.rocket-jump` fire on the long-detour case, and the cart is reached
+  faster.
+
+### 2026-11-29 - Cart proximity indicator VFX
+
+- **Decision:** a client-side green sphere: (0,255,0), 1.0 diameter, alpha 0.5
+  to 0.0, 10 tick lifetime, rises 0.1 m/tick, lazy local distance check, shared
+  effect pool, no replication.
+- **Reference:** user chat `ctx-7a75457a993b`.
+- **Acceptance:** a pinned client journal/visual shows the sphere only when the
+  local player is near the cart; it lives 10 ticks, fades 0.5 -> 0.0, and adds
+  no server event or network traffic.
+
+### 2026-11-29 - Fixed spawns; movement and team grouping decide the cart
+
+- **Decision:** both teams keep fixed spawns. There is no forward spawn and no
+  spawn that advances with the cart. The attacker win is a movement/outplay
+  outcome: NPC movement must be good enough to clear the box as a unit and
+  punish a team that is not grouped (position/size mismatch).
+- **Rationale:** user decision on 2026-11-29 (question answer), recorded here
+  because chat is transient. The spawn rule stays v1; the improvement target is
+  NPC movement quality and team coordination.
+- **Reference:** issue `issue-1d1b9c62ac08`.
+- **Acceptance:** `payload.finished` with fixed spawns, driven by movement and
+  grouped play. If movement cannot make it reachable, edit route length or
+  round time, never the spawn.
+
+### 2026-11-29 - Open decisions
+
+Open decisions stay in the spec. Agents MUST surface them whenever the spec is
+read, discussed, or changed, and resolve them in the spec, not in chat.
+
+1. **Attacker-win proof — fixed spawns, movement and outplay decide it.**
+   Resolved by the user: both teams keep **fixed spawns** (no forward spawn, no
+   spawn that advances with the cart). The attacker win must come from better
+   NPC movement, outplays, and punishing a team that is not grouped: if your
+   team is not with you, you lose the cart. Gen-911 run `20261129_231318`
+   (shortcut heuristic, 137 rocket jumps, 218 climb steps) reached 287.8 m
+   before the defender overtime win. The remaining proof is movement quality
+   and coordination, not the spawn rule. If movement cannot make it reachable,
+   the spec edit is route length or round time, never the spawn.
+2. **Movement-tech ownership and exact inputs.** Slope/wall/ability-reset and
+   bhop/air-strafe gain must be written into the shared movement/NPC movement
+   spec with their own events before implementation; Payload references them.
+3. **Shortcut stage 2.** Full nav-graph capability edges (dash/climb/rocket/
+   slope costs) change `NavCapability` in `src/npc/npc-surface.h` (fanout 100)
+   and need review. Stage 1 (the heuristic) is approved and is the first proof;
+   stage 2 is deferred, not required for the current behavior.
+
+## 24. History: attempts and related regressions
+
+Standard: `docs/specs/README.md`. The proof events are in the Evidence contract
+above.
+
+### Confirmed regressions and lessons
+
+- `issue-1d1b9c62ac08` - NPCs fall through the world / below-map respawns.
+  Lesson: do not claim "no falls" from one short sample; keep the pinned run
+  and the event count.
+- `docs/regressions/collisions/source-air-movement-REG-2026-09-22.md` - air
+  movement behavior is easy to regress; air strafe/bhop changes must be
+  measured, not assumed.
+- `docs/regressions/collisions/npc-wall-containment-REG-2026-11-03.md` - wall
+  and containment behavior must stay bounded; wall climbing must not become
+  tunneling.
+- `docs/regressions/dev-loop/game-dll-link-loses-translation-units-REG-2026-11-27.md`
+  - mixed struct layouts in one DLL caused a wild-read crash. Lesson: a
+  header-only layout edit must invalidate dependent TUs; a clean rebuild is the
+  first discriminator.
+
+### Tried and did not work
+
+- **0.2 m/s per attacker with a six-pusher cap and "any defender freezes the
+  cart".** Reason: a contested round became a permanent stalemate (160.7 m of
+  787.34 m in 480 s, no `payload.finished`/`payload.overtime-expired`) and the
+  cap hid team play.
+- **A defender-only outside holding ring.** Reason: defenders never contested
+  the box (max_defenders 2, blocked_meters 23 m).
+- **Rocket jump gated on the currently equipped weapon.** Reason: payload NPCs
+  hold a revolver/shotgun, so `npc.rocket-jump` was 0 in every run.
+- **Bhop gated on `skill_tier == "elite"`.** Reason: payload uses
+  `ultra_elite`, so payload NPCs never bhopped.
+- **Movement metric gated to `fun_cs_rush*`.** Reason: no payload movement
+  evidence at all.
+- **Slope gate 23-63 degrees.** Reason: mimita-pipes route ramps are 14-18
+  degrees, so `npc.slope-launch` was 0.
+- **Climb/rocket only after a failed plan.** Reason: the NPC walks the long way
+  when a plan exists; that is the shortcut gap.
+- **Spawn inside the cart / 34.5 m above the floor.** Reason: payload1 roster
+  spawns free-fell about 1150 units; fixed by the safe-spawn ground snap
+  (`npc.spawn.grounded`).
+
+### Currently working (with evidence)
+
+- Net push + all-team contest: generation 900, runs `20261129_203806` and
+  `20261129_205522`; up to 10 attackers and 10 defenders in the box, 314-446 s
+  of both-team box time.
+- Defender win by overtime hold: `payload.overtime-expired` + `round.result`
+  winner Defense in both runs; proof `task-proof-b03a61010430`.
+- Rocket jump in payload: 106 events (gen 897, run `20261129_200150`) and 130
+  (gen 900); proof `task-proof-fa01db187e68`.
+- Movement metric for every NPC: 11,047 samples in the gen-897 run; example
+  actor 100013 with 1424 dashes, 316 air dashes, 155 down dashes, 185 jumps,
+  43 bhops.
+- Cart ground snap: 23 `npc.spawn.grounded` events on payload1 (gen 885).
+- Shortcut heuristic: gen-911 run `20261129_231318` logged 218 `npc.climb-step`
+  and 137 `npc.rocket-jump` (vs 3 and 26 early in the 897 round) and moved the
+  cart to 287.8 m of 787.34 m, up from 215.0 m. The round still ended with
+  `payload.overtime-expired` (defense). No crash; 1 below-map respawn.
+- Slope launch: **proven on gen 921** (run `20261130_023010`): 129
+  `npc.slope-launch` events on mimita-pipes. The blocker was the capsule-relative
+  search distance, not the angle gate; see the probe result below.
+- Wall jump: gen-926 run `20261130_053624` logged **352 `npc.wall-jump`**
+  events after allowing wall jumps while routing and skipping the recovery-hop
+  cooldown for climbable walls.
+- Movement tech mix, same run: `npc.slope-launch` **487**, `npc.rocket-jump`
+  **141**, cart peak **319 m** of 787.34 m.
+- Measured gain fields: `air_strafe_gain_mps` present in 10,003 of 11,121
+  samples (max 182.2), `bhop_gain_mps` in 968 samples (max 40.1). These include
+  external impulses (rocket/explosion), so they are an upper bound, not a pure
+  input-gain number.
+- Cart VFX: implemented client-side (gen 911); not visually verified.
+- Payload attacker objective lock (gen 930/935): attackers now group at the
+  cart. Gen-935 run `20261130_063439` pushed 89 -> 293 m in 60 s with
+  `max_attackers` 8, so the lock works. **But the defenders never contested:**
+  every defender stayed at the authored spawn (`-120, 215, 903`), `defenders`
+  was 0 for the whole round, 802 `npc.stuck-episode` and 526
+  `npc.movement-progress-failed`; no deaths. The run is therefore an
+  uncontested push, not a valid attacker-win proof, and it had no
+  `payload.finished`/`payload.overtime-expired` before the 12-minute stop.
+
+### New blocker: payload defenders stuck at spawn
+
+On gen 935 the defender roster is alive at 100 HP on the authored spawn but does
+not path to the cart. This is a navigation/stuck defect (not the attacker
+lock): 802 stuck episodes with no deaths, defenders 0 in the box. It must be
+fixed before the attacker-win proof is meaningful. Next diagnostic: check
+`npc.nav-plan-failed`, the Recast start/end polygon for the defender spawn to
+the cart, and bisect the gen-900 -> gen-935 navigation changes (shortcut
+heuristic, wall jump, objective lock) for the defender path.
+
+### Open gaps
+
+- **Defenders stuck at spawn (gen 935, blocker).** Every defender stayed at
+  `-120, 215, 903` with 100 HP; `defenders` was 0 all round, 802
+  `npc.stuck-episode`, 526 `npc.movement-progress-failed`, no deaths. The
+  attacker push was therefore uncontested and is not a valid attacker-win
+  proof. Fix the defender path before re-running the proof.
+- Attacker win (`payload.finished`) - see Section 23 open decision 1. Cart peak
+  is 319 m; the attackers group now (gen-935 `max_attackers` 8) but the defender
+  blocker above invalidates the contest.
+- Air-strafe/bhop gain needs an **impulse-excluded** metric: the current fields
+  include rocket/explosion speed, so a 182 m/s "air gain" is not strafing.
+- Wall rocket jump - wall jumps work (352 events), but a rocket jump aimed
+  specifically off a wall is not separately proven.
+- Falls regressed on gen 926: 8 `npc.below-map.respawned` (vs 0-1 before) as
+  wall jumps/slope launches throw actors off edges. Watch the rate.
+- Shortcut preference - see Section 23 open decision 3.
+- Remove the bounded `npc.slope-probe` now that slope launch is proven.
+- Human visual acceptance of the full 20-step sequence and the cart VFX.
+
+### 2026-11-30 - Slope launch proven (capsule-height query)
+
+The early probe (gen 914) sampled almost nothing because the slope normal query
+searched only 1.5 m below the capsule center, while the 3.5-unit capsule puts
+the floor ~1.75 m below the center. With the search distance derived from the
+capsule height, gen-921 run `20261130_023010` on mimita-pipes logged 3,493
+`npc.slope-probe` samples (1,391 ramp, 436 climbing) and **129
+`npc.slope-launch`** events (speed 6.1-67.4, mean 25.0), 0 crashes. `normal_z`
+ranged 0.470-1.000 (up to ~62 degrees). Proof
+`task-proof-adb53fd7b206` = proven. The probe is still bounded per actor at 1/s
+and can be removed now that the case is proven.

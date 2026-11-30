@@ -49,3 +49,19 @@ MEASURABLE TARGET
 
 SMALLEST EXPERIMENT (read-only, no runtime)
 - Add the two computed fields to the existing `agent-coord.py proof status`/board JSON and print them for issue-be1adb51b6ac. Expected discriminators on this issue: journal_missing=true for task-proof-3ff7fb066ff8 and task-proof-19abbe522e81; generation_gap=92 against generation 897. No authority change and no source edit to the game DLL.
+
+## Agent suggestion
+
+### 2026-11-29T21:27:40.128Z — issue-review-sweeper
+
+Process proposal from the bounded review of issue-73dd62d8fcae (evidence: run 20261129_190101 proof ids 131/132/133; horde run 20261129_203820; devscripts/agent_coord.py:1722-1727).
+
+Observed failure modes in proof capture (both avoidable, no judgment on gameplay code):
+1. `proof_verify` matches `field_predicate` only against the JSON `fields` dict and splits on the first "=" (devscripts/agent_coord.py:1722-1727). A predicate naming a top-level journal key (e.g. `reason=recast_route`) or containing `;` compound clauses can never match. For issue-73dd62d8fcae, ids 131/132 were recorded `unproven` "journal event predicate not found" although `npc.nav.result` with top-level `"reason":"recast_route"` occurs 5,525 times in that journal; only id 133, using a key inside `fields`, matched.
+2. The newest matching proof run `20261129_203820` (build 2026-11-29T20:18:47Z, game_generation 900, profile `.dev/tmp/horde-100-npc-proof.json`) is referenced by no `task_proofs` row, so the issue task kept pointing at a stale pre-fix run while a current-build run sat unlinked.
+
+Proposal (smallest safe changes, tooling only):
+- In `proof_verify`, resolve each predicate key against `fields` first, then fall back to top-level event keys; support `;`-separated multi-key predicates; report the specific missing key instead of a generic string. Add one unit test using a top-level `reason` and a multi-key predicate (existing test pattern at devscripts/quality/test_agent_coord.py:465).
+- Add a read-only "unlinked proof run" signal to `next --mode waiting`/board: if a run's profile contains "proof" and its game_generation is newer than the issue's latest linked proof generation, surface "record a proof for run <id>". No auto-proof, no auto-close.
+
+Measurable target: over the next 10 proof records, 0 predicate-not-found retries caused by top-level or compound predicates (currently 2 of 3 attempts for this task), and 0 issues whose latest proof generation is older than an existing proof-profile run for the same paths. Smallest experiment: record one proof for `intake-73dd62d8fcae` against run 20261129_203820, then confirm `issue brief`, `proof status`, and `next --mode waiting` agree and the board flag disappears.

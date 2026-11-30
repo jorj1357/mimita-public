@@ -31,9 +31,10 @@
   "downforce": 0.0,
   "bodyFriction": 0.30,
   "bodyWallFriction": 0.30,
-  // No world rebound. Car-ball contact still uses the ball's 0.6 restitution
-  // and the shared RL hit curve; a car must not bounce off walls/ceilings.
-  "bodyRestitution": 0.0,
+  // RocketSim car-world restitution is 0.3. The no-visible-bounce requirement
+  // is owned by the landing damping and the vehicle.bounce <= 0.05 m bound,
+  // not by lowering this value.
+  "bodyRestitution": 0.3,
   "reboundScale": 1.0,
   "coastDeceleration": 0.0,
   "coastSpinDamping": 0.0,

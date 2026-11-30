@@ -126,3 +126,73 @@ For wait game-dll-build:2026-11-28T07:25:59.635Z (issue-04ffbd3f90ed) the issue 
 ### 2026-11-29T21:23:12.144Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer, 2026-11-29T21:1xZ) for over-budget wait game-dll-build:2026-11-29T20:44:50.921Z (issue-4872213c9034, attempt game-dll-20261129T204451025649Z-30cb88, gen 901). Both dev-loop.wait.over_budget and dev-loop.wait.reviewer-wake are absent from every retained journal: `rg` for the wait_id and issue id across C:\mimita-v9\logs and C:\mimita-v9\.dev returns only .dev\agent-wake\requests\wake-e4d7bf42e464.json, and the retained run journals logs/2026-11-29/20261129_204129, _204543, _204856, _205103 contain no wait rows (5 rows each, only parallel-run instance events). The issue record (coord.issue.opened 20:45:51.098Z) and the single reviewer wake (queued 20:45:51.766Z) exist, so this is the missing-journal half of the proof, as first described here. Variant (events_path=None / no active root run at 20:45:51 after run 20261129_204129 ended 20:44:48) is inference; no 'unable to record' line was captured for this window. The waited-on build was real work and succeeded in 364.032s, so this is journal loss, not a stalled build. Reviewer: build-wait-reviewer; review on issue-4872213c9034.
+
+## Occurrence
+
+### 2026-11-29T21:36:01.069Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-11-29T21:04:59.384Z (issue-737538a723b2): no dev-loop.wait.over_budget and no dev-loop.wait.reviewer-wake row exist for this wait_id or issue id. `rg` over logs/2026-11-29 and .dev returns only the wake request plus the coord/wake ledgers; retained run journals 20261129_205903 and 20261129_212703 contain no wait rows. The journal half of the proof expectation is absent.
+
+Evidence: {"checked": ["logs/2026-11-29", ".dev"], "issue": "issue-737538a723b2", "missing_events": ["dev-loop.wait.over_budget", "dev-loop.wait.reviewer-wake"], "wait_id": "game-dll-build:2026-11-29T21:04:59.384Z"}
+
+## Agent suggestion
+
+### 2026-11-29T21:44:43.012Z — build-wait-reviewer
+
+Occurrence on wait game-dll-build:2026-11-29T21:24:35.338Z (issue-c2786c095259): the required dev-loop.wait.over_budget and dev-loop.wait.reviewer-wake events are absent from every logs/**/dev-loop/events.jsonl; a repo-wide scan for the wait_id/issue id finds only .dev/agent-wake/requests/wake-a259b1ac7a0a.json and .dev/agent-coord. No isolated run covered 21:24:35-21:26:30Z (run 20261129_212138 stopped 21:24:00Z; next run 20261129_212703 started 21:27:03Z). Current .dev/state.json events_path is run 20261129_213821 (started 21:38:21Z), after the wait. Variant likely events_path=None between runs (record_runtime_event early return), same as prior no-active-run occurrences. Issue record + single wake exist; only the journal half of the proof is missing. The waited attempt succeeded (generation 904, 115.071s), so this is journal loss, not a stalled build. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T22:09:52.475Z — build-wait-reviewer
+
+Occurrence (2026-11-29) from issue-2bd3148b1183 review: wait game-dll-build:2026-11-29T21:57:23.778Z created issue-2bd3148b1183 at 21:58:24.669Z, but neither dev-loop.wait.over_budget nor dev-loop.wait.reviewer-wake exists for this wait_id/issue in any logs/**/dev-loop/events.jsonl or .dev journal. The active daemon run dir logs/2026-11-29/20261129_214849 is an isolated test run (only dev-loop.parallel-run.started/ready rows, no events_path); .dev/dev-loop-console.log last write 2026-11-29T00:00:34 local. record_runtime_event returns early when self.events_path is empty (dev-loop.py:2347-2374), so the issue and its single wake (wake-80c64529c32c) exist but the dev-loop half of the proof does not. Reproduces the same journal-evidence-missing class; whether written to a pruned journal or never written is unknown. Reviewer: build-wait-reviewer (wake-80c64529c32c).
+
+## Agent suggestion
+
+### 2026-11-29T23:03:35.263Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, wake-defa09f45334) on wait game-dll-build:2026-11-29T22:15:15.310Z (issue-0343583a60f8, attempt game-dll-20261129T221515327402Z-ec4183, 2026-11-29T22:15:15.327Z-22:17:25.602Z). Both dev-loop.wait.over_budget and dev-loop.wait.reviewer-wake are absent from every retained journal: rg for the wait_id, issue id, and attempt id across C:\\mimita-v9\\logs and .dev finds only the coord/wake ledgers (.dev/agent-wake/requests/wake-defa09f45334.json, .dev/agent-coord/events.jsonl) and build-timings sidecars; no logs/**/dev-loop/events.jsonl contains a wait row. .dev/state.json events_path='' and run_id=''; the most recent root journal logs/2026-11-29/20261129_214849/dev-loop/events.jsonl last wrote 22:02:05Z, before the 22:15Z wait. record_runtime_event no-ops when events_path is empty (dev-loop.py:2347-2374). The issue record and exactly one wake exist; only the journal half of the proof is missing. The waited-on build was real (130.275s) and failed at compile, so this is journal loss, not a stalled build. Reviewer: build-wait-reviewer; review on issue-0343583a60f8.
+
+## Occurrence
+
+### 2026-11-29T23:27:12.677Z — build-wait-reviewer
+
+Occurrence for game-dll-build:2026-11-29T22:54:01.359Z: no dev-loop.wait.over_budget (or reviewer-wake) journal row is retained for this wait_id; nearest dev-loop journals are 20261129_213821 (21:45 wait) and 20261129_230828 (starts 23:08). Missing sample = unknown, not zero.
+
+Evidence: {"build_attempt_id": "game-dll-20261129T225401369935Z-028661", "wait_id": "game-dll-build:2026-11-29T22:54:01.359Z"}
+
+## Agent suggestion
+
+### 2026-11-29T23:29:09.842Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-11-29T23:11:36.684Z (issue-97a8e7f3491a): dev-loop.wait.over_budget and dev-loop.wait.reviewer-wake events are absent from every logs/2026-11-29/**/dev-loop/events.jsonl. A repo-wide search returns the wait_id only in docs/issues/build-friction/20261129-wait-over-budget-game-dll-build-at-game-build-issue-0da0bdd0ac65.md (a sibling review), and the wake id e13de514a623 only in .dev/agent-wake/events.jsonl and requests/. At review time .dev/state.json shows events_path=null, run_id=null, daemon_pid=7424 started 2026-11-29T22:51:45.333Z (between game runs), so devscripts/dev-loop.py:2351-2353 record_runtime_event returns early and the check_wait_budget events at dev-loop.py:3938/3944 are silently dropped (same events_path=None variant as the 2026-11-24 20:00:45 occurrence). The issue record and exactly one reviewer wake (wake-e13de514a623) exist; only the journal half of the proof is missing. The waited-on attempt game-dll-20261129T231136699262Z-f8fbec succeeded at 75.683s (generation 911), so this is journal loss, not a stalled build. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T23:54:41.879Z — build-wait-reviewer
+
+New occurrence 2026-11-29T23:41:41Z: no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake event for wait_id game-dll-build:2026-11-29T23:40:40.850Z in any retained logs/2026-11-29 journal. .dev/state.json events_path and run_id empty at review (daemon idle between runs), so record_runtime_event returns early. Proof 2/3. Evidence .dev/build-timings/game-dll-20261129T234040862226Z-dae337.json and .dev/agent-wake/events.jsonl.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:49.704Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287): no dev-loop wait.over_budget or wait.reviewer-wake rows were written; no retained dev-loop events.jsonl for the 23:28-23:30 window was found under logs/2026-11-29 (searched by wait_id, issue id, attempt id, and wall_time). .dev/state.json events_path is None, consistent with record_runtime_event returning early (dev-loop.py:2351-2353). The missing sample is unknown, not zero.
+
+## Agent suggestion
+
+### 2026-11-30T02:22:30.744Z — build-wait-reviewer
+
+Occurrence from wait review issue-2db719a38dd2 (2026-11-30T00:20Z, build-wait-reviewer). No dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists for wait game-dll-build:2026-11-29T23:45:57.526Z in any retained journal under logs/2026-11-29; the only matching isolated run journal 20261129_234221/dev-loop/events.jsonl holds the pair run events, not the daemon wait row. Durable evidence is limited to the issue record, wake events/request (wake-7b00aa3dae14), and .dev/build-timings/game-dll-20261129T234557544279Z-53386d.json. Missing sample is unknown, not zero. No new issue.
+
+## Agent suggestion
+
+### 2026-11-30T06:42:00.401Z — build-wait-reviewer
+
+Occurrence (issue-4e4b48de2dc4): no dev-loop wait.over_budget / wait.reviewer-wake rows exist for wait game-dll-build:2026-11-30T06:31:41.903Z. Run 20261130_030312/dev-loop/events.jsonl ends at 05:36:19.970Z; the next run 20261130_063444_01 starts at 06:34:45.016Z, so the 06:31:41 wait falls in the inter-run gap (state.json events_path/run_id point at the later run). Missing journal sample is unknown, not zero. Durable evidence remains the issue record, wake request wake-93405e692919, and the build-timings files.
+
+## Agent suggestion
+
+### 2026-11-30T06:43:57.461Z — build-wait-reviewer
+
+Fresh occurrence of the dropped-wait-event class (direct observation). Wait occurrence issue-24f240dae10e, wait_id exe-build-queue:48438.973, created 06:17:27.003Z, exact run window 06:16-06:18Z 2026-11-30. Retained journals: `rg -l "48438\.973|issue-24f240dae10e|dev-loop\.wait\.over_budget" logs -g events.jsonl` returns no row for this wait; only coord.issue.opened (06:17:27.003Z, .dev/agent-coord/events.jsonl) and wake.queued wake-b563e045683d (06:17:27.841Z, .dev/agent-wake/events.jsonl) exist. The daemon was active (attempt game-dll-20261130T060957077248Z-2f79c6 ran 06:09:57-06:27:59, .dev/build-timings/), and the nearest retained dev-loop run dirs are 20261130_060048/20261130_060945 with no write after ~06:11Z, then 20261130_063439; the 06:16-06:18 window has no dev-loop journal. Inference: same ENOENT/rotation loss as the parent evidence, not a policy bug. Impact: proof_expectation "dev-loop wait event" is unmet for this occurrence. No new issue created.

@@ -846,3 +846,55 @@ Evidence: {"wake":"wake-3095374f1097","issue":"issue-ecae37a542ba","wait_id":"ga
 ### 2026-11-29T21:23:20.163Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer, 2026-11-29T21:1xZ, read-only) for over-budget wait game-dll-build:2026-11-29T20:44:50.921Z (issue-4872213c9034). The single reviewer wake wake-e4d7bf42e464 was queued 2026-11-29T20:45:51.766Z. Sequence in .dev/agent-wake/events.jsonl lines 4798/4803/4804/4810/4816/4817: codex claimed/launched 20:45:53.105/176Z and exited; wake.retry switched the request to opencode 20:53:41.047Z; opencode only claimed/launched at 21:06:08.121/424Z (this reviewer). Queue-to-usable ~1216.7s (~20m17s), with the fallback sitting ~747s after the retry. This is the same no-persistent-agent-wake-daemon-drains-fallback pattern described here: the retried request waited for a later drain instead of a running daemon picking it up. Evidence is this wait's own wake lifecycle; no source edit claimed. Review on issue-4872213c9034.
+
+## Occurrence
+
+### 2026-11-29T21:36:01.103Z — build-wait-reviewer
+
+Occurrence wake-71be76f0e766 (issue-737538a723b2, game-dll-build:2026-11-29T21:04:59.384Z): exactly one wake queued 2026-11-29T21:06:03Z; primary adapter claimed/launched 21:06:07/08Z then exited; wake.retry 21:25:50Z; opencode claimed/launched 21:27:01Z. Queue-to-usable ~1258s (~21m) vs <=5 min target, with two wake.launched events for one wake id. Same no-persistent-daemon-drains-fallback pattern. Reviewer: build-wait-reviewer.
+
+Evidence: {"fallback_launched_utc": "2026-11-29T21:27:01Z", "issue": "issue-737538a723b2", "launches_for_wake": 2, "primary_launched_utc": "2026-11-29T21:06:08Z", "queue_to_usable_seconds": 1258, "queued_utc": "2026-11-29T21:06:03Z", "retry_utc": "2026-11-29T21:25:50Z", "wait_id": "game-dll-build:2026-11-29T21:04:59.384Z", "wake": "wake-71be76f0e766"}
+
+## Agent suggestion
+
+### 2026-11-29T21:44:43.395Z — build-wait-reviewer
+
+Over-budget wait game-dll-build:2026-11-29T21:24:35.338Z (issue-c2786c095259, attempt game-dll-20261129T212435353676Z-42d160 which succeeded as generation 904 at 115.071s). Wake wake-a259b1ac7a0a queued exactly once 21:25:36.438Z; codex claimed/launched 21:25:50.121/50.196Z (pid 19072); wake.retry "previous adapter process exited; trying fallback" 21:27:01.637Z; opencode claimed/launched 21:36:36.420/36.445Z (pid 3608). requests attempts=2, two wake.launched events for one wake id; queue-to-final-launch ~660.0s (~11m), above the <=5 min target. Exactly-once queue held; one-launch target did not. The dev-loop.wait.reviewer-wake row is missing for this wait (see issue-6e2d7b91e7d9), so launch_result misattribution could not be checked. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T23:03:36.802Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, 2026-11-29) that DOES reproduce late dispatch: wake-defa09f45334 for over-budget wait game-dll-build:2026-11-29T22:15:15.310Z (issue-0343583a60f8). Sequence (.dev/agent-wake/events.jsonl + requests/wake-defa09f45334.json): wake.queued 22:16:16.608Z; codex wake.claimed/launched 22:16:17.423/17.478Z (pid 16504); wake.retry to opencode 22:26:19.370Z after codex exited; opencode wake.claimed/launched 22:55:02.711/02.752Z (pid 22564, this activation). Queue-to-usable = 2326.1s (~38.8 min), far over the <=5 min target, and two wake.launched rows exist for one wake id (attempts=2). The waited-on build ec4183 had already finished (failed at compile) at 22:17:25Z, ~38 min before the reviewer reached it, so the review was entirely post-hoc. Contrast: the sibling 21:57 wait (issue-2bd3148b1183, wake-80c64529c32c) dispatched in 270.7s and did not reproduce this. Reviewer: build-wait-reviewer; review on issue-0343583a60f8.
+
+## Occurrence
+
+### 2026-11-29T23:27:12.739Z — build-wait-reviewer
+
+Occurrence for wake-1eac1cebd6df (issue-1a809b41f08c): queued 2026-11-29T22:55:01.784Z, codex launched 22:55:02.667Z then exited, retried and opencode launched 23:13:55.114Z; attempts=2, ~18.9 min from queue to usable opencode adapter.
+
+Evidence: {"attempts": 2, "issue": "issue-1a809b41f08c", "opencode_launched_utc": "2026-11-29T23:13:55.114Z", "queued_utc": "2026-11-29T22:55:01.784Z", "wake_id": "wake-1eac1cebd6df"}
+
+## Agent suggestion
+
+### 2026-11-29T23:29:04.180Z — build-wait-reviewer
+
+Over-budget wait game-dll-build:2026-11-29T23:11:36.684Z (issue-97a8e7f3491a) reproduced late reviewer dispatch and a duplicate launch. wake-e13de514a623 queued exactly once at 2026-11-29T23:12:37.237Z (.dev/agent-wake/events.jsonl). codex claimed/launched 23:12:38.137Z/23:12:38.205Z (pid 22044) then exited; wake.retry "previous adapter process exited; trying fallback" 23:13:55.255Z; opencode claimed/launched 23:19:40.100Z/23:19:40.135Z (pid 26192, this run). attempts=2, two wake.launched events for one wait_id. Queue-to-final-launch 422.898s (~7m2.9s), above the <=5 min target (the exactly-once queue held; the one-launch target did not). Misattribution could not be checked: the dev-loop.wait.reviewer-wake event is absent for this occurrence (events_path=null variant), so the usual launch_result attribution could not be inspected. The waited-on attempt game-dll-20261129T231136699262Z-f8fbec was real work and succeeded at 75.683s (generation 911), so this is dispatch, not a stalled build. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-29T23:54:42.194Z — build-wait-reviewer
+
+New occurrence 2026-11-29T23:41:52Z (wake-c6e572553cbb): codex primary claimed/launched 23:41:52 then exited; wake.retry 23:46:11 recovered it; opencode claimed/launched 23:46:13 -> +272.4s queue-to-final-launch, attempts=2. Milder than the 39-minute case but same codex-primary then fallback retry path.
+
+## Agent suggestion
+
+### 2026-11-29T23:55:49.985Z — build-wait-reviewer
+
+Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287, wake-79f3052c4f01): wake.queued 23:29:43.250Z, codex launched 23:29:44.240Z then exited, opencode retry launched 23:46:13.832Z, so reviewer dispatch was about 990s late with two launches under one wake id. Wake-once acceptance held; the delay is adapter reliability and latency.
+
+## Agent suggestion
+
+### 2026-11-30T02:22:31.042Z — build-wait-reviewer
+
+Occurrence from wait review issue-2db719a38dd2 (2026-11-30T00:20Z, build-wait-reviewer). Wake wake-7b00aa3dae14 for wait game-dll-build:2026-11-29T23:45:57.526Z was queued 2026-11-29T23:46:59.575Z, then claimed/launched under opencode at 2026-11-30T00:16:38.856/872Z: ~1779s (~29.6 min) from queue to usable activation, attempts=2, same wake id (no duplicate wake). Matches the late-dispatch class; no new issue.

@@ -1525,11 +1525,30 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         if (navBackend == RecastBackend::Recast)
             tryLocalFallback();
 
+        // A long walk around a rise is the "long way". When the goal is clearly
+        // above jump reach and the planned walk is a large detour, prefer a
+        // bounded climb/rocket step instead. Arriving re-plans from the higher
+        // origin, so the shortcut is a chain of short steps.
+        const float directDist = glm::length(glm::vec2(
+            dest.x - npc.body.pos.x, dest.y - npc.body.pos.y));
+        float plannedDist = 0.0f;
+        if (planned && !plan.empty()) {
+            glm::vec3 prev = npc.body.pos;
+            for (const glm::vec3& p : plan) {
+                plannedDist += glm::length(p - prev);
+                prev = p;
+            }
+        }
+        const bool goalAboveReach = dest.z - npc.body.pos.z >
+            npcMaxJumpHeight(cfg) + kClimbDashJumpExtraRise;
+        const bool planIsLong = planned && goalAboveReach &&
+            directDist > 0.5f && plannedDist > directDist * 1.6f;
+
         // Goal-directed intermediate climb target (see findClimbStep): route to
         // a reachable higher surface when the goal is above jump+dash reach and
         // no full route exists. Arriving re-plans from the higher origin, so a
         // long climb becomes a chain of bounded steps.
-        if (!planned) {
+        if (!planned || planIsLong) {
             glm::vec3 climbStep(0.0f);
             bool actorBounce = false;
             if (findClimbStep(npc, dest, world, eff, cfg, system, climbStep,

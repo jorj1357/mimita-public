@@ -210,7 +210,7 @@
       "description": "Authored goblin monster vertical: claws, contact damage, blood, ragdoll, per-world data later.",
       "teams": 2,
       "score_limit": 0,
-      "max_players": 16
+      "max_players": 100
     }
   ]
 }

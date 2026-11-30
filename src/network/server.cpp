@@ -9,6 +9,7 @@
 */
 
 #include "network/server.h"
+#include "network/server-perf-flags.h"
 #include "utils/thread-name.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-system.h"
@@ -443,6 +444,7 @@ struct ServerTickTiming
     uint32_t sampleCount = 0;
     uint32_t sampleWrite = 0;
     uint64_t over100MsCount = 0;
+    uint64_t over16667MsCount = 0;
 };
 
 uint64_t elapsedMicroseconds(const std::chrono::steady_clock::time_point& start)
@@ -508,6 +510,11 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
             {"total_p50_ms", percentileMs(0.50)},
             {"total_p95_ms", percentileMs(0.95)},
             {"total_p99_ms", percentileMs(0.99)},
+            {"total_p99_99_ms", percentileMs(0.9999)},
+            {"over_16667ms_count", timing.over16667MsCount},
+            {"over_16667ms_percent", timing.tickCount == 0 ? 0.0 :
+                static_cast<double>(timing.over16667MsCount) * 100.0 /
+                    static_cast<double>(timing.tickCount)},
             {"over_100ms_count", timing.over100MsCount},
             {"over_100ms_percent", timing.tickCount == 0 ? 0.0 :
                 static_cast<double>(timing.over100MsCount) * 100.0 /
@@ -1255,6 +1262,10 @@ int runServer(const LaunchOptions& options)
     auto previousTime = std::chrono::steady_clock::now();
     double accumulator = 0.0;
     constexpr int MAX_STEPS = 5;
+    // Phase 1: one simulation step per outer loop. Remaining debt is dropped
+    // and logged so a late tick cannot cascade into 2-5 back-to-back steps.
+    const int maxSteps = MimitaServerPerf::catchupCapEnabled() ? 1 : MAX_STEPS;
+    uint64_t catchupDroppedSteps = 0;
     ServerLoopPerf loopPerf;
     ServerTickTiming tickTiming;
     uint32_t lastPerfTick = 0;
@@ -1530,7 +1541,7 @@ int runServer(const LaunchOptions& options)
         // Accumulator-based timing: run simulation ticks for accumulated debt
         int steps = 0;
         ModuleHost::instance().beginFixedTick();
-        while (accumulator >= (double)SERVER_DT && steps < MAX_STEPS)
+        while (accumulator >= (double)SERVER_DT && steps < maxSteps)
         {
             const auto tickStart = std::chrono::steady_clock::now();
             const bool hotServer =
@@ -1629,6 +1640,8 @@ int runServer(const LaunchOptions& options)
             if (tickTiming.sampleCount < static_cast<uint32_t>(
                     tickTiming.totalSamplesUs.size()))
                 ++tickTiming.sampleCount;
+            if (totalTickUs > 16667)
+                ++tickTiming.over16667MsCount;
             if (totalTickUs > 100000)
             {
                 ++tickTiming.over100MsCount;
@@ -1741,8 +1754,37 @@ int runServer(const LaunchOptions& options)
             ++steps;
         }
         ModuleHost::instance().endFixedTick();
-        const bool cappedCatchup = steps >= MAX_STEPS && accumulator >= (double)SERVER_DT;
-
+        // Phase 1 catch-up cap: at most one simulation step ran above. Any
+        // remaining debt is dropped so a late tick cannot cascade into a burst.
+        bool cappedCatchup = steps >= maxSteps &&
+            accumulator >= (double)SERVER_DT;
+        if (MimitaServerPerf::catchupCapEnabled() &&
+            accumulator >= (double)SERVER_DT)
+        {
+            cappedCatchup = true;
+            const double skippedMs = accumulator * 1000.0;
+            const int skippedSteps = std::max(
+                1, static_cast<int>(skippedMs / (SERVER_DT * 1000.0)));
+            accumulator = 0.0;
+            ++catchupDroppedSteps;
+            static uint64_t sLastCatchupLogMs = 0;
+            const uint64_t catchupNow = nowMs();
+            if (catchupNow - sLastCatchupLogMs >= 1000)
+            {
+                sLastCatchupLogMs = catchupNow;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Performance, StructuredLevel::Important,
+                    "server.tick.catchup", "server",
+                    "catch-up debt dropped to stop a tick cascade", tick,
+                    nlohmann::json{
+                        {"steps_run", steps},
+                        {"steps_skipped", skippedSteps},
+                        {"skipped_ms", skippedMs},
+                        {"accumulator_ms", skippedMs},
+                        {"reason", "catchup_cap"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
         // Poll coordinator for incoming ICE requests every outer loop
         // (rate-limited to 500ms inside tickIceCoordinator).
         tickIceCoordinator(dedicatedIceState, players.size());
@@ -1865,6 +1907,36 @@ int runServer(const LaunchOptions& options)
                                    mapName, options.gameMode,
                                    totalPacketsIn, totalPacketsOut);
             lastTickTimingReportMs = perfNowMs;
+
+            // Real production rate. A capped catch-up drops time; this event
+            // makes sure the server cannot pass the tick budget while quietly
+            // producing fewer than 60 ticks per wall second.
+            static uint32_t sRateLastTick = tick;
+            static uint64_t sRateLastMs = perfNowMs;
+            static uint64_t sRateLastDrops = 0;
+            const uint64_t rateWallMs = perfNowMs - sRateLastMs;
+            if (rateWallMs > 0)
+            {
+                const double hz =
+                    static_cast<double>(tick - sRateLastTick) * 1000.0 /
+                    static_cast<double>(rateWallMs);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Performance, StructuredLevel::Important,
+                    "server.tick.rate", "server",
+                    "real fixed-tick production rate", tick,
+                    nlohmann::json{
+                        {"ticks_produced", tick - sRateLastTick},
+                        {"wall_seconds", static_cast<double>(rateWallMs) / 1000.0},
+                        {"hz", hz},
+                        {"expected_hz", 60.0},
+                        {"dropped_steps", catchupDroppedSteps - sRateLastDrops},
+                        {"accumulator_ms", accumulator * 1000.0},
+                        {"uptime_ms", perfNowMs - serverStartMs}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                sRateLastTick = tick;
+                sRateLastMs = perfNowMs;
+                sRateLastDrops = catchupDroppedSteps;
+            }
         }
 
         // Sleep only when no simulation debt remains. Use microseconds for precision.

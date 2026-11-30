@@ -150,6 +150,10 @@ struct MeleeAction {
     MeleePhase windup;
     MeleePhase active;
     MeleePhase recovery;
+    // Presentation-only return-to-idle segment after recovery. Damage and hit
+    // windows never extend into it; it only keeps the pose/attachment alive to
+    // settle back to the base pose.
+    int returnTicks = 0;
     // New-format actions use one clip whose markers define these phase lengths.
     // Empty means this action still uses the explicit legacy phases during migration.
     std::string animationClipId;
@@ -187,7 +191,9 @@ struct MeleeAction {
     MeleeProceduralPose proceduralWindup;
     MeleeProceduralPose proceduralActive;
     MeleeProceduralPose proceduralRecovery;
+    MeleeProceduralPose proceduralReturn;
     bool hasProceduralPose = false;
+    bool hasReturnPose = false;
 
     std::vector<MeleeImpulse> impulses;
 
@@ -197,7 +203,9 @@ struct MeleeAction {
     glm::vec3 onStartOffset{0.0f};
     std::vector<MeleeAudioEvent> audioEvents;
 
-    int totalTicks() const { return windup.ticks + active.ticks + recovery.ticks; }
+    int totalTicks() const {
+        return windup.ticks + active.ticks + recovery.ticks + returnTicks;
+    }
 };
 
 // Interpolates the placeholder pose recipe for the given action phase.

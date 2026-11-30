@@ -81,16 +81,17 @@ Every phrase the user named, its owner, and current status.
 | Data saving (local + server) | same | 0 | In progress; prototype path disagrees with locked decision |
 | Map editor, world authoring | `docs/specs/entity-editor/entity-editor.md`, `docs/specs/world-projects/` | 2 | Spec exists; RPG placement not wired |
 | Skybox / fog / rain / lighting / day-night | `docs/specs/visuals/map-environment-authoring.md` | 2 | Spec written 2026-11-29; not implemented |
-| Monster in-game, animations, weapons | `docs/specs/creators/monster-authoring.md`, `docs/specs/animations/` | 1 | Data landed; spawn + look pending |
+| Monster in-game, animations, weapons | `docs/specs/creators/monster-authoring.md`, `docs/specs/animations/animation-editor.md`, `docs/specs/animations/animation-and-weapon-pose-editor.md`, `docs/specs/creators/model-and-texture-editor.md` | 1 | Data landed; spawn + look pending; editor specs now carry evidence contracts |
+| Per-world appearance/animation/material/preset overrides | `docs/specs/world-projects/world-overrides.md` | 1/2 | Spec written 2026-11-29; not implemented |
 | Weapon effects | `docs/specs/effects/effects.md`, `docs/specs/weapons/weapons.md` | 1/2 | Effects owner exists; how authored weapon effects bind to active frames still needs a short spec |
-| Shop GUI | `docs/specs/creators/npc-dialogue-and-shop.md` | 3 | Spec written 2026-11-29; not implemented |
+| Shop GUI | `docs/specs/creators/npc-dialogue-and-shop.md`, `docs/specs/gui/inventory.md` | 3 | Specs written 2026-11-29; not implemented |
 | Interact to open | `docs/specs/creators/npc-dialogue-and-shop.md`, `src/interaction/` | 3 | Press/hold prompt exists; RPG action wiring pending |
 | Backspace to drop a tool | `docs/specs/creators/npc-dialogue-and-shop.md`, profile owner | 4 | Spec written; not built |
 | Touch a tool to pick it up | `docs/specs/creators/npc-dialogue-and-shop.md`, profile owner | 4 | Spec written; not built |
 | NPC chat by emotion / random JSON | `docs/specs/creators/npc-dialogue-and-shop.md`, `issue-761c7ed90bd5`, `src/gui/hud/chat-bubble.cpp` | 5 | Spec written 2026-11-29; not implemented |
 | Solid colors / wood PNG over blocks / N material layers with UV | `docs/specs/creators/materials-and-surface-sounds.md` | 2 | Spec written 2026-11-29; not implemented |
 | Surface footstep sounds | `docs/specs/creators/materials-and-surface-sounds.md`, `src/audio/audio.cpp` | 6 | Spec written; generic walk1-4 only in code |
-| Luau server/client scripts, trigger volumes, skybox change | **none** | 7 | **Gap + human gate** |
+| Luau server/client scripts, trigger volumes, skybox change | `docs/specs/mods/luau-scripting.md` (DRAFT, human-gated) | 7 | Spec written 2026-11-29; **human gate before any implementation** |
 | NPC movement | `docs/architecture/player-npc-systems/npc-movement.md` | — | Another agent; out of scope |
 
 ## Slices
@@ -202,6 +203,8 @@ Each slice: goal, owner spec, primary paths, acceptance, proof. Status is as of
   and emit events, client scripts run locally for VFX; trigger volumes fire
   `onTouch` on the intersecting tick; expose spawn, gold, skybox, sounds, VFX;
   reuse for arm-flip smoothing.
+- **Spec:** `docs/specs/mods/luau-scripting.md` (DRAFT; good/bad event contract,
+  sandbox caps, capability API, approval).
 - **Blocker:** no interpreter in `external/`; `docs/specs/creators/monster-authoring.md`
   forbids downloaded scripts. Enabling authored local scripts is a spec change
   requiring human approval before implementation.
@@ -220,6 +223,18 @@ Closed 2026-11-29 by `payload-contest-tech`:
   authoritative for the human report: `issue-1e01f275c858` (environment),
   `issue-78c8b724ed0e` (persistent worlds/content), `issue-761c7ed90bd5`
   (NPC conversation), `issue-e1bed8c25516` (inventory command).
+
+Closed 2026-11-29 by `rpg-spec-author` (creator workflow, per user request):
+
+- **Model/texture editor, UV/materials assignment, import/export** →
+  `docs/specs/creators/model-and-texture-editor.md`.
+- **In-game animation GUI and full monster animation authoring** →
+  `docs/specs/animations/animation-editor.md`,
+  `docs/specs/animations/animation-and-weapon-pose-editor.md`,
+  `docs/specs/creators/monster-authoring.md`.
+- **Per-world overrides** → `docs/specs/world-projects/world-overrides.md`.
+- **Inventory screen** → `docs/specs/gui/inventory.md`.
+- **Luau** → `docs/specs/mods/luau-scripting.md` (DRAFT, human gate).
 
 Still open:
 

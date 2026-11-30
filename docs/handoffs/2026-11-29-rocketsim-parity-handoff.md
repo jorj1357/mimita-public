@@ -14,10 +14,21 @@ Reference checkout (outside the shared tree, do not build):
 
 ## State at handoff
 
-**Published generation:** 894. **Pending build:** 896
-(`game-dll-20261129T193910864941Z-e78db5`), a shared batch containing other
-agents' network/RPG changes plus this pass's map files. Verify before relying
-on it:
+**Published generation: 911.** The RocketSim model is live (gen 902), steering
+and the car-ball pair are in (gen 905), the scripted driver now sets input
+before decode and targets -Y (gen 910/911). Body restitution is 0.3. The spec
+and decision log are current.
+
+**Current first failing step:** on the gen 910 server run the driven car
+repeated a ~1 s trajectory and returned to the kickoff without a logged reset
+event — the client's state for that car is overwriting the server's driven
+pose. The gen 911 test run was then killed around t=20 s when another agent's
+payload run started, so the commands were never delivered.
+
+**Next action:** reserve a quiet window, start gen 911 on `rl_arena`, run
+`va_wall_drive 7` for 60 s, and read the server journal. If the ~1 s reset
+persists, fix the server/client ownership of the driven car before anything
+else.
 
 ```
 Get-Content build\game\current.json | ConvertFrom-Json   # generation, changed_sources
@@ -63,6 +74,45 @@ Get-Content build\game\current.json | ConvertFrom-Json   # generation, changed_s
   the RocketSim once-per-two-ticks guard on the car-to-ball extra impulse.
 - After 904: run `va_ball_reset` and a moving `va_ball_pass` (drive forward,
   press the pass) and check `arena.ball.reset` / `arena.ball.pass` fields.
+- Server wall drive gen 904 (`va_wall_drive 7`) reached the server but the car
+  stayed on the floor: **steering was the first failing step** because the
+  legacy yaw block is inside the disabled attitude lock. Builds 905/906 add
+  the RocketSim front-wheel steer-angle curve + COM friction yaw, the car-ball
+  pair (2.0 / 0), and car angular before/after in `arena.ball.contact`.
+- Re-run `va_wall_drive 7` after 905/906; if it turns and climbs, the next
+  expected failure is the roof-to-wall leg.
+- Gen 905 contained the steering curve and car-ball pair (confirmed by DLL
+  strings), but the server wall drive still drove straight with y=0: the
+  scripted driver set `pendingInput` **after** the force layers, and the
+  network write erased it before the next decode. The fix moves
+  `tickVehicleWallRun` before input decode; it is in the working tree and waits
+  for a published build (906 failed on another agent's transient duplicate
+  `copyName`; 909 is a full rebuild by another agent).
+- Governance gates satisfied: `docs/specs/vehicles/rocketsim-parity.md` now has
+  the evidence contract (good/bad events, accuracy indicators), ordering,
+  failure modes, budgets, acceptance, history, review checklist, migration
+  phases and the user's Decision log. `vehicles.md`, `vehicle-arena.md` and
+  `docs/ROUTER.md` point to it.
+- Next after a successful build: `va_wall_drive 7`, `va_ball_reset`, a moving
+  `va_ball_pass`, then the loop. Ball spin/rest stay open (documented conflict);
+  wheel/corner hit strength needs wheel colliders or a near-wheel contact test.
+- Gen 910 server loop attempt (`20261129_230828`): steering now works
+  (`steer_input=1`, yaw changes), but the driver targeted +Y while the template
+  sign turns positive steer toward -Y; the driver target is changed to -Y. The
+  server state also repeated a ~1 s trajectory and returned to the kickoff
+  without a logged reset event; that is the current first failing step and
+  needs a focused journal/instance check. No wall/ceiling/roof samples yet.
+- Gen 911 published the driver target fix (-Y). A 911 run (`20261129_231300`)
+  had its client/server exit around t=20 s while another agent's run
+  (`20261129_231318`, payload) started; the commands were never delivered and
+  the car stayed asleep. Concurrent agents' test runs are stopping each other
+  on the shared loop. Reserve a quiet window before the next 60 s loop test.
+- Specs now reflect the user's final rulings: RocketSim base + Fun Tweaks,
+  0.3 restitution with a 5 cm rebound bound, physical ball spin, wheel
+  colliders required, roof-first climb must emerge with no rule, 60 s / >=2
+  loop proof, ±10 deg / 300-900 tick turn. Body restitution config is 0.3;
+  wheel colliders are still disabled and need a hub-vs-wheel-centre placement
+  fix before enabling.
 
 **Pass 1 earlier staging notes:**
 
@@ -77,44 +127,37 @@ now `C:\mimita-reference\rocketsim`; only the two docs are in the repo.
 
 ## Next steps (in order)
 
-1. **Verify Pass 0** on `rl_arena` (mode 60): `map.surface.materials` should
-   report `untextured_batches = 0` and the walls should be visible. If not,
-   check `wallv2` texture load and the batch merge path.
-2. **Pass 1a — safe parity rules** (small, one build):
-   - Boost implies throttle: in `updateArcadeControls`, if
-     `boostInput > 0 && boostCharge > 0 && drive <= 0.05`, use `drive = 1` and
-     skip the coasting branch (`CAR::realThrottle = 1`). This is the "boost
-     alone reaches max speed" fix.
-   - Supersonic state: 22 m/s enter, 21 m/s maintain for 1 s, 23 m/s clamp;
-     emit `vehicle.supersonic` and expose it in `vehicle.state`.
-   - FOV: `engine-tick-camera.cpp` applies the vehicle FOV at ~1375 then the
-     unconditional aim-FOV block at ~1603 overwrites it with `CamConfig.fov`.
-     Skip the aim-FOV override while a local vehicle driver is seated.
-   - Dodge-cancel latch: the user wants the cancel to be one-way. Latch
-     `flipCancelLogged` for the rest of the flip (reset on a new flip/landing).
-   - km/h HUD: on by default for `vehicle_arena`/`vehicle_freeplay`.
-3. **Pass 1b — the model port** (the big one; follow `PARITY-PLAN.md`
-   §3–§7):
-   - Replace the Octane template with the exact RocketSim `CarConfig`
-     (`rl-constants.h`): hitbox `1.20507 × 0.866994 × 0.386591`, offset
-     `(0.138757, 0, 0.20755)`, COM `(0,0,0)`, front/rear wheels, deadzone 0.5.
-   - Port the raycast wheel model: ray length `rest + travel + radius - 0.05`,
-     suspension `(rest - length)*500*clipInvDot - damping`, force scales
-     `35.75/54.265`, apply at the contact point; friction at the **COM height**
-     projected point; `>=3` wheels grounded; drive force `/4` below 3 wheels.
-   - Delete the EXTRA rules: wall adhesion/assist/feed-forward, attitude lock,
-     scripted settle-roll, velocity-target drive path.
-   - 120 Hz car substep (user approved): car force/contact integration twice per
-     60 Hz world tick; ball substep only if the parity harness shows contact
-     inconsistency.
-   - Contact pair matrix (car-world 0.3/0.3, car-ball 2.0/0, ball-world
-     0.35/0.6, car-car 0.09/0.1).
-4. **Pass 2** — `va_wall_loop` on `rl_arena`: 5 cycles + roof/ceiling holds;
-   change the wall test to an approach at speed (RL redirects velocity up the
-   wall; spawning 20 m away and boosting is not RL behaviour).
-5. **Parity harness** — canonical scenarios compared to recorded RocketSim
-   values. Agents cannot compile RocketSim outside the root dev-loop; use
-   recorded reference values or a human-provided binary.
+1. **Quiet-window server run.** Start gen 911 on `rl_arena`, run
+   `va_wall_drive 7` for 60 s, then `va_wall_drive off`. Read the **server**
+   journal, not the client mirror: `vehicle.wall_drive.server`, zmax, wall and
+   ceiling samples, `vehicle.rest`, `vehicle.penetration`,
+   `vehicle.out_of_world`, `vehicle.jitter`.
+2. **Fix the ~1 s reset if it persists.** Gen 910 showed the driven server car
+   returning to the kickoff about once per second with no logged reset. That is
+   the first failing step. Check whether the client's state for that car
+   overwrites the server pose (test car vs client local car ownership) before
+   touching physics.
+3. **Prove the loop legs in order:** wall climb → ceiling on wheels → natural
+   fall → roof landing → boost roof-down → roof-first wall climb → ceiling.
+   Record the first leg that fails. The roof-first climb must **emerge with no
+   dedicated rule**; if it cannot, the spec is wrong and must be amended.
+4. **Landing with 0.3 restitution.** The template is now 0.3. Add/verify
+   `vehicle.bounce` and require rebound apex ≤ 0.05 m; tune damping, not
+   restitution.
+5. **Wheel colliders.** Required for emergent wheel/face/corner hit strength.
+   The current sphere is built at `wheel.hub`; place it at the wheel rest centre
+   (`hub + suspensionAxis * restLength`) and test rest, landing and ball hits
+   before enabling in the template.
+6. **Ball commands.** `va_ball_reset` and the predictive `va_ball_pass` are in
+   the tree. Test them on the same quiet run; check `arena.ball.reset` and
+   `arena.ball.pass` (lead, speed, target). Ghost ball and flip-reset VFX are
+   still open.
+7. **Parity harness / Bullet gate.** Compare the canonical scenarios with
+   recorded RocketSim values. Agents cannot compile RocketSim outside the root
+   dev-loop; use recorded reference values or a human-provided binary. If
+   contact divergence remains, the prebuilt Bullet island is the next step.
+8. **Presentation:** km/h HUD on in RL modes, engine pitch by speed, supersonic
+   VFX, flip-reset turquoise sphere + sound.
 
 ## Open conflicts (do not guess)
 

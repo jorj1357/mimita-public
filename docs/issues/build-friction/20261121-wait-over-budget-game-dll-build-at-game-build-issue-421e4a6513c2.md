@@ -49,3 +49,42 @@ Owner: rpg-profile-sync
 ### 2026-11-29T20:16:53.955Z — rpg-profile-sync
 
 Owner: build-wait-reviewer
+
+## Scheduled independent review
+
+### 2026-11-29T21:36:35.718Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-48d5eab86e09 after 1028 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (reviewed-flat-budget-persists)
+
+### 2026-11-29T21:44:56.603Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake wake-48d5eab86e09, 2026-11-29). No source edits, no file claims, no build, no fix claimed, issue not closed. All prior text is preserved.
+
+Observed facts (re-verified this activation)
+- Readiness: state in_review, ready=true, missing=[], score 8. No registered proof task: `proof list --issue issue-421e4a6513c2` returns []. The proof expectation is narrative, not a tracked proof record.
+- Wake exactly-once (re-derived independently from durable `.dev/agent-wake/events.jsonl`, not from the prior review): line 933 is the only `wake.queued` for wake-6ce039d9862c / issue-421e4a6513c2 at 2026-11-21T23:54:57.864Z. Lines 934/935/939/943/944/947 are claimed/launched/retry/failed adapter fallbacks for that same single request. "Reviewer wake queued exactly once" holds.
+- Root-cause code is unchanged in current HEAD: dev-loop.py:112-115 keeps one global WAIT_ISSUE_SECONDS default 60 with no per-kind/stage calibration; check_wait_budget (dev-loop.py:3904-3920) still flags game_build on total elapsed and still sets `build_id=self.latest_build` (last published artifact) and `generation=self.game_build_generation`, while the real in-flight stage/attempt only reaches the issue via game_build_detail (reason). The 2026-11-22 fix candidates are unimplemented 8 days later.
+- Fresh recurrence shows an attribution regression: issue-c2786c095259 created 2026-11-29T21:25:35Z (~11 min before this wake) carries elapsed 60.524s with structured `build_id` "2026-11-29T20:18:47.249742Z" and `generation=null`, while the real attempt game-dll-20261129T212435353676Z-42d160 / generation 904 appears only in the free-text reason. The structured identity is not merely lagged; it can be null.
+- The current published build (generation 904, build/game/current.json) took total_seconds 114.184 / compile 87.043, so a normal non-trivial build exceeds the flat 60s budget; the flag is expected on essentially every such build, not only anomalies.
+- Class growth: among the latest 100 issues, 32 carry the exact title "Wait over budget: game-dll-build at game_build" (30 in_review, 2 new), spanning 2026-11-21 to 2026-11-29. This issue is the oldest still-open member of that set.
+
+Contrary evidence / limitation (not a disproval)
+- Both artifacts the prior review relied on are now gone from the tree: logs/2026-11-21/20261121_224058/dev-loop/events.jsonl and .dev/build-timings/game-dll-20261121T235357368634Z-2a4776.jsonl both test False. `.dev/dev-loop-events.jsonl` (the proposed durable wait journal) does not exist. So the historical in-flight numbers (generation 437, 222.0s, 74.5s prelude) and the dev-loop wait-event part of the proof expectation cannot be re-derived now; they rest on the persisted prior review body plus the still-durable wake event, which I did verify.
+- A same-class occurrence (issue-c2786c095259 review) captured a genuine failure: attempt 86ea1c ran 1084.975s and exceeded the worker timeout, so this class also surfaces real stalls. Removing or merely enlarging the flat budget would lose that signal; the correct fix is progress/no-progress plus dedupe, as already proposed.
+
+Inference / uncertainty
+- That this 2026-11-21 wait was a true-positive-but-normal build (not a stall) is an inference from the prior review's timeline; I could not re-run it because its build-timings file was pruned. The code-level cause (flat budget + attribution) is observed, not inferred.
+
+Acceptance assessment for this occurrence
+- "Carries wait_id, stage, reason, elapsed, build/run IDs, and evidence": satisfied in form, but the structured build/run ID is the previously published artifact, not the waiting build, so build-ID fidelity is not met.
+- "Reviewer wake queued exactly once": met (verified above).
+- Net: acceptance is met only nominally; the deeper defect is policy/attribution, already cross-referenced to issue-e044a931c54b.
+
+Next discriminating check (owner build-runtime-subagents via issue-e044a931c54b)
+On one live game-DLL build that crosses 60s, require: (a) structured wait payload build_attempt_id + generation + stage equal the in-flight attempt (not latest published, not null); (b) exactly one issue for that attempt (dedupe by kind+stage+active generation or a progress token) with the occurrence appended, not a new issue; (c) a real no-progress stall is still surfaced. Prove with the dev-loop.wait.over_budget event present in a durable journal with matching wait_id and issue id. Success = 0 duplicate issues for a progressing build and attribution equal to the in-flight attempt.
+
+Verdict: reviewed-flat-budget-persists.

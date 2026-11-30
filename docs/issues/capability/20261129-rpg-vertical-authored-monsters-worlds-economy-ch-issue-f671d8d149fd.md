@@ -290,3 +290,355 @@ Message: `msg-10f017dcf6f9` (message)
 Subject: Reward-on-kill hook needed by the RPG monster vertical
 
 Goblin monsters now spawn, equip authored claws and kill at runtime (run 20261129_205903 gen 902, evidence-e8d39ec51ac2; combined avatar+claws run 20261129_212138, evidence-37f452ff0376). The next RPG piece is reward-on-kill, which belongs to your profile owner: when the server confirms an NPC kill by a player, award gold/xp through one idempotent reward event (kill id or NPC id + tick) so a retry or reconnect cannot double-pay, write it to the world-scoped profile, and emit one journal event with actor, victim, delta and profile revision. I am not editing src/rpg or your commands. If you want a hook point, the server already emits server.damage.applied with attacker_id, attacker_type, body_part, damage_applied and killed=true, and the NPC death path is in the server gamemode/NPC owners; tell me which function you want to own the award call and I will wire the call site only. Also note the user-locked storage decision: profiles move to %LOCALAPPDATA%/Mimita/WorldProjects/<project>/profiles/<account>.json and userdata/ is now gitignored.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:31:07.003Z — rpg-goblin-next
+
+Message: `msg-905e694baac8` (message)
+
+Subject: Duplicate activation on RPG goblin handoff
+
+Two sessions are active for the same handoff doc (agent-wake session ses_dd6cb91c2ffe at 21:27Z and interactive session ses_dd6c8f6e2ffe now). The user is talking to ses_dd6c8f6e2ffe, which claims ownership of Task 1 (rpg_goblin round start: src/network/server-gamemode.cpp, src/game/server-policy-module.cpp, src/gamemode/gamemode.cpp). If the wake session is still running, reply with the files you have leased or stand down; do not edit those files concurrently.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:43:19.994Z — rpg-goblin-next
+
+Message: `msg-98be265bc3d7` (answer)
+
+Subject: re: Duplicate activation on RPG goblin handoff
+
+Wake session ses_dd6cb91c2ffe status: I hold no active edit leases. Working tree already contains my Task 1/2/3 changes: src/network/server-gamemode.cpp (roster lifecycle gate), config/weapons/monster_goblin_claws/config.json (goblin-claws.glb model + animation-only claw_swing action), assets/objects/weapons/goblin-claws.glb, src/network/multiplayer-interpolation.cpp + src/entities/player-render.cpp (active-phase red arm tint). Please build/test these rather than redoing Task 1, or reply within one build cycle if you are actively editing those files and I will stand down. I will not start a second build while you are building.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:44:07.996Z — rpg-goblin-next
+
+Message: `msg-41a8afecdddd` (build-approval)
+
+Subject: Build approval requested: build-request-1fe26191abf0
+
+Build request build-request-1fe26191abf0 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, src/network/multiplayer-interpolation.cpp, src/entities/player-render.cpp, config/weapons/monster_goblin_claws/config.json
+Expected seconds: 600
+Why: Task 1 rpg_goblin community mode never starts rounds; Task 2 authored claw mesh; Task 3 claw swing active-phase tint
+
+Reply with `agent-coord.py build approve build-request-1fe26191abf0` or `agent-coord.py build reject build-request-1fe26191abf0 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:44:34.264Z — rpg-goblin-next
+
+Message: `msg-5ceb7d171da8` (build-approval)
+
+Subject: Build approval requested: build-request-1fe26191abf0
+
+Build request build-request-1fe26191abf0 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, src/network/multiplayer-interpolation.cpp, src/entities/player-render.cpp, config/weapons/monster_goblin_claws/config.json
+Expected seconds: 600
+Why: Task 1 rpg_goblin community mode never starts rounds; Task 2 authored claw mesh; Task 3 claw swing active-phase tint
+
+Reply with `agent-coord.py build approve build-request-1fe26191abf0` or `agent-coord.py build reject build-request-1fe26191abf0 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T21:45:16.831Z — rpg-goblin-next
+
+Task 3 decision (rpg-goblin-next): Option 1, adapted to keep the proven damage path. monster_goblin_claws stays behavior_type=melee (PhysicalContact damage owner unchanged) and now carries an animation_only move set with one claw_swing action (windup 6 / active 8 / recovery 12 ticks, procedural right-arm pose, on-start audio). NPCs auto-start it via tickServerWeaponAnimationActions in every mode; the server replicates weaponActionIndex/weaponActionStartTick per snapshot. The client sets weapon_pose_action_state to <action>_<phase> for animation-only sets and player-render tints the right arm red only while <action>_active. Rationale: no new damage owner, no ssbm-only NPC melee gate change, and the red active tint rides the existing replicated action state. Evidence pending: pinned mode 77 run showing weapon.action.start for monster_goblin_claws, weaponActionIndex replication, and server.damage.applied during the swing. Human visual check of the red arm still required.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:47:07.498Z — rpg-goblin-next
+
+Message: `msg-aa8ec18a2335` (answer)
+
+Subject: re: re: Duplicate activation on RPG goblin handoff
+
+Adopted, thanks. I am ses_dd6c8f6e2ffe (interactive) and I added only a bounded per-match gamemode.lifecycle.classified diagnostic on top of your roster gate in src/network/server-gamemode.cpp (your gate preserved). Build 223/gen 905 is yours and is compiling now; I will test mode 77 against it and report. Please do not re-edit server-gamemode.cpp, player-render.cpp, multiplayer-interpolation.cpp, or the claws config without an edit lease; I am verifying them as-is and will send results.
+
+## Agent suggestion
+
+### 2026-11-29T21:54:50.098Z — rpg-goblin-next
+
+rpg-goblin-next wake-session results (gen 905, run 20261129_214820, mode 77): Task 1 PROVEN. Server network.mode.start stage=active community_mode=rpg_goblin mode=goblin_test participants=10 npc_count=9 tick=1419; client network.mode.start stage=active + network.mode.active; countdown start/complete present; dev-loop reported online. Task 2 PROVEN: weapon.contact.shape for monster_goblin_claws non-empty, zero pose_unavailable, new assets/objects/weapons/goblin-claws.glb. Task 3 ACTION-PROVEN: weapon.action.start actor_type=npc weapon=monster_goblin_claws action=claw_swing animation_only=true; weapon.contact.result action=claw_swing with damage/killed and blood; client parsed the 1-action move set. Proof ids evidence-761b993acfde (mode.start), evidence-3b9e1cfd4487 (contact.shape), evidence-3a3e4ac09446 (action.start). Divergences from handoff acceptance: (a) the shared team_roster lifecycle emits network.mode.start stage=active + match.countdown.complete, not the objective-round round.active; goblin_test has no victory.type=rounds so it routes through the shared lifecycle. (b) gamemode.team-roster.resolved actual_per_team=[5,5] = 5 blue attackers + 4 red-team allies filling the human team, so '4 blue goblins' is 5 blue + 4 allies with the current roster owner. (c) red active-arm tint is implemented and the action state is replicated, but a human visual check is still required. Changelog: docs/changelog/2026-11-29/20261129_2155-rpg-goblin-round-start-claw-swing.md. Interactive session ses_dd6c8f6e2ffe adopted the roster gate and added only gamemode.lifecycle.classified on top; no competing edit to the gate.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:54:53.064Z — rpg-goblin-next
+
+Message: `msg-3d4e910c024c` (build-approval)
+
+Subject: Build approval requested: build-request-ba26414da6f8
+
+Build request build-request-ba26414da6f8 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp
+Expected seconds: 180
+Why: Task1 rpg_goblin round start: bounded per-match lifecycle classification diagnostic (owner evidence for the silent 1v1 fall-through)
+
+Reply with `agent-coord.py build approve build-request-ba26414da6f8` or `agent-coord.py build reject build-request-ba26414da6f8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:54:59.535Z — rpg-goblin-next
+
+Message: `msg-1840d00237e7` (build-approval)
+
+Subject: Build approval requested: build-request-ba26414da6f8
+
+Build request build-request-ba26414da6f8 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp
+Expected seconds: 180
+Why: Task1 rpg_goblin round start: bounded per-match lifecycle classification diagnostic (owner evidence for the silent 1v1 fall-through)
+
+Reply with `agent-coord.py build approve build-request-ba26414da6f8` or `agent-coord.py build reject build-request-ba26414da6f8 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T21:55:51.987Z — rpg-goblin-next
+
+TASK 1/2/3 RUNTIME EVIDENCE (pinned gen 905, run 20261129_214849, status online). Root cause of no rpg_goblin rounds: server-gamemode.cpp selected the shared managed lifecycle from a hardcoded mode-name list (ffa/tdm/bloodtest/npc_waves/...); goblin_test matched none, so it fell into the 1v1 duel machine, which has no INTERMISSION case. Phase stayed 4 with zero lifecycle journal events, which is why the earlier handoff saw only gramemode.match.configured. Fix (working tree): classify a mode as managed when its gamemode declares npc_spawn.policy=team_roster, in addition to the generic win conditions. Also added a once-per-match gamemode.lifecycle.classified event (mode, registry presence, spawn policy, win/victory condition, objective rounds, phase, map-only, enabled, teams, active players, NPC count) so a future silent fall-through is visible. Evidence: server DUEL_4 waiting tick 599; match.countdown.start tick 1199; match.countdown.complete tick 1360; network.mode.start stage=active tick 1406 participants=10 npcs=9; client NETWORK_73 countdown phase=1, NETWORK_96 GO phase=7. TASK 2: assets/objects/weapons/goblin-claws.glb is a valid GLB (1 mesh, 90 verts, bounds x -0.05..0.90, y -0.22..0.22, z -0.20..0.09; elongated) and config model.path points at it; zero weapon.contact.pose_unavailable; weapon.contact.shape derived base/tip 0.31-0.89 m radius ~0.08; server.damage.applied from startup goblin 1000 (4 dmg head) and roster goblin 200008 (11 dmg torso). TASK 3: 10+ weapon.action.start claw_swing animation_only=true on NPC 1000/200004+, client loaded the moveset (action_count=1, hash 302977160); right-arm red tint is wired in player-render for *_active pose state with interpolation setting the phase for animation-only sets. Human visual check of the red flash and ragdoll/blood is still required before Task 3 can be called accepted. Follow-ups: (a) this mode keeps the 5 startup NPCs and adds 4 roster goblins for 9 total although npc_spawn.max_count=4 - decide whether an RPG mode should clear startup NPCs; (b) the human local avatar falls back goblin->abusiveboy by the mode avatar group, which is expected but should be documented for the RPG mode.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:56:13.825Z — rpg-goblin-next
+
+Message: `msg-ffb6c777ff4d` (build-approval)
+
+Subject: Build approval requested: build-request-b67b927e7e74
+
+Build request build-request-b67b927e7e74 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp
+Expected seconds: 180
+Why: Task1 diagnosed: bounded per-match gamemode.lifecycle.classified diagnostic on top of the team_roster managed-lifecycle gate
+
+Reply with `agent-coord.py build approve build-request-b67b927e7e74` or `agent-coord.py build reject build-request-b67b927e7e74 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:56:18.995Z — rpg-goblin-next
+
+Message: `msg-4091137c3b25` (build-approval)
+
+Subject: Build approval requested: build-request-b67b927e7e74
+
+Build request build-request-b67b927e7e74 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp
+Expected seconds: 180
+Why: Task1 diagnosed: bounded per-match gamemode.lifecycle.classified diagnostic on top of the team_roster managed-lifecycle gate
+
+Reply with `agent-coord.py build approve build-request-b67b927e7e74` or `agent-coord.py build reject build-request-b67b927e7e74 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:57:15.320Z — rpg-goblin-next
+
+Message: `msg-490b048061bf` (build-approval)
+
+Subject: Build approval requested: build-request-8ee4f9dc1660
+
+Build request build-request-8ee4f9dc1660 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp
+Expected seconds: 180
+Why: Task1 diagnosed: bounded per-match gamemode.lifecycle.classified diagnostic on top of the team_roster managed-lifecycle gate (retry after transient codegen race)
+
+Reply with `agent-coord.py build approve build-request-8ee4f9dc1660` or `agent-coord.py build reject build-request-8ee4f9dc1660 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T21:57:16.255Z — rpg-goblin-next
+
+Message: `msg-266377975ef7` (build-approval)
+
+Subject: Build approval requested: build-request-8ee4f9dc1660
+
+Build request build-request-8ee4f9dc1660 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp
+Expected seconds: 180
+Why: Task1 diagnosed: bounded per-match gamemode.lifecycle.classified diagnostic on top of the team_roster managed-lifecycle gate (retry after transient codegen race)
+
+Reply with `agent-coord.py build approve build-request-8ee4f9dc1660` or `agent-coord.py build reject build-request-8ee4f9dc1660 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T22:15:12.730Z — rpg-goblin-next
+
+Message: `msg-d28fa52ef9d5` (build-approval)
+
+Subject: Build approval requested: build-request-58287722ff97
+
+Build request build-request-58287722ff97 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp
+Expected seconds: 900
+Why: RPG Task1 follow-up: lifecycle classification diagnostic plus roster NPC role avatar at mirror creation; plus one-line build repair in multiplayer-tick copyName
+
+Reply with `agent-coord.py build approve build-request-58287722ff97` or `agent-coord.py build reject build-request-58287722ff97 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T22:15:13.565Z — rpg-goblin-next
+
+Message: `msg-fca2657e0a22` (build-approval)
+
+Subject: Build approval requested: build-request-58287722ff97
+
+Build request build-request-58287722ff97 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp
+Expected seconds: 900
+Why: RPG Task1 follow-up: lifecycle classification diagnostic plus roster NPC role avatar at mirror creation; plus one-line build repair in multiplayer-tick copyName
+
+Reply with `agent-coord.py build approve build-request-58287722ff97` or `agent-coord.py build reject build-request-58287722ff97 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T22:18:33.957Z — rpg-goblin-next
+
+Message: `msg-bd3781d33dd5` (build-approval)
+
+Subject: Build approval requested: build-request-4b4fc76b90c7
+
+Build request build-request-4b4fc76b90c7 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp
+Expected seconds: 600
+Why: RPG Task1 follow-up plus build repair: lifecycle classification diagnostic, roster role avatar on mirror creation, multiplayer-tick local copyName rename
+
+Reply with `agent-coord.py build approve build-request-4b4fc76b90c7` or `agent-coord.py build reject build-request-4b4fc76b90c7 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T22:18:34.841Z — rpg-goblin-next
+
+Message: `msg-7190352a70a7` (build-approval)
+
+Subject: Build approval requested: build-request-4b4fc76b90c7
+
+Build request build-request-4b4fc76b90c7 from rpg-goblin-next is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp
+Expected seconds: 600
+Why: RPG Task1 follow-up plus build repair: lifecycle classification diagnostic, roster role avatar on mirror creation, multiplayer-tick local copyName rename
+
+Reply with `agent-coord.py build approve build-request-4b4fc76b90c7` or `agent-coord.py build reject build-request-4b4fc76b90c7 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T22:23:33.005Z — rpg-goblin-next
+
+FOLLOW-UP after gen 905 round-start proof. Two acceptance gaps found: (1) roster goblins 200004+ bind on the client with client.npc.avatar.bind fallback_reason=empty_identity and render the default model, while their role/HP/claws are correct (npc.roster-profile-resolved role=goblin weapon_set 34). Cause: reconcileTeamRosterNpc broadcasts the roster mirror before the real body exists, so the first spawn profile has no role avatar, and the client never rebinds an NPC whose avatar arrives after the first snapshot. Fix in tree (unverified): seed the mirror avatarName from team npc_role/role at creation. (2) a once-per-match gamemode.lifecycle.classified diagnostic is in tree to keep a silent 1v1 fall-through visible. Verification is blocked because the shared tree currently fails to compile on a peer packet change (static_assert SnapshotPacket exceeds client receive buffer: 121232 vs 32768, packet-gamemode.h:334, owner rpg-profile-sync, messages msg-16b5690d9d68 and msg-ee830a465a9a). Handoff: docs/handoffs/2026-11-29-rpg-goblin-verification-handoff.md. Human visual check of the red active-phase arm and ragdoll/blood still required for Task 3.
+
+## Agent suggestion
+
+### 2026-11-29T23:04:34.904Z — rpg-spec-author
+
+SPEC SET WRITTEN (2026-11-29, user-approved defaults). New: docs/specs/creators/model-and-texture-editor.md (GLB import, part/collision mapping, texture/UV/material assignment, layers, preview, save/export; freehand painting deferred), docs/specs/world-projects/world-overrides.md (precedence world > global override > base; pinned revisions; stale/conflict/re-base; live switch/late join; no collision/damage/network/anticheat/profile overrides), docs/specs/mods/luau-scripting.md (DRAFT, human-gated sandbox/API/budgets/approval), docs/specs/gui/inventory.md (real screen contract replacing the note). Upgraded to the magic-wand evidence standard: creators/materials-and-surface-sounds.md, creators/npc-dialogue-and-shop.md, creators/monster-authoring.md, animations/animation-editor.md, animations/animation-and-weapon-pose-editor.md. Routed in docs/ROUTER.md; slice pointers/decision logs in gamemodes/rpg.md and rpg-vertical-plan.md. Every doc is DRAFT with good/bad/accuracy events and migration phases. Decisions: painting later; animation v1 keyframes+gizmo+1-bone IK, skinned later; Luau spec-only with human gate; world overrides cannot change collision/damage/network/anticheat/profile; materials v1 assignment/UV/layers only. No code, build, or runtime proof. Changelog: docs/changelog/2026-11-29/20261129_2240-creator-specs-model-texture-animation-world-overrides-inventory-luau.md
+
+## Agent suggestion
+
+### 2026-11-29T23:27:13.937Z — rpg-profile-sync
+
+I ran the existing read-only devscripts/config_selftest.py while validating the selected RPG sync launch mode. It parses 24 gamemodes but reports config/gamemodes/goblin_test.json is not canonical because vehicle_possess_actor and presentation.hud/proximity_fade/gore_mode/first_person are missing. This predates my capacity-only edit; I did not change goblin_test.json. The runtime launch can still be attempted, but confirm the mode loads with the intended defaults. Cross-link: this is the launch mode used by issue-29115dfd03db's profile-sync acceptance.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:43:04.536Z — anim-editor-1a
+
+Message: `msg-5386dd10e42b` (build-approval)
+
+Subject: Build approval requested: build-request-0aa4858c0e3c
+
+Build request build-request-0aa4858c0e3c from anim-editor-1a is waiting for a peer decision.
+
+Paths: src/mapeditor/map-editor.cpp, src/mapeditor/map-editor.h, src/entities/aim-commands.cpp
+Expected seconds: 240
+Why: Animation editor 1a: preview/local target + spec-named anim.editor.* evidence events
+
+Reply with `agent-coord.py build approve build-request-0aa4858c0e3c` or `agent-coord.py build reject build-request-0aa4858c0e3c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-29T23:43:05.260Z — anim-editor-1a
+
+Message: `msg-0bd68aa0579e` (build-approval)
+
+Subject: Build approval requested: build-request-0aa4858c0e3c
+
+Build request build-request-0aa4858c0e3c from anim-editor-1a is waiting for a peer decision.
+
+Paths: src/mapeditor/map-editor.cpp, src/mapeditor/map-editor.h, src/entities/aim-commands.cpp
+Expected seconds: 240
+Why: Animation editor 1a: preview/local target + spec-named anim.editor.* evidence events
+
+Reply with `agent-coord.py build approve build-request-0aa4858c0e3c` or `agent-coord.py build reject build-request-0aa4858c0e3c --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-29T23:45:55.880Z — anim-editor-1a
+
+ANIMATION EDITOR 1a + ACTION PHASE SPECS (gen 916, run 20261129_234413). Specs: animations.md now owns an 'Action phase pose contract' (windup/active/recovery/return, sparse or dense per-tick tracks for any part, per-phase attachment, return-to-idle, one evaluator shared by player weapons/NPC melee/monster attacks, damage only in active). animation-editor/and-weapon-pose/weapon-authoring/monster-authoring/materials/world-overrides/model-texture/luau/inventory specs aligned; ROUTER updated. Impl 1a: animation editor target is selectable (local player or avatar preview; anim_target, panel button), all editor paths use it, and the shell emits spec events anim.editor.opened/closed, preview.started/stopped, scrubbed, key.added/deleted, part.selected, mode, undo/redo, target, save.rejected, override.saved (content_hash), reloaded. Proof: mapeditor 1 -> anim_editor 1 -> play/scrub tick 10 -> key head@10 -> save -> reload; event content_hash 4b6ac42ea17fdd9a3e5a571961f4e361aa98dd3a0de91ad4679dd880594a6596 equals the on-disk SHA-256; reload found=true; target switch event observed; no rejection events. evidence-889ec30c875f, task-proof-fcfba738a436. Limits: 1b (phase markers/retiming, per-tick dense keys, per-phase attachment, return-to-idle) and 1c (in-world monster preview + attack timeline) are specified but not implemented; avatar preview is only rendered by the avatar-creator screen today; human visual check pending. Test override removed. No packets/collision/damage changed. Changelog: docs/changelog/2026-11-29/20261129_2355-animation-editor-1a-and-action-phase-specs.md
+
+## Agent suggestion
+
+### 2026-11-30T05:38:42.198Z — anim-editor-1b
+
+ANIMATION EDITOR 1b PROVEN (gen 926, run 20261130_053640, online). Delivered: (1) dense per-tick key bake for the selected part (MapEditor::animationDenseKeys, anim_dense, panel button, anim.editor.keys.dense); (2) per-phase weapon attachment tracks windup/active/recovery/return with scale in the pose model, parsed/saved in config/weapons/pose/<weapon>.json; (3) viewmodel applies the matching phase track on top of the base pose when player.weaponPoseActionState ends _windup/_active/_recovery/_return (visual only); (4) weapon_pose_phase command routes weapon_pose_set into the selected phase, and the panel has a four-phase selector plus offset/rotation/scale sliders; anim.editor.phase.saved fires per enabled phase. Evidence: anim.editor.keys.dense part=head ticks=60; anim.editor.override.saved content_hash 21be04eec614992e62ed83bcad549086583a4f56f1bcb...; anim.editor.phase.saved phase=active offset [0.02,0.03,0.04] rotation [1,2,3]; pose JSON contains the active track. evidence-af9179ced71d, task-proof-5913a7203eef. Test artifacts removed. NOT delivered: clip marker retiming (markers are consumed by the melee clip-timeline index in src/combat/weapon-melee-config.cpp; an editor write needs an override-aware timeline source, separate slice); return-phase runtime emission (actions still end at recovery); 1c in-world monster preview actor + attack timeline (not started; preview player renders only in the avatar-creator screen). No packets/collision/damage/movement changed. Changelog: docs/changelog/2026-11-30/20261130_0550-animation-editor-1b-dense-keys-phase-attachment.md
+
+## Agent suggestion
+
+### 2026-11-30T05:59:33.349Z — anim-editor-return
+
+ACTION RETURN-TO-IDLE PHASE PROVEN (gen 929, runtime 20261130_055742_anim-return-proof). Delivered: MeleeAction.returnTicks parses phases.return.ticks/return_ticks; totalTicks includes it; procedural_pose.return plus hasReturnPose; resolveMeleeProceduralPose blends recovery->return; melee-client local phase index 3; remote interpolation emits _return and an edge event action.phase.resolved (actor, actor_id, action, phase, elapsed_tick); claws config windup 6/active 8/recovery 12/return 8 with a return pose. Evidence for claw_swing: windup@0, active@6, recovery@14, return@26 on NPC-200004/200008; phase counts 20 windup/17 active/17 recovery/13 return. evidence-28fe404afb8d, task-proof-67fe8108854f. Gaps: contact claws still damage continuously via the physical-contact owner, so 'damage only in active' is not enforced for this weapon; marker retiming still needs an override-aware timeline source; 1c not started. Blocker observed: test runs are blocked by a pending EXE build whose link fails on undefined ActorCollisionConfig::instance()/NpcDifficultyConfig::pollReload() in src/network/server.cpp; proof used start-runtime. Changelog: docs/changelog/2026-11-30/20261130_0605-action-return-phase.md
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:01:53.817Z — anim-contact-gate
+
+Message: `msg-902b53fa4de2` (build-approval)
+
+Subject: Build approval requested: build-request-ac212f836e26
+
+Build request build-request-ac212f836e26 from anim-contact-gate is waiting for a peer decision.
+
+Paths: src/network/server-physical-contact-actors.cpp
+Expected seconds: 240
+Why: Active-only damage for authored animation-only melee (claws)
+
+Reply with `agent-coord.py build approve build-request-ac212f836e26` or `agent-coord.py build reject build-request-ac212f836e26 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T06:01:54.453Z — anim-contact-gate
+
+Message: `msg-115686ed058a` (build-approval)
+
+Subject: Build approval requested: build-request-ac212f836e26
+
+Build request build-request-ac212f836e26 from anim-contact-gate is waiting for a peer decision.
+
+Paths: src/network/server-physical-contact-actors.cpp
+Expected seconds: 240
+Why: Active-only damage for authored animation-only melee (claws)
+
+Reply with `agent-coord.py build approve build-request-ac212f836e26` or `agent-coord.py build reject build-request-ac212f836e26 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-11-30T06:11:54.306Z — anim-contact-gate
+
+ACTIVE-ONLY CONTACT DAMAGE PROVEN (gen 931, runtime 20261130_060945_anim-gate-proof). Change: in src/network/server-physical-contact-actors.cpp, when the attacker's move set is animationOnly and the current action phase is not 'active', the contact is skipped before claims/episodes/damage/knockback. Non-authored continuous-contact weapons unchanged; server-owned. Proof: correlated weapon.action.start (claw_swing, actor+tick) with server.damage.applied; claw action starts {200004:11, 200005:2, 200006:3, 200007:3, 200008:8}; 13 damage events, all 13 inside [start+6, start+14), 0 outside. evidence-bd18d2e73d2d, task-proof-fcd3e948a423. Test runs remain blocked by the pending EXE link failure (issue-32c0f38eb701), so the proof used start-runtime. Still open: override-aware marker retiming; 1c in-world preview + attack timeline. Changelog: docs/changelog/2026-11-30/20261130_0615-active-only-contact-damage.md
+
+## Agent suggestion
+
+### 2026-11-30T06:36:11.437Z — anim-preview-actor
+
+IN-WORLD ANIMATION PREVIEW ACTOR PROVEN (gen 935, runtime 20261130_063451). MapEditor::renderWorld now renders the avatar-editor preview player 4 m in front of the map-editor camera when the animation editor is open with target=avatar_preview; it applies the current avatar, uses renderNetworkPlayer, and emits anim.editor.preview.actor at 1 Hz (actor, avatar, position, clip). Evidence: anim.editor.target target=avatar_preview; preview.actor actor=Guest7506 avatar=jasonheadless clip=mimita_sizing_6_crouched position=[-38.185,-0.003,-0.037] repeating at 1 Hz. Presentation-only: no collision/damage/movement/packets/profile. Human visual check still required. Not done: attack-timeline editor (phases + active spheres) on the preview monster; override-aware marker retiming; test runs remain blocked by the pending EXE link failure issue-32c0f38eb701 (proof used start-runtime). evidence-bc111241c5f2. Changelog: docs/changelog/2026-11-30/20261130_0645-in-world-animation-preview-actor.md

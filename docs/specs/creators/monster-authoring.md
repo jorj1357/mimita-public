@@ -26,6 +26,60 @@ do not maintain parallel editor-only copies of game state. Animation editing
 reuses the Avatar Animation Editor's live preview. The map view reuses the Map
 Editor's selection, transform, undo/redo, and autosave behavior.
 
+## Evidence contract
+
+Bounded events (edge/1 Hz), common envelope. Companion owners:
+model/texture (`model-and-texture-editor.md`), animation GUI
+(`animations/animation-editor.md`, `animation-and-weapon-pose-editor.md`),
+materials (`materials-and-surface-sounds.md`), world overrides
+(`world-projects/world-overrides.md`).
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `monster.draft.created` | new monster draft opens | `project_id`, `draft_id`, `revision` | one document, not ad-hoc state |
+| `monster.part.mapped` | imported node mapped to a body/attack part | `draft_id`, `node`, `part`, `collision` | rig identity is authored |
+| `monster.clip.authored` | a clip is saved from the timeline | `draft_id`, `clip`, `keyframes`, `ticks`, `content_hash` | full in-game clip authoring |
+| `monster.attack.authored` | attack phases/spheres saved | `attack_id`, `phases`, `tracks`, `revision` | attack timeline is authored data |
+| `monster.preview.spawned` | isolated preview spawns | `draft_id`, `actor_id`, `revision` | preview uses the real actor path |
+| `monster.attack.previewed` | attack requested in preview | `attack_id`, `tick`, `active`, `sphere_count` | the authored window is visible |
+| `monster.saved` / `.published` | save/version publish | `project_id`, `revision`, `content_hash`, `assets` | durable project revision |
+| `monster.ready` | validation passes for play | `draft_id`, `revision`, `checks` | the creator can play it |
+
+### Bad events
+
+| Event | When | Fields | Means |
+|---|---|---|---|
+| `monster.rig.rejected` | unsupported/missing parts | `draft_id`, `reason`, `nodes` | no guessed rig |
+| `monster.clip.invalid` | keyframes/tick mismatch | `draft_id`, `clip`, `reason` | last valid clip stays |
+| `monster.attack.invalid` | phase/sphere out of bounds | `attack_id`, `reason` | server will refuse it |
+| `monster.preview.failed` | preview cannot spawn | `draft_id`, `reason` | no public-session side effect |
+| `monster.asset.missing` | referenced model/texture/sound absent | `draft_id`, `reference`, `fallback` | authored content incomplete |
+| `monster.live_apply.rejected` | Play Test revision rejected | `draft_id`, `revision`, `reason` | running monster keeps last valid revision |
+| `monster.authority.attempt` | editor tried to write public match state | `draft_id`, `field` | **must never succeed** |
+
+### Accuracy indicators
+
+- Clip keyframe count and per-tick sampling round-trip exactly; preview tick
+  equals the runtime sampler tick.
+- Attack sphere center/radius per active tick equals the saved track; zero active
+  volume outside `windup`/`active`/`recovery` rules.
+- Preview spawn does not add a permanent map entity and does not touch a public
+  session (paired check).
+- Live apply happens at a safe fixed-tick boundary; a rejected revision leaves
+  the running monster unchanged.
+- Save/publish p95 within the editor budget; no fixed-tick stall.
+
+#### Complete in-game monster acceptance
+
+A creator makes, **without leaving the game**: import a GLB, map its parts and
+collision, author `idle`, `walk`, `attack_1`, `hurt`, and `death` clips, place
+attack phases and active spheres, bind sounds, spawn it in preview, and play it
+in a local test world. The acceptance is the sum of the good events for each
+step, the absence of the bad events, and a human check of the motion, attack
+window, hurt, and death.
+
 ## In-game create, edit, and play workflow
 
 The target path starts from the normal MiMITA executable. A creator should not
@@ -447,6 +501,12 @@ runtime. Each tab edits the same validated data consumed by the game.
   `recovery`), the attack animation, sound/event markers, and one or more
   sphere tracks. The timeline must visibly distinguish damage-inactive and
   damage-active ticks.
+- Each phase also carries an optional body pose track and an attachment
+  transform, using the shared action phase pose contract
+  ([`../animations/animations.md`](../animations/animations.md#action-phase-pose-contract-2026-11-29)).
+  A `return` segment settles to idle and is never damage-active. Per-tick keys
+  are allowed; sparse keys interpolate. The same data shape is used by player
+  weapons and NPC melee, so the editor samples the same evaluator as gameplay.
 - Each sphere track has a stable ID, radius, and center expressed relative to
   the actor root or a named rig part. At every active tick, the editor shows
   the evaluated center and radius. Creators can add, move, resize, enable, or
@@ -649,6 +709,11 @@ evidence.
 - [Map Entity Editor](../entity-editor/entity-editor.md)
 - [Avatar animation](../animations/animations.md)
 - [Blender animation authoring/export](../animations/blender-animation-authoring.md)
+- [In-game animation editor](../animations/animation-editor.md)
+- [Animation/IK/pose/hit-volume editor](../animations/animation-and-weapon-pose-editor.md)
+- [In-game model and texture editor](model-and-texture-editor.md)
+- [Materials and surface sounds](materials-and-surface-sounds.md)
+- [World overrides](../world-projects/world-overrides.md)
 - [Weapons and shared hitbox/action contracts](../weapons/weapons.md)
 - [Avatar Editor](../avatar/avatar-editor.md)
 - [NPC behavior](../npc-behavior/npc-behavior.md)
@@ -657,3 +722,15 @@ evidence.
 - [Creation, sharing, and distribution](../distribution/distribution.md)
 - [World projects and live editing](../world-projects/world-projects.md)
 - [Procedural Infinite World and XXITY](../procedural-infinite-world/procedural-infinite-world.md)
+
+## Decision log
+
+- 2026-11-29 — The in-game monster path is end-to-end: model import and
+  part/collision mapping (`model-and-texture-editor.md`), clips and transport
+  (`animation-editor.md`), shell/IK/pose/hit volumes
+  (`animation-and-weapon-pose-editor.md`), and monster tabs/attacks here. A
+  creator never needs an external editor for a first playable monster.
+  Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-11-29 — Texture/UV authoring is owned by the model and texture editor;
+  this spec consumes its part mapping and previews the result rather than
+  duplicating a picker.

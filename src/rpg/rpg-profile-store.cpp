@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <exception>
+#include <limits>
 #include <system_error>
 #include <utility>
 
@@ -214,6 +215,30 @@ bool RpgProfileStore::setItem(const std::string& itemId, int64_t quantity)
     return true;
 }
 
+bool RpgProfileStore::applyCurrentProfileSnapshot(const RpgProfileState& profile)
+{
+    if (profile.gold < 0 || profile.gold > kMaxTestValue ||
+        profile.xp < 0 || profile.xp > kMaxTestValue ||
+        profile.playtimeTicks < 0 || profile.playtimeTicks > kMaxTestValue ||
+        profile.items.size() > kMaxItems)
+        return false;
+    for (const auto& [id, quantity] : profile.items) {
+        if (!safeId(id) || quantity <= 0 || quantity > kMaxTestValue)
+            return false;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (profile.revision < state_.revision)
+        return false;
+    if (profile.revision == state_.revision) {
+        return profile.gold == state_.gold && profile.xp == state_.xp &&
+               profile.playtimeTicks == state_.playtimeTicks &&
+               profile.items == state_.items;
+    }
+    state_ = profile;
+    return true;
+}
+
 bool RpgProfileStore::storeSessionProfile(const std::string& worldId,
                                           uint32_t playerId,
                                           const RpgProfileState& profile)
@@ -336,9 +361,17 @@ std::deque<RpgProfileOperationResult> RpgProfileStore::takeResults()
             const std::string activePath = profilePath(worldId_, playerId_).string();
             if (state_.revision == completed.result.revision &&
                 completed.result.path == activePath) {
-                state_ = std::move(completed.loaded);
-                completed.result.applied = true;
-                completed.result.revision = state_.revision;
+                const uint64_t baseRevision = std::max(
+                    state_.revision, completed.loaded.revision);
+                if (baseRevision == std::numeric_limits<uint64_t>::max()) {
+                    completed.result.success = false;
+                    completed.result.message = "profile revision exhausted";
+                } else {
+                    completed.loaded.revision = baseRevision + 1;
+                    state_ = std::move(completed.loaded);
+                    completed.result.applied = true;
+                    completed.result.revision = state_.revision;
+                }
             } else {
                 completed.result.success = false;
                 completed.result.message = "load superseded by local edits";
