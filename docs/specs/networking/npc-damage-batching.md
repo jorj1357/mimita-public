@@ -427,3 +427,15 @@ when tick history is missing.
 Rationale: user chose the recommended options for all six.
 Evidence/context: user question-box answers 2026-11-30;
 `issue-7451c3a8f6bb`.
+
+### 2026-11-30 — Reaffirm no normal damage backlog
+
+Decision: preserve the single-clock snapshot-health direction; ordinary damage
+must become visible on its intended timeline rather than accumulating for a
+later batch/flush. The existing bounded overflow path remains an exceptional
+failure signal, not the normal damage path. Correlate client-visible shot,
+server acceptance, health change, and any overflow event before changing the
+contract.
+Rationale: delayed all-at-once damage and a visual rocket firing without an
+accepted server shot are user-visible disagreements, not acceptable smoothing.
+Evidence/context: `ctx-ac600809297f`; `issue-7451c3a8f6bb`.

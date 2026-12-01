@@ -2,7 +2,7 @@
 
 Domain regression index. Each linked record owns its chronology and evidence.
 
-Entries: 14
+Entries: 19
 ---
 
 ## Evidence-backed recurring problems and fixes
@@ -11,6 +11,10 @@ Entries: 14
 |---|---|
 | NPC, contact, or per-actor work overruns fixed-tick budget. | Record phase timings, precompute map data before ticks, and optimize the measured owner. |
 | Synchronous journal or recording I/O stalls a tick or heartbeat. | Buffer diagnostics and move merges/writes off latency-sensitive paths; inspect the exact run. |
+| Fixed-step loop sleeps or loses time outside the measured tick. | Wait to a deadline with a high-resolution timer; instrument the whole loop, not only the tick body. |
+| New workload lands without a cost gate. | Pin a canary scenario with a numeric gate and a per-actor budget before merge. |
+| Per-entity JSON, formatting, or allocation on a hot path. | Change-edge or 1 Hz aggregates; enqueue a struct and format on a worker. |
+| No cadence or LOD for distant or invisible work. | Relevance/cadence table; freeze or throttle far actors; never simulate presentation offscreen. |
 
 ---
 
@@ -108,4 +112,55 @@ Entries: 14
 - Status: OPEN — ragdoll mode bypasses a costly non-ragdoll path
 - Summary: Ragdoll mode early-returns from `updateProceduralAnimation()` and skips normal final-pose containment. Non-ragdoll mode measured `PlayerAnimation` up to ~169 ms and `Physics::CollisionSteps` ~29–32 ms. Ragdoll is a diagnostic bypass, not the fix.
 - Detail: [nonragdoll-animation-stall-REG-2026-11-17.md](nonragdoll-animation-stall-REG-2026-11-17.md)
+
+## Entry 15 — Fixed-tick loop sleeps a full tick after ticking
+
+- Recorded: 2026-12-01
+- Status: OPEN — deterministic code defect; fix pending
+- Summary: the dedicated loop resets `accumulator = 0.0` after one step and then
+  sleeps `SERVER_DT - accumulator`, so the loop period is `tick + 16.667 ms`.
+  With no `timeBeginPeriod(1)`, sleep overshoot lowers it further. A 1.5 ms tick
+  is capped near 55 Hz (measured ~38); a 12 ms tick near 35 (measured ~28).
+- Detail: [perf-240-60-code-audit-REG-2026-12-01.md](perf-240-60-code-audit-REG-2026-12-01.md) §S1, §S2
+
+## Entry 16 — Server NPC work is unbounded per actor
+
+- Recorded: 2026-12-01
+- Status: OPEN — phase budget and nav deferral pending
+- Summary: every living NPC runs movement, physics, collision, animation and
+  pose every tick with no per-actor slice; an extra ground query runs per NPC
+  per tick; full pose history is copied per NPC per tick; target selection does
+  roster-wide scans. One actor can consume the tick (measured 436 ms path,
+  294 ms navigator on a single PATROL actor).
+- Detail: [perf-240-60-code-audit-REG-2026-12-01.md](perf-240-60-code-audit-REG-2026-12-01.md) §N1-§N7
+
+## Entry 17 — Client builds JSON per remote actor per frame
+
+- Recorded: 2026-12-01
+- Status: OPEN
+- Summary: `renderPlayerInternal` builds and dumps an 11-key JSON per remote
+  actor every frame for change detection; `traceReplica` does the same. At 99
+  actors and 240 FPS this is ~24k JSON builds/s before any drawing.
+- Detail: [perf-240-60-code-audit-REG-2026-12-01.md](perf-240-60-code-audit-REG-2026-12-01.md) §C1
+
+## Entry 18 — Effects run collision raycasts on the render frame
+
+- Recorded: 2026-12-01
+- Status: OPEN
+- Summary: `EffectPartSystem::Update` processes up to 12 blood-decal requests
+  per frame, each up to 3 segment traces, each scanning candidate triangles and
+  all `world.blocks`. Measured 4.75 ms median self time on frames where it
+  appears in the top scopes.
+- Detail: [perf-240-60-code-audit-REG-2026-12-01.md](perf-240-60-code-audit-REG-2026-12-01.md) §C6, §C7
+
+## Entry 19 — Logging queue spec not implemented; payload truncation hidden
+
+- Recorded: 2026-12-01
+- Status: OPEN
+- Summary: `debug-logging.md` §11 requires a bounded queue with a formatting
+  worker; `StructuredLogger::writeEvent` still builds JSON and writes under a
+  mutex with `fflush` on the caller. The DLL log bridge truncates a fields
+  payload above 16 KB, and the host stores the invalid JSON as an unparsable
+  `{"raw": ...}`; the 60-frame `performance.resource-window` report is lost.
+- Detail: [perf-240-60-code-audit-REG-2026-12-01.md](perf-240-60-code-audit-REG-2026-12-01.md) §N7, §I2
 

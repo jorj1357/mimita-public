@@ -39,7 +39,19 @@ void emitEvent(std::int32_t category, std::int32_t level, const char* eventName,
         fieldsJson = "{}";
     }
     if (fieldsJson.size() > mimita::host::kMaxLogPayloadBytes) {
-        fieldsJson.resize(mimita::host::kMaxLogPayloadBytes);
+        // Never truncate into invalid JSON: the host would store the fragment as
+        // an unparsable {"raw": ...} field and the record would be lost. Replace
+        // the oversized payload with a small, parseable truncation notice that
+        // keeps the event name and the original size for diagnosis.
+        nlohmann::json notice{
+            {"truncated", true},
+            {"original_bytes", fieldsJson.size()},
+            {"event", eventName ? eventName : ""}};
+        try {
+            fieldsJson = notice.dump();
+        } catch (const std::exception&) {
+            fieldsJson = "{\"truncated\":true}";
+        }
     }
     gLog->event(gHostUserData, category, level, eventName ? eventName : "",
                 correlationId ? correlationId : "", reason ? reason : "", tick,

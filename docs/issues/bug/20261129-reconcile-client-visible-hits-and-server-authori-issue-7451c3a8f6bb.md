@@ -326,3 +326,27 @@ Presentation/authority spec review amendments applied (docs/specs/networking/pre
 ### 2026-11-29T23:35:44.955Z — spec-decisions
 
 Overflow beam decision recorded in docs/specs/networking/npc-damage-batching.md and presentation-authority-boundary.md: the queue-flush effect is broadcast to everyone. Origin client spawns locally and sends one bounded presentation.overflow.notice (victim, tick, skipped_ticks, victims, oldest_age_ms); the server validates and rate-limits with the existing disagreement minTicksBetweenEffects and broadcasts one presentation.overflow.broadcast; every client spawns one beam bundle, origin dedupes by event id; invalid/flooding notices are dropped and logged as presentation.overflow.spam. Presentation only, no damage/health change, one effect per accepted flush. All presentation (NPC anim/LOD, effects, ragdoll) moves client-side with a 1.0 ms budget; ragdoll from event+seed.
+
+## Agent suggestion
+
+### 2026-11-30T17:11:28.746Z — rocket-league-spec-review
+
+User reaffirmed in ctx-ac600809297f that damage should appear on its intended timeline without a normal backlog/flush. Add shot request, server acceptance/rejection, ammo/cooldown, health update and overflow correlation to the diagnosis when a pinned run is available; their visible rocket launch must not silently consume ammo on rejection. No new run evidence was provided.
+
+## Agent suggestion
+
+### 2026-12-01T03:04:30.819Z — network-hit-cooldown-spec
+
+New exact case from user context ctx-beeb76e8616c: "i hit direct on the npc as juggernaut with lmg but it is a hit miss doesnt count" and "the event is hit rejected". Direct run evidence: in run 20261201_021044, client request 586 was large_machine_gun (weapon def 24), claimed target NPC 200074, local fire ray dot 0.99981695, no world hit; server weapon.attack.result request 586 was accepted=false, reason=1, server tick 26762, next_allowed_fire_tick=26767, after request 585 was accepted at the same server tick; client then logged net.prediction.damage.rollback target 200074 reason HIT REJECTED 50 ms later. Code sends reason 1 in the cooldown-reject path. Requests 587 and 588 also returned reason 1 while server ticks crept forward; 589 was accepted. This specific cluster is evidence for cooldown rejection under server lag, not a geometry miss. The separate client HIT MISS event for target 200010 at tick 7606 has no correlated request/result evidence here and remains unclassified. Update contact/network specs to require request-correlated reason and trace events that distinguish cooldown, claim validation, and true geometric miss; retain 2026-11-29 issue 7451 as the owning client/server damage mismatch issue.
+
+## Agent suggestion
+
+### 2026-12-01T03:10:05.165Z — network-hit-cooldown-spec
+
+Correction to my earlier evidence interpretation, based on src/terminal/weapon-commands.cpp:238-245 and multiplayer-tick.cpp:3775. The logged client_tick in weapon.attack.local_request is mpContext.tick, which increments once per mpTick update and is not the persistent 60 Hz client simulation tick. The fixed client action counter is MultiplayerContext.clientSimulationTick, while AttackRequestPacket.clientSimulationTick is separately stamped from the rendered server-world tick. Therefore the current run cannot prove whether request 586 was legal in client action time; it proves only that it was rejected by the server cooldown gate and shown as HIT REJECTED. Req 587 was rejected by that gate after the server advanced only one tick, but its validated action tick was not logged. This is strong backlog suspicion, not proof of false rejection until clientActionTick is recorded. The proposed spec must add a distinct packet action tick and correlated events before attributing legality.
+
+## Agent suggestion
+
+### 2026-12-01T16:00:56.926Z — codex-playtest-spec-20261201
+
+2026-12-01 user playtest addendum (report, not independently verified): user continues to see damage mismatch/hit rejected feedback for shots that looked like direct hits; reports rocket-launcher ammo can be consumed without a server-authoritative rocket/hit, and says cooldown disagreement also occurs when server performance is good. Treat these as distinct reported symptoms until a pinned run joins request, cooldown, ammo, projectile spawn/acceptance, impact, and damage events. Related cooldown action-time design is tracked in issue-058f36d86d25; no new run artifacts were supplied.

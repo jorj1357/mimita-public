@@ -175,7 +175,7 @@ void tickVehicleWallRun(VehicleState& state, uint64_t tick)
         input.throttle = 0.0f;
         input.steer = 0.0f;
         rightCar(state, input);
-        if (state.upDotWorldUp > 0.6f)
+        if (state.upDotWorldUp > 0.6f && state.wheelMask != 0)
         {
             input.pitch = 0.0f;
             input.roll = 0.0f;
@@ -196,6 +196,15 @@ void tickVehicleWallRun(VehicleState& state, uint64_t tick)
             // has no wheel contact to steer with, and reverse does not exist in
             // this model; a player hops out. Test-only unstick, not a physics
             // rule.
+            if ((tick % 30u) == 0u)
+                input.jumpHeld = true;
+        }
+        else if (state.upDotWorldUp > 0.6f)
+        {
+            // Upright but no wheel contact: the car is embedded or balanced on
+            // geometry, so boosting only presses it deeper (gen 945, t=30-33:
+            // six 0.34-0.47 m penetration samples at 0.2-1.5 m/s with
+            // wheel_mask 0). Hop instead of driving in.
             if ((tick % 30u) == 0u)
                 input.jumpHeld = true;
         }

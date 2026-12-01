@@ -19,7 +19,12 @@
     // "maxCount": 35565,
     // "maxCount": 512,
     "maxCount": 8192,
-    "texture": "assets/textureshq/sblood3.png",
+    // "texture": "assets/textureshq/sblood3.png",
+    // "texture": "assets/textureshq/bloodv4.png",
+    // "texture": "assets/textureshq/bloodv5.png",
+    // "texture": "assets/textureshq/bloodv6.png",
+    // "texture": "assets/textureshq/bloodv7.png",
+    "texture": "assets/textureshq/bloodv8.png",
     "textureScale": 1.0,
     // "textureScale": 2.0,
     "randomRotationDegrees": 360.0,
@@ -213,7 +218,8 @@
     "randomRotationDegrees": 360.0
   },
   "worldCracks": {
-    "enabled": true,
+    // "enabled": true,
+    "enabled": false,
     "count": 5,
     // Full square PNG stamp diameter in world units.
     "length": 2.0,

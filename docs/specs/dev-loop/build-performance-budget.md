@@ -103,27 +103,37 @@ source.
 
 ## Memory-aware jobs
 
-Job count is computed, not hardcoded:
+The compiler pool has a fixed upper bound, but its **active worker capacity is
+recomputed during compilation**. The worker samples available physical RAM
+every five seconds and updates the number of compiler tasks allowed to run:
+This contract applies to the cold executable worker in `build.py` and the hot
+game module worker in `devscripts/game_build_worker.py`.
 
 ```text
-free = available_bytes
-     - reserve(2.5 GB)
-     - live_run_working_sets
-     - other_active_build_working_sets
-
-p95_tu_peak = per-path p95 from resource samples, else global p95
-jobs = clamp(floor(free / p95_tu_peak), 2, min(logical_cores, 12))
-
-if host_cpu_5s > 85%:
-    jobs = max(2, jobs // 2)
+ram_jobs = max(1, floor((available_ram_mb - 1024) / 384))
+cpu_jobs = max(1, logical_cores - 1)
+capacity = min(ram_jobs, cpu_jobs, 10, requested_jobs_if_set)
 ```
 
 Rules:
 
-- No fixed `--jobs 10`.
+- The fixed-size executor is bounded by the largest allowed job count, while a
+  live gate controls how many tasks may enter the compiler at once.
+- When RAM capacity falls, lower the gate immediately. Already running compiler
+  processes finish; queued tasks wait and no process is killed for resizing.
+- Raise the gate only after RAM supports the higher count plus a 128 MB margin.
+- Keep at least one worker so low-memory pressure is visible as slower progress
+  rather than a silent stall; record the low-memory condition.
+- Re-sample every five seconds during each compile batch. Record resource
+  samples and each capacity change in the live build progress and timing log.
+- CPU count is a hard capacity bound. Do not reduce workers just because total
+  host CPU is high: that may be the compiler pool itself doing useful work.
+- `--jobs`, when set, remains a ceiling. It does not prevent the live capacity
+  from decreasing when resources tighten.
 - No `high` priority for compiles.
 - The final link runs at normal priority so it finishes predictably.
-- The estimate and the postmortem record the chosen jobs and the reason.
+- The estimate and postmortem record initial/final capacity, every resize,
+  sampled RAM/CPU, and the reason.
 
 ## Link budget
 

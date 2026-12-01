@@ -1215,6 +1215,68 @@ contact resolver. An action without `arm_physics` keeps its fixed clip.
 - Ragdoll/hybrid mode continues to own the final transform while active; when it
   releases, animation resumes from the current state.
 
+## No unintended pose jitter (2026-11-30)
+
+Animation may only visibly step when the authored behavior intends a step (an
+intentional snap, a teleport, a respawn, a hit reaction, a phase boundary). At
+render rates above the 60 Hz simulation rate, the pose presented between two
+fixed ticks must be a blend of those two ticks, never an alternating snap
+between the client's interpolated root and the server's per-tick pose.
+
+### Diagnosis contract
+
+Good events:
+
+- `anim.pose.interpolation.sampled` (sampled, ≤1 Hz per actor): `actor`,
+  `render_frame`, `render_tick_fraction` (0..1), `last_tick`, `previous_tick`,
+  `sample_tick`, `alpha`, `parts_interpolated`.
+- `anim.pose.step.check` (sampled): `actor`, `max_step_m`, `budget_m`,
+  `frame_ms`, `speed_mps` — the per-frame pose displacement against the actor's
+  own movement budget.
+- `anim.pose.tick_pair` (edge): `actor`, `root_tick`, `pose_tick`,
+  `same_pair` — remote interpolation and limb pose must use the same tick pair.
+
+Bad events:
+
+- `anim.pose.interpolation.disabled`: `renderPoseInterpolation` is on, the live
+  render alpha is pinned at 1.0 while the frame rate exceeds the tick rate, or
+  `hasPreviousWorldTransform` is false for a moving actor. **Means:** live poses
+  are snapping every tick.
+- `anim.pose.snap`: a part's per-frame displacement exceeds
+  `max(0.05 m, speed * frame_dt * 2.0)` without a declared teleport/respawn/
+  action boundary. **Means:** unintended jitter or a stale previous pose.
+- `anim.pose.tick_pair_mismatch`: the root is interpolated on one tick pair
+  while the limbs are sampled on another. **Means:** foot sliding and visible
+  jitter between client and server positions.
+- `anim.pose.previous_stale`: `previousWorldTransform` survives a respawn,
+  teleport, or avatar swap into the next life (the existing >8 m fallback is a
+  symptom guard, not a fix).
+
+Accuracy indicators:
+
+- `alpha` advances monotonically between fixed ticks and wraps 1 → 0 exactly
+  once per tick; sampled per actor at ≤1 Hz.
+- `sample_tick = floor(render_time * 60)`; the root and every limb use the same
+  `(previous_tick, last_tick, alpha)` pair.
+- Per-frame pose step ≤ the movement budget except on declared boundaries;
+  zero `anim.pose.snap` in a 10-minute idle/walk run.
+- Animation events (sounds, hit windows, impact markers) still fire on fixed
+  ticks only; interpolation never enables or retimes a hit.
+
+Design rules:
+
+- The live render path must set the presentation alpha from the live fixed-tick
+  clock every render frame. Replay already does this; live play must not leave
+  the alpha at its default 1.0.
+- Interpolation uses the last two fixed poses and a cached scratch pose; it
+  never re-simulates, samples a third tick, or changes a fixed-tick result.
+- A root/teleport/respawn boundary resets the previous pose before the next
+  render frame; the >8 m fallback remains only as a last-resort guard.
+- Remote actor root interpolation and limb pose sampling share one tick pair;
+  two independent interpolators are not allowed.
+- Tick-locked NPC playback stays 60 Hz; presentation blends it, and a lower
+  tick or render rate must not be hidden by interpolation.
+
 ## Visual and hit-pose parity
 
 The visible limb pose is the damage/hit pose. A separate invisible limb hitbox is
@@ -1536,3 +1598,31 @@ Rules:
 4. A clip-based action and a procedural action with the same timings produce the
    same phase boundaries and active window.
 5. Human check of the motion, the active window, and the return-to-idle.
+
+### History: pose jitter report (2026-11-30)
+
+User report (verbatim): "client anim pos and server anim pos jittering between
+them like every tick making jittering and not smooth to look at".
+
+Investigation so far (code facts, runtime not yet pinned to a specific stage):
+
+- The live fixed-tick loop does set the presentation alpha from the live clock
+  (`setAnimationRenderAlpha(simClock.alpha())` in
+  `src/engine/engine-tick-replay.cpp`), so pose interpolation is nominally
+  active. The earlier suspicion that alpha is stuck at `1.0` in live play is
+  **disproven**; samples show fractional alpha values.
+- `playerRenderPartTransform` rejects interpolation when the previous-to-current
+  part step exceeds 8 m and returns the raw current pose. Runtime samples show
+  such large steps (`actor.pose.interpolation` with 8 m and 253 m), which are
+  boundary/stale-previous poses and produce a visible one-frame snap.
+- Remote actor root motion is interpolated in
+  `src/network/multiplayer-interpolation.cpp` with a delayed, monotonic render
+  tick and snap-gap handling; the limb pose is sampled from the fixed tick. The
+  two can disagree even though each is smooth on its own.
+
+Candidate stages to isolate, in order: (1) stale previous pose across
+respawn/teleport/avatar swap; (2) root interpolation tick vs pose tick mismatch
+for remote actors; (3) local prediction reconciliation; (4) per-part pose
+sampling/alpha bookkeeping across catch-up ticks. The spec events above exist to
+name whichever stage is responsible on the next pinned run. Regression record:
+`docs/regressions/animations/pose-jitter-REG-2026-11-30.md`.

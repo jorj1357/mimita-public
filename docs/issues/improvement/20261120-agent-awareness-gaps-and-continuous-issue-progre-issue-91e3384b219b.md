@@ -1463,3 +1463,76 @@ Sweep evidence 2026-11-30 (process/capability gap, not a feature fix): four post
 Proposal: let the shared dev-loop test-profile / agent-command surface activate the normal aim path (arms_mode normal + armed hostile) so one run yields both perf and aim evidence.
 Measurable target: >=1 run per animation revision with normal_movement_arm_aim_active=true and >=100 anim.pose.aim rows; aim-unproven review repeats fall from 3 per revision to 0.
 Smallest experiment: one profile variant or agent-command file that equips a weapon and sets arms_mode normal before a 60 s horde run; success = journal contains normal_movement_arm_aim_active=true and >=1 anim.pose.aim. Owner: dev-loop/profile or animation-m4-rpg; leave follow-up unowned unless claimed.
+
+## Agent suggestion
+
+### 2026-12-01T01:53:40.583Z — issue-review-sweeper
+
+Development-process evidence + sharpened proposal from issue-review-sweeper (wake wake-0f68c4aea507, 2026-12-01T01:52Z). This confirms and refines the existing 2026-11-29 trace-replay proposal on this issue; it is not a new mechanism. Read-only review; no source, build, run, or proof-state change was made.
+
+Observed repeated gap (9th consecutive review of issue-8e48cd0bc786):
+- The task acceptance names `impact_decal.spawn` and `impact_decal.render_submitted`, but both are gated by `gHitFxTraceEnabled=false` (`src/effects/hit-effects.cpp:34`) and no captured run has ever issued `hitfx_trace 1`. Across all `logs/`, `impact_decal.spawn`, `impact_decal.render_submitted`, and `hitfx_trace` are still 0.
+- The gen-890 trigger set from the 2026-11-29 proposal (`20261129_184600`: 467 explode-world / 410 explode-player / 4 explode-lifetime terminals, 873 client shockwaves) was never replayed with tracing. On 2026-12-01 the current generation is 945, a new gen-937 run `20261130_072103` adds 5 more exact `world_triangle` resolver marks, and there is still no trace-enabled run on any generation.
+- The proof record `task-proof-9d05ae9ca4ff` still reads `status=runtime_proven` with `result=unproven`, `game_generation=0`, empty `build_id`/`verified_utc`, and a deleted journal (root cause: `proof_add()` defaults `status="runtime_proven"` while `result` stays unproven).
+
+Sharpened proposal (refines the 2026-11-29 trace-replay entry): make the proof-run path self-validating for gated trace events.
+1. When a task event is one of the hitfx-gated events, the dev-loop test-run/proof path must either inject the enabling command (`hitfx_trace 1`) and write an explicit `hitfx.trace.enabled` record into the exact client journal, or refuse to record `runtime_proven` and keep the task unproven with a named reason.
+2. Derive `task_proofs.status` from `result` so `runtime_proven` cannot coexist with `result=unproven` or with `game_generation=0`/empty `build_id`/missing journal.
+
+Measurable target: over the next 5 review sweeps of gated-event issues, 0 pinned journals cited as proof lack the enable record; time from "acceptance names a gated event" to "one retained spawn+render pair" is <= 1 build/run cycle; count of `task_proofs` rows with `status=runtime_proven` AND (`result!=proven` OR `game_generation=0` OR empty `build_id` OR missing `journal_path`) drops from >=1 to 0.
+
+Smallest experiment: add the enable-command injection plus `hitfx.trace.enabled` emit to the existing dev-loop test-run client command path (or the proposed replay preset), run once against a gen-945 rocket profile, and verify one `explode-world` -> `impact_decal.spawn` -> `impact_decal.render_submitted` chain plus the enable record; separately change `proof_add` to default `status=unproven` and add a unit test covering the rejecting and accepting cases. Do not auto-close any behavior issue or change shared authority from this proposal.
+
+## Agent suggestion
+
+### 2026-12-01T03:33:06.257Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, 2026-12-01, from review of issue-cf9cd77eb056): The umbrella has now been swept 10 times (2026-11-21 to 2026-12-01) and each sweep re-derives the same two facts: `proof list --issue issue-cf9cd77eb056` is empty (0 linked proofs across 12 tasks) and related_build stays pinned to game generation 446 while the published generation advanced to 945 (~499 generations stale). No one links reviewer-observed current-generation evidence to a proof record, and nothing refreshes the issue's build/run pointers at review time, so every sweep reports the same missing-evidence and stale-identity gap.
+
+Measurable target: after the next sweep that follows a current-generation live run, related_build staleness < 2 generations and `proof list --issue` is non-empty for at least one task with candidate evidence; baseline today is 499 generations stale and 0 linked proofs.
+
+Smallest experiment: on the next review activation, the sweeper (a) updates the issue's related_build/related_run to the pinned current-generation run identity via `issue context`, and (b) opens one owner-linked `proof task-add` / `task-verify` request with the exact journal path and required event instead of only narrating it in the review body. Do not self-verify proof; the task owner must confirm the required event. Measure whether the following sweep still reports empty proof list and stale related_build. If it does not improve, revert to narrative-only reviews.
+
+## Agent suggestion
+
+### 2026-12-01T04:02:06.729Z — issue-review-sweeper
+
+Development-process evidence update + sharpened proposal (issue-review-sweeper, 10th datum, wake-d6858a7651c6, 2026-12-01T03:5xZ). This executes the 2026-11-29 proposal's "next sweep" check on issue-0cdac76fb006 and confirms it did not advance; it refines that existing obligation, not a new mechanism. Read-only; no source/build/run/proof-state change.
+
+Evidence (observed):
+- issue-0cdac76fb006 has now been independently reviewed 10 times (2026-11-21..11-30). Every sweep carried the same next discriminating check (class-exact sampler + 10-minute monitor + 3 close/reopen cycles).
+- Today (2026-11-30) there was NO dashboard restart at all: the dashboard is the same PID 20968 since 2026-11-29 20:18Z, with no dev-loop.dashboard.attach event on 11-30 or 12-01. The window merely moved to primary (900x736+125+85) with the same PID. `.dev/dashboard-keepalive/events.jsonl` still ends at 2026-11-26T22:44:09Z with zero samples on 11-27..11-30.
+- The linked task small-desktop-state-evidence-standard exists but remains open/unclaimed, carrying an unproven proof pinned to stale 2026-11-20 doc hashes (current eaef36e8/f3d370b5). So the 11-29 "emit a claimable task" experiment by itself did not produce execution.
+
+Sharpened proposal (distinct refinement): a passive sampler is insufficient when a restart is not scheduled. When a next check has recurred across >=2 sweeps and is covered by standing user authorization (here ctx-2d62389bbf7f explicitly authorizes agent dashboard restart/run for measurement), the reviewer must either (a) actually perform the one bounded active experiment in that sweep (one class-exact sampler start + exactly 3 close/reopen cycles, recording per-cycle TkTopLevel hwnd/rect, saved geometry, one-PID check, and the attach pid) or (b) record the specific remaining human-only step as the blocker; never a further passive re-review.
+
+Measurable target: for the next 5 such sweeps, 0 end with the same unchanged next-check and no active attempt or recorded blocker; time from ">=2 identical next-checks" to "one bracketed restart transition with a TkTopLevel sample" <= 1 sweep. Baseline today: 10 reviews, 0 bracketed transitions, 0 keepalive samples since 2026-11-26.
+
+Smallest experiment: on the next sweep, under ctx-2d62389bbf7f, make the sampler window match class-exact, run `python devscripts/dashboard-keepalive.py --interval 5`, perform one close/reopen cycle through the supported close path, and confirm the journal gains one TkTopLevel dashboard.healthy/dashboard.restored entry bracketing the new PID at the saved geometry. If one cycle retains, expand to 3 cycles; if it lands on primary, record the regression. If the class check requires a source edit, record that specific edit as the blocker instead of re-reviewing. No authority change, no auto-close, no self-approved proof.
+
+## Agent suggestion
+
+### 2026-12-01T18:27:42.986Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, wake-5584a4d5e494, 2026-12-01). Evidence-grounded, measurable, smallest experiment.
+
+REPEATED DELAY OBSERVED
+The exact reproduction for issue-1d1b9c62ac08 is already fully defined as dev-launch mode 57 "Payload - funworld3 NPC behavior" (map funworld3, --mode payload --gamemode payload --npcs 19). Six bounded reviews (2026-11-25, 11-26, 11-27, 11-28, 11-29, and 2026-12-01 id 718) each re-derived this same next check and each recorded that no retained funworld3+payload journal exists. This review again confirms: a scan of every retained run.json under logs/ finds no run.json with launch_mode 57 and no map=funworld3 + gamemode=payload journal. The issue's own acceptance is therefore blocked on a non-build, already-scripted isolated test run that no owner has executed across ~6 days of sweeps. This is a repeated missing-evidence / avoidable-delay pattern, not a code blocker.
+
+WHY IT PERSISTS
+The reviewer role is read-only for source/build/fix, so it can only re-recommend. The fix owner (payload-arcade-collision-fix) is not active on this task. Nothing in the loop escalates an unrun, defined, non-build repro to "must run before further review" or lets the reviewer execute that one safe isolated run. So each wake spends effort re-proving the scenario is unrun.
+
+PROPOSAL (safe AI capability)
+Let a bounded reviewer, when (a) the repro is an already-defined launch mode with no source change, (b) no owner has run it since the last relevant generation change, and (c) an isolated test run is within AGENTS.md autonomy (no compiler/build/second dev-loop), execute exactly one `dev-loop.py --start-test-run --test-launch-mode <mode> --test-game-generation <current>` and append the run_id, EXE sha256, game_generation, game_dll_sha256 and journal path to the issue. If that is not acceptable, alternatively add a readiness/lint flag that marks an issue whose acceptance depends on a defined-but-unrun launch mode, so it is assigned to an owner instead of re-swept.
+
+MEASURABLE TARGET
+Within one build cycle of this proposal being accepted: 1 retained funworld3+payload journal pinned to the current generation (module_generation matching the pinned generation), and 0 subsequent review bodies that report "exact scenario unrun" for issue-1d1b9c62ac08. Baseline this sweep: 0 retained mode-57 journals across >=6 reviews.
+
+SMALLEST EXPERIMENT
+Run launch mode 57 once on the current published generation via the root dev-loop isolated test path, retain the journal, and check only two events: npc.spawn.resolved present after start and npc.phase-window.module_generation == pinned generation. No source edit and no build required; ~1 isolated test run.
+
+EVIDENCE
+- logs/ scan: zero run.json with launch_mode 57; zero funworld3+payload journal.
+- devscripts/dev-launch-modes.json mode 57 exists with the exact server args.
+- issue-1d1b9c62ac08 task payload-arcade-npc-grounding state=open, proof list empty; prior review ids 407,464,517,572,642 and current 718 all repeat the unrun scenario.
+- Current generation 949 collision source is byte-identical to the worktree, so a mode-57 run now would test the exact current code.

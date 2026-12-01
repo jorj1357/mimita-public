@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import sys
 import tempfile
 import threading
@@ -116,6 +117,27 @@ class WaitIssueTests(unittest.TestCase):
         self.assertEqual(wakes[0][1]["wait_id"],
                          "exe-build:7:2026-01-01T00:00:00Z")
         self.assertTrue(loop.reported_wait_ids)
+
+    def test_wake_reviewer_stops_when_paused(self):
+        previous = os.environ.get("MIMITA_WAKE_DISABLED")
+        os.environ["MIMITA_WAKE_DISABLED"] = "1"
+        try:
+            result = build_friction.wake_reviewer("issue-test", self._wait())
+        finally:
+            if previous is None:
+                os.environ.pop("MIMITA_WAKE_DISABLED", None)
+            else:
+                os.environ["MIMITA_WAKE_DISABLED"] = previous
+        self.assertFalse(result["queued"])
+        self.assertIn("paused", result["reason"])
+
+    def test_wake_reviewer_stops_when_halted(self):
+        store = build_friction.CoordStore()
+        store.halt("user", "stop wakes")
+        store.close()
+        result = build_friction.wake_reviewer("issue-test", self._wait())
+        self.assertFalse(result["queued"])
+        self.assertIn("halted", result["reason"])
 
 
 if __name__ == "__main__":

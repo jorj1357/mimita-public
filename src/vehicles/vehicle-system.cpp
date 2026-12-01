@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 #include "audio/audio.h"
 #include "effects/effect-part.h"
 #include "entities/player.h"
@@ -47,6 +48,11 @@
 #include "vehicles/vehicle-test-driver.h"
 #include "void-death/void-death.h"
 #include "world/world.h"
+
+static bool vehiclePhysicsTraceEnabled() {
+    return StructuredLogger::instance().shouldLog(
+        StructuredCategory::Physics, StructuredLevel::Trace);
+}
 
 namespace {
 void vehicleFeedbackSound(const char* name, const glm::vec3& position,
@@ -4450,6 +4456,26 @@ void VehicleSystem::update(float dt, const World& world)
     if (dt <= 0.0f)
         return;
 
+    auto& structuredLogger = StructuredLogger::instance();
+    static bool vehicleTraceWasEnabled = false;
+    const bool vehicleTraceEnabled = vehiclePhysicsTraceEnabled();
+    if (vehicleTraceEnabled != vehicleTraceWasEnabled)
+    {
+        structuredLogger.tryWriteEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            vehicleTraceEnabled ? "vehicle.physics.trace.started"
+                                : "vehicle.physics.trace.stopped",
+            "", vehicleTraceEnabled ? "vehicle per-tick trace enabled"
+                                     : "vehicle per-tick trace disabled",
+            static_cast<uint32_t>(
+                PhysicalEntitySystem::instance().simulationTick()),
+            {{"trace_category", "vehicle_physics"},
+             {"queue_capacity", 16384},
+             {"journal", "events.jsonl"}},
+            __FILE__, __LINE__, __func__);
+        vehicleTraceWasEnabled = vehicleTraceEnabled;
+    }
+
     const auto started = std::chrono::steady_clock::now();
     int awakeVehicles = 0;
 
@@ -5369,6 +5395,132 @@ void VehicleSystem::update(float dt, const World& world)
 
         const uint64_t bounceTick =
             PhysicalEntitySystem::instance().simulationTick();
+        const auto traceProfile = profileFor(state);
+        if (vehicleTraceEnabled && traceProfile &&
+            traceProfile->rocketsimModel)
+        {
+            const glm::vec3 bodyPosition(entity->transform[3]);
+            const glm::vec3 bodyUp = entity->orientation *
+                                     glm::vec3(0.0f, 0.0f, 1.0f);
+            nlohmann::json wheels = nlohmann::json::array();
+            int groundedCount = 0;
+            for (size_t i = 0; i < state.wheels.size(); ++i)
+            {
+                const VehicleWheelState& wheel = state.wheels[i];
+                if (wheel.grounded) ++groundedCount;
+                glm::vec3 rayOrigin(0.0f);
+                glm::vec3 rayDirection(0.0f, 0.0f, -1.0f);
+                if (i < spec->wheels.size())
+                {
+                    rayOrigin = glm::vec3(entity->transform *
+                        glm::vec4(spec->wheels[i].hub, 1.0f));
+                    rayDirection = entity->orientation *
+                        spec->wheels[i].suspensionAxis;
+                    if (glm::dot(rayDirection, rayDirection) > 1e-8f)
+                        rayDirection = glm::normalize(rayDirection);
+                }
+                wheels.push_back({
+                    {"index", i},
+                    {"ray_origin", {rayOrigin.x, rayOrigin.y, rayOrigin.z}},
+                    {"ray_direction", {rayDirection.x, rayDirection.y,
+                                        rayDirection.z}},
+                    {"ray_max_distance_m", wheel.rayMaxDistance},
+                    {"ray_hit", wheel.rayHit},
+                    {"ray_result", wheel.rayHit ? "hit" : "no_hit"},
+                    {"ray_hit_distance_m", wheel.rayDistance},
+                    {"ray_hit_position_m", wheel.rayHit
+                        ? nlohmann::json::array({wheel.contactPoint.x,
+                                                 wheel.contactPoint.y,
+                                                 wheel.contactPoint.z})
+                        : nlohmann::json(nullptr)},
+                    {"ray_hit_normal", wheel.rayHit
+                        ? nlohmann::json::array({wheel.contactNormal.x,
+                                                 wheel.contactNormal.y,
+                                                 wheel.contactNormal.z})
+                        : nlohmann::json(nullptr)},
+                    {"response_contact_normal", wheel.rayHit
+                        ? nlohmann::json::array({wheel.contactNormal.x,
+                                                 wheel.contactNormal.y,
+                                                 wheel.contactNormal.z})
+                        : nlohmann::json(nullptr)},
+                    {"contact_point_m", wheel.rayHit
+                        ? nlohmann::json::array({wheel.contactPoint.x,
+                                                 wheel.contactPoint.y,
+                                                 wheel.contactPoint.z})
+                        : nlohmann::json(nullptr)},
+                    {"triangle_id", wheel.contactTriangleId},
+                    {"grounded", wheel.grounded},
+                    {"suspension_length_m", wheel.suspensionLength},
+                    {"compression_m", wheel.compression},
+                    {"compression_velocity_mps", wheel.compressionVelocity},
+                    {"load_n", wheel.load},
+                    {"slip_ratio", wheel.slipRatio},
+                    {"slip_angle_rad", wheel.slipAngle},
+                    {"spin_velocity_radps", wheel.spinVelocity},
+                    {"point_velocity_mps", {wheel.worldVelocity.x,
+                                             wheel.worldVelocity.y,
+                                             wheel.worldVelocity.z}}
+                });
+            }
+            const char* authority = state.serverAuthoritative ? "server_authoritative"
+                : state.clientPredicted ? "client_predicted"
+                : state.serverMirror ? "client_mirror" : "local_simulation";
+            structuredLogger.tryWriteEvent(
+                StructuredCategory::Physics, StructuredLevel::Trace,
+                "vehicle.physics.tick",
+                "vehicle:" + std::to_string(state.id) + ":tick:" +
+                    std::to_string(bounceTick),
+                "post vehicle forces, before shared entity integration",
+                static_cast<uint32_t>(bounceTick),
+                {{"schema_version", 1},
+                 {"vehicle_id", state.id},
+                 {"chassis_entity_id", state.entityId},
+                 {"network_id", state.chassisNetworkId},
+                 {"authority", authority},
+                 {"physics_tick", bounceTick},
+                 {"fixed_dt_seconds", dt},
+                 {"snapshot_phase", "after_vehicle_forces_before_entity_integration"},
+                 {"pose_position_m", {bodyPosition.x, bodyPosition.y,
+                                       bodyPosition.z}},
+                 {"orientation_xyzw", {entity->orientation.x,
+                                       entity->orientation.y,
+                                       entity->orientation.z,
+                                       entity->orientation.w}},
+                 {"up_dot_world_up", glm::dot(bodyUp,
+                                               glm::vec3(0.0f, 0.0f, 1.0f))},
+                 {"velocity_mps", {entity->velocity.x, entity->velocity.y,
+                                   entity->velocity.z}},
+                 {"angular_velocity_radps", {entity->angularVelocity.x,
+                                              entity->angularVelocity.y,
+                                              entity->angularVelocity.z}},
+                 {"input", {{"throttle", state.throttle},
+                             {"brake", state.brake},
+                             {"steer", state.steer},
+                             {"pitch", state.pitchInput},
+                             {"yaw", state.yawInput},
+                             {"roll", state.rollInput},
+                             {"boost", state.boostInput},
+                             {"jump_held", state.jumpHeld},
+                             {"powerslide", state.powerslide}}},
+                 {"powertrain", {{"engine_on", state.engineOn},
+                                  {"rpm", state.engineRpm},
+                                  {"torque_nm", state.engineTorque},
+                                  {"gear", state.gear},
+                                  {"boost_charge", state.boostCharge},
+                                  {"boost_active", state.boostActive}}},
+                 {"support", {{"grounded_wheel_count", groundedCount},
+                               {"wheel_mask", state.wheelMask},
+                               {"on_world_contact", entity->lastContactedWorld},
+                               {"sleeping", entity->sleeping},
+                               {"last_wall_normal",
+                                   {entity->lastWallContactNormal.x,
+                                    entity->lastWallContactNormal.y,
+                                    entity->lastWallContactNormal.z}},
+                               {"last_wall_impact_speed_mps",
+                                   entity->lastWallImpactSpeed}}},
+                 {"wheels", std::move(wheels)}},
+                __FILE__, __LINE__, __func__);
+        }
         const glm::vec3 forward =
             state.orientation * glm::vec3(1.0f, 0.0f, 0.0f);
         const float yaw = std::atan2(forward.y, forward.x);

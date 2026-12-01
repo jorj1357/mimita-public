@@ -77,7 +77,7 @@ void VideoSettings::setFullscreen(bool enabled)
 
 void VideoSettings::setMaxFrames(int fps)
 {
-    mMaxFrames = std::clamp(fps, 10, 999);
+    mMaxFrames = std::clamp(fps, 0, 999);
     printf("[VIDEO] maxFrames=%d\n", mMaxFrames);
     save();
 }
@@ -147,7 +147,7 @@ void VideoSettings::load()
             }
         }
         if (j.contains("maxFrames"))
-            mMaxFrames = std::clamp(j["maxFrames"].get<int>(), 10, 999);
+            mMaxFrames = std::clamp(j["maxFrames"].get<int>(), 0, 999);
         if (j.contains("vsync") && j["vsync"].get<bool>()) {
             printf("[VSYNC] config had vsync=true, forced OFF\n");
         }

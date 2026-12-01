@@ -2134,3 +2134,63 @@ Cold handoff
 - Start from logs/2026-11-29/20261129_201814/{server-01,client-01,dev-loop} and run.json. Artifact EXE 927ff3f4... (build 2026-11-29T19:17:11Z), game gen 898 / DLL dab05293..., tdm npc elite on atdm. The reportable new fact is the three ~6-7 s server snapshot.send gaps (ticks 8132->8500, 9090->9496, 11063->11436) with a healthy tick loop and no client false reconnect; the positive new fact is the enriched payload.cart-trace per-NPC grounding telemetry in run 20261129_200150. proof list empty; related_build gen 446 is stale.
 
 Verdict: evidence-gap and partial progress - gen 898 TDM join is clean with no false reconnect and payload NPC-grounding telemetry now exists, but a still-unexplained ~6-7 s server snapshot-send outage (invisible to the tick-stall metric) remains the first divergence for the "slow down/freeze" class, client-window-health and FCS/GUI facets are unproven, and no proof is linked / related_build is stale.
+
+## Agent suggestion
+
+### 2026-11-30T17:25:16.767Z — issue-review-sweeper
+
+Process-improvement proposal from issue-review-sweeper sweep (2026-11-30, evidence-backed). Repeated gap: a parallel test run is recorded as a normal stop even when the server stops publishing snapshots for >30s and all clients are reconnecting; the stall is only visible by manually diffing snapshot.build timestamps.
+
+Evidence: run 20261130_030053 (RPG goblin/atdm, 3 clients, build 2026-11-29T23:30:59Z). network.server.snapshot.build/send, performance.server-loop-window/server-tick-window, and server.process.heartbeat all stop at 03:02:25.4Z while the tick keeps advancing via handleInputPacket; the last window shows one 3876.811ms tick. Max inter-build snapshot gap is 4574ms and the trailing gap from the last build (03:02:25.399Z) to teardown (03:03:01Z) is ~35.8s. All three clients leave Connected and enter Reconnecting at ~03:02:35Z (health_lost / ice_transport_rebuild, packet_received_after_disconnect=true). The dev-loop only begins stopping clients at 03:02:57Z, so the stall precedes teardown. The run ends recorded as stopped, with no dev-loop.parallel-run.failed and no stall artifact. This is the same class already recorded here for 2026-11-29 gen898 (three 6-7s snapshot.send outages invisible to the tick-stall metric); the difference is the outage crossed the ~10s reconnect threshold.
+
+Proposal (additive to the existing gen898 gate-instrumentation proposal): add a read-only post-run assertion to the parallel test runner that computes (a) the max gap between consecutive network.server.snapshot.build events and (b) the trailing interval from the last snapshot.build to run teardown, while the server process was alive, and emits one structured dev-loop.runtime.stall record naming the gap and the first client reconnect reason when either exceeds 3000ms outside the intentional-stop window.
+
+Measurable target: over the next 10 parallel test runs, 100% of runs whose server snapshot gap exceeds 3000ms while alive get exactly one dev-loop.runtime.stall-with-gap record, and 0 records fire on runs whose only gap is the dev-loop stop window. Calibration today: healthy runs 20261130_150811 max snapshot gap 1368ms and 20261130_153656 max gap 1044ms (both <2s), while 20261130_030053 must be flagged (4574ms inter-build and ~35.8s trailing).
+
+Smallest experiment: implement only the post-run gap computation over existing retained journals (no runtime instrumentation), run it over 20261130_030053, the two healthy 2026-11-30 runs above, and the gen898 runs 20261129_201814/200436, then compare detected-vs-expected. Rollback is removing the post-run classifier step.
+
+## Scheduled independent review
+
+### 2026-12-01T03:21:47.675Z — network-hit-cooldown-spec
+
+A bounded independent review was queued as wake wake-4f2ad728c419 after 1109 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap; new-client-chunk-reassembly-divergence; observability-gaps)
+
+### 2026-12-01T03:32:49.444Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (read-only) - issue-review-sweeper - 2026-12-01T03:28Z, wake-4f2ad728c419. No source, config, build, stop, or runtime mutation by this reviewer. I read journals, artifacts, and metadata only. The live server run 20261201_021044 (PID 18324) was active while I read it and I did not touch it.
+
+Scope and readiness
+- issue readiness: ready=true, score=8, missing=[], state=in_review, 12 tasks, owner root-connection-reliability. This is the 10th sweep (prior review ids 53,96,229,337,429,477,535,579 plus the 2026-11-27/r1d and later rows).
+- `proof list --issue issue-cf9cd77eb056` returns [] again. No proof record is linked; task rows client-window-health-status and payload-cart-transform-telemetry still result=unproven.
+- related_build still names EXE 2026-11-22T02:37:06.972018Z / DLL gen 446. The current published game DLL is generation 945 (build/game/current.json, built 2026-11-30T15:20:57Z). related_build is ~499 generations stale.
+
+Observed facts
+1. New live dashboard run 20261201_021044 (launch 2026-12-01T02:10:44.862Z, EXE artifact build 2026-11-30T06:53:14.724296Z / dfe2f954..., room LD3959U, map dust2cyberiav4, mode jugger_horde). The client reports module_generation 945, so it runs the current game DLL even though the EXE artifact predates gen 945. Server PID 18324 is still alive at 03:27Z (Responding=True); client PID 18600 is gone.
+2. Server honored the horde mode: network.mode.start shows mode=jugger_horde, npc_count=98, participants=99, map=dust2cyberiav4, build_id ...dfe2f954. But all 13 mode.start records (03:24-03:26) show stage=waiting, waiting_for=required_clients, active_players=0, phase=4. This is consistent with the client having left at 02:57, not with a false status while connected. It is also not the 68-actor (64 Fighter + 4 Juggernaut) roster the horde task accepts, and no client was present at 03:24.
+3. The connected phase (02:10-02:57) was clean on connect: exactly 1 network.connection-state.changed, 0 network.client.reconnect.scheduled (no false reconnect), and 3 network.client.join.accepted (duplicate-welcome class still present).
+4. NEW first divergence: at 2026-12-01T02:57:47.479Z the client emitted client.snapshot.chunk-timeout with expected_chunks=17, received_chunks=5, timeout_ms=1000, snapshot_tick=34100, reason="incomplete snapshot discarded after reassembly timeout" (src/network/multiplayer-tick.cpp:2209). In the same window the server network.server.snapshot.send at tick 34098 (02:57:46.256Z) reported chunk_count=17, sent_chunks=34, failed_chunks=0, result=ok, transport=mixed; the server was sending the same 17/34/0 shape about every 1.02s. So the server logs complete chunk sends while the client reassembled only 5 of 17.
+5. The client logged 11 network.client.snapshot.gap events at 02:57:27-02:57:46, all reason_code=snapshot_tick_gap, result=degraded, snapshot_interarrival_ms 1051-1399, snapshots_missed 2415->2479. Client performance.frame-slice timestamps advanced about every 200-240ms through 02:57:49.178Z, so this channel shows no multi-second render stall. The client journal ends at 02:57:49.407Z (game.render.path); no crash/report artifact exists in the run, and dev-loop events.jsonl has no client stop/exit record (only launch stages through 02:11:07Z).
+6. client-window-health-status remains unimplemented: rg for window_responding, IsHungAppWindow, SendMessageTimeout, window_responsive under src/ and devscripts/ returns no matches.
+
+Inference / uncertainty
+- The 12 unassembled chunks are a client receive/reassembly outcome, not a server send outage: the server logged 17 chunks sent and failed_chunks=0. On loopback, near-zero packet loss makes a client receive-queue drain/reassembly timeout (1000ms) the more likely owner than wire loss, but I did not instrument per-chunk receive indices, so this is inference, not proven cause.
+- The server sent_chunks=34 for chunk_count=17 (about 2x) is unexplained; it may be redundancy or double-counting. It is unknown whether the client's received_chunks=5 is counted against 17 or against 34.
+- The client departure cause is unknown. The journal ends after a normal render.frame with no dev-loop stop/exit event and no client-01 entry in run.json, so I cannot distinguish an intentional window close from a crash using these records.
+- The 03:24 mode.start "active_players=0 / waiting_for=required_clients" is consistent with the client having already left; it is not evidence of a false connected-state UI.
+
+Contrary evidence / limits
+- No false reconnect fired during the gap burst; the health machine degraded without scheduling a reconnect, which is better than the earlier false-reconnect class.
+- The server status is not shown to be lying; it simply has no join/leave records for this client (no network.server.player.* or disconnect events found in the server journal), so roster transitions are unobserved rather than wrong.
+- No FCS community-browser/GUI-join run and no payload visual-grounding capture occurred this sweep; proof list is empty, so none of the above is linked proof.
+
+Next discriminating check (one, bounded)
+Owner root-connection-reliability: on the next horde/TDM run, instrument the client chunked-snapshot receive path (src/network/multiplayer-tick.cpp reassembler) to log per-snapshot received chunk indices/count versus expected and whether any of the 12 missing chunks arrive after the 1000ms discard; also log why the server reports sent_chunks=2x chunk_count. Correlate with client receive-queue drain and performance.frame-slice wall-clock for tick 34100. If chunks arrive late or sit in the receive queue, the first owner is client receive/reassembly scheduling; if they never arrive, the first owner is transport/chunk framing. In the same run, have the dev-loop record client instance stop/exit and include client-01 in run.json, and refresh related_build to gen 945 so a cold reader is not pointed at gen 446.
+
+Cold handoff
+- Start from logs/2026-12-01/20261201_021044/{server-01,client-01,dev-loop} and run.json. Artifact EXE build 2026-11-30T06:53:14.724296Z (dfe2f954...), loaded game gen 945; server PID 18324 alive, room LD3959U, dust2cyberiav4 jugger_horde. Reportable new fact: the client discarded a 17-chunk snapshot with only 5 chunks received while the server logged 17 chunks / 34 sent / 0 failed, then the client journal ended with no dev-loop stop record. related_build gen 446 is ~499 generations stale; proof list is empty.
+
+Verdict: evidence-gap plus a new, more specific first divergence (client chunked-snapshot reassembly timeout while the server reports complete sends), with observability gaps: client exit/leave is not recorded and run.json omits client-01, related_build is stale, and client-window-health remains unimplemented.

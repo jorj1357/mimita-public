@@ -183,7 +183,10 @@ prioritizing unproven/stale proof, then priority and longest time since review.
 Closed, cancelled, deferred, and clarification-waiting issues are not selected;
 issues reviewed in the last 24 hours are skipped. If no eligible issue exists,
 or no wake adapter is available, the scheduler records the result and keeps the
-reason visible.
+reason visible. It also stops while the wake queue is paused
+(`agent-wake.py pause`) or the global halt is active; it returns that reason
+without advancing cadence, so the next due review fires after `resume` or after
+the halt is cleared.
 
 The scheduled reviewer cold-reads the issue brief and linked evidence, then
 appends a review with observations, counterevidence, uncertainty, and a next

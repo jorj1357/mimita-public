@@ -4,6 +4,7 @@
 #include "../utils/path_utils.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cctype>
@@ -21,6 +22,9 @@
 #include <nlohmann/json.hpp>
 
 namespace {
+std::atomic<bool> gVehiclePhysicsTraceEnabled{false};
+std::atomic<uint64_t> gVehiclePhysicsEventSequence{0};
+
 double nowSeconds() {
     static const auto start = std::chrono::steady_clock::now();
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -879,7 +883,21 @@ void StructuredLogger::loadConfig() {
         if (mInitialized) {
             cfg.storageLimits = mConfig.storageLimits;
         }
+        bool vehicleTraceEnabled = false;
+        if (j.contains("categories") && j["categories"].is_object() &&
+            j["categories"].contains("vehicle_physics")) {
+            const auto vehicleConfig = parseCategoryConfig(
+                j["categories"]["vehicle_physics"], cfg.defaultLevel);
+            vehicleTraceEnabled = cfg.enabled &&
+                vehicleConfig.level == StructuredLevel::Trace;
+            if (vehicleTraceEnabled)
+                cfg.physics.level = StructuredLevel::Trace;
+        }
+        // Store the resolved category override too; the vehicle systems query
+        // the physics level through shouldLog after this config is loaded.
         mConfig = cfg;
+        gVehiclePhysicsTraceEnabled.store(vehicleTraceEnabled,
+                                          std::memory_order_relaxed);
         mConfigReloadErrors = 0;
     }
     catch (const std::exception& e) {
@@ -1327,6 +1345,7 @@ void StructuredLogger::shutdown() {
                "logger.stopped", "", "canonical JSONL logger stopped", 0,
                {{"path", mEventsPath}, {"run_id", mRunId}});
 
+
     for (int i = 0; i < (int)StructuredCategory::Count; i++) {
         if (mCategoryFiles[i]) {
             fclose(mCategoryFiles[i]);
@@ -1592,12 +1611,18 @@ bool StructuredLogger::tryWriteEvent(StructuredCategory category,
                                      int sourceLine,
                                      const char* functionName)
 {
-    if (!mInitialized || !shouldLog(category, level)) return false;
+    const bool vehicleEvent = eventName.rfind("vehicle.physics.", 0) == 0;
+    if (!mInitialized || (vehicleEvent
+            ? (!gVehiclePhysicsTraceEnabled.load(std::memory_order_relaxed) &&
+               eventName != "vehicle.physics.trace.stopped")
+            : !shouldLog(category, level))) return false;
     const int idx = static_cast<int>(category);
     if (idx < 0 || idx >= static_cast<int>(StructuredCategory::Count)) return false;
 
-    const uint64_t sequence = mEventCounters[idx].fetch_add(
-        1, std::memory_order_relaxed) + 1;
+    const uint64_t sequence = vehicleEvent
+        ? gVehiclePhysicsEventSequence.fetch_add(1, std::memory_order_relaxed) + 1
+        : mEventCounters[idx].fetch_add(1, std::memory_order_relaxed) + 1;
+    const std::string recordCategory = vehicleEvent ? "VEHICLE_PHYSICS" : categoryName(category);
     nlohmann::json record = {
         {"wall_time", wallTimestampUtc()},
         {"t", nowSeconds()},
@@ -1608,9 +1633,9 @@ bool StructuredLogger::tryWriteEvent(StructuredCategory category,
         {"instance_id", instanceId()},
         {"launch_id", launchId()},
         {"level", levelToString(level)},
-        {"category", categoryName(category)},
+        {"category", recordCategory},
         {"event", eventName},
-        {"event_id", categoryName(category) + "_" + std::to_string(sequence)},
+        {"event_id", recordCategory + "_" + std::to_string(sequence)},
         {"tick", tick},
         {"source", sourceFile ? sourceFile : ""},
         {"line", sourceLine},

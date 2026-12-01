@@ -81,3 +81,28 @@ A culling change cannot be accepted from an average FPS improvement alone.
 Agents may propose new backlog items for any area of the repo. Missing
 knowledge about game state, intent, or ownership becomes an `awareness`/
 `needs_info` issue rather than an assumption.
+
+## Numbers are required — 2026-12-01
+
+A backlog row without a number cannot be accepted or closed. Each row must add:
+
+- **Expected metric** (e.g. `Rendering::Actors::NetworkEntities` self ms).
+- **Threshold** (e.g. <= 1.5 ms at 25 visible actors).
+- **Evidence gate** (event + pinned run).
+- **Owner** and **rollback** (flag or config).
+
+Default presentation cadence for the first implementation:
+
+| Relevance band | Actor update rate | Animation | Shadows | Outlines |
+|---|---|---|---|---|
+| local + < 25 m | 60 Hz | 60 Hz | on | on |
+| 25-75 m | 60 Hz state | 30 Hz | on | on if team-visible |
+| 75-150 m | 15 Hz state | 15 Hz | low LOD | off |
+| > 150 m / offscreen | on change | frozen | off | off |
+
+These are presentation only; authoritative simulation remains 60 Hz. A culling
+change is accepted only with before/after frame scopes on the same workload and
+a visible check that no relevant actor pops.
+
+Decision log: 2026-12-01 — every item carries numbers and an evidence gate; the
+cadence table is the first target. Context: user direction 2026-12-01.

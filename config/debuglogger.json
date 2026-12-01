@@ -28,6 +28,7 @@
       "file_output": false
     },
     "physics": { "level": "important", "file_output": false },
+    "vehicle_physics": { "level": "trace", "file_output": false, "throttle": 0.0 },
     "performance": {
       "level": "important",
       "file_output": false

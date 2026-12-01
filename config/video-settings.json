@@ -1,7 +1,7 @@
 {
-  "fullscreen": 0,
+  "fullscreen": 6,
   "height": 768,
-  "maxFrames": 999,
+  "maxFrames": 0,
   "resolution_index": 2,
   "vsync": false,
   "width": 1024

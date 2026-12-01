@@ -614,6 +614,80 @@ Acceptance: valid client claims are accepted and confirmed; invalid claims are
 rejected with a recorded reason; both client and server journals agree on the
 result.
 
+### 2026-12-01 — Request-correlated rejection diagnosis for hitscan
+
+The client/server journal chain for every predicted hitscan damage event must
+carry the same `request_id`, `weapon_id`, `target_id`, `client_action_tick`,
+rendered `client_simulation_tick`, input sequence, and target generation. The
+server result records the first failing gate as a stable reason code and
+includes receive/process server ticks, the claimed and authoritative hit
+verdicts, and the relevant cooldown tick. Client rollback records the same
+request ID, target, weapon, and server reason. A generic `HIT REJECTED` or
+`HIT MISS` without that correlation is an observability defect.
+
+Cooldown rejection and hit-claim rejection are separate outcomes. A valid shot
+that became ready on its validated client action tick remains queued while the
+server is behind. It must not be returned as a cooldown rejection merely
+because processing or global world ticks lag. Once processed, evaluate the
+claim against the retained target pose and shared hit volume for the rendered
+server-world tick. If that validation fails, report the exact first gate
+(missing/dead target, generation, range, world occlusion, hit volume, damage
+bound, duplicate, or history); do not label a cooldown failure as a geometric
+miss.
+
+#### Juggernaut Horde LMG evidence and acceptance
+
+In live run `20261201_021044` (build
+`2026-11-30T06:53:14.724296Z:dfe2f9549de1944683a1678755899943c012012ce69eab3044cd96492a01a1e6`),
+client request 586 was a `large_machine_gun` shot claiming NPC 200074. Its local
+ray direction dot camera-forward was 0.99981695 and `hit_world=false`. The
+server returned `weapon.attack.result` with `accepted=false`, `reason=1`,
+server tick 26762, and `next_allowed_fire_tick=26767`; request 585 had been
+accepted at tick 26762. Client target 200074 then logged
+`net.prediction.damage.rollback` with `reason=HIT REJECTED` about 50 ms later.
+Requests 587 and 588 also had cooldown-reject events while the server advanced
+only one tick, and request 589 was later accepted. In `server-attack.cpp`, the
+matching `network.combat.cooldown_reject` event identifies the cooldown gate;
+the generic numeric result reason alone is ambiguous because the per-tick shot
+limit also uses reason 1. This cluster proves that a cooldown rejection was
+presented as a hit rejection, rather than a geometry rejection. It does not
+prove whether each shot had reached its legal client action tick: the existing
+`weapon.attack.local_request.client_tick` records `mpContext.tick`, which is
+the per-update count, and the request does not carry the fixed client action
+tick. The cooldown cause is direct evidence; backlog illegality is not yet
+proven for this specific shot.
+
+The same run contains a separate `HIT MISS` rollback for NPC 200010 at client
+tick 7606, but no correlated request/result was established in this review. Do
+not assume that event has the same cause. The Juggernaut Horde regression case
+must prove both outcomes separately: a legal direct LMG hit survives queueing
+and applies the claimed damage once; a genuine miss or invalid claim is
+rejected with its exact geometry/authority reason. The test report includes
+client and server request IDs, action and view ticks, trace pose/hash, tick
+rate, target health before/after, and rollback reason.
+
+Evidence/context: `ctx-beeb76e8616c`; issues `issue-058f36d86d25` and
+`issue-7451c3a8f6bb`; client and server journals in run `20261201_021044`.
+
+### Decision log
+
+#### 2026-12-01 — Treat cooldown and hit validation as separate decisions
+
+Decision: preserve the user's confirmed client-action-tick cooldown rule from
+`networking.md`; report and resolve a hit claim only after that request is
+processed. A cooldown result must not be presented or logged as a geometric
+hit miss. Keep legitimate server hit validation authoritative and record its
+first failed gate.
+
+Rationale: the LMG evidence shows a cooldown result displayed as `HIT REJECTED`;
+the missing client action tick prevents deciding from that run alone whether
+the cooldown reject was legitimate or caused by backlog. A different
+`HIT MISS` event remains uncorrelated and must not be given the same explanation
+without evidence.
+
+Evidence/context: `ctx-beeb76e8616c`; `issue-7451c3a8f6bb`; run
+`20261201_021044`.
+
 ## Visible hit volume contract
 
 The one-geometry-owner direction in the geometry roadmap is specified in

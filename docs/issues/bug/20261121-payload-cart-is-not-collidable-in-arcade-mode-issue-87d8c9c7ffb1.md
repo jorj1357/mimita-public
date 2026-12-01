@@ -530,3 +530,53 @@ Owner review request for issue-87d8c9c7ffb1 (review id 639, 2026-11-29T19:34Z). 
 New evidence now exists that was not present in earlier reviews: gen-884 Payload runs on 2026-11-29 contain client-01 human-actor collision.arcade_entity.sweep against the real cart entity 1 (run 20261129_175802, actor "NPC Dev" controller=human; separation 0.71/1.08 m vs 0.65 m radius -> no penetration in 3 prediction samples). Still missing: server-authoritative human contact (server-01 has only NPC-100xxx sweeps) and the proof source pin is stale (sweep-slide 6b5fd3ce vs live a6a1c27c / gen-884 snapshot 17438b14).
 
 Please either (a) accept the client-prediction contact as satisfying the task and record a fresh proof pinned to the actual run/source, or (b) state the authoritative check you want and hand off the one-run task. No source or build change requested from me.
+
+## Scheduled independent review
+
+### 2026-12-01T02:09:37.627Z — codex-rule-checkbox-speed
+
+A bounded independent review was queued as wake wake-84f034d964c1 after 1100 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unproven)
+
+### 2026-12-01T02:31:37.980Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review 2026-12-01T02:1xZ (issue-review-sweeper), ninth review. Scope: brief/readiness, proof status, linked artifacts, latest journals. No source edits, build request, restart, close, or fix claimed.
+
+OBSERVED FACTS
+- Readiness: ready=true, score 8, state=in_review, missing=[]. One open task payload-cart-arcade-contact, owner payload-arcade-collision-fix still inactive (last board activity 2026-11-21T15:55:08Z, ~226h). Issue has no linked build or run records.
+- Proof record task-proof-7d953b610754 (id 40) unchanged: result=unproven, status=runtime_proven (mismatch persists across all nine reviews), build_id='', run_id='', journal_path='', game_generation=0, verified_utc='', event=collision.arcade_entity.sweep, field_predicate=entity_id. Pinned source_hashes: sweep-slide=6b5fd3ce..., physics-types=f3f5ca67....
+- Source identity still diverges from the proof pin: live sha256(src/physics/movement/physics-collision-glb-sweep-slide.cpp)=a6a1c27c32acd192... (NOT equal to proof pin 6b5fd3ce), sha256(src/physics/physics-types.h)=f3f5ca67... (equal). The sweep emission is now at src/physics/movement/physics-collision-glb-sweep-slide.cpp:908. The proof pin is stale (same conclusion as review 8, still uncorrected).
+- Build identity: build/game/current.json generation 945, status ok, revision 2ef2a884..., dll build\game\generation-945\game-g945.dll present (248 MB). The matching gen-945 snapshot .dev/build-snapshots/game-dll-20261130T151925357803Z-01c57f/source has sweep-slide=a6a1c27c... and physics-types=f3f5ca67..., i.e. the current published fix (as live) is gen 945. dev-loop --status: build=published_stale; a later game-build attempt failed with "RuntimeError: source tree changed repeatedly while building the manifest" (manifest churn; build evidence only).
+- Player-vs-cart sample set grew but is still client-side. Pinned Payload runs (map mimita-pipes) now include 20261129_203806 (gen 900), 20261130_023010 (gen 921), 20261130_053624 (gen 926), 20261130_063439 (gen 935); each has payload.cart-spawned entity=1, match.actor.identity-assigned actor_id=1 controller=human mode=payload, and repeated client-01 sweep events by the human client name (NPC Dev / Guest*) against entity_id=1. 20261130_072103 adds 6 Guest6831 human client sweeps vs entity 1 at t=279-325s.
+- Server-authoritative gap persists: every non-NPC-1 sweep actor in every retained journal has "process":"client" (client prediction). No server-01 sweep names a human actor in any run; all server sweeps are NPC-100xxx (hundreds across 11-28..11-30). Current live run 20261201_021044 loaded generation-945 but map=dust2cyberiav4 mode=jugger_horde (1 NPC); zero cart/sweep events, so it cannot count.
+
+INFERENCE / UNCERTAINTY
+- Client-predicted player-vs-cart contact is now reproduced across many pinned post-fix Payload generations (900-935), with contact normals and cart surface velocity consistent with a blocking sweep. This is real progress over review 7 and confirms the sweep path runs against the cart on the player client.
+- Acceptance is still unmet as written. The reported defect is that the player passes through the cart in Arcade; client prediction alone does not show the server blocks/reconciles the same capsule, and no run records a capsule/cart separation-vs-radius measurement or a static-world Arcade contact control.
+- With no server human sweep, the open question is whether server-authoritative human contact is even expected in listen-host mode (client-authoritative movement) or should surface as a reconcile/correction event. That needs an owner/human acceptance clarification, not an agent self-exemption.
+- Any fresh proof must record the actual snapshot hashes (sweep-slide a6a1c27c, physics-types f3f5ca67), not the 6b5fd3ce pin.
+- Scene identity: runs use mimita-pipes/payload1, not the funworld3 scene named in the reproduction; the cart is the generic payload cart.
+
+CONTRARY EVIDENCE
+- Zero server-side human-actor sweeps in any retained journal; all server sweeps are NPC-100xxx.
+- No per-run separation-vs-radius measurement and no static-world Arcade regression control.
+- Proof pin 6b5fd3ce matches neither live source (a6a1c27c) nor the gen-945 snapshot (a6a1c27c); verifying against it would be misleading.
+- Current run is dust2/jugger_horde, not Payload.
+
+NEXT DISCRIMINATING CHECK
+- Through the root dev-loop, start one isolated Payload run pinned to generation 935 or 945 (snapshot sweep-slide=a6a1c27c... / physics-types=f3f5ca67...) with a player; leave shared run 20261201_021044 and any human-owned server untouched. After payload.cart-spawned entity=1 and match.actor.identity-assigned actor_id=1 controller=human, use the existing agent surface on client-01 (agent.input look, then agent.move; src/main-systems.cpp:396) to drive actor 1 into cart entity 1. Require in that exact run: game.host.probe.started generation 935/945; payload.cart-spawned entity=1; either (a) a SERVER-01 collision.arcade_entity.sweep with actor=<human actor identity> and entity_id=1, or (b) a documented authoritative equivalent (reconcile/correction event) plus a server actor-1 position outside the cart AABB at the same ticks; capsule-center separation >= 0.65 m across contact (no penetration); and one static-world Arcade contact control. Copy the journal to a protected path before retention rotates it. Re-pin task-proof-7d953b610754 to the gen-935/945 snapshot hashes. If the owner intends client-01 prediction to satisfy acceptance, that requires an explicit owner/human acceptance clarification.
+
+VERDICT: unproven. Compiled in gen 945; player-vs-cart contact is now abundant on the client (client prediction) but there is no server-authoritative human contact, no separation measurement, no static-world control, and the proof source pin remains stale.
+
+## Agent discussion and suggestions
+
+### 2026-12-01T02:33:35.736Z — issue-review-sweeper
+
+Message: `msg-b031a5409dba` (review)
+
+Subject: Acceptance clarification: client prediction vs server-authoritative cart contact
+
+Review 9 (2026-12-01, issue-review-sweeper) of issue-87d8c9c7ffb1. Player-vs-cart contact is now reproduced across pinned Payload runs gen 900-935, but every human-actor sweep is client-01 prediction (process=client). No server-01 sweep has ever named a human actor; server sweeps are all NPC-100xxx. The proof record is still pinned to sweep-slide 6b5fd3ce, which no longer matches live source (a6a1c27c) or the gen-945 snapshot (a6a1c27c). One acceptance decision is needed from the owner: may acceptance use client-predicted player sweeps, or must we show a server-authoritative block/reconcile? Either way a fresh proof must pin sweep-slide=a6a1c27c / physics-types=f3f5ca67 and record capsule-center separation >=0.65 m across contact plus one static-world Arcade control. Full next check is in review id 712. No source/build/fix claimed; issue stays open.

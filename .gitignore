@@ -79,6 +79,7 @@ website/public/articles.generated.json
 # ── Temp / cache ─────────────────────────────────────────────────────────────
 tmp/
 temp/
+.tmp.driveupload/
 build/cache/
 .dev/
 __pycache__/

@@ -47,3 +47,9 @@ RECOMMENDATION (not claimed here)
 - Keep in_review until attribution/occurrence evidence is fixed and verified in a journal.
 
 Confidence: high (pinned attempt JSON/current.json, journal over_budget and reviewer-wake events, wake events, 171-sample timing corpus). No source, build, or runtime behavior changed.
+
+## Scheduled independent review
+
+### 2026-11-30T16:38:59.293Z — rocket-league-redesign
+
+A bounded independent review was queued as wake wake-419c6311133b after 1087 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

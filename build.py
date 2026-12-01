@@ -28,6 +28,7 @@ import hashlib
 import json
 import datetime
 import threading
+from contextlib import contextmanager
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -41,6 +42,10 @@ from devscripts.path_containment import (
 )
 from devscripts.build_scheduler import scheduler_root as build_scheduler_root
 from devscripts.build_exclusive import acquire_exclusive_build
+from devscripts.dev_loop.build_resource_sampler import (
+    COMPILE_JOB_HARD_MAX, COMPILE_JOB_RAM_PER_JOB_MB,
+    COMPILE_JOB_RAM_RESERVE_MB, memory_aware_compile_job_capacity,
+)
 
 # ============================================================
 # CONFIG
@@ -121,19 +126,49 @@ _LAST_CURRENT_PROGRESS = 0.0
 # OBJ_DIR and PCH_OUTPUT are set per build mode after MODE is resolved below.
 
 EXE_NAME = os.environ.get("MIMITA_EXE_NAME", "mimita.exe")
-# Machine-wide policy serializes EXE builds. The default is capped at four
-# compiler jobs; MIMITA_BUILD_JOBS can set a lower or higher cap.
-_MAX_BUILD_JOBS = max(1, os.cpu_count() or 1)
+# Machine-wide policy serializes EXE builds. This is the executor's ceiling;
+# the live resource sampler controls how many tasks are admitted at a time.
+_LOGICAL_CPUS = max(1, os.cpu_count() or 1)
+_MAX_BUILD_JOBS = min(
+    COMPILE_JOB_HARD_MAX,
+    max(1, _LOGICAL_CPUS - 1) if _LOGICAL_CPUS > 1 else 1)
 try:
-    # Previous default: use all logical processors unless overridden.
     _requested_jobs = int(os.environ.get("MIMITA_BUILD_JOBS", "0"))
-    # _requested_jobs = int(os.environ.get("MIMITA_BUILD_JOBS", "4"))
-    # _requested_jobs = int(os.environ.get("MIMITA_BUILD_JOBS", "8"))
 except ValueError:
-    _requested_jobs = 4
+    _requested_jobs = 0
 if _requested_jobs > 0:
     _MAX_BUILD_JOBS = min(_MAX_BUILD_JOBS, _requested_jobs)
-BUILD_JOBS = _MAX_BUILD_JOBS
+
+
+def _available_ram_mb():
+    try:
+        import psutil
+        return round(psutil.virtual_memory().available / (1024 * 1024), 1)
+    except Exception:  # noqa: BLE001 - use one safe worker if sampling is absent
+        return None
+
+
+def _sample_worker_capacity():
+    available_mb = _available_ram_mb()
+    if available_mb is None:
+        return 1, {"available_ram_mb": None, "logical_cpus": _LOGICAL_CPUS,
+                    "reason": "ram_sample_unavailable"}
+    jobs = memory_aware_compile_job_capacity(
+        available_mb, _LOGICAL_CPUS, _requested_jobs)
+    return min(_MAX_BUILD_JOBS, jobs), {
+        "available_ram_mb": available_mb,
+        "logical_cpus": _LOGICAL_CPUS,
+        "reserve_mb": COMPILE_JOB_RAM_RESERVE_MB,
+        "per_job_mb": COMPILE_JOB_RAM_PER_JOB_MB,
+        "reason": "memory_and_cpu_capacity",
+    }
+
+
+BUILD_JOBS, _INITIAL_JOB_RESOURCE = _sample_worker_capacity()
+BUILD_JOBS_INITIAL = BUILD_JOBS
+BUILD_JOBS_PEAK = BUILD_JOBS
+WORKER_CAPACITY_HISTORY = []
+WORKER_RESOURCE_SAMPLES = []
 
 PCH_HEADER = os.path.join(SRC_DIR, "pch.h")
 BUILD_METRICS_START = time.time()
@@ -152,7 +187,12 @@ def write_build_metrics(result, link_reason=""):
             "compiled": compiled_count,
             "skipped": skipped_count,
             "cold_build": compiled_count >= 100 or pch_needs_build,
-            "jobs": BUILD_JOBS,
+            "jobs": BUILD_JOBS_PEAK,
+            "jobs_initial": BUILD_JOBS_INITIAL,
+            "jobs_final": BUILD_JOBS,
+            "jobs_peak": BUILD_JOBS_PEAK,
+            "worker_capacity_history": WORKER_CAPACITY_HISTORY[-128:],
+            "worker_resource_samples": WORKER_RESOURCE_SAMPLES[-240:],
             "mode": MODE,
             "lane": os.environ.get("MIMITA_LANE_ID", ""),
             "scheduler_root": str(build_scheduler_root()),
@@ -422,6 +462,111 @@ def progress_current(source_path):
             return
         _LAST_CURRENT_PROGRESS = now
     write_progress("compiling", current=source_path)
+
+
+class _LiveBuildGate:
+    """Change admitted compiler concurrency without killing active compilers."""
+
+    def __init__(self, capacity):
+        self.condition = threading.Condition()
+        self.capacity = max(1, int(capacity))
+        self.active = 0
+
+    def acquire(self):
+        with self.condition:
+            while self.active >= self.capacity:
+                self.condition.wait(timeout=0.25)
+            self.active += 1
+
+    def release(self):
+        with self.condition:
+            self.active = max(0, self.active - 1)
+            self.condition.notify_all()
+
+    def resize(self, capacity):
+        with self.condition:
+            old = self.capacity
+            self.capacity = max(1, int(capacity))
+            self.condition.notify_all()
+            return old
+
+
+def _record_worker_sample(capacity, resource):
+    global BUILD_JOBS, BUILD_JOBS_PEAK
+    sampled_utc = datetime.datetime.now(
+        datetime.timezone.utc).isoformat(timespec="milliseconds").replace(
+            "+00:00", "Z")
+    sample = {"time_utc": sampled_utc, "capacity": int(capacity), **resource}
+    WORKER_RESOURCE_SAMPLES.append(sample)
+    del WORKER_RESOURCE_SAMPLES[:-240]
+    old_capacity = BUILD_JOBS
+    BUILD_JOBS = int(capacity)
+    BUILD_JOBS_PEAK = max(BUILD_JOBS_PEAK, BUILD_JOBS)
+    if old_capacity != BUILD_JOBS:
+        event = {"event": "compile.worker_capacity_changed",
+                 "time_utc": sampled_utc,
+                 "old_capacity": old_capacity,
+                 "new_capacity": BUILD_JOBS,
+                 "available_ram_mb": resource.get("available_ram_mb"),
+                 "reason": resource.get("reason")}
+        WORKER_CAPACITY_HISTORY.append(event)
+        print(f"[BUILD WORKERS] capacity {old_capacity}->{BUILD_JOBS} "
+              f"ram_mb={resource.get('available_ram_mb')} "
+              f"reason={resource.get('reason')}", flush=True)
+    write_progress(
+        "compiling", jobs=BUILD_JOBS, jobs_initial=BUILD_JOBS_INITIAL,
+        jobs_final=BUILD_JOBS, jobs_peak=BUILD_JOBS_PEAK,
+        live_job_capacity=BUILD_JOBS,
+        worker_capacity_history=WORKER_CAPACITY_HISTORY[-128:],
+        worker_resource_samples=WORKER_RESOURCE_SAMPLES[-240:])
+
+
+@contextmanager
+def adaptive_executor(max_workers):
+    """Bound a pool once and resize its live admission limit from RAM samples."""
+    pool_max = min(_MAX_BUILD_JOBS, max(1, int(max_workers)))
+    capacity, resource = _sample_worker_capacity()
+    capacity = max(1, min(pool_max, capacity))
+    gate = _LiveBuildGate(capacity)
+    _record_worker_sample(capacity, resource)
+    stop_monitor = threading.Event()
+
+    def monitor():
+        while not stop_monitor.wait(5.0):
+            next_capacity, sample = _sample_worker_capacity()
+            next_capacity = max(1, min(pool_max, next_capacity))
+            previous = gate.capacity
+            if next_capacity > previous:
+                available = sample.get("available_ram_mb")
+                required = (COMPILE_JOB_RAM_RESERVE_MB
+                            + next_capacity * COMPILE_JOB_RAM_PER_JOB_MB + 128)
+                if available is None or available < required:
+                    next_capacity = previous
+            old = gate.resize(next_capacity)
+            _record_worker_sample(next_capacity, sample)
+            if old != next_capacity:
+                write_progress("compiling", worker_resize_event={
+                    "old_capacity": old, "new_capacity": next_capacity,
+                    "available_ram_mb": sample.get("available_ram_mb"),
+                    "time_utc": WORKER_RESOURCE_SAMPLES[-1]["time_utc"]})
+
+    monitor_thread = threading.Thread(
+        target=monitor, name="exe-build-capacity", daemon=True)
+    monitor_thread.start()
+    try:
+        with ThreadPoolExecutor(max_workers=pool_max) as executor:
+            def submit(function, *args, **kwargs):
+                def run_with_gate():
+                    gate.acquire()
+                    try:
+                        return function(*args, **kwargs)
+                    finally:
+                        gate.release()
+                return executor.submit(run_with_gate)
+            yield submit
+    finally:
+        stop_monitor.set()
+        monitor_thread.join(timeout=1.0)
 
 
 def ccache_stats():
@@ -982,7 +1127,7 @@ compile_started = time.monotonic()
 write_progress("compiling", current="", compiled=0, skipped=0,
                total=len(cpp_files))
 
-with ThreadPoolExecutor(max_workers=BUILD_JOBS) as executor:
+with adaptive_executor(_MAX_BUILD_JOBS) as submit:
 
     futures = []
 
@@ -993,7 +1138,7 @@ with ThreadPoolExecutor(max_workers=BUILD_JOBS) as executor:
         record_link_source(src, obj, "cpp")
 
         futures.append(
-            executor.submit(compile_cpp_file, src)
+            submit(compile_cpp_file, src)
         )
 
     for future in as_completed(futures):
@@ -1026,13 +1171,13 @@ with ThreadPoolExecutor(max_workers=BUILD_JOBS) as executor:
 # ============================================================
 
 recast_cpp_files = find_recast_cpp_files()
-with ThreadPoolExecutor(max_workers=BUILD_JOBS) as executor:
+with adaptive_executor(_MAX_BUILD_JOBS) as submit:
     futures = []
     for src in recast_cpp_files:
         obj = recast_obj_path(src)
         object_files.append(obj)
         record_link_source(src, obj, "recast")
-        futures.append(executor.submit(compile_recast_file, src))
+        futures.append(submit(compile_recast_file, src))
 
     for future in as_completed(futures):
         status, src = future.result()
@@ -1163,10 +1308,10 @@ for src_name in juice_sources:
     object_files.append(juice_obj)
     record_link_source(os.path.join(juice_src_dir, src_name), juice_obj, "vendored-c")
 
-with ThreadPoolExecutor(max_workers=BUILD_JOBS) as juice_executor:
+with adaptive_executor(_MAX_BUILD_JOBS) as submit:
 
     juice_futures = [
-        juice_executor.submit(compile_juice_file, src_name)
+        submit(compile_juice_file, src_name)
         for src_name in juice_sources
     ]
 

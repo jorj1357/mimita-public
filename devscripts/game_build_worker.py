@@ -508,6 +508,36 @@ def memory_aware_jobs(requested: int) -> tuple[int, dict]:
     return jobs, resource
 
 
+class _LiveCompileGate:
+    """Limit work admitted to a fixed-size pool while its capacity changes."""
+
+    def __init__(self, capacity: int):
+        self._condition = threading.Condition()
+        self._capacity = max(1, int(capacity))
+        self._active = 0
+
+    def acquire(self, stop_event: threading.Event) -> bool:
+        with self._condition:
+            while self._active >= self._capacity and not stop_event.is_set():
+                self._condition.wait(timeout=0.25)
+            if stop_event.is_set():
+                return False
+            self._active += 1
+            return True
+
+    def release(self) -> None:
+        with self._condition:
+            self._active = max(0, self._active - 1)
+            self._condition.notify_all()
+
+    def resize(self, capacity: int) -> int:
+        with self._condition:
+            old = self._capacity
+            self._capacity = max(1, int(capacity))
+            self._condition.notify_all()
+            return old
+
+
 class Progress:
     """Thread-safe live progress for one build."""
 
@@ -556,6 +586,11 @@ class Progress:
             "active_sources": [],
             "file_events": [],
             "jobs": jobs,
+            "jobs_initial": jobs,
+            "jobs_final": jobs,
+            "jobs_peak": jobs,
+            "worker_capacity_history": [],
+            "worker_resource_samples": [],
             "priority": priority,
             "object_cache": str(cache_dir.relative_to(ROOT)) if cache_dir.is_relative_to(ROOT) else str(cache_dir),
             "seeded_objects": seeded,
@@ -630,6 +665,45 @@ class Progress:
     def set(self, **kwargs) -> None:
         with self.lock:
             self.data.update(kwargs)
+            self._write_locked()
+
+    def record_worker_capacity(self, capacity: int, resource: dict) -> None:
+        """Persist live resource samples and each effective concurrency change."""
+        sampled_utc = utc_now()
+        with self.lock:
+            old_capacity = int(self.data.get("jobs") or 1)
+            sample = {
+                "time_utc": sampled_utc,
+                "capacity": int(capacity),
+                "available_ram_mb": resource.get("available_ram_mb"),
+                "cpu_percent": resource.get("cpu_percent"),
+                "reason": resource.get("reason"),
+            }
+            samples = self.data.setdefault("worker_resource_samples", [])
+            samples.append(sample)
+            del samples[:-240]
+            self.data["live_job_resource"] = resource
+            self.data["live_job_capacity"] = int(capacity)
+            if old_capacity != capacity:
+                event = {
+                    "event": "compile.worker_capacity_changed",
+                    "time_utc": sampled_utc,
+                    "elapsed_ms": round(
+                        (time.monotonic() - self.started_monotonic) * 1000, 3),
+                    "old_capacity": old_capacity,
+                    "new_capacity": int(capacity),
+                    "available_ram_mb": resource.get("available_ram_mb"),
+                    "cpu_percent": resource.get("cpu_percent"),
+                    "reason": resource.get("reason"),
+                }
+                history = self.data.setdefault("worker_capacity_history", [])
+                history.append(event)
+                self.data["jobs"] = int(capacity)
+                self.data["jobs_final"] = int(capacity)
+                self.data["jobs_peak"] = max(
+                    int(self.data.get("jobs_peak") or 1), int(capacity))
+                self._timing_locked(event)
+                self._append_locked(json.dumps(event, separators=(",", ":")))
             self._write_locked()
 
     def log(self, line: str) -> None:
@@ -2211,24 +2285,82 @@ def build(args: argparse.Namespace) -> int:
 
     def run_compile_batch(batch: list[tuple[dict, Path, Path]],
                           max_workers: int) -> None:
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = []
-            for item, obj, dep in batch:
-                if stop_event.is_set():
-                    break
-                futures.append(executor.submit(
-                    compile_one, item, obj, dep, time.monotonic(), utc_now()))
-            for future in as_completed(futures):
-                try:
-                    result = future.result()
-                except CancelledError:
-                    continue
-                if record_compile_result(result) == "failed":
-                    stop_event.set()
-                    for pending in futures:
-                        pending.cancel()
-                    if len(failures) >= args.max_errors:
+        if not batch:
+            return
+        from dev_loop.build_resource_sampler import COMPILE_JOB_HARD_MAX
+
+        pool_max = min(COMPILE_JOB_HARD_MAX, max(1, int(max_workers)),
+                       len(batch))
+        capacity, resource = memory_aware_jobs(args.jobs)
+        capacity = max(1, min(pool_max, capacity))
+        gate = _LiveCompileGate(capacity)
+        progress.record_worker_capacity(capacity, resource)
+        monitor_stop = threading.Event()
+
+        def monitor_capacity() -> None:
+            # The executor stays bounded; resource samples resize admission to
+            # it, so increases take effect immediately and decreases wait for
+            # active compiler processes to finish before admitting more work.
+            while not monitor_stop.wait(5.0) and not stop_event.is_set():
+                next_capacity, sample = memory_aware_jobs(args.jobs)
+                next_capacity = max(1, min(pool_max, next_capacity))
+                previous = gate.resize(next_capacity)
+                available_mb = sample.get("available_ram_mb")
+                if next_capacity > previous and available_mb is not None:
+                    required_mb = (
+                        sample.get("reserve_mb", 1024)
+                        + next_capacity * sample.get("per_job_mb", 384)
+                        + 128)
+                    if available_mb < required_mb:
+                        next_capacity = previous
+                        gate.resize(next_capacity)
+                progress.record_worker_capacity(next_capacity, sample)
+                if previous != next_capacity:
+                    progress.log(
+                        f"[BUILD WORKERS] capacity {previous}->{next_capacity} "
+                        f"ram_mb={sample.get('available_ram_mb')} "
+                        f"cpu={sample.get('cpu_percent')} "
+                        f"reason={sample.get('reason')}")
+
+        def compile_with_capacity(item: dict, obj: Path, dep: Path,
+                                  submitted: float, submitted_utc: str) -> tuple:
+            if not gate.acquire(stop_event):
+                return ("cancelled", item, 0.0,
+                        "cancelled before a compile slot became available",
+                        0.0, submitted_utc,
+                        (submitted - progress.started_monotonic) * 1000.0,
+                        None)
+            try:
+                return compile_one(item, obj, dep, submitted, submitted_utc)
+            finally:
+                gate.release()
+
+        monitor = threading.Thread(
+            target=monitor_capacity, name="game-build-capacity", daemon=True)
+        monitor.start()
+        try:
+            with ThreadPoolExecutor(max_workers=pool_max) as executor:
+                futures = []
+                for item, obj, dep in batch:
+                    if stop_event.is_set():
                         break
+                    futures.append(executor.submit(
+                        compile_with_capacity, item, obj, dep,
+                        time.monotonic(), utc_now()))
+                for future in as_completed(futures):
+                    try:
+                        result = future.result()
+                    except CancelledError:
+                        continue
+                    if record_compile_result(result) == "failed":
+                        stop_event.set()
+                        for pending in futures:
+                            pending.cancel()
+                        if len(failures) >= args.max_errors:
+                            break
+        finally:
+            monitor_stop.set()
+            monitor.join(timeout=1.0)
 
     def scan_entries(scan_list: list[tuple[dict, Path, Path]], *,
                      handled: set[str], quiet: bool) -> dict:
@@ -2715,7 +2847,7 @@ def build(args: argparse.Namespace) -> int:
                            preflight_candidates=len(to_build))
         preflight_started = time.monotonic()
         if to_build:
-            run_compile_batch(to_build, min(jobs, len(to_build)))
+            run_compile_batch(to_build, len(to_build))
             preflight_handled = {
                 normalized(item["path"]) for item, obj, dep in to_build
                 if not dep_is_stale(
@@ -2988,7 +3120,7 @@ def build(args: argparse.Namespace) -> int:
         outcome="failed" if failures else "ok")
     if work and not failures:
         stop_event.clear()
-        run_compile_batch(work, jobs)
+        run_compile_batch(work, len(work))
     compile_seconds = round(preflight_seconds + time.monotonic() - compile_start, 3)
 
     if failures:
@@ -3159,7 +3291,14 @@ def build(args: argparse.Namespace) -> int:
         "linker": args.linker,
         "linker_path": str(linker_path),
         "compiler_stamp": compiler_stamp,
-        "jobs": jobs,
+        "jobs": progress.data.get("jobs_peak", jobs),
+        "jobs_initial": progress.data.get("jobs_initial", jobs),
+        "jobs_final": progress.data.get("jobs_final", jobs),
+        "jobs_peak": progress.data.get("jobs_peak", jobs),
+        "worker_capacity_history": progress.data.get(
+            "worker_capacity_history", []),
+        "worker_resource_samples": progress.data.get(
+            "worker_resource_samples", []),
         "priority": args.priority,
         "compile_seconds": compile_seconds,
         "link_seconds": link_seconds,

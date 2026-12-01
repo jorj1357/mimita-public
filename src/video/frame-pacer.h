@@ -27,6 +27,9 @@ public:
     float frameTimeMs() const     { return mLastFrameMs; }
     float avgFrameTimeMs() const  { return mAvgFrameMs; }
     float targetFrameTimeMs() const;
+    // Split of the previous frame: work before pacing, and the paced sleep.
+    float lastWorkMs() const      { return (float)((double)mLastWorkUs / 1000.0); }
+    float lastSleepMs() const     { return (float)((double)mLastSleepUs / 1000.0); }
     float minFrameTimeMs() const  { return mMinFrameMs; }
     float maxFrameTimeMs() const  { return mMaxFrameMs; }
     float p99FrameTimeMs() const;
@@ -60,6 +63,8 @@ private:
     uint64_t mFrameStartUs = 0;
     uint64_t mFrameEndUs = 0;
     uint64_t mLastFrameUs = 0;
+    uint64_t mLastWorkUs = 0;
+    uint64_t mLastSleepUs = 0;
     float mLastFrameMs = 0.0f;
 
     static constexpr int HISTORY_SIZE = 120;

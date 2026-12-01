@@ -898,3 +898,31 @@ Occurrence 2026-11-29T23:28:41.934Z (issue-75bf96f2f287, wake-79f3052c4f01): wak
 ### 2026-11-30T02:22:31.042Z — build-wait-reviewer
 
 Occurrence from wait review issue-2db719a38dd2 (2026-11-30T00:20Z, build-wait-reviewer). Wake wake-7b00aa3dae14 for wait game-dll-build:2026-11-29T23:45:57.526Z was queued 2026-11-29T23:46:59.575Z, then claimed/launched under opencode at 2026-11-30T00:16:38.856/872Z: ~1779s (~29.6 min) from queue to usable activation, attempts=2, same wake id (no duplicate wake). Matches the late-dispatch class; no new issue.
+
+## Agent suggestion
+
+### 2026-11-30T17:21:31.728Z — build-wait-reviewer
+
+Direct evidence 2026-11-30 (wait_id game-dll-build:2026-11-30T16:13:41.147Z, issue issue-ab673d98eb1d): build_friction.wake_reviewer's immediate 'agent-wake.py run --once' exceeded its 30s timeout at 16:15:16.937Z (dev-loop.wait.issue-failed, run 20261130_072103). Because TimeoutExpired is not caught in build_friction.py wake_reviewer, the dev-loop never writes dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake for this wait even though the issue was created and wake-7bb46fe1b253 was queued once at 16:14:46.475Z. Dispatch then lagged: codex claimed/launched 16:39:00.7Z (~24 min), wake.retry to opencode 17:12:41.5Z, opencode claimed/launched 17:12:43.3Z (~58 min). Suggested smallest next check/fix: catch subprocess.TimeoutExpired in wake_reviewer and return {queued:..., launch_error:'timeout'} (or emit over_budget before launching) so the wait record survives; verify with a synthetic over-budget wait that over_budget and reviewer-wake events are present. Additive to the existing codex-model/no-daemon late-dispatch cause, not a duplicate.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T17:21:34.054Z — build-wait-reviewer
+
+Message: `msg-0861e236848d` (message)
+
+Subject: Wake-record timeout drops over_budget events for issue-ab673d98eb1d
+
+Review request: wait-record loss on wake timeout for issue-ab673d98eb1d. For wait_id game-dll-build:2026-11-30T16:13:41.147Z the dev-loop logged wait.issue-failed at 16:15:16.937Z because wake_reviewer's 'agent-wake.py run --once' exceeded 30s (subprocess.TimeoutExpired uncaught), so wait.over_budget and wake.reviewer-wake were never written even though the issue and one queued wake exist; dispatch then lagged ~24 min (codex) and ~58 min (opencode retry). I appended the evidence on issue-84c584957e65. Please confirm the smallest next check/fix (catch TimeoutExpired / emit over_budget before the launch) and who should own it.
+
+## Agent suggestion
+
+### 2026-11-30T17:26:24.137Z — build-wait-reviewer
+
+Discriminating datapoint for the wake-record timeout (build-wait-reviewer): wait_id game-dll-build:2026-11-30T15:19:25.313Z (issue-74869cf91906) DID record both dev-loop.wait.over_budget and dev-loop.wait.reviewer-wake in run 20261130_072103 (events.jsonl lines 187-188, 15:20:37.658-659Z), while wait_id game-dll-build:2026-11-30T16:13:41.147Z failed at line 226 (agent-wake.py run --once timed out after 30s). So the loss is intermittent and tied to the launch subprocess exceeding 30s, not to the issue/wake creation. Smallest check: catch subprocess.TimeoutExpired and emit wait.over_budget before the launch, then treat launch success separately, so a slow adapter cannot erase the wait event.
+
+## Agent suggestion
+
+### 2026-12-01T04:07:18.083Z — build-wait-reviewer
+
+Recurrence evidence (build-wait-reviewer, 2026-12-01): the late-dispatch path is still active. For issue-7bab484f6a09 the single wake request wake-c2a4be16cd30 was queued 2026-12-01T03:30:42.028Z. It was claimed/launched to primary adapter `codex` at 03:30:49.828Z / 03:30:49.907Z (pid 29960) but produced no reviewer progress; the scheduler then recovered it as "stale launched request" at 03:57:49.490Z (wake.retry -> opencode) and only actually launched the reviewer at 03:57:50.959Z (pid 11400). Queued-to-actual-reviewer-launch = ~27m 9s. Journal: `.dev/agent-wake/events.jsonl` (wake.queued/claimed/launched, wake.retry, claimed/launched opencode); request `.dev/agent-wake/requests/wake-c2a4be16cd30.json` shows attempts=2, child_pid=11400. This is the same no-daemon/stale-recovery delay class described here. No fix claimed.

@@ -54,6 +54,27 @@ You don't. Use `maxFrames` in the terminal or settings to cap FPS. If the frame 
 
 # Performance Rules
 
+## Long-horizon actor scale goal — 2026-11-30
+
+The aspirational target is **1,000,000 concurrent actors in one
+server-authoritative logical session**, with the existing client target of
+240 FPS and authoritative server target of 60 Hz sustained at their stated
+99.99% gates. This is a goal, not measured capability or a capacity promise.
+The meaning of “one server” (one logical session vs one OS process) and the
+human/NPC mix are unresolved; track the target under
+`issue-ac8e7ff695f5` before treating it as a benchmark workload.
+
+For the report that looking toward NPCs lowers FPS, use a matched live
+comparison before assigning a cause: same build, map, active NPC count,
+workload, camera, and sample duration; compare facing the NPC group with facing
+away. Record visible and submitted/culled actor counts, per-frame timing and
+render scopes, CPU/GPU load, and matching server tick data. `npcs_active` alone
+cannot distinguish rendering cost from simulation or animation work. Keep the
+user's report as an observation until such a pinned comparison exists.
+
+Evidence/context: `ctx-ac600809297f`; `issue-549680e53b26`;
+`issue-8bfc1ca56222`; scale target `issue-ac8e7ff695f5`.
+
 ## Device range and frame-time goals
 
 The engine should remain usable on low-power computers, including systems
@@ -291,3 +312,91 @@ is claimed by this plan. The related combat reports (NPC effectiveness and
 stuck geometry, apparent low direct-hit damage, and floating character impact
 marks) have separate behavior owners and should be diagnosed alongside the
 performance sample without conflating their pass/fail evidence.
+
+## Frame pacing contract — 2026-12-01
+
+Status: **PROPOSED**, owner: client frame pacing (`src/video/frame-pacer.cpp`,
+`src/engine/engine-tick.cpp`). No behavior change is claimed by this section
+until the matching code and a pinned run exist.
+
+### `maxFrames` semantics
+
+- `maxFrames = 0` means **no cap** (`FramePacer::endFrame` does not sleep).
+- Any finite value is an **engine cap**, not a display setting: the frame
+  completes at `>= 1000 / maxFrames` ms because the pacer sleeps only the
+  remaining time after the frame work.
+- A correct cap adds **no jitter**: the pacer waits to a deadline and never
+  sleeps a full target after already doing the work.
+- UI presets: `60`, `144`, `240`, `Unlimited (0)`. The slider accepts `0..999`;
+  `0` renders as "Unlimited".
+- The cap cannot create FPS. If frame work exceeds the target, the result is
+  `1000 / work` and the run reports `client.frame.cap.missed`. This is a
+  workload failure, not a pacer failure.
+
+### Frame profiles
+
+| Profile | Target | Per-frame gate | Visual scope |
+|---|---|---|---|
+| Normal | 240 FPS (4.167 ms) | 99.99 % <= 4.167 ms, 0 > 8.334 ms, jitter p99.99-p50 <= 1.0 ms | full |
+| Ultra performance | 1.0 ms | 99.99 % <= 1.0 ms, 0 > 2.0 ms | no shadows, post-FX, outlines, blood/decals; lowest LOD; far actors frozen |
+| Uncapped | `maxFrames = 0` | measurement only; report `1000 / work` | as configured |
+
+`144` is the recommended play cap when 240 is not held: 6.94 ms of headroom
+makes it the cheapest consistency target. Visible 240 FPS still requires a
+240 Hz display.
+
+### Per-phase frame budgets (Normal)
+
+| Phase | Budget |
+|---|---|
+| Simulation (fixed 60 Hz work amortized to the frame) | <= 1.0 ms |
+| Render (world + actors + shadows) | <= 2.0 ms |
+| UI/HUD | <= 0.5 ms |
+| Presentation (animation, cosmetics, effects) | <= 1.0 ms |
+
+### Evidence contract
+
+Good events:
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `client.frame.gate` | 1 Hz | frames, p50/p95/p99/p99.99/max ms, over_budget, jitter, target_ms, work_ms, sleep_ms, actual_ms, max_frames, profile | the frame distribution and the pacer's contribution |
+| `client.frame.profile` | profile change | profile, target_ms, max_frames, display_hz | the run identity for the gate |
+
+Bad events:
+
+| Event | When | Means |
+|---|---|---|
+| `client.frame.over_budget` | a frame exceeds the profile gate | a budget miss; includes top self-time scopes |
+| `client.frame.cap.missed` | actual frame time exceeds the cap by > 0.5 ms | the cap is not being held; workload or pacer defect |
+| `perf.scope.saturation` | `MAX_SCOPES_PER_FRAME` is reached | profiling evidence is being dropped |
+
+### Acceptance
+
+- Normal: 10-minute steady window, every rendered frame in the window is
+  `<= 4.167 ms` (99.99 % gate plus the hard max above), with the profile and
+  display refresh recorded.
+- Ultra: every frame `<= 1.0 ms`, same window rules.
+- A cap test (`144` and `240`) shows `actual_ms` within `+/-0.2 ms` of the
+  target while `work_ms` is below the target.
+- The gate event must parse; a truncated payload is a failed run.
+
+### Current state (facts, 2026-12-01)
+
+- `FramePacer::endFrame` sleeps `remaining - 500 us` with no high-resolution
+  timer; `timeBeginPeriod(1)` is absent. Targets below ~15.6 ms therefore
+  overshoot to a timer tick, which is why `144` currently produces
+  approximately 40-64 FPS while `999` (target 1 ms) usually does not sleep at
+  all and shows the raw workload ceiling (200-400 FPS).
+- `VideoSettings` and `FramePacer` both clamp `maxFrames` to `10..999`, so `0`
+  is currently unreachable and `9999` is silently clamped to `999`.
+- The 60-frame `performance.resource-window` record exceeds the 16 KB host log
+  payload limit, is truncated by `host-log-bridge-module.cpp`, and lands in the
+  journal as an unparsable `{"raw": ...}` field.
+
+### Decision log
+
+- 2026-12-01 — `maxFrames = 0` is "no cap"; finite values are exact engine
+  caps. Presets 60/144/240/Unlimited. Rationale: the current clamp makes the
+  setting act as a sleep target, and users see 40 FPS at a 144 setting. Context:
+  user request 2026-12-01; `issue-549680e53b26`.

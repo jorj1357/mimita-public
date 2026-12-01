@@ -91,3 +91,9 @@ DEFINITIVE SOAK RESULT (gen 805, run 20261127_185140): 51 kicks, 51 wheels, side
 Via issue-intake; supports unspecified:
 
 > We need to ensure that there's no bouncing for the wheels. The wheels just sit and you just land on the ground flat. There's no bouncing at all in the actual game. ... my wheels need absolutely zero jitter. ... When I'm on the ground, I need, I think like full friction because right now I don't have full friction on the ground. And I don't just, I need to naturally come to a rest on just my wheels like every single time.
+
+## Agent suggestion
+
+### 2026-12-01T16:38:33.900Z — codex-vehicle-playtest-20261201
+
+2026-12-01 human playtest addendum (not independently reproduced): user reports the car does not consistently settle on its wheels, may float or rest on the front/edge, and can take roughly 2–3 s to approach a partial rest; wheel-over-body is described as spawn-only. Current live run `20261201_162405` is a one-player Free Play run and recent client input samples are idle/unfocused, so it does not prove the landing report. Keep this separate from the 2026-11-26 randomized high-spin settling fuzz, which tested a different tumbling case. Next human baseline should capture a controlled drop/landing with pose/up vector, wheel mask, support/contact normals, bounce, penetration and settled duration. No code change or physics cause claimed.

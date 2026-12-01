@@ -58,6 +58,24 @@ Run cheapest first. Stop at the first failure and report the owner.
 - Cost: milliseconds.
 - Failure: unreadable or changing source tree.
 
+#### Source inventory exclusions
+
+The source manifest and its change watcher cover build inputs only. Excluded
+root directories are not source files, compiler inputs, or revision inputs.
+The root inventory stamp must be based on eligible root entries so adding,
+removing, or changing files beneath an excluded root does not invalidate or
+rescan the source inventory.
+
+`.tmp.driveupload/` is an excluded, local-only staging directory for Drive
+uploads. It is Git-ignored and excluded from the manifest's C++ inventory and
+source-change watcher. Upload contents must never affect a build revision,
+manifest retry, compiler input, or object-cache identity. If a file is meant to
+be built, move it into a tracked source/config path before requesting a build.
+
+This exclusion applies to files under the directory and to creating/removing
+the directory itself. Keep the rule aligned in `.gitignore` and
+`devscripts/source_manifest.py` (`EXCLUDE_DIRS` and root inventory stamps).
+
 ### C1 — dependency and fan-out
 
 - Read compiler `.d` files for the snapshot.

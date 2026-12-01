@@ -508,3 +508,97 @@ off the fixed tick (last published mesh + local-planner fallback until publish)
 is the highest-value next phase; loop control cannot fix a 30-1400 ms single
 actor.
 Context: `issue-8bfc1ca56222`; signal sent to the nav owners 2026-11-30.
+
+## Loop deadline and precise wait — 2026-12-01
+
+Status: PROPOSED. Measured code defect (audit S1/S2): the dedicated loop resets
+`accumulator = 0.0` after a step and then sleeps `SERVER_DT - accumulator`, so
+every loop period is `tick_ms + 16.667` (+ OS sleep overshoot). A 1.5 ms tick
+cannot exceed ~55 Hz, a 12 ms tick ~35 Hz; with the default Windows timer
+resolution it is lower still.
+
+Rules:
+
+- The loop waits to a **deadline**: `nextTick += SERVER_DT`, then wait until
+  `nextTick`. Never sleep a full tick after already ticking.
+- If the loop is more than one tick behind, reset the deadline to
+  `now + SERVER_DT` (one step + drop, as decided) and log the drop.
+- The process enables a 1 ms waitable timer (`timeBeginPeriod(1)` or an
+  equivalent high-resolution wait) for the server lifetime.
+- The client `FramePacer` uses the same precise-wait helper. Two independent
+  pacing implementations are forbidden.
+
+Evidence: `server.tick.rate` (good, 1 Hz), `server.tick.catchup` (bad when it
+repeats), and a new `server.loop.phase` (good, 1 Hz) covering poll, receive,
+ICE, snapshot send, logger, sleep, and the sum of tick time. The gap
+`loop_avg - tick_avg - sleep_avg` must be <= 1 ms.
+
+Acceptance: a 0-NPC and a 9-NPC run produce >= 59.9 ticks/s in every 1 s
+window, with tick cost unchanged, and 0 `server.tick.catchup` storms.
+
+## Actor tick budget — 2026-12-01
+
+Status: PROPOSED. The measured tail is one actor consuming the tick.
+
+Two budget kinds, never mixed:
+
+- **Authority** (movement, collision, contacts, damage, death, targeting
+  outcome) is bounded by **work caps**, never by a wall-clock abort. Aborting a
+  collision or contact mid-step makes the result timing-dependent and
+  therefore non-deterministic.
+- **Presentation** (animation, aim, pose, cosmetics) may be bounded by a
+  wall-clock slice and skipped.
+
+Rules:
+
+- Soft slice 0.5 ms per actor per tick for non-authoritative stages.
+- Authority worst case is bounded by explicit caps: <= 64 target candidates,
+  <= 2.0 ms of path work per plan tick, and the existing collision candidate
+  caps.
+- When an actor exceeds its slice, skip only presentation stages; the
+  authoritative stages for that tick still complete.
+- One slow actor may not extend the tick past the budget: if the caps are hit,
+  the work is deferred to the next tick, never silently dropped.
+- Emit `npc.actor.slice.exceeded` (bad) with actor, stage, ms, and skipped
+  stages, at most once per actor per second.
+- Emit `server.tick.deferred.authoritative` (bad) if any authoritative stage is
+  ever deferred; acceptance requires zero.
+
+Acceptance: 99 NPCs, 10 minutes: NPC AI + navigation + animation <= 1.0 ms
+total per tick; authoritative NPC physics <= 3.0 ms (separate budget); 0
+authoritative deferrals; 0 ticks > 100 ms.
+
+## Director and flow field — 2026-12-01
+
+Status: PROPOSED. This is how the group plans without 99 independent planners.
+
+- **One Director** runs at 1-4 Hz and computes the group plan: objective, lane
+  assignments, squad focus, cover slots, spawn assignments. It writes a small
+  assignment table (`actor -> lane/slot/goal/target hint`).
+- **One flow field** per objective and map region gives a direction per
+  navigation cell. An actor's route query becomes an O(1) cell lookup; steady
+  state has **zero path queries**.
+- Per-actor planning is limited to <= 1/s, plus event replans (stuck, damaged,
+  target died, objective changed), capped at 2 scheduled + 4 forced plans per
+  tick.
+- Navigation mesh and graph chunk builds run off the fixed tick (worker or
+  <= 2 ms/tick) and publish atomically; actors use the last published mesh and
+  the local planner while it is stale (stale limit 1 s).
+- Target selection uses one actor table plus a spatial grid built once per
+  tick; full-roster scans inside the per-actor loop are forbidden.
+
+Evidence: `npc.plan.budget` (good, 1 Hz: planned, deferred, forced,
+oldest_age_ms), `npc.nav.deferred` (good), `npc.flowfield.published` (good).
+Bad: `npc.plan.overdue` (oldest plan older than 1.5 s), `npc.nav.on-tick`
+(a build ran on the tick).
+
+Acceptance: 99 NPCs: <= 6 plans per tick, 0 path queries in steady state, 0
+nav builds on the tick, and the NPC AI/nav budget above holds.
+
+## Decision log
+
+- 2026-12-01 — Loop deadline + precise wait; authority bounded by work caps,
+  presentation by slice; one Director plus flow field; plan <= 1/s per actor.
+  Rationale: the loop double-sleeps after a tick, and the measured tail is one
+  unbounded actor. Context: user direction 2026-12-01; audit S1/S2/N1-N6;
+  `issue-8bfc1ca56222`.

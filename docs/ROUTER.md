@@ -113,7 +113,7 @@ systems first. Use this default order:
 | Animation, rigs, monster/NPC clips, arbitrary body parts, flying/crawling actors | `docs/specs/animations/animations.md`, `docs/specs/animations/animation-and-weapon-pose-editor.md`, `docs/specs/avatar/avatar-editor.md`, `docs/skills/spec-behavior-review-v1.md` |
 | Multiplayer or server behavior | `docs/specs/networking/networking.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/networking/npc-damage-batching.md`, `docs/specs/networking/presentation-authority-boundary.md` |
 | Spec-first planning for multi-pass, networked, batched, or cross-owner work | `AGENTS.md` gate 0e, `docs/specs/README.md`, `docs/workflows/spec-first.md`, `docs/specs/networking/npc-damage-batching.md` (worked example) |
-| Logging or diagnostics | `docs/specs/debug-logging/debug-logging.md`, `docs/skills/logging-checker-v1.md` |
+| Logging or diagnostics | `docs/specs/debug-logging/debug-logging.md`, `docs/specs/debug-logging/actor-motion-diagnostics.md`, `docs/skills/logging-checker-v1.md` |
 | Performance | `docs/specs/performance/performance.md`, `docs/specs/performance/perf-report-overlay.md`, `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/server-tick-budget.md`, `docs/specs/performance/magic-wand-computational-architecture.md`, `docs/specs/hotreload/hot-layer-latency-and-language.md`, `docs/skills/efficiency-checker-v1.md` |
 | Visibility culling, LOD, offscreen work, or efficiency backlog | `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/performance.md`, `docs/specs/gui/guiv2.md`, `docs/architecture/collision/collision.md` |
 | Screenshots at a specific tick or visual proof | `docs/specs/dev-loop/visual-proof-screenshots.md`, `docs/specs/dev-loop/scenario-input-recording.md`, `docs/workflows/runtime-scenario-validation.md` |
@@ -200,4 +200,3 @@ Exact ownership and generated matrix output come from
 `build/source-manifest.json` and `config/source-owners.json`, never from a
 hand-maintained path list. Generated views are not edited by hand. Do not add
 claims JSON, lock files, or a second status document.
-

@@ -381,3 +381,29 @@ Occurrence 2026-11-30T06:01:59.665Z (issue-8294988ea99b): game-dll-build wait re
 ### 2026-11-30T06:41:58.859Z — build-wait-reviewer
 
 Occurrence 2026-11-30T06:31:41.903Z (issue-4e4b48de2dc4): game-dll-build wait reason is again a mid-JSON truncated tail beginning '84.939,"build_attempt_id":"game-dll-20261130T063141916159Z-d8140e",...' (attempt id, source_generation, generation buried mid-string; no readable stage). Same source path dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]. Suggested smallest check: emit a structured last-stage summary plus a compile-phase heartbeat into game_build_detail when the budget fires.
+
+## Agent suggestion
+
+### 2026-12-01T04:07:00.736Z — build-wait-reviewer
+
+Recurrence evidence (build-wait-reviewer, 2026-12-01): the reason-field defect is still present. Issue issue-7bab484f6a09 (wait_id game-dll-build:2026-12-01T03:29:39.208Z) carries evidence.reason = `26.472,"build_attempt_id":"game-dll-20261201T032939278356Z-399534","source_generation":14,"generation":946,"revision":"3721d020…","progress_write_ms":23.498,"record_overhead_ms":26.526}` — a mid-JSON tail of the most recent [GAME_STAGE] line, not a readable message. Source confirmed at devscripts/dev-loop.py:3129-3160 (_record_game_build_output sets game_build_detail = line.rstrip()[-240:]) and used as reason at dev-loop.py:3915. Acceptance in this issue (readable reason from parsed stage/event) is still unmet. No fix claimed.
+
+## Agent suggestion
+
+### 2026-12-01T19:19:55.865Z — build-wait-reviewer
+
+Occurrence 2026-12-01T18:18:50.906Z (build-wait-reviewer, wake-428d12a62658, review id 719 on issue-aeda7cf7f3b9): evidence.reason is again a mid-JSON tail, not a readable stage summary: 45875.0,build_attempt_id:game-dll-20261201T181850977988Z-adebc8,source_generation:0,generation:950,...,progress_write_ms:10.675,record_overhead_ms:12.568. It is the last 240 chars of a worker row that set game_build_detail (devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]), read as reason in check_wait_budget (~line 3915). Same unchanged defect. The waited-on attempt game-dll-20261201T181850977988Z-adebc8 was a real whole-DLL recompile (659 sources, jobs=3) that then failed at attempt_timeout after 1084.031s (expected 150s), so only the reason text is defective here, not the wait itself. Journal logs/2026-12-01/20261201_162405/dev-loop/events.jsonl line 82. Acceptance in this issue (readable reason from parsed stage/event) is still unmet. No duplicate issue filed; no fix claimed.
+
+## Occurrence
+
+### 2026-12-01T19:28:39.690Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-12-01T19:07:02.459Z (issue-28d358433265): evidence.reason is again a mid-JSON tail (incremental","raw":"tree SSA incremental ... 'record_overhead_ms":8.095), not a readable stage summary. The 60.963s wait fired during a SUCCESSFUL incremental build (gen 952, attempt game-dll-20261201T190702548487Z-028f7d, total 64.25s; compile 36.781s dominated by vehicle-system.cpp 33.111s and physical-entity.cpp 27.749s at jobs=10, object scan 9.64s, link 4.891s). Same root: dev-loop._record_game_build_output detail = line.rstrip()[-240:], read as reason in check_wait_budget.
+
+Evidence: {"build_attempt_id": "game-dll-20261201T190702548487Z-028f7d", "build_total_seconds": 64.25, "generation": 952, "issue": "issue-28d358433265", "reason_tail": "incremental\",\"raw\":\"tree SSA incremental ...\"record_overhead_ms\":8.095", "source": "devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]", "wait_id": "game-dll-build:2026-12-01T19:07:02.459Z"}
+
+## Agent suggestion
+
+### 2026-12-01T19:29:33.232Z — build-wait-reviewer
+
+Fresh occurrence 2026-12-01T18:47:12Z (issue-331459e884a6, wait game-dll-build:2026-12-01T18:46:11.948Z). evidence.reason is again a mid-JSON tail, not a readable stage summary: 53156.0, build_attempt_id game-dll-20261201T184612010579Z-ee1ef4, source_generation 9, generation 951, revision 0c6d..., progress_write_ms 11.185. It is the last 240 chars of a worker row set by dev-loop _record_game_build_output (detail = last 240 chars) and read as the wait reason. The waited-on attempt ee1ef4 compiled 350 TUs and failed at link after 978.485s (undefined vehiclePhysicsTraceEnabled), so only the reason and identity fields are defective. Same record carries stale identity: evidence.build_id is 2026-11-30T06:53:14.724296Z (prior EXE artifact) and structured generation is null while the in-flight attempt was ee1ef4; the embedded gen 951 also disagrees with the attempt summary recorded generation 949. No duplicate issue filed; fix remains owned here. Evidence: build_attempt_id game-dll-20261201T184612010579Z-ee1ef4, issue issue-331459e884a6, stale_build_id 2026-11-30T06:53:14.724296Z, structured_generation null, attempt_generation 949, embedded_generation 951, total_seconds 978.485, wait_id game-dll-build:2026-12-01T18:46:11.948Z.

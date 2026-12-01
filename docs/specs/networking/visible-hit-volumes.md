@@ -115,11 +115,14 @@ Rules:
 
 ```text
 hit.volume.built       actor, tick, part count, pose hash
-hit.traced             source, actor, part, point, distance
-hit.claim.accepted     shooter, target, part, tick
-hit.claim.rejected     shooter, target, reason
-hit.part.disagreement  claimed part, server part, point
-hit.fallback.capsule   actor, reason
+hit.traced             request, weapon, source, actor, pose tick/hash, part,
+                       point, distance, hit/miss, world-block distance
+hit.claim.accepted     request, shooter, target/generation, weapon, part,
+                       action tick, rendered-world tick, pose hash
+hit.claim.rejected     request, shooter, target/generation, weapon, action
+                       tick, rendered-world tick, first failed gate, reason
+hit.part.disagreement  request, claimed part, server part, point, pose hash
+hit.fallback.capsule   actor, tick, reason
 ```
 
 These events make visible = hit auditable from a run journal.
@@ -168,3 +171,10 @@ projection of the actor's visible pose.
   surface.
 - No per-query allocation appears in the tick profile.
 - The journal shows `hit.volume.built` and `hit.traced` for a proven shot.
+- Every predicted LMG hit that is reconciled has a request-correlated server
+  result and client outcome. A cooldown rejection has a cooldown reason and
+  cannot be reported as `hit.claim.rejected` or a geometric `HIT MISS`.
+- In Juggernaut Horde, a direct valid claim against an NPC is checked against
+  the same retained visible-pose volume on the server. Any true rejection
+  names the first failing gate and the trace pose/tick; unexplained rejection
+  count is zero.

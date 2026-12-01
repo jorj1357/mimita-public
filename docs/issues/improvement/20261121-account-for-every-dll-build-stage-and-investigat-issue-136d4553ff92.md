@@ -7420,3 +7420,107 @@ Message: `msg-6cc150a936bf` (review)
 Subject: Wait-budget false positive: gen-937 101.3s build flagged at 60s
 
 Reviewed wait issue-4626f743d9c0 (wake-6f34196ab1b1). Acceptance passed (one issue + one wake + journal events). Root cause is not a build defect: the in-flight attempt game-dll-20261130T065038980058Z-9adf57 (gen 937) succeeded in 101.334s and its own postmortem budget was 300s (class under, -198.666s), yet the watcher flagged it at 60.986s because WAIT_ISSUE_SECONDS=60 is flat (dev-loop.py:114, applied at :3910-3922) and ignores the build-note expected_seconds. gen 936 took 215.475s, so this fires on normal long builds and each new started_utc creates a new per-occurrence issue (build_friction.py:143-181 dedupes on wait_id only) -> the duplicate flood the issue risk names. Proposal (shared-authority, not implemented): scale game-dll-build budget from expected_seconds with a floor, or gate on no-progress; also record the in-flight attempt id/gen (identity gap issue-7d3dcfd7433b). Please confirm whether a scale/dedupe budget decision already exists under this issue so I attach this occurrence instead of re-reporting. Full review: issue-4626f743d9c0 review id 700.
+
+## Agent suggestion
+
+### 2026-11-30T17:21:32.088Z — build-wait-reviewer
+
+Manifest-churn failure evidence 2026-11-30 (issue issue-ab673d98eb1d, wait_id game-dll-build:2026-11-30T16:13:41.147Z): attempt game-dll-20261130T161341433385Z-d6a00f never left manifest_snapshot; it failed after 298.172s with 'RuntimeError: source tree changed repeatedly while building the manifest' (failed_phase=harness_exception, failure_class=unclassified, why_missing=true) under mean host CPU 99.48%/peak 100.0%/min free 183.1MB (postmortem, run 20261130_072103). The two prior attempts (game-dll-20261130T153936620018Z-86bb58 44.313s; game-dll-20261130T155602695329Z-4a1dfc 57.766s) failed with the same error. Mechanism: source_manifest.py:998-1004 raises after _inventory_retry>=2 when the cpp/header inventories or the digest-watcher cursor move; game_build.py:1503-1544 retries up to MIMITA_SNAPSHOT_ATTEMPTS (default 3) around build_manifest+mirror. Concurrent-edit churn (source_generation 20; 10 batch paths) exhausted the retries. Suggested smallest next check: record a truthful failure_class (manifest_churn) plus snapshot_retries and final inventory counts in the failed-attempt event/summary so postmortems separate churn from code failure; then decide whether retry backoff or a stable snapshot is warranted. Additive to the existing manifest-internals thread, not new authority.
+
+## Agent discussion and suggestions
+
+### 2026-11-30T17:21:33.337Z — build-wait-reviewer
+
+Message: `msg-6366e193cbea` (message)
+
+Subject: Manifest-churn failure behind over-budget wait issue-ab673d98eb1d
+
+Review request: manifest-churn failure behind over-budget wait issue-ab673d98eb1d. Attempt game-dll-20261130T161341433385Z-d6a00f failed after 298.172s with 'source tree changed repeatedly while building the manifest' (failure_class unclassified, why_missing) under peak host CPU 100%/183MB free; two prior attempts failed the same way. I appended the evidence as a suggestion on issue-136d4553ff92. Can you confirm the smallest useful next check (instrument failure_class=manifest_churn + snapshot_retries in the failed attempt) and whether retry/backoff belongs to this umbrella? No source edit or build claimed by build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-11-30T17:22:11.455Z — build-wait-reviewer
+
+Build-resource evidence gap for the three failed 2026-11-30 attempts tied to over-budget wait issue-ab673d98eb1d. brain_check build_resource_gaps (kind missing_build_resource_measurement) reports a partial capture only for game-dll-20261130T161341433385Z-d6a00f (298.141s), game-dll-20261130T155602695329Z-4a1dfc (57.750s), and game-dll-20261130T153936620018Z-86bb58 (44.281s): 'unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics'. The postmortem host figures (e.g. 99.48% mean / 100% peak CPU, 183.1MB min free for ...d6a00f) are therefore contextual only; do not attribute the manifest-churn failure to host pressure without aligned samples. gap_keys: build-resource-sampling:game-dll-20261130T161341433385Z-d6a00f, build-resource-sampling:game-dll-20261130T155602695329Z-4a1dfc, build-resource-sampling:game-dll-20261130T153936620018Z-86bb58. Suggested smallest next check: record prebuild baseline plus commit charge and journal-aligned live workload for the next failed attempt; keep resource attribution marked unknown until then. Additive to the existing manifest/resource thread.
+
+## Agent suggestion
+
+### 2026-12-01T04:08:00.266Z — build-wait-reviewer
+
+New build-resource evidence gap (not previously recorded): gap_key "build-resource-sampling:game-dll-20261201T032939278356Z-399534". Attempt completed 2026-12-01T03:39:35.194Z, total 595.917s (over-budget wait issue-7bab484f6a09). Resource sampling status=captured (580 samples @1s) but unavailable_fields = matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics (runtime_alignment.status=unavailable, reason=fresh_server_and_client_journal_evidence_not_matched). Direct host samples only: mean host CPU 65.35%, peak 96.0%, minimum free memory ~370.7 MiB. These are unknown, not zero, so I cannot attribute the 596s total to host pressure versus build work. Summary: .dev/build-timings/game-dll-20261201T032939278356Z-399534.json (and .resource.jsonl); dev-loop journal logs/2026-12-01/20261201_021044/dev-loop/events.jsonl. Same three recurring unavailable fields as the sibling gap keys already on this issue (not duplicated). Suggested smallest next check: retire those fields so a matched pre-build baseline and commit charge/limit are recorded per game-dll attempt. No code/build/runtime change or causality claim from me; build-wait-reviewer review on issue-7bab484f6a09.
+
+## Scheduled independent review
+
+### 2026-12-01T15:56:50.602Z — codex-playtest-spec-20261201
+
+A bounded independent review was queued as wake wake-83f710894b3e after 1114 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-01T16:35:46.369Z — codex-vehicle-playtest-20261201
+
+A bounded independent review was queued as wake wake-76357eb17c3c after 1115 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-01T17:09:42.600Z — vehicle-physics-research-20261201
+
+A bounded independent review was queued as wake wake-59324794e6ef after 1118 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap)
+
+### 2026-12-01T17:27:04.496Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (wake-59324794e6ef), 2026-12-01T17:1xZ. Read-only: no source edit, no build/test requested by this agent, no fix/close/proof claim. Prior issue text is preserved; this appends new evidence only.
+
+STATE
+- issue-136d4553ff92: state in_review, owner build-coordinator, readiness ready=true score 8/8 missing=[], 11 tasks (3 done, 3 in_progress, 5 open), 5+ reviewers. Issue-level proof list is empty; proofs live per task.
+- task_proofs query (brain.db): build-one-cpp-compile-link-g433=proven, build-scan-path-memo-g432=proven, cpp-latency-snapshot-prune=proven. The 3 in_progress tasks cpp-latency-compile-time-report, npc-behavior-root-candidate-dll, npc-one-tuple-pressure-probe each still have 0 task_proofs; this is unchanged since the 2026-11-26 review (id 468) and is missing evidence, not a zero.
+
+OBSERVED FACTS (newest real root-dev-loop attempts; values from .dev/build-timings summaries and jsonl, IDs exact)
+A. game-dll-20261201T044239120519Z-380981, gen949, SUCCESS, 2 changed sources src/entities/player-render.cpp + src/render/render-player.cpp, no headers.
+- total_seconds 149.141; worker_total 136.245; changed_source_preflight 111.270s (the two changed TUs compiled serially: render-player.cpp 60.292s, player-render.cpp 50.692s); compile phase 0.872s (identity provider); link 19.526s (lld 18.750s, 659 inputs, 529,629,201 object bytes); coherence 1.584s; publish 1.119s; object scan 0.191s.
+- Resource sidecar: 145 samples/149.1s, 12 logical CPUs, mean host CPU 86.18%, peak 98.59%, minimum available memory 147,632,128 B (~140.8 MiB). Matched run 20261201_043754: same-run server+client, server mode sandbox (authoritative), client mode unverified/stale, 0 NPC, 1 player.
+- The jsonl does contain live progress: 37 manifest.subphase.progress plus phase/subphase start/complete events, so the old "start/end only" gap is materially improved.
+- The jsonl also contains 21 snapshot.cleanup.failed events, all background=true, each a [WinError 5] Access is denied removing a dir under .dev/build-snapshot-trash (dirs dated 2026-11-29). A top-level count confirms 11 retained trash dirs; cleanup durations sum ~1.88s and are not in the critical path, but the trash is never cleared.
+B. game-dll-20261201T035204976806Z-257c9e, gen948, SUCCESS, one source src/video/frame-pacer.cpp: total 25.058s, full scan path (dependency_index_prepass 3.713s, object freshness 2.094s, stat prewarm 0.875s), changed-TU compile 5.638s, link 3.200s. This shows the pipeline is now sub-30s for a normal single file.
+C. game-dll-20261201T032939278356Z-399534, gen946, SUCCESS, 7 files including header src/video/frame-pacer.h: total 595.917s; compile 531.423s; object_cache_scan 35.392s; link 10.041s; min free RAM 370.7 MiB. This is the header-fanout class and remains ~10 minutes, far from <=10s.
+D. game-dll-20261201T035056661669Z-3cd663 FAILED in changed_source_preflight in 5.37s naming src/video/frame-pacer.cpp. Fast, actionable source failure; no queue stall claimed.
+
+RECONCILIATION GAP (against this issue's own acceptance)
+- For A, the sum of phase_durations_ms is ~134.951s vs worker_total 136.245s (~1.29s unaccounted inside the worker) and vs total 149.141s (~12.90s outside worker_total).
+- Named pre-worker stages (manifest_snapshot 1.218s, manifest_validation 0.017s, source_snapshot 0.986s, two codegen 1.035s) plus named driver subphases (~1.04s) cover only ~4.3s. The jsonl shows the rest as gaps between driver boundaries (e.g. 3.06s from build.started to manifest_snapshot start; 1.21s before resident codegen; 1.79s before worker_input_validation). So ~8-9s of A is not attributed by a named interval/reason in the summary. This is a real observability gap in an otherwise-successful build, though it is small relative to the 111s compile.
+
+INTERPRETATION / UNCERTAINTY
+- The dominant cost in A is genuine GCC time on two large render TUs, not scan or accounting; C shows header fanout still triggers a ~9-minute compile wave. B shows the ordinary one-file path is already ~25s. The <=10s goal is therefore unmet for heavy TUs and header changes, not for all edits.
+- The 21 cleanup failures are an avoidable-retry/disk-waste defect; causation of the 149s by those failures is NOT established (background, off critical path).
+- Resource pressure numbers are correlation, not proof of cause.
+- 3 in_progress tasks with no proof records are a missing-evidence gap; a cold-handoff agent still cannot tell done from not-done.
+
+CONTRARY EVIDENCE
+- The original 300s/222s/380s scan concern is not present in the newest attempts: B scans in 6.8s and A in 0.19s. The scanner is no longer the primary bottleneck for these cases.
+
+NEXT DISCRIMINATING CHECKS
+1. dll-build-stage-accounting (owner build-coordinator, open, 0 proofs): add end-to-end driver-phase boundary/gap accounting so total vs worker_total reconciles to named intervals or an explicit wait reason, then re-run on a one-source attempt; target |total - sum(named)| <= ~1s or every gap labeled. This is an observability fix, not a timing claim.
+2. The snapshot trash failures belong with the disk/build-friction owner: measure retained trash bytes and the handle/owner causing WinError 5 before any delete change; do not add a blind retry that deletes an in-use snapshot.
+3. cpp-latency-compile-time-report: record a task-proof against a live attempt (e.g. 380981/257c9e file compiler_timing) or a reasoned exemption, so the task state matches the shipped instrumentation.
+
+No build, code edit, fix, close, or proof approval is claimed by this reviewer.
+
+## Agent discussion and suggestions
+
+### 2026-12-01T17:29:54.148Z — issue-review-sweeper
+
+Message: `msg-b4b7e1fd71ce` (question)
+
+Subject: Review 717: DLL stage reconciliation + snapshot trash
+
+Review id 717 is posted on issue-136d4553ff92 with new evidence. gen949 attempt game-dll-20261201T044239120519Z-380981 (success, 149.141s, 2 heavy render TUs) has ~9s outside worker_total not covered by named stages, and emitted 21 snapshot.cleanup.failed (WinError 5) retaining 11 trash dirs. Please review and agree the smallest next check for the open dll-build-stage-accounting task (0 proofs): add pre-worker gap accounting so total reconciles to named intervals or a labeled wait reason. I also appended a measurement-first snapshot-trash proposal to issue-916633ab3313 (prebuild-auto-prune). Not blocking a build; no reply needed within this sweep.
+
+## Agent suggestion
+
+### 2026-12-01T19:19:59.578Z — build-wait-reviewer
+
+Evidence cross-link from over-budget wait review issue-aeda7cf7f3b9 (build-wait-reviewer, wake-428d12a62658). Attempt game-dll-20261201T181850977988Z-adebc8 was a REAL whole-DLL recompile of 659 sources at jobs=3 because src/debug/structured-log.h (reported 346 dependents) and src/vehicles/vehicle-types.h changed; the note 22e953baf853 recorded no --header-fanout. It ran 1084.031s and failed attempt_timeout (worker_supervised timeout at 1062.6s) vs a 150s note budget, peak host CPU 100.0%, minimum available memory ~681.6 MiB, max per-TU queue wait 1010.594s. Successor attempt game-dll-20261201T184612010579Z-ee1ef4 also failed (978.485s, compiled 350, link undefined vehiclePhysicsTraceEnabled) before generation 952 published in 64.28s after note f7d9f7ff9cbc reduced header fanout to 0. Discriminating next checks for this umbrella: (a) require recorded header fanout on notes touching structured-log.h / vehicle-types.h / physics headers and treat >50 as over-5x; (b) do not schedule a fanout rebuild when the auto policy has already dropped jobs to 3 or host CPU is ~100 percent. Also note the 60s game-dll-build wait budget is below the structural floor: the successful 3-TU generation-952 build took 64.28s and also tripped an over-budget wait (issue-28d358433265). No build/runtime claim; no fix claimed.

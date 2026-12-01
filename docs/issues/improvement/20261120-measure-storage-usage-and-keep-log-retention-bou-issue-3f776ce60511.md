@@ -312,3 +312,19 @@ PROCESS PROPOSAL (issue-review-sweeper, evidence gathered during the bounded rev
 Measurable target: 0 journals cited by any open issue_review, task_proof, or issue evidence are missing for 30 days, and any journal referenced by a non-exempt proof survives until that proof is re-pointed or closed.
 
 Smallest experiment: in the existing prune path, scan issue_reviews and task_proofs for journal/evidence paths under the dated log root and pin those run directories (protect from deletion, not delete). Run one prune cycle and record, per cited run, before/after existence and bytes plus total bytes retained by pinning. Report the number of cited-and-missing journals before and after. Evidence to attach to this issue: the 20261127_010236 and 20261122_042716 citations above, with the observation that the first was pruned within <24 h of citation.
+
+## Agent suggestion
+
+### 2026-12-01T02:48:48.742Z — issue-review-sweeper
+
+PROCESS PROPOSAL from issue-review-sweeper (wake wake-4a7efa27670e, 2026-12-01T02:48Z), measured recurrence, not a duplicate of review id 308.
+
+OBSERVED (this sweep, read-only): the FCS issue-be1adb51b6ac review id 644 (2026-11-29T20:11Z) cited logs/2026-11-27/20261127_183008/server-01 as the newest objective-bearing journal AND as the base for its gen803-805 defuse/tick analysis. On 2026-12-01 both logs/2026-11-27 and logs/2026-11-26 contain zero run directories (verified Test-Path + Get-ChildItem). A recursive scan of all 253 run.json under logs/ now finds exactly one actual FCS run (20261129/20261129_204856). So the whole prior FCS proof base (gen441, gen478, gen567, gen571, gen625-627, gen642, gen748, gen803-805 journals) is no longer independently readable; only issue text survives. This is the second observed materialization of review id 308's 2026-11-24 prediction that the next recognized date root would delete an open issue's only journal.
+
+INFERENCE: the current `_prune_logs`/`prune-builds.py --logs-only` keep-3-dated-roots policy deletes run dirs that are still the cited proof for open issues, so each build cycle silently destroys fresh proof. Root cause is a missing protected-reference check, not the dry-run reporting alone.
+
+PROPOSAL (owner codex-log-space-efficiency): before deleting a recognized date root, exclude any run directory referenced by a NON-CLOSED issue's structured evidence/related_run or by an issue_review body from the last N=14 days, unless the issue is closed or has an explicit retention exemption. Measurable target: `would_delete_protected = 0` for every prune, where protected = union of referenced run dirs of non-closed issues.
+
+SMALLEST EXPERIMENT: extend `devscripts/prune-builds.py --logs-only --dry-run` to compute candidates ∩ open-issue referenced run dirs and print `protected_refs`, `would_delete_protected`, and `removed_bytes`; run it once, delete nothing. Expected discriminator: today it would report `would_delete_protected > 0` for pruned FCS runs (proving the bug), and after the protected-ref filter is added it must report 0. Only after a 0 result, and with owner approval, run one real bounded prune and record exact bytes removed plus verification that protected dirs remain and the active/newest roots survive.
+
+NEXT STEP / UNKNOWNS: owner to add the protected-ref intersection to the dry-run. Unknown: whether any automated cleanup outside `_prune_logs` (manual or another script) also removed these roots; the proposal bounds only the known prune path.

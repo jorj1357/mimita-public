@@ -26,6 +26,15 @@ BUILD_CURRENT = ROOT / "build" / "game" / "current.json"
 BUILD_ATTEMPT = ROOT / "build" / "game" / "last-attempt.json"
 BUILD_PROGRESS = ROOT / "build" / "game" / "progress.json"
 
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from devscripts import wake_state  # noqa: E402
+
+
+class WakePaused(RuntimeError):
+    """Raised when a launch is attempted while the wake queue is paused."""
+
 
 def utc_now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(
@@ -104,6 +113,10 @@ def _request_id(prefix: str = "wake") -> str:
 
 
 def add_request(args: argparse.Namespace) -> dict:
+    paused, reason = wake_state.is_paused()
+    if paused:
+        raise SystemExit(
+            f"wake queue is paused ({reason}); run 'agent-wake.py resume' first")
     REQUEST_ROOT.mkdir(parents=True, exist_ok=True)
     prompt = args.prompt or ""
     if args.prompt_file:
@@ -367,6 +380,9 @@ def _adapter_command(request: dict, prompt: str, prompt_path: Path) -> list[str]
 
 
 def launch(request: dict, *, dry_run: bool = False) -> dict:
+    paused, reason = wake_state.is_paused()
+    if paused:
+        raise WakePaused(f"wake queue is paused ({reason})")
     subject = _prompt(request)
     log_path = Path(str(request.get("log_path") or LOG_ROOT / "wake.log"))
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -410,6 +426,9 @@ def launch(request: dict, *, dry_run: bool = False) -> dict:
 
 
 def run_once(*, dry_run: bool = False) -> list[dict]:
+    paused, reason = wake_state.is_paused()
+    if paused:
+        return [{"disabled": True, "reason": reason}]
     results = []
     for request in load_requests():
         if request.get("status") == "launched":
@@ -499,6 +518,38 @@ def reconcile_launched() -> list[dict]:
     return results
 
 
+def cancel_pending() -> list[str]:
+    """Cancel queued/claimed requests. Launched children are left running."""
+    cancelled = []
+    for request in load_requests():
+        if request.get("status") not in {"queued", "claimed"}:
+            continue
+        request["status"] = "cancelled"
+        request["updated_utc"] = utc_now()
+        write_json(Path(request["_path"]), request)
+        append_event("wake.cancelled", {"wake": request["id"]},
+                     "cancelled by pause --cancel-pending")
+        cancelled.append(str(request["id"]))
+    return cancelled
+
+
+def status() -> dict:
+    paused, reason = wake_state.is_paused()
+    counts = {"queued": 0, "claimed": 0, "launched": 0,
+              "failed": 0, "cancelled": 0}
+    for request in load_requests():
+        key = str(request.get("status") or "unknown")
+        counts[key] = counts.get(key, 0) + 1
+    return {
+        "paused": paused,
+        "reason": reason,
+        "env_disabled": wake_state.env_paused(),
+        "state_file": str(wake_state.state_path()),
+        "requests": counts,
+        "checked_utc": utc_now(),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -536,6 +587,13 @@ def main() -> int:
     daemon.add_argument("--dry-run", action="store_true")
     cancel = sub.add_parser("cancel")
     cancel.add_argument("wake_id")
+    pause = sub.add_parser("pause")
+    pause.add_argument("--reason", default="")
+    pause.add_argument("--agent", default="")
+    pause.add_argument("--cancel-pending", action="store_true")
+    resume = sub.add_parser("resume")
+    resume.add_argument("--agent", default="")
+    sub.add_parser("status")
     args = parser.parse_args()
     if args.command == "add":
         print(json.dumps(add_request(args), indent=2, sort_keys=True))
@@ -557,18 +615,55 @@ def main() -> int:
                 print(json.dumps(request, indent=2, sort_keys=True))
                 return 0
         raise SystemExit(f"unknown wake request {args.wake_id}")
+    if args.command == "pause":
+        agent = (args.agent or os.environ.get("MIMITA_AGENT_ID") or
+                 "wake-operator")
+        record = wake_state.set_paused(agent, args.reason)
+        cancelled = cancel_pending() if args.cancel_pending else []
+        append_event("wake.paused", {
+            "reason": record["reason"], "by": agent,
+            "cancel_pending": bool(args.cancel_pending),
+            "cancelled": cancelled}, "automatic wake paused")
+        print(json.dumps({**record, "cancelled": cancelled,
+                          "cancel_pending": bool(args.cancel_pending)},
+                         indent=2, sort_keys=True))
+        return 0
+    if args.command == "resume":
+        agent = (args.agent or os.environ.get("MIMITA_AGENT_ID") or
+                 "wake-operator")
+        record = wake_state.clear_paused(agent)
+        append_event("wake.resumed", {
+            "by": agent, "env_disabled": wake_state.env_paused()},
+            "automatic wake resumed")
+        print(json.dumps(record, indent=2, sort_keys=True))
+        return 0
+    if args.command == "status":
+        print(json.dumps(status(), indent=2, sort_keys=True))
+        return 0
     if args.command == "run":
         results = run_once(dry_run=args.dry_run)
         print(json.dumps(results, indent=2, sort_keys=True))
         return 0
     if args.command == "daemon":
         append_event("wake.daemon.started", {"interval": args.interval})
+        last_paused = None
         while True:
-            try:
-                run_once(dry_run=args.dry_run)
-            except Exception as error:  # noqa: BLE001 - daemon must stay alive
-                append_event("wake.daemon.error", {"error": str(error)},
-                             "wake daemon iteration failed")
+            paused, reason = wake_state.is_paused()
+            if paused:
+                if last_paused is not True:
+                    append_event("wake.daemon.paused", {"reason": reason},
+                                 "wake daemon idle while queue is paused")
+                last_paused = True
+            else:
+                if last_paused is True:
+                    append_event("wake.daemon.resumed", {},
+                                 "wake daemon resumed after pause")
+                last_paused = False
+                try:
+                    run_once(dry_run=args.dry_run)
+                except Exception as error:  # noqa: BLE001 - daemon stays alive
+                    append_event("wake.daemon.error", {"error": str(error)},
+                                 "wake daemon iteration failed")
             time.sleep(max(0.5, args.interval))
     return 0
 

@@ -92,3 +92,9 @@ expected_behavior: Vehicle movement and controller input remain stable; car wall
 acceptance: Pinned controller-driven live run records input and vehicle state; verify reported R2 takeoff/fall, collision while going up arena walls, pickup effects, and FOV against expected mode behavior.
 paths: ['src/vehicles', 'src/input', 'docs/specs/vehicles/vehicle-arena.md']
 context_id: ctx-ca87f99c19c6
+
+## Agent suggestion
+
+### 2026-12-01T16:38:32.853Z — codex-vehicle-playtest-20261201
+
+2026-12-01 read-only live-run evidence (not reproduction of the user's physical R2 press): exact run `20261201_162405`, map `rl_arena`, mode `Vehicle Arena - Rocket League Free Play` / launch mode 60, server PID 10572 and client PID 20280, journals under `logs/2026-12-01/20261201_162405/`. The client journal at 2026-12-01T16:36:08.383Z, 16:36:09.410Z, 16:36:10.416Z and 16:36:11.423Z reports `vehicle.input.local` with `gamepad_connected=true`, `focused=false`, `raw_throttle_axis=0.0`, `throttle=0.0`, `idle=true`. The run manifest has one player and no NPCs. Current dev-loop status at observation time marks the executable stale relative to checkout (`latest_build_stale=true`, pending batch includes `src/vehicles/vehicle-system.cpp`), although both processes match the pinned run's Nov 30 build ID. This cannot establish whether the user pressed R2 during those windows or whether input reached server physics. Next discriminating human capture: focus the client, press R2 then W separately, and correlate device axis -> `vehicle.input.local` throttle -> server `vehicle.state` speed/grounded/wheel-contact. No input was sent and no process was modified.

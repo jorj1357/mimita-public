@@ -101,11 +101,30 @@ starts a second dev-loop or compiler.
 - preserve the prompt and child log
 - no human approval required for a bounded investigation activation
 - no self-granted build/merge authority
-- human can pause or disable the adapter
+- a human can pause every adapter, and the pause persists across restarts
 
 An agent woken without human approval may investigate and produce evidence.
 It must not self-approve a critical Class C change; see
 [agent-self-improvement](agent-self-improvement.md).
+
+## Pause and resume
+
+Automatic wake has one persisted kill switch:
+
+```text
+python devscripts/agent-wake.py pause --reason "why"
+python devscripts/agent-wake.py status
+python devscripts/agent-wake.py resume
+```
+
+`pause` writes `.dev/agent-wake/paused.json`. While paused, `add`, `run --once`,
+the daemon loop, the issue-review scheduler, high-priority context wakes, and
+the build-friction reviewer path refuse to queue or launch any adapter
+(`opencode`, `codex`, or `generic`). Already launched child sessions are not
+killed; `pause --cancel-pending` cancels only queued and claimed requests.
+`MIMITA_WAKE_DISABLED=1` pauses ephemerally for one process tree, and a global
+`agent-coord halt` also stops automatic wakes. Neither the dev-loop nor the game
+is stopped by pausing wake.
 
 ## Relationship to `next`
 
@@ -148,7 +167,8 @@ create duplicate issues when an existing issue fits.
 - Blocked work does not wake an agent.
 - Every wake records its condition, adapter, child PID, status, and log.
 - A failed wake records why and backs off.
-- A human can stop automatic wake without stopping the dev-loop or game.
+- A human can stop automatic wake with `pause` without stopping the dev-loop or
+  game, see the paused state with `status`, and restart it with `resume`.
 - `sync`, `send`, `ask`, and `reply` surface current/claimable issue context.
 - Issue-linked message bodies and standalone suggestions are durably appended.
 - No issue is assigned solely because an agent viewed or discussed it.
@@ -159,4 +179,15 @@ active agent, excluding the source agent. The wake prompt names the context and
 asks the agent to review the linked issue, acknowledge the context, or repair
 its routing. Normal user context does not wake an idle agent; it is delivered at
 the next `sync`/activation. All context is also broadcast as a `user-context`
-message, so waking is an urgency mechanism, not the only delivery path.
+message, so waking is an urgency mechanism, not the only delivery path. While
+the wake queue is paused or the coordination halt is active, no context wake is
+queued; the context still arrives through `sync` at the next activation.
+
+## Decision log
+
+- 2026-12-01: Add a persisted all-adapter pause switch
+  (`agent-wake.py pause|resume|status`, `.dev/agent-wake/paused.json`,
+  `MIMITA_WAKE_DISABLED`) and make the global halt suppress automatic wakes.
+  Rationale: the spec already required that a human can stop automatic wake,
+  but no implemented switch existed; every trigger site launched directly.
+  Requested by the human in the shared-user context for this activation.

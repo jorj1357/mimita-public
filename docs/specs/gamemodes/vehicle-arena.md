@@ -1,3 +1,86 @@
+### 2026 12 01 jorj issues
+
+ok the issues i think were
+
+last couple days i was doing tests but 
+just letting eth auto tests run and accepting it as proof that it works
+
+but the issue with this i is that this is a total new thing like 
+we are doing new phsics new collisions
+120hz  instead of 60hz
+
+i need to do the testing  mselfa nd then work 
+accept the transietnt nature of just talking to 1 ai and the work that it prob requires
+or time
+
+it prob cant be like auto tests and auto prove that its working
+ti needs ot be more feel based
+
+for the rocket legaue mode
+
+but this is suepr improtant to me bc 
+
+if we do this
+and combine replay editor
+and tas editor
+
+we can make super cool videos and fights
+
+and we can also get super pro RL bots and practice and stuff
+and can do like
+
+TAS stuff in general like
+freestles that are near impossible in real game
+
+etc
+
+but waht we are stuck on rightnow is 
+performacne in the overall game with like other actors liek the 3d run around  shooter game
+
+but
+
+here the issues are like
+collisiosna nd phsics
+
+theyre like
+idk
+
+idk what is wrong or how to even fix it or what the correct method of doing it i s
+
+other than  lookinga t what RL sim does
+or what bullet phsics does
+and then do smth inspired by what they do 
+
+adn then 
+
+using that we can make rocket league mode better and 
+do networkgin tests
+improvemtns
+maybe tehre is a better method of handlign packet loss, out of order packets
+otherthan like
+
+snapping ur car back to where it was at last previous/agreed upon tick
+idk
+
+or, if u ever are doing that, then  it shoudl beliek a entire server agrees that we need to snap back 
+to a better time/pos
+
+and then liek a countdown
+idk
+
+but the main sisue here is that phsics and collisioisn were not doing so good
+
+and 
+
+todo n eed to move this into appropriate spec
+not sure what that even is,?
+approrpitae
+spec
+
+like what hta menas, i jsut sa that to ai  so that it will pick a spec that makes sense for ahtever i 
+said
+to get into a spcc
+
 # Vehicle Arena
 
 **Purpose:** define the ball, goal, scoring, and match rules for a
@@ -13,10 +96,12 @@ weapons, or replace the shared gamemode lifecycle.
 ## The dream
 
 Two cars, one ball, one arena. The controls, the car, the ball, and the camera
-behave the way Rocket League players already have in their hands. A mechanic is
-never "close enough, we will tune it later": each one is proven in a live
-journal before the next one starts, and the numbers come from documented Rocket
-League references (§9) instead of invented values.
+behave the way Rocket League players already have in their hands. Documented
+Rocket League references (§9) are starting hypotheses, not a substitute for
+human acceptance. For unfamiliar or unreliable behavior, a human first
+establishes the intended result in live play; bounded journal evidence then
+explains what happened, and automated regressions follow only after repeatable
+accepted behavior exists (`docs/workflows/runtime-scenario-validation.md`).
 
 ## Milestone ladder
 
@@ -41,8 +126,14 @@ Rules for the ladder:
 
 - A mechanic with no journal proof is described as unproven, never as working.
 - A proof names its run, build identity, and journal path.
-- Moving a row forward requires the proof event, not a playtest feeling alone;
-  human acceptance is recorded separately from `runtime_proven`.
+- `runtime_proven` and `human_accepted` are separate claims. A journal event
+  proves only its named path and measured fields. For new or reworked handling,
+  do not advance the human acceptance gate until a person has driven it in the
+  live game and accepted the result; automated regressions follow that baseline
+  and do not replace continued live review.
+- Work one user-visible behavior slice at a time. After each implementation
+  pass, show the changed behavior for human review before opening another
+  behavior slice, unless only gathering non-invasive evidence.
 - New mode work extends an existing milestone or adds one. It does not create a
   parallel controller, physics, or ball path.
 - The repeatable proofs live in `devscripts/scenarios/rocket_*_v1.json`
@@ -113,18 +204,24 @@ than the scoring volume; the scoring volume is the authority.
 
 - Cars use shared vehicle templates and the shared fixed-tick simulation.
 - Car mass, suspension, grip, acceleration, and top speed come from templates.
+- The source-backed engine comparison and shared collision architecture contract
+  are in `docs/specs/vehicles/rocketsim-parity.md` §1b. Read it before changing
+  the vehicle, crate, ball, or character contact paths.
 - Boost, jump, air control, and the arcade control profile are selected through
   mode/template data on the shared vehicle input and physics owners. They do
   not introduce an arena-only car controller.
 - Car contact uses the shared physical contact path. The client may predict its
   immediate car-ball response; the server confirms the authoritative ball
   state and scoring under the networking contract.
-- Chassis-to-world contact has exactly one response owner: the shared
-  `PhysicalEntity` path collects world contacts, corrects penetration, and
-  solves one accumulated-impulse constraint set with per-contact restitution.
-  Wheel rays, suspension, tire forces, and wall adhesion are force layers over
-  that response; they are not a second contact solver. Vehicle code must not
-  apply its own penetration push or a second impulse response.
+- The chassis, ball, and crates use the shared `PhysicalEntity` world body
+  integration/contact-response owner where their shape pairs overlap. Their
+  narrow-phase tests may differ by shape, but they must feed consistent contact
+  conventions and common response rules. Vehicle suspension rays query that
+  same authoritative map geometry and apply suspension/tire forces to the
+  chassis; they are not physical wheel colliders or a second chassis solver.
+  Do not add a separate vehicle-world penetration push or impulse response.
+  Required reference reading and the exact shared-world/query contract are in
+  `docs/specs/vehicles/rocketsim-parity.md` §1b.
 - A player entering the arena spawns into a vehicle, not on foot. The server
   seats an active player in the nearest free authored team vehicle and selects
   the arena profile's automatic transmission/engine-on defaults. This reuses the
@@ -1204,3 +1301,18 @@ boosting roof-down, climb the opposite wall **roof-first**, and repeat.
 Interpretation: the desired practice set includes human-versus-NPC 1v1, a human plus two NPC teammates against a three-NPC team, and a separate 1v1 against a high-skill freestyle opponent. “Elite SSL level” and “most flashiest bot ever” describe the aspirational quality bar, not demonstrated current ability or a measurable rank mapping. Acceptance should compare repeatable match outcomes and authored freestyle maneuvers through the same `VehicleInput` control path used by players.
 
 RLBot/SSL bot import is an investigation option only. First establish the native input, match, replay, and determinism contracts; then compare a versioned adapter/import path with a native NPC. Do not make an external bot runtime a prerequisite for ordinary arena play.
+
+## Decision log
+
+### 2026-11-30 — Human-first Rocket League behavior baseline
+
+Decision: use Rocket League references as hypotheses; have the human establish
+and accept unfamiliar driving/collision behavior in live play before narrow
+automated regression becomes the primary repeat check. Review one user-visible
+behavior slice at a time. Keep `runtime_proven` separate from
+`human_accepted`.
+Rationale: passing event assertions have not established that throttle driving,
+flat landings, wall adhesion, or recovery feel correct to the player.
+Evidence/context: `ctx-ac600809297f`; `issue-e5a086b0a441`;
+`docs/specs/vehicles/rocketsim-parity.md` §2b;
+`docs/workflows/runtime-scenario-validation.md`.

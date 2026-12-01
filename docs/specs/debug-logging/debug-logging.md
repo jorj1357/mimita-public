@@ -286,6 +286,82 @@ Rules:
 - The event schema must be shared with the scenario recorder/analyzer rather
   than parsed from free-form text.
 
+### Rocket League vehicle physics trace — required category
+
+Vehicle Arena needs a live, human-toggleable per-tick trace so a playtest can
+be inspected from its canonical journal without asking an agent to reproduce
+the input sequence. This is a narrow feature category; enabling it must not
+raise the general `physics` category or turn on unrelated collision/NPC logs.
+
+Add a `vehicle_physics` toggle in `config/debuglogger.json`. Its default is
+`off`; `level: trace` enables only the Rocket League vehicle trace;
+`level: off` disables it. The logger routes matching event names into the
+logical `VEHICLE_PHYSICS` journal category while reusing its existing `Physics`
+API and event counter slot. Current implementation caveat: while this toggle is
+on, the existing internal `Physics` trace threshold is also raised so gameplay
+code can gate work through the established logger API. Other existing
+`Physics`-category trace call sites may therefore emit during capture. A future
+first-class category in the logger ABI should remove this coupling. Keep
+`file_output: false` so the records go to the process's existing
+`events.jsonl`, not a duplicate sink. The hot-reloadable category setting is
+the user-facing toggle. The feature emits only for RL vehicle profiles and
+must not depend on changing `physics`, `collision`, or `rendering` levels.
+
+Example configuration shape (new schema; not yet implemented):
+
+```json
+"vehicle_physics": {
+  "level": "off",
+  "file_output": false,
+  "throttle": 0.0
+}
+```
+
+When enabled, `vehicle.physics.tick` records one complete snapshot for every
+fixed vehicle physics tick, for each active RL vehicle simulated in that
+process. If vehicle forces use internal substeps, include their ordered
+results in that tick's `substeps` array rather than mislabeling them as extra
+fixed ticks. The vehicle physics specification owns its exact field schema. A
+server row is tagged authoritative; a client row is tagged predicted or
+mirror. Each process writes to its canonical journal. Correlation uses
+`run_id`, `instance_id`, `vehicle_id`/`network_id`, `physics_tick`, and known
+server/client tick mapping. The logger's `event_id` is process/category local;
+identify a row by `(run_id, instance_id, event_id)`.
+
+Trace start/stop status uses the logical `VEHICLE_PHYSICS` category in
+`events.jsonl`. The trace toggle controls detailed rows; the stopped marker is
+allowed through after the toggle changes to off.
+
+Implemented v1 calls the existing `tryWriteEvent()` API. It assembles JSON on
+the physics thread and attempts a nonblocking journal write; when the shared
+writer lock is unavailable, the record can be dropped. Event IDs are
+monotonically sequenced for vehicle rows, so gaps reveal lost writes, but the
+current implementation does not yet report a loss reason or exact missing tick
+range. Serialization cost and drop rate still need measurement. When the shared entity pair solver finds a dynamic contact involving a
+vehicle chassis, it also emits `vehicle.physics.dynamic_contacts`, including
+the aggregate contact and up to 32 narrowphase manifold candidates with an
+explicit truncation flag. V1 does not yet emit the required live
+`vehicle.physics.trace.incomplete` with missing tick range/reason, nor stop the
+capture automatically. Compare event sequence and `physics_tick` values; treat gaps as incomplete
+evidence.
+
+`VehicleSystem::update()` writes a `vehicle.physics.trace.started` or
+`vehicle.physics.trace.stopped` marker when it observes the category toggle.
+The write uses the existing nonblocking logger path. These markers currently omit selected
+vehicle IDs, row count, and trace completeness. Detailed rows use a logical category label and are gated by the dedicated
+toggle.
+
+The toggle is off by default and obeys canonical segment/tree quotas. V1 has
+no duration/vehicle filter and does not report queue age or measured write
+cost. Do not treat it as a complete or performance-neutral capture until those
+gaps are addressed and event size, enqueue overhead, queue age, and tick-time
+impact are measured.
+
+The engine camera and rendered wheel positions run at render-frame cadence,
+not fixed vehicle physics cadence. Their one-frame behavior belongs in a
+separately opt-in presentation sample, correlated to nearby physics tick IDs;
+do not label a per-physics-tick record as complete camera/render tracing.
+
 Status update 2026-11-02: `config/debuglogger.json` now supplies
 `storage_limits.per_segment_bytes` (default 100,000,000) and
 `storage_limits.total_log_tree_bytes` (default 1,000,000,000), validated at
@@ -1480,6 +1556,49 @@ terminal and file outputs receive record
 * Report how many records were dropped.
 * Never silently lose critical failures.
 ________________
+
+### Hot-path queue contract — 2026-12-01
+
+Status: PROPOSED for the general logger. Vehicle physics tracing implements a
+bounded asynchronous JSON queue as a partial exception; it does not yet meet
+the compact-POD producer, timing, backlog, or completeness requirements below.
+
+Rules:
+
+- No `writeEvent`/`writeJsonLine`/`fflush` on the fixed-tick or render thread.
+  A hot-path call enqueues a **fixed-size record** (or a bounded POD payload)
+  and returns; it does not build JSON and does not take the file mutex.
+- The logging worker builds JSON, writes, rotates, and flushes. Batch time is
+  measured; the worker yields after its budget (default 2 ms) and resumes.
+- The queue is bounded (default 16,384 records). When full: keep errors and
+  assertions, keep the performance gate events, drop trace/verbose, and count
+  drops. Never silently lose a critical failure.
+- The producer cost target is <= 2 us per record. If a record cannot fit the
+  fixed-size slot, it is summarized, not truncated into invalid JSON.
+- A hot-path write detected on the wrong thread is itself a defect.
+
+Good events: `log.queue.window` (1 Hz: depth, oldest_age_ms, written, dropped,
+worker_ms). Bad events: `log.backlog` (oldest_age_ms > 250), `log.dropped`
+(any non-zero drop), `log.sync-write.hot-path` (a write from the tick/render
+thread; includes the thread id), `log.payload.truncated` (a record exceeded the
+16 KB host payload limit).
+
+Acceptance: logging on vs off changes tick/frame time by < 0.05 ms; 0
+`log.sync-write.hot-path` events; backlog age <= 250 ms; 0 truncated payloads
+on the acceptance run.
+
+Current state (facts, 2026-12-01): ordinary `StructuredLogger::writeEvent` builds a
+`nlohmann::json` and calls `writeJsonLine` (named mutex + `fflush`) on the
+caller. The vehicle trace's `enqueueEventAsync` uses a bounded 16,384-record
+queue and worker for journal I/O, but currently builds the JSON envelope on
+the producer. `host-log-bridge-module.cpp` silently truncates a fields payload above
+`kMaxLogPayloadBytes` (16 KB) and the host stores it as an unparsable
+`{"raw": ...}`. The 60-frame `performance.resource-window` record exceeds that
+limit.
+
+Decision log: 2026-12-01 — the queue rule is normative; enqueue a struct and
+format on the worker. Context: user direction 2026-12-01; audit item "spec/code
+mismatch".
 
 
 12. Reproducibility header

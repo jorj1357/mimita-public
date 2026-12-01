@@ -56,3 +56,25 @@ segment, 2 wall→ceiling transitions countable from the journal.
 `issue-baec8078b934`: a generation hot swap at startup leaves the server with
 `mapInitialized=true` and no vehicles, so no car spawns. Control pair:
 `20261130_060048` (swapped, 0 spawns) vs `20261130_000234` (no swap, 2 spawns).
+
+## Second pass (same day, gen 945)
+
+Four remaining items from the previous entry:
+
+1. **Loop consistency fixed.** Driver heading hold is continuous (the ±10°
+   burst is folded in as a bias) so the car re-aims at the wall after every
+   landing. Run `20261130_153656` (gen 945): **3 ceiling segments** (1.13 s,
+   0.97 s, 0.52 s), last two **12.9 s apart**, 16 samples at z ≥ 19, longest
+   run under 1.2 m/s = **8 ticks**, 14 wall-climb entries.
+2. **Containment fixed.** New swept chassis clamp for `rocketsimModel`
+   (`raycastCandidates` along velocity, speed capped to the free gap, skipped
+   when already touching). `vehicle.out_of_world` **3 → 0**;
+   `vehicle.sweep.clamp` fired 3 times.
+3. **Penetration: half fixed.** The sweep removed the high-speed samples, but
+   six **0.34–0.47 m** samples remain at t=30.7–33.2, speed 0.2–1.5,
+   `wheel_mask 0` — the recovery boosting while embedded. Fix written
+   (boost only with wheel contact; hop otherwise), **not yet published**:
+   two build requests failed with `source tree changed repeatedly while
+   building the manifest` while a peer was editing.
+4. **`loop.phase` filtering documented** in spec §2b: rows are per
+   `vehicle_id`; filter to the driven car before counting loops.

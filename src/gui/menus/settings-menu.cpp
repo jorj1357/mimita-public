@@ -160,7 +160,7 @@ static void drawVideoTab(GLFWwindow* win)
     // Frame Rate Limit
     {
         float fps = (float)VideoSettings::instance().maxFrames();
-        drawSliderWithValue(win, "Frame Rate Limit", y, &fps, 30.0f, 999.0f, changed);
+        drawSliderWithValue(win, "Frame Rate Limit (0 = Unlimited)", y, &fps, 0.0f, 999.0f, changed);
         if (changed) VideoSettings::instance().setMaxFrames((int)fps);
         if (changed) gFramePacer.setMaxFrames(VideoSettings::instance().maxFrames());
         y += 60.0f;

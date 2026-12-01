@@ -20,6 +20,24 @@ Short version: the server decides what happened; the client decides how it
 looks. The server never simulates a purely visual outcome, and the client never
 invents a gameplay outcome.
 
+The client/server audit proceeds owner by owner with matched workload
+measurements on both sides. Do not shift authoritative movement, contacts,
+health, damage, or firing to clients as a blanket performance measure. First
+measure the 240 FPS client and 60 Hz server bottlenecks, then propose a specific
+contract change with its correction, security, and bad-connection behavior.
+Compact actor-input replication, boolean input packing, client prediction, and
+regional server processes are options to evaluate, not decisions. The
+one-million-actor aspiration and unresolved meaning of “one server” are tracked
+in `issue-ac8e7ff695f5`.
+
+Reliable outcomes must not be hidden behind optimistic presentation: when a
+client shows a rocket firing or a cooldown/launch cue, trace it to the request,
+server acceptance/rejection, and resulting ammo/cooldown state. An unaccepted
+visual cue must not silently consume the user's rocket. Damage must apply on
+its intended authoritative timeline without an unbounded backlog or a batch
+flush that appears as one late event; see `npc-damage-batching.md` and
+`issue-7451c3a8f6bb`.
+
 This is primarily a correctness/ownership cleanup. Measured server presentation
 work is small (~3.5 ms/s animation, ~2.4 ms/s pose at 99 NPCs), so this spec is
 **not** the 60 Hz fix; the server tick tail is. Do not prioritize it over the
@@ -421,3 +439,50 @@ Rationale: user chose the recommended options except the looser 100 ms
 determinism tolerance.
 Evidence/context: user question-box answers 2026-11-30;
 `issue-8bfc1ca56222`.
+
+### 2026-11-30 — Audit client/server work by measured owner
+
+Decision: audit costs and disagreement per subsystem before shifting work;
+retain server authority for gameplay outcomes unless a specific reviewed
+contract changes. Trace visible rocket launch/cooldown cues to server outcome
+and keep damage off an unbounded presentation backlog.
+Rationale: moving work without measuring can worsen the 240 FPS client and can
+make an apparently accepted shot disagree with authoritative ammo/damage.
+Decision: audit costs and disagreement per subsystem before shifting work;
+retain server authority for gameplay outcomes unless a specific reviewed
+contract changes. Trace visible rocket launch/cooldown cues to server outcome
+and keep damage off an unbounded presentation backlog.
+Rationale: moving work without measuring can worsen the 240 FPS client and can
+make an apparently accepted shot disagree with authoritative ammo/damage.
+Evidence/context: `ctx-ac600809297f`; `issue-7451c3a8f6bb`;
+`issue-ac8e7ff695f5`.
+
+## Animation ownership and rewind data — 2026-12-01
+
+Status: PROPOSED. This makes the existing matrix explicit for the two places
+where the server still runs visual work.
+
+- **Animation and pose are client-owned.** The server sends state (position,
+  velocity, yaw, aim, weapon action, serials) and one-shot events; it does not
+  advance visual animation or build a pose for presentation.
+- **Exception:** a mode that validates hits against limb volumes
+  (`limbHitVolumes` flag) may reconstruct the pose for validation only. The
+  server never uses that pose to render or to advance visuals.
+- **Rewind data contract.** The server keeps, per actor per tick, a bounded
+  record of the root state plus the animation inputs needed to reconstruct the
+  pose: <= 64 bytes, fixed-size ring, no allocation, updated only when the
+  actor changed. Full body-part AABBs are reconstructed on demand for a
+  validated hit, or kept only for a hot set (shot at / near a player within the
+  last second).
+- Rewind validation budget: <= 0.2 ms per tick amortized; a miss emits
+  `contact.rewind.miss` (bad) and never changes the already-authoritative
+  outcome.
+
+Evidence: `server.presentation.work` (good, 1 Hz: animation_ms, pose_ms,
+skipped), `presentation.client.applied` (good), `contact.rewind.miss` (bad).
+Acceptance: server presentation work <= 0.1 ms/tick at 99 NPCs; client
+presentation <= 1.0 ms/frame; 0 authoritative outcomes changed by rewind.
+
+Decision log: 2026-12-01 — animation is client-owned; rewind stores root +
+animation state, not copied poses. Context: user direction 2026-12-01; audit
+N3; `issue-8bfc1ca56222`.

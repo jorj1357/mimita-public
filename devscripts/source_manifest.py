@@ -43,7 +43,7 @@ MANIFEST_REL = Path("build/source-manifest.json")
 INVENTORY_REL = Path("docs/handoffs/cpp-source-inventory.json")
 EXCLUDE_DIRS = {
     ".git", ".dev", "build", "dist", "node_modules", ".venv", "__pycache__",
-    ".codex", ".vscode", "assets", "Characters", "content",
+    ".codex", ".vscode", ".tmp.driveupload", "assets", "Characters", "content",
     "coordinator-server", "deploy", "docs", "installer", "logs", "manifests",
     "replays", "shaders", "website",
 }
@@ -323,11 +323,33 @@ def relative(root: Path, path: Path) -> str:
     return path.resolve().relative_to(root).as_posix()
 
 
+def _root_inventory_stamp(root: Path) -> int:
+    """Stamp eligible root entries without excluded staging directories."""
+    entries = []
+    try:
+        for entry in root.iterdir():
+            if entry.is_dir() and entry.name in EXCLUDE_DIRS:
+                continue
+            entries.append((entry.name, entry.is_dir()))
+    except OSError:
+        # Do not fall back to the raw root mtime: it changes when an excluded
+        # directory is added or removed. The caller will treat this stamp as
+        # unavailable and rescan rather than trusting a stale cache.
+        raise
+    digest = hashlib.blake2b(digest_size=8)
+    for name, is_directory in sorted(entries):
+        digest.update(name.encode("utf-8", errors="surrogatepass"))
+        digest.update(b"/" if is_directory else b"\\0")
+        digest.update(b"\\n")
+    return int.from_bytes(digest.digest(), "big")
+
+
 def _directory_stamp_changes(root: Path, stamps: dict[str, int]) -> list[str]:
     changed: list[str] = []
     for relative_dir, expected in stamps.items():
         try:
-            current = (root / relative_dir).stat().st_mtime_ns
+            current = (_root_inventory_stamp(root) if relative_dir == "."
+                       else (root / relative_dir).stat().st_mtime_ns)
         except OSError:
             changed.append(relative_dir)
             continue
@@ -347,7 +369,9 @@ def _scan_cpp_inventory(root: Path, start: Path | None = None
         else:
             dirs[:] = [name for name in dirs if name not in DEEP_EXCLUDE_DIRS]
         try:
-            stamps[base.relative_to(root).as_posix()] = base.stat().st_mtime_ns
+            relative_dir = base.relative_to(root).as_posix()
+            stamps[relative_dir] = (_root_inventory_stamp(root) if base == root
+                                    else base.stat().st_mtime_ns)
         except OSError:
             pass
         for name in files:
@@ -361,7 +385,7 @@ def _scan_header_inventory(root: Path, start: Path | None = None
     result: list[str] = []
     if start is None:
         try:
-            stamps: dict[str, int] = {".": root.stat().st_mtime_ns}
+            stamps: dict[str, int] = {".": _root_inventory_stamp(root)}
         except OSError:
             stamps = {}
         roots = [root / directory for directory in HEADER_ROOTS]
@@ -375,7 +399,10 @@ def _scan_header_inventory(root: Path, start: Path | None = None
             current_path = Path(current)
             dirs[:] = [name for name in dirs if name not in HEADER_EXCLUDE_DIRS]
             try:
-                stamps[current_path.relative_to(root).as_posix()] = current_path.stat().st_mtime_ns
+                relative_dir = current_path.relative_to(root).as_posix()
+                stamps[relative_dir] = (
+                    _root_inventory_stamp(root) if current_path == root
+                    else current_path.stat().st_mtime_ns)
             except OSError:
                 pass
             for name in files:

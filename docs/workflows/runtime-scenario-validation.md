@@ -137,6 +137,40 @@ fixed route or a short scripted scenario the primary proof that general NPC or
 collision behavior works. Such a run can only cover the actions and geometry it
 deliberately reaches.
 
+## Establish unfamiliar behavior by human play first
+
+For a new feature, novel physics model, or behavior the user says is not yet
+working reliably, tests must not define expected behavior by themselves.
+First use the real game and let the human exercise the feature. Record the
+specific input, surface/world condition, visible result, and the user's
+accepted target in the owning specification. Keep bounded events and scopes
+for tracing causes and measuring candidate changes, but label a passing
+scenario as path/metric evidence only until the user has accepted the actual
+behavior.
+
+After the behavior is explicitly accepted in at least three separate human
+play sessions across launches/builds, agents may derive narrow regression
+checks from the observed cases. Each check must name what it covers; it cannot
+claim unseen geometry, controls, workload, or general feel. Keep human review
+as a separate acceptance claim, and return to exploratory live play whenever
+an implementation change creates materially new behavior or invalidates a
+previously accepted case. This maturity rule applies to physics, collision,
+AI, portals, dimensional geometry, and other new or emergent behavior; it does
+not block automated checks for established behavior.
+
+```text
+human discovery -> written observable target -> live adjustment -> repeated
+human acceptance -> narrow automated regressions -> continued live review of
+new behavior
+```
+
+Keep the human review loop focused on one user-visible behavior slice at a
+time. After a pass, expose the changed behavior in the live game and record the
+human's acceptance or remaining discrepancy before starting another behavior
+slice. Independent measurement and diagnostic work may continue in parallel;
+this sequencing rule is for behavior changes, not background evidence
+collection.
+
 Use a human-recorded route when a person has found a specific spot or action
 that should be repeatable. Replay it through the real fixed-tick input and
 collision owners to check whether that known failure returns. A recorded route

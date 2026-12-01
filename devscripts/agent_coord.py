@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from devscripts import wake_state  # noqa: E402
 from devscripts.path_containment import resolve_within  # noqa: E402
 
 DEFAULT_TTL_MINUTES = 15
@@ -831,6 +832,12 @@ class CoordStore:
         row = self.conn.execute("SELECT * FROM halt WHERE id=1").fetchone()
         return row if row and int(row["active"]) else None
 
+    def halted(self) -> dict | None:
+        """Public read of the global agent halt for non-coordination callers."""
+        row = self._halted()
+        return dict(row) if row else None
+
+
     def _frozen(self, path: str) -> sqlite3.Row | None:
         rows = self.conn.execute(
             "SELECT * FROM freezes WHERE released_utc='' ORDER BY path").fetchall()
@@ -920,6 +927,15 @@ class CoordStore:
 
     def _issue_review_scheduler_tick(self, agent: str, *, trigger: str) -> dict:
         """Schedule one bounded issue review after five sessions or 30 minutes."""
+        paused, paused_reason = wake_state.is_paused()
+        if paused:
+            return {"due": True, "scheduled": False, "paused": True,
+                    "reason": f"wake paused: {paused_reason}"}
+        halted = self._halted()
+        if halted:
+            return {"due": True, "scheduled": False, "halted": True,
+                    "reason": "coordination halted: "
+                              f"{halted['reason'] or 'no reason'}"}
         if self.root != ROOT / ".dev" / "agent-coord":
             return {"due": False, "scheduled": False,
                     "reason": "custom coordination root"}
@@ -2470,6 +2486,9 @@ class CoordStore:
     def _queue_high_context_wake(self, source_agent: str, context_id: str,
                                  quote: str) -> None:
         if self.root.resolve() != (ROOT / ".dev" / "agent-coord").resolve():
+            return
+        paused, _reason = wake_state.is_paused()
+        if paused or self._halted():
             return
         script = ROOT / "devscripts" / "agent-wake.py"
         if not script.is_file():

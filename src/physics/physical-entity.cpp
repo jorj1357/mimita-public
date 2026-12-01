@@ -59,6 +59,11 @@ namespace r = mimita::game::render;
 
 extern Renderer* gRenderer;
 
+static bool vehiclePhysicsTraceEnabled() {
+    return StructuredLogger::instance().shouldLog(
+        StructuredCategory::Physics, StructuredLevel::Trace);
+}
+
 namespace {
 
 AABB entityWorldAABB(const PhysicalEntity& e);
@@ -857,6 +862,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
             // Contact evidence for the arena ball: a mid-field velocity change
             // must be attributable to a real world triangle.
             const glm::vec3 preContactVelocity = e.velocity;
+            const glm::vec3 preContactPosition(e.transform[3]);
             for (int collisionPass = 0;
                  collisionPass < kEntityCollisionPasses; ++collisionPass)
             {
@@ -1065,6 +1071,55 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     // share the load instead of each applying a full impulse.
                     solveEntityWorldContacts(e, s_objectContacts,
                                              (float)kFixedDt);
+                }
+                if (e.vehicleChassis &&
+                    vehiclePhysicsTraceEnabled())
+                {
+                    nlohmann::json contactRows = nlohmann::json::array();
+                    for (const RecoveryContact& contact : s_objectContacts)
+                    {
+                        contactRows.push_back({
+                            {"point_m", {contact.point.x, contact.point.y,
+                                          contact.point.z}},
+                            {"normal", {contact.normal.x, contact.normal.y,
+                                        contact.normal.z}},
+                            {"response_normal", {contact.responseNormal.x,
+                                                  contact.responseNormal.y,
+                                                  contact.responseNormal.z}},
+                            {"penetration_m", contact.penetration},
+                            {"triangle_index", contact.triangleIndex},
+                            {"surface_label", contact.label ? contact.label : ""}
+                        });
+                    }
+                    const glm::vec3 postPosition(e.transform[3]);
+                    StructuredLogger::instance().tryWriteEvent(
+                        StructuredCategory::Physics,
+                        StructuredLevel::Trace,
+                        "vehicle.physics.chassis_contacts",
+                        "chassis_entity:" + std::to_string(e.id) +
+                            ":tick:" + std::to_string(mSimulationTick),
+                        "shared physical entity world contact solve",
+                        static_cast<uint32_t>(mSimulationTick),
+                        {{"schema_version", 1},
+                         {"physics_tick", mSimulationTick},
+                         {"chassis_entity_id", e.id},
+                         {"network_id", e.networkId},
+                         {"contact_count", contactRows.size()},
+                         {"contacts", std::move(contactRows)},
+                         {"position_before_m", {preContactPosition.x,
+                                                 preContactPosition.y,
+                                                 preContactPosition.z}},
+                         {"position_after_m", {postPosition.x,
+                                                postPosition.y,
+                                                postPosition.z}},
+                         {"velocity_before_mps", {preContactVelocity.x,
+                                                   preContactVelocity.y,
+                                                   preContactVelocity.z}},
+                         {"velocity_after_mps", {e.velocity.x, e.velocity.y,
+                                                  e.velocity.z}},
+                         {"correction_m", {correction.x, correction.y,
+                                            correction.z}}},
+                        __FILE__, __LINE__, __func__);
                 }
                 if (e.persistenceId == "arena-ball" && collisionPass == 0 &&
                     !s_objectContacts.empty())
@@ -2115,7 +2170,104 @@ void resolveEntityContacts(std::vector<PhysicalEntity>& entities)
             aggregate.responseNormal = aggregateNormal;
             aggregate.point = aggregatePoint;
             aggregate.penetration = maxPenetration;
+            const glm::vec3 pairVelocityABefore = a.velocity;
+            const glm::vec3 pairVelocityBBefore = b.velocity;
+            const glm::vec3 pairAngularABefore = a.angularVelocity;
+            const glm::vec3 pairAngularBBefore = b.angularVelocity;
+            const glm::vec3 pairPositionABefore(a.transform[3]);
+            const glm::vec3 pairPositionBBefore(b.transform[3]);
             resolveEntityPairContact(a, b, aggregate);
+            if ((a.vehicleChassis || b.vehicleChassis) &&
+                vehiclePhysicsTraceEnabled())
+            {
+                nlohmann::json candidates = nlohmann::json::array();
+                for (size_t c = 0; c < count; ++c)
+                {
+                    const RecoveryContact& manifold = s_contacts[c];
+                    candidates.push_back({
+                        {"point_m", {manifold.point.x, manifold.point.y,
+                                      manifold.point.z}},
+                        {"normal", {manifold.normal.x, manifold.normal.y,
+                                    manifold.normal.z}},
+                        {"response_normal", {manifold.responseNormal.x,
+                                              manifold.responseNormal.y,
+                                              manifold.responseNormal.z}},
+                        {"penetration_m", manifold.penetration},
+                        {"triangle_index", manifold.triangleIndex},
+                        {"surface_label", manifold.label ? manifold.label : ""}
+                    });
+                }
+                const uint64_t pairTick =
+                    PhysicalEntitySystem::instance().simulationTick();
+                StructuredLogger::instance().tryWriteEvent(
+                    StructuredCategory::Physics,
+                    StructuredLevel::Trace,
+                    "vehicle.physics.dynamic_contacts",
+                    "entity_pair:" + std::to_string(a.id) + ":" +
+                        std::to_string(b.id) + ":tick:" +
+                        std::to_string(pairTick),
+                    "vehicle chassis dynamic pair narrowphase and response",
+                    static_cast<uint32_t>(pairTick),
+                    {{"schema_version", 1},
+                     {"physics_tick", pairTick},
+                     {"entity_a", {{"id", a.id}, {"network_id", a.networkId},
+                                   {"persistence_id", a.persistenceId},
+                                   {"vehicle_chassis", a.vehicleChassis}}},
+                     {"entity_b", {{"id", b.id}, {"network_id", b.networkId},
+                                   {"persistence_id", b.persistenceId},
+                                   {"vehicle_chassis", b.vehicleChassis}}},
+                     {"is_vehicle_ball_pair",
+                         a.persistenceId == "arena-ball" ||
+                         b.persistenceId == "arena-ball"},
+                     {"solver_contact", {
+                         {"point_m", {aggregate.point.x, aggregate.point.y,
+                                       aggregate.point.z}},
+                         {"normal", {aggregate.normal.x, aggregate.normal.y,
+                                     aggregate.normal.z}},
+                         {"penetration_m", aggregate.penetration}}},
+                     {"manifold_candidate_count", s_contacts.size()},
+                     {"manifold_candidates_recorded", candidates.size()},
+                     {"manifold_candidates_truncated",
+                         s_contacts.size() > count},
+                     {"manifold_candidates", std::move(candidates)},
+                     {"entity_a_before", {
+                         {"position_m", {pairPositionABefore.x,
+                                          pairPositionABefore.y,
+                                          pairPositionABefore.z}},
+                         {"velocity_mps", {pairVelocityABefore.x,
+                                           pairVelocityABefore.y,
+                                           pairVelocityABefore.z}},
+                         {"angular_velocity_radps", {pairAngularABefore.x,
+                                                      pairAngularABefore.y,
+                                                      pairAngularABefore.z}}}},
+                     {"entity_a_after", {
+                         {"position_m", {a.transform[3].x, a.transform[3].y,
+                                          a.transform[3].z}},
+                         {"velocity_mps", {a.velocity.x, a.velocity.y,
+                                           a.velocity.z}},
+                         {"angular_velocity_radps", {a.angularVelocity.x,
+                                                      a.angularVelocity.y,
+                                                      a.angularVelocity.z}}}},
+                     {"entity_b_before", {
+                         {"position_m", {pairPositionBBefore.x,
+                                          pairPositionBBefore.y,
+                                          pairPositionBBefore.z}},
+                         {"velocity_mps", {pairVelocityBBefore.x,
+                                           pairVelocityBBefore.y,
+                                           pairVelocityBBefore.z}},
+                         {"angular_velocity_radps", {pairAngularBBefore.x,
+                                                      pairAngularBBefore.y,
+                                                      pairAngularBBefore.z}}}},
+                     {"entity_b_after", {
+                         {"position_m", {b.transform[3].x, b.transform[3].y,
+                                          b.transform[3].z}},
+                         {"velocity_mps", {b.velocity.x, b.velocity.y,
+                                           b.velocity.z}},
+                         {"angular_velocity_radps", {b.angularVelocity.x,
+                                                      b.angularVelocity.y,
+                                                      b.angularVelocity.z}}}}},
+                    __FILE__, __LINE__, __func__);
+            }
         }
     }
 }

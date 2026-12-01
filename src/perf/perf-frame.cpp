@@ -3,6 +3,7 @@
 #include "perf/perf-spike.h"
 #include "perf/perf.h"
 #include "perf/perf-gpu.h"
+#include "video/frame-pacer.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "debug/crash-handler.h"
@@ -24,6 +25,8 @@
 #include <windows.h>
 #include <psapi.h>
 #include <nlohmann/json.hpp>
+
+extern FramePacer gFramePacer;
 
 namespace {
 
@@ -401,8 +404,34 @@ void accumulateResourceFrame(const PerfFrame& frame)
     gResourceWindow.scopeCaptureCount += static_cast<uint64_t>(gPerfScopeCount);
     gResourceWindow.maxScopeCaptures = std::max(
         gResourceWindow.maxScopeCaptures, gPerfScopeCount);
-    if (gPerfScopeCount >= MAX_SCOPES_PER_FRAME)
+    if (gPerfScopeCount >= MAX_SCOPES_PER_FRAME) {
         ++gResourceWindow.framesScopeCaptureSaturated;
+        // Silent saturation made heavy frames look cheap: rendering scopes are
+        // recorded late and were dropped at the cap. Emit bounded evidence so a
+        // missing scope is never mistaken for a fast one.
+        static auto sLastSaturationLog = std::chrono::steady_clock::time_point{};
+        const auto saturationNow = std::chrono::steady_clock::now();
+        if (sLastSaturationLog == std::chrono::steady_clock::time_point{} ||
+            saturationNow - sLastSaturationLog >= std::chrono::seconds(1)) {
+            sLastSaturationLog = saturationNow;
+            try {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Performance,
+                    StructuredLevel::Important,
+                    "perf.scope.saturation", "performance",
+                    "scope capture reached the per-frame cap; later scopes were not recorded",
+                    static_cast<uint32_t>(frame.frameNumber),
+                    nlohmann::json{
+                        {"frame", frame.frameNumber},
+                        {"scopes", gPerfScopeCount},
+                        {"cap", MAX_SCOPES_PER_FRAME},
+                        {"frames_saturated", gResourceWindow.framesScopeCaptureSaturated}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            } catch (...) {
+                // Instrumentation must never interrupt the frame.
+            }
+        }
+    }
     if (gResourceWindow.frames < static_cast<int>(gResourceWindow.frameTimesMs.size()))
         gResourceWindow.frameTimesMs[gResourceWindow.frames] = frame.totalMs;
     if (frame.totalMs > frame.budgetMs)
@@ -723,9 +752,24 @@ void emitResourceWindowSummary()
                               gResourceWindow.mainThreadCpuStart100ns) / 10000.0
         : 0.0;
 
+    // Bounded payloads: the whole scope table exceeded the 16 KB host log
+    // payload limit and arrived as an unparsable {"raw": ...} field. Emit the
+    // core window without scopes, then the largest scopes in a second,
+    // size-bounded record.
+    constexpr int kResourceWindowTopScopes = 24;
+    std::vector<int> scopeOrder;
+    scopeOrder.reserve(static_cast<size_t>(gResourceWindow.scopeCount));
+    for (int i = 0; i < gResourceWindow.scopeCount; ++i)
+        scopeOrder.push_back(i);
+    std::sort(scopeOrder.begin(), scopeOrder.end(), [](int a, int b) {
+        return gResourceWindow.scopes[a].selfMs >
+               gResourceWindow.scopes[b].selfMs;
+    });
     nlohmann::json scopes = nlohmann::json::array();
-    for (int i = 0; i < gResourceWindow.scopeCount; ++i) {
-        const WindowScopeStats& s = gResourceWindow.scopes[i];
+    const int topScopeCount = std::min<int>(
+        kResourceWindowTopScopes, static_cast<int>(scopeOrder.size()));
+    for (int i = 0; i < topScopeCount; ++i) {
+        const WindowScopeStats& s = gResourceWindow.scopes[scopeOrder[i]];
         scopes.push_back({
             {"name", s.name}, {"calls", s.calls},
             {"total_ms", s.totalMs}, {"max_ms", s.maxMs},
@@ -787,14 +831,26 @@ void emitResourceWindowSummary()
         {"memory_available", memoryOk},
         {"working_set_bytes", memoryOk ? memory.WorkingSetSize : 0},
         {"private_bytes", memoryOk ? memory.PrivateUsage : 0},
-        {"pagefile_usage_bytes", memoryOk ? memory.PagefileUsage : 0},
-        {"scopes", scopes}
+        {"pagefile_usage_bytes", memoryOk ? memory.PagefileUsage : 0}
     };
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Performance, StructuredLevel::Important,
         "performance.resource-window", "performance", "60-frame-summary",
         static_cast<uint32_t>(gResourceWindow.lastFrame), fields,
         __FILE__, __LINE__, __FUNCTION__);
+    if (!scopes.empty()) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Performance, StructuredLevel::Important,
+            "performance.resource-window.scopes", "performance",
+            "largest self-time scopes in the 60-frame window",
+            static_cast<uint32_t>(gResourceWindow.lastFrame),
+            nlohmann::json{
+                {"frame_end", gResourceWindow.lastFrame},
+                {"scope_count", gResourceWindow.scopeCount},
+                {"top_scopes", topScopeCount},
+                {"scopes", scopes}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     resetResourceWindow();
 }
 
@@ -1077,6 +1133,98 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
                 "[PERF][ALLOC] totals count=%llu bytes=%llu\n",
                 (unsigned long long)curAllocCount, (unsigned long long)curAllocBytes);
             sLastHeartbeat = now;
+        }
+    }
+
+    // ── Client frame gate (1 Hz) ─────────────────────────────
+    // Contract: docs/specs/performance/performance.md. One bounded record per
+    // second with the distribution, the configured cap, and the pacer's
+    // work/sleep split, so a cap miss can be told apart from a workload miss.
+    {
+        static std::vector<float> sGateSamples;
+        static float sGateMaxMs = 0.0f;
+        static int sGateOverBudget = 0;
+        static uint64_t sGateWindowStartNs = 0;
+        static uint64_t sGateLastCapLogNs = 0;
+        sGateSamples.push_back(static_cast<float>(totalMs));
+        sGateMaxMs = std::max(sGateMaxMs, static_cast<float>(totalMs));
+
+        const int maxFrames = gFramePacer.maxFrames();
+        const double pacerTargetMs = maxFrames > 0 ? 1000.0 / maxFrames : 0.0;
+        // Uncapped runs still need a reference line so over-budget stays
+        // meaningful; use the Normal 240 FPS gate.
+        const double gateMs = pacerTargetMs > 0.0
+            ? pacerTargetMs : (1000.0 / 240.0);
+        if (totalMs > gateMs) ++sGateOverBudget;
+
+        const uint64_t gateNowNs = steadyNowNanoseconds();
+        if (sGateWindowStartNs == 0) sGateWindowStartNs = gateNowNs;
+        if (gateNowNs - sGateWindowStartNs >= 1000000000ULL) {
+            std::vector<float> sorted = sGateSamples;
+            std::sort(sorted.begin(), sorted.end());
+            auto pct = [&](double p) -> double {
+                if (sorted.empty()) return 0.0;
+                const size_t idx = std::min(sorted.size() - 1,
+                    static_cast<size_t>(std::ceil(sorted.size() * p)) - 1);
+                return static_cast<double>(sorted[idx]);
+            };
+            const int frames = static_cast<int>(sorted.size());
+            const double p50 = pct(0.50);
+            const double p9999 = pct(0.9999);
+            const double actualMs = frame.totalMs;
+            try {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Performance, StructuredLevel::Important,
+                    "client.frame.gate", "performance",
+                    "1s client frame acceptance window", frame.frameNumber,
+                    nlohmann::json{
+                        {"frames", frames},
+                        {"p50_ms", p50},
+                        {"p95_ms", pct(0.95)},
+                        {"p99_ms", pct(0.99)},
+                        {"p99_99_ms", p9999},
+                        {"max_ms", static_cast<double>(sGateMaxMs)},
+                        {"over_budget", sGateOverBudget},
+                        {"over_budget_percent", frames > 0
+                            ? 100.0 * sGateOverBudget / frames : 0.0},
+                        {"jitter_ms", std::max(0.0, p9999 - p50)},
+                        {"gate_ms", gateMs},
+                        {"pacer_target_ms", pacerTargetMs},
+                        {"work_ms", gFramePacer.lastWorkMs()},
+                        {"sleep_ms", gFramePacer.lastSleepMs()},
+                        {"actual_ms", actualMs},
+                        {"max_frames", maxFrames},
+                        {"profile", maxFrames <= 0 ? "uncapped" : "capped"},
+                        {"gpu_timer", PerfGpu::enabled()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            } catch (...) {
+                // Instrumentation must never interrupt the frame.
+            }
+            if (pacerTargetMs > 0.0 && actualMs > pacerTargetMs + 0.5 &&
+                (sGateLastCapLogNs == 0 ||
+                 gateNowNs - sGateLastCapLogNs >= 1000000000ULL)) {
+                sGateLastCapLogNs = gateNowNs;
+                try {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Performance,
+                        StructuredLevel::Important,
+                        "client.frame.cap.missed", "performance",
+                        "actual frame exceeded the configured cap",
+                        frame.frameNumber,
+                        nlohmann::json{
+                            {"actual_ms", actualMs},
+                            {"target_ms", pacerTargetMs},
+                            {"over_ms", actualMs - pacerTargetMs},
+                            {"max_frames", maxFrames},
+                            {"work_ms", gFramePacer.lastWorkMs()}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                } catch (...) {
+                }
+            }
+            sGateSamples.clear();
+            sGateMaxMs = 0.0f;
+            sGateOverBudget = 0;
+            sGateWindowStartNs = gateNowNs;
         }
     }
 

@@ -178,6 +178,27 @@ class AgentCoordTests(unittest.TestCase):
         self.store.edit_begin("agent-a", "AGENTS.md")
         self.store.edit_abort("agent-a", "AGENTS.md")
 
+    def test_review_scheduler_respects_pause_and_halt(self) -> None:
+        previous = os.environ.get("MIMITA_WAKE_DISABLED")
+        os.environ["MIMITA_WAKE_DISABLED"] = "1"
+        try:
+            paused = self.store._issue_review_scheduler_tick(
+                "agent-a", trigger="sync")
+        finally:
+            if previous is None:
+                os.environ.pop("MIMITA_WAKE_DISABLED", None)
+            else:
+                os.environ["MIMITA_WAKE_DISABLED"] = previous
+        self.assertFalse(paused["scheduled"])
+        self.assertTrue(paused.get("paused"))
+        self.store.halt("user", "stop wakes")
+        halted = self.store._issue_review_scheduler_tick(
+            "agent-a", trigger="sync")
+        self.assertFalse(halted["scheduled"])
+        self.assertTrue(halted.get("halted"))
+        self.assertIsNotNone(self.store.halted())
+
+
     def test_guard_blocks_another_agents_lease(self) -> None:
         self.begin("agent-a")
         self.begin("agent-b")

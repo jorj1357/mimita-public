@@ -82,3 +82,52 @@ Durable initial planning prompt added at `docs/handoffs/2026-11-29-rocket-league
 4. Evidence plan: visible isolated run at >=30 vehicle samples/s, continuous boost, surface_kind/contact/material/normal/wheel-mask/pose/velocity/penetration/out_of_world/jitter/rest/correction across every transition, plus a bounded repeated acceptance window (~5 complete loops or ~3 minutes) for "indefinitely".
 
 The prompt directs a planning/evidence pass first: no physics/config edits, no build, and no behavior-complete claim until the plan and any user decision are recorded in this issue.
+
+## User quote
+
+### 2026-12-01T16:38:28.524Z — codex-vehicle-playtest-20261201
+
+Via codex-vehicle-playtest-20261201; supports 2026-12-01 Rocket League playtest:
+
+> I can't just hold R2 to go forward.
+
+## User quote
+
+### 2026-12-01T16:38:29.510Z — codex-vehicle-playtest-20261201
+
+Via codex-vehicle-playtest-20261201; supports 2026-12-01 Rocket League playtest:
+
+> I can't just land still on the ground.
+
+## User quote
+
+### 2026-12-01T16:38:30.846Z — codex-vehicle-playtest-20261201
+
+Via codex-vehicle-playtest-20261201; supports 2026-12-01 Rocket League playtest:
+
+> I want to do a different method of testing is like AI does something or I can do something. Just somehow we do edits. And then I test it and we don't rely on automated tests until we have like a good baseline of what is good, what we want to test against.
+
+## Agent suggestion
+
+### 2026-12-01T16:38:32.027Z — codex-vehicle-playtest-20261201
+
+2026-12-01 human playtest addendum (reports; no new manual run capture from the user): the current priorities are wheel/ground handling and collision correctness, with the accepted interaction areas being controller camera, controller presence, arena textures generally, and airborne boost/air-roll. New reported gaps to triage in this issue and its sub-owners:
+
+- Ground input: holding R2 throttle does not reliably move the car forward; user cannot establish boost-only ground travel. Wheel spin and wheel-vs-world contact ownership are uncertain, not confirmed causes. User wants the visible car/wheel collision representation to match the actual contact geometry or to be visualizable.
+- Touchdown/rest: user cannot reliably land and rest upright on wheels; reports floating, landing on the front/edge, and taking 2–3 seconds to approach a partial rest. Wheels-on-top-of-body is reported at spawn only. No matching run, initial velocity, pose or wheel mask was captured.
+- Surface continuity: user reports jitter/snap-back where authored blocks meet the GLB arena, loss of speed when a car corner hits the smooth ramp-to-wall edge, and inconsistent wheel adhesion while driving up surfaces. Do not attribute these to vehicle constants until contact surface/normal, penetration, wheel mask, velocity and correction identify the first bad owner.
+- Recovery/air controls: air roll and boost feel good; dodge works but rotation may be too fast and reverse-stick cancel may be giving too much opposite rotation. These are human feel reports and need a RocketSim parity reference before tuning. Bounce feels generally good, but ground snap/settling is inconsistent.
+- Ball/pass remains unaccepted/unmeasured behind car handling. The current spec has a D-pad-left ball throw/pass path; verify the live binding and user's intended pass action before implementing another command.
+- Vehicle mass/center-of-mass distribution, a rounded/spherical contact model, and Bullet/Unreal ancestry are user hypotheses, not established root causes. Keep current single-physics-world decision until a measured capability gap is demonstrated.
+
+Testing method reaffirmed: investigate code/spec and trace the input -> fixed-tick vehicle -> wheel/chassis contact -> support/rest -> client/server presentation chain; change one behavior slice; then have the user drive and accept the result before deriving automated regressions from that baseline. Do not use a passing synthetic test as feel approval. Capture unexpected outcomes in the existing regression record after the responsible stage/cause is supported by evidence.
+
+Broader follow-ups: left/right wall textures are cosmetic and secondary; shared crate/physical-object settling, authored/GLB seam response, and bad-connection two-client stress should be separate tracked slices. This pass changed no physics, config, or spec and did not launch, steer, or stop the live game.
+
+## Agent suggestion
+
+### 2026-12-01T16:40:11.814Z — codex-vehicle-playtest-20261201
+
+Research addendum — Bullet/Unreal clarification (source-verified): Psyonix lead gameplay engineer Jared Cone's GDC 2018 Rocket League physics presentation lists “Bullet Physics Engine” and its reasons (open-source/debuggable/modifiable, fast single-threaded simulation) as Rocket League's physics engine: https://media.gdcvault.com/gdc2018/presentations/Cone_Jared_It_Is_Rocket.pdf#page=6. This supports Bullet as a relevant Rocket League reference; it is not evidence that Unreal itself uses Bullet. Epic's UE4.27 docs say PhysX was the default physics backend: https://dev.epicgames.com/documentation/en-us/unreal-engine/physics?application_version=4.27. Epic's UE5 docs describe Chaos Physics and Chaos Vehicles: https://dev.epicgames.com/documentation/unreal-engine/physics-in-unreal-engine. Bullet's own repository declares zlib licensing except `Extras` and `examples/ThirdPartyLibs`, allows commercial use, and requires source-origin/modified-source honesty and retention of its notice: https://github.com/bulletphysics/bullet3/blob/master/LICENSE.txt.
+
+Project constraint: current `docs/specs/vehicles/vehicles.md` explicitly keeps one in-house shared physics/collision world and says not to add an external engine absent a measured missing capability and an integration comparison; `docs/specs/vehicles/rocketsim-parity.md` uses the MIT-licensed RocketSim model as the RL reference and says it is approximate, not retail-bit-identical. Thus use Bullet/Rocket League as research material for equations, contact shape and behavior; do not add a second solver or alter that decision in this playtest pass. If reconsidered later, first document the precise failing owner/capability, mixed-contact integration, determinism/network consequences, performance, source provenance and per-file license exceptions.

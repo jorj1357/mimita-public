@@ -1871,6 +1871,40 @@ Example:
 PlayerDied still arrives reliably.
 
 ________________
+## Normative relevance and per-client budgets — 2026-12-01
+
+Status: PROPOSED. This turns §43-45 into a testable contract.
+
+- The server replicates only entities a client can perceive: default radius
+  150 m plus visibility/room, with the local player, the objective, attacks
+  that hit the client, and deaths always included regardless of distance.
+- The per-tick snapshot entity list is built once; per-client relevance
+  filtering happens before send. Sending every actor to every client is a
+  defect, not a fallback.
+- Per-client budgets: <= 30 snapshots/s, <= 64 KB/s snapshot bytes, <= 20 KB/s
+  events, and <= 600 entities hard. The local player and nearby hostiles are
+  never dropped to meet a budget.
+- Degradation follows §45: far-actor rate, then cosmetics, then quantization,
+  then medium-priority rate. Authoritative simulation is never reduced.
+- Navmesh/visibility for relevance reuse the server's existing spatial data; a
+  new per-client full scan is not allowed.
+
+Evidence: `net.snapshot.budget` (good, 1 Hz: snapshots, bytes, entities,
+truncated), `net.irrelevant.entities` (bad: an actor a client cannot perceive
+was sent), `net.event.overrun` (bad).
+
+Acceptance: on the acceptance run, every client is within the four budgets,
+0 `net.irrelevant.entities`, and 0 `net.event.overrun`.
+
+Current state (facts, 2026-12-01): `buildAndSendSnapshot` adds every spawned
+player and every NPC (up to `SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY = 600`) to
+one entity list and sends it to every player, once per server tick. No
+relevance filter is applied, so the snapshot rate is the tick rate rather than
+the 20-30 Hz the interest-management section describes.
+
+Decision log: 2026-12-01 — relevance is normative; per-client budgets as above.
+Context: user direction 2026-12-01; audit "all entities to all clients".
+
 44. Priority model
 Each replicating entity may receive a priority score.
 Possible inputs:
@@ -1910,12 +1944,17 @@ It determines which historical or current world state the server should use when
 The server remains authoritative.
 The client sends:
 what action was attempted
-the client simulation tick
+the fixed client action tick
+the rendered server-world simulation tick
 the input command sequence
 the approximate origin
 the direction
 the relevant request ID
 The server maps the client tick to an estimated server tick and selects the correct validation method for the action type.
+These clocks have separate jobs: the client action tick orders discrete inputs
+and measures weapon cooldowns; the rendered server-world tick selects the
+historical target/world state for validation. Packet receive or processing time
+is neither clock and cannot replace either one.
 There must not be one universal rewind rule for every interaction.
 Different actions require different treatment.
 Every weapon action nevertheless follows the universal client-prediction and
@@ -1929,8 +1968,12 @@ ________________
 
 
 45.2 Time mapping
-Every latency-sensitive request includes:
-uint64_t clientSimulationTick;
+Potential fix for `issue-058f36d86d25`; implementation remains gated on spec
+review. Every latency-sensitive weapon request carries a persistent client
+action tick, the existing rendered server-world tick, and the corresponding
+accepted input-command sequence. Keep these time values distinct:
+uint64_t clientActionTick;
+uint32_t clientSimulationTick;
 uint32_t inputCommandSequence;
 The server maintains an estimate of:
 client tick offset
@@ -1938,13 +1981,64 @@ round-trip time
 client-to-server travel time
 jitter
 clock drift
-Conceptually:
-estimatedServerActionTick =
-    mapClientTickToServerTick(
-        clientSimulationTick,
-        connectionTickOffset);
-The estimated tick must be clamped to the server’s available history window.
-Do not allow a client to request arbitrary ancient world states.
+`clientActionTick` is an input-event timestamp sampled from the existing
+persistent local 60 Hz clock, not a second simulation or a second world. It
+orders this player's discrete actions only; damage and world state still
+advance on server simulation opportunities. Cooldown legality uses its
+validated value. `clientSimulationTick` remains the rendered
+server-world tick used for target/world rewind; it must not be repurposed as the
+action clock.
+
+Current implementation facts: `MultiplayerContext::clientSimulationTick`
+already advances from the client's fixed 1/60-second accumulator, but
+`AttackRequestPacket.clientSimulationTick` is stamped from the rendered server
+snapshot tick. `basedOnInputSequence` currently carries `nextMovementSequence`,
+not the distinct input-command sequence. The `client_tick` on
+`weapon.attack.local_request` is `mpContext.tick`, which increments once per
+`mpTick` update and is not the fixed 60 Hz action clock. The required
+`clientActionTick` plus its validated input-sequence mapping are not currently
+present in the attack request; do not infer action-time legality from those
+existing fields. A packet change must preserve explicit protocol compatibility
+and versioning.
+
+Conceptually:
+validatedClientActionTick =
+    validateClientActionTick(
+        clientActionTick, inputCommandSequence, serverIngressTime)
+estimatedServerWorldTick =
+    mapClientSimulationTickToServerTick(
+        clientSimulationTick, connectionWorldTickOffset);
+The validated action tick is for ordering and rate validation; cooldown legality
+is compared in the validated client-action domain. The server validates
+monotonic action-tick progression against accepted input sequence and
+server-observed packet ingress times, allowing configured transit jitter but
+never allowing a client to fast-forward its action clock. Rebase only at
+session/life boundaries with an explicit generation.
+
+The world may advance more slowly than the local action clock under overload.
+For a 0.75-second cooldown, if 45 validated client action ticks pass while
+only 15 server-world ticks pass, the shot is cooldown-legal. Queue its unique
+request and apply it at the next authoritative simulation opportunity; do not
+reject it because the world tick or packet-processing tick has not advanced 45
+times. This gameplay queue is distinct from the transport receive queue and
+does not increase server tick throughput.
+
+Queue requests by validated action tick, input-command sequence, then request
+ID as a deterministic tie-break. The idempotency key is
+`(player_id, spawn_generation, request_id)`. A retry of a pending request
+remains the same request and must not create another shot. Keep the queue
+bounded. If temporarily at
+capacity, apply explicit backpressure and leave the same request pending or
+retryable; never silently discard it or turn backlog into a cooldown rejection.
+Retain the action and target history required by queued requests. If a request
+is invalid or required history truly cannot be retained, return a terminal
+reason (`action_tick_invalid`, `history_expired`, etc.) and visibly reconcile
+the provisional client result. Report capacity, oldest age, pending count, and
+history retention.
+
+Clamp the separate hit-validation tick to retained target/world history and
+report when it is clamped. Do not allow a client to request arbitrary ancient
+world states.
 The server logs:
 requested client tick
 estimated server tick
@@ -1956,38 +2050,70 @@ whether the value was clamped
 ________________
 #### Weapon request ordering under server load
 
-The mapped server action tick, not packet receive or processing time,
-determines whether a weapon request was legal when fired. A server that is
-behind may receive several requests during one simulation tick. It queues and
-deduplicates them by request ID and input sequence, then resolves them in
-validated action-time order. Retransmitting one request never creates another
-shot.
+The validated client action tick, not packet receive, packet processing, or
+server-world tick, determines whether a weapon request was legal when fired.
+A server that is behind may receive several requests during one simulation
+tick. It queues and deduplicates them by request ID and input sequence, then
+resolves them in validated action-time order at authoritative simulation
+opportunities. Retransmitting one request never creates another shot.
 
 Weapon cooldown remains a gameplay rule. Compare each request's validated
-action tick with the weapon's authoritative next-allowed-fire tick. If the
-request was on cooldown at that action tick, reject it as `cooldown`. If it was
-legal then but reached processing late because the server fell behind, do not
-mislabel it as a cooldown rejection: process the queued request at the next
-authoritative simulation opportunity, preserving its validated action tick.
-Use bounded history for hitscan, melee, and explosion contact; fast projectiles
-use the historical launch validation and bounded fast-forward policy in
-section 45.6. A request that outlives required history may be rejected as
-`server_backlog_history_expired` or `outside_history`, with the actual backlog
-recorded. Never bypass fixed-tick simulation, grant extra shots, or silently
-extend the configured fire interval to compensate for low server Hz.
+client action tick with the weapon's authoritative next-allowed action tick.
+When a request is accepted, compute its next-allowed action tick from that
+request's validated client action tick plus the configured fire interval in
+60 Hz ticks, never from its later processing tick. Reject as `cooldown` only
+when it was not yet ready in that action-time domain.
+A request that was legal but reached processing late must remain queued; low
+server Hz or packet backlog alone is never a cooldown rejection. Use the
+separate rendered server-world tick and bounded history for hitscan, melee, and
+explosion contact; fast projectiles use historical launch validation and the
+bounded fast-forward policy in section 45.6. Invalid action clocks or genuinely
+unavailable validation history have explicit terminal reasons. Never bypass
+fixed-tick simulation, grant extra shots, or silently extend the configured
+fire interval to compensate for low server Hz.
 
-The client predicts fire according to its local weapon cooldown and sends one
-unique request per edge-triggered shot or generated automatic-fire shot. It
-does not wait for acceptance to show provisional local effects. Pending
-requests are queued/retransmitted with the same identity, not recreated as new
-shots. The server returns an accepted/rejected result for every request.
-Cooldown decisions report the validated action tick and authoritative
-next-allowed tick. Timing diagnostics also report server receive/process tick,
-queue delay/depth, measured server Hz, RTT/jitter, and whether the reason was a
-real cooldown or server backlog.
+The client predicts fire according to its local weapon cooldown in the same
+60 Hz action-time domain and sends one unique request per edge-triggered shot
+or generated automatic-fire shot. It does not wait for acceptance to show
+provisional local effects. Pending requests are queued/retransmitted with the
+same identity, not recreated as new shots. The server returns a queued/pending
+receipt followed by exactly one terminal accepted/rejected result. Cooldown
+decisions report validated action tick and next-allowed action tick. Timing
+diagnostics also report rendered world tick, server receive/process tick, queue
+delay/depth/age, measured server Hz, RTT/jitter, and whether the reason was a
+true cooldown, invalid action clock, validation failure, or backlog.
 
 Queueing changes request ordering and delivery tolerance; it does not execute
 damage, explosions, or knockback outside the authoritative simulation phases.
+
+Proof events use the existing request/result chain plus bounded queue events:
+
+- `weapon.attack.queued`: request ID, client action tick, input sequence,
+  receive tick/time, queue depth/oldest age, and reason `server_tick_backlog`.
+- `weapon.attack.result`: the same request ID, validated action tick, process
+  tick, weapon, target when present, accepted flag, and stable terminal reason.
+- `network.combat.cooldown_reject`: only when validated action tick is before
+  next-allowed action tick; include both values. This event is forbidden when
+  backlog is the only reason the request is late.
+- `hit.claim.accepted` / `hit.claim.rejected`: request, weapon, target and
+  generation, rendered-world/pose tick and hash, and first validation gate.
+- `net.prediction.damage.rollback`: request, weapon, target, server result
+  event, and exact reason; never a generic uncorrelated `HIT REJECTED`.
+
+Acceptance indicators: zero requests silently dropped or made terminally
+`cooldown`-rejected solely by server backlog; each unique request has one
+terminal result or remains explicitly pending/retryable; each accepted contact
+applies damage at most once; all client rollbacks have a correlated server
+reason. Queue count, oldest age, history coverage and server Hz are reported
+alongside the decision so overload remains visible.
+
+Review gates before implementation: agree a per-player and global queue memory
+cap, queue-age/history-retention bound, per-tick processing budget, and pending
+receipt/retry wire behavior. Derive limits from configured maximum weapon fire
+rate and the supported backlog window; keep overflow retryable with the same
+request identity. Review packet size and protocol-version compatibility for
+the new action tick/sequence fields. These values must be explicit in the spec
+before the source phase begins.
 ________________
 
 45.3 Historical state buffer
@@ -5733,3 +5859,52 @@ This boundary is intentional and documented so "hot" is not claimed for the
 OS loop. Moving the scheduler into the DLL is Option B and requires a measured
 justification; it is not a prerequisite for adding/removing packet types,
 fields, handlers, session policy, or ICE policy live.
+
+## Decision log
+
+### 2026-11-30 — Preserve legal attack requests across server tick backlog
+
+Decision: distinct attack requests that were legal at their validated action
+time must remain queued for the next authoritative simulation opportunity when
+packet processing falls behind. Resolve them in validated action-time order,
+deduplicate retries by request identity, evaluate cooldown against the
+validated action time, and explicitly report queue delay/depth and requests
+that exceed retained history. Keep damage and effects inside authoritative
+simulation phases; bound queue capacity and per-tick work. Queueing is input
+preservation and does not claim to restore 60 Hz throughput. Cooldowns remain
+simulation-time based, not wall-clock based.
+
+Rationale: the user's packet-550/20-Hz example describes discrete actions
+arriving while the server is still processing older work. Treating packet
+processing time as action time can make a late legal shot look like a cooldown
+violation; unbounded catch-up can instead create burst work and stale history.
+The existing `Weapon request ordering under server load` contract already
+requires bounded, idempotent, action-time-ordered handling.
+
+Evidence/context: `ctx-1fa3164447e1`; `issue-058f36d86d25`; live run
+`20261201_021044` (server journal showed measured tick work over 16.67 ms under
+99 NPCs). In the same run, client request 356 was rejected by the server's
+cooldown 3.55 seconds after request 351 had been accepted; the server tick
+advanced only 23 ticks in that interval. See issue evidence for the exact
+journal events. This confirms the wall-clock extension.
+
+### 2026-12-01 — Expire cooldowns on validated client action ticks
+
+Decision: weapon cooldowns expire in the player's persistent, validated 60 Hz
+client-action tick domain, not wall-clock time or the slower global server-world
+tick. If 45 validated client action ticks pass while only 15 server ticks pass,
+the next shot is ready and waits in the bounded request queue for authoritative
+processing. Keep `clientActionTick` separate from
+`AttackRequestPacket.clientSimulationTick`, which remains the rendered
+server-world tick used for lag compensation. Preserve request identity across
+queueing and retries; queueing does not make an overloaded server simulate
+faster.
+
+Rationale: the user confirmed the player's cooldown should be ready after 45
+client ticks even when the world advances only 15 ticks, so shots do not
+disappear because the server is behind. An explicit client action clock lets
+the server preserve order without confusing action time, target rewind time,
+and packet-processing time.
+
+Evidence/context: `ctx-68391de4cf18`; `ctx-beeb76e8616c`;
+`issue-058f36d86d25`; live run `20261201_021044`.

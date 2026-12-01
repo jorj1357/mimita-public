@@ -14,6 +14,29 @@
 magic-wand rule of `docs/specs/dev-loop/spec-authoring.md`: this is the finished
 world, not the current one.
 
+## Long-horizon actor-scale aspiration — 2026-11-30
+
+The aspirational scale goal is one million concurrent actors (human players and
+NPCs) in one server-authoritative logical session while sustaining 240 FPS on
+clients and 60 Hz authoritative simulation. This is not current evidence or a
+settled topology decision. “One server” may mean one logical session or one
+process; the human/NPC mix and required hardware envelope also remain open.
+See `issue-ac8e7ff695f5`.
+
+Keep these proposals as hypotheses to measure, not implementation direction:
+serverless ownership, client-owned simulation, aggressive visibility culling,
+one process per world region, multiple MiMITA server processes coordinating a
+shared world, a clock-only coordinator, and compact per-tick actor inputs.
+Measure server and client costs, network bytes/rates, authority failures,
+latency, and recovery under the same workload before selecting among them.
+Network-time fairness and hit ordering remain owned by the contact/networking
+specs; do not infer event order by subtracting observed RTT.
+
+The current low-work method remains: measure the first over-budget owner,
+change one bounded slice, and compare pinned before/after evidence. A million
+actor aspiration does not waive the current frame/tick budgets or establish
+that a proposed distribution method can meet them.
+
 ## Audience and authority
 
 Every MiMITA engineer and agent. It defers to:

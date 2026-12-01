@@ -262,3 +262,29 @@ PHASE 1 EVIDENCE (2026-11-30). Implemented: one simulation step per outer loop, 
 ### 2026-11-30T07:08:06.854Z — server-tick-phase1
 
 PHASE 1 ACCEPTANCE RUN (2026-11-30). Run 20261130_070225, game gen 937, EXE artifact 2026-11-30T06:53:14.724296Z, map dust2cyberiav4, jugger_horde, 99 NPCs, 1 human. 233 one-second server.tick.rate windows: hz min 3.73, p50 15.66, mean 15.74, max 53.36; 3674 dropped steps and 11.7 s of simulated time dropped over 245 s. Latest performance.server-tick-window: ticks 18, total p50 25.08 ms, p95 43.40, p99.99 43.40, max 43.40, over-16.7 17/18, over-100 0; phase means npc 25.92 ms, snapshot 0.31 ms, gamemode 0.87 ms. So the wall-clock gate still fails and the NPC phase owns almost all of it. npc.tick-cost at tick 2544: ai_update 82.04 ms, npc_ai 82.36, worst_ai_actor 200096 71.37 ms, pair 0.54 ms, rebuild 0.24 ms; 97 living NPCs. Largest per-actor spikes across the run: actor 200098 1470.7 ms, 200095 433.8, 200096 288.8. Root cause in the journal: npc.nav.recast-query-breakdown at tick 0 has full_mesh_build_attempted=true, mesh_setup_ms=1399.58, query_ms=1399.97, inside_fixed_tick=false; npc.nav.graph-query-cost at tick 4133 has chunk_build_ms=30.21 for 2 chunks inside the query. Navigation mesh/chunk construction is synchronous with the actor AI update. This is the next target (navmesh deferral phase): move mesh/chunk build off the fixed tick, keep the last published mesh, and use the local planner while it rebuilds. Files in flight by another agent: src/npc/npc.cpp, src/npc/npc-navigator.cpp; do not duplicate. Phase 1 code: src/network/server.cpp, src/network/server-perf-flags.h.
+
+## Agent suggestion
+
+### 2026-11-30T17:11:28.353Z — rocket-league-spec-review
+
+ctx-ac600809297f adds a long-horizon 1M actor aspiration with 240 FPS and 60 Hz goals, but workload, human/NPC mix, hardware, and whether one server means process or logical session are unresolved. Keep that separate from current 67-NPC evidence. Also retain human-first behavior acceptance for new gameplay slices.
+
+## Review (current-server-window-below-60hz)
+
+### 2026-12-01T01:35:39.032Z — daily-review-20261201
+
+Reviewer: daily-review-20261201
+
+OBSERVED at 2026-12-01T01:32:36.158Z, live run 20261130_072103, build 2026-11-30T06:53:14.724296Z:dfe2f9549de1944683a1678755899943c012012ce69eab3044cd96492a01a1e6 / generation 945: server mode counterstrike, map dust2cyberiav4, 9 NPCs, 0 players. A single 1,014 ms performance.server-tick-window reports sample_count=31, actual_hz=30.57199, 4/31 ticks above 16.667 ms (12.90%), 0/31 above 100 ms, p50=3.016 ms, p95=25.07 ms, max=35.65 ms. performance.server-loop-window reports 5 overruns and actual_hz=30.57; adjacent server.tick.catchup skipped 26.871 ms. This is a direct current observation but only one window and a 9-NPC Counter-Strike workload; it is not a matched before/after comparison for the user's reported last-24h regression, nor the 67-NPC acceptance scenario. The root run has no client process, so it provides no 240-FPS evidence. Unknown: client frame distribution, what source change caused the reported regression, and whether the current mode/workload is representative. Next discriminating check: pin an identified client + server pair on the prior and current generation with identical mode/map/roster, record display refresh and 60+ s frame/tick distributions, then attribute the first changed stage.
+
+## Agent suggestion
+
+### 2026-12-01T03:43:38.887Z — perf-spec-phase12
+
+PHASE 1+2 (2026-12-01, agent perf-spec-phase12). Spec contracts added: performance.md frame pacing (maxFrames 0=uncapped, presets 60/144/240/Unlimited, Normal/Ultra gates, client.frame.gate/cap.missed/perf.scope.saturation), server-tick-budget.md loop deadline + actor tick budget + Director/flow field, debug-logging.md hot-path queue contract, network-event-contract.md per-event budgets, presentation-authority-boundary.md animation ownership + rewind data contract, networking.md normative relevance/per-client budgets, culling cadence table, regression entries 15-19 plus docs/regressions/performance/perf-240-60-code-audit-REG-2026-12-01.md. Build 946: 24 TUs, 595.9s vs 180s expected (over-2x; postmortem cause: src/video/frame-pacer.h header fanout invalidated dependents and jobs=1 below_normal). Runtime instrumentation proven in run 20261201_021044 client-01 on gen 946: client.frame.gate=105 records, client.frame.cap.missed=106, performance.resource-window parses (last 6/6 in tail; oversize payload now bounded and performance.resource-window.scopes split out), perf.scope.saturation not triggered in this run. No pacing behavior change yet: S1/S2 loop fix and timeBeginPeriod(1) are Phase 3; server loop-phase instrumentation deferred because server.cpp is the resident EXE and needs an owner build.
+
+## Agent suggestion
+
+### 2026-12-01T16:00:55.390Z — codex-playtest-spec-20261201
+
+2026-12-01 user playtest addendum (report, not independently verified): user currently sees Juggernaut Horde with about 100 total actors and reports server-loop readings around 15.0-17.9 Hz, alongside NPC motion alternating between two positions. No matching run ID, build identity, or journal was supplied, so this does not update the pinned historical 67-NPC baseline. New bounded root-motion telemetry contract is drafted at docs/specs/debug-logging/actor-motion-diagnostics.md under issue-b2244e2c5ff3; next discriminating check is a pinned ~100-actor run with same-run server tick and actor-motion windows.

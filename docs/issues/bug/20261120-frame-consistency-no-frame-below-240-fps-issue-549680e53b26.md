@@ -97,3 +97,27 @@ Cross-post from networking trace: pinned FCS client run 20261122_213500 had a 64
 ### 2026-11-22T22:31:05.842Z — codex-networking-stall-fix
 
 Pinned follow-up run 20261122_222623 (EXE e24aaf16..., DLL generation 537, FCS dust2cyberiav4, 19 NPCs) confirms a second server snapshot-starvation path. At 22:27:32.733Z, npc.nav.recast-query-breakdown event NPC_MOVEMENT_2346 in server-01 measured query_ms=5723.673 and mesh_setup_ms=5721.425; it attempted a full tiled mesh build (full_mesh_build_attempted=true, had_mesh_before_setup=false, needs_build=true), then failed nearest start polygon. Actor 100017's npc.nav.plan-cost at 22:27:32.741Z reports recast_ms=5727.727, goal distance 95.859m, while the server fixed tick stalled 6783.283ms at 22:27:33.685Z (npc_ms=6728.433, snapshot_ms=2.866). Crucial evidence: the Recast breakdown says inside_fixed_tick=false and navigation_policy_allowed_rebuild=true, even though src/network/server.cpp brackets its accumulated simulation loop with ModuleHost::beginFixedTick/endFixedTick (:1529 and :1740). Root source mismatch: the game DLL bridge methods in src/game/module-host-bridge-module.cpp forwarded those calls to the resident host but did not update the DLL-side ModuleHost::mFixedTickActive that Recast reads through insideFixedTick(). I patched begin/end to mirror the state; candidate build gen538 and pinned runtime verification pending. Keep issue open. Separately, async NPC avatar catalog change in gen537 reduced adoption from 10.1s/9.92s spawn phase to 268ms/57.7ms respectively; 19 NPCs, with no >2.5s client snapshot gap in the initial 23 applied snapshots. That addresses one stall but not the Recast rebuild or later resource-pressure stalls.
+
+## Agent suggestion
+
+### 2026-11-30T16:49:28.200Z — rocket-league-redesign
+
+New user report (uncited live observation; exact run/build/journal still needed): in the Rocket League/NPC-agent work the client is reportedly around 30-35 FPS, server cadence around 10-20 Hz with frame-time jumps, and the target is 240 FPS / 60 Hz at least 99.99% of the time. Keep this separate from vehicle feel. Existing performance contract in docs/specs/performance/performance.md sets 4.167 ms per accepted frame and 99.99% of fixed ticks <=16.667 ms. Next check must pin the actual RL/NPC workload and artifact, then measure client frames and server tick stages independently; current registered dev-loop run 20261130_072103 is Counter-Strike on stale generation 945 and cannot establish this report. Do not attribute the regression to vehicle changes or NPC behavior until the first over-budget scope is measured.
+
+## Agent suggestion
+
+### 2026-11-30T17:11:27.877Z — rocket-league-spec-review
+
+New observation from ctx-ac600809297f: FPS dips when the user looks toward NPCs. This is not yet causal evidence. Recommend matched same-build/map/workload/camera-duration samples facing the NPC group and facing away, recording visible/submitted/culled counts, frame scopes, CPU/GPU load and server tick data. Keep linked separately from the 1M-actor aspiration.
+
+## Agent suggestion
+
+### 2026-12-01T03:57:41.277Z — perf-spec-phase12
+
+PHASE 3.1 PACER FIX (2026-12-01, agent perf-spec-phase12). Implemented performance.md frame pacing contract in src/video/frame-pacer.cpp: deadline wait from frame start, high-resolution waitable timer (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION with fallback), dynamically loaded timeBeginPeriod(1) (no winmm link), bounded 250us spin; cap is never a brake. Build 948 (2 TUs, 25.1s, under budget). Measured run 20261201_021044 client gen948 by changing config maxFrames between restarts: 30 -> target 33.333ms, actual 33.34-33.99, p50 33.40-33.58, sleep 1.9-12.6ms (precise wait proven); 144 -> target 6.944, work 25-49, sleep 0, actual 39-49 (workload-bound); 240 -> target 4.167, work 30-69, sleep 0 (workload-bound); 0 -> uncapped, sleep 0, actual=work. So maxFrames=0 now means no cap, and 144/240 are limited by frame work, not the pacer, in that state. Next: client work reduction (audit C1-C7) to get p99.99 work under 6.94ms (144) and 4.17ms (240); server loop S1 needs the same helper in an EXE build.
+
+## Agent suggestion
+
+### 2026-12-01T04:49:20.374Z — perf-spec-phase12
+
+PHASE 3.2 C1-C3 (2026-12-01, agent perf-spec-phase12). Build 949 (3 TUs, under 180s). Changes: C1 render-state log now POD change-edge (no per-actor per-frame JSON/dump); C2 model upload key built once per pass, 4 layer keys cached, uHoleCount/uHole[n] locations cached (no per-part string or shader.uniform lookup); C3 outline pass uses the combined body-part path (one draw instead of a per-part second pass). Measured run 20261201_043754 client gen949, clean scene: maxFrames 144 -> target 6.944ms, work 2.32-4.14, sleep 3.11-4.68, actual 6.95-7.26, p50 6.99-7.03, p99 7.3-9.1, 133-140fps (held); maxFrames 240 -> target 4.167, work 2.68-3.55, sleep 0.92-1.68, actual 4.38-4.51, p50 4.37-4.40, p99 5.7-6.1, 217-219fps (held at +0.21ms); maxFrames 0 -> work 2.32-3.49, p50 2.37-3.05, 296-386fps (ceiling). C1 proof: client.actor.render_state fired once in the tail, not per frame. C3 caveat: outlines disabled in this scene (70 player_visuals.outline events, all drawn=0), so the combined outline path needs a TDM/outline visual check. Exact 240 needs the post-pacer loop tail moved inside the wait (currently ~0.2ms).

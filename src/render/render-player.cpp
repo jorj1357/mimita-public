@@ -362,24 +362,61 @@ void logPlayerRenderState(const Player& player, uint32_t entityId, bool isLocal,
 {
     if (entityId == 0 || !StructuredLogger::instance().shouldLog(
             StructuredCategory::Rendering, StructuredLevel::Important)) return;
-    static std::unordered_map<uint64_t, std::string> lastStateByActor;
+    // Cheap change detection first. The old path built and dumped an
+    // nlohmann::json for every remote actor every frame just to compare it, so
+    // 99 actors at 240 FPS did ~24k JSON builds/s before drawing anything.
+    struct RenderLogState {
+        bool dead = false;
+        int health = 0;
+        uint32_t spawnGeneration = 0;
+        const char* renderGate = nullptr;
+        bool avatarLoadPending = false;
+        bool avatarBound = false;
+        bool modelLoaded = false;
+        bool lazyLoadRequested = false;
+        std::size_t bodyMeshCount = 0;
+        std::size_t fallbackBatchCount = 0;
+        bool operator==(const RenderLogState& other) const {
+            return dead == other.dead && health == other.health &&
+                spawnGeneration == other.spawnGeneration &&
+                renderGate == other.renderGate &&
+                avatarLoadPending == other.avatarLoadPending &&
+                avatarBound == other.avatarBound &&
+                modelLoaded == other.modelLoaded &&
+                lazyLoadRequested == other.lazyLoadRequested &&
+                bodyMeshCount == other.bodyMeshCount &&
+                fallbackBatchCount == other.fallbackBatchCount;
+        }
+    };
+    static std::unordered_map<uint64_t, RenderLogState> lastStateByActor;
     const uint64_t key = (static_cast<uint64_t>(entityId) << 1) | (isLocal ? 1u : 0u);
-    const bool avatarLoadPending = !player.avatarName().empty() &&
+    RenderLogState state;
+    state.dead = player.dead;
+    state.health = player.currentHp;
+    state.spawnGeneration = player.spawnGeneration;
+    state.renderGate = renderGate;
+    state.avatarLoadPending = !player.avatarName().empty() &&
         AvatarSystem::instance().isAvatarLoadPending(player.avatarName());
-    nlohmann::json fields{{"actor_id", entityId}, {"is_local", isLocal},
-        {"dead", player.dead}, {"health", player.currentHp},
-        {"spawn_generation", player.spawnGeneration}, {"render_gate", renderGate},
-        {"avatar", player.avatarName()}, {"avatar_load_pending", avatarLoadPending},
-        {"avatar_bound", player.avatarInstance != nullptr},
-        {"model_loaded", player.modelLoaded}, {"lazy_load_requested", player.mLazyLoadRequested},
-        {"body_mesh_count", player.physicalBody.partMeshes.size()},
-        {"fallback_batch_count", player.renderMesh.batches.size()}};
-    const std::string state = fields.dump();
+    state.avatarBound = player.avatarInstance != nullptr;
+    state.modelLoaded = player.modelLoaded;
+    state.lazyLoadRequested = player.mLazyLoadRequested;
+    state.bodyMeshCount = player.physicalBody.partMeshes.size();
+    state.fallbackBatchCount = player.renderMesh.batches.size();
+
     auto previous = lastStateByActor.find(key);
     if (previous != lastStateByActor.end() && previous->second == state) return;
     if (previous == lastStateByActor.end() && lastStateByActor.size() >= 256)
         lastStateByActor.erase(lastStateByActor.begin());
     lastStateByActor[key] = state;
+
+    nlohmann::json fields{{"actor_id", entityId}, {"is_local", isLocal},
+        {"dead", state.dead}, {"health", state.health},
+        {"spawn_generation", state.spawnGeneration}, {"render_gate", state.renderGate},
+        {"avatar", player.avatarName()}, {"avatar_load_pending", state.avatarLoadPending},
+        {"avatar_bound", state.avatarBound},
+        {"model_loaded", state.modelLoaded}, {"lazy_load_requested", state.lazyLoadRequested},
+        {"body_mesh_count", state.bodyMeshCount},
+        {"fallback_batch_count", state.fallbackBatchCount}};
     StructuredLogger::instance().writeEvent(
         StructuredCategory::General, StructuredLevel::Important,
         "client.actor.render_state", std::to_string(entityId),

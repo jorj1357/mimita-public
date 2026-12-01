@@ -126,3 +126,38 @@ placeholder, not proof that a queue was drained.
   `network_observability.metrics_window_ms`.
 - `network_observability.max_events_per_second` is the hard ceiling.
 - No new event may add a second journal, raw token, or unconfigured rate.
+
+## Per-event budget table — 2026-12-01
+
+Status: PROPOSED. Every network event carries a declared rate and size so a
+new event cannot silently add load.
+
+| Event family | Max rate | Max bytes/event | Notes |
+|---|---|---|---|
+| `network.metrics.window` | 1/s per process | 2 KB | per-process, not per peer |
+| `network.server.snapshot.build` | 1/s (sampled) | 8 KB | sampled window, never per tick |
+| `network.server.snapshot.send` | 1/s (sampled) | 8 KB | sampled window |
+| `network.client.snapshot.received` | 1/s (sampled) | 4 KB | sampled window |
+| Gaps / rejects / send failures | per occurrence, capped | 1 KB | always emitted, rate-limited summary |
+| `server.tick.rate` / `catchup` | 1/s | 1 KB | server only |
+| `npc.plan.budget` / `npc.nav.deferred` | 1/s | 1 KB | server only |
+| `client.frame.gate` | 1/s | 2 KB | client only |
+
+Rules:
+
+- **No per-frame and no per-tick events.** A hot-path event must be
+  change-edge or a 1 s aggregate. The exceptions are terminal transitions,
+  rejects, and send failures, which are capped by `max_events_per_second`.
+- An event that exceeds its declared size is summarized, not truncated into
+  invalid JSON.
+- A new event must add its row to this table in the same change; the review
+  rejects an event without a rate and size.
+- Bad events: `net.event.overrun` (family > declared rate or size),
+  `net.irrelevant.entities` (a client received actors it cannot perceive).
+
+Acceptance: on the acceptance run, every family is within its declared rate and
+size, `max_events_per_second` is never exceeded, and 0 `net.event.overrun`
+events.
+
+Decision log: 2026-12-01 — per-event budgets and the no-per-frame rule are
+normative. Context: user direction 2026-12-01; `issue-549680e53b26`.

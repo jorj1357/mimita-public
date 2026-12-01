@@ -61,3 +61,21 @@ Message: `msg-24e81c9d1cba` (question)
 Subject: Do you intend a second human client in rl-physics runs?
 
 Evidence question from issue-review-sweeper (bounded, no source change). Your five 2026-11-24 isolated runs (rl-physics-1..5, generation 600) were launched with mode 50 "[2 CLIENTS] Vehicle Arena - 1v1", but each run has only client-01 + server-01 and the server never reported more than participants=1. The isolated runner only auto-spawns one client; client-02 requires a separate `dev-loop.py --start-test-client <run_id>` call (parallel_test_runs.py:639/:882). Please confirm whether you intended a human-vs-human client and whether client-02 was ever started. If not, the smallest useful next check is one run with --start-test-run followed by --start-test-client, then verify client-02 connects, server participants=2, both clients seat a vehicle, and both actor ids show vehicle.input.server. This is now tracked as a proposal on issue-c8290acca248 (client-count census + non-zero exit when connected < expected). Full review is on issue-0539d967d696.
+
+## Agent suggestion
+
+### 2026-11-30T17:11:29.041Z — rocket-league-spec-review
+
+ctx-ac600809297f requests more JSON-configurable bad-connection coverage for loss, blackout, reorder, duplicate/missing packets and low client FPS. The existing bad-connection spec already defines profiles; use the issue to track executing and repairing that path, including actor/combat outcomes and server tick measurements. This does not establish million-actor capacity.
+
+## Agent suggestion
+
+### 2026-12-01T19:33:04.278Z — issue-review-sweeper
+
+PROCESS EVIDENCE PROPOSAL (from issue-5d82fc58a875 independent review, wake wake-171c6678dbd4, 2026-12-01T19:30Z; evidence only, no source/build/close).
+
+Observed: the same two-client TDM late-join acceptance check has now been re-requested across at least six independent review sweeps (2026-11-24, 11-25, 11-26, 11-28, 11-29, 11-30, 12-01) with no completed run. The one concrete tdm-validation attempt today (run 20261201_034116, profile tdm-validation, launch_mode 41, gen946) failed BEFORE network.mode.start stage=active with "tick 240->1080 in 30.2s, max_tick_stall_ms=1533.8, over_100ms_percent=100.0", and it had only one client. Separately, the only new late-join journals (run 20261201_021044, jugger_horde) are server+host-only, so the joining-client half is still not captured. That is a repeated missing-evidence/manual-step loop, not a late-join defect.
+
+Smallest experiment (extend this gate, do not create a duplicate): add ONE bounded "late-join" scenario to the existing dev-loop-matrix two-client runner. It should: launch the tdm-validation profile (launch mode 41) via the root dev loop; hold client A until network.mode.start stage=active; connect client B only after ACTIVE; then assert, across the server and BOTH client journals, match.actor.late-join-assigned team>0, match.actor.late-join-spawn, gamemode.team-roster-npc.replaced, gamemode.team-roster.resolved [5,5], npc.target-changed and server.damage.applied targeting the joiner, client.gamemode.local-actor-identity found=true, and player_visuals.outline team_identity_known=true for a teammate and an enemy. It must classify the first divergence as either "server_stalled_before_active" (with max_tick_stall_ms/over_100ms_percent) or "missing_event:<name>", so a pre-active stall cannot masquerade as a late-join failure.
+
+Measurable target: one automated command produces a pass/fail late-join verdict with a named first divergence in <=1 attempt, replacing >=6 manual sweep re-requests per acceptance; and a pre-active server stall is reported as a stall (as in 034116) rather than as missing late-join evidence. Owner: unclaimed; safe and bounded to devscripts/scenarios + docs/specs/dev-loop.

@@ -479,7 +479,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         }
         if (moduleDrawPlan && drawPlan.combineAllowed)
             combinedDrawn = drawCombinedBodyParts(*this, shader, outlinePass);
-        if (!moduleDrawPlan && allPartsSkin && !hideHead && !outlinePass && !whiteOverride && !DebugConfig::DEBUG_CULL) {
+        if (!moduleDrawPlan && allPartsSkin && !hideHead && !whiteOverride && !DebugConfig::DEBUG_CULL) {
             bool validPartSet = true;
             for (const PhysicalBodyPart& part : physicalBody.parts) {
                 if (part.nodeIndex >= 0 &&
@@ -492,6 +492,24 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 combinedDrawn = drawCombinedBodyParts(*this, shader, outlinePass);
         }
         if (!combinedDrawn) {
+        // Build the model upload key once per pass, not once per part. The
+        // per-layer suffix is cached and only rebuilt when the model/atlas key
+        // changes, so a part no longer allocates strings every frame.
+        const std::string uploadBaseKey = renderUploadKey();
+        static thread_local std::string sLayerKeyBase;
+        static thread_local std::string sLayerKeys[4];
+        if (sLayerKeyBase != uploadBaseKey) {
+            sLayerKeyBase = uploadBaseKey;
+            for (int layerIndex = 0; layerIndex < 4; ++layerIndex) {
+                sLayerKeys[layerIndex] = uploadBaseKey;
+                sLayerKeys[layerIndex] += "|layer";
+                sLayerKeys[layerIndex] += std::to_string(layerIndex);
+            }
+        }
+        static std::int32_t uHoleCountLoc = -1;
+        static std::int32_t sHoleLoc[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+        if (uHoleCountLoc < 0)
+            uHoleCountLoc = shader.uniform("uHoleCount");
         for (size_t i = 0; i < physicalBody.parts.size(); ++i)
         {
             if (moduleDrawPlan && !planMask[i]) continue;
@@ -522,20 +540,24 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             drawableBatches += drawMesh->batches.size();
             drawableVertices += drawMesh->verts.size();
 
-            const std::string uploadKey =
-                renderUploadKey() + "|layer" + std::to_string((int)layer);
-            uploadBodyPartMeshPart(*drawMesh, (int)i, uploadKey);
+            const int layerIndex = static_cast<int>(layer);
+            uploadBodyPartMeshPart(*drawMesh, (int)i,
+                sLayerKeys[(layerIndex >= 0 && layerIndex < 4) ? layerIndex : 0]);
 
             const glm::mat4 model = playerRenderPartTransform(*this, part);
             r::uniformMatrix4fv(uModelLoc, 1, &model[0][0]);
             const int holeCount =
                 (layer == ActorBodyLayer::Skin || part.damageHoleThrough)
                     ? part.damageHoleCount : 0;
-            r::uniform1i(shader.uniform("uHoleCount"), holeCount);
-            for (int holeIndex = 0; holeIndex < holeCount; ++holeIndex) {
-                char holeName[32];
-                std::snprintf(holeName, sizeof(holeName), "uHole[%d]", holeIndex);
-                r::uniform4f(shader.uniform(holeName),
+            r::uniform1i(uHoleCountLoc, holeCount);
+            const int holeLimit = std::min(holeCount, 8);
+            for (int holeIndex = 0; holeIndex < holeLimit; ++holeIndex) {
+                if (sHoleLoc[holeIndex] < 0) {
+                    char holeName[32];
+                    std::snprintf(holeName, sizeof(holeName), "uHole[%d]", holeIndex);
+                    sHoleLoc[holeIndex] = shader.uniform(holeName);
+                }
+                r::uniform4f(sHoleLoc[holeIndex],
                     part.damageHoles[holeIndex].x,
                     part.damageHoles[holeIndex].y,
                     part.damageHoles[holeIndex].z,

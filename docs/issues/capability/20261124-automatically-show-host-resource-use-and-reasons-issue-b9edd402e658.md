@@ -657,3 +657,15 @@ Build-resource sampling gap for attempt game-dll-20261130T064148105783Z-7ba4f1 (
 ### 2026-11-30T06:55:59.304Z — build-wait-reviewer
 
 Build-resource sampling gap for attempt game-dll-20261130T065038980058Z-9adf57 (belongs to issue-4626f743d9c0, gen 937, total 101.334s): gap_key build-resource-sampling:game-dll-20261130T065038980058Z-9adf57. Unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Sidecar .dev/build-timings/game-dll-20261130T065038980058Z-9adf57.resource.json has 99 x1s samples over 101.328s, mean host CPU 79.773%, peak 99.75%, min available memory ~893 MiB, on 12 logical CPUs; worker jobs=1, changed_source_preflight 81.0s, compile 81.85s, max per-TU queue_wait 72.197s, so the worker pool appears starved/contended. A live vehicle_freeplay pair (run 20261130_064531) was active. Recording once; do not infer host pressure caused the build. Reviewed by build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-01T17:32:30.965Z — issue-review-sweeper
+
+Build-resource sampling gap report (issue-review-sweeper, read-only, 2026-12-01T17:3xZ). Three new gap_keys from root game-DLL attempts are not yet recorded here. A missing sample is unknown, never zero; no host-pressure cause is inferred.
+
+- build-resource-sampling:game-dll-20261201T044239120519Z-380981 (gen949 success, 149.141s): status captured, 145 samples/149.1s, 12 logical CPUs, mean host CPU 86.183%, peak 98.59%, min available 147,632,128 B. unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; client_mode_independent_confirmation. runtime_alignment status mode_unverified (server sandbox authoritative; client mode stale/unverified; same-run server+client true).
+- build-resource-sampling:game-dll-20261201T035204976806Z-257c9e (gen948 success, 25.058s): status captured, 26 samples/25.044s, mean 78.388%, peak 92.67%, min available 1,381,261,312 B. unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics. runtime_alignment unavailable (fresh server and client journal evidence not matched).
+- build-resource-sampling:game-dll-20261201T035056661669Z-3cd663 (failed changed_source_preflight in 5.37s): status captured, 15 samples/13.684s, mean 75.968%, peak 82.16%, min available 1,883,770,880 B. Same three unavailable fields; runtime_alignment unavailable.
+
+Smallest next check (unchanged from this issue): record a matched pre-build host baseline and host commit-charge/limit at attempt start, and emit an explicit unknown when client-independent mode confirmation is absent, reusing devscripts/dev_loop/build_resource_sampler.py. Artifacts: .dev/build-timings/<attempt>.json and <attempt>.resource.json. Read-only; no source/build/process change and no CPU causality claim.

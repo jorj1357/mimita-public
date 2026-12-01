@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from devscripts import wake_state  # noqa: E402
 from devscripts.agent_coord import CoordError, CoordStore  # noqa: E402
 
 
@@ -202,8 +203,29 @@ def record_wait_incident(agent: str, wait: dict) -> dict:
         store.close()
 
 
+def _wake_blocked() -> str:
+    """Return why automatic wakes are stopped, or empty when they are active."""
+    paused, reason = wake_state.is_paused()
+    if paused:
+        return f"wake paused: {reason}"
+    try:
+        store = CoordStore()
+        try:
+            halted = store.halted()
+        finally:
+            store.close()
+    except Exception:  # noqa: BLE001 - never break the wait-check loop
+        return ""
+    if halted:
+        return f"coordination halted: {halted.get('reason') or 'no reason'}"
+    return ""
+
+
 def wake_reviewer(issue_id: str, wait: dict) -> dict:
     """Queue one bounded reviewer activation for an over-budget wait."""
+    blocked = _wake_blocked()
+    if blocked:
+        return {"queued": False, "reason": blocked}
     script = ROOT / "devscripts" / "agent-wake.py"
     adapters = [name for name in ("codex", "opencode")
                 if shutil.which(name)]
