@@ -1173,6 +1173,51 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
 {
     Perf::ScopedTimer navigationTimer("Npc::Navigation");
     NpcNavResult result;
+    // Plan-stage costs live at function scope so the update-cost probe below
+    // can report them from any return path.
+    double globalGraphMs = 0.0;
+    double localPlanMs = 0.0;
+    double recastMs = 0.0;
+    const auto updateCostStart = std::chrono::steady_clock::now();
+    // Names the stage when one navigator update is expensive. npc.nav.plan-cost
+    // only exists when a plan ran; this record also covers the follow and
+    // traversal tail so a slow navigator is never unattributed.
+    struct UpdateCostProbe {
+        const NpcNavigator& self;
+        uint32_t actor;
+        uint32_t tick;
+        std::chrono::steady_clock::time_point start;
+        double& graphMs;
+        double& localMs;
+        double& recastMs;
+        ~UpdateCostProbe() {
+            const double totalMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - start).count();
+            if (totalMs < 20.0) return;
+            static thread_local std::unordered_map<uint32_t, uint32_t>
+                lastLogTick;
+            auto it = lastLogTick.find(actor);
+            if (it != lastLogTick.end() && tick < it->second + 60u) return;
+            if (lastLogTick.size() > 256) lastLogTick.clear();
+            lastLogTick[actor] = tick;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.nav.update-cost", std::to_string(actor),
+                "navigator update exceeded 20 ms", tick,
+                nlohmann::json{{"actor", actor},
+                               {"total_ms", totalMs},
+                               {"graph_ms", graphMs},
+                               {"local_ms", localMs},
+                               {"recast_ms", recastMs},
+                               {"other_ms", std::max(0.0, totalMs - graphMs -
+                                                           localMs - recastMs)},
+                               {"has_path", !self.path.empty()},
+                               {"path_nodes", self.path.size()}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    } updateCostProbe{*this, npc.id,
+                      static_cast<uint32_t>(npc.sensors.time * 60.0f),
+                      updateCostStart, globalGraphMs, localPlanMs, recastMs};
     goal = newGoal;
     if (!goal.valid()) {
         path.clear();
@@ -1366,9 +1411,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         return result;
     }
 
-    double globalGraphMs = 0.0;
-    double localPlanMs = 0.0;
-    double recastMs = 0.0;
+    bool graphDeferred = false;   // graph chunks still building in later ticks
     const uint32_t planTick =
         static_cast<uint32_t>(npc.sensors.time * 60.0f);
     if (needPlan && wantPlanning && consumePlanToken(planTick)) {
@@ -1425,6 +1468,8 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                 NpcNavGraph::instance().findRoutes(
                     world, npc.body.pos, dest, gs, npc.id,
                     static_cast<uint32_t>(npc.body.movementSimulationTick));
+            graphDeferred = routes.empty() &&
+                NpcNavGraph::instance().lastQueryDeferred();
             if (!routes.empty() && routes.front().valid()) {
                 const std::vector<glm::vec3>& pts = routes.front().points;
                 glm::vec3 last = npc.body.pos;
@@ -1622,6 +1667,15 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                 "[NPC NAV] actor=%u goal=%s target=%u pathNodes=%d jumpCap=%.2f netDz=%.1f reason=%s\n",
                 npc.id, goalKindName(goal.kind), goal.targetActorId,
                 (int)path.size(), npcMaxJumpHeight(cfg), netDz, reason);
+        } else if (graphDeferred) {
+            // The global graph needed an area it has not built yet and the
+            // per-tick build budget ran out. That is not a no-route result:
+            // keep the cached route and retry soon so a cold area does not
+            // drop every actor onto the blocked-retry path for two seconds.
+            repathTimer = std::min(repathTimer > 0.0f ? repathTimer : 0.15f,
+                                   0.15f);
+            result.planFailed = false;
+            result.replanReason = "graph_deferred";
         } else {
             // No route in the local window. Keep the target memory and retry
             // after a short delay; the tail below turns or stops instead of

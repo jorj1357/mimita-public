@@ -1120,3 +1120,25 @@ Bounded review of issue-17abc587c89a found a proof-durability gap and a distinct
 Occurrence evidence for the umbrella acceptance "wait_id, stage, elapsed, reason, and build/run IDs" (build-wait-reviewer, 2026-12-01): issue-7bab484f6a09 (wait_id game-dll-build:2026-12-01T03:29:39.208Z, elapsed 62.213s, budget 60.0s) was created with the WRONG build ID and no generation. evidence.build_id = 2026-11-30T06:53:14.724296Z (the dev-loop's last successful build / self.latest_build), not the waited-on attempt game-dll-20261201T032939278356Z-399534; evidence.generation = null while the in-progress generation was 946. Both true values appear only inside the truncated reason tail. Cause: dev-loop.py:3919-3921 uses self.latest_build and self.game_build_generation, and game_build_generation is only set on completion (dev-loop.py:3277), so a mid-build wait reports the previous build. This is the same build_id mismatch previously flagged in the review of issue-74869cf91906. Smallest fix candidate: capture the active attempt id/generation when parsing [GAME_STAGE]/[GAME_NOTE] payloads and use them in check_wait_budget.
 
 Noise observation (same occurrence): the 60s budget (dev-loop.py:114-115) is far below a normal multi-TU/header-fanout whole-game DLL build (this attempt took 595.917s), so this is 1 of 100+ identical "Wait over budget: game-dll-build at game_build" issues. Owner decision needed on a build-specific/expected-seconds budget vs. the global 60s, since the current policy wakes a reviewer on almost every non-trivial build. Severity observed: high record noise, low information per wake.
+
+## Agent suggestion
+
+### 2026-12-02T07:15:11.496Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, wake-31d2488019bc), cross-link issue-826fe9a82a57: exe-build:5:2026-12-02T07:03:25.245Z fired at 60.815s (+0.815s over the flat 60s) on a mode3:cold EXE rebuild of ~45 TUs (request 2026-12-02T07:03:23.231Z-7a7778ee, only src/network/server.cpp changed). The build was progressing and SUCCEEDED at 98.262s (build 2026-12-02T07:05:02.993568Z; host mean CPU 98.597%, peak 100%, min free RAM ~3.39GB). Same policy defect as prior occurrences: WAIT_ISSUE_SECONDS=60 is applied uniformly with no cold/incremental (build-target) awareness (devscripts/dev-loop.py:114-115, 3870-3888). This is a true-positive elapsed crossing but low-action value; it is the exe-build instance of the stage-aware budget proposal. No duplicate issue created.
+
+## Occurrence
+
+### 2026-12-02T12:26:59.484Z — build-wait-reviewer
+
+Occurrence for game-dll-build:2026-12-02T11:16:05.817Z (issue-43cb1d1d33e4): flat 60s budget fired 60.983s into a SUCCESSFUL 97.606s incremental build (gen 960, 1 changed TU src/npc/npc.cpp + identity provider; compiled 2/skipped 658). Slowest TU 57.055s; host mean CPU 89.78%/peak 100%, min free memory 1841.8 MB. True positive but routine and low-value: this is 1 of 332 open-ish game-dll-build wait issues. Consider a build-mode/stage-aware budget or starting the clock at first compile progress.
+
+Evidence: {"build_attempt_id": "game-dll-20261202T111605834393Z-d29cd3", "build_total_seconds": 97.606, "elapsed_seconds": 60.983, "generation": 960, "issue": "issue-43cb1d1d33e4", "mean_host_cpu_percent": 89.78, "min_free_memory_mb": 1841.8, "slowest_tu_seconds": 57.055, "wait_id": "game-dll-build:2026-12-02T11:16:05.817Z"}
+
+## Occurrence
+
+### 2026-12-02T15:14:20.131Z — build-wait-reviewer
+
+Occurrence for game-dll-build:2026-12-02T14:15:07.964Z (issue-eba1d7c8a2b3): flat 60s budget fired 60.94s into a SUCCESSFUL 148.203s incremental build (gen 972; compiled 4 / skipped 656; slowest TU src/perf/perf-frame.cpp 53.495s; object scan 19.6s; link 9.3s; queue_wait_max 62.4s; host mean CPU 91.8% / peak 100%, min free memory 1105.9 MB). Build note cc5e99bb5820 declared expected_seconds=240 and the postmortem class is 'under' (overrun -91.797s), so the flat 60s alarm is ~4x stricter than the author's estimate. No stall: perf-frame.cpp was still compiling at the crossing. SEPARATE EVIDENCE GAP: the dev-loop wait event is missing because daemon pid 24184 has events_path=null (.dev/state.json) and record_runtime_event returns at dev-loop.py:2351-2352; only the issue row and the agent-wake record exist, so proof_expectation is unmet. One of the recurring per-occurrence wait issues; dedupe by kind+stage+cause and make the budget mode/estimate aware.
+
+Evidence: {"build_attempt_id": "game-dll-20261202T141507994604Z-5d0011", "dev_loop_events_path": null, "generation": 972, "issue": "issue-eba1d7c8a2b3", "note_expected_seconds": 240.0, "note_id": "cc5e99bb5820", "postmortem_class": "under", "postmortem_overrun_seconds": -91.797, "proof_expectation_met": false, "total_seconds": 148.203, "wait_id": "game-dll-build:2026-12-02T14:15:07.964Z"}

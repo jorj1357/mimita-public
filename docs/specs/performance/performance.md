@@ -271,6 +271,28 @@ Confirmed runtime improvements are tracked in
 A change is added only with before/after runtime evidence and a named owner.
 Partial improvements and profiler-only cost reductions are labeled separately.
 
+## Test-run visibility and performance overlay — 2026-12-02
+
+Status: **IMPLEMENTED (harness only)**; placement/cascade/mute still pending.
+
+- Every isolated test run (`--start-test-run`, `--start-test-client`) is
+  **visible by default**: the client is launched with
+  `MIMITA_AGENT_HEADLESS_GUI=0` and a normal, interactive game window. A human
+  must be able to watch and take over the run. `--test-headless` is the only
+  way to hide a run, and a headless run is **not** behaviour evidence.
+- Every test client receives **`perf_report 2`** through its agent command
+  queue as soon as the logger starts, so the compact 1 Hz performance overlay
+  is on for the whole run without anyone typing it. Evidence:
+  `dev-loop.command.delivered` with `perf_report 2`,
+  `terminal.command.received`, and `performance.report` events.
+- A visible run does not take foreground focus, and its window title must name
+  the mode, actor count, agent, run id and visibility.
+- Perf acceptance still requires one run at a time on a quiet host; visible
+  runs through DWM are not interchangeable with headless numbers.
+
+Proof already recorded: run `20261202_110804` (`window_visible: 1`,
+`perf_report 2` delivered, 67 `performance.report` events in 55 s).
+
 ## Performance report overlay modes (2026-11-16)
 
 The in-game performance report is specified in

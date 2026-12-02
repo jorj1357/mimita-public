@@ -8696,7 +8696,9 @@ def main() -> int:
                     build_id=getattr(args, "test_build_id", "") or "",
                     game_generation=int(getattr(args, "test_game_generation", 0) or 0),
                     agent=(getattr(args, "coord_agent", "") or
-                           os.environ.get("MIMITA_AGENT_ID", "") or "").strip())
+                           os.environ.get("MIMITA_AGENT_ID", "") or "").strip(),
+                    visible=not bool(getattr(args, "test_headless", False)),
+                    perf_report_mode=2)
                 print(json.dumps(result, indent=2) if args.json else
                       f"[DEV TEST RUN] run={result['run_id']} status={result['status']} "
                       f"build={result['build_identity']['build_id']} "

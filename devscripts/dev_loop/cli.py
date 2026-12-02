@@ -50,6 +50,8 @@ def create_parser() -> argparse.ArgumentParser:
                         help="run an unattended TDM match with the local player under AI control")
     parser.add_argument("--start-test-run", action="store_true",
                         help="start an isolated server/client run using the root dev-loop's current published build")
+    parser.add_argument("--test-headless", action="store_true",
+                        help="hide isolated test windows (default: visible, so a human can watch and interact)")
     parser.add_argument("--test-profile", default="tdm-validation",
                         help="profile used by --start-test-run (default: tdm-validation)")
     parser.add_argument("--test-launch-mode", default="41",

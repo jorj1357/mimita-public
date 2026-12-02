@@ -30,6 +30,11 @@ struct AnimationRuntimeSettings {
     float crouchLegSocketLiftM = 0.35f;
     float crouchSocketBlendSeconds = 0.12f;
     bool renderPoseInterpolation = true;
+    // Mode-wide damped follow for the normal-play absolute-arm aim layer.
+    // 0 preserves the pre-2026-12-02 behavior; higher values make the rendered
+    // arm rotate toward the camera aim target more calmly. Applied at the fixed
+    // tick for players, NPCs, and remote replicas.
+    float armAimFollowResponseSeconds = 0.0f;
     std::string deathPresentation = "auto";
     int hurtTierMode = 1;
     float hurtPercentSmallMax = 15.0f;

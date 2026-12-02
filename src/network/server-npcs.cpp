@@ -670,6 +670,20 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
     double modeRoleAssignmentMs = 0.0;
     size_t adoptionCandidates = 0;
     size_t newlySimulated = 0;
+    size_t deferredAdoptions = 0;
+    // A full 99-actor roster costs ~156 ms to adopt (measured gen 971:
+    // npc.adoption.breakdown). That is a hard fixed-tick stall, so adoption is
+    // spread across ticks under this budget instead of run in one tick. A
+    // deferred actor is simply not inserted into npcIdsAlive; the same pass
+    // picks it up next tick.
+    constexpr size_t kMaxAdoptionsPerTick = 8;
+    constexpr double kAdoptionBudgetMs = 4.0;
+    const auto adoptionElapsedMs = [&adoptionStart]() {
+        return std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - adoptionStart).count();
+    };
+    static bool sRosterAdoptionDeferred = false;
+    static std::chrono::steady_clock::time_point sRosterDeferStart;
     for (const auto& kv : npcs)
     {
         ++adoptionCandidates;
@@ -684,6 +698,13 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
         const bool alreadyTracked = npcIdsAlive.find(kv.first) != npcIdsAlive.end();
         if (alreadyTracked && !alreadySimulated)
             continue;
+        if (!alreadySimulated &&
+            (newlySimulated >= kMaxAdoptionsPerTick ||
+             adoptionElapsedMs() >= kAdoptionBudgetMs))
+        {
+            ++deferredAdoptions;
+            continue;
+        }
         npcIdsAlive.insert(kv.first);
         if (!alreadySimulated)
         {
@@ -848,6 +869,54 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
     }
     const double adoptionMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - adoptionStart).count();
+    // Adoption evidence: the per-tick cap must bound the roster pass and must
+    // not lose an actor. roster-ready is a one-shot when the last deferred
+    // actor is adopted.
+    const uint32_t adoptionTick = serverGamemodeState().currentServerTick;
+    if (deferredAdoptions > 0)
+    {
+        if (!sRosterAdoptionDeferred)
+        {
+            sRosterAdoptionDeferred = true;
+            sRosterDeferStart = std::chrono::steady_clock::now();
+        }
+        static uint64_t sLastAmortizedLogMs = 0;
+        const uint64_t nowMs = static_cast<uint64_t>(std::chrono::duration_cast<
+            std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        if (nowMs - sLastAmortizedLogMs >= 1000)
+        {
+            sLastAmortizedLogMs = nowMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Performance, StructuredLevel::Important,
+                "server.tick.spawn-amortized", "server",
+                "npc roster adoption spread across ticks", adoptionTick,
+                nlohmann::json{{"phase", "npc_adoption"},
+                               {"queued", deferredAdoptions},
+                               {"spawned_this_tick", newlySimulated},
+                               {"cap", kMaxAdoptionsPerTick},
+                               {"budget_ms", kAdoptionBudgetMs},
+                               {"elapsed_ms", adoptionMs},
+                               {"npc_system_size", npcSystem.all().size()}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+    else if (sRosterAdoptionDeferred)
+    {
+        sRosterAdoptionDeferred = false;
+        const double fillMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - sRosterDeferStart).count();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Performance, StructuredLevel::Important,
+            "server.spawn.roster-ready", "server",
+            "deferred npc roster adoption complete", adoptionTick,
+            nlohmann::json{{"phase", "npc_adoption"},
+                           {"npcs", npcs.size()},
+                           {"npc_system_size", npcSystem.all().size()},
+                           {"fill_ms", fillMs},
+                           {"roster_complete", true}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     if (adoptionMs >= 50.0)
     {
         StructuredLogger::instance().writeEvent(
@@ -2095,6 +2164,7 @@ void simulateSharedNpcs(SOCKET sock,
     double traceMs = 0.0;
     double traceContainmentMs = 0.0;
     double npcAiMs = 0.0;
+    double npcClampMs = 0.0; // per-tick ground clamp world queries
     double pairMs = 0.0;
     double respawnMs = 0.0;
     double rebuildMs = 0.0;
@@ -2928,9 +2998,12 @@ void simulateSharedNpcs(SOCKET sock,
         // teleport the NPC into the world below. Far-below actors must fall or
         // be recovered/respawned by final-pose containment instead.
         {
+            const auto clampStart = std::chrono::steady_clock::now();
             constexpr float REST_HEIGHT = 1.8f; // capsule half-height (feet at pos.z - 1.8)
             const float floorZ = NpcNavigation::groundHeightAt(
                 world, n.body.pos, 4.0f, 5.0f);
+            npcClampMs += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - clampStart).count();
             if (floorZ > -1e5f)
             {
                 const float restZ = floorZ + REST_HEIGHT;
@@ -3517,6 +3590,7 @@ void simulateSharedNpcs(SOCKET sock,
         std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
         uint64_t ticks = 0;
         double ai = 0, recovery = 0, pairs = 0, respawn = 0, rebuild = 0, total = 0;
+        double clamp = 0;
         double worstActorMs = 0;
         uint32_t worstActor = 0;
         uint64_t targetScans = 0, targetScanSkipped = 0, targetForcedRefreshes = 0;
@@ -3530,6 +3604,7 @@ void simulateSharedNpcs(SOCKET sock,
     phaseWindow.pairs += pairMs;
     phaseWindow.respawn += respawnMs;
     phaseWindow.rebuild += rebuildMs;
+    phaseWindow.clamp += npcClampMs;
     phaseWindow.total += totalMs;
     phaseWindow.targetScans += targetScans;
     phaseWindow.targetScanSkipped += targetScanSkipped;
@@ -3554,6 +3629,7 @@ void simulateSharedNpcs(SOCKET sock,
                            {"pair_ms", phaseWindow.pairs},
                            {"respawn_ms", phaseWindow.respawn},
                            {"rebuild_ms", phaseWindow.rebuild},
+                           {"ground_clamp_ms", phaseWindow.clamp},
                            {"total_ms", phaseWindow.total},
                            {"target_scans", phaseWindow.targetScans},
                            {"target_scan_skipped", phaseWindow.targetScanSkipped},

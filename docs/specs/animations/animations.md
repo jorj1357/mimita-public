@@ -1277,6 +1277,85 @@ Design rules:
 - Tick-locked NPC playback stays 60 Hz; presentation blends it, and a lower
   tick or render rate must not be hidden by interpolation.
 
+## Arm aim stability (2026-12-02)
+
+Normal-play procedural arms may only visibly step or oscillate when the authored
+behavior intends it (spawn, respawn, teleport, ragdoll transition, or an action
+boundary). The absolute-arm aim layer that points an arm at the camera target
+must follow that target with a bounded damped response at the fixed tick, for
+players, NPCs, and remote replicas. It must not alternate between two
+orientations while the camera and body are otherwise still.
+
+### Diagnosis contract
+
+Good events:
+
+- `anim.arm.follow.sampled` (sampled, ≤1 Hz per selected actor; the existing
+  `anim.pose.aim` record may carry the same fields instead of a second event):
+  `actor`, `arm`, `response_s`, `step_deg` (local aim-correction rotation
+  applied this fixed tick), `target_error_deg` (remaining angle to the undamped
+  correction), `follow_blend`, `camera_pitch_deg`, `camera_yaw_rel_deg`,
+  `gait_phase`, `ragdoll`, `dead`.
+
+Bad events:
+
+- `anim.arm.oscillation`: the arm's applied aim correction reverses direction at
+  least three times in eight fixed ticks while `camera_still` is true and the
+  shoulder target is inside tolerance. **Means:** the follow created a limit
+  cycle.
+- `anim.arm.snap`: the applied aim-correction step exceeds
+  `max(5 deg, camera_step + shoulder_step + 5 deg)` without a declared boundary.
+  **Means:** an undamped correction or a stale target.
+- `anim.arm.target_stale`: the aim target was built from a previous-tick world
+  transform while the actor moved more than the step budget. **Means:** the
+  target stage is stale; damping must not hide it.
+
+Accuracy indicators:
+
+- Zero `anim.arm.oscillation` in a 10 s idle run and a 10 s walk run at a render
+  rate above 60 Hz, on the local player and at least one NPC or remote actor.
+- `step_deg` stays at or below the declared budget except on declared
+  boundaries; after the camera stops, `target_error_deg` falls to the tolerance
+  within the configured response plus one fixed tick and then stays there.
+- `response_s = 0` preserves the pre-2026-12-02 behavior exactly (no damping).
+- The visible arm pose remains the fixed-tick pose used by weapon attachment and
+  hit capsules; no render-only arm pose is introduced.
+
+Design rules:
+
+- Evaluate the follow once per fixed simulation tick, never per render frame.
+- One shared response applies mode-wide to every actor and hot-reloads from
+  `config/animations/settings.json` (`armAimFollowResponseSeconds`). The code
+  default is `0` (legacy behavior); the shipped config sets a nonzero value.
+- For a first-order damped follow,
+  `follow_blend = 1 - exp(-dt / response_s)`. The local aim correction rotates
+  from its previous applied value toward the current correction by that
+  fraction. A declared boundary snaps to the target.
+- Reset the previous applied correction on spawn, respawn, teleport, avatar
+  swap, and ragdoll enter/exit. A large target jump is a boundary, not a reason
+  to keep a slow catch-up.
+- Build the target from the current fixed-tick camera and body state. If the
+  target uses a previous-tick world transform, fix the target derivation rather
+  than increasing damping.
+
+Current state (2026-12-02): generation 957 published. Runtime
+`20261202_070215_arm-aim-proof` (launch mode 7, counter_strike v4 + NPC,
+generation 957) emitted `anim.pose.aim` with
+`arm_aim_follow_response_s = 0.08`, per-arm `step_deg`,
+`target_error_deg`, and `follow_blend` while walking and looking up/down.
+Left-arm steps stayed mostly below 2 deg and the right arm below 5 deg on that
+run; no matched before/after jitter distribution or NPC-specific actor sample
+was captured, and human visual acceptance is still needed. Proof
+`evidence-61a80ead04f9`; journal
+`logs/2026-12-02/20261202_070215_arm-aim-proof/client-01/events.jsonl`.
+
+Migration phases:
+
+1. **2026-12-02:** shared damped follow and arm fields on the existing
+   `anim.pose.aim` sample. No new render path and no authority change.
+2. Add the bounded `anim.arm.oscillation`, `anim.arm.snap`, and
+   `anim.arm.target_stale` detectors and run their acceptance scenario.
+
 ## Visual and hit-pose parity
 
 The visible limb pose is the damage/hit pose. A separate invisible limb hitbox is
@@ -1626,3 +1705,22 @@ for remote actors; (3) local prediction reconciliation; (4) per-part pose
 sampling/alpha bookkeeping across catch-up ticks. The spec events above exist to
 name whichever stage is responsible on the next pinned run. Regression record:
 `docs/regressions/animations/pose-jitter-REG-2026-11-30.md`.
+
+## Decision log
+
+### 2026-12-02 — Normal-play arm follow is damped mode-wide for every actor
+
+Decision: Add a shared, hot-reloadable damped follow
+(`armAimFollowResponseSeconds`) to the normal-play absolute-arm aim layer for
+players, NPCs, and remote replicas; `0` preserves the pre-2026-12-02 behavior.
+
+Rationale: The user reports both procedural arms jitter in normal play and
+requires the fix to cover NPCs with one shared value. Code inspection shows the
+absolute-arm correction is applied after the pose spring with no temporal
+damping, and its target uses a previous-tick world transform.
+
+Evidence/context: `issue-1510df0047db`; user contexts `ctx-8e102b479723` and
+`ctx-45813052b070`; `src/entities/player-animation.cpp` absolute-arm block;
+`src/entities/player-avatar-animations.*` settings owner.
+
+Agreed by: user (2026-12-02), arm-aim-stability.

@@ -72,6 +72,14 @@ Renderer::Renderer(int w, int h, const char* title) {
         return;
     }
     mimita::host::setResidentWindow(window);
+    glfwSetWindowFocusCallback(window, [](GLFWwindow*, int focused) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Performance, StructuredLevel::Important,
+            "client.window.focus", "window",
+            focused ? "window gained focus" : "window lost focus", 0,
+            nlohmann::json{{"focused", focused}}, __FILE__, __LINE__,
+            __FUNCTION__);
+    });
 
     glfwGetWindowPos(window, &mWindowedX, &mWindowedY);
     mHasWindowedPosition = true;

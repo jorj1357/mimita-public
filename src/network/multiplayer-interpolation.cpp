@@ -2124,8 +2124,20 @@ void updateRenderedReplica(
     // Animation is authored on the fixed 60 Hz server tick. Updating every
     // render frame multiplies the skeleton/pose cost at high FPS without adding
     // authored information, so advance it once per new render tick.
-    const bool animationTickChanged =
-        interpolation.lastAnimationServerTick != render.serverTick;
+    // Presentation LOD (docs/specs/performance/culling-and-work-avoidance.md
+    // cadence table): near actors keep 60 Hz, mid animate at 30 Hz, far at
+    // 15 Hz, and beyond 150 m the pose is frozen (the draw is culled too).
+    const float animLodDistanceM = glm::length(player.pos - THE_CAMERA.pos);
+    const uint32_t animationStrideTicks =
+        animLodDistanceM < 25.0f ? 1u : (animLodDistanceM < 75.0f ? 2u : 4u);
+    const uint32_t animTickDelta =
+        render.serverTick - interpolation.lastAnimationServerTick;
+    const bool animTickForward =
+        animTickDelta != 0u && animTickDelta < 0x80000000u;
+    const bool animationTickChanged = animLodDistanceM > 150.0f
+        ? false
+        : (animTickForward ? animTickDelta >= animationStrideTicks
+                           : animTickDelta != 0u);
     if (remotePresentationAlive && animationTickChanged)
     {
         const bool tickLockedNpc = player.isNpcActor && player.animationSet &&
@@ -2143,7 +2155,12 @@ void updateRenderedReplica(
             advanceDt = GAMEPLAY_FIXED_DT *
                 static_cast<float>(std::clamp<uint32_t>(tickDelta, 1u, 6u));
         } else if (tickLockedNpc) {
-            advanceDt = GAMEPLAY_FIXED_DT;
+            // A strided update advances the clip by every authoritative tick it
+            // skipped; advancing one tick per call would play the clip at
+            // stride^-1 speed. Clamp catch-up like the mode-2 path.
+            const uint32_t tickDelta = animTickForward
+                ? std::clamp(animTickDelta, 1u, 6u) : 1u;
+            advanceDt = GAMEPLAY_FIXED_DT * static_cast<float>(tickDelta);
         }
         player.updateProceduralAnimation(
             advanceDt,

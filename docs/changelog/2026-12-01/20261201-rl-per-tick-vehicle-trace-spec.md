@@ -47,3 +47,31 @@ client remained closed. No automated tests or gameplay playtest were run.
 After the cold build succeeds, a human playtest is still needed to confirm
 per-tick samples, losses, ray/contact values, and trace overhead in
 `events.jsonl`.
+
+## Follow-up 2026-12-02
+
+The compile blocker was resolved in the committed source (`structured-log.cpp`
+now reads `gVehiclePhysicsTraceEnabled.load()` and assigns `mConfig` after the
+`vehicle_physics` override), and cold build `2026-12-01T19:54:37Z` published the
+resident logger. The trace was then observed live, which exposed two further
+defects:
+
+- `vehicle.physics.tick` labelled a client's locally driven car
+  `server_authoritative`, because the role check tested the inherited server
+  flag first. `vehicle-system.cpp` now emits the spec's `simulation_role`
+  (prediction and mirror state before the server flag). Published in game
+  generation 953.
+- A client never hot-reloaded `config/debuglogger.json`: `pollConfig()` is an
+  empty bridge stub inside the game module, so `engineTickRenderFrame()`'s poll
+  was a no-op. Module log gating now refreshes the resident config through
+  `hostShouldLog()`, and a poll that catches a half-written file retries the
+  same revision instead of caching the mtime. Published in EXE
+  `2026-12-02T05:43:34Z`.
+
+Evidence is in run `20261202_054347` (EXE 05:43:34, generation 953): server 2543
+tick rows, 99.5% adjacent ticks, 341 chassis contacts, role
+`server_authoritative`; client 4168 rows, 99.9% adjacent, 910 chassis contacts,
+role `client_predicted`; toggle `off` stopped both processes within 20 ms with
+zero ticks after each `trace.stopped`. Run `20261202_053724` supplies the
+car/ball dynamic contact row (13 rows, 15 manifold candidates). Remaining gaps
+are listed in the vehicle and debug-logging specs.

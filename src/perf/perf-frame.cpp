@@ -74,9 +74,11 @@ struct ResourceWindow {
     uint64_t scopeCaptureCount = 0;
     int maxScopeCaptures = 0;
     int framesScopeCaptureSaturated = 0;
+    // Exact totals over every scope, before any report cap.
+    double scopedSelfMs = 0.0;
     uint64_t mainThreadCpuStart100ns = 0;
     bool mainThreadCpuAvailable = false;
-    WindowScopeStats scopes[128];
+    WindowScopeStats scopes[256];
     int scopeCount = 0;
 };
 
@@ -480,6 +482,9 @@ void accumulateResourceFrame(const PerfFrame& frame)
         const PerfScopeCapture& in = gPerfScopes[i];
         const double inclusiveMs = static_cast<double>(in.cyclesInclusive) / 1000000.0;
         const double selfMs = std::max(0.0, inclusiveMs - childMs[i]);
+        // Exact total over every scope, whether or not the name table or the
+        // report row cap can hold it.
+        gResourceWindow.scopedSelfMs += selfMs;
         WindowScopeStats* out = scopeStatsFor(in.label);
         if (!out) {
             ++gResourceWindow.scopeEntriesDropped;
@@ -776,6 +781,14 @@ void emitResourceWindowSummary()
             {"self_ms", s.selfMs},
             {"alloc_count", s.allocCount}, {"alloc_bytes", s.allocBytes}});
     }
+    // What the row cap hid, so a short list cannot look like missing time.
+    double omittedSelfMs = 0.0;
+    for (int i = topScopeCount; i < gResourceWindow.scopeCount; ++i)
+        omittedSelfMs += gResourceWindow.scopes[scopeOrder[i]].selfMs;
+    const double scopedSelfPerFrame = gResourceWindow.frames > 0
+        ? gResourceWindow.scopedSelfMs / gResourceWindow.frames : 0.0;
+    const double frameAverageMs = gResourceWindow.totalFrameMs /
+        std::max(1, gResourceWindow.frames);
 
     nlohmann::json fields = {
         {"window_frames", gResourceWindow.frames},
@@ -801,6 +814,11 @@ void emitResourceWindowSummary()
         {"scope_capture_entries", gResourceWindow.scopeCaptureCount},
         {"scope_capture_max_per_frame", gResourceWindow.maxScopeCaptures},
         {"frames_scope_capture_saturated", gResourceWindow.framesScopeCaptureSaturated},
+        {"scope_names_used", gResourceWindow.scopeCount},
+        {"scopes_omitted", std::max(0, gResourceWindow.scopeCount - topScopeCount)},
+        {"omitted_self_ms", omittedSelfMs / std::max(1, gResourceWindow.frames)},
+        {"scoped_self_ms", scopedSelfPerFrame},
+        {"other_ms", std::max(0.0, frameAverageMs - scopedSelfPerFrame)},
         {"main_thread_cpu_measured", mainThreadCpuMeasured},
         {"main_thread_cpu_ms_total", mainThreadCpuMs},
         {"main_thread_cpu_ms_average", mainThreadCpuMs /
@@ -1195,6 +1213,13 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
                         {"actual_ms", actualMs},
                         {"max_frames", maxFrames},
                         {"profile", maxFrames <= 0 ? "uncapped" : "capped"},
+                        {"focused", []() {
+                            HWND h = GetForegroundWindow();
+                            if (!h) return 0;
+                            DWORD pid = 0;
+                            GetWindowThreadProcessId(h, &pid);
+                            return pid == GetCurrentProcessId() ? 1 : 0;
+                        }()},
                         {"gpu_timer", PerfGpu::enabled()}},
                     __FILE__, __LINE__, __FUNCTION__);
             } catch (...) {

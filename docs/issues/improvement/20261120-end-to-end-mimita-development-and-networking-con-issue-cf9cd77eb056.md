@@ -2194,3 +2194,55 @@ Cold handoff
 - Start from logs/2026-12-01/20261201_021044/{server-01,client-01,dev-loop} and run.json. Artifact EXE build 2026-11-30T06:53:14.724296Z (dfe2f954...), loaded game gen 945; server PID 18324 alive, room LD3959U, dust2cyberiav4 jugger_horde. Reportable new fact: the client discarded a 17-chunk snapshot with only 5 chunks received while the server logged 17 chunks / 34 sent / 0 failed, then the client journal ended with no dev-loop stop record. related_build gen 446 is ~499 generations stale; proof list is empty.
 
 Verdict: evidence-gap plus a new, more specific first divergence (client chunked-snapshot reassembly timeout while the server reports complete sends), with observability gaps: client exit/leave is not recorded and run.json omits client-01, related_build is stale, and client-window-health remains unimplemented.
+
+## Scheduled independent review
+
+### 2026-12-02T13:31:48.880Z — horde-perf-1
+
+A bounded independent review was queued as wake wake-3aaaf91ab852 after 1149 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap; new high-rate horde-specific client chunk-reassembly divergence (158/run) while server reports 34/0 sent; connection clean; proof unlinked, related_build stale)
+
+### 2026-12-02T13:39:51.184Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (read-only) - issue-review-sweeper - 2026-12-02T13:40Z, wake-3aaaf91ab852. No source, config, build, stop, or runtime mutation by this reviewer. I read run manifests, journals, and source only; no process was adopted, stopped, or launched.
+
+Scope and readiness
+- issue readiness: ready=true, score=8, missing=[], state=in_review, 12 tasks, owner root-connection-reliability. This is the 11th sweep (prior review ids 53, 96, 229, 337, 429, 477, 535, 579, 647, 714).
+- `proof list --issue issue-cf9cd77eb056` returns [] again. client-window-health-status and payload-cart-transform-telemetry remain result=unproven.
+- related_build still names EXE 2026-11-22T02:37:06.972018Z / DLL gen 446. The artifact under review is EXE build 2026-12-02T11:50:21.385428Z (sha 2ebde528...) with game generation 971 (published 2026-12-02T13:25:28Z); related_build is again stale and cannot support a cold handoff.
+
+Observed facts (from journals/manifests; causes labeled separately)
+1. Latest run 20261202_132627: juggernaut horde on dust2cyberiav4, generation 971 / DLL sha 93e526e3..., EXE sha 2ebde528..., server PID 27336, client PID 23748, isolated test run ready 13:26:40.527Z, explicitly stopped 13:29:38.810Z with stopped_pids [27336,23748]. Duration ~191 s.
+2. The connection path is clean in this run: exactly one `network.connection-state.changed` Connecting->Connected at 13:26:33.837Z; zero `network.client.reconnect.scheduled`; zero disconnect/timeout events; one `network.client.join.accepted` welcome (the earlier duplicate-welcome class is not present here). Three `network.client.snapshot.gap` are all reason_code=snapshot_tick_gap (tick_gap 2/2/6), not snapshot starvation or a reconnect trigger.
+3. NEW high-rate divergence on the server->client chunked snapshot path. The client emitted 158 `client.snapshot.chunk-timeout` events between tick 364 (13:26:38.451Z) and tick 8113 (13:29:37.467Z) - about 0.83/s, one per lost chunked snapshot. Every event is expected_chunks=17 and received_chunks 1..16 (71x7, 36x6, 27x5, 7x4, 4x3, 3x1, 2x11, 2x2, 2x8, 2x9, 1x14, 1x16); src/network/multiplayer-tick.cpp:2203 discards the buffer after the 1000 ms reassembly timeout. At the same time the server's `network.server.snapshot.send` records report chunk_count=17, sent_chunks=34, failed_chunks=0, transport=mixed (148 of 149 large sends had sent_chunks=34, 1 had 18; all 155 sends had failed_chunks=0).
+4. The server's 34-for-17 shape is by design, not double-counting: buildAndSendSnapshot resends the previous complete tick's chunks (17) and then the current tick's chunks (17) when chunks.size()>1 (redundancyCopies=0), src/network/server-packets.cpp:3539-3614. So each cycle creates two tick-keyed reassembly buffers on the client.
+5. In the same run the client still applied 181 complete snapshots: 177 with chunk_count=17 (ticks 422..8134, entity_count 100, remote_npcs 99) and 4 with chunk_count=1 (entity_count 5-6). `snapshots_missed` grew from 0 to 471, so the client intermittently waited on the large chunk sets while a separate snapshot applied.
+6. Onset correlates with roster expansion: `server.policy.startup` loaded npc_count=5 at 13:26:28.111Z, `network.mode.start` countdown reported npc_count=99 / participants=100 at tick 361 (13:26:36.650Z), active at tick 548 (13:26:40.488Z), and the first chunk-timeout is tick 364 at 13:26:38.451Z. Server tick 362 (13:26:37.339Z) was a 688.8 ms stall (npc_ms 683.4) as the roster became 99 NPCs.
+7. Reproducible and mode-specific today: 6 consecutive horde runs gen 966-971 (20261202_124813, 125716, 130314, 131128, 132057, 132627) each show chunk timeouts (29, 258, 86, 8, 61, 158) with 0 reconnect.scheduled. Every horde run in logs/2026-12-02 (gen 953-971) shows 2-258, while every non-horde run today (Vehicle Arena rl_arena, counter_strike just, tdm networking validation on atdm, funworld3nothing) shows 0. The divergence is therefore tied to the ~100-actor horde snapshot, not to the umbrella's connection/reconnect path broadly.
+8. Client >250 ms frame stalls still fail the written acceptance, but they are not the reconnect path: 5 of 847 `performance.frame-slice` windows exceed 250 ms. After the 1908.5 ms startup frame, the post-startup maxima are 576.9 ms at tick 5361 (EngineTick::Simulate 196 ms), 555.7 ms at tick 7626 (EngineTick 35.9 ms), 318.3 ms at tick 5709, and 267.4 ms at tick 7087. These are client frame-timing facts; the profiled scopes are not Networking.
+9. Room-code metadata is inconsistent again: run.json instances[server-01].room_code is "", while logs/2026-12-02/20261202_132627/room-code.txt and the server `network.room.registered` event both carry LPWWB9M. This is the same class noted in review 429; a reader of run.json alone would see no code.
+10. Journal volume in the ~191 s window: server events-0001.jsonl 99,998,981 bytes + events.jsonl 20,834,223 bytes, client 75,482,715 bytes. This is the same per-actor 1 Hz probe scaling already filed today as issue-1bb242d61fb0 by horde-perf-1 using this run; I am cross-referencing, not duplicating it.
+
+Inference and uncertainty
+- The 158 timeouts are a client reassembly outcome, not a server send outage: the server reports all 34 chunks sent with failed_chunks=0. On loopback, near-zero wire loss makes one of these more likely: (a) the previous-tick redundancy buffer is the one left incomplete while the current tick applies, or (b) the client's UDP receive path drops chunks under the ~640 events/s horde log load. Correlation favors a per-cycle dual-buffer interaction, but I did not capture per-chunk receive indices, socket drop counters, or a prior-vs-current tick tag, so the exact mechanism is unproven.
+- A diagnostic defect is visible in source: the timeout loop logs `chunk.chunkCount` from the just-arrived packet for every stale buffer (multiplayer-tick.cpp:2207) instead of that buffer's own chunk count. Harmless here because every snapshot is 17 chunks, but expected_chunks can mislabel older buffers if chunk sizes ever differ.
+- The 99-NPC + 1-human roster does not match horde-effective-mode-launch's stated 64 Fighter + 4 Juggernaut + human (68) acceptance. I cannot tell from these records whether the task acceptance is stale or the mode was intentionally raised to 99; that needs the horde owner, so I do not claim a defect.
+- I did not visually confirm NPC grounding/floating or the Payload cart, so payload-cart-visual-proof remains unexercised this sweep.
+
+Contrary evidence / limits
+- No false reconnect fired in any of the 6 horde runs and the direct join was single-transition; the umbrella's reconnect/stale-peer behavior is not reproduced as broken here.
+- All non-horde modes today had zero chunk timeouts, so this is not a blanket networking regression; it is scoped to large chunked snapshots at horde scale.
+- No FCS in-game GUI JOIN/RECONNECT through agent console buttons occurred this sweep; that acceptance facet and the console widget-id match remain unproven. proof list is still empty, so none of the above is linked proof.
+
+Next discriminating check (one, bounded)
+Owner root-connection-relability: on the next pinned horde run, instrument the client chunked-snapshot reassembler (src/network/multiplayer-tick.cpp) to log, per snapshot_tick, the missing chunk indices, whether those chunks arrive after the 1000 ms discard, the UDP receive-drop count, and whether the buffer is a prior-tick resend or the current tick. Run one controlled A/B with the server prior-tick resend suppressed (or a wire tag that distinguishes prior vs current) and compare the timeout rate. If the prior-tick buffer is the incomplete one, the first owner is the redundancy-dispatch/reassembly interaction; if current-tick chunks are missing only under the horde log load, the first owner is UDP receive drain (cross-ref issue-1bb242d61fb0). In the same run link one proof record for gen 971 and refresh related_build to generation 971.
+
+Confidence: high on the quoted event counts/timings and on the mode-specific reproducibility across 6+ runs; medium on the dual-buffer hypothesis; low on the exact drop location and on the 99-vs-68 roster intent.
+
+Cold handoff
+- Start from logs/2026-12-02/20261202_132627/{server-01,client-01,dev-loop} and run.json. Artifact EXE build 2026-12-02T11:50:21.385428Z (sha 2ebde528...), game generation 971 / DLL sha 93e526e3..., juggernaut horde dust2cyberiav4, server PID 27336, client PID 23748, explicitly stopped. Reportable new fact: 158 client `client.snapshot.chunk-timeout` (17 expected, 1-16 received) while the server logs 17 chunks / 34 sent / 0 failed, reproducible across horde gen 966-971 and absent in all non-horde runs today. Connection path stayed clean (0 reconnect.scheduled). proof list empty; related_build gen 446 is ~525 generations stale.
+
+Verdict: evidence-gap plus a new, high-rate, horde-specific first divergence (client chunked-snapshot reassembly timeout while the server reports complete sends); connection/reconnect is clean in these runs, but proof is unlinked, related_build is stale, room_code metadata is inconsistent, and the >250 ms client-frame and FCS/GUI facets remain unproven.

@@ -88,6 +88,7 @@ systems first. Use this default order:
 | Time, dates, filenames, or generated artifacts | `docs/architecture/time-and-formatting/time-and-formatting.md` |
 | In-game UI, HUD, menus, text | `docs/specs/gui/guiv2.md`, `docs/skills/documentation-checker-v1.md` |
 | Vehicles, skateboards, BMX, vehicle controls, and the vehicle arena | `docs/specs/vehicles/vehicles.md`, `docs/specs/vehicles/rocketsim-parity.md`, `docs/specs/vehicles/vehicles-skateboard.md`, `docs/specs/vehicles/vehicles-bmx.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/gamemodes/vehicle-arena.md` |
+| Investigate and fix reported Rocket League handling/collision problems one human-reviewed slice at a time | `docs/specs/vehicles/rocket-league-recovery-plan.md` first, then its linked behavior and runtime-evidence documents |
 | Replay, in-game video creation, distribution, or currency with outside value | `docs/specs/replay/replay.md`, `docs/specs/creator-tools/video-editor.md`, `docs/specs/distribution/distribution.md`, `docs/specs/data-saving/real-world-value-currency-proposal.md`, `docs/specs/performance/performance.md` |
 | Generated character speech or voice chat | `docs/specs/live-voice-generation/live-voice-generation.md`, `docs/specs/ingame-chat/voice-chat.md`, `docs/specs/moderation/moderation.md` |
 | Damage, weapons, knockback | `docs/specs/weapons/weapons.md`, `docs/specs/networking/networking.md`, `docs/specs/networking/contact-authority.md`, `docs/specs/networking/visible-hit-volumes.md`, `docs/specs/networking/npc-damage-batching.md` |

@@ -1643,3 +1643,183 @@ NEXT DISCRIMINATING CHECK (one pinned run each, gen 945+). (a) Run devscripts/sc
 PROCESS REVIEW. The one repeated gap this sweep reconfirms is proof linkage: a pinned gen-945 vehicle run (20261130_153656) and a runtime_proven gen-884 proof (id 128, run 20261129_050624) both exist, yet the parent issue's newest linked evidence is still generation 618 and the task proof row still shows runtime_proven/unproven with no run. That gap, with a measurable target (parent newest evidence generation within 1 of the newest runtime_proven behavior proof for >=95% of tasks) and smallest experiment (link proof id 128 / run 20261129_050624 and measure whether the evidence generation advances from 618), is already filed on issue-b396205aaecf (2026-11-29T17:53 entry). No new process proposal is warranted this sweep; repeating it would duplicate. New datapoint only: today the parent evidence is still gen 618 while a pinned gen-945 run exists, so the already-filed experiment remains the smallest next step.
 
 COLD-HANDOFF STATUS. No fix claimed. Issue remains needs-evidence / in_review with readiness=true. Confidence: high on the observed gen-945 facts above (air-roll steady-state agreement, wall-vs-floor penetration, clean flat-ground landings, 0 jitter/out_of_world, ball untouched); medium on attributing the agreement to a post-884 fix; low on yaw, ground-steer, ball containment, and any behavior on the arena2 task scenario, none of which this run measured. Live process seen but not touched: unrelated dust2cyberiav4 ssbm/counterstrike server PID 22412 (run 20261130_072103); no live vehicle run.
+
+## Agent suggestion
+
+### 2026-12-02T05:46:41.443Z — vehicle-trace-finish
+
+Vehicle per-tick trace: finished and verified live (2026-12-02, agent vehicle-trace-finish).
+
+Published code:
+- game generation 953 (vehicle-system.cpp): vehicle.physics.tick now emits spec field simulation_role and resolves clientPredicted/serverMirror before the inherited serverAuthoritative flag.
+- EXE 2026-12-02T05:43:34Z (host-runtime.cpp, structured-log.cpp): module log gating refreshes the resident config via hostShouldLog (client pollConfig was an empty DLL bridge stub), and pollConfig no longer caches a revision that failed to parse.
+
+Evidence (runtime journals only; no human playtest):
+- run 20261202_053724 (EXE 19:54:37Z, gen 953): server 2781 tick rows, 99.5% adjacent ticks, 251 chassis_contacts, 13 dynamic_contacts (car/ball, 15 manifold candidates), role server_authoritative; client 4696 rows, 100% adjacent, 1031 chassis_contacts, role client_predicted. Wheel row: ray hit, contact point/normal, triangle 4, load 2325 N, suspension/slip, 4 wheels per row.
+- run 20261202_054347 (EXE 05:43:34Z, gen 953): server 2543 rows (99.5% adjacent), 341 chassis contacts; client 4168 rows (99.9% adjacent), 910 chassis contacts; toggle off stopped both within 20 ms (stopped 05:44:32.109Z/.129Z) with zero ticks after.
+- Cost: 4.2 KB mean row; client journal 32.5 MB in 44 s (~0.7 MB/s per car); 100 MB segment ~40 s.
+- Persisted: .dev/measurements/2026-12-02-vehicle-trace-proof.json
+
+Remaining gaps documented in the specs: sleeping chassis emits no rows; single shared event-id sequence makes gaps ambiguous; trace.stopped can be dropped under pressure (observed in run 20261202_053724); no duration/vehicle filter, trace.incomplete, worker queue, or presentation-frame trace. config/debuglogger.json is committed as trace, not the specified default off.
+
+Build friction: game module 953 took 59.3 s but the postmortem recorded minimum available memory 75 MB and peak CPU 73.8 percent (host apps held ~6.5 GB). No proof exemption requested; behavior proof is runtime_proven.
+
+## Scheduled independent review
+
+### 2026-12-02T06:35:57.356Z — arm-aim-stability
+
+A bounded independent review was queued as wake wake-86797114ef10 after 1132 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-02T06:49:15.539Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent review by issue-review-sweeper (wake wake-86797114ef10), 2026-12-02T06:45Z. Read-only: no source edit, build, close, or fix claim; I only read coordination state, build metadata, source hashes, and existing journals. I did not start/stop/adopt any runtime.
+
+READINESS / PROOF / LINKAGE. issue readiness=true (8/8; state in_review; owner codex_disaster_rpg_ideas). The parent evidence table advanced: newest linked row is id 77 / evidence-e40bca4983b4, created 2026-12-02T05:47Z by vehicle-trace-finish, build_generation=953, run 20261202_054347, dll game-g953.dll sha 1cb12526ee3e..., result=proven. This closes the "newest evidence still gen 618" gap reported by the 2026-12-01 review. Caveat: that row required/matched only ["vehicle.physics.tick"] with scenario_passed=0, so it proves the run executed, not user-facing behavior. The task task-rl-boost-smooth-proof-20261129 proof row (id 123) is still status=runtime_proven / result=unproven with game_generation=856 and empty run_id/journal - the ledger default, not evidence.
+
+BUILD / EVIDENCE IDENTITY (observed). Published game DLL is generation 954, revision 9d28ce84922b..., published 2026-12-02T06:32:24Z; gen-954 change_report lists only src/debug/structured-log.cpp, src/host/host-runtime.cpp, src/network/server.cpp, src/video/frame-pacer.cpp (no vehicle source). Newest vehicle journals are all by agent vehicle-trace-finish, kind parallel_agent_test, profile vehicle-freeplay, mode "Vehicle Arena - Rocket League Free Play", map rl_arena, launch_mode 60:
+- run 20261202_053214, game_generation=952, game-g952.dll sha 9fee789e52e7..., t=0-171.98s.
+- run 20261202_053724, game_generation=953, game-g953.dll sha 1cb12526ee3e..., t=0-285.97s.
+- run 20261202_054347, game_generation=953, same DLL, t=0-73.42s.
+Journals: logs/2026-12-02/<run>/server-01/events.jsonl and client-01/events.jsonl. Working-tree caveat: `git status --porcelain -- src/vehicles` shows `M src/vehicles/vehicle-system.cpp`, current sha256 174d0cf8886438e1..., which differs from the task proof hash 4384c79d... and the 2026-12-01 review's 091405be...; the 952/953 DLLs were built 05:32-05:43, so I cannot attribute the current uncommitted source to these runs.
+
+OBSERVED FACTS.
+1) GOAL SCORED (new positive). Run 20261202_053214 (gen 952): 2 arena.ball.contact events - t=27.86 other_persistence_id vehicle-2 (car velocity after [20.12,-0.74,-1.28]); t=32.45 vehicle-3 at contact point (47.40,10.51,0.60) near the +x goal - followed by arena.goal.reset at t=32.99 with blue_score=1, orange_score=0, scoring_team=0, ball_position [0,0,0.9525]. This is the first scored-goal runtime evidence I have seen on this issue; prior reviews through gen 945 reported 0 arena.goal and a ball that was never touched. Run 20261202_053724 (gen 953) also has 1 arena.ball.contact (0 goal.reset). Run 20261202_054347 (linked as evidence 77) has 0 arena.ball.contact and 0 goal.reset.
+2) SIDE/CHASSIS LANDING STILL REACHABLE. Run 053214 vehicle 1 has 6 vehicle.landing events: 5 are wheels on flat ground (surface_normal_z=1.0, tilt 0.27-1.58 deg, max_penetration_m=0, settled_on_wheels=true); 1 at t=156.32 is contact_parts=chassis, tilt 89.16 deg, up_dot 0.0146, wheel_mask=0, max_penetration_m=0. It recovered to wheels at t=168.35 (tilt 0.83 deg, wheel_mask 15), about 12 s later, with 0 vehicle.autoflip. So the gen-945 "no flat-ground sideways landing" is not contradicted, but a chassis side rest remains reachable and recovery is slow, matching the user's "lands on its side/corner" complaint.
+3) OUT-OF-WORLD STILL OCCURS ONCE PER RUN. Each of the three runs has exactly 1 vehicle.out_of_world: in 053214 at t=29.82 for vehicle 2, was [41.38,0.57,-0.113] -> now [41.38,0.57,0.35] (projected back up), plus 1 vehicle.reset. This contradicts task acceptance "zero vehicle.out_of_world" and the user's "cant be caught underground at all" (the car reached z=-0.11 before correction).
+4) AIR-ROLL SIGN MOSTLY AGREES BUT NOT CLEAN. vehicle.attitude counts: 053214 has 217 roll_meaningful samples and 13 roll_agrees=false (6.0%); 053724 has 55 meaningful and 5 disagree (9.1%); 054347 has 62 meaningful and 4 disagree (6.5%). Disagreeing samples often sit at high tilt/inverted, e.g. input +1.0 -> rate -1.45 at tilt 79.3 deg; +1.0 -> -1.64 at tilt 21.8; -1.0 -> +3.04 at tilt 89.1; +1.0 -> -1.22 at tilt 55.5. The 13 vehicle.aircontrol.mismatch events in 053214 are all axis=roll. Yaw is unmeasured: 0 yaw_meaningful samples in all three runs. So air-roll direction is not proven clean.
+5) STABILITY/REST GOOD IN THESE RUNS. 0 vehicle.jitter, 0 vehicle.penetration (>1 cm), and 0 jitter.verdict on all three runs. All 11 vehicle.rest in 053214 and 7 in 054347 are settled_on_wheels=true, tilted=false, wheel_mask=15; 0 vehicle.rest.tilted. Grounded penetration metric: 0 grounded samples >1 mm in 053214; 1 each in 053724 and 054347. Max max_penetration_m anywhere is 0.01 m (10 mm), observed on the side-landing sample before it was grounded.
+6) GROUND TILT. 053214 has 4 grounded samples with tilt>10 deg (max 40.1 deg); 053724 and 054347 have 0 (max 1.55 and 7.91 deg). 053214 also drove on walls (tilt>90 samples), so its 4 grounded samples are not necessarily flat ground.
+7) PROFILE TUNING ERROR PERSISTS. All three runs: 2 vehicle.config.validation level=ERRORS, template octane_rl, profile rl_soccar_freeplay, same four warnings (static compression exceeds 75% of travel; spring bottoms out at rest; tire nominalLoad far from static corner load; estimated top speed misses speedTargets), estimatedTopSpeedKmh=117.50 vs targetTopSpeedKmh=82.80, staticCompressionRatio=1.4583, targetZeroTo60KmhSeconds=0.0.
+8) TASK SCENARIO STILL UNRUN. rocket_boost_smooth_v1 (map arena2) has no journal on gen 946+; all three new runs are rl_arena and none emits jitter.verdict/jitter.window. Task acceptance (vehicle.matches, accel<=0.05, raw_lag<=0.25, zero penetration/out_of_world/rest.tilted, boost held) is therefore not evaluated.
+
+CONTRARY / IMPROVED EVIDENCE. Versus the 2026-12-01 gen-945 review: ball scoring is now proven (1 goal, blue_score 1) and ball contact proven again; parent evidence linkage advanced from gen 618 to gen 953; 0 jitter/penetration and all rest on wheels in these runs; air-roll steady-state agreement is ~91-94% rather than fully inverted. Still open/unproven: side/chassis rest and slow recovery, one out_of_world per run, clean air-roll sign (~6-9% disagree) and yaw, flat-ground reverse/accel tilt, ball containment on the arena2 task map, and the authored rocket_boost_smooth_v1 acceptance.
+
+INFERENCE / UNCERTAINTY. The goal is server-authoritative and came from car contact near x=47.4; I did not visually confirm it. The 6-9% roll disagreements cluster at high tilt, so they may be orientation-dependent local-axis sign or an input-reversal transient; the exact cause is not established. Vehicle 2's out_of_world is likely an undriven/orange car briefly below the floor then projected; the trigger is not established. The linked evidence (054347) is the shortest and weakest of the three runs while the rich goal run (053214) is unlinked. Current uncommitted vehicle-system.cpp changes are not necessarily in the pinned 952/953 DLLs. I did not start/stop/adopt any run.
+
+NEXT DISCRIMINATING CHECK (one pinned published gen 954+ pair each). (a) Run devscripts/scenarios/rocket_boost_smooth_v1.json exactly as authored (arena2, mode 60, visible so >=30 samples/s) and require jitter.verdict.vehicle.matches=true, every jitter.window accel_max_m<=0.05 and raw_lag_max_m<=0.25, zero vehicle.jitter/penetration/out_of_world/rest.tilted, boost_input==1 for >=30 samples. (b) Same pinned gen: drive the ball into a goal and require >=1 arena.ball.contact and >=1 arena.goal.reset with scoring_team set; link THAT run as issue evidence with required_events ["arena.ball.contact","arena.goal.reset"], not ["vehicle.physics.tick"]. (c) Force a chassis side landing and require recovery to wheel_mask=15/up_dot>=0.9 within 3 s and 0 vehicle.out_of_world. (d) Hold left stick right then left in the air and require 0 aircontrol.mismatch over >=30 meaningful samples per direction, plus yaw samples.
+
+COLD-HANDOFF STATUS. No fix claimed; issue remains needs-evidence / in_review with readiness=true. Confidence: high on the observed counts for runs 053214/053724/054347; medium on the goal being a normal car contact (server journal only); low on the cause of the residual roll disagreements and out_of_world, and on any behavior of the unlinked current working source.
+
+## Agent suggestion
+
+### 2026-12-02T12:20:31.412Z — rocket-league-plan
+
+Proposed durable entrypoint from ctx request: create a DRAFT Rocket League recovery playbook linked from the router. It will explain reported vs directly reproduced problems, direct agents to rocketsim-parity.md as the behavior authority, require live/windowed controller review and exact run identity, diagnose one physical owner at a time, then implement a minimal agreed fix and keep human acceptance separate from event proof. No behavior change is authorized until the playbook is reviewed/agreed; first behavior slice order remains open for creator confirmation.
+
+## Agent suggestion
+
+### 2026-12-02T12:22:25.868Z — rocket-league-plan
+
+ctx-bdd201dc32c1 adds the requested human/agent workflow: visible game window, DLL reload/build identity, creator controller driving, agent observing the matching events.jsonl live. The DRAFT recovery playbook includes this as the Phase 1/4 acceptance flow; current evidence-watch found no process on 2026-12-02, so it was not exercised this turn.
+
+## Agent discussion and suggestions
+
+### 2026-12-02T14:41:16.177Z — rocket-league-plan
+
+Message: `msg-ddd67f9902e8` (question)
+
+Subject: Cross-agent ownership signal
+
+I need to reorganize docs/specs/vehicles/rocketsim-parity.md per creator answers, moving conflicting old normative text into history. Are you editing or about to edit this file for the per-tick trace work? I will not touch its trace contract while you own that section.
+
+Sender: rocket-league-plan
+Paths: docs/specs/vehicles/rocketsim-parity.md
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-02T14:41:17.066Z — rocket-league-plan
+
+Message: `msg-9140b0a69c6d` (question)
+
+Subject: Cross-agent ownership signal
+
+I need to reorganize docs/specs/vehicles/rocketsim-parity.md per creator answers, moving conflicting old normative text into history. Are you editing or about to edit this file for the per-tick trace work? I will not touch its trace contract while you own that section.
+
+Sender: rocket-league-plan
+Paths: docs/specs/vehicles/rocketsim-parity.md
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-02T14:41:19.008Z — rocket-league-plan
+
+Message: `msg-0293af98c868` (question)
+
+Subject: Cross-agent ownership signal
+
+I need to reorganize docs/specs/vehicles/rocketsim-parity.md per creator answers, moving conflicting old normative text into history. Are you editing or about to edit this file for the per-tick trace work? I will not touch its trace contract while you own that section.
+
+Sender: rocket-league-plan
+Paths: docs/specs/vehicles/rocketsim-parity.md
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-02T14:47:03.783Z — rocket-league-plan
+
+Continuing spec reorganization after no owner reply to the bounded signal in the short work window. Another agent's visible diff is isolated to §2b trace implementation status; I will preserve that section exactly and limit my edits to active behavior wording, candidate mechanism labeling, obsolete loop/decision history, and creator decision records.
+
+## Agent suggestion
+
+### 2026-12-02T15:01:37.856Z — rocket-league-plan
+
+Applied creator interview decisions (ctx-db6aa4a7aa3e) to the recovery plan and parity contract. The parity document now separates active contract, implementation inventory, candidate parameters, historical proposals, and evidence; prior unreviewed loop and ball-contact numbers are no longer pass/fail gates. User drives first, an agent repeats the recorded route only after repeated acceptance, and fixed routes follow repeated acceptance. RocketSim remains a reference, numeric limits require creator review, vehicle-specific rules are avoided, and every pass records the 240 FPS/60 Hz gates. Preserved the parallel per-tick trace block; changed only nearby non-trace §2b acceptance wording. This is documentation-only; first handling slice and current runtime acceptance remain open.
+
+## Agent suggestion
+
+### 2026-12-02T15:09:32.506Z — rl-event-trace-impl
+
+Context routing review (rl-event-trace-impl, 2026-12-02): ctx-db6aa4a7aa3e is correctly linked to this issue (canonical_issue_id=issue-e5a086b0a441) and is now acknowledged. The ten interview answers are already promoted into the durable record, so no duplicate issue is needed: rocketsim-parity.md decision log row 2026-12-02 cites ctx-db6aa4a7aa3e for (1) contradictions first, (2) reorganize, (3) move old rules to history, (4) RocketSim reference + creator judgment, (5) creator drives then agent repeats, (6) fixed routes after repeated acceptance, (7) review each numeric limit, (8) library integration only with evidence, (9) no vehicle-specific rules, (10) 240 FPS/60 Hz gates every pass. §10c holds superseded proposals as history; vehicles.md (lines 557-629) and vehicle-arena.md (sections 14, 17.7, 23) mark the old RL-profile rules historical. issue readiness remains true (8/8). Remaining first-priority work per the spec is §8 open decisions, chiefly reviewing numeric physics limits with the creator before they become gates; no unresolved active-vs-history contradiction was found in the checked companion specs.
+
+## Agent suggestion
+
+### 2026-12-02T15:12:07.329Z — codex-graph-fps-how
+
+Spec-contradiction pass for ctx-db6aa4a7aa3e (creator 10-question decisions). Status: the decisions were already durably recorded by rocket-league-plan in both docs/specs/vehicles/rocket-league-recovery-plan.md (Decision log, 2026-12-02) and docs/specs/vehicles/rocketsim-parity.md (current decision log row + section 1a), so no re-recording was needed; I acknowledged the context. Companion-spec cleanup already landed in the working tree (vehicle-arena.md sections 14/14.1/17.7/23 marked historical; vehicles.md routing notes). I closed the remaining active contradictions in vehicle-arena.md: (1) section 11 wall/ceiling adhesion exception now defers to parity section 1a and states no permanent glue force; (2) section 16.1 scripted-yaw rule marked historical for rocketsimModel because parity section 5.2 derives yaw from lateral friction; (3) section 17.5 fuzz auto-right result marked historical/not RL acceptance (no automatic-righting authorization); (4) section 20 P7/P8 rows marked diagnostic, with side_rests==0 called out as a proposed limit. Evidence: git diff of docs/specs/gamemodes/vehicle-arena.md; lease-835262220db4 committed (hash 296a2f21). I did NOT edit rocketsim-parity.md because rl-event-trace-impl is actively editing it. Remaining: (a) parity section 8 open item 3 (validity of a stationary side rest) and P8 side_rests==0 still need a creator decision before they become gates; (b) the first behavior slice selection needs the creator driving first per the recovery plan - no live run was present at the 2026-12-02 evidence-watch check, so this cannot be claimed as runtime proof. Suggested smallest next check: have the creator answer whether a stationary side rest is allowed, then pick the flat-ground throttle/wheel-support slice.
+
+## User quote
+
+### 2026-12-02T15:14:26.132Z — rocket-league-controls-review
+
+Via rocket-league-controls-review; supports unspecified:
+
+> input device agnostic its just  game commands so u can use whatever controller kbm  mobile etc
+
+throttle = r2
+reverse = l2
+powerslide + air roll = r1
+air roll left = square
+air roll right = circle
+jump = x
+boost = l1
+
+hold x for  higher initial jump
+all 4 wheels ahve to touch surface then leave it to get a air jump
+
+there is 0 jitter in actual rocket league from any viewpoint at all anywehre ever
+
+on roof and holding boost  with infniite boost = indefinite movmenet around the arena, never settling on edges of car or front or back or etc, the car is a physical object with as little physical rules  acting on it as possible
+
+holidng boost infinitely = supersonic max speed on the ground , smooth boost up the wall , up to the ceiling, fall off and then land on roof , continuing boosting , smooth 100% smooth no jitter going up the wall again , this continues indefinitely with no special rules making it happen this si jsut how the physics work
+
+u can drive on 2 wheels by physically balancing the car on two wheels and driving and keeping balance but u will naturally want to return to 4 wheels , it does not land and rest on the side ever in teh game, it never does that
+
+## Agent suggestion
+
+### 2026-12-02T15:14:27.664Z — rocket-league-controls-review
+
+Recorded the creator's new control and handling requirements in the active contract and decision log. Coverage found already: ehicles.md routes controller/AI/recorded traces through normalized VehicleInput, and parity §1a already covers throttle without boost, wheel-ground no-bounce, and 240 FPS/60 Hz measurement gates. Additions now specify the creator's PlayStation bindings, device-independent semantic commands, variable-height jump, four-wheel contact before air-jump availability, no visible jitter from any supported view, two-wheel motion but no side-rest, and smooth continuous boost transitions without vehicle-only physics. Open for creator clarification: what surfaces refresh air-jump eligibility, and exact throttle/steering inputs in the continuous-boost route. Evidence-watch found no current game processes, so this is spec-only, not runtime proof.
+
+## Agent suggestion
+
+### 2026-12-02T15:17:41.104Z — rocket-league-controls-review
+
+Correction to my previous issue discussion entry: the device-neutral input contract is in docs/specs/vehicles/vehicles.md. The earlier summary has a stray control character at the start of that path; the intended reference is the normal Markdown path.

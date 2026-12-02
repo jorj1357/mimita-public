@@ -13,8 +13,10 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -73,6 +75,9 @@ public:
     // Diagnostics.
     std::size_t builtChunkCount() const { return mChunks.size(); }
     std::uint64_t buildCount() const { return mBuildCount; }
+    // True when the last findRoutes returned no route only because its chunks
+    // were deferred to later ticks (budget), not because no route exists.
+    bool lastQueryDeferred() const { return mLastQueryDeferred; }
 
 private:
     struct GraphNode
@@ -113,6 +118,16 @@ private:
                       const glm::vec3& start, const glm::vec3& goal,
                       const std::unordered_map<std::uint64_t, float>& penalty,
                       NpcNavRoute& out, bool* budgetExceeded = nullptr);
+
+    // Chunks that a query needed but could not build inside the per-tick graph
+    // budget. They are drained in FIFO order by later queries so a cold area
+    // converges without building a whole ring inside one fixed tick.
+    std::deque<glm::ivec2> mPendingChunks;
+    std::unordered_set<std::uint64_t> mPendingKeys; // dedupe pending chunk coords
+    std::uint32_t mPendingSinceTick = 0;
+    std::uint32_t mPendingDeferrals = 0;
+
+    bool mLastQueryDeferred = false;
 
     std::unordered_map<std::uint64_t, GraphChunk> mChunks; // key = chunk coord
     std::unordered_map<std::uint64_t, bool> mLinkedPairs;

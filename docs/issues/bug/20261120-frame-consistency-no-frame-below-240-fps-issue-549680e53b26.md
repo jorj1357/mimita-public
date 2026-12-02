@@ -121,3 +121,19 @@ PHASE 3.1 PACER FIX (2026-12-01, agent perf-spec-phase12). Implemented performan
 ### 2026-12-01T04:49:20.374Z — perf-spec-phase12
 
 PHASE 3.2 C1-C3 (2026-12-01, agent perf-spec-phase12). Build 949 (3 TUs, under 180s). Changes: C1 render-state log now POD change-edge (no per-actor per-frame JSON/dump); C2 model upload key built once per pass, 4 layer keys cached, uHoleCount/uHole[n] locations cached (no per-part string or shader.uniform lookup); C3 outline pass uses the combined body-part path (one draw instead of a per-part second pass). Measured run 20261201_043754 client gen949, clean scene: maxFrames 144 -> target 6.944ms, work 2.32-4.14, sleep 3.11-4.68, actual 6.95-7.26, p50 6.99-7.03, p99 7.3-9.1, 133-140fps (held); maxFrames 240 -> target 4.167, work 2.68-3.55, sleep 0.92-1.68, actual 4.38-4.51, p50 4.37-4.40, p99 5.7-6.1, 217-219fps (held at +0.21ms); maxFrames 0 -> work 2.32-3.49, p50 2.37-3.05, 296-386fps (ceiling). C1 proof: client.actor.render_state fired once in the tail, not per frame. C3 caveat: outlines disabled in this scene (70 player_visuals.outline events, all drawn=0), so the combined outline path needs a TDM/outline visual check. Exact 240 needs the post-pacer loop tail moved inside the wait (currently ~0.2ms).
+
+## Review (pacing-proven-work-budget-unmet)
+
+### 2026-12-02T01:41:07.573Z — daily-review-20261202
+
+Reviewer: daily-review-20261202
+
+OBSERVED: The current plan has made client pacing precise but has not reached the 240-FPS work budget. On gen948 run 20261201_021044, the 30-FPS cap landed at 33.34–33.99 ms, within about 0.2 ms. At 144/240, frame work was 25–70 ms and the pacer could not sleep. After client work C1–C3, gen949 run 20261201_043754 in a clean 0-NPC scene measured 144-FPS p50 6.99–7.03 ms and 133–140 FPS; 240-FPS p50 4.37–4.40 ms (about 228 FPS) against the 4.167 ms budget, p99 5.7–6.1 ms, 217–219 FPS; uncapped 296–386 FPS. Outlines were disabled, so the outline path was not exercised.
+
+A later one-second event in run 20261201_195442, client journal logs/2026-12-01/20261201_195442/client-01/events.jsonl, reports 378 FPS, 3/378 frames over budget, p50 2.443 ms, p95 3.777 ms, p99 4.131 ms, max 5.760 ms, npcs_active=0. The run manifest pins EXE build 2026-12-01T19:54:37.684615Z:003584bfe8421bd1c630ccb69e11a723aa135661dc7410c363a2c0971e2bae18, but does not pin the loaded DLL generation; event-watch and process inventory were empty shortly after dev-loop status had reported the pair online. Treat this short zero-NPC sample as a journal observation with identity/lifecycle limits, not 100-actor proof.
+
+SOURCE AUDIT: docs/regressions/performance/perf-240-60-code-audit-REG-2026-12-01.md identifies client work after pacing as the limiter. C1–C3 have source/runtime evidence; C4 animation budget, C5 per-actor animation string lookup, C6 blood-ray work on render frames, and C7 effect-expiry formatting remain audit items. No pinned 100-actor-all-visible client run after these changes is recorded. Human review on a 240-Hz display is absent.
+
+INFERENCE: The latest report cannot be attributed to one source change. The 99-NPC / visible-all-actors target is far beyond the sampled clean scene; event-average FPS alone will hide the 4.167 ms tail failures. The 240 cap therefore remains unproven for the target workload.
+
+NEXT CHECK: Use the same pinned EXE and DLL, 99 or 100 visible actors, identical map/effects and 60+ seconds, collect all frame-budget windows including p99.99/max and over-budget count, then change one C4–C7 owner at a time and repeat. Keep visual 240-Hz acceptance separate.

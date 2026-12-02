@@ -474,12 +474,13 @@ input and physics owners; it does not add an arena-only car solver or an
 - Boost is a separate meter from the engine turbo field. Its capacity,
   drain, and force are profile data. A full 100-point tank drains in 300 server
   ticks (5 s) at 60 Hz; this is a MiMITA choice, not the 3 s comparison baseline.
-- Wall driving uses a data-driven adhesion force on near-vertical contacts and
-  slides slowly under gravity. Ceiling contacts do not adhere, so gravity pulls
-  the car off. **Exception:** a profile with `"rocketsimModel": true` uses the
-  RocketSim contact model instead, where sticky force is present on any wheel
-  contact and ceiling drive is possible; see
-  `docs/specs/vehicles/rocketsim-parity.md`.
+- Wall driving on the legacy path uses a data-driven adhesion force on
+  near-vertical contacts and slides slowly under gravity. Ceiling contacts do not
+  adhere, so gravity pulls the car off. **Exception:** a profile with
+  `"rocketsimModel": true` follows the creator contract in
+  `docs/specs/vehicles/rocketsim-parity.md` §1a instead: support comes from wheel
+  contact and carried momentum, permanent adhesion/glue force is not allowed, so
+  wall and ceiling support is brief unless momentum sustains it.
 - Chassis contact uses shared restitution. Wheel-to-ball contact is much weaker
   than chassis-to-ball contact but still counts as a wheel surface for flip
   resets.
@@ -679,7 +680,13 @@ Landing and orientation proofs read these fields:
   out of the upright band; the vehicle never sleeps while tilted, so any
   occurrence is a regression.
 
-## 14. Ground attitude contract (2026-11-26)
+## 14. Historical RL ground-attitude proposal (2026-11-26; not active for `rocketsimModel`)
+
+This older proposal is retained for history only. The active Rocket League
+handling contract is `docs/specs/vehicles/rocketsim-parity.md` §1a: gravity and
+momentum govern support, recovery comes from the accepted input/contact path,
+and vehicle-only attitude correction is not a target. Do not tune the RL model
+to the rules below.
 
 A Rocket League car is rigid on the ground. Tyre and suspension forces are
 applied at the contact patch, which produces weight-transfer pitch and roll that
@@ -700,7 +707,7 @@ profile's `ground.attitude` block owns the rule:
   wheels cannot sit below the surface at rest and the wheel mesh follows
   suspension travel instead of sinking into geometry.
 
-### 14.1 Settle contract (2026-11-28)
+### 14.1 Historical settle and collision proposal (2026-11-28; not active RL acceptance)
 
 - The client-predicted chassis copies the full vehicle template (mass, density,
   centre of mass, friction, restitution, damping, angular cap, rolling
@@ -760,6 +767,12 @@ broken.
 ## 16. Ground steering, dodge and match evidence (2026-11-26)
 
 ### 16.1 Grounded steering owns the yaw rate
+
+Historical for `rocketsimModel` profiles (2026-12-02): this 2026-11-26
+scripted-yaw rule belongs to the legacy arcade path. The Rocket League model
+derives yaw from lateral friction at the contact patch
+(`docs/specs/vehicles/rocketsim-parity.md` §5.2), and the active handling
+contract is §1a. Generic non-RL profiles may still use the rule below.
 
 A car cannot rotate in place. While a car is grounded and upright, the steering
 input sets the yaw rate directly:
@@ -929,6 +942,11 @@ both start with a -8.67 m/s vertical impact and rebound at +5.47 m/s
 
 ### 17.5 Roof or wheels, proven by the fuzz probe
 
+Historical probe result (2026-11-26; not current RL acceptance): this predates the
+2026-12-01 creator contract, does not prove that recovery comes from player
+input/contact, and is not authorization for automatic righting. The active target
+is `docs/specs/vehicles/rocketsim-parity.md` §1a.
+
 Launch mode 65 (`MIMITA_VEHICLE_FUZZ=7`) throws the car with random velocity and
 spin every few seconds; `vehicle.fuzz.report` classifies each settle just before
 the next kick. `rocket_settle_fuzz_v1` (run `20261126_201305`) passes:
@@ -956,7 +974,13 @@ Full 5-minute bot-vs-bot run `20261126_200435` on generation 729: clock 0 to
 client with `client_tick`, 23 aerials, 2 dodges, 91 air rolls, 34 landings with
 28 on wheels and 0 tilted rests.
 
-### 17.7 Settling contract (2026-11-27, RocketSim reference)
+### 17.7 Historical settling proposal (2026-11-27; not active RL acceptance)
+
+The rules and values below were an earlier RocketSim-derived proposal. They
+are preserved as implementation history only and do not override the creator
+contract in `docs/specs/vehicles/rocketsim-parity.md` §1a. In particular, its
+auto-roll, auto-flip, sticky-force and no-input side-rest rules are not current
+requirements; do not add or tune vehicle-only forces to satisfy them.
 
 A body is **settled** when its speed is below 0.5 m/s and its angular speed is
 below 0.5 rad/s. Wheels (`up_dot_world_up > 0.95` with the full wheel mask) and
@@ -1221,6 +1245,13 @@ Rules:
 - Re-measure every row after a contact, ball, or vehicle-physics change and
   append the run ID. A stale row is unproven.
 
+Diagnostic status (2026-12-02): the P1–P8 rows are measurement targets, not
+creator-approved handling gates. In particular P7/P8's "no jitter" and
+`side_rests == 0` results are proposed limits that must be reviewed with the
+creator before enforcement, per `docs/specs/vehicles/rocketsim-parity.md` §1a
+and §8. Automated rows follow repeated creator acceptance; they do not establish
+novel handling on their own.
+
 ## 21. Free play and command surface (2026-11-27)
 
 - Mode 60 is free play on arena2. D-pad left throws the ball at the local car:
@@ -1259,7 +1290,13 @@ Rules:
 | Boost pads / axes | gen 819 (user visual) | pad orbs, grey recharge timer, boost trail, axis arrows | implementation + packet; pending user visual confirmation |
 | Tick VFX | mode 60 | one event per cue, rate limit | not started |
 
-## 23. Boost-only wall/ceiling loop (2026-11-29)
+## 23. Historical boost-only wall/ceiling loop proposal (2026-11-29; not an active requirement)
+
+This earlier loop goal is retained for history/instrumentation only. Its
+boost-only roof-first climb, randomized heading, and 60-second pass limits were
+not reaffirmed by the creator. The current behavior contract is
+`docs/specs/vehicles/rocketsim-parity.md` §1a; do not tune implementation to
+this old proposal.
 
 The Rocket League car must be able to hold **boost only** (no throttle) and
 loop indefinitely: cross the field, climb any wall, drive onto the arena
@@ -1275,8 +1312,8 @@ boosting roof-down, climb the opposite wall **roof-first**, and repeat.
   out-of-world, no random/unexplained collisions, and every client correction
   named.
 - The full model contract, good/bad events and numeric bounds are in
-  `docs/specs/vehicles/rocketsim-parity.md` §2b and §9.4. This section is the
-  mode-level summary; the parity spec is authoritative for physics.
+  the historical loop entry in `docs/specs/vehicles/rocketsim-parity.md` §10c.
+  This is not a current mode-level acceptance gate.
 
 ## Related specifications
 
@@ -1316,3 +1353,15 @@ flat landings, wall adhesion, or recovery feel correct to the player.
 Evidence/context: `ctx-ac600809297f`; `issue-e5a086b0a441`;
 `docs/specs/vehicles/rocketsim-parity.md` §2b;
 `docs/workflows/runtime-scenario-validation.md`.
+
+
+### 2026-12-02 — Rocket League legacy-rule status
+
+Decision: mark the 2026-11-26 ground-attitude proposal, 2026-11-27 settling
+proposal, and 2026-11-29 boost-only loop as historical for Rocket League
+`rocketsimModel` profiles. The active target is
+`docs/specs/vehicles/rocketsim-parity.md` §1a.
+Rationale: the creator selected gravity/momentum support, throttle-driven roof
+recovery, no boost-only righting, and avoidance of vehicle-only rules; the older
+proposals conflict with those choices.
+Evidence/context: `ctx-db6aa4a7aa3e`; `issue-e5a086b0a441`.

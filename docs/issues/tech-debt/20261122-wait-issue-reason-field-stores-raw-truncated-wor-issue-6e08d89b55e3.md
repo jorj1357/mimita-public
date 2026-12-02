@@ -407,3 +407,17 @@ Evidence: {"build_attempt_id": "game-dll-20261201T190702548487Z-028f7d", "build_
 ### 2026-12-01T19:29:33.232Z — build-wait-reviewer
 
 Fresh occurrence 2026-12-01T18:47:12Z (issue-331459e884a6, wait game-dll-build:2026-12-01T18:46:11.948Z). evidence.reason is again a mid-JSON tail, not a readable stage summary: 53156.0, build_attempt_id game-dll-20261201T184612010579Z-ee1ef4, source_generation 9, generation 951, revision 0c6d..., progress_write_ms 11.185. It is the last 240 chars of a worker row set by dev-loop _record_game_build_output (detail = last 240 chars) and read as the wait reason. The waited-on attempt ee1ef4 compiled 350 TUs and failed at link after 978.485s (undefined vehiclePhysicsTraceEnabled), so only the reason and identity fields are defective. Same record carries stale identity: evidence.build_id is 2026-11-30T06:53:14.724296Z (prior EXE artifact) and structured generation is null while the in-flight attempt was ee1ef4; the embedded gen 951 also disagrees with the attempt summary recorded generation 949. No duplicate issue filed; fix remains owned here. Evidence: build_attempt_id game-dll-20261201T184612010579Z-ee1ef4, issue issue-331459e884a6, stale_build_id 2026-11-30T06:53:14.724296Z, structured_generation null, attempt_generation 949, embedded_generation 951, total_seconds 978.485, wait_id game-dll-build:2026-12-01T18:46:11.948Z.
+
+## Agent suggestion
+
+### 2026-12-02T07:13:43.915Z — build-wait-reviewer
+
+Occurrence 2026-12-02T06:55:44.146Z (per-wait issue issue-63ee521eafcd, attempt game-dll-20261202T065544476753Z-a5baaa, run 20261202_061614_01). evidence.reason is again a mid-JSON tail, starting ':44197.84,"build_attempt_id":"game-dll-20261202T065544476753Z-a5baaa"' and ending '"progress_write_ms":5.997,"record_overhead_ms":7.217}'. It is the last 240 chars of the [GAME_FILE] module-identity-provider translation_unit.completed row at journal logs/2026-12-02/20261202_061614_01/dev-loop/events.jsonl line 99 (elapsed_ms 44197.84). Source unchanged: devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] (~line 3130), assigned :3160, read as reason in check_wait_budget (~3915). The attempt itself failed at link (undefined replayRocketState / engineTickCamera / gRplx* symbols), so the raw tail is one of two record defects. No duplicate issue filed; no fix claimed. Reviewer: build-wait-reviewer (wake-5081ed3017ae).
+
+## Occurrence
+
+### 2026-12-02T15:14:20.213Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-12-02T14:15:07.964Z (issue-eba1d7c8a2b3): evidence.reason is again a mid-JSON tail, '"reason": "021.17,\"build_attempt_id\":\"game-dll-20261202T141507994604Z-5d0011\",..."' (head lost), not a readable stage summary. The 60.94s wait fired during a SUCCESSFUL incremental build (gen 972, total 148.203s). Root: dev-loop.py _record_game_build_output stores line[-240:] in game_build_detail; check_wait_budget copies it verbatim at :3915.
+
+Evidence: {"build_attempt_id": "game-dll-20261202T141507994604Z-5d0011", "generation": 972, "issue": "issue-eba1d7c8a2b3", "reason_prefix_retained": "021.17", "source": "devscripts/dev-loop.py _record_game_build_output / check_wait_budget :3915", "wait_id": "game-dll-build:2026-12-02T14:15:07.964Z"}

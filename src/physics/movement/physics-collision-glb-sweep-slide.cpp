@@ -966,8 +966,9 @@ void doGLBSweepSlide(
     static thread_local auto sLastCapsuleSummary =
         std::chrono::steady_clock::time_point{};
     const auto now = std::chrono::steady_clock::now();
-    if ((trace.sweepHits > 0 || trace.maxSlideContacts > 0) &&
-        now - sLastCapsuleSummary >= std::chrono::seconds(1))
+    // Sample both hit and no-hit solves: a solve with no contact still pays the
+    // broadphase gather, and the per-solve split is what names the owner.
+    if (now - sLastCapsuleSummary >= std::chrono::milliseconds(100))
     {
         sLastCapsuleSummary = now;
         trace.finalPos = p.pos;
@@ -991,6 +992,8 @@ void doGLBSweepSlide(
                                            bounceDisplacement.y,
                                            bounceDisplacement.z}},
                 {"candidate_triangles", trace.maxCandidates},
+                {"initial_candidates", diag.initialCandidates},
+                {"body_samples", diag.bodySampleCount},
                 {"sweep_iterations", trace.sweepIterations},
                 {"sweep_hits", trace.sweepHits},
                 {"simultaneous_toi_contacts", trace.maxSimultaneousTOI},
@@ -998,7 +1001,10 @@ void doGLBSweepSlide(
                 {"face_hits", trace.faceHits},
                 {"edge_hits", trace.edgeHits},
                 {"vertex_hits", trace.vertexHits},
-                {"solve_ms", sweepTotalMs}}
+                {"solve_ms", sweepTotalMs},
+                {"broadphase_ms", diag.broadphaseMs},
+                {"body_extra_ms", diag.bodyExtraMs},
+                {"sweep_ms", diag.sweepMs}}
             , __FILE__, __LINE__, __FUNCTION__);
     }
 

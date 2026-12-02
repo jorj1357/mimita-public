@@ -335,9 +335,10 @@ allowed through after the toggle changes to off.
 Implemented v1 calls the existing `tryWriteEvent()` API. It assembles JSON on
 the physics thread and attempts a nonblocking journal write; when the shared
 writer lock is unavailable, the record can be dropped. Event IDs are
-monotonically sequenced for vehicle rows, so gaps reveal lost writes, but the
-current implementation does not yet report a loss reason or exact missing tick
-range. Serialization cost and drop rate still need measurement. When the shared entity pair solver finds a dynamic contact involving a
+monotonically sequenced across all vehicle trace/contact rows, so a gap is
+ambiguous between a lost write and another vehicle event; the current
+implementation does not report a loss reason or exact missing tick range. When
+the shared entity pair solver finds a dynamic contact involving a
 vehicle chassis, it also emits `vehicle.physics.dynamic_contacts`, including
 the aggregate contact and up to 32 narrowphase manifold candidates with an
 explicit truncation flag. V1 does not yet emit the required live
@@ -347,15 +348,31 @@ evidence.
 
 `VehicleSystem::update()` writes a `vehicle.physics.trace.started` or
 `vehicle.physics.trace.stopped` marker when it observes the category toggle.
-The write uses the existing nonblocking logger path. These markers currently omit selected
-vehicle IDs, row count, and trace completeness. Detailed rows use a logical category label and are gated by the dedicated
+The write uses the existing nonblocking logger path, and that single write can
+itself be dropped under journal pressure: an off-toggle was observed to stop
+both rows but lose the client's `stopped` marker in one run. These markers
+currently omit selected vehicle IDs, row count, and trace completeness.
+Detailed rows use a logical category label and are gated by the dedicated
 toggle.
 
-The toggle is off by default and obeys canonical segment/tree quotas. V1 has
-no duration/vehicle filter and does not report queue age or measured write
-cost. Do not treat it as a complete or performance-neutral capture until those
-gaps are addressed and event size, enqueue overhead, queue age, and tick-time
-impact are measured.
+Status update 2026-12-02: the toggle now hot-reloads in both processes.
+`engineTickRenderFrame()` and its `pollConfig()` call are compiled into the game
+module, where `StructuredLogger::pollConfig()` is an empty bridge stub, so a
+client never reloaded the file; module log gating now refreshes the resident
+config through `hostShouldLog()`. Measured on isolated runs pinned to EXE
+`2026-12-02T05:43:34Z` and game generation 953: one driven car wrote 4.2 KB
+rows at roughly 0.7 MB/s per process; server and client both stopped within
+20 ms of the toggle being set to `off`. A poll that catches a half-written file
+no longer pins the previous config: the revision is retried instead of cached.
+
+The toggle's committed `config/debuglogger.json` value is `trace` as of
+2026-12-02 (a capture setting), not the specified default `off`. It obeys
+canonical segment/tree quotas: a 100 MB client segment fills in roughly 40 s of
+per-tick tracing, so a capture must be bounded by the operator. V1 has no
+duration/vehicle filter and does not report queue age or measured per-tick
+write cost. Do not treat it as a complete or performance-neutral capture until
+those gaps are addressed and enqueue overhead, queue age, and tick-time impact
+are measured.
 
 The engine camera and rendered wheel positions run at render-frame cadence,
 not fixed vehicle physics cadence. Their one-frame behavior belongs in a

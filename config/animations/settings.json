@@ -23,6 +23,10 @@
   "crouchLegSocketLiftM": 0.35,
   "crouchSocketBlendSeconds": 0.12,
   "renderPoseInterpolation": true,
+  // Mode-wide damped follow for normal-play arms (players, NPCs, remotes).
+  // 0 = pre-2026-12-02 behavior; 0.08 = calm aim follow with about 80 ms lag.
+  // Applied once per fixed 60 Hz tick, never per render frame.
+  "armAimFollowResponseSeconds": 0.08,
   "deathPresentation": "auto",
   "hurtTierMode": 1,
   "hurtPercent": {

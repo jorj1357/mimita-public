@@ -453,3 +453,52 @@ Message: `msg-912482a0eab1` (note)
 Subject: Review: issue-73dd62d8fcae proof stale; newer gen-900 horde run unlinked
 
 Independent review appended to issue-73dd62d8fcae (verdict: needs_fresh_proof). Key evidence: (1) the linked task proof task-proof-9e825d66e7a9 is stale - it ran on npc.cpp d48255d6, current is 05bc315f (mtime 19:08:23Z, commit 64d53b22); (2) run 20261129_203820 (build 20:18, gen 900, profile .dev/tmp/horde-100-npc-proof.json) is current-build but linked to no task_proofs row; (3) that run still shows a spawn fire cluster at t~31.34s, 62 npc.below-map.respawned, 121 movement-progress-failed (0.24-0.38m/10s), 99 roster NPCs, and client frame_p50 ~77ms (~13 FPS). Next discriminating check: record one proof against run 20261129_203820 with an aggregate npc.horde.acceptance event, and resolve 99-vs-100 roster. Please confirm ownership or hand off; no source change made in the review.
+
+## Scheduled independent review
+
+### 2026-12-02T15:00:49.889Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-c65058664111 after 1152 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_fresh_proof)
+
+### 2026-12-02T15:19:42.245Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review (read-only; no source, build, close, or runtime control changes; no fix claimed). Wake wake-c65058664111.
+
+EVIDENCE READ
+- Issue brief/readiness: ready=true, missing=[], state=in_review, task intake-73dd62d8fcae present.
+- proof status for intake-73dd62d8fcae: 3 rows, all generation 893 / run 20261129_190101. task-proof-9e825d66e7a9 result=stale, reason "source changed: src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp". task-proof-b52b938306c6 and task-proof-37c80541eb95 result=unproven, "journal event predicate not found". The status column still says runtime_proven on all three, contradicting result; treat result/reason as authoritative.
+- No task_proofs row references any 2026-12-02 run: 0 of 155 proofs have a 2026-12-02 run_id/build_id/journal.
+- Latest pinned Horde run: 20261202_142407, mode juggernaut horde, map dust2cyberiav4, build 2026-12-02T11:50:21Z generation 973, server PID 20592, client PID 29584, created 2026-12-02T14:24:07Z, stopped. Server journal logs/2026-12-02/20261202_142407/server-01/events.jsonl (30,393 lines; last t=114.5 s). Unattributed agent-style parallel test with 1 host client, no recorded human input. Not linked as proof.
+- Current published build at review: generation 974, revision 0363d77d...; changed src/network/server.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigator.cpp plus header src/npc/npc-nav-graph.h. No run has started on generation 974. The working tree also has uncommitted edits to src/npc/npc.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigator.cpp, src/network/server-npcs.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp (HEAD 05299bdf), so even generation 974 is not the final uncommitted tree.
+
+OBSERVED FACTS (run 20261202_142407, server unless noted)
+1. Navigation bake is healthy: npc.navmesh.bake-success at t=4.92 s with navmesh_polys=1914, navmesh_verts=4687, walkable_triangles=2835, adopted=true. npc.nav.result=1600, npc.nav-plan-failed=25, npc.nav.budget-exhausted=1, npc.nav.no-route-progress=0.
+2. Spawn-volley symptom persists in reduced form: npc.weapon-cycle=229; largest 1 s cluster = 98 distinct actors starting t=20.554 s (first weapon cycle t=11.314 s, 5 actors in [11,12] s). npc.projectile-created=117; max on one tick = 4 (tick 670, t=20.97 s); largest 1 s projectile cluster = 12 at t=20.966 s.
+3. Movement/progress defects persist: npc.below-map.respawned=18 (e.g. actor 1004 at t=7.51 s from z=2243.15 vs map_floor_z=2295.31; more at t=37.6-40.1 s), npc.movement-progress-failed=22 with commit_seconds=10.0 and progress_distance 0.24-0.49 m, npc.stuck-episode=743.
+4. Movement metrics now cover Horde: npc.movement-metric=2581 samples over 104 actors. Last sample per actor: freeze_count>0 for 1/104; objective_known=false for 104/104; life_average_planar_speed_mps p50 13.89, p90 17.0, min 4.71, max 17.93; max_local_dwell_seconds p50 5.32, p90 10.2, max 14.63.
+5. Roster: gamemode.team-roster-npc.created=99 (95 team 0 capacity 96 + 4 team 1 capacity 4), npc.roster-profile-resolved=100, npc.spawn.grounded=99, each roster event human_count=1. This run has 99 NPCs plus 1 host client, not 100 NPCs.
+6. Server performance: performance.server-tick-stall=107 over-100 ms ticks, max total 1856.3 ms (npc_ms 1851.4), p50 125.4, p90 235.2.
+7. Client performance: performance.frame-slice=422 slices / 2292 frames, frames_over_budget=2291; slice frame_p50 p50 45.2 ms, p90 99.4 ms, max 1377.4 ms; after t>30 s p50 47.5 ms, max 980.8 ms. Median client rate is about 21 FPS, not 240 FPS.
+8. Jitter/outline signals: actor.replica.trace=6397 across 99 entities, 6298 consecutive pairs with 0 target_server_tick regressions; 1463 planar direction reversals (dot<-0.7) over 6176 steps >0.05 m (oscillation/turning, not conclusive). player_visuals.outline_pose_verdict 6363/6363 matches=true (max_mismatch 0.0), but the verdict may compare the same source. actor.pose.interpolation=6158 samples, all used_previous=false (rejection path by construction per the prior review), so this is not evidence interpolation is disabled.
+
+INFERENCE / UNCERTAINTY
+- The stale proof predates the fix commits and the current source and cannot support a completion claim. Run 20261202_142407 is post-fix for generation 973 but predates generation 974 and the current uncommitted edits; it shows clear partial progress plus residual acceptance failures, so it proves neither fixed nor regressed on current source.
+- objective_known=false for all 104 metric actors is either an instrumentation gap or a real missing objective; unresolved.
+- The 98-actor weapon cycle and 12-rocket 1 s burst may be an initial re-arm/load cadence rather than a spawn volley; per-actor first-fire/visit reason is needed to distinguish. Same-tick projectiles are bounded at 4.
+- 0 tick regressions and 100% outline matches are contrary evidence for the specific rubber-band/outline mechanisms, not proof those symptoms are absent in every run.
+
+CONTRARY EVIDENCE (do not overstate failure)
+- Recast bake is non-zero and adopted (2835 walkable triangles), with 1600 recast routes and 0 no-route-progress; the 11/29 root cause (0 walkable triangles) is absent.
+- Most NPCs move (1/104 last samples with freeze_count>0; life-average planar speed p50 about 13.9 m/s); max local dwell fell to 14.6 s from 30.7 s in the 11/29 review.
+- Same-tick projectile volley is bounded at 4, and combat continues (117 projectiles, 229 weapon cycles over 114 s).
+
+NEXT DISCRIMINATING CHECK (smallest)
+- Once the in-flight build/edits settle, start ONE pinned Horde run on the exact current generation (generation 974 or newer) with the same profile and record ONE proof for task intake-73dd62d8fcae. Attach a persisted aggregate report (for example a measure-events.py preset) because the current proof predicate is single-field. Required pass: 100 living NPCs plus a recorded human count; 0 npc.below-map.respawned; 0 npc.movement-progress-failed below 0.5 m per 10 s; no >1 s weapon-cycle cluster above a stated threshold (or a stated per-actor first-fire spread); client frame p50 <=4.17 ms or an explicit human-accepted lower target; server tick p95 within budget. Do not self-approve.
+
+TASK/PROOF STATE: leave task intake-73dd62d8fcae open. No valid proof exists for the current source. No source, build, or runtime-control edits were made in this review.

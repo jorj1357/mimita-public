@@ -278,6 +278,8 @@ void pollAnimationRuntimeSettings()
         next.crouchLegSocketLiftM = root.value("crouchLegSocketLiftM", next.crouchLegSocketLiftM);
         next.crouchSocketBlendSeconds = root.value("crouchSocketBlendSeconds", next.crouchSocketBlendSeconds);
         next.renderPoseInterpolation = root.value("renderPoseInterpolation", next.renderPoseInterpolation);
+        next.armAimFollowResponseSeconds = root.value(
+            "armAimFollowResponseSeconds", next.armAimFollowResponseSeconds);
         next.deathPresentation = root.value("deathPresentation", next.deathPresentation);
         next.hurtTierMode = root.value("hurtTierMode", next.hurtTierMode);
         if (root.contains("hurtPercent") && root["hurtPercent"].is_object()) {
@@ -317,6 +319,8 @@ void pollAnimationRuntimeSettings()
     next.crouchHeightScale = std::clamp(next.crouchHeightScale, 0.1f, 1.0f);
     next.crouchLegSocketLiftM = std::clamp(next.crouchLegSocketLiftM, 0.0f, 2.0f);
     next.crouchSocketBlendSeconds = std::clamp(next.crouchSocketBlendSeconds, 0.0f, 2.0f);
+    next.armAimFollowResponseSeconds = std::clamp(
+        next.armAimFollowResponseSeconds, 0.0f, 1.0f);
     if (next.hurtTierMode != 1 && next.hurtTierMode != 2)
         next.hurtTierMode = 1;
     gAnimationSettings = std::move(next);
@@ -333,6 +337,7 @@ void pollAnimationRuntimeSettings()
                        {"crouch_height_scale", gAnimationSettings.crouchHeightScale},
                        {"crouch_leg_socket_lift_m", gAnimationSettings.crouchLegSocketLiftM},
                        {"render_pose_interpolation", gAnimationSettings.renderPoseInterpolation},
+                       {"arm_aim_follow_response_seconds", gAnimationSettings.armAimFollowResponseSeconds},
                        {"death_presentation", gAnimationSettings.deathPresentation},
                        {"hurt_tier_mode", gAnimationSettings.hurtTierMode},
                        {"tether_budgets", {

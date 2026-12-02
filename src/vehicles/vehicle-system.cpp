@@ -5462,9 +5462,17 @@ void VehicleSystem::update(float dt, const World& world)
                                              wheel.worldVelocity.z}}
                 });
             }
-            const char* authority = state.serverAuthoritative ? "server_authoritative"
-                : state.clientPredicted ? "client_predicted"
-                : state.serverMirror ? "client_mirror" : "local_simulation";
+            // Prediction and mirror state describe this process's solve, so
+            // they must win over the inherited server flag. A client's driven
+            // car keeps serverAuthoritative=true from the spawn path; checking
+            // that first labelled client rows "server_authoritative" and made a
+            // predicted solve look like a second authoritative one.
+            const char* simulationRole = state.clientPredicted
+                ? "client_predicted"
+                : (state.serverMirror
+                       ? "client_mirror"
+                       : (state.serverAuthoritative ? "server_authoritative"
+                                                    : "local_simulation"));
             structuredLogger.tryWriteEvent(
                 StructuredCategory::Physics, StructuredLevel::Trace,
                 "vehicle.physics.tick",
@@ -5476,7 +5484,7 @@ void VehicleSystem::update(float dt, const World& world)
                  {"vehicle_id", state.id},
                  {"chassis_entity_id", state.entityId},
                  {"network_id", state.chassisNetworkId},
-                 {"authority", authority},
+                 {"simulation_role", simulationRole},
                  {"physics_tick", bounceTick},
                  {"fixed_dt_seconds", dt},
                  {"snapshot_phase", "after_vehicle_forces_before_entity_integration"},

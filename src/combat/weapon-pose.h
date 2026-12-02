@@ -69,6 +69,11 @@ private:
     struct Entry {
         WeaponPoseDef pose;
         std::uint64_t write = 0;
+        // Hot-path guard: the pose file may be edited at any time, but the
+        // per-call write-stamp check is a filesystem stat. Config reload policy
+        // is 1 Hz (server-tick-budget / culling-and-work-avoidance), so a
+        // rendered actor never pays a stat per frame.
+        std::uint64_t checkedMs = 0;
         bool loaded = false;
     };
 

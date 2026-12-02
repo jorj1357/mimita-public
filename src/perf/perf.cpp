@@ -22,6 +22,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include <GLFW/glfw3.h>
 
 #include "video/frame-pacer.h"
 #include "world/streamed-world-layer.h"
@@ -380,10 +381,15 @@ static void finalizeFrameAccounting(PerfState& s)
         double selfMs = inclMs - childSum[i];
         if (selfMs < 0.0)
             selfMs = 0.0;
+        // Exact total over every scope, before any list cap, so the remainder
+        // (otherMs) is always known even when the list is truncated.
+        next.selfTotalMs += selfMs;
         if (selfMs <= 0.001)
             continue;
         if (next.scopeCount >= PerfFrameAccounting::kMaxScopes &&
             selfMs <= next.scopes[PerfFrameAccounting::kMaxScopes - 1].selfMs) {
+            ++next.droppedScopes;
+            next.droppedSelfMs += selfMs;
             continue;
         }
 
@@ -411,6 +417,8 @@ static void finalizeFrameAccounting(PerfState& s)
             ++next.scopeCount;
     }
 
+    // selfTotalMs is complete only after the loop above.
+    next.otherMs = std::max(0.0, next.frameMs - next.selfTotalMs);
     next.valid = true;
     gPerfFrameAccounting = next;
 
@@ -435,6 +443,10 @@ static void finalizeFrameAccounting(PerfState& s)
              {"frame_ms", next.frameMs},
              {"root_accounted_ms", next.rootAccountedMs},
              {"unaccounted_ms", next.unaccountedMs},
+             {"scope_self_total_ms", next.selfTotalMs},
+             {"other_ms", next.otherMs},
+             {"dropped_scopes", next.droppedScopes},
+             {"dropped_self_ms", next.droppedSelfMs},
              {"swap_ms", next.swapMs},
              {"sleep_ms", next.sleepMs},
              {"overlay_ms", next.overlayMs},
@@ -446,6 +458,13 @@ static void finalizeFrameAccounting(PerfState& s)
              {"server_valid", next.serverValid},
              {"server_stale", next.serverStale},
              {"published_generation", next.publishedGeneration},
+             {"focused", []() {
+                 HWND h = GetForegroundWindow();
+                 if (!h) return 0;
+                 DWORD pid = 0;
+                 GetWindowThreadProcessId(h, &pid);
+                 return pid == GetCurrentProcessId() ? 1 : 0;
+             }()},
              {"scopes", top}},
             __FILE__, __LINE__, "Perf::finalizeFrameAccounting");
     }
@@ -1502,6 +1521,16 @@ void Perf::endFrame(float currentFrameMs)
                 (uint32_t)s.frameNumber, fields, __FILE__, __LINE__,
                 "Perf::endFrame");
 
+            int displayHz = 0;
+            if (GLFWmonitor* monitor = glfwGetPrimaryMonitor()) {
+                if (const GLFWvidmode* vm = glfwGetVideoMode(monitor))
+                    displayHz = vm->refreshRate;
+            }
+            // The 240 FPS gate is a visible claim only on a display that can
+            // present it; otherwise the same number is the render-rate
+            // engineering result (docs/specs/performance/performance.md).
+            const char* measurementClass = displayHz >= 240 ? "visual_240"
+                : displayHz >= 144 ? "visual_144" : "engineering";
             nlohmann::json fpsFields{
                 {"window_s", secs},
                 {"frames", w.frames},
@@ -1510,7 +1539,16 @@ void Perf::endFrame(float currentFrameMs)
                 {"max_frame_ms", w.maxFrame},
                 {"frame_budget_ms", targetMs},
                 {"frames_over_budget", w.overBudget},
+                {"display_hz", displayHz},
+                {"measurement_class", measurementClass},
                 {"npcs_active", gState.npcCount},
+                {"focused", []() {
+                    HWND h = GetForegroundWindow();
+                    if (!h) return 0;
+                    DWORD pid = 0;
+                    GetWindowThreadProcessId(h, &pid);
+                    return pid == GetCurrentProcessId() ? 1 : 0;
+                }()},
                 {"effects_alive", gState.effectCount}};
             if (w.sampleCount > 0) {
                 std::array<float, 300> sorted = w.frameSamples;

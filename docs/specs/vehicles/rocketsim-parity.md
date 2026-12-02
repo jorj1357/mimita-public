@@ -1,17 +1,23 @@
-# RocketSim parity vehicle model (RL profiles)
+# Rocket League vehicle behavior contract and reference model
 
-**Status:** in review. This specification formalises the in-flight RocketSim
-parity work and is the authority for further changes to the RL vehicle model.
+**Status:** DRAFT — creator-approved handling is in §1a; this full reorganization is under review. The behavior contract is authoritative for RL profiles once this draft is agreed.
 **Owner:** vehicle physics (primary), collision, ball, networking (consumers).
-**Reference:** RocketSim `c2baacb8f4b441dd8505e63c2aeb5a1679b60b02` (MIT),
-checkout `C:\mimita-reference\rocketsim`; plan and inventory in
-`external/rocketsim/PARITY-PLAN.md`.
-**Supersedes for RL profiles:** the attitude-lock, wall-adhesion and scripted
-settle-roll text in `docs/specs/vehicles/vehicles.md` §8/§14 and
-`docs/specs/gamemodes/vehicle-arena.md` §11, where they conflict with this
-document. The generic vehicle spec still owns non-RL profiles.
+**Reference:** RocketSim `c2baacb8f4b441dd8505e63c2aeb5a1679b60b02` (MIT), checkout `C:\mimita-reference\rocketsim`; inventory in `external/rocketsim/PARITY-PLAN.md`. RocketSim is a comparison reference; creator driving judgment decides acceptable feel. Consider library integration only when matched evidence supports it.
+**Scope:** RL vehicle behavior. The generic vehicle spec remains the authority for non-RL profiles. Conflicting older proposals are preserved as history in §10c, not as active requirements.
 
 ---
+
+---
+
+## Read this contract first
+
+1. **Desired behavior:** §1a is the creator-approved handling contract.
+2. **Proof:** §2b names diagnostic events; they prove only the paths/fields they capture. Creator driving acceptance remains separate.
+3. **Mechanism and measurements:** §§3–7 describe fixed-tick ordering, data, reference values, and failure evidence. Values not explicitly approved in §1a or the current decision log are proposals, not hard handling limits.
+4. **Acceptance and history:** §§8–10c separate open choices, human review, legacy experiments, and the review checklist.
+5. **Agent workflow:** [`rocket-league-recovery-plan.md`](rocket-league-recovery-plan.md) defines the human-first investigation/fix sequence.
+
+The 240 FPS client and 60 Hz authoritative server budgets must be measured on every behavior pass. A build or event-only pass does not establish that the driving feels right.
 
 ## 1. Intent
 
@@ -40,15 +46,42 @@ This is behavioral parity, not a claim of bit-identical retail simulation.
 Every parity claim must name its reference, observable behavior, and evidence;
 unknown proprietary details remain unknown rather than inferred as fact.
 
-### 1a. Creator-approved handling contract (2026-12-01)
+### 1a. Creator-approved handling contract (2026-12-01; reaffirmed 2026-12-02)
 
-These choices came directly from the creator's answers and take precedence over
-conflicting proposed values, event thresholds, loop scenarios, and mechanisms
-elsewhere in this in-review document until those sections are reconciled.
+These choices came directly from the creator and define desired behavior. They
+take precedence over older proposals; those proposals are moved to §10c. RocketSim
+can inform comparisons, but the creator's live driving judgment decides feel.
+Every additional physics limit must be reviewed with the creator before it is
+made a hard requirement.
 
 - **Preserve:** controller camera and controls, air roll, and aerial movement
   already accepted in playtesting. Changes to ground/contact physics must not
   silently regress them.
+- **Device-independent commands:** gameplay consumes semantic vehicle commands;
+  controllers, keyboard/mouse, and mobile controls map to the same commands and
+  never select different vehicle physics. The creator's current controller
+  mapping is throttle=R2, reverse=L2, powerslide+air roll=R1, air roll left=
+  Square, air roll right=Circle, jump=X, and boost=L1. Exact keyboard/mouse and
+  mobile layouts are presentation mappings, not separate gameplay actions.
+- **Jump height and air-jump eligibility:** holding jump (X) longer produces a
+  higher initial jump. A new air-jump opportunity requires all four wheels to
+  touch a supporting surface and then leave it. The eligible surface classes
+  (floor, wall, ceiling, or other contacts) still need creator clarification.
+- **No visible jitter:** the car must have no perceptible jitter from any
+  supported viewpoint or anywhere in the arena. A thresholded telemetry event
+  is diagnostic evidence, not a substitute for checking the rendered vehicle
+  and camera from supported views. No camera-specific exception is intended.
+- **Boost and continuous motion:** boost supplies forward thrust without adding
+  an angular impulse or automatically righting an overturned car. With boost
+  held, the creator expects sustained motion on the roof and smooth ground,
+  wall, ceiling, falling, and roof transitions, without snagging or resting on
+  an edge, front, or rear. Supersonic ground speed is the qualitative target;
+  numeric speed limits require creator review. This should emerge from the
+  shared physical/contact rules, not a vehicle-only loop or adhesion shortcut.
+- **Two-wheel motion and rest:** the car may balance and drive on two wheels
+  while moving, but should naturally return to four-wheel support and must not
+  settle at rest on its side. The required result does not prescribe a
+  vehicle-specific righting force.
 - **Ground drive:** holding throttle or reverse on flat ground must produce
   continuous forward or backward motion without boost.
 - **Wheel-first landing:** a landing supported by the wheels settles onto the
@@ -78,6 +111,22 @@ elsewhere in this in-review document until those sections are reconciled.
   it feels right, expand to the next slice; if not, pause expansion and trace
   the first incorrect physical state. Automated math checks may diagnose
   mechanisms, but only creator playtesting establishes handling acceptance.
+- **No vehicle-only physics rules:** prefer the shared physical-object/contact
+  owner. Do not add a vehicle-specific force or special-case solver to mask an
+  unidentified shared contact defect. Any proposed exception requires creator
+  review.
+- **Reference and implementation:** RocketSim is a guide and comparison model,
+  not the authority over feel. Consider integrating its library only when a
+  matched comparison shows a material benefit and the creator reviews the
+  tradeoff.
+- **Repeat testing:** the creator drives first. After repeated creator
+  acceptance, an agent may replay the same human-recorded case. Fixed
+  automated routes do not establish unfamiliar behavior or replace human
+  review.
+- **Performance on every pass:** record the client frame budget (240 FPS) and
+  authoritative server tick budget (60 Hz) for every vehicle behavior pass,
+  using pinned, comparable workloads. A handling pass cannot claim either
+  target from an idle or unmatched run.
 
 These are acceptance requirements, not an assertion that current code meets
 them. In particular, roof recovery timing, wall adhesion, and zero-rebound
@@ -341,13 +390,15 @@ scope, role, vehicle IDs, tick range, row count and completeness. Bound the
 capture by configured duration and journal quotas; report logging overhead so
 trace-induced tick degradation cannot be mistaken for ordinary physics.
 
-**Implementation status (2026-12-01): v1 is partial.** The live code now has
-the default-off `vehicle_physics` toggle and writes `vehicle.physics.tick`
-once per RocketSim-profile vehicle fixed tick. Its snapshot phase is after
-vehicle force calculation and before shared entity integration. The row
-includes authority role, chassis pose/linear and angular velocity, inputs,
-  powertrain/support flags, and each wheel's ray origin/direction/range,
-  hit/miss, hit distance, contact point/normal as retained by wheel state, response normal (null on a miss), triangle ID,
+**Implementation status (2026-12-02): v1, verified live.** The code has the
+default-off `vehicle_physics` toggle and writes `vehicle.physics.tick` once per
+RocketSim-profile vehicle fixed tick while that chassis is awake. Its snapshot
+phase is after vehicle force calculation and before shared entity integration.
+The row includes `simulation_role` (`server_authoritative`, `client_predicted`,
+`client_mirror`, or `local_simulation`), chassis pose/linear and angular
+velocity, inputs, powertrain/support flags, and each wheel's ray
+origin/direction/range, hit/miss, hit distance, contact point/normal as retained
+by wheel state, response normal (null on a miss), triangle ID,
 suspension/compression/load/slip and point velocity. When the shared solver
 finds vehicle chassis contacts, `vehicle.physics.chassis_contacts` records the
 contact points/normals/penetration/triangle labels and before/after chassis
@@ -358,18 +409,34 @@ manifold candidates, the aggregate solver contact, and before/after position
 and velocities. Those rows share the standard process-local `event_id`;
 correlate using entity/network IDs and `physics_tick`.
 
-The current implementation uses the logger's nonblocking `tryWriteEvent()` path
-and has no per-tick worker queue. It constructs JSON on the physics thread;
-write cost and drop rate have not been measured. Vehicle event IDs use a
-monotonic process-local sequence, so gaps can indicate dropped writes, but v1
-does not emit a loss reason or exact missing-tick range. Duration/vehicle
-filtering, force-stage snapshots after integration, pair material and impulse
-details, per-triangle ray rejection, stable surface/feature IDs, and the
-render-frame presentation trace remain unimplemented. The ray row reports the
-wheel state's retained hit/contact data, not broadphase candidates or a raw
-pre-response normal. Pair narrowphase candidates are capped at 32 and carry an
-explicit truncation flag. Do not interpret v1 as a complete capture when tick
-sequences have gaps.
+Live evidence (2026-12-02): isolated `vehicle-freeplay` runs pinned to EXE
+`2026-12-02T05:43:34Z` and game generation 953, one wall-run car driven for 44 s
+on `rl_arena`. Server wrote 2543 tick rows (99.5% adjacent-tick), 341
+`chassis_contacts`; the client wrote 4168 tick rows (99.9% adjacent-tick), 910
+`chassis_contacts`, all labelled `client_predicted` while the server's were
+`server_authoritative`. A separate run produced 13 car/ball
+`dynamic_contacts` rows with a real solver contact and 15 manifold candidates.
+Rows averaged 4.2 KB; the client journal grew 32.5 MB in 44 s (about
+0.7 MB/s per traced car). Setting the toggle to `off` stopped both processes
+within 20 ms, each writing a `trace.stopped` marker, with no tick rows after it.
+Persisted summary: `.dev/measurements/2026-12-02-vehicle-trace-proof.json`.
+
+The implementation uses the logger's nonblocking `tryWriteEvent()` /
+`writeEvent()` paths and has no per-tick worker queue. It builds JSON on the
+physics thread. Vehicle event IDs share one monotonic process-local sequence
+with the contact events, so a gap is ambiguous between a dropped write and
+another vehicle event; v1 does not emit a loss reason or exact missing-tick
+range. A sleeping chassis returns early in `VehicleSystem::update`, so a parked
+car emits no rows and its tick gaps are not lost writes. The
+`trace.stopped` marker is a single nonblocking write and can itself be dropped
+under journal pressure. Duration/vehicle filtering, force-stage snapshots after
+integration, pair material and impulse details, per-triangle ray rejection,
+stable surface/feature IDs, and the render-frame presentation trace remain
+unimplemented. The ray row reports the wheel state's retained hit/contact data,
+not broadphase candidates or a raw pre-response normal. Pair narrowphase
+candidates are capped at 32 and carry an explicit truncation flag. Do not
+interpret v1 as a complete capture when tick sequences have gaps while the car
+is awake.
 
 ### Transition and summary events
 
@@ -415,7 +482,6 @@ table is not a claim that current code emits them.
 | `vehicle.jitter` | raw support normal step >20 deg | normal_dot, step_deg | seam/solver jitter |
 | `vehicle.rest.tilted` | sleep out of the accepted band | up_dot, wheel_mask | illegal rest pose |
 | `vehicle.physics.bounce_detected` | required future transition event; any positive wheel-ground rebound at logged precision | contact_part, support_transition, vz_before, vz_after, apex | wheel-supported touchdown bounced |
-| `vehicle.loop.phase` | `min_speed` below supersonic on a straight or loop duration > 20 s | phase, min_speed, duration | the loop slowed or stalled |
 | `vehicle.reconcile` | dpos > 0.03 m or dvel > 0.3 m/s | dpos, dvel, cause | unexplained divergence |
 | `arena.ball.extra_impulse` | more than once per 2 ticks | tick, car id | extra-impulse spam |
 | `arena.prediction.divergence` | client/server ball mismatch | magnitude, tick | ghost-ball condition |
@@ -424,12 +490,13 @@ table is not a claim that current code emits them.
 
 ### Accuracy indicators
 
+The remaining numeric thresholds in this section are diagnostic/reference values
+until the creator reviews them. The current creator-approved performance gates
+are 240 FPS client and 60 Hz authoritative server, measured on every behavior
+pass. The retired loop thresholds are preserved in §10c only.
+
 | Indicator | Bound |
 |---|---|
-| loop speed while boosting | supersonic (22 m/s) on straights; peak 23; no zero speed longer than 0.2 s |
-| loop period / count | ≤ 20 s per loop; ≥ 2 full loops in 60 s |
-| random turn | ±10 deg heading, every 300-900 ticks, after wall/ceiling contact |
-| wall run ceiling height / samples | z ≥ 19 m with contact `normal_z ≤ -0.5`, ≥ 10 samples; the rounded top fillet counts, so `surface_kind` alone is not the test |
 | wheel-ground landing rebound | 0 m at logged precision; four-wheel rest within 1.5 s |
 | server/client correction | dpos ≤ 0.03 m, dvel ≤ 0.3 m/s |
 | steady camera angular acceleration | ≤ 2.0 deg |
@@ -469,7 +536,7 @@ beside each action:
 | Steer/turn on flat ground and across ordinary seams | Four-wheel support remains stable; an ordinary seam does not arbitrarily flip the car. |
 | Drop onto level ground wheels-first | One contact transition to stable support, zero wheel-ground rebound, then rest on all four wheels. |
 | Drop onto roof | Rest fully on roof; no partial roof/edge/corner pose. |
-| Drive toward a wall with throttle/boost | Wheel adhesion carries the car up the wall without requiring an air-launch. |
+| Drive toward a wall, then release throttle or lose support/momentum | The car climbs only when propulsion/momentum supports it; gravity carries it down/back when support ends, and a sideways car slides down. No permanent glue force. |
 | Jump, dodge, and air-roll | Human reviews input timing, axes, rotation, and landing separately; no automated pass is accepted as feel approval. |
 | Inspect car while supported | All four wheels can contact the ground; compare apparent wheel/body dimensions before proposing a scale change. |
 
@@ -508,7 +575,7 @@ requirements below are diagnostic proposals only; they do not authorize a
 dedicated wall/roof adhesion rule or override the creator's gravity and
 momentum expectations.
 
-## 3. Tick and ordering contract
+## 3. Current fixed-tick ordering and implementation inventory
 
 The world fixed tick stays 60 Hz. For a `rocketsimModel` vehicle inside one
 60 Hz vehicle update the order is:
@@ -538,7 +605,7 @@ world and not a render-rate change. It is the documented exception in
 `docs/architecture/collision/collision.md`; other actors, damage and weapon
 collision remain 60 Hz.
 
-### 3a. Car contact substep (corrected 2026-11-30)
+### 3a. Contact-step evidence and unapproved mechanism proposals (2026-11-30)
 
 The entity island **already** advances at a fixed 120 Hz
 (`PhysicalEntitySystem::advanceKinematics`, `kFixedDt = 1/120`, two steps per
@@ -553,19 +620,12 @@ actually shows is the **discrete bound of a 120 Hz step**:
   is a **resolution** failure (sustained overlap in a curved corner), not a
   step-rate failure.
 
-Contract for the next mechanism:
-
-- Add a swept chassis check for `rocketsimModel` cars: segment sweep along
-  `velocity * dt` from the pre-step transform, clamp to the first hit, then let
-  the normal contact resolve. Expected effect: impact penetration ≤ 0.05 m at
-  23 m/s instead of the 0.19 m discrete bound.
-- Resolve the sustained corner overlap separately (projection out of the
-  manifold that the resolver leaves at 0.3 m/s), so a car resting in the top
-  corner does not stay 0.44 m inside geometry.
-- Both are `source=chassis_contact` improvements and must keep
-  `vehicle.penetration` emitted so the gain is measured, not assumed.
-- The step stays 120 Hz for the entity island; no second world, no render-rate
-  change, no per-frame collision work.
+Historical investigation proposal (not an approved numeric contract): a swept
+chassis check and a separate sustained-corner overlap diagnosis were proposed
+after the gen918 penetration samples. The 0.05 m target and any chosen contact
+correction limit require creator review before adoption. Preserve bounded
+`vehicle.penetration` evidence. Any fix should use the shared contact owner and
+remain on fixed simulation ticks; do not add render-frame collision work.
 
 ---
 
@@ -597,7 +657,12 @@ values. No new entity fields.
 
 ---
 
-## 5. Model contract
+## 5. Reference mechanisms and candidate parameters
+
+This section records the current port/reference mapping. Its numeric values are
+not automatically creator-approved limits. §1a controls intended behavior;
+review each candidate physical limit with the creator before enforcing it. A
+mechanism here does not authorize a vehicle-only special-case force.
 
 ### 5.1 Ray and suspension
 
@@ -612,10 +677,15 @@ values. No new entity fields.
   `2.5 * critical` for the direct-impulse port, and compression damping is
   clamped so it cannot reverse the approach in one tick. The clamp is a
   deliberate port adaptation; Bullet's 25/40 coefficients assume its own solver.
-- A fixed 120 Hz substep is required; a single 60 Hz step pogoed the car
-  (measured z 0.17 ↔ 0.31 on gen 901).
+- The current port uses a 120 Hz force substep; gen901 showed pogo under the
+  earlier single-step implementation (z 0.17 ↔ 0.31). This is implementation
+  history, not a creator-approved per-vehicle tick rule; compare alternatives
+  against the shared fixed-tick contract before proposing a change.
 
 ### 5.2 Drive, brake, steer, friction
+
+The curves and acceleration values below are candidate implementation values
+unless separately approved in §1a or the current decision log.
 
 - Throttle alone on the ground MUST produce forward acceleration without boost.
   Boost MUST contribute forward thrust along the car nose and MUST NOT itself
@@ -635,13 +705,15 @@ values. No new entity fields.
   `LAT_FRICTION_CURVE(side/(side+forward))`, multiplied by
   `NON_STICKY_FRICTION_CURVE(normal.z)` when not driving.
 
-### 5.3 Sticky, boost, jump, dodge, air
+### 5.3 Surface support, boost, jump, dodge, air
 
-- Sticky: at least one world wheel contact; scale
-  `0.5 + (1 - |up.z|)` when throttle, speed > 0.25 m/s, or boost; force into
-  the surface at `6.5 m/s^2 * mass`. **No speed gate for RL profiles**.
-  Wheel-supported ground landings have zero rebound, while wheel-to-ball
-  contact remains governed by the car-ball contract.
+- The current implementation has a RocketSim-derived surface-support force.
+  Its formula and `6.5 m/s^2` value are candidate mechanism data, not an
+  approved instruction to glue the car to a surface. The observable support
+  behavior in §1a wins: gravity and momentum govern wall/ceiling contact. Do not
+  add or strengthen a vehicle-only adhesion rule to force a test route.
+- Wheel-supported ground landings have zero upward rebound; wheel-to-ball
+  contact is a distinct case.
 - Boost: ground `9.91667`, air `10.58333 m/s^2`, `100` in `3 s`, minimum
   `0.1 s`, force along the nose; boost implies throttle.
 - Jump/dodge/air control keep the profile values, but the dodge cancel is
@@ -650,6 +722,10 @@ values. No new entity fields.
 - Supersonic: enter at `22 m/s`, maintain at `21` for `1 s`, clamp `23`.
 
 ### 5.4 Contact pairs
+
+The table is the current/reference pair configuration, not blanket creator
+approval of every numeric limit. Wheel-ground rebound remains zero as stated
+in §1a; review body-impact restitution independently.
 
 | Pair | Friction | Restitution |
 |---|---|---|
@@ -715,12 +791,12 @@ response that satisfies the observable contract.
 
 ## 8. Open decisions
 
-The 2026-11-29 values below were prior decisions, not all verified handling
-requirements. The 2026-12-01 creator contract in §1a now controls: ball spin
-and chassis restitution still need comparison/acceptance; wheel collision
-geometry and suspension support need exact debug visualization; and the old
-roof-first boost climb is not required. The 60 s loop is instrumentation
-coverage only until the creator accepts its behavior.
+Open questions concern behavior or comparisons not settled by §1a. Resolve the
+remaining contradictory RL-specific text in companion specs before promoting
+this document to an agreed target. Choose the first gameplay slice through
+`rocket-league-recovery-plan.md` after that cleanup. Older
+2026-11-29 proposals are historical (§10c), not implied requirements. Numeric
+thresholds need creator review before they become hard gates.
 
 Still open:
 
@@ -731,52 +807,123 @@ Still open:
    dimensions, suspension rays, and support mask in live play before deciding
    whether geometry or collision dimensions are wrong. Do not guess by scaling
    the car or wheels.
-3. **Side rest / recovery:** RocketSim allows a zero-input side rest. The
-   creator requires recovery to come from player input and physical contact,
-   with throttle recovering a roof-first car in about 0.5-0.75 s. Whether a
-   stationary side pose is a valid rest state remains for human playtest.
-4. **Physics-library comparison:** compare the in-house solver with Bullet and
-   RocketSim on matched contact/rest scenarios. Consider integration only if
-   measured results show a clear benefit and the shared-world boundary can be
-   preserved; do not vendor a Bullet island as an automatic next step.
-5. **Automation maturity threshold:** §2b proposes three separate human
-   acceptance sessions across launches/builds before deriving regression
-   scenarios. Confirm or revise that count with the user and vehicle owners
-   before this spec leaves review.
+3. **Air-jump surface scope:** the creator requires all four wheels to touch a
+   surface and then leave it before an air jump is available. Confirm which
+   surfaces count, and whether contact refreshes the air-jump opportunity in
+   the same way on floor, wall, ceiling, and ball contacts.
+4. **Continuous-boost route inputs:** the creator expects held boost to sustain
+   the roof/wall/ceiling/fall route without edge-rest or jitter. Specify whether
+   throttle and steering are also held for each human-recorded route; do not
+   assume hidden inputs or turn this into a fixed automated route before
+   repeated acceptance.
+5. **Surface support mechanism:** “stickiness” means stable wheel support while
+   driving on walls, but the force/contact mechanism must be evidenced against
+   the reference and exposed for review. Do not assume either an unmeasured
+   glue force or that ordinary gravity alone is sufficient.
+6. **Numeric limits:** review each proposed physics threshold (including impact
+   restitution, penetration/correction distance, settle timing, speed, and
+   jitter tolerances) with the creator before making it a requirement.
+7. **Reference comparison:** compare RocketSim and MiMITA only on matched
+   inputs/conditions; consider library integration only if evidence supports a
+   material benefit. The creator decides whether the resulting behavior feels
+   right.
 
 ---
 
 ## 9. Acceptance
 
-### 9.1 Server-authoritative wall
+### 9.1 Wall and ceiling behavior
 
-`va_wall_drive 7` on `rl_arena`, full rate, server journal:
-`vehicle.wall_drive.server`, zmax ≥ 19 m with contact `normal_z ≤ -0.5`,
-ceiling samples counted from z + normal (the rounded fillet counts even when
-`surface_kind` reads `transition`), wall/ceiling
-speed at or near supersonic (22-23 m/s) whenever geometry allows, zero
-`vehicle.penetration` and `vehicle.out_of_world`, no `vehicle.pose.accepted`
-for the driven car, and `vehicle.pose.rejected` with reason `scripted_test`
-while the driver is armed.
+A creator-driven approach, climb, throttle release, slide/fall, and any continued
+momentum must match §1a. Capture supporting wheel/contact state, forces,
+gravity, orientation, and velocity in the pinned server/client traces. Do not
+make an unreviewed height, speed, or loop-duration threshold a pass/fail gate;
+review proposed numeric limits with the creator. Visible penetration or
+unexplained contact response is a failure to investigate, not a reason to add a
+vehicle-specific adhesion rule.
 
 ### 9.2 Rest and landing
 
-Server car rests at the new ride height with four wheels and `asleep=true` for
-≥ 10 s. A wheel-first 3 m drop must show no wheel-ground rebound
-(`rebound_apex_m=0` at logged precision) and settle on exactly four wheel
-contacts. Repeated wheel lift or partial edge/corner rest fails. The older
-1.5 s settle threshold is a measurement proposal, not an approved feel target;
-establish timing with creator playtesting.
-Measure chassis impact restitution separately.
+The accepted behavior is stable wheel-supported rest, all four wheels able to
+contact the floor, and no upward bounce on wheel-ground landing. Creator driving
+acceptance decides the visible settle. A 3 m drop, 10 s rest duration, 1.5 s
+settle window, and rebound precision are proposed measurement setups/limits;
+review them with the creator before making them hard gates. Measure chassis
+impact restitution separately from wheel support.
 
 ### 9.3 Ball
 
 `va_ball_reset` returns the ball to the authored spawn; a moving
-`va_ball_pass` targets ahead of the car; a car-ball contact shows a non-zero
-car angular change and no 0.6 world bounce. Wheel/face/corner strength emerges
-from the wheel colliders; no per-part multiplier is added.
+`va_ball_pass` targets ahead of the car; car-ball contact transfers angular
+momentum in a way the creator accepts. Compare world bounce and wheel/face/
+corner contacts against RocketSim as a reference, then review any numeric target
+with the creator before making it a gate. No per-part multiplier or
+vehicle-specific contact rule is implied.
 
-### 9.4 Legacy loop diagnostic proposal (not a handling acceptance test)
+### 9.4 Human handling acceptance and performance gates
+
+The creator drives the visible build before an agent repeats the human-recorded
+case. The agent may derive fixed regression routes only after repeated creator
+acceptance, following `docs/workflows/runtime-scenario-validation.md`.
+
+For each behavior pass, record both performance scopes on a comparable pinned
+workload: every client frame against 4.167 ms (240 FPS), and authoritative
+server ticks against 16.667 ms (60 Hz), including the established 99.99% gate.
+Do not tune to an unreviewed physics threshold; review numeric limits with the
+creator before treating them as acceptance criteria. Human feel acceptance and
+journal proof remain separate.
+
+Older loop proposal is preserved in §10c only; it is not a handling target.
+---
+
+## 10. Cross-spec ownership and reconciliation
+
+- `docs/specs/vehicles/vehicles.md` §7 and older ground-attitude/settle notes and `docs/specs/gamemodes/vehicle-arena.md` §14, §17.7, and §23 contain older RL-profile text. Those paragraphs are now explicitly marked historical; where another conflict is found, move it to that document's historical section. The generic non-RL vehicle contract stays in `vehicles.md`.
+- `docs/architecture/collision/collision.md` owns the shared fixed-tick and contact-step rules. The RL model may use internal force substeps only as already agreed there; they do not authorize vehicle-only contact behavior.
+- The creator-approved live behavior in §1a is the target. This document remains DRAFT until its remaining cross-spec conflicts and reviewed numeric limits are reconciled.
+
+---
+
+## 10a. Terms
+
+- **Substep:** two force evaluations of one car inside one 60 Hz world tick.
+- **COM-height friction:** lateral friction applied at the contact point
+  projected to the centre-of-mass height, so it creates no rolling torque.
+- **Effective mass:** `1 / (1/m + (r x n) . I^-1 (r x n))` at a contact.
+- **Drive scale:** `DRIVE_SPEED_TORQUE_CURVE(|forward speed|)`, quartered below
+  three wheel contacts.
+- **Mirror:** a server-driven client copy (`serverMirror && !clientPredicted`)
+  that does not simulate and must not be used as physics evidence.
+- **Surface-support force:** a current RocketSim-derived implementation
+  mechanism, not an accepted requirement for permanent adhesion.
+
+## 10b. History
+
+| Generation | What happened | Lesson |
+|---|---|---|
+| 884 | parked car pogo: 2-4 m/s spring kicks | sleeping bodies must skip force layers |
+| 898 | new model ejected the car on spawn | RocketSim subtracts suspension travel from rest |
+| 901 | 0.17 <-> 0.31 pogo | explicit spring needs a substep and a damping clamp |
+| 904 | server wall drive stayed on the floor | legacy yaw block was inside the disabled attitude lock |
+| 905 | server car drove straight, y=0 | scripted input was set after decode and lost |
+| 902 | rest 0.19, wall climb 20.46, drop no bounce | the model works when ordered correctly |
+| 913/914 | `vehicle.pose.accepted` was teleporting the driven car 8.5-9.8 m back to the client's kickoff pose about once per second; the server now refuses client pose adoption while a scripted driver owns the car | the "reset" was ownership, not physics |
+| 915 | steering fixed (steer -1 yaws +Y; the driver's controller had the wrong sign); a perpendicular 23 m/s wall hit lost 19 m/s in one tick | a head-on hit is a wall splat in RL too; the test needs a shallow approach |
+| 917/918 | long shallow approach (47 m run-up, ~29 deg incidence) produced three wall -> ceiling -> fall -> roof -> opposite-wall cycles in 60 s: 80 `surface_kind=ceiling` samples, 11 ceiling-on-wheels, 52 wall-on-wheels, max speed 23.0 m/s | the loop is emergent; the driver, not the model, was the blocker |
+| 918 | first failing step is now contact depth: `vehicle.penetration` 0.15-0.24 m on impacts and up to 0.45 m while the car wedges in the arena's rounded top corner at z~16, then stalls there with boost held | the chassis contact step is still 60 Hz; the car substep covers forces only |
+| 938 | **boost-only loop runs continuously**: 49 surface transitions, 4 wall climbs, 2 ceiling contacts, zmax 20.30, 10 samples at z>=19, longest run under 1.2 m/s = 7 ticks (0.12 s), zero penetration/out_of_world/jitter/tilted rest | the stall was the driver's recovery, not the model: reverse does not exist here, so the unstick is a jump plus boost toward the centre |
+| 939 | spec evidence events now emitted: 31 `vehicle.surface.transition`, 421 `vehicle.loop.phase` rows, one 1.08 s ceiling segment, wall->ceiling transitions counted from events instead of hand-derived state samples | the loop is now assertable from the journal; 3 containment corrections at the +Y wall and one 0.335 m impact sample remain |
+| 945 | swept chassis clamp (raycastCandidates along velocity, speed capped to the free gap) plus continuous driver heading hold: **3 ceiling segments**, last two **12.9 s apart**, 16 samples at z>=19, longest stall 8 ticks, **0 out_of_world** | the sweep closes the wall-plane crossing; re-aiming after every landing is what makes the period <=20 s |
+| 945 | remaining defect: six 0.34-0.47 m penetration samples at low speed with `wheel_mask 0`, while the recovery was boosting into geometry | booster recovery must be gated on wheel contact; hop instead |
+
+## 10c. Historical proposals and superseded decisions — not active requirements
+
+The following material is retained to explain how the specification evolved. It
+must not be used as current acceptance unless §1a or the current decision log
+explicitly re-adopts it. Some unrelated match/presentation decisions may still
+be owned by their mode specs.
+
+### Earlier loop proposal (retained for instrumentation history only)
 
 This scenario records an earlier test proposal. Its boost-only roof climb,
 supersonic wall/ceiling targets, random turns, and 60-second loop are not
@@ -801,95 +948,9 @@ speed on straights, peak 23 m/s, no zero speed longer than 0.2 s, no
 `vehicle.rest.tilted`, no unexplained `vehicle.contact.dump`, and every client
 correction named. "Indefinitely" is 60 s of full loops, not infinite proof.
 
----
 
-## 10. Review against existing specs
+### Earlier decision-log entries
 
-- `docs/specs/vehicles/vehicles.md` §8/§14 requires attitude lock and no
-  righting; this spec **supersedes that for `rocketsimModel` only**. The
-  generic vehicle path is unchanged.
-- `docs/specs/gamemodes/vehicle-arena.md` §11 says wall adhesion is
-  data-driven and ceilings do not adhere; RocketSim adheres on any wheel
-  contact and the model overrides that for RL profiles.
-- `docs/architecture/collision/collision.md` now records the 120 Hz substep as
-  an approved exception; the world remains 60 Hz.
-- `docs/specs/gamemodes/vehicle-arena.md` §17.7 describes RocketSim settling;
-  the actual model is the one in this document (raycast wheels, COM-height
-  friction), not the legacy auto-roll-only description.
-
-Open review questions are tracked in §8; no implementation beyond the current
-branch should be treated as agreed until they are resolved.
-
----
-
-## 10a. Terms
-
-- **Substep:** two force evaluations of one car inside one 60 Hz world tick.
-- **COM-height friction:** lateral friction applied at the contact point
-  projected to the centre-of-mass height, so it creates no rolling torque.
-- **Effective mass:** `1 / (1/m + (r x n) . I^-1 (r x n))` at a contact.
-- **Drive scale:** `DRIVE_SPEED_TORQUE_CURVE(|forward speed|)`, quartered below
-  three wheel contacts.
-- **Mirror:** a server-driven client copy (`serverMirror && !clientPredicted`)
-  that does not simulate and must not be used as physics evidence.
-- **Sticky:** the adhesion force into the contacted surface, present while any
-  wheel has world contact.
-
-## 10b. History
-
-| Generation | What happened | Lesson |
-|---|---|---|
-| 884 | parked car pogo: 2-4 m/s spring kicks | sleeping bodies must skip force layers |
-| 898 | new model ejected the car on spawn | RocketSim subtracts suspension travel from rest |
-| 901 | 0.17 <-> 0.31 pogo | explicit spring needs a substep and a damping clamp |
-| 904 | server wall drive stayed on the floor | legacy yaw block was inside the disabled attitude lock |
-| 905 | server car drove straight, y=0 | scripted input was set after decode and lost |
-| 902 | rest 0.19, wall climb 20.46, drop no bounce | the model works when ordered correctly |
-| 913/914 | `vehicle.pose.accepted` was teleporting the driven car 8.5-9.8 m back to the client's kickoff pose about once per second; the server now refuses client pose adoption while a scripted driver owns the car | the "reset" was ownership, not physics |
-| 915 | steering fixed (steer -1 yaws +Y; the driver's controller had the wrong sign); a perpendicular 23 m/s wall hit lost 19 m/s in one tick | a head-on hit is a wall splat in RL too; the test needs a shallow approach |
-| 917/918 | long shallow approach (47 m run-up, ~29 deg incidence) produced three wall -> ceiling -> fall -> roof -> opposite-wall cycles in 60 s: 80 `surface_kind=ceiling` samples, 11 ceiling-on-wheels, 52 wall-on-wheels, max speed 23.0 m/s | the loop is emergent; the driver, not the model, was the blocker |
-| 918 | first failing step is now contact depth: `vehicle.penetration` 0.15-0.24 m on impacts and up to 0.45 m while the car wedges in the arena's rounded top corner at z~16, then stalls there with boost held | the chassis contact step is still 60 Hz; the car substep covers forces only |
-| 938 | **boost-only loop runs continuously**: 49 surface transitions, 4 wall climbs, 2 ceiling contacts, zmax 20.30, 10 samples at z>=19, longest run under 1.2 m/s = 7 ticks (0.12 s), zero penetration/out_of_world/jitter/tilted rest | the stall was the driver's recovery, not the model: reverse does not exist here, so the unstick is a jump plus boost toward the centre |
-| 939 | spec evidence events now emitted: 31 `vehicle.surface.transition`, 421 `vehicle.loop.phase` rows, one 1.08 s ceiling segment, wall->ceiling transitions counted from events instead of hand-derived state samples | the loop is now assertable from the journal; 3 containment corrections at the +Y wall and one 0.335 m impact sample remain |
-| 945 | swept chassis clamp (raycastCandidates along velocity, speed capped to the free gap) plus continuous driver heading hold: **3 ceiling segments**, last two **12.9 s apart**, 16 samples at z>=19, longest stall 8 ticks, **0 out_of_world** | the sweep closes the wall-plane crossing; re-aiming after every landing is what makes the period <=20 s |
-| 945 | remaining defect: six 0.34-0.47 m penetration samples at low speed with `wheel_mask 0`, while the recovery was boosting into geometry | booster recovery must be gated on wheel contact; hop instead |
-
-## 10c. Review checklist
-
-- `docs/specs/vehicles/vehicles.md` (generic vehicle owner; superseded sections)
-- `docs/specs/gamemodes/vehicle-arena.md` (mode rules, wall/ceiling, ball)
-- `docs/architecture/collision/collision.md` (60 Hz world, 120 Hz exception)
-- `docs/specs/networking/network-event-contract.md` (event envelope)
-- `docs/specs/dev-loop/agent-proof-and-verification.md` (proof rules)
-- `external/rocketsim/PARITY-PLAN.md` (inventory and constants)
-- `src/vehicles/vehicle-system.cpp`, `rl-constants.h`, `vehicle-profile.*`
-- `src/physics/physical-entity.cpp` (pair matrix)
-- `src/network/server-packet-chat.cpp` (server test commands)
-
-## 10d. Migration phases
-
-1. **Phase 0 — visibility:** arena material/UV fallback; `map.surface.materials`.
-2. **Phase 1a — safe rules:** boost implies throttle, supersonic, FOV, dodge
-   latch, km/h.
-3. **Phase 1b — model:** expose exact collision and suspension geometry, then
-   compare raycast suspension, COM/friction, steering, drive, wall support, and
-   fixed-step behavior against references and human playtests.
-4. **Phase 1c — ball:** car-ball response, angular transfer, ball reset/pass.
-5. **Phase 2 — contact:** repair shared face/edge resting and arena seam
-   continuity from measured contact evidence; review the next behavior with the
-   creator before expanding scope.
-6. **Phase 3 — comparison:** run matched diagnostic inputs against reference
-   models; choose in-house fixes or integration based on measured contact
-   stability and behavior, then preserve the human-accepted baseline.
-
-## 11. Decision log (promoted from chat)
-
-The user's requirements and design decisions from the 2026-11-29 sessions are
-promoted here so they are not left only in conversation. The verbatim messages
-are in the shared brain; the issue reference owns the discussion.
-
-| Date | Decision | Rationale | Reference |
-|---|---|---|---|
 | 2026-11-29 | Work from RocketSim as the 1:1 behavioural reference; the repo is cloned as a read-only reference outside the build | RL itself is Bullet + custom forces; RocketSim is the closest public model | `issue-e5a086b0a441`; `external/rocketsim/README.mimita.md` |
 | 2026-11-29 | Adopt the RocketSim car model on the existing solver first; a prebuilt Bullet island is the fallback only if parity fails | Keeps one world/broadphase and is reversible; Bullet is the documented Gate B | §8.6, `external/rocketsim/PARITY-PLAN.md` |
 | 2026-11-29 | 120 Hz vehicle substep approved; the world stays 60 Hz | RL and RocketSim run 120 Hz; 60 Hz pogoed the suspension | `docs/architecture/collision/collision.md` |
@@ -917,8 +978,55 @@ are in the shared brain; the issue reference owns the discussion.
 | 2026-11-29 | Loop proof is 60 s continuous boost-only, ≥2 full loops, period ≤20 s | User: "60 sec straight", ≥2 loops | §9.4 |
 | 2026-11-29 | Random turn is ±10° every 300-900 ticks after wall/ceiling contact | User | §9.4 |
 | 2026-11-30 | The 120 Hz exception extends to the **car's kinematic/contact step** (superseded same hour: `advanceKinematics` already runs the entity island at a fixed 120 Hz, so no substep change is needed). Next mechanism is a swept chassis check plus corner-overlap resolution | Gen 918 measured 0.15-0.24 m on 23 m/s impacts (= 0.19 m per 120 Hz step, the discrete bound) and 0.44 m in the top corner **at 0.3 m/s**, which is a resolution failure | §3a, §10d |
-| 2026-11-30 | Establish unfamiliar RL handling through repeated human live-play review before deriving automated pass/fail scenarios; wheel-supported landings have zero rebound; boost input itself does not add rotation | Automated events have passed while the user reports ground drive, landing, and wall adhesion remain wrong. A test pass proves its route/fields, not that modeled behavior is correct. Supersedes the 2026-11-29 wheel-landing damping/rebound choice. | `ctx-fad7dc9bef01`; `issue-e5a086b0a441` |
-| 2026-12-01 | Target Rocket League as closely as practical, use RocketSim/Bullet as learning and comparison references, implement most mechanisms in MiMITA, and consider library integration only when measured comparison supports it. Wheel-first landings do not rebound; throttle input recovers a roof-first car in about 0.5-0.75 s; boost alone does not right it; wall/ceiling support must respect gravity and carried momentum. Show exact solver shapes and contact/force debug data. Improve shared object physics when defects are shared. | Creator's answers to the Vehicle Arena Physics Specification interview. Supersedes conflicting implementation assumptions and loop requirements above; no numeric claim is runtime-proven by this decision. | §1a; pasted creator answers, 2026-12-01 |
 
-These decisions are the durable record. If a later change contradicts one,
-update this table with the new date and rationale instead of relying on chat.
+The 120 Hz chassis-contact-step proposal in this history was superseded by the
+measured distinction in §3a: vehicle force substeps and shared entity integration
+are separate stages. The 2026-12-01 handling contract in §1a, as reaffirmed in the current
+decision log, is the creator-approved behavior.
+
+---
+
+## 10d. Review checklist
+
+- `docs/specs/vehicles/vehicles.md` (generic non-RL contract; identify obsolete RL-specific wording for historical relocation)
+- `docs/specs/gamemodes/vehicle-arena.md` (mode rules, wall/ceiling, ball)
+- `docs/architecture/collision/collision.md` (60 Hz world, 120 Hz exception)
+- `docs/specs/networking/network-event-contract.md` (event envelope)
+- `docs/specs/dev-loop/agent-proof-and-verification.md` (proof rules)
+- `external/rocketsim/PARITY-PLAN.md` (inventory and constants)
+- `src/vehicles/vehicle-system.cpp`, `rl-constants.h`, `vehicle-profile.*`
+- `src/physics/physical-entity.cpp` (pair matrix)
+- `src/network/server-packet-chat.cpp` (server test commands)
+
+## 10e. Migration phases
+
+1. **Reconcile the contract:** move conflicting historical requirements out of
+   active sections in this spec and its companion RL-specific sections; review
+   every numeric physics limit with the creator.
+2. **Inspect and reproduce:** discover any live process first; the creator drives
+   one selected case in the visible window and records the exact input/geometry.
+3. **Diagnose:** identify the first incorrect input, support, contact, force, or
+   pose state. Check the shared owner before proposing a vehicle-specific rule.
+4. **Implement one agreed fix:** one behavior, one owner, one falsifiable
+   hypothesis. No vehicle-specific physics rule; use the shared physical-object
+   path wherever the same contact defect exists.
+5. **Creator review, then agent repeat:** the creator drives the visible
+   candidate first. After repeated acceptance, an agent may repeat the same
+   human-recorded route and add its narrow regression.
+6. **Performance gate on every pass:** pin comparable client/server workload and
+   record 240 FPS client frames and 60 Hz authoritative ticks; keep these
+   measurements distinct from handling feel.
+7. **Compare references only when useful:** compare RocketSim/Bullet on matched
+   conditions; consider library integration only when evidence supports it and
+   the creator reviews the tradeoff.
+
+---
+
+## 11. Current decision log (active)
+
+| Date | Decision | Rationale | Reference |
+|---|---|---|---|
+| 2026-11-30 | Establish unfamiliar RL handling through repeated creator live-play review before deriving automated regressions; wheel-supported landings have zero rebound; boost input itself does not add rotation | Automated events passed while ground drive, landing, and wall behavior were still reported wrong; events prove only their captured paths | `ctx-fad7dc9bef01`; `issue-e5a086b0a441` |
+| 2026-12-01 | Target Rocket League as closely as practical; RocketSim/Bullet are comparison references; wheel-first landings do not rebound; throttle recovers a roof-first car in about 0.5–0.75 s; boost alone does not right it; gravity and momentum govern wall/ceiling support; show exact solver shapes/forces; improve shared object physics when the defect is shared | Creator-approved handling decisions; numeric claims remain unproven | §1a; creator interview, 2026-12-01 |
+| 2026-12-02 | Resolve contradictions first and reorganize this spec; move older conflicting rules to history; creator driving judgment decides feel; creator drives before agent repeats the same route after repeated acceptance; review numeric limits with creator; avoid vehicle-specific rules; consider library integration only when evidence supports it; include 240 FPS / 60 Hz gates in every pass | Creator's answers to the ten-question spec interview | `ctx-db6aa4a7aa3e`; `issue-e5a086b0a441` |
+| 2026-12-02 | Vehicle input is device-agnostic with the creator's stated controller bindings; held jump raises initial jump; an air jump requires four-wheel surface contact then departure; no visible jitter from any supported view; two-wheel driving may occur in motion but side-rest is never accepted; continuous boost should produce smooth sustained surface transitions without special-case vehicle physics | Creator's control and handling clarification; exact air-jump surface scope and route inputs remain open | `issue-e5a086b0a441` |

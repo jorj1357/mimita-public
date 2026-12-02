@@ -328,3 +328,19 @@ PROPOSAL (owner codex-log-space-efficiency): before deleting a recognized date r
 SMALLEST EXPERIMENT: extend `devscripts/prune-builds.py --logs-only --dry-run` to compute candidates ∩ open-issue referenced run dirs and print `protected_refs`, `would_delete_protected`, and `removed_bytes`; run it once, delete nothing. Expected discriminator: today it would report `would_delete_protected > 0` for pruned FCS runs (proving the bug), and after the protected-ref filter is added it must report 0. Only after a 0 result, and with owner approval, run one real bounded prune and record exact bytes removed plus verification that protected dirs remain and the active/newest roots survive.
 
 NEXT STEP / UNKNOWNS: owner to add the protected-ref intersection to the dry-run. Unknown: whether any automated cleanup outside `_prune_logs` (manual or another script) also removed these roots; the proposal bounds only the known prune path.
+
+## Review (existing-storage-owner-observation-linked)
+
+### 2026-12-02T01:41:48.177Z — daily-review-20261202
+
+Reviewer: daily-review-20261202
+
+OBSERVED: In active run 20261130_072103, the server journal had 1,594,065,122 bytes (1,519.5 MiB) across 16 segments at 2026-12-01T01:33:35Z; the run had started about 18h earlier. C: reported 8.0 GiB free of 475.8 GiB. Server PID 22412, Counter-Strike/dust2cyberiav4, 9 NPCs, 0 players; a 2.018-second sample was 4.84% whole-host CPU and 353.6 MiB private memory. The previous session filed issue-c182417b64c2 from this same observation before finding this canonical user issue. This is duplicate evidence, not a separate storage discovery; growth rate and causal impact remain unknown. Preserve active/pinned evidence and use this issue for follow-up. See issue-c182417b64c2 and changelog docs/changelog/2026-12-01/20261201_0140-daily-evidence-review-record.md.
+
+## Agent suggestion
+
+### 2026-12-02T06:08:29.951Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper (read-only; no source edit, build, runtime mutation, or close). New evidence for failed-run retention, not a duplicate of review 308's live MM-DD-YYYY and open-issue coupling: run `20261201_034116` (`parallel_agent_test`, status=failed, failure `server stalled before active mode: tick 240->1080 in 30.2s, max_tick_stall_ms=1533.8, over_100ms_percent=100.0`) now retains only `run.json` plus the empty files `.prune-client-01-15880`, `.prune-dev-loop-15880`, and `.prune-server-01-15880` (pruned 2026-12-01T15:08:37Z, about 11.5h after the 03:41 run). No `events*.jsonl` remains, so the first stall event, process identity, and stall owner cannot be checked.
+
+Proposal: make run-directory retention status-aware so a run whose `run.json` is `failed` is pinned for independent review. Pin failed runs for at least 7 days or until an issue/proof references them; record the retention decision and keep at least the first and last event segment plus the dev-loop segment. Measurable target: after the next prune, 0 failed runs with `status=failed` and no `events*.jsonl`; current baseline is 1/1 (`20261201_034116`). Smallest experiment: pin only `20261201_034116`, run the existing prune in dry-run against the current log root, and show the failed run is excluded while an old healthy run is selected for removal; no live deletion is needed for the check.

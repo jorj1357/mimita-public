@@ -11,6 +11,7 @@
 #include "network/server.h"
 #include "network/server-perf-flags.h"
 #include "utils/thread-name.h"
+#include "perf/precise-wait.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-system.h"
 #include "network/net_mode.h"
@@ -394,9 +395,30 @@ struct ServerLoopPerf
     uint32_t sampleCount = 0;
     uint32_t sampleWrite = 0;
     uint64_t totalLoopUs = 0;
+    uint64_t totalSleepUs = 0;
+    uint64_t totalPollUs = 0;
+    uint64_t totalPreTickUs = 0;
+    uint64_t totalTickUs = 0;
+    uint64_t totalPostUs = 0;
+    uint64_t totalConfigUs = 0;
+    uint64_t totalDrainUs = 0;
+    uint64_t totalLoopTailUs = 0;
     double maxLoopMs = 0.0;
     uint64_t overrunCount = 0;
     uint64_t cappedCatchupCount = 0;
+};
+
+// Loop segments outside the measured simulation tick (audit S3). The wait is
+// recorded separately; these four must sum to the loop work.
+struct ServerLoopPhases
+{
+    uint64_t pollUs = 0;    // ModuleHost::poll + HostRuntime::poll
+    uint64_t preTickUs = 0; // config reload, packet drain/ICE, logger tick
+    uint64_t tickUs = 0;    // beginFixedTick .. endFixedTick
+    uint64_t postUs = 0;    // snapshot send, reporting, stdout
+    uint64_t configUs = 0;  // serverPolicyPollReload
+    uint64_t drainUs = 0;   // recvfrom drain and packet dispatch
+    uint64_t loopTailUs = 0; // hotness summary + HostRuntime::poll + logger
 };
 
 struct ServerTransportStats
@@ -422,6 +444,8 @@ struct ServerTickSample
     uint64_t gamemodeUs = 0;
     uint64_t projectileUs = 0;
     uint64_t contactWeaponUs = 0;
+    uint64_t playersUs = 0;
+    uint64_t iceUs = 0;
 };
 
 struct ServerTickTiming
@@ -439,6 +463,10 @@ struct ServerTickTiming
     uint64_t maxProjectileUs = 0;
     uint64_t contactWeaponUs = 0;
     uint64_t maxContactWeaponUs = 0;
+    uint64_t playersUs = 0;
+    uint64_t maxPlayersUs = 0;
+    uint64_t iceUs = 0;
+    uint64_t maxIceUs = 0;
     std::array<uint64_t, 600> totalSamplesUs{};
     std::array<ServerTickSample, 600> recentSamples{};
     uint32_t sampleCount = 0;
@@ -491,7 +519,9 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
             {"snapshot_ms", static_cast<double>(sample.snapshotUs) / 1000.0},
             {"gamemode_ms", static_cast<double>(sample.gamemodeUs) / 1000.0},
             {"projectile_ms", static_cast<double>(sample.projectileUs) / 1000.0},
-            {"contact_weapon_ms", static_cast<double>(sample.contactWeaponUs) / 1000.0}});
+            {"contact_weapon_ms", static_cast<double>(sample.contactWeaponUs) / 1000.0},
+            {"players_ms", static_cast<double>(sample.playersUs) / 1000.0},
+            {"ice_ms", static_cast<double>(sample.iceUs) / 1000.0}});
     }
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Performance, StructuredLevel::Important,
@@ -528,7 +558,23 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
              {"projectile_avg_ms", avgMs(timing.projectileUs, timing.tickCount)},
              {"projectile_max_ms", static_cast<double>(timing.maxProjectileUs) / 1000.0},
              {"contact_weapon_avg_ms", avgMs(timing.contactWeaponUs, timing.tickCount)},
-             {"contact_weapon_max_ms", static_cast<double>(timing.maxContactWeaponUs) / 1000.0}},
+             {"contact_weapon_max_ms", static_cast<double>(timing.maxContactWeaponUs) / 1000.0},
+             {"players_avg_ms", avgMs(timing.playersUs, timing.tickCount)},
+             {"players_max_ms", static_cast<double>(timing.maxPlayersUs) / 1000.0},
+             {"ice_avg_ms", avgMs(timing.iceUs, timing.tickCount)},
+             {"ice_max_ms", static_cast<double>(timing.maxIceUs) / 1000.0},
+             // Everything inside the tick not owned by the phases above:
+             // module prelude/config polls, world-impact flush, logging and
+             // accounting. A large value means an unmarked stage is missing.
+             {"other_avg_ms", std::max(0.0,
+                 avgMs(timing.totalUs, timing.tickCount) -
+                 avgMs(timing.npcUs, timing.tickCount) -
+                 avgMs(timing.snapshotUs, timing.tickCount) -
+                 avgMs(timing.gamemodeUs, timing.tickCount) -
+                 avgMs(timing.projectileUs, timing.tickCount) -
+                 avgMs(timing.contactWeaponUs, timing.tickCount) -
+                 avgMs(timing.playersUs, timing.tickCount) -
+                 avgMs(timing.iceUs, timing.tickCount)))},
         __FILE__, __LINE__, __FUNCTION__);
     timing = ServerTickTiming{};
 }
@@ -585,7 +631,8 @@ void countPacketType(ServerTransportStats& stats, uint8_t type)
         ++stats.inputPackets;
 }
 
-void recordServerLoopPerf(ServerLoopPerf& perf, uint64_t loopUs, bool cappedCatchup)
+void recordServerLoopPerf(ServerLoopPerf& perf, uint64_t loopUs, uint64_t sleepUs,
+                          const ServerLoopPhases& phases, bool cappedCatchup)
 {
     const double loopMs = (double)loopUs / 1000.0;
     perf.loopMs[perf.sampleWrite % perf.loopMs.size()] = loopMs;
@@ -593,6 +640,14 @@ void recordServerLoopPerf(ServerLoopPerf& perf, uint64_t loopUs, bool cappedCatc
     if (perf.sampleCount < perf.loopMs.size())
         ++perf.sampleCount;
     perf.totalLoopUs += loopUs;
+    perf.totalSleepUs += sleepUs;
+    perf.totalPollUs += phases.pollUs;
+    perf.totalPreTickUs += phases.preTickUs;
+    perf.totalTickUs += phases.tickUs;
+    perf.totalPostUs += phases.postUs;
+    perf.totalConfigUs += phases.configUs;
+    perf.totalDrainUs += phases.drainUs;
+    perf.totalLoopTailUs += phases.loopTailUs;
     perf.maxLoopMs = std::max(perf.maxLoopMs, loopMs);
     if (loopUs > 16667)
         ++perf.overrunCount;
@@ -625,6 +680,30 @@ void reportServerPerf(const char* label,
     const double avgLoopMs = perf.sampleCount > 0
         ? (double)perf.totalLoopUs / (double)perf.sampleCount / 1000.0
         : 0.0;
+    const double avgSleepMs = perf.sampleCount > 0
+        ? (double)perf.totalSleepUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgPollMs = perf.sampleCount > 0
+        ? (double)perf.totalPollUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgPreTickMs = perf.sampleCount > 0
+        ? (double)perf.totalPreTickUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgTickMs = perf.sampleCount > 0
+        ? (double)perf.totalTickUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgPostMs = perf.sampleCount > 0
+        ? (double)perf.totalPostUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgConfigMs = perf.sampleCount > 0
+        ? (double)perf.totalConfigUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgDrainMs = perf.sampleCount > 0
+        ? (double)perf.totalDrainUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
+    const double avgLoopTailMs = perf.sampleCount > 0
+        ? (double)perf.totalLoopTailUs / (double)perf.sampleCount / 1000.0
+        : 0.0;
     const double p95LoopMs = serverLoopP95Ms(perf);
     const double projectileSimMs = (double)projectile.projectileSimUs / 1000.0;
 
@@ -639,6 +718,15 @@ void reportServerPerf(const char* label,
             {"loop_avg_ms", avgLoopMs},
             {"loop_p95_ms", p95LoopMs},
             {"loop_max_ms", perf.maxLoopMs},
+            {"sleep_avg_ms", avgSleepMs},
+            {"period_avg_ms", avgLoopMs + avgSleepMs},
+            {"poll_avg_ms", avgPollMs},
+            {"pre_tick_avg_ms", avgPreTickMs},
+            {"config_avg_ms", avgConfigMs},
+            {"drain_avg_ms", avgDrainMs},
+            {"loop_tail_avg_ms", avgLoopTailMs},
+            {"tick_avg_ms", avgTickMs},
+            {"post_tick_avg_ms", avgPostMs},
             {"overruns", perf.overrunCount},
             {"capped_catchup", perf.cappedCatchupCount},
             {"active_projectiles", projectile.activeProjectiles},
@@ -1261,6 +1349,14 @@ int runServer(const LaunchOptions& options)
     // Accumulator-based fixed-step timing
     auto previousTime = std::chrono::steady_clock::now();
     double accumulator = 0.0;
+    // Deadline-based pacing (audit S1/S2). The loop waits to the next fixed-tick
+    // boundary BEFORE doing the iteration's work. Waiting a full SERVER_DT after
+    // the work, as the old code did, makes the period work + 16.667 ms and caps
+    // production at 1000 / (work_ms + 16.667) Hz (about 40 Hz on a 1 ms tick).
+    auto nextTickDeadline = previousTime;
+    const auto tickPeriod = std::chrono::duration_cast<
+        std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(SERVER_DT));
     constexpr int MAX_STEPS = 5;
     // Phase 1: one simulation step per outer loop. Remaining debt is dropped
     // and logged so a late tick cannot cascade into 2-5 back-to-back steps.
@@ -1284,9 +1380,53 @@ int runServer(const LaunchOptions& options)
     }
     while (true)
     {
+        // Fixed-tick deadline first: wait to the next tick boundary, then do
+        // this iteration's work. One step + drop: a whole missed tick is not
+        // repaid as a burst, it is dropped and counted.
+        bool cappedCatchup = false;
+        nextTickDeadline += tickPeriod;
+        {
+            const auto nowTop = std::chrono::steady_clock::now();
+            if (nowTop - nextTickDeadline >= tickPeriod)
+            {
+                cappedCatchup = true;
+                const double skippedMs =
+                    std::chrono::duration<double, std::milli>(
+                        nowTop - nextTickDeadline).count();
+                const int skippedSteps = std::max(
+                    1, static_cast<int>(skippedMs / (SERVER_DT * 1000.0)));
+                nextTickDeadline = nowTop;
+                ++catchupDroppedSteps;
+                static uint64_t sLastCatchupLogMs = 0;
+                const uint64_t catchupNow = nowMs();
+                if (catchupNow - sLastCatchupLogMs >= 1000)
+                {
+                    sLastCatchupLogMs = catchupNow;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Performance, StructuredLevel::Important,
+                        "server.tick.catchup", "server",
+                        "catch-up debt dropped to stop a tick cascade", tick,
+                        nlohmann::json{
+                            {"steps_run", 1},
+                            {"steps_skipped", skippedSteps},
+                            {"skipped_ms", skippedMs},
+                            {"accumulator_ms", skippedMs},
+                            {"reason", "catchup_cap"}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+            }
+        }
+        const uint64_t loopWaitStartUs = mimita::precise_wait::nowUs();
+        mimita::precise_wait::waitUntil(nextTickDeadline);
+        const uint64_t loopSleepUs =
+            mimita::precise_wait::nowUs() - loopWaitStartUs;
+        ServerLoopPhases loopPhases;
+        const uint64_t loopPhaseStartUs = mimita::precise_wait::nowUs();
         ModuleHost::instance().poll();
         mimita::host::HostRuntime::instance().poll();
+        loopPhases.pollUs = mimita::precise_wait::nowUs() - loopPhaseStartUs;
         auto loopStart = std::chrono::steady_clock::now();
+        const uint64_t loopPreTickStartUs = mimita::precise_wait::nowUs();
         bool registrationReady = false;
         bool registrationOk = false;
         {
@@ -1411,8 +1551,22 @@ int runServer(const LaunchOptions& options)
         }
 
         // Game-owned config reload policy runs in the active generation.
-        mimita::host::HostRuntime::instance().serverPolicyPollReload(
-            &npcSystem, tick);
+        // Cadence is 1 Hz, not once per outer loop: measured config_avg_ms was
+        // 5.6-12 ms per loop at 0 actors (34-70 % of the 16.667 ms budget) for
+        // 14 file pollers. The spec requires one reload watcher at 1 Hz whose
+        // parse happens off the tick and applies at a tick boundary.
+        const uint64_t phaseConfigStartUs = mimita::precise_wait::nowUs();
+        static uint64_t sLastConfigPollMs = 0;
+        const uint64_t configPollNowMs = nowMs();
+        if (sLastConfigPollMs == 0 ||
+            configPollNowMs - sLastConfigPollMs >= 1000)
+        {
+            sLastConfigPollMs = configPollNowMs;
+            mimita::host::HostRuntime::instance().serverPolicyPollReload(
+                &npcSystem, tick);
+        }
+        loopPhases.configUs =
+            mimita::precise_wait::nowUs() - phaseConfigStartUs;
 
         // Measure wall-clock elapsed time
         auto currentTime = std::chrono::steady_clock::now();
@@ -1423,6 +1577,7 @@ int runServer(const LaunchOptions& options)
 
         char buffer[2048];
         sockaddr_in from{};
+        const uint64_t phaseDrainStartUs = mimita::precise_wait::nowUs();
 
         // Drain all pending packets
         for (;;)
@@ -1533,15 +1688,24 @@ int runServer(const LaunchOptions& options)
             }
         }
 
+        loopPhases.drainUs =
+            mimita::precise_wait::nowUs() - phaseDrainStartUs;
+
         emitHotnessSummary(tick, players.size(), npcs.size());
+        const uint64_t phaseTailStartUs = mimita::precise_wait::nowUs();
         mimita::host::HostRuntime::instance().poll();
         ::StructuredLogger::instance().pollConfig();
         ::StructuredLogger::instance().tick();
+        loopPhases.loopTailUs =
+            mimita::precise_wait::nowUs() - phaseTailStartUs;
+        loopPhases.preTickUs =
+            mimita::precise_wait::nowUs() - loopPreTickStartUs;
 
         // Accumulator-based timing: run simulation ticks for accumulated debt
         int steps = 0;
         ModuleHost::instance().beginFixedTick();
-        while (accumulator >= (double)SERVER_DT && steps < maxSteps)
+        while (steps < maxSteps &&
+               (steps == 0 || accumulator >= (double)SERVER_DT))
         {
             const auto tickStart = std::chrono::steady_clock::now();
             const bool hotServer =
@@ -1573,15 +1737,16 @@ int runServer(const LaunchOptions& options)
             serverFrame.set_spawn_override = &setSpawnOverrideThunk;
             std::uint64_t npcUs = 0;
             std::uint64_t projectileUs = 0;
-            std::uint64_t meleeActionsUs = 0;
-            std::uint64_t physicalContactUs = 0;
-            std::uint64_t worldImpactFlushUs = 0;
             std::uint64_t contactWeaponUs = 0;
             std::uint64_t snapshotUs = 0;
             std::uint64_t gamemodeUs = 0;
+            std::uint64_t playersUs = 0;
+            std::uint64_t iceUs = 0;
+            const auto playersStart = std::chrono::steady_clock::now();
             const bool hotPlayers = hotServer &&
                 mimita::host::HostRuntime::instance().serverSimulatePlayers(
                     &serverFrame);
+            playersUs = elapsedMicroseconds(playersStart);
             noteServerCall(hotPlayers);
             
             // Simulate all NPCs once per tick. simulateSharedNpcs already walks
@@ -1594,6 +1759,7 @@ int runServer(const LaunchOptions& options)
             if (hotWorld) {
                 npcUs = serverFrame.simulate_world_us;
             } 
+            const auto iceStart = std::chrono::steady_clock::now();
             tickIcePeers(serverCode, dedicatedIceState.iceSessionId,
                          pendingIceTransports);
             tickServerIceTransports(sock, players, npcs, projectiles,
@@ -1602,6 +1768,7 @@ int runServer(const LaunchOptions& options)
                                     tick, totalPacketsIn, totalPacketsOut,
                                     &transportStats, &disagreementRetransmit,
                                     &npcSystem);
+            iceUs = elapsedMicroseconds(iceStart);
 
             const bool hotPublish = hotServer &&
                 mimita::host::HostRuntime::instance().serverPublish(
@@ -1630,10 +1797,14 @@ int runServer(const LaunchOptions& options)
             tickTiming.maxProjectileUs = std::max(tickTiming.maxProjectileUs, projectileUs);
             tickTiming.contactWeaponUs += contactWeaponUs;
             tickTiming.maxContactWeaponUs = std::max(tickTiming.maxContactWeaponUs, contactWeaponUs);
+            tickTiming.playersUs += playersUs;
+            tickTiming.maxPlayersUs = std::max(tickTiming.maxPlayersUs, playersUs);
+            tickTiming.iceUs += iceUs;
+            tickTiming.maxIceUs = std::max(tickTiming.maxIceUs, iceUs);
             tickTiming.totalSamplesUs[tickTiming.sampleWrite] = totalTickUs;
             tickTiming.recentSamples[tickTiming.sampleWrite] = {
                 tick, totalTickUs, npcUs, snapshotUs, gamemodeUs,
-                projectileUs, contactWeaponUs};
+                projectileUs, contactWeaponUs, playersUs, iceUs};
             tickTiming.sampleWrite = static_cast<uint32_t>(
                 (tickTiming.sampleWrite + 1) %
                 tickTiming.totalSamplesUs.size());
@@ -1657,16 +1828,22 @@ int runServer(const LaunchOptions& options)
                         {"gamemode_ms", static_cast<double>(gamemodeUs) / 1000.0},
                         {"projectile_ms", static_cast<double>(projectileUs) / 1000.0},
                         {"contact_weapon_ms", static_cast<double>(contactWeaponUs) / 1000.0},
-                        {"melee_actions_ms", static_cast<double>(meleeActionsUs) / 1000.0},
-                        {"physical_contact_ms", static_cast<double>(physicalContactUs) / 1000.0},
-                        {"world_impact_flush_ms", static_cast<double>(worldImpactFlushUs) / 1000.0},
+                        {"players_ms", static_cast<double>(playersUs) / 1000.0},
+                        {"ice_ms", static_cast<double>(iceUs) / 1000.0},
+                        {"other_ms", std::max(0.0,
+                            static_cast<double>(totalTickUs) / 1000.0 -
+                            static_cast<double>(npcUs + snapshotUs + gamemodeUs +
+                                projectileUs + contactWeaponUs + playersUs +
+                                iceUs) / 1000.0)},
                         {"players", players.size()},
                         {"npcs", npcs.size()},
                         {"steps", steps}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
             const double projectileMs = static_cast<double>(projectileUs) / 1000.0;
-            const double contactMs = static_cast<double>(physicalContactUs) / 1000.0;
+            // Contact cost is owned inside the hot module and reported by
+            // server.world-phase-window; the host has no separate mark.
+            const double contactMs = 0.0;
             const double npcPhaseMs = static_cast<double>(npcUs) / 1000.0;
             mimita_network_policy::ServerPhaseBudgetPolicyV1 budget{};
             budget.version = mimita_network_policy::ABI_VERSION;
@@ -1754,37 +1931,10 @@ int runServer(const LaunchOptions& options)
             ++steps;
         }
         ModuleHost::instance().endFixedTick();
-        // Phase 1 catch-up cap: at most one simulation step ran above. Any
-        // remaining debt is dropped so a late tick cannot cascade into a burst.
-        bool cappedCatchup = steps >= maxSteps &&
-            accumulator >= (double)SERVER_DT;
-        if (MimitaServerPerf::catchupCapEnabled() &&
-            accumulator >= (double)SERVER_DT)
-        {
-            cappedCatchup = true;
-            const double skippedMs = accumulator * 1000.0;
-            const int skippedSteps = std::max(
-                1, static_cast<int>(skippedMs / (SERVER_DT * 1000.0)));
-            accumulator = 0.0;
-            ++catchupDroppedSteps;
-            static uint64_t sLastCatchupLogMs = 0;
-            const uint64_t catchupNow = nowMs();
-            if (catchupNow - sLastCatchupLogMs >= 1000)
-            {
-                sLastCatchupLogMs = catchupNow;
-                StructuredLogger::instance().writeEvent(
-                    StructuredCategory::Performance, StructuredLevel::Important,
-                    "server.tick.catchup", "server",
-                    "catch-up debt dropped to stop a tick cascade", tick,
-                    nlohmann::json{
-                        {"steps_run", steps},
-                        {"steps_skipped", skippedSteps},
-                        {"skipped_ms", skippedMs},
-                        {"accumulator_ms", skippedMs},
-                        {"reason", "catchup_cap"}},
-                    __FILE__, __LINE__, __FUNCTION__);
-            }
-        }
+        loopPhases.tickUs = mimita::precise_wait::nowUs() -
+            loopPreTickStartUs - loopPhases.preTickUs;
+        // Catch-up drop accounting moved to the top-of-loop deadline check so
+        // there is one owner for skipped simulation time.
         // Poll coordinator for incoming ICE requests every outer loop
         // (rate-limited to 500ms inside tickIceCoordinator).
         tickIceCoordinator(dedicatedIceState, players.size());
@@ -1890,9 +2040,13 @@ int runServer(const LaunchOptions& options)
         // server run at ~80Hz instead of the locked 60Hz (SERVER_DT). That
         // clock mismatch is what made clients think snapshots were missing and
         // extrapolate remote bodies ahead of their real position.
+        const uint64_t loopEndUs = mimita::precise_wait::nowUs();
+        loopPhases.postUs = loopEndUs - loopPreTickStartUs -
+            loopPhases.preTickUs - loopPhases.tickUs;
         const uint64_t loopUs = (uint64_t)std::chrono::duration<double, std::micro>(
             std::chrono::steady_clock::now() - loopStart).count();
-        recordServerLoopPerf(loopPerf, loopUs, cappedCatchup);
+        recordServerLoopPerf(loopPerf, loopUs, loopSleepUs, loopPhases,
+                             cappedCatchup);
         const uint64_t perfNowMs = nowMs();
         if (perfNowMs - lastPerfMs >= 1000)
         {
@@ -1939,14 +2093,8 @@ int runServer(const LaunchOptions& options)
             }
         }
 
-        // Sleep only when no simulation debt remains. Use microseconds for precision.
-        if (accumulator < (double)SERVER_DT)
-        {
-            double sleepSec = (double)SERVER_DT - accumulator;
-            uint64_t sleepUs = (uint64_t)(sleepSec * 1000000.0);
-            if (sleepUs > 1000)
-                std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
-        }
+        // Deadline pacing already waited at the top of this iteration; never
+        // sleep a second time after the work.
     }
 
     if (registrationThread.joinable())
@@ -2372,9 +2520,17 @@ void stopListenServer(ListenServerState& state)
 // and extracted from the old tickListenServer accumulator loop.
 static void simulateOneServerTick(ListenServerState& state)
 {
-    // Game-owned config reload policy runs in the active generation.
-    mimita::host::HostRuntime::instance().serverPolicyPollReload(
-        state.npcSystem.get(), state.tick);
+    // Game-owned config reload policy runs in the active generation at 1 Hz,
+    // not once per tick (same measured reason as the dedicated loop).
+    static uint64_t sLastListenConfigPollMs = 0;
+    const uint64_t listenConfigNowMs = nowMs();
+    if (sLastListenConfigPollMs == 0 ||
+        listenConfigNowMs - sLastListenConfigPollMs >= 1000)
+    {
+        sLastListenConfigPollMs = listenConfigNowMs;
+        mimita::host::HostRuntime::instance().serverPolicyPollReload(
+            state.npcSystem.get(), state.tick);
+    }
 
     {
         char buffer[2048];
@@ -2580,6 +2736,10 @@ static void listenServerThreadFunc(ListenServerState& state)
 
     auto previousTime = steady_clock::now();
     double accumulator = 0.0;
+    // Deadline pacing: see the dedicated loop comment (audit S1/S2).
+    auto nextTickDeadline = previousTime;
+    const auto tickPeriod = duration_cast<steady_clock::duration>(
+        duration<double>(kFixedDt));
 
     printf("[LISTEN SERVER THREAD] started with accumulator timing\n");
 
@@ -2591,6 +2751,21 @@ static void listenServerThreadFunc(ListenServerState& state)
 
     while (state.serverRunning)
     {
+        bool cappedCatchup = false;
+        nextTickDeadline += tickPeriod;
+        {
+            const auto nowTop = steady_clock::now();
+            if (nowTop - nextTickDeadline >= tickPeriod)
+            {
+                cappedCatchup = true;
+                nextTickDeadline = nowTop;
+            }
+        }
+        const uint64_t loopWaitStartUs = mimita::precise_wait::nowUs();
+        mimita::precise_wait::waitUntil(nextTickDeadline);
+        const uint64_t loopSleepUs =
+            mimita::precise_wait::nowUs() - loopWaitStartUs;
+
         auto loopStart = steady_clock::now();
         auto currentTime = steady_clock::now();
         double elapsed = duration_cast<duration<double>>(currentTime - previousTime).count();
@@ -2610,7 +2785,6 @@ static void listenServerThreadFunc(ListenServerState& state)
             ++steps;
         }
         ModuleHost::instance().endFixedTick();
-        const bool cappedCatchup = steps >= kMaxCatchup && accumulator >= kFixedDt;
 
         // Log Hz every ~10 seconds
         if (state.tick - lastHzLog >= 600)
@@ -2630,7 +2804,11 @@ static void listenServerThreadFunc(ListenServerState& state)
 
         const uint64_t loopUs = (uint64_t)duration_cast<duration<double, std::micro>>(
             steady_clock::now() - loopStart).count();
-        recordServerLoopPerf(loopPerf, loopUs, cappedCatchup);
+        // The listen loop is paced the same way; phase attribution is wired to
+        // the dedicated server only (the 60 Hz gate owner).
+        ServerLoopPhases listenPhases;
+        recordServerLoopPerf(loopPerf, loopUs, loopSleepUs, listenPhases,
+                             cappedCatchup);
         const uint64_t perfNowMs = nowMs();
         if (perfNowMs - lastPerfMs >= 1000)
         {
@@ -2640,16 +2818,7 @@ static void listenServerThreadFunc(ListenServerState& state)
             lastPerfMs = perfNowMs;
         }
 
-        // Sleep only for the remaining time until the next tick is due.
-        if (accumulator < kFixedDt)
-        {
-            double sleepSec = kFixedDt - accumulator;
-            if (sleepSec > 0.001) // only sleep if more than 1ms
-            {
-                auto sleepUs = duration_cast<microseconds>(duration<double>(sleepSec));
-                std::this_thread::sleep_for(sleepUs);
-            }
-        }
+        // Deadline pacing waited at the top of this iteration.
     }
 
     printf("[LISTEN SERVER THREAD] exiting\n");

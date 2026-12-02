@@ -121,6 +121,10 @@ void NpcNavGraph::invalidate()
 {
     mChunks.clear();
     mLinkedPairs.clear();
+    mPendingChunks.clear();
+    mPendingKeys.clear();
+    mPendingSinceTick = 0;
+    mPendingDeferrals = 0;
     mGeometrySignature = 0;
     mNextNodeId = 1;
 }
@@ -373,6 +377,7 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
     uint64_t chunksBuiltThisQuery = 0;
     uint32_t attempts = 0;
     std::vector<NpcNavRoute> routes;
+    mLastQueryDeferred = false;
 
     // Cap the total global-graph work spent in one fixed tick across every
     // actor. Without this, several actors replanning on the same tick can each
@@ -385,8 +390,10 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
         sBudgetTick = simulationTick;
         sBudgetUsedMs = 0.0;
     }
-    if (sBudgetUsedMs >= kPerTickNavGraphBudgetMs)
+    if (sBudgetUsedMs >= kPerTickNavGraphBudgetMs) {
+        mLastQueryDeferred = true;
         return routes;
+    }
 
     const auto geometryStart = std::chrono::steady_clock::now();
     const std::uint64_t sig = (std::uint64_t)world.collisionMesh.triangles.size() * 1315423911ull +
@@ -405,6 +412,64 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
     }
     geometryCheckMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - geometryStart).count();
+
+    const auto elapsedQueryMs = [&queryStart]() {
+        return std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - queryStart).count();
+    };
+    const auto logBaseMs = []() {
+        return static_cast<uint64_t>(std::chrono::duration_cast<
+            std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+    };
+
+    // Resume chunks deferred by an earlier tick before this actor's own ring.
+    // Any planning actor drains the queue, so a cold area converges even when
+    // the actor that first needed it is waiting out its repath interval.
+    uint64_t resumedChunks = 0;
+    double resumedBuildMs = 0.0;
+    if (!mPendingChunks.empty())
+    {
+        while (!mPendingChunks.empty() &&
+               sBudgetUsedMs + elapsedQueryMs() < kPerTickNavGraphBudgetMs)
+        {
+            const glm::ivec2 c = mPendingChunks.front();
+            mPendingChunks.pop_front();
+            mPendingKeys.erase(chunkKey(c));
+            if (mChunks.find(chunkKey(c)) != mChunks.end())
+                continue;
+            const auto buildStart = std::chrono::steady_clock::now();
+            buildChunk(world, settings, c);
+            resumedBuildMs += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - buildStart).count();
+            ++resumedChunks;
+        }
+        if (mPendingChunks.empty())
+        {
+            static thread_local uint64_t lastDrainedLogMs = 0;
+            const uint64_t nowMs = logBaseMs();
+            if (nowMs - lastDrainedLogMs >= 1000)
+            {
+                lastDrainedLogMs = nowMs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement, StructuredLevel::Important,
+                    "npc.nav.graph-deferred", std::to_string(actorSeed),
+                    "deferred nav-graph chunks finished", simulationTick,
+                    nlohmann::json{
+                        {"actor", actorSeed}, {"result", "drained"},
+                        {"pending", 0},
+                        {"deferrals", mPendingDeferrals},
+                        {"waited_ticks", simulationTick >= mPendingSinceTick
+                            ? simulationTick - mPendingSinceTick : 0},
+                        {"resumed_chunks", resumedChunks},
+                        {"resumed_build_ms", resumedBuildMs},
+                        {"budget_ms", kPerTickNavGraphBudgetMs}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            mPendingSinceTick = 0;
+            mPendingDeferrals = 0;
+        }
+    }
 
     const glm::vec2 planarDelta(goal.x - start.x, goal.y - start.y);
     if (glm::length(planarDelta) > settings.maxRouteMeters)
@@ -458,14 +523,66 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
         const std::vector<glm::ivec2> coords = buildCoords(margin);
         const std::uint64_t chunksBefore = mBuildCount;
         const auto chunkBuildStart = std::chrono::steady_clock::now();
-        // Chunks are built eagerly for the requested ring. A partial build would
-        // leave holes and starve every actor onto the local planner, so the
-        // graph must be complete before the route search runs. The per-query
-        // route search budget in findOneRoute still bounds the expensive A*.
-        for (const glm::ivec2& c : coords) buildChunk(world, settings, c);
+        // The route search needs the whole ring, but a cold ring can need tens
+        // of chunks and hundreds of ms. Build only while the shared per-tick
+        // graph budget lasts and queue the rest for later ticks; until the ring
+        // is complete this actor keeps its cached route or uses the local
+        // planner, exactly as it does when the A* budget is hit.
+        auto ringComplete = [&]() {
+            for (const glm::ivec2& c : coords)
+                if (mChunks.find(chunkKey(c)) == mChunks.end())
+                    return false;
+            return true;
+        };
+        if (!ringComplete()) {
+            for (const glm::ivec2& c : coords) {
+                if (mChunks.find(chunkKey(c)) != mChunks.end())
+                    continue;
+                if (sBudgetUsedMs + elapsedQueryMs() >=
+                    kPerTickNavGraphBudgetMs)
+                    break;
+                buildChunk(world, settings, c);
+            }
+        }
         chunkBuildMs += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - chunkBuildStart).count();
         chunksBuiltThisQuery += mBuildCount - chunksBefore;
+        if (!ringComplete()) {
+            for (const glm::ivec2& c : coords) {
+                if (mChunks.find(chunkKey(c)) != mChunks.end())
+                    continue;
+                if (mPendingKeys.insert(chunkKey(c)).second)
+                    mPendingChunks.push_back(c);
+            }
+            while (mPendingChunks.size() > 4096) {
+                mPendingKeys.erase(chunkKey(mPendingChunks.back()));
+                mPendingChunks.pop_back();
+            }
+            if (mPendingSinceTick == 0)
+                mPendingSinceTick = simulationTick != 0 ? simulationTick : 1;
+            ++mPendingDeferrals;
+            static thread_local uint64_t lastDeferLogMs = 0;
+            const uint64_t nowMs = logBaseMs();
+            if (nowMs - lastDeferLogMs >= 1000) {
+                lastDeferLogMs = nowMs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement, StructuredLevel::Important,
+                    "npc.nav.graph-deferred", std::to_string(actorSeed),
+                    "nav-graph ring deferred to later ticks", simulationTick,
+                    nlohmann::json{
+                        {"actor", actorSeed}, {"result", "deferred"},
+                        {"pending", mPendingChunks.size()},
+                        {"chunks_built_this_query", chunksBuiltThisQuery},
+                        {"waited_ticks", simulationTick >= mPendingSinceTick
+                            ? simulationTick - mPendingSinceTick : 0},
+                        {"deferrals", mPendingDeferrals},
+                        {"route_search_skipped", true},
+                        {"budget_ms", kPerTickNavGraphBudgetMs}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            mLastQueryDeferred = true;
+            break;
+        }
         const auto linkStart = std::chrono::steady_clock::now();
         ensureLinks(world, settings, coords);
         chunkLinkMs += std::chrono::duration<double, std::milli>(

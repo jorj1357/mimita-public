@@ -12,7 +12,9 @@ struct PerfAccountedScope {
 };
 
 struct PerfFrameAccounting {
-    static constexpr int kMaxScopes = 16;
+    // Displayed/kept top-N list. This is a *report* cap, not a measurement cap:
+    // selfTotalMs is the sum over every scope, so the remainder is always known.
+    static constexpr int kMaxScopes = 64;
 
     bool valid = false;
     std::uint32_t frameNumber = 0;
@@ -21,6 +23,12 @@ struct PerfFrameAccounting {
     double frameMs = 0.0;
     double rootAccountedMs = 0.0;
     double unaccountedMs = 0.0;
+    // Exact accounting totals over all scopes (never truncated):
+    //   selfTotalMs + otherMs == frameMs within measurement noise.
+    double selfTotalMs = 0.0;
+    double otherMs = 0.0;
+    int droppedScopes = 0;
+    double droppedSelfMs = 0.0;
     double swapMs = 0.0;
     double sleepMs = 0.0;
     double overlayMs = 0.0;

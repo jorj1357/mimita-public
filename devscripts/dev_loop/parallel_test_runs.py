@@ -639,8 +639,15 @@ def _write_instance_record(layout: RunLayout, manifest: dict,
 def start_parallel_run(profile_name: str, launch_mode_id: str,
                        requested_map: str = "", *, build_id: str = "",
                        game_generation: int = 0,
-                       agent: str = "") -> dict:
-    """Start a fresh, isolated server/client pair from a pinned artifact."""
+                       agent: str = "", visible: bool = True,
+                       perf_report_mode: int = 2) -> dict:
+    """Start a fresh, isolated server/client pair from a pinned artifact.
+
+    Test runs are visible by default so a human can watch and interact with the
+    game window; pass visible=False only for a run that must not take desktop
+    space. Every test client also gets `perf_report <mode>` through its agent
+    command queue so the performance overlay is on for the whole run.
+    """
     exe, exe_identity, game_identity = _published_identity(
         build_id, game_generation, agent)
     profile = _profile(profile_name)
@@ -767,7 +774,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             **os.environ, "MIMITA_EVENTS_FILE": str(layout.client_journal),
             "MIMITA_INSTANCE_ID": "client-01", "MIMITA_LAUNCH_ID": launch_id,
             "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
-            "MIMITA_AGENT_HEADLESS_GUI": "1",
+            "MIMITA_AGENT_HEADLESS_GUI": "0" if visible else "1",
             "MIMITA_EXPECTED_RUN_ID": run_id,
             "MIMITA_EXPECTED_BUILD_ID": metadata["build_id"],
             "MIMITA_BUILD_ID": metadata["build_id"],
@@ -799,6 +806,11 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         if _wait_event(layout.client_journal, "logger.started", client.pid, 25.0,
                        role="client") is None:
             raise RuntimeError(f"test client {client.pid} did not report logger.started")
+        # Performance overlay on for the whole run (mode 2 = compact 1 Hz sample),
+        # delivered through the agent command queue once gameplay loads.
+        if perf_report_mode:
+            append_command_queue(queue_path, f"perf-report-{run_id}",
+                                 f"perf_report {int(perf_report_mode)}")
         for event_name in ("module.host.started", "game.generation.first_tick"):
             if _wait_event(layout.client_journal, event_name, client.pid, 30.0) is None:
                 raise RuntimeError(f"test client did not report {event_name}")
@@ -927,7 +939,7 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
         **os.environ, "MIMITA_EVENTS_FILE": str(journal),
         "MIMITA_INSTANCE_ID": "client-02", "MIMITA_LAUNCH_ID": launch_id,
         "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
-        "MIMITA_AGENT_HEADLESS_GUI": "1",
+        "MIMITA_AGENT_HEADLESS_GUI": "0",
         "MIMITA_EXPECTED_RUN_ID": run_id,
         "MIMITA_EXPECTED_BUILD_ID": str(identity.get("build_id") or ""),
         "MIMITA_BUILD_ID": str(identity.get("build_id") or ""),
@@ -936,6 +948,8 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
     }
     client = subprocess.Popen(args, cwd=ROOT, env=env,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    append_command_queue(queue_path, f"perf-report-{run_id}-client-02",
+                         "perf_report 2")
     try:
         process_identity = _process_identity(client.pid)
         if os.name == "nt" and not process_identity.get("process_started_utc"):

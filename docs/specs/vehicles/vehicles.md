@@ -556,6 +556,11 @@ profile reusable by other modes.
 
 #### Rocket League reference profile (2026-11-24)
 
+The values below document source provenance and the prior profile layout; they
+are not an independent behavior contract. For `rocketsimModel` handling, §1a
+of `docs/specs/vehicles/rocketsim-parity.md` is authoritative. Review each
+proposed numeric physics limit with the creator before treating it as a gate.
+
 `vehicle_arena` selects `rl_soccar` through the gamemode's `vehicle_profile`
 field. The profile lives in `config/vehicle-profiles/<id>.json` and supplies
 input mapping, automatic transmission, auto-start, gravity, boost, jump, flip,
@@ -602,27 +607,26 @@ tagged `measured` with its run ID. Values are never invented.
   with partial wheel contact receives an alignment torque toward its contact
   normal; a still body with no input is put to sleep so it cannot sway.
 
-#### RocketSim car-model profiles (2026-11-29)
+#### Rocket League profile routing (2026-12-02)
 
-A profile with `"rocketsimModel": true` runs the RocketSim car model instead of
-the legacy spring/tire/attitude-lock stack: four raycast wheels, suspension at
-the contact point, friction at the centre-of-mass height, per-wheel tangent
-drive, a speed-scaled front steer angle, sticky force without a speed gate, and
-no attitude lock or scripted settle-roll. `rl_soccar` and
-`rl_soccar_freeplay` enable it.
-
-That model is specified in `docs/specs/vehicles/rocketsim-parity.md`; where it
-conflicts with the attitude-lock, wall-adhesion or settle-roll guidance below,
-the parity spec wins **for those profiles only**. The generic vehicle path and
-all other profiles keep the behaviour below.
+A profile with `"rocketsimModel": true` selects the Rocket League behavior
+owner for `rl_soccar` and `rl_soccar_freeplay`. This routing note does not define
+a parallel physics model or approve any particular force, adhesion formula, or
+numeric limit. The active handling contract is
+`docs/specs/vehicles/rocketsim-parity.md` §1a. The older ground-attitude and
+settle proposals later in this section do not apply to these profiles. Generic
+vehicle behavior below continues to apply to non-RL profiles.
 
 Keyboard fallbacks remain for every action so the mode is playable without a
 pad. Each device produces the same normalized `VehicleInput`, so an NPC or a
 recorded input trace uses the same contract as a human.
 
-#### Vehicle settling is contact physics (2026-11-24)
+#### Generic vehicle settling notes (2026-11-24; not the RocketSim profile contract)
 
-Cars settle through ordinary contact physics. There is no righting behaviour:
+For generic non-RL profiles, cars settle through ordinary contact physics.
+RocketSim-profile behavior is owned by
+`docs/specs/vehicles/rocketsim-parity.md` §1a; older attitude/settle rules in
+this generic document are historical for those profiles. In the generic path,
 no code inspects the car's orientation and applies a corrective torque, and the
 pose-based idle velocity kill has been deleted. The only assist is continuous
 damping of a supported body (`stabilityAngularDamping`,

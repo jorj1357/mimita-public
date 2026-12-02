@@ -200,6 +200,12 @@ Ordered by measured value and risk. Each item is its own phase.
   (`server.tick.navmesh-deferred` with `stale_ms` and `fallback`) and keep the
   rebuild running in the background. Do not block the tick or the actor.
 - Emit `server.tick.navmesh-deferred` with dirty tiles, stale_ms, fallback.
+- **Lazy graph chunks (measured).** The same contract covers the custom global
+  walkable graph: `npc.nav.graph-deferred` (hot module) reports `pending`,
+  `built_this_query`, `waited_ticks`, `deferrals`, `resumed_chunks` and
+  `budget_ms` while a chunk ring is built across ticks. Actors keep their cached
+  route or use the local planner until the ring is complete; `npc.nav.plan-cost`
+  and `npc.nav.update-cost` name the planning stage when it is still slow.
 - **Measured 2026-11-30: graph chunks, not only dirty tiles.** The 99-NPC run
   showed `npc.nav.graph-query-cost.chunk_build_ms` 30.2 ms for 2 chunks and
   first-query spikes of 0.4-1.5 s, all inside the actor AI update
@@ -511,11 +517,11 @@ Context: `issue-8bfc1ca56222`; signal sent to the nav owners 2026-11-30.
 
 ## Loop deadline and precise wait — 2026-12-01
 
-Status: PROPOSED. Measured code defect (audit S1/S2): the dedicated loop resets
-`accumulator = 0.0` after a step and then sleeps `SERVER_DT - accumulator`, so
-every loop period is `tick_ms + 16.667` (+ OS sleep overshoot). A 1.5 ms tick
-cannot exceed ~55 Hz, a 12 ms tick ~35 Hz; with the default Windows timer
-resolution it is lower still.
+Status: **IMPLEMENTED AND MEASURED (2026-12-02)**. Measured code defect
+(audit S1/S2): the dedicated loop resets `accumulator = 0.0` after a step and
+then sleeps `SERVER_DT - accumulator`, so every loop period is
+`tick_ms + 16.667` (+ OS sleep overshoot). A 1.5 ms tick cannot exceed ~55 Hz, a
+12 ms tick ~35 Hz; with the default Windows timer resolution it is lower still.
 
 Rules:
 
@@ -535,6 +541,45 @@ ICE, snapshot send, logger, sleep, and the sum of tick time. The gap
 
 Acceptance: a 0-NPC and a 9-NPC run produce >= 59.9 ticks/s in every 1 s
 window, with tick cost unchanged, and 0 `server.tick.catchup` storms.
+
+### Measured result (2026-12-02)
+
+Implemented in `src/network/server.cpp` (dedicated and listen loops) with the
+shared `src/perf/precise-wait.h` also used by `FramePacer` (one pacing
+implementation, as required above).
+
+| Run | Workload | Result |
+|---|---|---|
+| `20261202_064032` | 0 NPCs, atdm | `server.tick.rate` p50 **59.11 Hz**, min 45.9, 19/56 >= 59.9; **0.0 %** of ticks over 16.667 ms; loop 8.80 ms + sleep 9.25 ms |
+| `20261202_063240` | 9 NPCs, dust2cyberiav4 | `server.tick.rate` p50 **59.06 Hz**, max 60.96, 34/92 windows >= 59.9 Hz; loop 11.58 ms + sleep 5.77 ms = 17.36 ms period |
+| `20261202_063430` | 99 NPCs, jugger_horde | p50 **22.4 Hz** (was 17.6), loop 41.29 ms, **sleep 0.0**, 0 ticks > 100 ms |
+
+Before the fix, 0-NPC runs produced 36-41 Hz with 0 % of ticks over budget;
+after it, `sleep_avg_ms` is nonzero only when the work fits the period. At 0
+actors the residual is ~1.4 ms/iteration of loop work outside the measured tick
+(polls, ICE, logger, stdout flush, 1 Hz reports) — audit S3, to be attributed
+with `server.loop.phase`. At 99 actors the loop is no longer the limiter: the
+deficit is actor work (`npc_avg_ms` 32.96, 100 % of ticks over 16.667 ms).
+
+Acceptance status: the 0-actor floor now reaches **60.16-60.82 Hz** in
+individual windows (`period_avg_ms` 16.41-16.51, 15 ms of the period free for
+tick work) after the config-reload finding below. The 99-actor gap is the actor
+budget, not loop pacing.
+
+### Config reload was the loop overhead (2026-12-02, second fix)
+
+Sub-phase attribution (`config_avg_ms`, `drain_avg_ms`, `loop_tail_avg_ms` in
+`performance.server-loop-window`) showed `serverPolicyPollReload` costing
+**5.6-12 ms per outer loop**: it calls 14 config pollers (including
+`RoleMovementCache::pollReload` twice) at 60 Hz. The resident loop now calls it
+at 1 Hz (dedicated and listen), per the "one reload watcher" decision,
+`config_avg_ms` fell to 0.07-0.46 ms, and the 0-actor period fell to 16.41 ms.
+
+Measured 99-actor horde on the quiet host after both fixes: `server.tick.rate`
+p50 **36.2 Hz** (17.6 Hz before today), `sleep_avg_ms` 0, tick 37 ms.
+Journals: `20261202_071341` (attribution), `20261202_071928` (0-actor floor),
+`20261202_072447` (99-actor, quiet). `20261202_072148` is non-evidence (three
+of the agent's own test pairs plus the shared run were alive).
 
 ## Actor tick budget — 2026-12-01
 
@@ -602,3 +647,18 @@ nav builds on the tick, and the NPC AI/nav budget above holds.
   Rationale: the loop double-sleeps after a tick, and the measured tail is one
   unbounded actor. Context: user direction 2026-12-01; audit S1/S2/N1-N6;
   `issue-8bfc1ca56222`.
+
+- 2026-12-02 — Loop deadline + precise wait implemented and measured
+  (`server.cpp`, `src/perf/precise-wait.h`, one implementation shared with
+  `FramePacer`). 9-NPC run p50 59.06 Hz; 99-NPC horde 22.4 Hz with zero sleep,
+  proving the loop is no longer the limiter. Context: EXE build
+  `2026-12-02T06:31:40.956610Z`; runs `20261202_063240`, `20261202_063430`;
+  `issue-8bfc1ca56222`.
+
+- 2026-12-02 — Config reload policy is called at 1 Hz, not once per outer loop.
+  Rationale: `config_avg_ms` measured 5.6-12 ms per loop (34-70 % of the
+  budget) from 14 pollers called at 60 Hz; after the gate `config_avg_ms` is
+  0.07-0.46 ms and the 0-actor period is 16.41 ms (60.16-60.82 Hz). Follow-up
+  owner: replace the 14 pollers with one shared watcher and drop the duplicate
+  `RoleMovementCache::pollReload` call in `server-policy-module.cpp`. Context:
+  runs `20261202_071341`, `20261202_071928`, `20261202_072447`.

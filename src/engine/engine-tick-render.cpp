@@ -673,11 +673,22 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                     glm::vec4(actor.pos + glm::vec3(0.0f, 0.0f, 1.0f), 1.0f);
                 if (clip.w <= 0.0f)
                     return false;
+                // LOD tier 4: actors this far away are culled from the remote
+                // draw and animation path entirely (client cost phase 1).
+                if (clip.w > 150.0f)
+                    return false;
                 const float margin = clip.w * 0.25f;
                 return std::abs(clip.x) <= clip.w + margin &&
                        std::abs(clip.y) <= clip.w + margin &&
                        clip.z >= -clip.w - margin &&
                        clip.z <= clip.w + margin;
+            };
+            // Presentation distance band for evidence only: 0 near (<25 m),
+            // 1 mid (25-75 m), 2 far (75-150 m). The draw cull already removes
+            // >150 m (docs/specs/performance/culling-and-work-avoidance.md).
+            const auto remoteLodBand = [&](const Player& actor) -> int {
+                const float distanceM = glm::length(actor.pos - camera.pos);
+                return distanceM < 25.0f ? 0 : (distanceM < 75.0f ? 1 : 2);
             };
             // Bounded jitter evidence: once per second per actor, record the
             // snapshot target, interpolated render position, and previous
@@ -714,6 +725,10 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                     "actor.replica.trace", std::to_string(id),
                     "remote actor render position evidence", 0, fields);
             };
+            uint64_t sDrawnNpcs = 0;
+            uint64_t sBandNear = 0;
+            uint64_t sBandMid = 0;
+            uint64_t sBandFar = 0;
             for (auto& kv : mpContext.remotePlayers) {
                 Perf::state().renderPerf.actorRemotePlayers++;
                 if (kv.second.dead) continue;
@@ -735,7 +750,8 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                         renderMeleeShield(kv.second, camera,
                                           kv.second.meleeShieldActive,
                                           kv.second.meleeShieldFraction);
-                    weapons.renderRemoteWeapon(kv.first, kv.second, camera, dt, updateRemoteWeaponAnimation);
+                    weapons.renderRemoteWeapon(kv.first, kv.second, camera, dt,
+                                               updateRemoteWeaponAnimation);
                 } catch (const std::exception& ex) {
                     recordCrashBreadcrumb("render-remote-player",
                         "entity=%u exception=%s", kv.first, ex.what());
@@ -763,7 +779,16 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                 try {
                     renderNetworkPlayer(kv.second, camera, kv.first, false,
                                         localOutlineTeam, remoteTeam);
-                    weapons.renderRemoteWeapon(kv.first, kv.second, camera, dt, updateRemoteWeaponAnimation);
+                    const int lodBand = remoteLodBand(kv.second);
+                    if (lodBand == 0) ++sBandNear;
+                    else if (lodBand == 1) ++sBandMid;
+                    else ++sBandFar;
+                    {
+                        MIMITA_PERF_SCOPE("Combat::RemoteWeapon");
+                        weapons.renderRemoteWeapon(kv.first, kv.second, camera, dt,
+                                                   updateRemoteWeaponAnimation);
+                    }
+                    ++sDrawnNpcs;
                 } catch (const std::exception& ex) {
                     recordCrashBreadcrumb("render-remote-npc",
                         "entity=%u exception=%s", kv.first, ex.what());
@@ -772,6 +797,53 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                     recordCrashBreadcrumb("render-remote-npc",
                         "entity=%u unknown exception", kv.first);
                     throw;
+                }
+            }
+            // Actor budget evidence, 1 Hz: how many replicated actors exist,
+            // how many passed the frustum test and were drawn this second.
+            {
+                static uint64_t sBudgetNpcsDrawn = 0;
+                static uint64_t sBudgetNpcsTotal = 0;
+                static uint64_t sBudgetPlayersTotal = 0;
+                static uint64_t sBudgetFrames = 0;
+                static uint64_t sBudgetLastMs = 0;
+                static uint64_t sBudgetNear = 0;
+                static uint64_t sBudgetMid = 0;
+                static uint64_t sBudgetFar = 0;
+                sBudgetNpcsDrawn += sDrawnNpcs;
+                sBudgetNpcsTotal += mpContext.remoteNpcs.size();
+                sBudgetPlayersTotal += mpContext.remotePlayers.size();
+                sBudgetNear += sBandNear;
+                sBudgetMid += sBandMid;
+                sBudgetFar += sBandFar;
+                ++sBudgetFrames;
+                const uint64_t budgetNow = static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+                if (sBudgetLastMs == 0) sBudgetLastMs = budgetNow;
+                if (budgetNow - sBudgetLastMs >= 1000) {
+                    const uint64_t f = std::max<uint64_t>(1, sBudgetFrames);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Performance, StructuredLevel::Important,
+                        "client.actors.budget", "render",
+                        "replicated actor visibility budget, 1 Hz", 0,
+                        nlohmann::json{
+                            {"remote_players", sBudgetPlayersTotal / f},
+                            {"remote_npcs", sBudgetNpcsTotal / f},
+                            {"npcs_drawn", sBudgetNpcsDrawn / f},
+                            {"near", sBudgetNear / f},
+                            {"mid", sBudgetMid / f},
+                            {"far", sBudgetFar / f},
+                            {"sampled_frames", sBudgetFrames}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    sBudgetNpcsDrawn = 0;
+                    sBudgetNpcsTotal = 0;
+                    sBudgetPlayersTotal = 0;
+                    sBudgetNear = 0;
+                    sBudgetMid = 0;
+                    sBudgetFar = 0;
+                    sBudgetFrames = 0;
+                    sBudgetLastMs = budgetNow;
                 }
             }
             if (DebugConfig::DEBUG_NPC_TRACE && DebugConfig::NPC_TRACE_TARGET != 0 &&

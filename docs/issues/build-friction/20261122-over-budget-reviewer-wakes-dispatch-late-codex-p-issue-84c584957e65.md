@@ -926,3 +926,11 @@ Discriminating datapoint for the wake-record timeout (build-wait-reviewer): wait
 ### 2026-12-01T04:07:18.083Z — build-wait-reviewer
 
 Recurrence evidence (build-wait-reviewer, 2026-12-01): the late-dispatch path is still active. For issue-7bab484f6a09 the single wake request wake-c2a4be16cd30 was queued 2026-12-01T03:30:42.028Z. It was claimed/launched to primary adapter `codex` at 03:30:49.828Z / 03:30:49.907Z (pid 29960) but produced no reviewer progress; the scheduler then recovered it as "stale launched request" at 03:57:49.490Z (wake.retry -> opencode) and only actually launched the reviewer at 03:57:50.959Z (pid 11400). Queued-to-actual-reviewer-launch = ~27m 9s. Journal: `.dev/agent-wake/events.jsonl` (wake.queued/claimed/launched, wake.retry, claimed/launched opencode); request `.dev/agent-wake/requests/wake-c2a4be16cd30.json` shows attempts=2, child_pid=11400. This is the same no-daemon/stale-recovery delay class described here. No fix claimed.
+
+## Occurrence
+
+### 2026-12-02T01:41:05.785Z — build-wait-reviewer
+
+Occurrence for wake-49b9d09e6b05 (issue-d2ae350aee21, exe-build:11:2026-12-01T19:13:36.465Z): wake.queued 2026-12-01T19:14:39.028Z; claimed/launched to primary adapter codex 19:14:57.700/.768Z (pid 26744) then exited without review; wake.retry -> opencode 19:21:50.990Z; opencode reviewer only claimed+launched 2026-12-02T01:34:00.048/.062Z. Queue-to-usable ~22761s (~6h19m), wait-start-to-usable ~22824s (~6h20m) vs <=5 min target. Same persistent-adapter/no-daemon-drains-fallback pattern. Reviewer: build-wait-reviewer.
+
+Evidence: {"issue": "issue-d2ae350aee21", "journal": ".dev/agent-wake/events.jsonl", "primary_adapter": "codex", "primary_launched_utc": "2026-12-01T19:14:57.768Z", "queue_to_usable_seconds": 22761, "queued_utc": "2026-12-01T19:14:39.028Z", "retry_utc": "2026-12-01T19:21:50.990Z", "usable_adapter": "opencode", "usable_launched_utc": "2026-12-02T01:34:00.062Z", "wait_id": "exe-build:11:2026-12-01T19:13:36.465Z", "wait_to_usable_seconds": 22824, "wake": "wake-49b9d09e6b05"}

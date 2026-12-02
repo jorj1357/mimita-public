@@ -68,9 +68,37 @@ static std::unordered_map<const Player*, AdsBodyPoseState> gAdsBodyPoses;
 // toward mid-torso so the crouch clip does not stretch the legs.
 static std::unordered_map<const Player*, float> gCrouchSocketBlends;
 
+// Mode-wide damped follow for the normal-play absolute-arm aim correction.
+// Keeping it out of Player avoids a player.h fan-out; entries are bounded and
+// reset on declared boundaries. The correction is local-space, so damping it
+// does not change the clip/gait pose spring or the fixed-tick authority.
+struct ArmAimFollowState {
+    glm::quat leftCorrection{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat rightCorrection{1.0f, 0.0f, 0.0f, 0.0f};
+    bool leftValid = false;
+    bool rightValid = false;
+    float leftStepDeg = 0.0f;
+    float rightStepDeg = 0.0f;
+    float leftErrorDeg = 0.0f;
+    float rightErrorDeg = 0.0f;
+    float leftBlend = 1.0f;
+    float rightBlend = 1.0f;
+    std::uint32_t lastTick = 0;
+    std::uint32_t spawnGeneration = 0;
+};
+static std::unordered_map<const Player*, ArmAimFollowState> gArmAimFollow;
+
 static float shortestAngleDeg(float from, float to)
 {
     return std::fmod(to - from + 540.0f, 360.0f) - 180.0f;
+}
+
+// Shortest rotation between two unit quaternions, in degrees. The quaternion
+// double cover is removed so q and -q report the same angle.
+static float quatAngleDeg(const glm::quat& a, const glm::quat& b)
+{
+    const float d = std::clamp(std::fabs(glm::dot(a, b)), 0.0f, 1.0f);
+    return glm::degrees(2.0f * std::acos(d));
 }
 
 static float pointSegmentDistance(const glm::vec3& p, const glm::vec3& a,
@@ -1748,10 +1776,65 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                         const glm::quat restQuat = glm::quat_cast(rest);
                         const glm::quat qLocal = glm::normalize(
                             glm::inverse(restQuat) * qWorld * restQuat);
-                        const glm::quat qBlend = glm::slerp(
+                        glm::quat qAim = glm::slerp(
                             glm::quat(1.0f, 0.0f, 0.0f, 0.0f), qLocal,
                             std::clamp(aimCfg.armWeight, 0.0f, 1.0f));
-                        poseM = glm::mat4_cast(qBlend) * poseM;
+                        // Mode-wide damped follow. The correction is applied
+                        // after the clip/pose spring, so it needs its own
+                        // temporal damping; otherwise every fixed tick can flip
+                        // the arm between two orientations while walking or
+                        // pitching the camera.
+                        const float response =
+                            animationRuntimeSettings().armAimFollowResponseSeconds;
+                        if (response > 1e-4f) {
+                            if (gArmAimFollow.size() > 512)
+                                gArmAimFollow.clear();
+                            ArmAimFollowState& follow = gArmAimFollow[this];
+                            const bool isLeft = part.name == "leftArm";
+                            glm::quat& previous = isLeft
+                                ? follow.leftCorrection : follow.rightCorrection;
+                            bool& valid = isLeft
+                                ? follow.leftValid : follow.rightValid;
+                            float& stepDeg = isLeft
+                                ? follow.leftStepDeg : follow.rightStepDeg;
+                            float& errorDeg = isLeft
+                                ? follow.leftErrorDeg : follow.rightErrorDeg;
+                            float& appliedBlend = isLeft
+                                ? follow.leftBlend : follow.rightBlend;
+                            const bool tickGap =
+                                follow.lastTick != 0 &&
+                                movementSimulationTick > follow.lastTick + 2;
+                            const bool actorReset =
+                                follow.spawnGeneration != spawnGeneration ||
+                                (follow.lastTick != 0 &&
+                                 movementSimulationTick < follow.lastTick);
+                            if (dead || ragdollModeActive || tickGap || actorReset)
+                                valid = false;
+                            follow.lastTick = movementSimulationTick;
+                            follow.spawnGeneration = spawnGeneration;
+
+                            glm::quat qApplied = qAim;
+                            appliedBlend = 1.0f;
+                            const float jumpDeg = valid
+                                ? quatAngleDeg(previous, qAim)
+                                : 180.0f;
+                            if (valid && jumpDeg <= 60.0f) {
+                                appliedBlend = glm::clamp(
+                                    1.0f - std::exp(-std::max(0.0f, dt) / response),
+                                    0.0f, 1.0f);
+                                qApplied = glm::slerp(previous, qAim, appliedBlend);
+                                stepDeg = quatAngleDeg(previous, qApplied);
+                            } else {
+                                // Spawn/respawn/teleport/avatar swap or a large
+                                // target jump: snap rather than lagging behind.
+                                stepDeg = 0.0f;
+                            }
+                            errorDeg = quatAngleDeg(qApplied, qAim);
+                            previous = qApplied;
+                            valid = true;
+                            qAim = qApplied;
+                        }
+                        poseM = glm::mat4_cast(qAim) * poseM;
                     }
                 }
                 aimBodyConfig.setApplied(aimBodyPitch);
@@ -1978,6 +2061,10 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"right_slip_m", footIk.right.slipM}});
             }
             if (proceduralProfile.aim.enabled) {
+                const ArmAimFollowState* follow = nullptr;
+                const auto followIt = gArmAimFollow.find(this);
+                if (followIt != gArmAimFollow.end())
+                    follow = &followIt->second;
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Animation, StructuredLevel::Important,
                     "anim.pose.aim", username,
@@ -1992,7 +2079,19 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"torso_yaw_weight", proceduralProfile.aim.torsoYawWeight},
                      {"torso_pitch_weight", proceduralProfile.aim.torsoPitchWeight},
                      {"head_pitch_limit_deg",
-                      proceduralProfile.aim.headPitchLimitDeg}});
+                      proceduralProfile.aim.headPitchLimitDeg},
+                     {"arm_aim_follow_response_s",
+                      animationRuntimeSettings().armAimFollowResponseSeconds},
+                     {"left_arm_step_deg", follow ? follow->leftStepDeg : 0.0f},
+                     {"right_arm_step_deg", follow ? follow->rightStepDeg : 0.0f},
+                     {"left_arm_target_error_deg",
+                      follow ? follow->leftErrorDeg : 0.0f},
+                     {"right_arm_target_error_deg",
+                      follow ? follow->rightErrorDeg : 0.0f},
+                     {"left_arm_follow_blend",
+                      follow ? follow->leftBlend : 1.0f},
+                     {"right_arm_follow_blend",
+                      follow ? follow->rightBlend : 1.0f}});
             }
             if (proceduralWorld != nullptr &&
                 proceduralProfile.clearance.enabled &&

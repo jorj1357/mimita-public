@@ -89,6 +89,14 @@ float renderSampledPerfReport(int mode, float sw)
                           "SWAP: %.2fms  SLEEP: %.2fms  UNACCOUNTED: %.2fms",
                           cached.swapMs, cached.sleepMs, cached.unaccountedMs);
             lines.push_back({buf, {1.0f, 0.5f, 0.5f, 1.0f}});
+            // Exact totals over every scope, so a truncated list can never look
+            // like missing time. TIMED + OTHER == FRAME; DROPPED is what the
+            // scope list cap hid (with its own millisecond total).
+            std::snprintf(buf, sizeof(buf),
+                          "TIMED: %.2fms  OTHER: %.2fms  DROPPED: %d (%.2fms)",
+                          cached.selfTotalMs, cached.otherMs,
+                          cached.droppedScopes, cached.droppedSelfMs);
+            lines.push_back({buf, {1.0f, 0.35f, 0.35f, 1.0f}});
         } else {
             lines.push_back({"warming up", {1.0f, 0.5f, 0.5f, 1.0f}});
         }
@@ -207,8 +215,25 @@ float renderSampledPerfReport(int mode, float sw)
     float y = 8.0f;
     const float lineH = 17.0f;
     const float small = mode == 3 ? 0.26f : 0.28f;
+    // Never draw the tail off-screen: cap to the screen height and say how many
+    // lines were hidden, so the summary block above stays readable.
+    const int maxLines = std::max<int>(
+        1, static_cast<int>((uiScreenH() - y - 8.0f) / lineH));
+    const bool willTruncate =
+        static_cast<int>(lines.size()) > maxLines;
+    const int drawLimit = willTruncate ? maxLines - 1 : maxLines;
+    int drawn = 0;
     for (const OverlayLine& line : lines) {
+        if (drawn >= drawLimit) break;
         uiDrawText(line.text.c_str(), x, y, small, line.color);
+        y += lineH;
+        ++drawn;
+    }
+    if (willTruncate) {
+        char moreBuf[64];
+        std::snprintf(moreBuf, sizeof(moreBuf), "... %d more lines",
+                      static_cast<int>(lines.size()) - drawn);
+        uiDrawText(moreBuf, x, y, small, {1.0f, 1.0f, 0.6f, 1.0f});
         y += lineH;
     }
     return y;

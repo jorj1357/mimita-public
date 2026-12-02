@@ -217,6 +217,11 @@ void hostLogEvent(void*, std::int32_t category, std::int32_t level,
 }
 
 std::int32_t hostShouldLog(void*, std::int32_t category, std::int32_t level) {
+    // Module code runs inside the game generation, where StructuredLogger's
+    // pollConfig() is an empty bridge stub. Refresh the resident config here so
+    // a hot-reloaded category also gates module logging; pollConfig rate-limits
+    // itself to twice per second.
+    StructuredLogger::instance().pollConfig();
     return StructuredLogger::instance().shouldLog(
         static_cast<StructuredCategory>(category),
         static_cast<StructuredLevel>(level)) ? 1 : 0;
@@ -603,6 +608,12 @@ void* renderDeviceAcquire(void*, std::int32_t width, std::int32_t height,
             glfwFocusWindow(gRenderDevice->window);
             if (HWND hwnd = glfwGetWin32Window(gRenderDevice->window)) {
                 ShowWindow(hwnd, SW_SHOW);
+                FLASHWINFO flash{};
+                flash.cbSize = sizeof(flash);
+                flash.hwnd = hwnd;
+                flash.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
+                flash.uCount = 3;
+                FlashWindowEx(&flash);
                 SetForegroundWindow(hwnd);
                 SetFocus(hwnd);
             }

@@ -1379,6 +1379,14 @@ void StructuredLogger::pollConfig() {
     const double now = nowSeconds();
     if (lastPollSeconds >= 0.0 && now - lastPollSeconds < 0.5)
         return;
+    // The poll can be driven from the render loop and from module log gating
+    // (see hostShouldLog); only one caller may swap mConfig at a time.
+    static std::atomic_flag polling = ATOMIC_FLAG_INIT;
+    if (polling.test_and_set(std::memory_order_acquire)) return;
+    struct PollGuard {
+        std::atomic_flag& flag;
+        ~PollGuard() { flag.clear(std::memory_order_release); }
+    } pollGuard{polling};
     lastPollSeconds = now;
 
     const std::string configPath = "config/debuglogger.json";
@@ -1388,11 +1396,17 @@ void StructuredLogger::pollConfig() {
 
     uint64_t wtCount = wt.time_since_epoch().count();
     if (wtCount != mConfigLastWrite) {
-        mConfigLastWrite = wtCount;
-
         // Save old config to compare level changes
         StructuredLogConfig oldCfg = mConfig;
+        const int reloadErrorsBefore = mConfigReloadErrors;
         loadConfig();
+        if (mConfigReloadErrors != reloadErrorsBefore) {
+            // A poll that caught a half-written file must retry the same
+            // revision instead of caching the mtime and keeping the old config
+            // until the next edit.
+            return;
+        }
+        mConfigLastWrite = wtCount;
 
         // Re-open category files if level/file_output changed
         if (mInitialized) {

@@ -535,3 +535,51 @@ PROCESS REVIEW
 This is the 10th consecutive sweep (11-21..11-30) carrying the same next check. Today is notable because there was NO dashboard restart at all (same PID 20968 since 11-29), so the passive bracket-the-next-restart check is not merely unexecuted; it cannot fire on a day with no restart. The existing 2026-11-29 proposal on issue-91e3384b219b already named this and its smallest experiment (on the next sweep emit one claimable task with the class-filtered sampler + 10-minute monitor + 3 close/reopen cycles). This IS that next sweep: the linked task small-desktop-state-evidence-standard still exists but is open/unclaimed and carries an unproven proof pinned to stale 2026-11-20 doc hashes, so task emission alone did not advance execution. One evidence update is appended to issue-91e3384b219b (10th datum) rather than a duplicate new mechanism; no source change, build, close, or fix is claimed.
 
 NO NEW EVIDENCE that the deliverable (the reusable small-desktop/persistent-desktop standard) is implemented; nothing is claimed fixed or closed.
+
+## Scheduled independent review
+
+### 2026-12-02T14:27:47.595Z — horde-perf-2
+
+A bounded independent review was queued as wake wake-40a49337fe86 after 1151 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive)
+
+### 2026-12-02T14:37:38.872Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent sweep 2026-12-02 (11th independent review; wake-40a49337fe86, agent issue-review-sweeper). Read-only for source/build/issue state: no source edit, no build, no close, no fix claim, no sampler started, no close/restart performed. Live dashboard read only via class-filtered Win32 EnumWindows (no ShowWindow, no mutation).
+
+SCOPE
+Readiness and the linked standard task/proof, the exemplar dashboard monitor-retention proof, current gui.py region drift vs proven commit d3368058, the live/saved dashboard geometry, the dev-loop attach journal, the keepalive journal, and build/HEAD identity.
+
+OBSERVED
+1. Readiness unchanged: issue-0cdac76fb006 still scores 1/8, ready=false, missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk. State=in_review; owner=dashboard-position-proof; the only linked task small-desktop-state-evidence-standard is still state=open.
+2. Deliverable still absent: `rg -il "persistent desktop|small desktop|before/after state|restart/recovery|repeat count" docs` matches only this issue doc, generic dev-loop/coordination/intake docs, and unrelated gold/changelog text; no reusable persistent-desktop proof checklist was added.
+3. task-proof-bac2b095c7af is still result=unproven, verified_utc empty, evidence empty. Pinned doc hashes remain stale and unchanged since 11-24: agent-proof-and-verification.md recorded 9d2eaefb... vs current eaef36e8...; issue-intake-and-triage.md recorded 56d48ea9... vs current f3d370b5....
+4. task-proof-ed45c1b9e923 is still result=stale ("source changed: devscripts/dev_loop/gui.py"). Current gui.py sha256 is 56978450... unchanged since the 11-30 sweep; devscripts/dashboard-keepalive.py still matches the recorded d3cc3e94.... Direct byte extraction against proven commit d3368058: _window_bounds, _tk_geometry, persist_window_geometry, and queue_geometry_save bodies are byte-IDENTICAL; close_view DIFFERS (adds state["closing"]=True, cancels geometry_save_after plus five loop timers, puts None on coordination_request_queue and control_queue, then root.destroy(); persist_window_geometry() still runs first, before destroy).
+5. NEW placement/identity: exactly one dashboard process is running, PID 3880 (pythonw.exe dev-loop.py --dashboard --no-terminal-relaunch), created 2026-12-02 00:27:19 local (05:27:19Z). Class-filtered EnumWindows shows one TkTopLevel window hwnd=70148, visible, not minimized, rect (-1876,87,-866,949) = 1010x862 at (-1876,87) on the secondary display. `.dev/dashboard-ui.json` (mtime 2026-12-02T14:26:04Z, about 1 minute before this wake) holds geometry "1010x862+-1876+87", matching the live rect exactly.
+6. No retained attach event: `rg -l "dev-loop.dashboard.attach" logs` returns no file, so the 05:27Z dashboard start (or any restart) is not bracketed by an attach line in the retained journals. The current dev-loop reports lifecycle=game_build_succeeded, run=(none); the dashboard PID predates the current daemon PID 24184 (started 06:07:55 local).
+7. Keepalive still not continuous: `.dev/dashboard-keepalive/events.jsonl` is unchanged at 6,042 lines / 2,163,852 bytes, mtime 2026-11-26T22:44:09Z; its last event is the known dashboard.restored on the ConsoleWindowClass console window (per the 11-26 finding). Zero samples on 11-27, 11-28, 11-29, 11-30, 12-01, and 12-02; no dashboard-keepalive process is present.
+8. Build identity: game generation 973 status ok, changed src/perf/perf.cpp only (not gui.py); HEAD 05299bdf (2026-12-01 15:36 -0500). The build added no new gui.py proof staleness.
+
+INFERENCE / UNCERTAINTY
+- x=-1876 with live==saved on the secondary is consistent with a correct restore, but it is NOT proof: the saved file was rewritten at 14:26:04Z while the window has run since 05:27:19Z, so the equality is a later <Configure> save by construction. A human/agent move, a Windows reposition, and a startup restore remain indistinguishable without a sample that brackets the transition.
+- The dashboard did change since the 11-30 sweep (PID 20968 at primary 900x736+125+85 -> PID 3880 at secondary 1010x862+-1876+87), so a restart did occur in the interval, but no retained attach event or keepalive sample dates it. This sweep observes the end state only.
+- Geometry measurement/save primitives are byte-identical to the proven version; the close_view difference is adjacent to exit timing. persist_window_geometry still runs before destroy, so save-before-exit likely still works, but whether the added timer cancellation changed close/restart behavior is untested.
+- Whole-file sha256 marks the exemplar stale because of non-geometry edits; that is a hashing-granularity artifact, not proof the owning functions changed.
+- The unproven standard proof remains pinned to 2026-11-20 doc hashes that match neither current doc; re-pinning is still outstanding.
+- Absence of keepalive samples and attach lines is missing evidence, not evidence of a snap.
+
+CONTRARY EVIDENCE
+- docs/regressions/dev-loop/dashboard-monitor-snap-REG-2026-11-20.md is FIXED with three restart cycles; the 11-26 restart restored the saved secondary position and held, and today live==saved is again on the secondary. No snap is demonstrated.
+- The dashboard has clearly been restarted at least once since 11-30 and still settled on the secondary with saved==live, which favors a working restore over a primary snap.
+- The generic intake/proof docs already encode cold handoff, claim labels, and build-vs-runtime separation; the specific missing piece is the persistent-desktop checklist and its enforcement.
+
+NEXT DISCRIMINATING CHECK (runnable, dashboard already on the secondary; this sweep is read-only and cannot close/restart)
+The active experiment must be owned by an agent allowed to close/reopen the dashboard. Under the existing 11-26 user authorization (ctx-2d62389bbf7f) to restart/run the dashboard for measurement: make the sampler class-exact (select TkTopLevel by class, never title-substring, so the ConsoleWindowClass console is never selected), run `python devscripts/dashboard-keepalive.py --interval 5` (no --focus) for one measured 10-minute window, and perform 3 close/reopen cycles through the supported close path. Per cycle record: (a) class-filtered TkTopLevel hwnd+rect, (b) `.dev/dashboard-ui.json` geometry, (c) exactly one dashboard PID with the old PID exited, (d) the dev-loop.dashboard.attach pid line. Expected: same monitor and x-sign every cycle, one Tk window, geometry written before exit. If any cycle lands at x>=0 with no human move, or a second TkTopLevel appears, retention/recovery regressed; if all stay negative with one PID, only the standard remains. Separately re-pin task-proof-bac2b095c7af to current eaef36e8.../f3d370b5... and re-verify task-proof-ed45c1b9e923 by the named geometry+close_view region instead of the whole-file hash.
+
+PROCESS REVIEW
+Repeated missing evidence is demonstrated again: this is the 11th consecutive sweep (11-21..12-02) carrying the same next check, and the deliverable standard is still absent. A distinct structural finding this sweep supports: the 2026-12-01 proposal told the reviewer to perform the bounded active close/reopen experiment, but the bounded review role is read-only for source/build/issue state and does not close/restart the dashboard, so the obligation cannot be discharged by the same role; the passive re-review is structurally guaranteed. This is appended to the existing issue-91e3384b219b obligation thread as an 11th-datum evidence update with a concrete measurable target and smallest experiment, not a new mechanism. No source change, build, close, or fix is claimed.
+
+NO NEW EVIDENCE that the deliverable (the reusable small-desktop/persistent-desktop standard) is implemented; nothing is claimed fixed or closed.

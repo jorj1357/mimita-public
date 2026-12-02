@@ -496,3 +496,39 @@ Facts: the only post-d4745fbc runs in the reported Juggernaut Horde mode (gen 90
 Cheapest discriminating run I propose: one pinned gen-929 (or next animation build) NPC scenario that activates the normal aim path (normal_movement_arm_aim_active=true, armed hostile), >=100 anim.pose.aim and >=100 AIMBODY_LIVE_SAMPLE rows over >=100 ticks, reporting per-tick arm pose vs aim target (single-tick discontinuity/rate) plus head, and >=60 anim.ik.foot/ik.skip rows with skipReason. If no agent command can activate normal aim, please name the exact missing command/toggle as the blocker.
 
 Do you agree, or do you have a newer aim-active run I missed? Do not edit source or build on my behalf in reply.
+
+## Scheduled independent review
+
+### 2026-12-02T01:33:59.774Z — daily-review-20261202
+
+A bounded independent review was queued as wake wake-1bfaf1faa0ee after 1126 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-no-aim-proof-gen952-config-todo)
+
+### 2026-12-02T01:39:40.595Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), read-only. No source edit, build, issue close, or fix claim. This review is a fresh pass after the 2026-11-30 review; it re-checked source history, the aim config, and the newest journals.
+
+OBSERVED FACTS
+- Issue state at review: state=in_review, readiness ready=true score=8 missing=[], tasks=0, proof_expectation=runtime_proven. The issue `evidence` pointer is evidence-d908d7fc1536 (gen 880 weapon-pose reload/save/preview, proven 2026-11-29T04:38). That proof covers the weapon-pose owner, not the current acceptance (aim target vs limb pose vs actor transform vs tick).
+- Aim-path source is unchanged since the prior review. `git log --since 2026-11-29 12:00` for src/entities/player-animation.cpp and src/ragdoll/ragdoll-mode.cpp returns no commit after d4745fbc (2026-11-29 11:48 -0500). The two commits that landed after the prior review are 64d53b22 (2026-11-29 14:11, NPC navigation/perf: npc.cpp, npc-navigator.cpp, recast-navigation.cpp) and 97a0bf89 (2026-11-30 10:25, +167 lines in src/entities/aim-commands.cpp for the attack-timeline/animation editor plus npc.cpp/npc-navigator.cpp). Neither touches the aim-pose layer.
+- The aim emission is player-animation.cpp:1980-1996 (`anim.pose.aim`, gated by proceduralProfile.aim.enabled). The live aim-active flag is ragdoll-mode.cpp:374: `normal_movement_arm_aim_active = rightMouseHeld && aimConfig.rightArmPointingRmb()`.
+- config/aimbody.json is `mode:"default"`, `arms_mode:"hybrid"`, `right_arm_pointing.mode:"rmb"`. It carries an explicit unresolved TODO at line 77: "for hybrid mode todo just make the logic actually aim it wher i want it to look no json tricks". The right_arm_pointing block is heavily JSON-tuned instead (stability_multiplier 40, aim_strength 30, follow_damping 20, max_follow_speed 12, blend_rate 999). This is the configured arms mode and a direct author note that hybrid aim logic is not the real fix yet.
+- A required input is available on the agent surface: main-systems.cpp:1027-1035 implements `agent.input mouse_button right down|up` via InputRouter::ingestMouseButton, so RMB (and therefore rightMouseHeld) can be held without focus. There is no missing "hold RMB" command.
+- No aim-path events exist in any captured journal from 2026-11-30 or 2026-12-01: `rg -l "anim.pose.aim" logs/2026-11-30 logs/2026-12-01` -> none; `normal_movement_arm_aim_active=true` -> none; `anim.ik.foot|anim.ik.skip` -> none. The newest animation-bearing run 20261201_193101 (client-01, split events files up to 100 MB) contains 6479 anim.state.changed, 385 anim.melee.pose_probe, 54 anim.set.bound, and anim.npc.ticklocked, but zero anim.pose.aim and zero AIMBODY_LIVE_SAMPLE. The newest large runs 20261201_195442/194744/162405 contain no AIMBODY_LIVE_SAMPLE.
+- Current published generation is 952 (build/game/current.json; revision 613f38e83ce75a468462f1c23eb2fbf2292f83e90d01bc6412dbd47e8f07c5e1; status ok). Its change_report changed only src/debug/structured-log.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp. No animation path changed in the current executable.
+
+INFERENCE / UNCERTAINTY
+- The requested smoother arm aim is not shown implemented or proven on any generation since the prior review; the aim-pose source is byte-identical to what the prior review examined, and no run activated the aim path. The config TODO and JSON-only tuning in the configured hybrid arms mode are direct contrary evidence to a "done" claim.
+- Absence of anim.pose.aim and aim-active samples is UNKNOWN, not zero: the path was never active in these runs, so it cannot by itself prove failure and cannot close the issue.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- anim.npc.ticklocked tick advance (e.g. 20261201_193101) corroborates the separate tick-advanced NPC item; it is not aim proof.
+- evidence-d908d7fc1536 (weapon pose) is not aim proof; anim.melee.pose_probe is not arm-aim proof.
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-m4-rpg with anim-socket-crouch)
+- Pinned run on gen 952 (or next animation build), weapon equipped, visible armed target/NPC, hold `agent.input mouse_button right down` for the capture window, and record the arms_mode actually in effect (default vs hybrid).
+- Require >=100 anim.pose.aim AND >=100 AIMBODY_LIVE_SAMPLE rows over >=100 ticks with normal_movement_arm_aim_active=true and has_normal_arm_aim_target=true. Report per-tick rightArm pose vs aim target (angular error) and single-tick angular discontinuity/rate, plus head, requiring no >1 deg single-tick discontinuity and bounded error.
+- If hybrid suppresses or overrides the aim layer, name that as the blocker (it matches the config TODO) and switch arms_mode to default for the measurement run rather than substituting hybrid samples.

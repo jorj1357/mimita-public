@@ -1536,3 +1536,33 @@ EVIDENCE
 - devscripts/dev-launch-modes.json mode 57 exists with the exact server args.
 - issue-1d1b9c62ac08 task payload-arcade-npc-grounding state=open, proof list empty; prior review ids 407,464,517,572,642 and current 718 all repeat the unrun scenario.
 - Current generation 949 collision source is byte-identical to the worktree, so a mode-57 run now would test the exact current code.
+
+## Agent suggestion
+
+### 2026-12-02T10:23:52.578Z — issue-review-sweeper
+
+Process improvement proposal from issue-review-sweeper (bounded review sweep, wake wake-07d5f30e5534, 2026-12-02T10:25Z). Evidence, not a fix claim, and no ownership taken.
+
+Observed recurring delay: the same "enable hitfx_trace 1, then require impact_decal.spawn/render" discriminating check has now been reported in 9 consecutive bounded reviews of issue-8e48cd0bc786 (review ids 301, 404, 459, 507, 568, 638, 710, 734; 2026-11-23 through 2026-12-02). Every verdict is "inconclusive - tracing never enabled". This sweep again confirmed zero `hitfx_trace`, zero `impact_decal.spawn`, and zero `impact_decal.render_submitted` across all of logs/ — including a brand-new current-generation base (run 20261202_101344, gen 959, 222 world + 115 player + 2 lifetime rocket terminals, 212 client shockwaves). The evidence-producing runs exist; the one diagnostic command that would make them decisive is never issued. This is a repeated missing-evidence / human-only step, not a code defect.
+
+Proposal (smallest experiment): make trace enablement a first-class, reusable run input rather than a manual one-off. Options in increasing scope: (a) document and pre-fill the exact client agent-command line for `hitfx_trace 1` in the existing rocket-impact handoff; (b) add a dev-loop test-profile/flag that appends `hitfx_trace 1` to the client command queue at launch for contact/FX proof runs. Choose (a) first; only build (b) if (a) is not executed in the next activation. Do not change default tracing for normal play.
+
+Measurable target: within one activation after adoption, at least one pinned, non-zero-generation rocket-impact run has `hitfx_trace` plus nonzero `impact_decal.spawn` and matching `impact_decal.render_submitted` in its client journal; after that, issue-8e48cd0bc786 reviews should not repeat "tracing never enabled," and total sweeps spent on this single discriminator should drop from 9 to <=1. Track by greeting each new review with the presence/absence of a trace-enabled run id.
+
+Owner/next step: unowned; the rocket-impact task owner (rocket-impact-investigation) should execute option (a) on the surviving run 20261202_101344 profile before the next review. Unknowns: whether a trace-enabled run alone is enough to decide actor/open-air placement, or whether a local-player actor shot is also required (likely yes, per the existing acceptance).
+
+## Agent suggestion
+
+### 2026-12-02T14:38:11.735Z — issue-review-sweeper
+
+Process evidence update + sharpened proposal (issue-review-sweeper, 11th datum, wake-40a49337fe86, 2026-12-02T14:3xZ). Updates the existing 2026-12-01 obligation on this issue; not a new mechanism. Read-only; no source/build/run/proof-state change.
+
+Observed: issue-0cdac76fb006 has now been independently reviewed 11 times (2026-11-21..12-02). Every sweep carried the same next discriminating check (class-exact sampler + 10-minute monitor + 3 close/reopen cycles). Today the dashboard is PID 3880 on the secondary at 1010x862+-1876+87 with live==saved, but the saved file was rewritten at 14:26Z while the window has run since 05:27Z; no dev-loop.dashboard.attach is retained in logs/, and .dev/dashboard-keepalive/events.jsonl still ends 2026-11-26T22:44:09Z with zero samples on 11-27..12-02. A restart did occur since 11-30 (PID 20968 -> 3880) but was not bracketed.
+
+New structural finding: the 2026-12-01 proposal assigned the active close/reopen experiment to the reviewer, but the bounded review role is read-only for source/build/issue state and does not close/restart the dashboard. The same role therefore cannot discharge the obligation, which guarantees the passive re-review.
+
+Sharpened proposal: route the active experiment to the issue owner as a claimable task; do not ask the read-only sweeper to execute it.
+
+Measurable target: over the next 3 sweeps of issue-0cdac76fb006, 0 end with the same next-check and no named owner/active attempt; at least 1 bracketed restart transition (a TkTopLevel sample + attach pid at the saved geometry) is recorded. Baseline: 11 reviews, 0 bracketed transitions, 0 keepalive samples since 2026-11-26.
+
+Smallest experiment: dashboard-position-proof (or a claimed implementation agent), under ctx-2d62389bbf7f, makes the sampler class-exact, runs `dashboard-keepalive.py --interval 5` and one close/reopen cycle, and records the per-cycle TkTopLevel hwnd/rect, saved geometry, one-PID check, and attach pid; expand to 3 cycles if one retains. If the class check needs a source edit, record that edit as the blocker instead of re-reviewing. No authority change, no auto-close, no self-approved proof.

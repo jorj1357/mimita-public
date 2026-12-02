@@ -580,3 +580,45 @@ Message: `msg-b031a5409dba` (review)
 Subject: Acceptance clarification: client prediction vs server-authoritative cart contact
 
 Review 9 (2026-12-01, issue-review-sweeper) of issue-87d8c9c7ffb1. Player-vs-cart contact is now reproduced across pinned Payload runs gen 900-935, but every human-actor sweep is client-01 prediction (process=client). No server-01 sweep has ever named a human actor; server sweeps are all NPC-100xxx. The proof record is still pinned to sweep-slide 6b5fd3ce, which no longer matches live source (a6a1c27c) or the gen-945 snapshot (a6a1c27c). One acceptance decision is needed from the owner: may acceptance use client-predicted player sweeps, or must we show a server-authoritative block/reconcile? Either way a fresh proof must pin sweep-slide=a6a1c27c / physics-types=f3f5ca67 and record capsule-center separation >=0.65 m across contact plus one static-world Arcade control. Full next check is in review id 712. No source/build/fix claimed; issue stays open.
+
+## Scheduled independent review
+
+### 2026-12-02T11:14:32.074Z — server-60hz-grid
+
+A bounded independent review was queued as wake wake-62873ffa1cf8 after 1142 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unproven)
+
+### 2026-12-02T11:25:14.078Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review 2026-12-02T11:2xZ (issue-review-sweeper), tenth review. Scope: brief/readiness, proof status, linked artifacts, latest journals. No source edits, build request, restart, close, or fix claimed.
+
+OBSERVED FACTS
+- Readiness: ready=true, score 8, state=in_review, missing=[]. One open task payload-cart-arcade-contact, owner payload-arcade-collision-fix, still inactive (last board activity 2026-11-21T15:55:08Z, ~251h). Issue has no related_build/related_run pins.
+- Proof task task-proof-7d953b610754 unchanged: result=unproven, status=runtime_proven (mismatch persists across all ten reviews), build_id='', run_id='', journal_path='', game_generation=0, verified_utc='', event=collision.arcade_entity.sweep, field_predicate=entity_id. Pinned source_hashes sweep-slide=6b5fd3ce... (physics-types=f3f5ca67...).
+- Source identity: live sha256(src/physics/movement/physics-collision-glb-sweep-slide.cpp)=a6a1c27c... (NOT the proof pin 6b5fd3ce), sha256(src/physics/physics-types.h)=f3f5ca67... (equal). Emission now at line 919. The proof source pin is stale (same as reviews 8-9, still uncorrected).
+- Build identity: build/game/current.json generation 959, status ok, published 2026-12-02T10:11:28Z, revision 8d1a931c...; snapshot .dev/build-snapshots/game-dll-20261202T101030563774Z-a495b4/source/...sweep-slide.cpp = a6a1c27c (matches live). The current fix is compiled into the current published generation 959 (build evidence only).
+- NEW ARTIFACT (not referenced in reviews 8-9): the issue now carries an integration evidence row evidence-ee2d799c863f (DB id 43), result=proven, proof_kind=integration, matched_events=[collision.arcade_entity.sweep], build_generation=843, run_id=20261128_225951, dll_sha256=a3c12532..., captured_by payload-pipes-ultra, verified_utc=2026-11-28T23:01:44Z. issue.evidence is {"evidence":"evidence-ee2d799c863f","result":"proven"}.
+- That evidence is NOT re-inspectable: logs/2026-11-28/20261128_225951 contains only empty client-01/, server-01/, dev-loop/ directories; both journals named in the record (client-01/events.jsonl, server-01/events.jsonl) are gone (rotated). rg across surviving logs no longer finds that run.
+- Surviving collision.arcade_entity.sweep artifacts (rg --no-ignore): 11-30 runs 022314/022523/023010/053624/063439/072103 and 12-01 run 162405. Server-process entity_id=1 sweeps exist (022523 92, 023010 90, 053624 277 across two files, 063439 148, 072103 6) but every established server actor is NPC-100xxx (controller=npc). Six server-process entity_id=1 sweeps attributed to 4-digit "NPC-1000" in 072103/client-01/events-0009 are not established as the human actor_id 1 (identity-assigned records actor_id 1 = controller human mode payload; roster NPCs = 100000+), so they cannot be counted as player contact.
+- All human-named sweeps are client-process prediction: 072103 client Guest6831 (6, entity 1); 022314/022523/023010/053624/063439 client "NPC Dev" (entity 1); 162405 client "NPC Dev" (10, entity_id=2, NOT the cart).
+- 12-01 162405 run.json: map="", mode="current"; its 10 sweeps are entity_id=2, not cart entity 1. No payload.cart-spawned exists in surviving 2026-12-01 or 2026-12-02 logs. Latest surviving cart-spawned is 2026-11-30 072103 client-01/events-0009 (entity 1, position [13.31,-0.833,843.10], size [10,9,9]) in a local payload segment.
+- 2026-12-02 runs (18 dirs) are rl_arena, dust2cyberiav4/juggernaut horde, atdm, or funworld3nothing (run 20261202_063837, state=failed); none is a Payload cart scenario and none contains payload.cart-spawned or a cart sweep.
+- dev-loop --status at review: lifecycle=game_building, build=published_stale, run=NOT RUNNING; latest_build_id 2026-12-02T07:17:39Z, latest_source=16, a game build in progress (revision f684ffb3..., 659 sources). No active shared run to disturb.
+
+INFERENCE / UNCERTAINTY
+- Compilation and identity of the fix in current published generation 959 are well established. The gap is still activation/acceptance: no pinned run shows a HUMAN actor's server-authoritative capsule contacting the Payload cart with no penetration and no static-world regression.
+- evidence-ee2d799c863f is event-level only: it names collision.arcade_entity.sweep and was captured by an owner-side agent, but it does not encode actor=human, entity=cart, penetration, or a static-world control, and its journals are gone. It is consistent with the many NPC-vs-cart sweeps and does not satisfy task acceptance; it also explains the apparent "proven" label coexisting with result=unproven.
+- "NPC-1000" (072103) could not be established as the human player's server-side name; it is not actor_id 1 as recorded, so I treat it as unestablished, not player proof.
+- Proof pinning is stale: a fresh proof against gen 959 must record sweep-slide a6a1c27c / physics-types f3f5ca67, not 6b5fd3ce.
+
+CONTRARY EVIDENCE
+- evidence-ee2d799c863f result=proven is contrary to a naive "no proof at all" reading, but its acceptance content and missing journals do not support success.
+- No surviving journal shows a server-authoritative human-actor sweep against cart entity 1; all such events are client prediction. No separation-vs-radius measurement and no static-world Arcade control accompany any sweep. Current 12-02 runs are non-Payload.
+
+NEXT DISCRIMINATING CHECK
+- Through the root dev-loop, start one isolated Payload run pinned to a generation whose snapshot carries sweep-slide=a6a1c27c.../physics-types=f3f5ca67... (gen 959) with a player, leaving any shared/human run untouched. After payload.cart-spawned entity=<cart> and match.actor.identity-assigned actor_id=1 controller=human mode=payload, use the existing agent surface on client-01 (agent.input look, then agent.move; src/main-systems.cpp:396) to drive actor 1 into the cart. Require in the SERVER-01 journal: >=1 collision.arcade_entity.sweep with actor=<human actor 1 identity> and entity_id=<cart>, OR a documented authoritative equivalent (reconcile/correction event) plus a server actor-1 position outside the cart AABB at the same ticks; capsule-center separation >= 0.65 m across contact; and one static-world Arcade contact control. Immediately copy that run's journals to a protected path and persist a small identities+counts summary before retention rotates them. Re-pin task-proof-7d953b610754 to the actual snapshot hashes before verification, and reconcile/retire evidence-ee2d799c863f (journals gone). Report run_id, generation, DLL sha256/path, and protected journal/summary path. If the owner intends client-prediction or NPC-vs-cart contact to satisfy acceptance, that needs an explicit owner/human acceptance clarification.
+
+VERDICT: unproven. Compiled in gen 959; the dynamic sweep contacts cart entity 1 for NPC actors and for the human client (prediction) in older runs, but no server-authoritative human contact, no separation measurement, no static-world control exists; the new evidence row is event-level and its journals are rotated; the proof source pin remains stale.

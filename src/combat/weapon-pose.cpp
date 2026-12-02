@@ -21,6 +21,13 @@ namespace {
 
 using nlohmann::json;
 
+// Monotonic milliseconds for the 1 Hz pose-file reload gate.
+std::uint64_t reloadNowMs()
+{
+    return (std::uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 std::uint64_t fileWriteStamp(const std::string& path)
 {
     std::error_code ec;
@@ -190,10 +197,18 @@ const WeaponPoseDef* WeaponPoseCatalog::forWeapon(const std::string& weaponId)
     auto& entry = mEntries[weaponId];
     if (!entry.loaded) {
         load(weaponId, entry);
+        entry.checkedMs = reloadNowMs();
     } else {
-        const std::uint64_t stamp = fileWriteStamp(pathFor(weaponId));
-        if (stamp != entry.write) {
-            load(weaponId, entry);
+        // The write-stamp check is a filesystem stat, and this runs once per
+        // rendered actor per frame. Gate it to the shared 1 Hz config-reload
+        // cadence; explicit reloads still go through invalidate()/save().
+        const std::uint64_t nowM = reloadNowMs();
+        if (nowM - entry.checkedMs >= 1000u || nowM < entry.checkedMs) {
+            entry.checkedMs = nowM;
+            const std::uint64_t stamp = fileWriteStamp(pathFor(weaponId));
+            if (stamp != entry.write) {
+                load(weaponId, entry);
+            }
         }
     }
     return entry.pose.present ? &entry.pose : nullptr;
@@ -249,6 +264,7 @@ bool WeaponPoseCatalog::save(const WeaponPoseDef& pose, std::string* error)
     entry.pose.present = true;
     entry.loaded = true;
     entry.write = fileWriteStamp(path);
+    entry.checkedMs = reloadNowMs();
     mEntries[pose.weapon] = entry;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Weapons, StructuredLevel::Important,

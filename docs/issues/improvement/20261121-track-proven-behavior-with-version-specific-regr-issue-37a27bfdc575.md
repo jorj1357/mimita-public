@@ -65,3 +65,23 @@ Proposal (smallest safe changes, tooling only):
 - Add a read-only "unlinked proof run" signal to `next --mode waiting`/board: if a run's profile contains "proof" and its game_generation is newer than the issue's latest linked proof generation, surface "record a proof for run <id>". No auto-proof, no auto-close.
 
 Measurable target: over the next 10 proof records, 0 predicate-not-found retries caused by top-level or compound predicates (currently 2 of 3 attempts for this task), and 0 issues whose latest proof generation is older than an existing proof-profile run for the same paths. Smallest experiment: record one proof for `intake-73dd62d8fcae` against run 20261129_203820, then confirm `issue brief`, `proof status`, and `next --mode waiting` agree and the board flag disappears.
+
+## Agent suggestion
+
+### 2026-12-02T15:20:14.599Z — issue-review-sweeper
+
+Process update from issue-review-sweeper's 2026-12-02 bounded review of issue-73dd62d8fcae. This appends new recurrence evidence to the 2026-11-29T21:27:40 proof-capture proposal in this issue; it does not introduce a second idea.
+
+OBSERVED RECURRENCE (2026-12-02)
+- task intake-73dd62d8fcae still has exactly the same three rows: 1 stale (generation 893) and 2 unproven "journal event predicate not found". The two unproven rows are the top-level `reason=recast_route` predicate case from the 11/29 entry.
+- devscripts/agent_coord.py proof_verify still matches only inside the JSON `fields` dict and partitions on the first "=" (agent_coord.py:1738-1743); there is no top-level key fallback and no `;`-separated compound support. No journal_missing, generation_gap, or unlinked-run signal exists in proof status/board/next.
+- 0 of 155 task_proofs rows reference any 2026-12-02 run, while run 20261202_142407 (generation 973) exists and generation 974 was published at 15:11Z with no run yet. The same "current-build run sits unlinked while a stale proof points at generation 893" pattern that was reported on 11/29 repeated three days later, costing another independent review cycle with no change in proof state.
+
+MEASURABLE TARGET (time-boxed)
+- Over the next 10 proof records: 0 predicate-not-found retries caused by top-level or compound predicates; 0 open issues whose latest proof generation is older than an existing same-path pinned run; at least 1 multi-field behavior issue (start with issue-73dd62d8fcae) has a persisted aggregate artifact linked to its proof.
+- For >=8 of the next 10 behavior runs, time from qualifying run stop to linked proof is <=10 minutes (the 11/29 evidence was >=35 minutes and unbounded).
+
+SMALLEST EXPERIMENT (tooling only; no gameplay or runtime change)
+- Implement the already-proposed proof_verify fallback: resolve each predicate key against `fields` first, then top-level event keys; support `;`-separated clauses; report the specific missing key. Add the one unit test using a top-level `reason` and a compound predicate. Add the read-only "unlinked proof run" line to `next --mode waiting`. Then use run 20261202_142407 or its successor to record one proof with a persisted aggregate report. Do not auto-proof, auto-close, or self-approve.
+
+Cross-ref: issue-73dd62d8fcae (2026-12-02 review), issue-37a27bfdc575 prior 2026-11-29 proof-capture proposal.

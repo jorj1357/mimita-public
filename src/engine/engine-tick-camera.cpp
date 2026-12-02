@@ -1,3 +1,6 @@
+// 2026-12-02 build cache repair: content edit forces this TU to rebuild after
+// the gen-954 game-DLL link reported engineTickCamera/replayRocketState and the
+// gRplx* counters missing. No behavior change.
 #include "engine/engine-tick-camera.h"
 #include "game/window-bridge-module.h"
 #include "game/resident-state-module.h"

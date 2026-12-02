@@ -1773,6 +1773,11 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     bool npcAimSkipped = false;
     double npcPoseMs = 0.0;
     double npcCombatMs = 0.0;
+    double npcTailMs = 0.0;
+    double npcDecisionNavMs = 0.0; // decision block before the state/cover divide
+    double npcDecisionDashMs = 0.0; // decision block up to the cover/state divide
+    double npcDashPolicyMs = 0.0;   // npcPolicyAllowsDash
+    double npcDashShouldMs = 0.0;   // shouldDash calls
     uint64_t npcSenseRuns = 0;
     uint64_t npcSenseSkipped = 0;
     uint64_t npcNavigationRuns = 0;
@@ -3134,6 +3139,13 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // trace; cachedLoSBlocked is kept in sync there. Dash and combat decisions
     // reuse it instead of tracing a second time.
 
+    // Decision phase marks are unconditional prefixes of decision_ms: nav ends
+    // at the dash divide, dash ends at the cover divide. Keeping them inside
+    // the dash/cover branches made them zero whenever the branch did not run,
+    // which read as "no cost" for the expensive first half of the block.
+    npcDecisionNavMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - npcSlowMark).count();
+
     // Situational dash (skip LOS gather when dash is on cooldown). A policy
     // only permits a dash for an explicit reason: attacking or escaping (the
     // navigator owns the navigation-gap dash via the traversal step above).
@@ -3148,12 +3160,18 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 reason = NpcDashReason::Attack;
             else if (st == NpcState::Retreat)
                 reason = NpcDashReason::Escape;
+            const auto dashPolicyStart = std::chrono::steady_clock::now();
             dashAllowed = npcPolicyAllowsDash(*policy, reason);
+            npcDashPolicyMs += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - dashPolicyStart).count();
         }
         if (dashAllowed)
         {
             bool targetCanSee = !npc.cachedLoSBlocked;
+            const auto dashShouldStart = std::chrono::steady_clock::now();
             dash = shouldDash(npc, difficulty01(npc.difficulty), npc.sensors.targetDistance, cachedWeaponDef, targetCanSee);
+            npcDashShouldMs += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - dashShouldStart).count();
         }
     }
 
@@ -3178,9 +3196,13 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     if (!dash && safeObjectiveRushRoute &&
         npc.behavior.active && npc.behavior.objectiveRush &&
         npc.utilityContext.objectiveKnown && !npc.sensors.hasTarget &&
-        npc.dashCooldown <= 0.0f && npc.body.dash.dashAvailable)
+        npc.dashCooldown <= 0.0f && npc.body.dash.dashAvailable) {
+        const auto dashShouldStart = std::chrono::steady_clock::now();
         dash = shouldDash(npc, difficulty01(npc.difficulty),
                           npc.sensors.targetDistance, cachedWeaponDef, false);
+        npcDashShouldMs += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - dashShouldStart).count();
+    }
 
     // Ultra TDM squad rush: no objective, so dash toward the shared focus or
     // distributed squad slot when the route is safe and the target is far.
@@ -3202,6 +3224,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     }
 
     // Cover seeking
+    npcDecisionDashMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - npcSlowMark).count();
     if (npc.sensors.hasTarget && glm::length(moveDir) > 0.001f)
     {
         bool wantsCover = npc.stateMachine.currentState == NpcState::Recover;
@@ -4693,6 +4717,11 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 
     const double npcSlowTotalMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - npcSlowStart).count();
+    // Untimed remainder. If this is large, a cost sits between the phase marks
+    // (attack/emit tail, pose containment, module call) and needs its own timer.
+    npcTailMs = std::max(0.0, npcSlowTotalMs -
+        (npcSenseMs + npcNavigatorMs + npcDecisionMs + npcPathMs +
+         npcThinkMs + npcPhysicsMs + npcPoseMs + npcCombatMs));
     constexpr double kNpcUpdateBudgetMs = 1000.0 / 60.0;
     if (npcSlowTotalMs > kNpcUpdateBudgetMs) {
         static std::unordered_map<uint32_t, uint32_t> lastSlowUpdateTick;
@@ -4714,9 +4743,14 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                                {"tick_budget_ms", kNpcUpdateBudgetMs},
                                {"over_budget_ratio", npcSlowTotalMs / kNpcUpdateBudgetMs},
                                {"total_ms", npcSlowTotalMs},
+                               {"tail_ms", npcTailMs},
                                {"sense_ms", npcSenseMs},
                                {"think_ms", npcThinkMs},
                                {"decision_ms", npcDecisionMs},
+                               {"decision_nav_ms", npcDecisionNavMs},
+                               {"decision_dash_ms", npcDecisionDashMs},
+                               {"dash_policy_ms", npcDashPolicyMs},
+                               {"dash_should_ms", npcDashShouldMs},
                                {"pick_ms", npcPickMs},
                                {"gather_ms", npcGatherMs},
                                {"commit_ms", npcCommitMs},
@@ -4759,6 +4793,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         uint64_t navCandidates = 0;
         double sense = 0, decision = 0, navigator = 0, path = 0;
         double physics = 0, pose = 0, total = 0, worst = 0;
+        double tail = 0;
+        double decisionNav = 0;
         double physicsConfig = 0, movePre = 0, collision = 0, movePost = 0;
         double facing = 0, animation = 0, aim = 0;
         uint64_t animationSkipped = 0, aimSkipped = 0;
@@ -4787,6 +4823,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     phaseWindow.aim += npcAimMs;
     if (npcAimSkipped) ++phaseWindow.aimSkipped;
     phaseWindow.pose += npcPoseMs;
+    phaseWindow.tail += npcTailMs;
+    phaseWindow.decisionNav += npcDecisionNavMs;
     phaseWindow.total += npcSlowTotalMs;
     if (npcSlowTotalMs > phaseWindow.worst) {
         phaseWindow.worst = npcSlowTotalMs;
@@ -4805,6 +4843,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                            {"navigation_skipped", phaseWindow.navigationSkipped},
                            {"sense_ms", phaseWindow.sense},
                            {"decision_ms", phaseWindow.decision},
+                           {"decision_nav_ms", phaseWindow.decisionNav},
                            {"navigator_ms", phaseWindow.navigator},
                            {"path_ms", phaseWindow.path},
                            {"physics_ms", phaseWindow.physics},
@@ -4818,6 +4857,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                            {"aim_ms", phaseWindow.aim},
                            {"aim_skipped", phaseWindow.aimSkipped},
                            {"pose_containment_ms", phaseWindow.pose},
+                           {"untimed_tail_ms", phaseWindow.tail},
                            {"total_ms", phaseWindow.total},
                            {"worst_actor", phaseWindow.worstActor},
                            {"worst_actor_ms", phaseWindow.worst},

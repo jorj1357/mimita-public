@@ -211,3 +211,15 @@ Proposal: when record_wait_incident creates or appends an over-budget wait issue
 Measurable target: for wait issues created after the change, 100% resolve an existing artifact path + hash at creation and at +7 days, and 0 reviewers report "artifact missing"; current baseline for the 2026-11-22 occurrence is 0/2 artifacts present.
 
 Smallest experiment: add artifact_path + sha256 capture to record_wait_incident for the game-dll branch only, using the already-existing 2026-11-30 attempt artifact .dev/build-timings/game-dll-20261130T064148105783Z-7ba4f1.json as a fixture; create one over-budget wait (or run a unit fixture) and confirm a cold read resolves the file and hash. Owner: root-shared-issue-evidence-rules (this issue); coordinate with issue-d220df93f7cb/build-coordinator so the wait-issue schema change is one patch, not a duplicate.
+
+## Agent suggestion
+
+### 2026-12-02T01:40:13.082Z — issue-review-sweeper
+
+Process proposal from the 2026-12-02 issue-review-sweeper sweep.
+
+Finding (evidence): a high-severity runtime_proven issue (issue-2d4032ac8044, acceptance = aim target vs limb pose vs actor transform vs tick) had tasks=0 and its `evidence` pointer held a PROVEN proof for a DIFFERENT acceptance item (gen 880 weapon-pose reload/save/preview, evidence-d908d7fc1536). Across two independent reviews (2026-11-30 and 2026-12-02) and at least five runs from gen 900-952, no journal contained `anim.pose.aim` or `normal_movement_arm_aim_active=true`, yet the issue stayed in_review with a proven pointer. The current config even carries an explicit unfinished TODO for the configured hybrid arms mode. This is a claim-status / evidence-link gap: a proven pointer can mask an unproven acceptance.
+
+Measurable target: 0 behavior issues whose `evidence` result=proven lacks the acceptance-critical event or field predicate; 100% of runtime_proven behavior issues carry at least one proof task (or a reasoned exemption) within one sync of intake. Baseline: issue-2d4032ac8044 has tasks=0 and a mismatched proven pointer.
+
+Smallest experiment (no source/build required): for issue-2d4032ac8044 add a proof task with required event `anim.pose.aim` and field predicate `normal_movement_arm_aim_active=true`; make `proof verify`/issue readiness WARN (not fail) when the issue evidence pointer lacks that event or predicate. Run one `agent-coord.py sync` and confirm the board/review flags the issue as unproven.

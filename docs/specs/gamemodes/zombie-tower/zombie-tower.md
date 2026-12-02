@@ -1,3 +1,32 @@
+2026 12 02 0637 jojr
+
+what blocking zombie tower from gettting made
+
+how come zombie tower got so far then stopped
+- bc belnder
+the tower was 100 floors
+that is a lot floors
+so i didnt finish it yet
+
+but
+we maed huge tower
+we made 
+bunch of monsters
+
+monsters dont have animations uet
+the do have sounds tho 
+
+so just needs wiring and stuff
+
+and need to focus on the actual for real gme mkaing the game work better 
+
+but whats blocking it
+
+there is no monster special behavior
+the mosnters have normal arcade collisions nad no special animations even tho i amde all speical animations for them 
+the zombie tower doenst exist as 1 whoel good enough unit in m opinionm , just unfinished versions that are kinda too big 
+zombie tower infinite could be matbe  thing  
+
 2026 11 01 1224 jorj
 more monster ideas
 
