@@ -218,6 +218,29 @@ void registerAimCommands()
         }
     }, "2026-11-26", CommandCategory::Player);
 
+    Terminal::instance().registerCommand({
+        "anim_lead_probe",
+        "Start per-second grounded lead-foot evidence for the local player or a named actor",
+        "anim_lead_probe [actor]",
+        [](const std::vector<std::string>& args) {
+            const std::string actor = args.empty() ? THE_PLAYER.username
+                                                   : args[0];
+            if (actor.empty()) {
+                Terminal::instance().addLog(
+                    "[ANIM] lead probe needs a local player or actor name");
+                return;
+            }
+            setAnimationTetherDiagnosticActor(actor);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Avatar, StructuredLevel::Important,
+                "anim.lead.settings", "animation-lead",
+                "lead-foot proof started for actor", 0,
+                nlohmann::json{{"actor", actor}});
+            Terminal::instance().addLog(
+                "[ANIM] lead probe actor=" + actor);
+        }
+    }, "2026-12-03", CommandCategory::Player);
+
     // ── Animation editor backend (2026-11-27) ─────────────────────
     // GUI/stateful editor is the next layer; these commands are the stable
     // surface: list numbered clips, play/loop, stop, scrub a tick, choose gizmo.

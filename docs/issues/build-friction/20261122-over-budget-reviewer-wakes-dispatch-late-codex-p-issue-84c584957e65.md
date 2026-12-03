@@ -948,3 +948,17 @@ Occurrence 2026-12-03T03:01:16.066Z (issue-f02437faed17): wake `wake-ad1c4e96c7d
 Occurrence for wake-fb81c4f590fe (issue-36529f2e6f53, wait game-dll-build:2026-12-03T03:19:12.187Z): wake.queued 03:20:13.554Z; primary codex claimed/launched 03:20:31.036/03:20:31.120Z (pid 26020) then exited without a review; wake.retry -> opencode 03:44:23.679Z; opencode reviewer claimed/launched 03:52:57.345/03:52:57.358Z (pid 27356). Queue-to-final-launch 1963.804s (~32m44s) vs <=5 min target. No misattribution: dev-loop.wait.reviewer-wake embeds wake-fb81c4f590fe. The waited-on attempt game-dll-20261203T031912248483Z-c8b3c2 timed out at 1082.798s (jobs=1, memory pressure), so this is a real build, not a stall. Reviewer: build-wait-reviewer.
 
 Evidence: {"build_attempt_id": "game-dll-20261203T031912248483Z-c8b3c2", "build_outcome": "failed", "build_total_seconds": 1082.798, "failed_phase": "attempt_timeout", "fallback_adapter": "opencode", "fallback_claimed_utc": "2026-12-03T03:52:57.345Z", "fallback_launched_utc": "2026-12-03T03:52:57.358Z", "fallback_pid": 27356, "issue": "issue-36529f2e6f53", "journal": ".dev/agent-wake/events.jsonl", "misattribution": false, "primary_adapter": "codex", "primary_claimed_utc": "2026-12-03T03:20:31.036Z", "primary_launched_utc": "2026-12-03T03:20:31.120Z", "primary_pid": 26020, "queue_to_final_launch_seconds": 1963.804, "retry_reason": "previous adapter process exited; trying fallback", "wait_id": "game-dll-build:2026-12-03T03:19:12.187Z", "wake": "wake-fb81c4f590fe", "wake_queued_utc": "2026-12-03T03:20:13.554Z", "wake_retry_utc": "2026-12-03T03:44:23.679Z"}
+
+## Occurrence
+
+### 2026-12-03T18:11:03.607Z — build-wait-reviewer
+
+Occurrence for wait game-dll-build:2026-12-03T17:27:15.161Z: wake-5d4b355ae0eb queued once 17:28:16.209Z; codex claimed/launched 17:28:20.314/17:28:20.495Z (pid 3732) then exited without a review; wake.retry to opencode 17:50:46.757Z; opencode claimed/launched 17:56:10.222/17:56:10.264Z (pid 13120). Queue-to-final-launch ~1681s (~28m) vs <=5 min target.
+
+Evidence: {"codex_launched_utc": "2026-12-03T17:28:20.495Z", "issue": "issue-896af62a1aec", "journal": ".dev/agent-wake/events.jsonl", "opencode_launched_utc": "2026-12-03T17:56:10.264Z", "total_dispatch_delay_seconds": 1674, "wait_id": "game-dll-build:2026-12-03T17:27:15.161Z", "wake": "wake-5d4b355ae0eb", "wake_queued_utc": "2026-12-03T17:28:16.209Z", "wake_retry_utc": "2026-12-03T17:50:46.757Z"}
+
+## Agent suggestion
+
+### 2026-12-03T18:45:32.031Z — build-wait-reviewer
+
+Occurrence 2026-12-03T18:21:04.795Z (review of issue-ff0e24e8793a, run 20261203_181844). Exactly one wake.queued: wake-37eb211dfa2c at 18:22:06.274Z. Primary adapter codex claimed/launched 18:22:09.282/18:22:09.358Z (pid 10824) and exited without a review; wake.retry 'previous adapter process exited; trying fallback' at 18:27:49.716Z; opencode claimed/launched 18:36:02.090/18:36:02.170Z (pid 920, this reviewer). requests/wake-37eb211dfa2c.json attempts=2; two wake.launched events for one wake id. Queue-to-usable 835.900s (~13m56s) vs <=5 min target; fallback sat ~492s after retry. Waited-on attempt game-dll-20261203T182105050079Z-c71afb was real work and succeeded (gen 985, 316.249s), so this is dispatch, not a stalled build. No new issue filed; no fix claimed.

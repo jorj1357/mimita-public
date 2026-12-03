@@ -1214,3 +1214,40 @@ Acceptance: an NPC shooting a visible player or hostile NPC produces
 `npc.shot.hit_entity=true`, `npc.damage-sync`, and `server.damage.applied` with
 `attacker_type="npc"`; `npc.shot.hitboxes` is absent after the fix.
 
+## NPC root containment and bounded recovery (2026-12-03)
+
+Measured on gen 983, live run `20261203_172446` (juggernaut horde, ~100 NPCs):
+`npc.root.pushout` 1,062 with 536 rejected, and 21,818 `npc.stuck-episode`
+records. The current pushout picks the nearest enclosing face, and the caller
+rejects that correction when it points down, which is the common case for a
+floor slab. The actor then falls back to a standing-point search or a respawn.
+This is a containment failure, not an intentional hold.
+
+Rules:
+
+- A pushout that clears penetration must not be rejected only because its
+  normal points down. Choose the smallest exit whose normal is **not downward**
+  first; use a downward exit only when no non-downward exit exists inside the
+  configured `maxSolidPushOut` budget. This is a candidate-order change in the
+  shared pushout owner, not a new collision path.
+- Every accepted correction records `npc.root.pushout` with the chosen axis,
+  `solid_id`, `from`, `to`, and `correction`. A rejection is recorded as
+  `npc.root.pushout.rejected` with `reason`, `solid_id`, and the rejected
+  correction, and only when no ordered candidate clears containment.
+- If no candidate clears containment within the bounded candidate/time budget,
+  the actor recovers at the last validated safe point, or at a validated
+  reachable spawn when no safe point exists. Emit
+  `npc.recovery.teleport{ticks, solid_id, from, to, reason}` so the jump is
+  visible in the journal instead of an unexplained displacement.
+- `npc.stuck-episode` carries `duration_s`, `reason`, `solid_id` when known,
+  start/end position, net displacement, and the recovery count. A stuck episode
+  is not "recovered" until the actor has moved clear for the configured clear
+  window; a zero-progress actor inside geometry must recover, not idle.
+- Recovery stays on the fixed 60 Hz tick and inside the existing candidate and
+  time budgets; no new per-tick allocation or unbounded scan.
+
+Acceptance: in a pinned 100-NPC horde run, no living NPC remains inside a
+closed solid or stationary without an explicit recovery/action state for more
+than 1 s; `npc.root.pushout.rejected` only appears when no ordered exit clears;
+every forced displacement has a matching `npc.recovery.teleport`.
+

@@ -30,11 +30,13 @@
 // "actorTriangleSolver" toggle is off.
 // DO NOT DELETE until the legacy pipeline is removed AND human gameplay testing
 // proves the triangle path in Dust 3 Siberia, Trainkinda, and Chain of Judgement.
-void doFloorRecovery(Player& p, const World& world, bool& groundedThisFrame)
+void doFloorRecovery(Player& p, const World& world, bool& groundedThisFrame,
+                     bool transformsCurrent)
 {
     auto t0 = std::chrono::steady_clock::now();
     {
-        p.updateModelWorldTransforms();
+        if (!transformsCurrent)
+            p.updateModelWorldTransforms();
         Capsule fCap = p.getCapsule();
         float feetZ = fCap.a.z - fCap.r;
         std::vector<int> fCandidates = gatherGLBTriangles(world, fCap, glm::vec3(0.0f), "Player_Capsule_FloorRecovery");

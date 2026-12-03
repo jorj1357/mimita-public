@@ -766,6 +766,13 @@ bool NpcNavGraph::findOneRoute(const World& world, const NpcNavGraphSettings& s,
         auto it = mChunks.find(chunkKey(c));
         if (it == mChunks.end()) continue;
         for (const GraphNode& n : it->second.nodes) {
+            // Node flattening is O(ring size) and used to run unchecked, so a
+            // huge chunk ring could spend the whole tick before the first budget
+            // test. Bail out and let the caller keep the local planner.
+            if ((nodes.size() & 4095u) == 0u && overBudget()) {
+                if (budgetExceeded) *budgetExceeded = true;
+                return false;
+            }
             index[n.id] = (int)nodes.size();
             SearchNode sn;
             sn.id = n.id;
@@ -783,6 +790,10 @@ bool NpcNavGraph::findOneRoute(const World& world, const NpcNavGraphSettings& s,
         int best = -1;
         float bestD = std::numeric_limits<float>::max();
         for (int i = 0; i < (int)nodes.size(); ++i) {
+            if ((i & 4095) == 4095 && overBudget()) {
+                if (budgetExceeded) *budgetExceeded = true;
+                return -1;
+            }
             const glm::vec3 d = nodes[(size_t)i].node->pos - p;
             const float dd = glm::dot(d, d);
             if (dd < bestD) { bestD = dd; best = i; }
@@ -816,7 +827,10 @@ bool NpcNavGraph::findOneRoute(const World& world, const NpcNavGraphSettings& s,
     open.push({nodes[(size_t)startIdx].f, nextOpenOrder++, startIdx});
     std::uint32_t expansions = 0;
     while (!open.empty()) {
-        if ((++expansions & 511u) == 0u && overBudget()) {
+        // The clock check bounds the overshoot; the expansion interval sets the
+        // worst case between checks. 512 expansions previously allowed a
+        // 10-16 ms overshoot over the 6 ms budget (measured), so check every 64.
+        if ((++expansions & 63u) == 0u && overBudget()) {
             if (budgetExceeded) *budgetExceeded = true;
             return false;
         }

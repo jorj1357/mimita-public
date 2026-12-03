@@ -98,6 +98,58 @@ bool profileBindingHeld(const VehicleProfile* profile, const char* logical)
     return commands.getState(binding).held;
 }
 
+float groundedWheelZSpread(const VehicleState& state)
+{
+    float minZ = 1.0e9f;
+    float maxZ = -1.0e9f;
+    int count = 0;
+    for (const VehicleWheelState& wheel : state.wheels)
+    {
+        if (!wheel.grounded && !wheel.rayHit)
+            continue;
+        if (!wheel.grounded)
+            continue;
+        minZ = std::min(minZ, wheel.contactPoint.z);
+        maxZ = std::max(maxZ, wheel.contactPoint.z);
+        ++count;
+    }
+    return count >= 2 ? maxZ - minZ : 0.0f;
+}
+
+nlohmann::json wheelContactRecords(const VehicleState& state)
+{
+    nlohmann::json wheels = nlohmann::json::array();
+    for (size_t i = 0; i < state.wheels.size(); ++i)
+    {
+        const VehicleWheelState& wheel = state.wheels[i];
+        wheels.push_back({
+            {"index", i},
+            {"grounded", wheel.grounded},
+            {"ray_hit", wheel.rayHit},
+            {"contact_point", {wheel.contactPoint.x, wheel.contactPoint.y,
+                               wheel.contactPoint.z}},
+            {"contact_normal", {wheel.contactNormal.x,
+                                wheel.contactNormal.y,
+                                wheel.contactNormal.z}},
+            {"normal_world_z", wheel.contactNormal.z},
+            {"compression_m", wheel.compression},
+            {"suspension_length_m", wheel.suspensionLength},
+            {"load_n", wheel.load},
+            {"triangle_id", wheel.contactTriangleId},
+            {"world_center", {wheel.worldCenter.x, wheel.worldCenter.y,
+                              wheel.worldCenter.z}},
+        });
+    }
+    return wheels;
+}
+
+const char* contactPartsLabel(int grounded, int wheelCount)
+{
+    if (grounded <= 0)
+        return "chassis";
+    return grounded == wheelCount ? "wheels" : "partial_wheels";
+}
+
 float wheelInertia(const VehicleWheelSpec& wheel);
 float sampleTorque(const VehicleSpec& spec, float rpm);
 float gearRatio(const VehicleSpec& spec, int gear);
@@ -4136,11 +4188,18 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     if (!state.wasSleeping && entity.sleeping)
     {
         state.wasSleeping = true;
-        const bool roofRest = state.upDotWorldUp <= -0.95f;
-        const bool tiltedRest = state.upDotWorldUp <= 0.95f && !roofRest;
+        const float restSpread = groundedWheelZSpread(state);
+        const bool restPlaneOk =
+            grounded == wheelCount && restSpread <= 0.02f;
+        const bool roofRest = state.upDotWorldUp <= -0.90f;
+        const bool wheelRest = state.upDotWorldUp > 0.95f &&
+                               grounded == wheelCount && restPlaneOk;
+        const bool edgeRest = !roofRest && !wheelRest;
+        const char* restPose =
+            roofRest ? "roof" : (wheelRest ? "wheels" : "edge");
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
-            tiltedRest ? "vehicle.rest.tilted" : "vehicle.rest",
+            edgeRest ? "vehicle.rest.edge" : "vehicle.rest",
             std::to_string(state.id),
             "body came to rest through contact physics", tick,
             {{"vehicle_id", state.id},
@@ -4150,9 +4209,13 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                               state.upDotWorldUp, -1.0f, 1.0f)))},
              {"wheel_mask", state.wheelMask},
              {"wheels_contact", grounded},
-             {"settled_on_wheels",
-              state.upDotWorldUp > 0.95f && grounded == wheelCount},
-             {"tilted", state.upDotWorldUp <= 0.95f},
+             {"settled_on_wheels", wheelRest},
+             {"tilted", edgeRest},
+             {"rest_pose", restPose},
+             {"contact_parts", contactPartsLabel(grounded, wheelCount)},
+             {"wheel_contact_z_spread_m", restSpread},
+             {"support_plane_ok", restPlaneOk},
+             {"wheels", wheelContactRecords(state)},
              {"speed_mps", glm::length(entity.velocity)},
              {"mass_kg", entity.mass}},
             __FILE__, __LINE__, __func__);
@@ -4282,6 +4345,38 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
              {"ballcam", state.ballCam}},
             __FILE__, __LINE__, __func__);
 
+        // Truth-layer bounce transition: first wheel contact after an airborne
+        // tick. A real bounce is upward velocity after contact, not the
+        // periodic `vehicle.bounce` sample. Chassis/roof contacts are separate.
+        const bool wheelSupportTransition =
+            !state.previousTickWheelGrounded && grounded > 0;
+        if (wheelSupportTransition && state.previousTickVelocityZ < -0.5f &&
+            entity.velocity.z > 0.05f)
+        {
+            const float spread = groundedWheelZSpread(state);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.bounce_detected", std::to_string(state.id),
+                "wheel-supported touchdown produced upward velocity", tick,
+                {{"vehicle_id", state.id},
+                 {"contact_part", contactPartsLabel(grounded, wheelCount)},
+                 {"support_transition", "air_to_wheel"},
+                 {"vz_before", state.previousTickVelocityZ},
+                 {"vz_after", entity.velocity.z},
+                 {"rebound_mps", std::max(0.0f, entity.velocity.z)},
+                 {"impact_speed_mps", glm::length(entity.velocity)},
+                 {"apex_height_m", state.apexHeightM - state.takeoffHeightM},
+                 {"wheel_mask", state.wheelMask},
+                 {"wheels_contact", grounded},
+                 {"wheel_contact_z_spread_m", spread},
+                 {"support_plane_ok",
+                  grounded == wheelCount && spread <= 0.02f},
+                 {"tilt_deg", glm::degrees(std::acos(std::clamp(
+                                  up.z, -1.0f, 1.0f)))},
+                 {"wheels", wheelContactRecords(state)}},
+                __FILE__, __LINE__, __func__);
+        }
+
         if (supported)
             ++state.groundedRunTicks;
         else
@@ -4317,6 +4412,14 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                     landingPenetration = std::max(
                         landingPenetration,
                         std::max(0.0f, -wheel.suspensionLength));
+            const float landingSpread = groundedWheelZSpread(state);
+            const bool landingPlaneOk =
+                grounded == wheelCount && landingSpread <= 0.02f;
+            const bool edgeLanding = grounded > 0 && !landingPlaneOk;
+            const char* landingParts =
+                contactPartsLabel(grounded, wheelCount);
+            const nlohmann::json landingWheels =
+                wheelContactRecords(state);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Physics, StructuredLevel::Important,
                 "vehicle.landing", std::to_string(state.id),
@@ -4332,16 +4435,38 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"wheel_mask", state.wheelMask},
                  {"wheels_contact", grounded},
                  {"settled_on_wheels",
-                  up.z > 0.95f && grounded == wheelCount},
+                  up.z > 0.95f && grounded == wheelCount &&
+                      landingPlaneOk},
                  {"max_penetration_m", landingPenetration},
                  {"surface_normal_z", landingNormalZ},
-                 {"contact_parts",
-                  state.wheelMask == 0 ? "chassis" : "wheels"},
+                 {"contact_parts", landingParts},
+                 {"wheel_contact_z_spread_m", landingSpread},
+                 {"support_plane_ok", landingPlaneOk},
+                 {"edge_contact", edgeLanding},
+                 {"wheels", landingWheels},
                  {"angular_speed", glm::length(entity.angularVelocity)},
                  {"pitch_rate_local", glm::dot(entity.angularVelocity, right)},
                  {"roll_rate_local",
                   glm::dot(entity.angularVelocity, forward)}},
                 __FILE__, __LINE__, __func__);
+            if (edgeLanding)
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics,
+                    StructuredLevel::Important,
+                    "vehicle.landing.edge", std::to_string(state.id),
+                    "landing arrived on an edge or partial wheel support",
+                    tick,
+                    {{"vehicle_id", state.id},
+                     {"wheel_mask", state.wheelMask},
+                     {"wheels_contact", grounded},
+                     {"contact_parts", landingParts},
+                     {"wheel_contact_z_spread_m", landingSpread},
+                     {"support_plane_ok", false},
+                     {"surface_normal_z", landingNormalZ},
+                     {"wheels", landingWheels}},
+                    __FILE__, __LINE__, __func__);
+            }
             if (state.localDriver && !mServerProcess)
             {
                 const float impact = glm::length(entity.velocity);
@@ -5915,6 +6040,11 @@ void VehicleSystem::update(float dt, const World& world)
                 "sampled vehicle origin and per-part state",
                 simulationTick, fields, __FILE__, __LINE__, __func__);
         }
+
+        // Truth-layer transition state for the next fixed tick. Keep this at
+        // the end so it reflects the final contact/velocity after all forces.
+        state.previousTickVelocityZ = entity.velocity.z;
+        state.previousTickWheelGrounded = grounded > 0;
     }
 
     static uint64_t sLastPerfTick = 0;

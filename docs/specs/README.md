@@ -30,21 +30,25 @@ explained away.
    events that mean bad behavior/inaccuracy, and the accuracy indicators. This
    comes before the design details.
 3. Current state/facts the spec must respect.
-4. Terms.
-5. Design/desired behavior (mechanism may change; outcomes may not).
-6. Ordering, authority, and ownership rules.
-7. Failure modes and explicit overflow/recovery behavior.
-8. Performance budgets and measurement method.
-9. Acceptance expressed as the event contract plus observed behavior.
-10. History: related regressions, what was tried, what did not work, what works
+4. **Existing owners / reuse map** — exact code owners (file/function) that
+   already exist for this behavior, or an explicit statement that none exist.
+   This is required so an agent does not re-implement a path that is already in
+   the tree. Name the file and function; do not write "search for it".
+5. Terms.
+6. Design/desired behavior (mechanism may change; outcomes may not).
+7. Ordering, authority, and ownership rules.
+8. Failure modes and explicit overflow/recovery behavior.
+9. Performance budgets and measurement method.
+10. Acceptance expressed as the event contract plus observed behavior.
+11. History: related regressions, what was tried, what did not work, what works
     now.
-11. Open decisions. They stay in the spec. Every agent MUST surface any open
+12. Open decisions. They stay in the spec. Every agent MUST surface any open
     decision when reading, discussing, or changing the spec, and resolve it in
     the spec (never only in chat). An open decision blocks calling the spec
     agreed, not reading or implementing a later phase.
-12. Review checklist naming the companion specs and code.
-13. Migration phases, each independently buildable and provable.
-14. Decision log (date, decision, rationale, context/issue id, agreed by).
+13. Review checklist naming the companion specs and code.
+14. Migration phases, each independently buildable and provable.
+15. Decision log (date, decision, rationale, context/issue id, agreed by).
 
 ## Event standard
 

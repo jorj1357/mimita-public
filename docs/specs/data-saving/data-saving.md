@@ -1673,29 +1673,26 @@ Production deployment still requires the reviewed branch/commit and the
 existing VPS deployment procedure. Source tests are not proof of the live
 two-client acceptance sequence in section 49.
 
-# 56. Local mode points (future casual progression)
+# 56. Mode points (owned by the mode-points ledger)
 
-Some modes may award points that belong only to that mode. These points are
-separate from account-level gold, XP, kills, deaths, and playtime defined
-above. The first use is casual and local:
+Mode-scoped points are no longer defined inline here. The single owner is
+[`mode-points-ledger.md`](mode-points-ledger.md).
 
-- Surviving a Survive the Disasters round awards 100 local mode points.
-- Completing the full Zombie Tower run awards 1,000 local mode points when
-  that future progression slice is implemented.
-- Example future upgrade prices are 10 or 50 points; each mode must define its
-  actual upgrade catalog and balance before purchases are implemented.
+Current direction:
 
-Keep these values on the player's device and label them as local, unverified
-progress. Do not sync, expose on public profiles, or use them for competitive
-leaderboards until a trust and integrity design is approved. A local save can
-be changed or lost; it is not anti-cheat evidence and must not affect the
-server-authoritative account totals in this document.
+- Survive the Disasters awards **100 non-spendable survival points** per human
+  survivor per disaster.
+- Survival points are server-tracked and mirrored locally; they never decrease
+  and are never spent.
+- Tool unlocks use lifetime thresholds; unlocking does not subtract points.
+- RPG world gold remains a separate spendable currency.
+- A future MiMITA-wide or real-world-value currency remains separate and
+  unapproved ([proposal](real-world-value-currency-proposal.md)).
+- Zombie Tower and other modes must use the same ledger contract, not a new
+  points file or table.
 
-The existing authenticated database path remains the authority for the
-account-level statistics above. Local mode points are a deliberate,
-unranked carve-out, not a migration of those statistics away from the
-database. Multi-device synchronization and distributed storage are future
-design work.
+This section intentionally does not repeat the ledger schema, duplicate rules,
+events, or acceptance. Update `mode-points-ledger.md` instead.
 
 # 57. World-project data boundary — 2026-11-05
 

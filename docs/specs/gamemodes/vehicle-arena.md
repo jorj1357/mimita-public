@@ -552,6 +552,70 @@ run `20261128_211911` collected two small pads and landed with `wheel_mask 15`,
 `up_dot 1.0`, and zero penetration. A big-pad pickup and a human visual glance
 at the spheres/timers are still unmeasured.
 
+### 11.2 Device backends and trigger conventions (2026-12-03)
+
+The same logical trigger has two observed wire conventions. They must not be
+guessed from live input.
+
+| Backend | Detection | Axes | Released | Pressed | Normalization |
+|---|---|---|---:|---:|---|
+| GLFW standard mapping | `standard_mapping=true`, device id >= 0 | 4/5 | -1.0 | +1.0 | `clamp((raw + 1) / 2, 0, 1)` |
+| Raw DualShock 4 HID | device id -2, `hidDs4Parse` | 4/5 | 0.0 | 1.0 | `clamp(raw, 0, 1)` |
+
+- `rest` is the released value. Latch it only while the trigger is released;
+  never update it from a live pressed sample.
+- Select the normalization explicitly from the active backend. Do not
+  auto-guess the convention from the first 30 frames.
+- Keep backend selection and calibration sticky for the same physical
+  controller. A raw-HID/GLFW flip must not learn a new rest or blank throttle.
+  Switch backends only after sustained read failure.
+- Use deadzone 0.02, upperDeadzone 0.85, and a release snap at <= 0.03.
+- `input.gamepad.state` must log backend, raw axes 4/5, latched rest, hi/lo,
+  and normalized throttle/brake at least once per second.
+- A released pad must log `throttle=0` and `brake=0`; a full R2/L2 press must
+  log `1.0` for that channel.
+- Regression evidence: run `20261203_173022` raw HID axis 5 reached 1.0 while
+  normalized throttle stayed 0.0; run `20261203_170530_01` logged raw axes 0.0
+  with throttle=brake=0.5783132314682007. The detail record is
+  `docs/regressions/vehicles/vehicle-trigger-calibration-REG-2026-12-03.md`.
+
+### 11.3 Control ownership and coverage (2026-12-03)
+
+Every logical control must name its binding owner, its runtime consumer, and a
+proof event. A text match is a candidate consumer, not proof that the correct
+owner was reached.
+
+| Control group | Binding owner | Intended runtime consumer | Proof |
+|---|---|---|---|
+| throttle, brake, reverse | vehicle profile + `config/input/gamepad.json` | `VehicleSystem::readLocalInput` | `vehicle.input.local` |
+| steer, pitch, yaw, roll | vehicle profile + `gamepad.json` | `VehicleSystem::readLocalInput` | `vehicle.input.local` |
+| jump, boost, powerslide, air roll | vehicle profile + `gamepad.json` | `VehicleSystem` jump/boost/air-control path | `vehicle.input.local` |
+| ball cam | vehicle profile + `gamepad.json` | `pollLocalBallCam` | `vehicle.ballcam` |
+| R3 look behind | `gamepad.json` | `src/engine/engine-tick-camera.cpp` | `vehicle.camera.applied` |
+| right-stick swivel | `gamepad.json` + `config/cameras/vehicle-camera.json` | `src/engine/engine-tick-camera.cpp` | `vehicle.camera.applied` |
+| D-pad left freeplay pass | `gamepad.json` (missing) | freeplay pass path (missing) | `arena.ball.pass` |
+
+- The generic coverage contract is
+  `docs/specs/dev-loop/search-and-reference-coverage.md`.
+- Run `python devscripts/check-control-coverage.py` after changing a binding,
+  action, or consumer. It must report every item as consumed or as a declared
+  known gap with an issue id.
+- `passBall` is a declared known gap until the freeplay pass is implemented.
+  It must remain visible in the report; do not hide it with an ignore list.
+- Before saying a control is missing, follow the search record in the coverage
+  spec: recursive search over `src`, `config`, and `docs`, plus a positive
+  control. R3 is camera-owned; throttle is vehicle-owned.
+
+### 11.4 Focus and capture (2026-12-03)
+
+- Local visible freeplay uses `capture_mode="always"` so clicking another
+  window does not silently kill the car.
+- Networked clients keep `capture_mode="focused"`, but must show a visible
+  `INPUT MUTED - click the game window` state and log
+  `input.gamepad.muted` / `input.gamepad.resumed`.
+- Focus loss must zero the axes and not leave a stuck throttle, but the muted
+  state must be visible before the player thinks the controller is broken.
+
 ## 12. Arena authoring (2026-11-05)
 
 Arena geometry, ball spawn, goals, kickoffs, and boost pads are authored through

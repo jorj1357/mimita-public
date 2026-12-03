@@ -1434,8 +1434,23 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
     }
 
     const uint8_t networkWeapon = networkWeaponTypeForDefinition(definition);
+    const bool scheduledRelease =
+        shooter.scheduledReleaseRequestId != 0 &&
+        shooter.scheduledReleaseRequestId == requestId;
+    const uint32_t fireViewTick = estimateServerRewindTick(
+        shooter, clientSimulationTick, tick);
+    // A queued shot must be measured against the pose the shooter had when it
+    // was requested, not wherever they have moved during the wait.
+    glm::vec3 referencePos = shooter.pos;
+    if (scheduledRelease)
+    {
+        glm::vec3 queuedPos;
+        float queuedYaw = shooter.yaw;
+        if (getPlayerPoseAtTick(shooter, fireViewTick, queuedPos, queuedYaw))
+            referencePos = queuedPos;
+    }
     const float originDistance = finiteVec(origin)
-        ? glm::length(origin - shooter.pos)
+        ? glm::length(origin - referencePos)
         : 99999.0f;
     const float directionLength = finiteVec(direction)
         ? glm::length(direction)
@@ -1474,8 +1489,15 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
     // rejected for ammo. The server-side counter stays informational.
     const bool consumesAmmo = definition.magazineSize > 0;
 
-    constexpr uint64_t COOLDOWN_GRACE_TICKS = 2;
-    if (tick + COOLDOWN_GRACE_TICKS < runtime.nextAllowedFireTick)
+    // Wall-clock cadence owner. The outer attack path already queued or
+    // released this request; this guard protects direct callers and keeps the
+    // rounds-per-second independent of the server tick rate.
+    const uint32_t cadenceMs = definition.fireDelay > 0.0f
+        ? (uint32_t)std::max(1.0, std::round(definition.fireDelay * 1000.0))
+        : 0u;
+    const uint64_t now = nowMs();
+    if (!scheduledRelease && cadenceMs > 0 && runtime.lastFireMs != 0 &&
+        now < runtime.lastFireMs + cadenceMs)
     {
         result.reason = 1;
         result.magazineAmmo = runtime.magazineAmmo;
@@ -1502,8 +1524,6 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
         auto it = definition.customParams.find(key);
         return it != definition.customParams.end() ? it->second : fallback;
     };
-    const uint32_t fireViewTick = estimateServerRewindTick(
-        shooter, clientSimulationTick, tick);
     const int pelletCapacity = std::clamp(definition.pelletCount, 1,
                                           MAX_PELLETS_PER_BLAST);
     glm::vec3 pelletDirections[MAX_PELLETS_PER_BLAST]{};
@@ -1523,10 +1543,13 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
         fireViewTick > 0 && fireViewTick < tick ? tick - fireViewTick : 0,
         networkWeaponTypeName(networkWeapon));
 
-    if (consumesAmmo && runtime.magazineAmmo > 0)
+    if (!scheduledRelease && consumesAmmo && runtime.magazineAmmo > 0)
         --runtime.magazineAmmo;
-    runtime.nextAllowedFireTick = (uint64_t)tick +
-        (uint64_t)std::ceil(cfg.fireDelay * SERVER_TICK_RATE);
+    runtime.lastFireMs = scheduledRelease ? shooter.scheduledReleaseMs : now;
+    runtime.nextAllowedFireTick = cadenceMs > 0
+        ? (uint64_t)tick + (uint64_t)std::ceil(
+              (double)cadenceMs * (double)SERVER_TICK_RATE / 1000.0)
+        : (uint64_t)tick;
     runtime.reloading = false;
     runtime.reloadCompleteTick = 0;
     ++runtime.stateRevision;

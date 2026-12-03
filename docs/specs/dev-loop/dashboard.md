@@ -22,6 +22,9 @@ not a cached daemon phase:
 - stage and phase elapsed time;
 - dependency-prepass parsed/total files and current file;
 - object-scan/compile completed/total and percentage;
+- while compilation is active, show the actual compiler completion count as
+  `compiled / total source units` in the prominent attempt line instead of the
+  wall-clock attempt duration;
 - last progress timestamp/age;
 - health (`LIVE`, `SLOW`, `NO PROGRESS`, `FAILED`, `PUBLISHED`);
 - source generation, published generation, artifact identity, and pending notes.
@@ -55,6 +58,22 @@ elapsed timer and show the active phase/subphase duration. Do not leave a blank
 progress card or invent a percentage. A DLL that is newer than the last
 activation event is marked published but not proven active. Refresh reads only
 bounded attempt summaries and the tail of the current server journal.
+
+A successfully published build remains visibly complete after the worker
+returns to idle. When progress reports `published`/`done` and
+`completed >= total > 0`, keep the bar filled to 100% and label it
+`PUBLISHED · game-gN.dll · 100%`; do not replace it with an empty bar or an
+`IDLE · last published` message. A no-op publication is shown as complete too.
+The normal idle state is reserved for a period with no active or queued
+generation and no completed attempt to display.
+
+The dashboard also shows a prominent `LAST GAME CLIENT EXIT` line from
+`.dev/last-game-client-exit.json`, including UTC time, run and instance, PID,
+exit code in decimal and hexadecimal, best available classification, the last
+client-journal event, and a crash-artifact path when one exists. Unknown cause
+stays labeled unknown; the dashboard may show that a generation swap was the
+last observed event but must not state that it caused the exit without crash or
+exit evidence.
 
 ## Dashboard presence policy
 
@@ -280,7 +299,9 @@ launch path; discovery itself does not adopt or relabel an external process.
   request IDs as separate DLLs.
 - During dependency scanning and compilation, show resolved source units over
   the worker's source total, with a percentage derived only from that
-  denominator, elapsed time, and currently compiling source paths. Show link,
+  denominator, and currently compiling source paths. During compilation, the
+  prominent attempt line shows actual compiled source units over the worker's
+  source total; do not use elapsed seconds as the main progress value. Show link,
   validation, publication, and runtime activation as named phases without
   inventing percentages for them.
 - Explain `[CXX]` as compiled and `[SKIP]` as an existing dependency-clean

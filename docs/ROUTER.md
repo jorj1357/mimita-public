@@ -56,15 +56,17 @@ behavior is still wrong, the spec must be edited.
 2. Read this router.
 3. Classify the task.
 4. Read the relevant specification first.
-5. Read related architecture and workflow documents.
-6. Read the required focused skills, including
+5. Read the spec's **Existing owners / reuse map** before searching for or adding
+   code. If the spec has no reuse map, add one or state that no owner exists.
+6. Read related architecture and workflow documents.
+7. Read the required focused skills, including
    `docs/skills/spec-behavior-review-v1.md` for behavior changes or spec review.
-7. Inspect the current code and pre-existing changes.
-8. Compare the implementation with the specification.
-9. Make the smallest correct change.
-10. Run focused validation and build when required.
-11. Write one changelog file immediately before completion.
-12. Report evidence separately from human review still needed.
+8. Inspect the current code and pre-existing changes.
+9. Compare the implementation with the specification.
+10. Make the smallest correct change.
+11. Run focused validation and build when required.
+12. Write one changelog file immediately before completion.
+13. Report evidence separately from human review still needed.
 
 ## Route priority
 
@@ -94,6 +96,12 @@ systems first. Use this default order:
 | Damage, weapons, knockback | `docs/specs/weapons/weapons.md`, `docs/specs/networking/networking.md`, `docs/specs/networking/contact-authority.md`, `docs/specs/networking/visible-hit-volumes.md`, `docs/specs/networking/npc-damage-batching.md` |
 | Destructible world, map cuts, physical fragments, map reset | `docs/specs/destructible-world/destructible-world.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/networking/networking.md` |
 | Movement, physics, collision | `docs/specs/movement/movement.md`, `docs/architecture/collision/collision.md` |
+| Flat slopes, per-face movement surfaces, momentum-preserving step-up, ladders, or swimming | `docs/specs/movement/surface-traversal.md`, `docs/specs/movement/ladders.md`, `docs/specs/movement/swimming.md`, `docs/specs/entity-editor/entity-editor.md` |
+| Survive the Disasters, infinite disaster loop, 10-actor roster, shop pads, per-round map reset | `docs/specs/gamemodes/survive-the-disasters.md`, `docs/specs/gamemodes/survive-arena.md`, `docs/specs/gamemodes/mode-packs.md` |
+| Server-to-all announcement, mode result message, or "Nobody survived!" | `docs/specs/networking/server-notifications.md`, `src/network/server-gamemode.cpp` (`broadcastCommunityNotification`) |
+| NPC actor chat, speech bubbles, or NPC emotion | `docs/specs/npc-behavior/actor-chat-and-emotion.md`, `docs/specs/npc-behavior/npc-behavior.md`, `docs/specs/ingame-chat/ingame-chat.md` |
+| Mode points, survival points, tool unlocks, or currency ownership | `docs/specs/data-saving/mode-points-ledger.md`, `docs/specs/data-saving/data-saving.md`, `docs/specs/data-saving/real-world-value-currency-proposal.md` |
+| Celestial or high-energy impact disasters, moon-scale bodies | `docs/specs/gamemodes/disaster-celestial-impact.md`, `docs/specs/gamemodes/mode-packs.md` |
 | NPC behavior, combat profiles, or authored NPC movement | `docs/features/npc-behavior.md`, `docs/specs/npc-behavior/npc-behavior.md`, `docs/architecture/player-npc-systems/npc-movement.md` |
 | Creating monster avatars, limb collision, attacks, sounds, or shareable game-content packages | `docs/specs/creators/monster-authoring.md`, `docs/specs/animations/animations.md`, `docs/specs/avatar/avatar-editor.md`, `docs/specs/npc-behavior/npc-behavior.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/actor-presets/actor-presets.md`, `docs/specs/distribution/distribution.md` |
 | Importing a 3D model, mapping its parts, editing textures/UVs/materials, or exporting a model package in-game | `docs/specs/creators/model-and-texture-editor.md`, `docs/specs/creators/materials-and-surface-sounds.md`, `docs/specs/entity-editor/entity-editor.md`, `docs/specs/avatar/avatar-editor.md` |
@@ -149,6 +157,7 @@ systems first. Use this default order:
 | Parent/subagents, cohorts, delegation, shared cohort pointers, or budgets | `docs/specs/dev-loop/agent-subagents.md`, `docs/specs/dev-loop/agent-coordination.md`, `docs/specs/dev-loop/agent-build-queue.md` |
 | Waking an idle agent, `wake-check`, wake adapters, or wake safety | `docs/specs/dev-loop/agent-wake.md`, `docs/specs/dev-loop/agent-coordination.md`, `docs/specs/dev-loop/event-driven-runtime.md`, `docs/specs/dev-loop/agent-self-improvement.md` |
 | Universal issue context, automatic user-message broadcast, context routing repair, handoff completeness, or claiming unowned work | `docs/specs/dev-loop/agent-context-contract.md`, `docs/specs/dev-loop/agent-coordination.md` |
+| Agent search, negative “not implemented” claims, reference/control coverage, or a missing config consumer | `docs/specs/dev-loop/search-and-reference-coverage.md`, `docs/architecture/code-ownership/code-ownership.md`, `config/coverage/reference-domains.json`, `devscripts/check-reference-coverage.py` |
 | Stale dev-loop daemon, wedged control path, owned process restart, or source-change pickup | `docs/skills/dev-loop-restart-v1.md`, `docs/specs/dev-loop/dev-loop.md` |
 | Launch timers, one-button launch, launch failure codes, reports, or launch doctor | `docs/specs/dev-loop/launch-feedback.md`, `docs/specs/dev-loop/dev-loop.md`, `docs/specs/dev-loop/dashboard.md`, `docs/workflows/runtime-scenario-validation.md` |
 | Agent self-improvement, autonomy classes, retro, improvement scanner, or capability proposals | `docs/workflows/measurement-hypothesis-driven-improvement.md`, `docs/specs/dev-loop/agent-self-improvement.md`, `docs/specs/dev-loop/agent-coordination.md`, `docs/workflows/issue-intake-and-triage.md` |

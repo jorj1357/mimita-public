@@ -307,6 +307,27 @@ own sake: each abstraction must have a clear owner, contract, and real reuse
 case. See [`../vision-mentality/vision.md`](../vision-mentality/vision.md) for
 the wider project direction.
 
+## Named contract ownership
+
+Every public name that an agent may search for must have a declared owner and a
+consumer: control actions, config keys, events, packets, terminal commands, and
+map keys. A binding in `config/` with no code consumer is a defect, not an
+implementation detail.
+
+- The owning spec names the intended consumer and proof event.
+- `config/coverage/reference-domains.json` declares the source of names and the
+  roots that must consume them.
+- `python devscripts/check-reference-coverage.py` reports each name as
+  consumed, a known gap, or missing. `check-control-coverage.py` is the
+  vehicle-control wrapper.
+- A text match is a candidate consumer. The reviewer reads the file and checks
+  the owning spec; the checker does not decide correctness.
+
+The search and coverage contract is
+[`../../specs/dev-loop/search-and-reference-coverage.md`](../../specs/dev-loop/search-and-reference-coverage.md).
+Use recursive search (`rg` or the grep tool). An empty non-recursive
+`Select-String -Path <directory>` result is not evidence of absence.
+
 ## Spec-first and authority enforcement
 
 For gameplay, networking, collision, damage, or lifecycle behavior:

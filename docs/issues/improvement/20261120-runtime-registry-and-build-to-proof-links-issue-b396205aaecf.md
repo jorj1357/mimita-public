@@ -356,3 +356,15 @@ Process proposal from the 2026-12-02 independent review of issue-cf9cd77eb056 (w
 Measurable target: 0 of the next 10 independent reviews report a stale related_build (generation age <= 1 run) and >= 1 linked proof for the pinned artifact; discovering artifact identity should take <= 1 tool call.
 
 Smallest experiment: for one pinned isolated run launched with an explicit --issue/--task tag, have the dev-loop (or a post-run hook) write one proof record from the run manifest (run_id, EXE/DLL sha, generation, journal paths, required event predicate) and set that issue's related_build to the same artifact. Gate it on the explicit tag so unrelated runs are not auto-linked. Verify `proof list --issue` returns the record and related_build equals run.json, then repeat for one run of a different mode. This is a proposal only; no implementation or authority change is claimed.
+
+## Agent suggestion
+
+### 2026-12-03T18:18:31.984Z — issue-review-sweeper
+
+New datapoint (2026-12-03, issue-review-sweeper). issue-e5a086b0a441 has a pinned gen-984 run 20261203_173022 (server-01/events-0029.jsonl + events.jsonl; client-01/events-0022,0030) with rich wheel-landing/rest evidence (7/7 landings on wheels, 10/10 rests on wheels, zero jitter/penetration/out_of_world/rest.tilted), yet the parent's newest linked evidence is still id 77 / generation 953 and the task proof row id 123 is still generation 856 / runtime_proven-unproven with empty run_id and journal_path. Measurable target unchanged: parent newest linked evidence generation within 1 of the newest runtime_proven behavior proof for >=95% of tasks. Smallest experiment: link run 20261203_173022 (or its passing successor) as issue evidence with behavior-required events, then re-measure whether the parent newest evidence generation advances from 953 to 984. This is the already-filed linkage gap, not a new issue.
+
+## Agent suggestion
+
+### 2026-12-03T18:43:18.486Z — issue-review-sweeper
+
+Corroboration from read-only sweep 2026-12-03T18:4xZ (issue-review-sweeper, wake-fc961c41ce97), for the joined/validating-server run.json proposal recorded here 2026-11-27. Positive control found: run 20261203_172446 (juggernaut horde, dust2cyberiav4) named server-01 pid 11672 in run.json, and that same pinned server-01/events-0016 journal carried all 8 accepted Mace contacts (4 active at damage_multiplier 10.0, damage 250 each) joined 8/8 exact to client-01 melee.client.contact_claim damage_predicted, with zero future_contact. This is the first reviewed melee run where the accepting server is the manifest-pinned server, i.e. the run-identity gap did not recur. It corroborates that the proposal's target (100% of proof-bearing melee runs name the accepting server by pid/endpoint/map/generation) is achievable; no new proposal or duplicate filed. Not a proof claim: white viewmodel tint and human input provenance remain unproven (issue-89efbbc86535).

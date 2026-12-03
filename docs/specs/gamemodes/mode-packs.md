@@ -264,3 +264,211 @@ implemented (milestone 1) as of 2026-10-05T01:13:00Z.
 ## Changelog and regression links
 
 - `docs/changelog/2026-10-05/20261005_011300-mode-packs-disaster-runtime.md`
+
+---
+
+# Disaster catalog v2 — expandable content
+
+**Status:** DRAFT — desired behavior for the Survive the Disasters redesign.
+This section supersedes the inline `disasters[]` shape for new work. The
+milestone-1 schema remains readable for compatibility.
+
+## Why v2
+
+One inline `disasters[]` array is fine for one prototype disaster and unusable
+for hundreds of disasters. v2 makes each disaster a file, keeps the mode pack as
+the mode identity, and lets a bad disaster fail alone without taking down the
+mode.
+
+## Catalog location
+
+```text
+config/mode-packs/<pack-id>.json          mode identity + lifecycle
+config/disasters/<pack-id>/*.json         one disaster per file
+```
+
+The mode pack declares:
+
+```json
+"disaster_catalog": "survive"
+```
+
+An empty `disaster_catalog` keeps the legacy inline `disasters[]` behavior.
+
+## Disaster file
+
+```json
+{
+  "schema_version": 2,
+  "id": "lava_rain",
+  "name": "Falling Lava Blocks",
+  "description": "Lava blocks fall from the sky and burn on contact.",
+  "duration_seconds": 45,
+  "tags": ["fire", "falling", "physical"],
+  "weight": 10,
+  "cooldown_rounds": 8,
+  "hazards": [
+    {
+      "type": "falling_blocks",
+      "count": 24,
+      "start_seconds": 0.5,
+      "interval_seconds": 0.4,
+      "size": [1.5, 1.5, 1.5],
+      "mass_kg": 800,
+      "contact_damage": 80,
+      "lifetime_seconds": 8,
+      "cleanup": "despawn"
+    }
+  ],
+  "presentation": {
+    "banner_audio": "ui/click",
+    "music": "",
+    "fog": false
+  },
+  "reward": {
+    "survive_points": 100
+  },
+  "budget": {
+    "max_physical_bodies": 64,
+    "max_npcs": 16,
+    "max_particles": 2000
+  }
+}
+```
+
+Required fields: `schema_version`, `id`, `name`, `duration_seconds`, `hazards`
+(non-empty), `reward.survive_points`.
+
+`duration_seconds` is bounded (initially 5–120) and the mode may narrow it. A
+disaster without a `weapon_pool` is valid; the old non-empty `weapon_pool`
+requirement is removed for survival disasters.
+
+## Hazard descriptor
+
+All hazards share:
+
+| Field | Meaning |
+|---|---|
+| `type` | compiled hazard id |
+| `tags` | optional presentation/chat tags |
+| `count` | maximum simultaneous instances |
+| `start_seconds` | delay from GO |
+| `interval_seconds` | spawn/trigger cadence |
+| `duration_seconds` | lifetime or active window |
+| `region` | authored region id, or `arena` |
+| `budget` | per-hazard caps |
+| `cleanup` | `despawn`, `reset_group`, or `map_reset` |
+| `params` | type-specific values |
+
+Initial compiled types:
+
+```text
+falling_blocks
+pursuer_npc
+area_damage
+projectile_volley
+infection
+moving_wall
+safe_zone
+celestial_impact
+```
+
+Unknown types reject that disaster entry with a diagnostic. They do not fail the
+whole catalog.
+
+## Selection and repetition
+
+- The server owns one `disaster_number`.
+- Selection uses a deterministic shuffle bag of valid disaster ids for the
+  server/catalog revision.
+- The previous disaster id is excluded from the next draw even across a bag
+  boundary.
+- `weight` biases the bag; `cooldown_rounds` prevents an early return.
+- Invalid entries are removed from the bag for that draw.
+- If the bag is empty, refill after excluding the previous id; if still empty,
+  use the built-in fallback and report it.
+- `(server_id, disaster_number, seed)` is the deterministic identity. Clients
+  display the replicated id/name; they do not select.
+
+## Capabilities
+
+Add to the capability allowlist:
+
+```text
+actors.fill
+win.survive_duration
+reward.survive
+map.reset
+presentation.announce
+music.playlist
+hazard.falling_blocks
+hazard.pursuer_npc
+hazard.area_damage
+hazard.projectile_volley
+hazard.infection
+hazard.celestial_impact
+```
+
+A manifest may declare only ids the compiled server can execute. Unknown ids
+fail the pack load. A disaster file may reference a hazard type only if the
+compiled server has that handler.
+
+## Validation and failure
+
+- Parse every disaster file in sorted order.
+- A malformed file is skipped and reported with path/id/reason.
+- Duplicate disaster ids across a catalog are rejected.
+- Unknown hazard types, missing required fields, over-budget counts, and
+  unsupported schema versions reject that entry.
+- The catalog and the mode pack are separate atomic units. A bad catalog keeps
+  the last valid catalog; a bad pack keeps the last valid pack.
+- Hot reload applies at a safe boundary; do not swap a disaster mid-round.
+
+## Evidence
+
+Good events:
+
+- `mode.deposit.loaded` (`pack`, `catalog`, `disasters`, `revision`)
+- `disaster.catalog.reloaded` (`catalog`, `disasters`, `rejected`, `tick`)
+- `disaster.selected` (`number`, `id`, `seed`, `weight`, `bag_remaining`)
+
+Bad events:
+
+- `disaster.catalog.invalid` (`path`, `id`, `reason`)
+- `disaster.catalog.duplicate` (`id`, `paths`)
+- `disaster.catalog.over_budget` (`id`, `budget`, `actual`)
+- `disaster.catalog.reloaded_stale` (`catalog`, `tick`)
+
+Accuracy:
+
+- The same `(server_id, disaster_number, seed, catalog revision)` selects the
+  same disaster.
+- No immediate repeat.
+- A bad file reduces the valid count by exactly one and does not stall.
+- Reload never changes an active round.
+
+## Acceptance
+
+1. Add three valid disaster files; all load and can be selected.
+2. Add one malformed file; it is skipped, the rest load, and the loop continues.
+3. Add an unknown hazard type; only that disaster is rejected.
+4. Same seed and number selects the same disaster.
+5. The previous disaster never repeats immediately.
+6. A disaster without `weapon_pool` loads and runs.
+7. Over-budget content is rejected with the exact budget.
+8. Hot reload does not mutate an active round.
+9. No mode-name branch exists in selection or hazard dispatch.
+
+## Related specifications
+
+- [Survive the Disasters](survive-the-disasters.md)
+- [Survive arena](survive-arena.md)
+- [Celestial impact](disaster-celestial-impact.md)
+- [Server notifications](../networking/server-notifications.md)
+
+## Decision log
+
+- 2026-12-03 — New disasters are one file each under
+  `config/disasters/<pack-id>/`; inline `disasters[]` remains legacy; invalid
+  entries fail alone; selection is a deterministic no-repeat bag. Context
+  `ctx-6914372d2adf`.

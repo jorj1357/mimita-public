@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "animation-rotation.h"
+#include "animation-tick-rate.h"
 
 namespace AnimSampling {
 
@@ -62,7 +63,7 @@ float applyEase(float t, int interp)
 float sampleTick(const AnimClip& clip, float timeSeconds, float speedScale,
                  float forcedTick, float forcedDurationTicks)
 {
-    float tickTime = timeSeconds * 60.0f * speedScale;
+    float tickTime = AnimTick::secondsToAuthoredTicks(timeSeconds) * speedScale;
     float duration = forcedTick >= 0.0f && forcedDurationTicks > 0.0f
         ? forcedDurationTicks : (float)clip.durationTicks;
     if (duration <= 0.0f) duration = 1.0f;

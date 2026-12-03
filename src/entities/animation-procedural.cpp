@@ -104,7 +104,7 @@ void AnimationProceduralConfig::load(const std::string& avatar, Entry& entry)
             profile.footIk.groundOffsetM =
                 readFloat(j, "groundOffsetM", 0.0f, -0.05f, 0.2f);
             profile.footIk.maxHipAngleDeg =
-                readFloat(j, "maxHipAngleDeg", 35.0f, 0.0f, 85.0f);
+                readFloat(j, "maxHipAngleDeg", 45.0f, 0.0f, 85.0f);
             profile.footIk.responseSeconds =
                 readFloat(j, "responseSeconds", 0.08f, 0.0f, 1.0f);
         }
@@ -127,7 +127,13 @@ void AnimationProceduralConfig::load(const std::string& avatar, Entry& entry)
             profile.gait.weight = readFloat(j, "weight", 1.0f, 0.0f, 1.0f);
             profile.gait.strideLengthM =
                 readFloat(j, "strideLengthM", 1.1f, 0.2f, 3.0f);
-            profile.gait.leadM = readFloat(j, "leadM", 0.15f, 0.0f, 0.6f);
+            profile.gait.leadM = readFloat(j, "leadM", 0.05f, 0.0f, 0.6f);
+            profile.gait.leadFraction =
+                readFloat(j, "leadFraction", 0.20f, 0.0f, 0.6f);
+            profile.gait.idleLeadFraction =
+                readFloat(j, "idleLeadFraction", 0.20f, 0.0f, 0.6f);
+            profile.gait.maxReachFraction =
+                readFloat(j, "maxReachFraction", 0.55f, 0.35f, 0.8f);
             profile.gait.swingFraction =
                 readFloat(j, "swingFraction", 0.35f, 0.1f, 0.9f);
             profile.gait.liftM = readFloat(j, "liftM", 0.14f, 0.0f, 0.6f);
@@ -222,6 +228,9 @@ bool AnimationProceduralConfig::save(const AnimationProceduralProfile& profile,
         {"weight", profile.gait.weight},
         {"strideLengthM", profile.gait.strideLengthM},
         {"leadM", profile.gait.leadM},
+        {"leadFraction", profile.gait.leadFraction},
+        {"idleLeadFraction", profile.gait.idleLeadFraction},
+        {"maxReachFraction", profile.gait.maxReachFraction},
         {"swingFraction", profile.gait.swingFraction},
         {"liftM", profile.gait.liftM},
         {"minSpeedMps", profile.gait.minSpeedMps}};

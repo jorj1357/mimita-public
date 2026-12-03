@@ -881,6 +881,25 @@ uint32_t mpSendAttackRequest(MultiplayerContext& ctx,
     req.reservedAttack[1] = (uint8_t)((movesetRevision >> 8) & 0xff);
     req.movesetHash = movesetHash;
 
+    // Client half of the shot funnel. This is the only owner of the network
+    // request id, so this record is what the server's received/queued/fired/
+    // rejected records join against. Local presentation/correlation uses the
+    // same id.
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Weapons, StructuredLevel::Important,
+        "weapon.attack.local_request", std::to_string(ctx.localPlayerId),
+        "client-attack-request", ctx.tick,
+        nlohmann::json{{"request_id", requestId},
+                       {"client_tick", ctx.tick},
+                       {"client_simulation_tick", req.clientSimulationTick},
+                       {"weapon_def_network_id", weaponDefNetworkId},
+                       {"slot", equippedSlot},
+                       {"attack_variant", attackVariant},
+                       {"claimed_target_id", claimedTargetId},
+                       {"claimed_hit_count", req.claimedHitCount},
+                       {"aim_origin", {aimOrigin.x, aimOrigin.y, aimOrigin.z}},
+                       {"aim_dir", {dir.x, dir.y, dir.z}}});
+
     mpSendPacket(ctx, &req, sizeof(req));
 
     // Track pending attack for retransmission

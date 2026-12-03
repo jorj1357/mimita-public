@@ -310,6 +310,11 @@ struct VehicleState {
     float upDotWorldUp = 1.0f;
     int wheelMask = 0;
     bool wasSleeping = false;
+    // Truth-layer transition state. These are diagnostics only: the previous
+    // fixed-tick vertical velocity and wheel support let the next tick report a
+    // real wheel-ground rebound instead of guessing from a periodic sample.
+    float previousTickVelocityZ = 0.0f;
+    bool previousTickWheelGrounded = false;
     // Metric telemetry accumulators (meters / seconds / newtons).
     float distanceTravelled = 0.0f;
     float apexHeightM = 0.0f;

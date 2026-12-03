@@ -64,11 +64,49 @@ static glm::vec3 normalizedOrZero(const glm::vec3& v)
     return glm::normalize(v);
 }
 
-static uint64_t cooldownTickFor(const WeaponDefinition& def, uint32_t tick)
+// Cadence is owned by wall-clock milliseconds, not ticks. The old tick-based
+// deadline helper was removed with the queued-fire change.
+
+// Wire reason codes already used by AttackResultPacket. 9 and 10 are the queue
+// outcomes; both fit the existing uint8_t reason field, so no protocol change.
+static constexpr uint8_t ATTACK_REASON_QUEUE_FULL = 9;
+static constexpr uint8_t ATTACK_REASON_EXPIRED = 10;
+
+static const char* attackReasonName(uint8_t reason)
+{
+    switch (reason)
+    {
+        case 0:  return "accepted";
+        case 1:  return "cooldown";
+        case 2:  return "dead";
+        case 3:  return "ammo";
+        case 4:  return "weapon_not_equipped";
+        case 5:  return "aim_invalid";
+        case 6:  return "suppressed";
+        case 7:  return "mode_gate";
+        case 8:  return "spawn_invalid";
+        case ATTACK_REASON_QUEUE_FULL: return "queue_full";
+        case ATTACK_REASON_EXPIRED:    return "expired";
+        default: return "unknown_reason";
+    }
+}
+
+// Wall-clock cadence from the definition. The server reports the same cadence
+// to the client as a tick deadline so existing prediction stays coherent.
+static uint32_t cadenceMsFor(const WeaponDefinition& def)
 {
     if (def.fireDelay <= 0.0f)
+        return 0;
+    return (uint32_t)std::max(1.0, std::round(def.fireDelay * 1000.0));
+}
+
+static uint64_t cadenceDeadlineTick(const WeaponDefinition& def, uint32_t tick)
+{
+    const uint32_t cadenceMs = cadenceMsFor(def);
+    if (cadenceMs == 0)
         return tick;
-    return (uint64_t)tick + (uint64_t)std::ceil(def.fireDelay * SERVER_TICK_RATE);
+    return (uint64_t)tick +
+        (uint64_t)std::ceil((double)cadenceMs * (double)SERVER_TICK_RATE / 1000.0);
 }
 
 // Build a target's body-part AABBs for hit validation. When the target has an
@@ -354,7 +392,7 @@ static bool lookupCachedAttackResult(const ServerPlayer& player, const AttackReq
 }
 
 // ── Helper: send generic AttackResult to the requesting player ───────
-static void sendAttackResult(SOCKET sock, const ServerPlayer& player,
+static void sendAttackResult(SOCKET sock, ServerPlayer& player,
     const AttackRequestPacket* req, uint32_t tick,
     bool accepted, uint8_t reason, uint32_t projectileId,
     int32_t magazineAmmo, int32_t reserveAmmo,
@@ -399,6 +437,53 @@ static void sendAttackResult(SOCKET sock, const ServerPlayer& player,
                        {"next_allowed_fire_tick", nextAllowedFireTick},
                        {"state_revision", stateRevision},
                        {"hit_verdict", hitVerdict}});
+
+    // Joinnable terminal records for the shot funnel. Exactly one of these is
+    // written per unique request_id because the idempotency cache short-circuits
+    // retransmits above this function.
+    {
+        ServerPlayer::CombatWindow& window = player.combatWindow;
+        const bool scheduled = player.scheduledReleaseRequestId != 0 &&
+            player.scheduledReleaseRequestId == req->requestId;
+        const uint32_t waitedTicks =
+            scheduled && tick >= player.scheduledReleaseEnqueueTick
+                ? tick - (uint32_t)player.scheduledReleaseEnqueueTick : 0u;
+        if (accepted)
+        {
+            window.fired++;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "weapon.attack.fired", std::to_string(player.id),
+                "attack-committed", tick,
+                nlohmann::json{{"request_id", req->requestId},
+                               {"requested_tick", req->clientSimulationTick},
+                               {"fired_tick", tick},
+                               {"waited_ticks", waitedTicks},
+                               {"spawn_generation", req->spawnGeneration},
+                               {"weapon_def_network_id", req->weaponDefNetworkId},
+                               {"projectile_id", projectileId},
+                               {"hit_verdict", hitVerdict}});
+        }
+        else
+        {
+            window.rejected++;
+            if (reason < window.rejectedByReason.size())
+                window.rejectedByReason[reason]++;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "weapon.attack.rejected", std::to_string(player.id),
+                attackReasonName(reason), tick,
+                nlohmann::json{{"request_id", req->requestId},
+                               {"reason", attackReasonName(reason)},
+                               {"reason_code", reason},
+                               {"requested_tick", req->clientSimulationTick},
+                               {"rejected_tick", tick},
+                               {"waited_ticks", waitedTicks},
+                               {"spawn_generation", req->spawnGeneration},
+                               {"server_spawn_generation", player.spawnGeneration},
+                               {"weapon_def_network_id", req->weaponDefNetworkId}});
+        }
+    }
 
     // Cache the result so retries are idempotent
     cacheAttackResult(player, req, accepted, reason, projectileId,
@@ -455,15 +540,11 @@ void handleAttackRequest(
         return;
 
     ServerPlayer& shooter = shooterIt->second;
-
-    // ── Per-tick incoming packet flood guard ───────────────────────
-    if (++shooter.attackPktsThisTick > ServerPlayer::MAX_ATTACK_PKTS_PER_TICK)
-        return;
-
-    Debug::log(Debug::Category::Weapons, "[ATTACK REQUEST RX] playerId=%u requestId=%u spawnGen=%u weaponDefNetId=%u slot=%d\n",
-               shooter.id, req->requestId, req->spawnGeneration, req->weaponDefNetworkId, req->equippedSlot);
+    const bool scheduledRelease = shooter.scheduledReleaseRequestId != 0 &&
+        shooter.scheduledReleaseRequestId == req->requestId;
 
     // ── Idempotency check — cache lookup first, before any validation ──
+    // Retransmits must not count as new requests or consume the flood budget.
     {
         AttackResultPacket cached;
         if (lookupCachedAttackResult(shooter, req, cached))
@@ -473,6 +554,21 @@ void handleAttackRequest(
             serverSendToPlayer(sock, shooter, &cached, sizeof(cached));
             return;
         }
+    }
+
+    if (!scheduledRelease)
+    {
+        shooter.combatWindow.received++;
+        // ── Per-tick incoming packet flood guard ───────────────────────
+        if (++shooter.attackPktsThisTick > ServerPlayer::MAX_ATTACK_PKTS_PER_TICK)
+        {
+            emitAttackRejection(sock, players, tick, totalPacketsOut, retransmitState,
+                                shooter, req->requestId, "FLOOD SUPPRESSED");
+            sendAttackResult(sock, shooter, req, tick, false, 6, 0, -1, -1, 0, 0);
+            return;
+        }
+        Debug::log(Debug::Category::Weapons, "[ATTACK REQUEST RX] playerId=%u requestId=%u spawnGen=%u weaponDefNetId=%u slot=%d\n",
+                   shooter.id, req->requestId, req->spawnGeneration, req->weaponDefNetworkId, req->equippedSlot);
     }
 
     // ── Spawn state check — not Active yet ────────────────────────────
@@ -625,34 +721,103 @@ void handleAttackRequest(
     combatPolicy.muzzleTolerance = 0.0f;
     const bool combatPolicyLoaded =
         ModuleHost::instance().networkCombatValidationPolicy(&combatPolicy);
-    const uint64_t cooldownGraceTicks = combatPolicyLoaded
-        ? combatPolicy.outCooldownGraceTicks : 2ull;
 
-    // ── Cooldown check (tick-based) ────────────────────────────────────
-    if (def->executionType != WeaponExecutionType::PhysicalContact &&
-        tick + cooldownGraceTicks < rt.nextAllowedFireTick)
+    // ── Wall-clock cadence + queued fire ──────────────────────────────
+    // A request that arrives early because the server tick is slower than the
+    // client's cadence is queued, not eaten. The queue is bounded and only
+    // absorbs normal network jitter; a request more than one queue-age early
+    // is still a real cadence violation.
+    const uint32_t cadenceMs = cadenceMsFor(*def);
+    if (cadenceMs > 0)
     {
-        Debug::log(Debug::Category::Weapons, "[ATTACK REJECT] playerId=%u requestId=%u cooldown tick=%u nextAllowed=%llu\n",
-                   shooter.id, req->requestId, tick, (unsigned long long)rt.nextAllowedFireTick);
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::Weapons, StructuredLevel::Important,
-            "network.combat.cooldown_reject", std::to_string(shooter.id),
-            "authoritative-cooldown", tick,
-            nlohmann::json{{"actor", shooter.id},
-                           {"request_id", req->requestId},
-                           {"tick", tick},
-                           {"next_allowed_tick", rt.nextAllowedFireTick},
-                           {"grace_ticks", cooldownGraceTicks},
-                           {"policy_generation",
-                            combatPolicyLoaded ? combatPolicy.outGeneration : 0},
-                           {"weapon", def->id},
-                           {"mode", serverGamemodeState().matchMode}});
-        emitAttackRejection(sock, players, tick, totalPacketsOut, retransmitState,
-                            shooter, req->requestId, "COOLDOWN");
-        sendAttackResult(sock, shooter, req, tick, false, 1, 0,
-                         rt.magazineAmmo, rt.reserveAmmo,
-                         rt.nextAllowedFireTick, rt.stateRevision);
-        return;
+        if (rt.cadenceMs != cadenceMs)
+            rt.cadenceMs = cadenceMs;
+        const uint64_t now = nowMs();
+        if (!scheduledRelease && rt.lastFireMs != 0)
+        {
+            const uint64_t readyAt = rt.lastFireMs + cadenceMs;
+            if (now < readyAt)
+            {
+                const uint64_t waitMs = readyAt - now;
+                if (waitMs > 250)
+                {
+                    Debug::log(Debug::Category::Weapons,
+                        "[ATTACK REJECT] playerId=%u requestId=%u early by %llums > queue age\n",
+                        shooter.id, req->requestId,
+                        (unsigned long long)waitMs);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Weapons, StructuredLevel::Important,
+                        "network.combat.cooldown_reject", std::to_string(shooter.id),
+                        "authoritative-cooldown", tick,
+                        nlohmann::json{{"actor", shooter.id},
+                                       {"request_id", req->requestId},
+                                       {"tick", tick},
+                                       {"wait_ms", waitMs},
+                                       {"cadence_ms", cadenceMs},
+                                       {"weapon", def->id},
+                                       {"mode", serverGamemodeState().matchMode}});
+                    emitAttackRejection(sock, players, tick, totalPacketsOut,
+                                        retransmitState, shooter, req->requestId,
+                                        "COOLDOWN");
+                    sendAttackResult(sock, shooter, req, tick, false, 1, 0,
+                                     rt.magazineAmmo, rt.reserveAmmo,
+                                     rt.nextAllowedFireTick, rt.stateRevision);
+                    return;
+                }
+                // A retransmitted request that is already pending is not a
+                // second shot. The client retries every 50 ms until the
+                // terminal result arrives.
+                for (uint8_t i = 0; i < rt.queuedAttackCount; ++i)
+                {
+                    if (rt.queuedAttacks[i].request.requestId == req->requestId)
+                    {
+                        Debug::log(Debug::Category::Weapons,
+                            "[ATTACK QUEUE DUP] playerId=%u requestId=%u already pending\n",
+                            shooter.id, req->requestId);
+                        return;
+                    }
+                }
+                if (rt.queuedAttackCount >= ServerPlayer::MAX_QUEUED_ATTACKS)
+                {
+                    emitAttackRejection(sock, players, tick, totalPacketsOut,
+                                        retransmitState, shooter, req->requestId,
+                                        "QUEUE FULL");
+                    sendAttackResult(sock, shooter, req, tick, false,
+                                     ATTACK_REASON_QUEUE_FULL, 0,
+                                     rt.magazineAmmo, rt.reserveAmmo,
+                                     rt.nextAllowedFireTick, rt.stateRevision);
+                    return;
+                }
+
+                ServerPlayer::QueuedAttack& queued =
+                    rt.queuedAttacks[rt.queuedAttackCount++];
+                queued.request = *req;
+                queued.enqueueServerTick = tick;
+                queued.enqueueMs = now;
+                queued.reservedAmmo = false;
+                if (consumesAmmo && rt.magazineAmmo > 0)
+                {
+                    rt.magazineAmmo--;
+                    queued.reservedAmmo = true;
+                }
+                shooter.combatWindow.queued++;
+                if (rt.queuedAttackCount > shooter.combatWindow.queueDepthMax)
+                    shooter.combatWindow.queueDepthMax = rt.queuedAttackCount;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Weapons, StructuredLevel::Important,
+                    "weapon.attack.queued", std::to_string(shooter.id),
+                    "attack-queued-not-rejected", tick,
+                    nlohmann::json{{"request_id", req->requestId},
+                                   {"requested_tick", req->clientSimulationTick},
+                                   {"enqueue_tick", tick},
+                                   {"wait_ms", waitMs},
+                                   {"queue_depth", rt.queuedAttackCount},
+                                   {"weapon", def->id},
+                                   {"weapon_def_network_id", req->weaponDefNetworkId},
+                                   {"ammo_reserved", queued.reservedAmmo}});
+                return;
+            }
+        }
     }
 
     // ── Per-tick shot rate limit ───────────────────────────────────
@@ -693,8 +858,25 @@ void handleAttackRequest(
         float originTolerance = claimPolicy.baseOriginTolerance + pingAllowance;
         if (ModuleHost::instance().networkHitClaimPolicy(&claimPolicy))
             originTolerance = claimPolicy.outOriginTolerance;
+
+        // Lag compensation: validate the trace at the tick the attacker was
+        // actually looking at (their fire-time snapshot minus the remote
+        // interpolation buffer), so shots land where the attacker saw them.
+        const uint32_t rewindTick =
+            estimateServerRewindTick(shooter, req->clientSimulationTick, tick);
+        // A queued shot is released later than it was requested. Validate its
+        // captured muzzle against the shooter's position at the request-time
+        // rewind tick, not against wherever the player moved during the wait.
+        glm::vec3 referencePos = shooter.pos;
+        if (scheduledRelease)
+        {
+            glm::vec3 queuedPos;
+            float queuedYaw = shooter.yaw;
+            if (getPlayerPoseAtTick(shooter, rewindTick, queuedPos, queuedYaw))
+                referencePos = queuedPos;
+        }
         if (!finiteVec3(origin) || glm::length(direction) <= 0.0001f ||
-            glm::length(origin - shooter.pos) > originTolerance)
+            glm::length(origin - referencePos) > originTolerance)
         {
             Debug::log(Debug::Category::Weapons,
                 "[ATTACK REJECT] playerId=%u requestId=%u invalid hitscan geometry\n",
@@ -736,11 +918,7 @@ void handleAttackRequest(
                 worldBlockDistance = glm::length(worldHit - origin);
         }
 
-        // Lag compensation: validate the trace at the tick the attacker was
-        // actually looking at (their fire-time snapshot minus the remote
-        // interpolation buffer), so shots land where the attacker saw them.
-        const uint32_t rewindTick =
-            estimateServerRewindTick(shooter, req->clientSimulationTick, tick);
+        // rewindTick was selected above from the request-time client tick.
 
         std::vector<WeaponExecution::PlayerTarget> targets;
         targets.reserve(players.size() + npcs.size());
@@ -1048,18 +1226,45 @@ void handleAttackRequest(
                 (int)alreadyConfirmed);
         }
 
-        if (rt.magazineAmmo > 0)
+        if (!scheduledRelease && rt.magazineAmmo > 0)
             rt.magazineAmmo--;
-        rt.nextAllowedFireTick = cooldownTickFor(*def, tick);
+        rt.nextAllowedFireTick = cadenceDeadlineTick(*def, tick);
+        rt.lastFireMs = scheduledRelease ? shooter.scheduledReleaseMs : nowMs();
         rt.reloading = false;
         rt.stateRevision++;
         shooter.shotsThisTick++;
 
         const uint8_t netWeapon = networkWeaponTypeForDefinition(*def);
+        bool shotHitEntity = false;
         for (const WeaponExecution::HitscanDamageAggregate& aggregate : trace.aggregates)
         {
             // Check if target is an NPC (NPC entityIds start at 1000+)
-            auto npcIt = npcs.find(aggregate.targetPlayerId);
+            const auto npcIt = npcs.find(aggregate.targetPlayerId);
+            const bool targetIsNpc = npcIt != npcs.end();
+            if (targetIsNpc && npcIt->second.health <= 0)
+                continue;
+            if (!targetIsNpc)
+            {
+                const auto playerIt = players.find(aggregate.targetPlayerId);
+                if (playerIt == players.end() || playerIt->second.dead)
+                    continue;
+            }
+            shotHitEntity = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "weapon.shot.hit", std::to_string(shooter.id),
+                targetIsNpc ? "hitscan-hit-npc" : "hitscan-hit-player",
+                tick,
+                nlohmann::json{
+                    {"request_id", req->requestId},
+                    {"target_id", aggregate.targetPlayerId},
+                    {"target_type", targetIsNpc ? "npc" : "player"},
+                    {"body_part", actorBodyPartName((ActorBodyPart)aggregate.actorPart)},
+                    {"distance", glm::length(aggregate.hitPosition - origin)},
+                    {"damage", aggregate.damage},
+                    {"headshot", aggregate.headshot},
+                    {"weapon", def->id}});
+
             if (npcIt != npcs.end())
             {
                 ServerNpc& npcTarget = npcIt->second;
@@ -1153,6 +1358,8 @@ void handleAttackRequest(
                 ServerDamageSource::Hitscan, netWeapon, req->requestId,
                 0, 0, def->id);
         }
+        if (shotHitEntity)
+            shooter.combatWindow.hitShots++;
 
         Debug::log(Debug::Category::Weapons,
             "[ATTACK HITSCAN ACCEPT] playerId=%u requestId=%u weapon=%s pellets=%d targets=%zu ammo=%d/%d stateRev=%u\n",
@@ -1578,9 +1785,191 @@ void handleAttackRequest(
     // ── Unknown behavior type ─────────────────────────────────────────
     Debug::log(Debug::Category::Weapons, "[ATTACK REJECT] playerId=%u requestId=%u unknown behaviorType=%d\n",
                shooter.id, req->requestId, (int)def->behaviorType);
-    sendAttackResult(sock, shooter, req, tick, false, 9, 0,
+    sendAttackResult(sock, shooter, req, tick, false, 7, 0,
                      rt.magazineAmmo, rt.reserveAmmo,
                      rt.nextAllowedFireTick, rt.stateRevision);
+}
+
+// ── Queued fire drain ─────────────────────────────────────────────────
+// Runs once per server world tick. A queued request is released with the same
+// shared attack handler as a fresh packet so hit claims, projectile ownership,
+// and damage stay on one path; only the origin reference and cooldown gate
+// change for a scheduled release.
+void drainAttackQueues(SOCKET sock,
+                       std::unordered_map<uint32_t, ServerPlayer>& players,
+                       std::unordered_map<uint32_t, ServerNpc>& npcs,
+                       std::unordered_map<uint32_t, ServerProjectile>& projectiles,
+                       uint32_t& nextProjectileId,
+                       const HeadlessWorld& world,
+                       uint32_t tick, uint64_t& totalPacketsOut,
+                       DisagreementRetransmitState* retransmitState)
+{
+    const uint64_t now = nowMs();
+    for (auto& playerEntry : players)
+    {
+        ServerPlayer& player = playerEntry.second;
+        if (player.connectionStale)
+        {
+            // No socket to answer on; keep no shot debt across the outage.
+            for (auto& runtimeEntry : player.weaponRuntimes)
+                runtimeEntry.second.queuedAttackCount = 0;
+            continue;
+        }
+
+        for (auto& runtimeEntry : player.weaponRuntimes)
+        {
+            const std::string weaponId = runtimeEntry.first;
+            ServerPlayer::ServerWeaponRuntime& rt = runtimeEntry.second;
+            if (rt.queuedAttackCount == 0)
+                continue;
+
+            const WeaponDefinition* def =
+                WeaponRegistry::instance().get(weaponId);
+            const uint32_t cadence = def ? cadenceMsFor(*def) : 0;
+            const uint64_t cadenceMs = cadence > 0
+                ? (uint64_t)cadence : (uint64_t)rt.cadenceMs;
+
+            while (rt.queuedAttackCount > 0)
+            {
+                ServerPlayer::QueuedAttack& head = rt.queuedAttacks[0];
+                const bool expired = cadenceMs == 0 ||
+                    now - head.enqueueMs > 250;
+                const uint64_t due = rt.lastFireMs + cadenceMs;
+                if (!expired && rt.lastFireMs != 0 && now < due)
+                    break;
+
+                const AttackRequestPacket req = head.request;
+                const uint64_t enqueueTick = head.enqueueServerTick;
+                const bool reservedAmmo = head.reservedAmmo;
+                for (uint8_t i = 1; i < rt.queuedAttackCount; ++i)
+                    rt.queuedAttacks[i - 1] = rt.queuedAttacks[i];
+                rt.queuedAttackCount--;
+
+                if (expired)
+                {
+                    if (reservedAmmo && def &&
+                        rt.magazineAmmo < def->magazineSize)
+                        rt.magazineAmmo++;
+                    player.combatWindow.expired++;
+                    emitAttackRejection(sock, players, tick, totalPacketsOut,
+                                        retransmitState, player, req.requestId,
+                                        "QUEUE EXPIRED");
+                    sendAttackResult(sock, player, &req, tick, false,
+                                     ATTACK_REASON_EXPIRED, 0,
+                                     rt.magazineAmmo, rt.reserveAmmo,
+                                     rt.nextAllowedFireTick, rt.stateRevision);
+                    continue;
+                }
+
+                player.scheduledReleaseRequestId = req.requestId;
+                player.scheduledReleaseMs = due;
+                player.scheduledReleaseEnqueueTick = enqueueTick;
+                handleAttackRequest(sock, player.addr,
+                                    reinterpret_cast<const char*>(&req),
+                                    (int)sizeof(req), players, npcs,
+                                    projectiles, nextProjectileId, world,
+                                    tick, totalPacketsOut, retransmitState);
+                player.scheduledReleaseRequestId = 0;
+
+                AttackResultPacket cached{};
+                const bool accepted = lookupCachedAttackResult(player, &req, cached) &&
+                    cached.accepted;
+                if (reservedAmmo && !accepted && def &&
+                    rt.magazineAmmo < def->magazineSize)
+                    rt.magazineAmmo++;
+                rt.lastFireMs = due;
+                if (due + cadenceMs > now)
+                    break;
+            }
+        }
+    }
+}
+
+// ── 1 Hz shot-funnel window ───────────────────────────────────────────
+void emitCombatWindows(std::unordered_map<uint32_t, ServerPlayer>& players,
+                       uint32_t tick)
+{
+    const uint64_t now = nowMs();
+    for (auto& playerEntry : players)
+    {
+        ServerPlayer& player = playerEntry.second;
+        ServerPlayer::CombatWindow& window = player.combatWindow;
+        if (window.windowStartMs == 0)
+        {
+            window.windowStartMs = now;
+            continue;
+        }
+        const uint64_t elapsedMs = now - window.windowStartMs;
+        if (elapsedMs < 1000)
+            continue;
+
+        uint32_t queueDepth = 0;
+        uint32_t oldestWaitMs = 0;
+        for (const auto& runtimeEntry : player.weaponRuntimes)
+        {
+            const ServerPlayer::ServerWeaponRuntime& rt = runtimeEntry.second;
+            queueDepth += rt.queuedAttackCount;
+            for (uint8_t i = 0; i < rt.queuedAttackCount; ++i)
+            {
+                const uint64_t wait = now - rt.queuedAttacks[i].enqueueMs;
+                if (wait > oldestWaitMs)
+                    oldestWaitMs = (uint32_t)std::min<uint64_t>(
+                        wait, 0xffffffffull);
+            }
+        }
+        if (queueDepth > window.queueDepthMax)
+            window.queueDepthMax = queueDepth;
+        if (oldestWaitMs > window.oldestWaitMsMax)
+            window.oldestWaitMsMax = oldestWaitMs;
+
+        // Idle players cost nothing: no window record when nothing happened.
+        const bool hadActivity = window.received != 0 || window.queued != 0 ||
+            window.fired != 0 || window.rejected != 0 || window.expired != 0 ||
+            window.hitShots != 0 || window.damageDealt > 0.0 ||
+            window.damageTaken > 0.0 || queueDepth != 0;
+        if (!hadActivity)
+        {
+            window = ServerPlayer::CombatWindow{};
+            window.windowStartMs = now;
+            continue;
+        }
+
+        nlohmann::json rejectedByReason = nlohmann::json::object();
+        for (size_t i = 0; i < window.rejectedByReason.size(); ++i)
+        {
+            if (window.rejectedByReason[i] != 0)
+                rejectedByReason[attackReasonName((uint8_t)i)] =
+                    window.rejectedByReason[i];
+        }
+
+        const double hitRatio = window.fired > 0
+            ? (double)window.hitShots / (double)window.fired : 0.0;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "player.combat.window", std::to_string(player.id),
+            "1s attack funnel summary", tick,
+            nlohmann::json{
+                {"actor", player.id},
+                {"window_ms", elapsedMs},
+                {"requested", window.received},
+                {"queued", window.queued},
+                {"fired", window.fired},
+                {"rejected", window.rejected},
+                {"expired", window.expired},
+                {"rejected_by_reason", rejectedByReason},
+                {"queue_depth", queueDepth},
+                {"queue_depth_max", window.queueDepthMax},
+                {"oldest_wait_ms", oldestWaitMs},
+                {"oldest_wait_ms_max", window.oldestWaitMsMax},
+                {"hit_shots", window.hitShots},
+                {"hit_ratio", hitRatio},
+                {"damage_dealt", window.damageDealt},
+                {"damage_taken", window.damageTaken},
+                {"weapon_runtime_count", player.weaponRuntimes.size()}});
+
+        window = ServerPlayer::CombatWindow{};
+        window.windowStartMs = now;
+    }
 }
 
 } // namespace MimitaNet

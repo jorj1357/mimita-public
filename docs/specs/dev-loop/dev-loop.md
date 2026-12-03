@@ -1664,6 +1664,23 @@ visible dashboard entry point:
 - Every uncaught exception is written to the run journal before shutdown.
 - A client exit records exit code, signal/termination reason, and whether the
   daemon attempted recovery.
+- Every managed game-client exit is written to the run journal as an
+  `dev-loop.instance.exited` event and atomically to
+  `.dev/last-game-client-exit.json`. The record includes run/instance identity,
+  PID, executable, UTC time, decimal and hexadecimal exit code, classification,
+  available crash artifacts, and the last bounded client-journal events. A
+  zero exit code is reported as a normal process exit with an unknown caller;
+  it is not claimed as proof that the user closed the window. A missing exit
+  code is reported explicitly as unavailable. The dashboard surfaces this
+  record as `LAST GAME CLIENT EXIT` until another client exits.
+- The watchdog holds a verified process handle to each checkout-owned managed
+  client while it is alive. If the Python daemon disappears before it records
+  the client exit, the watchdog writes the same durable exit report from the
+  retained process handle and the last client journal events before replacing
+  the daemon. It also records a terminated daemon's exit code when available.
+  The report distinguishes observed facts from an unknown close cause; a DLL
+  swap immediately before the last client event is evidence of timing, not a
+  proven crash cause.
 - The status command distinguishes `daemon_alive`, `client_alive`, and
   `server_alive`.
 - A control request can explicitly stop the client, server, or whole daemon;
@@ -2183,7 +2200,8 @@ The following outcomes must be explicit and independently testable:
 | Failure | Required result | Allowed recovery |
 |---|---|---|
 | daemon exits unexpectedly | heartbeat stops; status preserves last heartbeat and durable log records exit reason if possible | next command/scenario entry point starts one replacement daemon |
-| client exits while daemon lives | client exit event includes PID/code/reason | daemon may relaunch only when `--auto-restart` policy allows |
+| client exits while daemon lives | client exit report includes PID, decimal/hex code, classification, last client events, and crash artifacts | daemon may relaunch only when `--auto-restart` policy allows |
+| client or daemon exits before the daemon records it | watchdog writes a durable exit report and a conspicuous `GAME CLIENT EXIT` / `DEV-LOOP EXIT` line | watchdog keeps its existing daemon-recovery policy; it does not relaunch the game client |
 | server exits while client lives | server exit event and client connection state are recorded | explicit server relaunch/replacement policy only |
 | script changes while daemon lives | daemon/script identity becomes stale or controlled restart begins | next command entry point performs one daemon replacement |
 | build succeeds while client lives | new artifact is published; current client remains on old verified build | explicit launch request selects new artifact |

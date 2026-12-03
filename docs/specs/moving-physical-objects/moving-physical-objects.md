@@ -1,3 +1,188 @@
+2026 12 03 1350 jorj 
+
+can u mkae  aplan to like
+how to get survive the sisasterrs to work 
+
+like
+ez to expand disasters, make a system for disasters to expand alo over time
+
+and what to write in spec 
+
+and to get the core loop like
+
+i want to split across maybe 2 agents, u are agent 1 doing teh core of this, the other agent might be for the other things like 
+bmx and skateboard controls/physics, etc?
+
+or idk
+
+can u explain simpler what we split among agents to get this to be real:
+
+open mimita.exe
+make a server in survive the disasters mode
+
+its like non hostile fighting mode its more social hangout mode, todo we acn do like voice chat and stuff later
+
+join = intermission of like 10 sec
+then , disaster shows on screen, disaster picekd from teh disaster json
+
+disaster maker needs to combine a lot of existing primtives 
+
+but some disaseter ideas are like
+giant exploding ducks: raining a .glb of a duck that has a tick based timer  of explosion, todo a primtiive that makes
+glb visuals of the mesh editing simple, like, 5 sec itmer, tick based, as u get closer to ticks left = 0 , the tikcrate faster, the ticking of the actual object bomb faster, etc
+
+surivve jason: spawn the vs jason monster with teh chainsaw and he just runs to the nearest player
+do fog here too, like, put a fog for all actors so its like u cn onl see like 10 meters in front of u , rest of world is just black and u can onl hear him or try to avoid him
+u can hear teh attacks and stuff of him tho 
+
+avalanche: spawn spheres like , relates to phsical entit system being worked on b other agents like, a sphere with mass and densit and bounce, 
+if u touch it = do damage based on the base dmg amount * force 
+force = the densit and speed and agnle of the imapct
+
+small , light feather, barel touchees u = like 1 dmg or 0 dmg
+
+a snowball that is like 5 meters tall edge to edge, rollinga tlike 250 m/s, hiting u dead on center of hte spehre hits u that hard = like 500 dmg , and huge knockback , so it applies to ur ragdoll or ur body idk
+
+and shouldb e super quick, and 60hz based 
+and super visible too
+the issue i ahve  in roblxo is the .touched event works but its inconsistent and kinda old
+i want to make an event that is like tht that we can use over adn over  , but its super visible and has a primitive effect that shows every time u do  a touch
+so we 
+i want to expand the primitves here
+
+survive giant laser: a decal 
+
+we need custom decal application of things and like
+replication across network for peopel who dont ahve the data like
+as soon as u join u get all the custom data for that mode idk how to do but might ned more design or spec wriitng of how to do it?
+
+but put a face on a block near  the back of the map,
+and its like resting face for li5k 5 sec
+as soon as disaster starts  it starts a sound that is liek pwoering up
+then when the laser firiing sound happens, fire a big laser beam fromthe faace  toward the center of the map forard, like the house
+and itd end up destructing the house or blowing it up/apart
+
+and mkae the laser super cool like
+clients get the event that laser happens
+but clients render it like
+every tick, randomize the alpha like from 0.8 to 1.0, randomize the color form like 255,255,255 is start color, mult by like 1.0 to 0.9 each tick
+and randomize the rotation of the laser like + or -  2 degrees
+and the size like 1.05 to 0.95 mult each tick
+so it has som evariation
+
+and if u are near the laser it should have a humming sound
+and do huge knockback and damage in the direction its getting fired
+and do efeccts to show that its firing in a specific direction, like, 
+the shockwave .glb model we can do that or make more of th ose, and spawn them at random around the length of the laser, 
+we might be able to reuse this for wepaons too 
+
+and some good disasters too like
+
+free skateboards: drop like 50 skateboards at random spots in the map
+skateboards , when not being ridden or held are phsiacl entities
+if u walk over it, u equip it = its in ur inventor
+need to ensure inventor working like that whole system with infinite storage and 
+
+drag and drop into ur hotbar = its in ur hotbar
+hotbar is like 
+1,2,3,4,5,6,7,8,9,0
+but open the inventor gui and u can do a search like
+
+want to find: mace
+
+write "m" 
+it matches first things that start with m like mace, molotov, money
+"ma"
+mace shows first bc irs more likel to show up,
+each thing u write like "m", the results show a green matching result
+
+like the "m" in "mace" would be green, rest of the text is white 
+
+if no results, just show "search returned no results :(" 
+
+drag and drop each tool into ur inventor , whatever tool uw ant to put in whatever hotbar u can put them in any hotbar u want 
+
+but u walk over a skateboard tool and u equip in the enxt available hotbar slot, if no slot, then , its in inventor and u can drag/drop
+
+dropping a tool into a already equipped hotbar slot = swap
+if u drop smth from , inventor spot 565  into hotbar slot 3, it will replace the 565 spot in inventor with spot 3 
+
+walk over tool = equip it
+look at tool + press interact key, default is F, todo input normalization so whatever input method u have, controller  , kbm, mobile, etc, all can pickthings up and use them 
+
+skateboard spec ned to be expanded but its liek the old roblox skateboard
+
+w = forward
+s = brake/reverse
+a = rotate about Z left
+d = rotate about Z right
+space = jump if u are on the ground
+
+lower friction of the skateboard so u can spin and stuff
+
+bmx bike need spec too idk how even to do this 
+but prob do it like gta i like those bikes 
+and tweakable so its can be made more fun with crazy number values 
+
+skateboard, bmx,
+rocket league vehicles, when we finish those we can have that be a tool u get
+
+and food/toy tools 
+like
+
+soda, just like a interactive toy
+
+pressing backspace while holding a tool = drops it, remove from ur inventor, 
+server authoritive so just 1 tool at any given time
+and reliable, so no missing packets of pickup/drop etc
+
+per gamemode, u can have
+interact methods like
+1. walk overit, touch tool = pick up and cloen to inventor
+2. press interact key hwile looking at it and being near it
+3. click it with ur mouse physically, ur cursor should change to "this is clickable" image when u mouse over something u can click 
+
+rounds just go indefinitely infinitely
+we should be able to add diasters and stuff live too like
+adding a .json means u make  awhole new disaster live
+
+and we can do like
+
+\config\disasters\disaster-name\config.json
+as well as any other things like
+maybe put .glbs  and .mp3 and .pngs and disaster items in that folder? not sure
+and like 
+manifest/sha256 version in config.json so 
+
+if u join a server and have a older vrsion of the existing disaster, u get that new version and ur old version is backed up, with a tip showing the path and u got it backed up and this new version is what ua re using 
+
+teh house in the disasters mode is made of blocks in teh engine
+
+destructible world 0 = current, static
+1 = shoot holes out of the blocks, not done, needs more work on this mode, not there yet
+2 = likeroblox, anchored + welds. if a force is strong enough, can be hitscan or projectile or an actor hitting the wall or an expllison or the moon projectile  or 
+
+if enough force then anchored = false and break all welds/constraints
+
+for the like 
+
+force impact radius
+and it will chain/diffuse
+
+a rocket projectile hitting side of a building = 
+direct hit for the brick = max force and max knockback for that block
+
+if the block hits u, per mode and configurable,  per mode  the block does damage ifthrown at u
+
+also these ar all still 
+using teh same underlying system 
+so u can pick  things up/throw them with gravity gun and stuff when we ahve that implemented
+
+block hits u at a high speed + edge hits u, like, corner or edge = dmaller impact surface area, more damage and knockback
+flat face hits u = less dmg and knockback but still high 
+
+needs super strong physical entity phsyics tho so need to work with rocket league implementation agent as of 2026 12 03 1350 
+
 2026 10 19 1721 - jorj todo we also need
 lke 
 a grab tool

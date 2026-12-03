@@ -14,6 +14,7 @@
 #include "animation-overrides.h"
 #include "animation-procedural.h"
 #include "animation-procedural-solver.h"
+#include "animation-tick-rate.h"
 #include "animation-movement-state.h"
 #include "debug/structured-log.h"
 #include "combat/weapon-registry.h"
@@ -461,8 +462,10 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     const bool preserveAttackOnDamage = animationWeapon &&
         animationWeapon->damageAnimationMode == 1 &&
         weaponAttackPoseActive;
-    // NPC-only opt-in: one authored clip tick per fixed simulation tick,
-    // independent of movement speed and per-clip playback multipliers.
+    // NPC-only opt-in: one authored clip tick per fixed simulation tick at the
+    // 60 Hz authored rate, independent of movement speed and per-clip playback
+    // multipliers. The authored rate is applied separately from the simulation
+    // rate by AnimTick.
     const bool npcTickLocked = isNpcActor && animationSet && animationSet->valid &&
                                animationSet->npcTickLocked;    const AvatarAnimationSet* weaponAnimationSet = animationWeapon &&
         !animationWeapon->animationProfile.empty()
@@ -547,8 +550,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             const float speed = npcTickLocked ? 1.0f
                 : std::max(0.01f, lc->speedMultiplier);
             const float holdSeconds = lc->lockTicks > 0
-                ? (float)lc->lockTicks / 60.0f
-                : (float)std::max(1, lc->durationTicks) / (60.0f * speed);
+                ? AnimTick::simTicksToSeconds((float)lc->lockTicks)
+                : AnimTick::authoredTicksToSeconds(
+                      (float)std::max(1, lc->durationTicks)) / speed;
             if (!lockedClipLoop && lockedClipTime >= holdSeconds) {
                 lockedClip.clear();
             }
@@ -564,7 +568,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     // never blocks walking/running. Moving clears it immediately.
     const AnimClip* landingClip = sm ? findClip(sm->land) : nullptr;
     const float landingDuration = landingClip
-        ? (float)std::max(1, landingClip->durationTicks) / 60.0f
+        ? AnimTick::authoredTicksToSeconds(
+              (float)std::max(1, landingClip->durationTicks))
         : 0.12f;
     if (nowMoving) {
         landAnimTimer = 0.0f;
@@ -580,9 +585,12 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     auto clipDurationSeconds = [&](const std::string& clipName) -> float {
         const AnimClip* c = findClip(clipName);
         if (!c) return 0.0f;
-        if (c->lockTicks > 0) return (float)c->lockTicks / 60.0f;
-        return (float)std::max(1, c->durationTicks) /
-            (60.0f * (npcTickLocked ? 1.0f : std::max(0.01f, c->speedMultiplier)));
+        if (c->lockTicks > 0)
+            return AnimTick::simTicksToSeconds((float)c->lockTicks);
+        return AnimTick::authoredTicksToSeconds(
+                   (float)std::max(1, c->durationTicks)) /
+            (npcTickLocked ? 1.0f
+                           : std::max(0.01f, c->speedMultiplier));
     };
     const std::string dashClipName = sm
         ? (sm->dash.empty() ? "dash" : sm->dash) : std::string();
@@ -858,7 +866,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             activeAnim = "return_to_idle";
         } else if (currentAnimName == "return_to_idle") {
             const AnimClip* rc = findClip("return_to_idle");
-            activeAnim = (rc && animStateTime < (float)rc->durationTicks / 60.0f)
+            activeAnim = (rc && animStateTime <
+                    AnimTick::authoredTicksToSeconds((float)rc->durationTicks))
                 ? "return_to_idle" : defaultClip();
         } else {
             activeAnim = defaultClip();
@@ -1235,7 +1244,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                     (uint32_t)movementSimulationTick,
                     {{"actor", username}, {"avatar", avatarName()},
                      {"clip", activeAnim},
-                     {"clip_tick", animStateTime * 60.0f},
+                     {"clip_tick", AnimTick::secondsToAuthoredTicks(animStateTime)},
                      {"speed_mps", speed}, {"playback_scale", animSpeedScale}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
@@ -2049,6 +2058,11 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"phase", footIk.phase},
                      {"stride_m", footIk.strideM},
                      {"max_horizontal_reach_m", footIk.maxHorizontalReachM},
+                     {"required_lead_m", footIk.requiredLeadM},
+                     {"left_lead_m", footIk.leftLeadM},
+                     {"right_lead_m", footIk.rightLeadM},
+                     {"lead_satisfied", footIk.leadSatisfied},
+                     {"lead_clamped", footIk.leadClamped},
                      {"rig_gap_m", footIk.rigGapM},
                      {"root_offset_m", footIk.rootOffsetZ},
                      {"left_planted", footIk.left.planted},
@@ -2241,7 +2255,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         debugTimer -= dt;
         if (debugTimer <= 0.0f) {
             debugTimer = 1.0f;
-            float tickTime = animStateTime * 60.0f;
+            float tickTime = AnimTick::secondsToAuthoredTicks(animStateTime);
             printf("[ANIM] state=%s tick=%.2f move01=%.2f keyframes=%zu\n",
                    activeAnim.c_str(), tickTime, move01,
                    activeClip ? activeClip->keyframes.size() : 0);
@@ -2259,4 +2273,70 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     }
 
     updateModelWorldTransforms();
+
+    // Post-pose lead proof: sample the visible/hit pose, not the pre-correction
+    // foot transform used by the solver.
+    if (animationTetherDiagnosticActor() == username && !dead && footIk.valid &&
+        proceduralProfile.gait.enabled) {
+        static std::unordered_map<const Player*, std::uint64_t> lastLeadDiagMs;
+        const std::uint64_t nowLead = nowMs();
+        const std::uint64_t last = lastLeadDiagMs[this];
+        if (last == 0 || nowLead - last >= 1000) {
+            lastLeadDiagMs[this] = nowLead;
+            const float yawRad = glm::radians(yaw);
+            const glm::vec3 leadForward(std::cos(yawRad), std::sin(yawRad),
+                                        0.0f);
+            AnimationProc::FootLeadSample leftLead;
+            AnimationProc::FootLeadSample rightLead;
+            AnimationProc::measureFootLead(*this, leadForward, leftLead,
+                                           rightLead);
+            const float forwardMost = std::max(
+                leftLead.valid ? leftLead.aheadM : -1e9f,
+                rightLead.valid ? rightLead.aheadM : -1e9f);
+            constexpr float kLeadToleranceM = 0.02f;
+            constexpr float kContactToleranceM = 0.05f;
+            auto contactOkFor = [&](const AnimationProc::FootLeadSample& sample,
+                                    const AnimationProc::FootIkLegResult& leg) {
+                if (!sample.valid || !leg.planted)
+                    return true;
+                const float error = sample.footZ - leg.groundZ -
+                    proceduralProfile.footIk.groundOffsetM;
+                return std::fabs(error) <= kContactToleranceM;
+            };
+            const bool contactOk =
+                contactOkFor(leftLead, footIk.left) &&
+                contactOkFor(rightLead, footIk.right);
+            const bool satisfied = footIk.leadSatisfied && contactOk &&
+                forwardMost + kLeadToleranceM >= footIk.requiredLeadM;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Avatar, StructuredLevel::Important,
+                satisfied ? "anim.gait.lead" : "anim.gait.lead_violation",
+                username,
+                satisfied ? "grounded lead-foot policy sample"
+                          : "grounded lead-foot policy violation",
+                (uint32_t)movementSimulationTick,
+                {{"actor", username}, {"avatar", avatarName()},
+                 {"moving", footIk.moving}, {"phase", footIk.phase},
+                 {"speed_mps", speed},
+                 {"required_m", footIk.requiredLeadM},
+                 {"left_lead_m", footIk.leftLeadM},
+                 {"right_lead_m", footIk.rightLeadM},
+                 {"forward_most_m", forwardMost},
+                 {"left_actual_lead_m", leftLead.valid ? leftLead.aheadM : 0.0f},
+                 {"right_actual_lead_m", rightLead.valid ? rightLead.aheadM : 0.0f},
+                 {"left_planted", footIk.left.planted},
+                 {"right_planted", footIk.right.planted},
+                 {"left_actual_foot_z", leftLead.footZ},
+                 {"right_actual_foot_z", rightLead.footZ},
+                 {"left_ground_z", footIk.left.groundZ},
+                 {"right_ground_z", footIk.right.groundZ},
+                 {"left_contact_m", leftLead.valid
+                      ? leftLead.footZ - footIk.left.groundZ : 0.0f},
+                 {"right_contact_m", rightLead.valid
+                      ? rightLead.footZ - footIk.right.groundZ : 0.0f},
+                 {"contact_ok", contactOk},
+                 {"lead_satisfied", satisfied},
+                 {"lead_clamped", footIk.leadClamped}});
+        }
+    }
 }

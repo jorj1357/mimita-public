@@ -244,7 +244,7 @@ void registerWeaponCommands()
                 extra["gameplay_active"] = mpContext.gameplayActive;
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Weapons, StructuredLevel::Important,
-                    "weapon.attack.local_request",
+                    "weapon.attack.command",
                     terminalRequestId.empty() ? "weapon-fire" : terminalRequestId,
                     reason, mpContext.tick, extra,
                     __FILE__, __LINE__, __FUNCTION__);

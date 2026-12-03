@@ -41,6 +41,13 @@ struct Output {
     float maxHorizontalReachM = 0.0f;
     float rigidReachM = 0.0f;
     float rootOffsetM = 0.0f;
+    // Grounded lead-foot invariant. At least one target is planted and at
+    // least requiredLeadM ahead of the hip.
+    float requiredLeadM = 0.0f;
+    float leftLeadM = 0.0f;
+    float rightLeadM = 0.0f;
+    bool leadSatisfied = true;
+    bool leadClamped = false;
     FootTarget left;
     FootTarget right;
 };
@@ -56,7 +63,8 @@ void observeGrounding(const Player& player, const char* avatar, float rigGapM,
 Output update(const Player& player, const glm::vec3& forward,
               const glm::vec3& hip, const glm::vec3& leftFoot,
               const glm::vec3& rightFoot, float speedMps, float reachM,
-              float groundZ, const ProceduralGaitConfig& config, float dt);
+              float groundZ, const ProceduralGaitConfig& config, float dt,
+              float maxBehindM);
 
 // World rotation about `hip` that moves `foot` toward `target`, using a
 // two-axis analytic Jacobian (lateral pitch + forward roll) and a rigid-leg

@@ -336,6 +336,11 @@ int serverRuntimeSimulateWorld(void* rawFrame) {
         }
     }
     worldWindow.posHistoryMs += lap();
+    MimitaNet::drainAttackQueues(
+        sock, players, npcs, projectiles, *frame.nextProjectileId,
+        worldOf(frame), frame.tick, packetsOut,
+        static_cast<MimitaNet::DisagreementRetransmitState*>(
+            frame.disagreementRetransmit));
     ScenarioServerRecorder::instance().captureTick(
         players, npcs, npcSystem, projectiles, worldOf(frame), frame.tick);
     worldWindow.recorderMs += lap();

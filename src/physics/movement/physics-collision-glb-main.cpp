@@ -29,6 +29,14 @@
 #define PHYS_LOG(...) Debug::logThrottled(Debug::Category::Collision, "physics-collision", DebugConfig::PRINT_INTERVAL, __VA_ARGS__)
 
 namespace {
+// Exact comparison is intentional: the root only changes when a collision stage
+// adds a correction, so an unchanged root is bit-identical to the position the
+// last updateModelWorldTransforms() call described.
+inline bool rootPositionUnchanged(const glm::vec3& a, const glm::vec3& b)
+{
+    return glm::dot(a - b, a - b) == 0.0f;
+}
+
 struct FallbackLogState {
     uint32_t lastLoggedTick = 0;
     uint64_t suppressed = 0;
@@ -324,10 +332,16 @@ void doGLBTriangleCollisions(
     // the final-pose depenetration inside solveActorTriangleCollision. Depends
     // on collectCapsuleRecoveryContacts, which other owners still use.
     // ── 3. Batched depenetration ─────────────────────────
+    // The model world transforms are refreshed once here. Later stages may skip
+    // their own full-skeleton rebuild when the root position is still exactly
+    // the position those transforms describe (see phase 4/5 below).
+    glm::vec3 posAtLastTransformUpdate = p.pos;
+    bool depenetrationCleanAtEnd = false;
     {
         Perf::ScopedTimer _dt("Depenetration");
         auto t0 = std::chrono::steady_clock::now();
         p.updateModelWorldTransforms();
+        posAtLastTransformUpdate = p.pos;
         Capsule cap = p.getCapsule();
         {
             auto tg0 = std::chrono::steady_clock::now();
@@ -344,7 +358,12 @@ void doGLBTriangleCollisions(
             trace.maxRecoveryContacts = std::max(trace.maxRecoveryContacts, (int)contacts.size());
 
             if (contacts.empty())
+            {
+                // No candidate triangle penetrates the capsule by more than
+                // SURFACE_SLOP at this exact root position.
+                depenetrationCleanAtEnd = true;
                 break;
+            }
             diag.depenIterations++;
             diag.depenContacts = (int)contacts.size();
 
@@ -378,13 +397,19 @@ void doGLBTriangleCollisions(
     // TODO-DELETE: Phase 4 — floor recovery call. Superseded by triangle
     // depenetration + triangle-only grounding. Remove with doFloorRecovery.
     // ── 4. Floor recovery ────────────────────────────────
+    const bool floorTransformsCurrent =
+        rootPositionUnchanged(p.pos, posAtLastTransformUpdate);
     {
         Perf::ScopedTimer _fr("GroundDetection");
         auto t0 = std::chrono::steady_clock::now();
-        doFloorRecovery(p, world, groundedThisFrame);
+        // Skip the redundant full-skeleton rebuild when the root is still at the
+        // position the phase-3 update described.
+        doFloorRecovery(p, world, groundedThisFrame, floorTransformsCurrent);
         auto t1 = std::chrono::steady_clock::now();
         diag.floorRecoveryMs = std::chrono::duration<float, std::milli>(t1 - t0).count();
     }
+    const bool transformsCurrentAfterFloor =
+        rootPositionUnchanged(p.pos, posAtLastTransformUpdate);
 
     // TODO-DELETE: Phase 5 — emergency stuck escape. This is the block that can
     // teleport the actor and set p.vel = 0. The triangle owner depenetrates
@@ -392,13 +417,27 @@ void doGLBTriangleCollisions(
     // only after human testing proves the triangle path never leaves the actor
     // stuck in Dust 3 Siberia, Trainkinda, and Chain of Judgement.
     // ── 5. Emergency stuck escape ────────────────────────
+    // Early-out: the phase-3 depenetration pass already proved that no candidate
+    // triangle penetrates this exact root capsule by more than SURFACE_SLOP
+    // (0.01 m). STUCK_THRESHOLD is 0.05 m, so the stuck test cannot fire; the
+    // duplicate full candidate gather and contact scan would return an empty set
+    // and only reset stuckFrames. Reuse the phase-3 result instead of re-running
+    // it (one full BVH query and one skeleton rebuild saved per actor per tick).
+    const bool stuckCheckProvablyClean =
+        depenetrationCleanAtEnd && transformsCurrentAfterFloor;
+    if (stuckCheckProvablyClean)
+    {
+        p.collision.stuckFrames = 0;
+    }
+    else
     {
         Perf::ScopedTimer _es("CharVsWorld");
         auto t0 = std::chrono::steady_clock::now();
         constexpr float STUCK_THRESHOLD = 0.05f;
         const float EMERGENCY_SEARCH_RADIUS = PLAYER_HEIGHT + PLAYER_RADIUS * 4.0f;
 
-        p.updateModelWorldTransforms();
+        if (!transformsCurrentAfterFloor)
+            p.updateModelWorldTransforms();
         Capsule stuckCheckCap = p.getCapsule();
         auto& stuckCandidates = scratch.ints3;
         gatherGLBTriangles(stuckCandidates, world, stuckCheckCap,
@@ -501,6 +540,82 @@ void doGLBTriangleCollisions(
         auto t1 = std::chrono::steady_clock::now();
         diag.emergencyCheckMs = std::chrono::duration<float, std::milli>(t1 - t0).count() -
             diag.emergencySearchMs;
+    }
+
+    // Bounded proof that the early-outs above actually fire plus per-second
+    // substage attribution: one aggregate per process per second, never one row
+    // per actor. Replaces guesswork about which collision stage owns the time.
+    {
+        static auto sNextWindow = std::chrono::steady_clock::time_point{};
+        static uint64_t sSolves = 0;
+        static uint64_t sPlayerSolves = 0;
+        static uint64_t sDepenClean = 0;
+        static uint64_t sStuckSkipped = 0;
+        static uint64_t sFloorTransformSkipped = 0;
+        static double sSweepMs = 0.0;
+        static double sDepenGatherMs = 0.0;
+        static double sDepenSolveMs = 0.0;
+        static double sFloorMs = 0.0;
+        static double sEmergencyMs = 0.0;
+        static double sTotalMs = 0.0;
+
+        ++sSolves;
+        if (!isCurrentEntityNpc())
+            ++sPlayerSolves;
+        if (depenetrationCleanAtEnd)
+            ++sDepenClean;
+        if (stuckCheckProvablyClean)
+            ++sStuckSkipped;
+        if (floorTransformsCurrent)
+            ++sFloorTransformSkipped;
+        sSweepMs += diag.sweepSlideMs;
+        sDepenGatherMs += diag.depenGatherMs;
+        sDepenSolveMs += diag.depenSolveMs;
+        sFloorMs += diag.floorRecoveryMs;
+        sEmergencyMs += diag.emergencyCheckMs + diag.emergencySearchMs;
+        sTotalMs += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - tFrameStart).count();
+
+        const auto now = std::chrono::steady_clock::now();
+        if (sNextWindow.time_since_epoch().count() == 0)
+            sNextWindow = now + std::chrono::seconds(1);
+        if (now >= sNextWindow)
+        {
+            sNextWindow = now + std::chrono::seconds(1);
+            const double solves = sSolves > 0 ? (double)sSolves : 1.0;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Collision, StructuredLevel::Important,
+                "collision.early-out-window", "collision",
+                "per-second collision solve count, skipped duplicate stages, and substage cost",
+                0,
+                nlohmann::json{
+                    {"solves", sSolves},
+                    {"player_solves", sPlayerSolves},
+                    {"npc_solves", sSolves - sPlayerSolves},
+                    {"depenetration_clean", sDepenClean},
+                    {"stuck_check_skipped", sStuckSkipped},
+                    {"floor_transform_rebuild_skipped", sFloorTransformSkipped},
+                    {"total_ms", sTotalMs},
+                    {"per_solve_us", sTotalMs * 1000.0 / solves},
+                    {"sweep_slide_ms", sSweepMs},
+                    {"depen_gather_ms", sDepenGatherMs},
+                    {"depen_solve_ms", sDepenSolveMs},
+                    {"floor_recovery_ms", sFloorMs},
+                    {"emergency_ms", sEmergencyMs},
+                    {"window_seconds", 1}},
+                __FILE__, __LINE__, __FUNCTION__);
+            sSolves = 0;
+            sPlayerSolves = 0;
+            sDepenClean = 0;
+            sStuckSkipped = 0;
+            sFloorTransformSkipped = 0;
+            sSweepMs = 0.0;
+            sDepenGatherMs = 0.0;
+            sDepenSolveMs = 0.0;
+            sFloorMs = 0.0;
+            sEmergencyMs = 0.0;
+            sTotalMs = 0.0;
+        }
     }
 
     // ── 6. Stuck position tracking ───────────────────────
@@ -702,7 +817,11 @@ void doGLBTriangleCollisions(
     logNpcCollisionSubstageSample(p, world, dt, trace, diag);
 
     // ── Growth tracking ──────────────────────────────────
-    int bodySphereCount = (int)collectPlayerBodyCollisionSamples(p).size();
+    // Reuse one scratch buffer; the value-returning overload allocated a vector
+    // per actor per tick just to read its size.
+    static thread_local std::vector<glm::vec3> sBodySamples;
+    collectPlayerBodyCollisionSamples(p, sBodySamples);
+    int bodySphereCount = (int)sBodySamples.size();
     trackGrowth(p, trace.maxCandidates, trace.maxRecoveryContacts, bodySphereCount);
 
     // ── Trend detection: detect if any stage time grows for 20+ consecutive frames ──

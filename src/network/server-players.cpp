@@ -914,6 +914,11 @@ void resetPlayerForSpawn(ServerPlayer& player, bool isInitialSpawn)
     player.nextProjectileFireTick = 0;
     player.lastShotSerial = 0;
     player.lastProjectileFireSerial = 0;
+    for (auto& runtimeEntry : player.weaponRuntimes)
+    {
+        runtimeEntry.second.queuedAttackCount = 0;
+        runtimeEntry.second.lastFireMs = 0;
+    }
     player.meleeNextAllowedTick = 0;
     player.meleeClaimedTargetTicks.clear();
     player.meleeClaimedTargetTickOrder.clear();
@@ -1086,6 +1091,7 @@ void completeAuthoritativeSpawn(SOCKET sock, ServerPlayer& player, bool isInitia
 // ── Advance all reload timers — called once per server tick ─────────
 void tickWeaponRuntimes(std::unordered_map<uint32_t, ServerPlayer>& players, uint32_t currentTick)
 {
+    emitCombatWindows(players, currentTick);
     for (auto& kv : players)
     {
         ServerPlayer& p = kv.second;

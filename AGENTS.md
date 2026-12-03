@@ -289,6 +289,21 @@ Read these gates before doing anything else:
    behavior must be observed and felt; if it is not, the spec is wrong and must
    be amended. The spec standard and template live in `docs/specs/README.md`.
 
+0f. SEARCH AND REFERENCE COVERAGE: Repo-wide search uses the recursive grep
+   tool or `rg`. Never treat empty output from
+   `Select-String -Path <directory>` without `-Recurse` as absence. Before
+   claiming a capability is missing, search `src`, `config`, and `docs` for the
+   action key, the consumer symbol, the proof event, and a positive control;
+   record the exact command, roots, hit count, and positive-control result in
+   the issue, handoff, or changelog. When one part of a control works and
+   another does not, enumerate every consumer of the input owner, not only the
+   suspected subsystem. Run `python devscripts/check-control-coverage.py` for
+   controls and `python devscripts/check-reference-coverage.py` for declared
+   name domains. A binding with no consumer fails unless the manifest records a
+   known gap with an issue id. The contract and manifest schema are in
+   `docs/specs/dev-loop/search-and-reference-coverage.md`; the manifest is
+   `config/coverage/reference-domains.json`.
+
 1. ROUTER CHAIN: This file is not the complete instruction set. Read
    `docs/ROUTER.md` immediately and follow its routes to the relevant
    specification, architecture, workflow, operation, regression, and focused

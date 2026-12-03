@@ -2798,9 +2798,20 @@ arrived early. The server queues it and fires it on the first legal tick.
   request time, and the weapon. The server stores at most **4** pending
   requests per player, with a maximum age of **250 ms**. Ammo is reserved at
   enqueue and refunded on reject/expire.
+- The client owns the clip. The server's magazine counter is informational, so
+  reservation means decrementing that counter at enqueue and refunding it on
+  expire/reject; a queued request is never rejected for ammo. This keeps the
+  existing client-authoritative ammo rule and still prevents a queued shot from
+  being counted twice.
+- The queue only absorbs normal jitter. A request that is **more than 250 ms**
+  early is a real cadence violation, is not queued, and is rejected as
+  `cooldown`; the client can never fire faster than the legal cadence.
 - On the first legal tick the server fires the oldest queued request, using the
   captured aim (re-validated within a small tolerance) and reports
   `request_id`, `requested_tick`, `fired_tick`, and `waited_ticks` back.
+- A released queued shot is validated against the pose at its **request-time**
+  rewind tick, not the later drain tick, so moving targets are judged against
+  what the shooter saw when the trigger was pulled.
 - The client turns the blue placeholder into the confirmed shot when the
   `weapon.attack.result` arrives, and fades/removes it on reject.
 
@@ -2811,9 +2822,11 @@ independent of the server tick rate and makes the network behavior invisible to
 the player.
 
 Events (all carry `request_id`): `weapon.attack.local_request`,
-`weapon.attack.queued`, `weapon.attack.fired`, `weapon.attack.rejected`
-(reason, delta ticks), `weapon.cooldown.blocked`, and the 1 Hz
-`player.combat.window` summary.
+`weapon.attack.local_result`, `weapon.attack.queued`, `weapon.attack.fired`,
+`weapon.attack.rejected` (reason, reason_code, delta ticks),
+`weapon.shot.hit` (hit_entity, part, distance), `weapon.cooldown.blocked`, and
+the 1 Hz `player.combat.window` summary. `weapon.attack.command` records a
+terminal command that never reached the network request owner.
 
 Reject only when the queue is full, the request is older than the age limit, or
 ammo/legality fails; a full queue is a real failure and must be logged, never a

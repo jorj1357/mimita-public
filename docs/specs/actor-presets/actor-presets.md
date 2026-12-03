@@ -162,6 +162,11 @@ An actor preset may select or tune only settings with an existing owner. Its reu
   the server rejects disallowed avatar manifests for the active role.
 - **Loadout and weapon tuning:** a named weapon set plus per-preset weapon overrides for fields supported by `ActorPresetWeapons`. Base weapon definitions remain in `weapons.json`.
 - **Presentation:** damage numbers, hit feedback, muzzle flashes, blood, and other supported visual/audio gates.
+- **Dialogue and emotion:** an optional phrase-set reference. The default file is
+  `config/actor-chat/<actor-preset-id>.json`; the runtime contract is
+  [`actor-chat-and-emotion.md`](../npc-behavior/actor-chat-and-emotion.md).
+  The preset owns the reusable phrase/emotion identity; the NPC/chat owner owns
+  selection, transport, and rate limits.
 - **NPC policy:** supported movement-executor, navigation, and movement-decision settings. The role or mode may separately select an NPC combat `behavior_profile`.
 
 The avatar owns mesh nodes, body-part roles, collision declarations, and animation clips. A preset selects that avatar. A weapon or attack definition owns its damage/cooldown/contact behavior. A map encounter owns spawn position, activation, count, and respawn policy. Presets should reference those owners rather than grow into a second avatar editor, weapon system, AI objective system, or map spawner.

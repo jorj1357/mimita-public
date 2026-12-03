@@ -16,9 +16,15 @@ struct ProceduralFootIkConfig {
     bool enabled = true;
     float footRadiusM = 0.08f;
     float forwardBiasM = 0.06f;
+    // Maximum distance a foot may pass behind the hip while moving. The
+    // grounded lead-foot policy keeps the moving stance ahead of this plane;
+    // the idle split stance is exempt because it deliberately puts the trail
+    // foot behind the hip.
     float maxBehindM = 0.0f;
     float groundOffsetM = 0.0f;
-    float maxHipAngleDeg = 35.0f;
+    // A rigid one-bone leg needs a larger angle when the lead foot moves from
+    // the hip plane to the forward stance band.
+    float maxHipAngleDeg = 45.0f;
     float responseSeconds = 0.08f;
 };
 
@@ -38,9 +44,16 @@ struct ProceduralGaitConfig {
     // 0 = keep the clip's leg target, 1 = use the gait target fully.
     float weight = 1.0f;
     float strideLengthM = 0.8f;
-    // Minimum forward placement of a plant; the plant sweep itself is derived
-    // from strideLengthM * (1 - swingFraction).
-    float leadM = 0.15f;
+    // Absolute minimum forward lead in metres. The effective lead is
+    // max(leadM, leadFraction * measuredLegReach), clamped to the rigid leg.
+    float leadM = 0.05f;
+    // Fraction of measured leg reach that must stay ahead of the hip while
+    // moving and while standing.
+    float leadFraction = 0.20f;
+    float idleLeadFraction = 0.20f;
+    // Useful forward reach as a fraction of the rigid leg length. A larger
+    // value keeps a longer stride but needs a lower hip and more bob.
+    float maxReachFraction = 0.55f;
     float swingFraction = 0.5f;
     float liftM = 0.12f;
     float minSpeedMps = 0.15f;

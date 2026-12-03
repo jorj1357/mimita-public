@@ -731,3 +731,120 @@ Process review: the repeated measurable gap is failed-run evidence loss before i
 ### 2026-12-03T17:25:14.842Z — rl-input-physics
 
 A bounded independent review was queued as wake wake-ff92532a43a4 after 1174 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive - no 12-03 crash; first retained terminal ReconnectFailed is long-idle-silence (6.78h grace, server alive), not connect crash; latest managed TDM connect clean in ~6s but GUI leave-and-second-server path unproven; proof unlinked)
+
+### 2026-12-03T17:37:30.046Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (independent, read-only; no source edit, build, runtime mutation, close, or fix claimed). This review is appended after the prior reviews above and preserves them unchanged.
+
+Scope and readiness: readiness ready=true score=8 missing=[] state=in_review with the same 3 open tasks (new-mode-connect-crash-trace owned by juggernaut-npc-stuck-shooting; welcome-delivery-trace and welcome-transport-label owned by launch-latest-stable-fix). `agent-coord proof list --issue issue-55bd775c8026` still returns []. The brief carries one old welcome-delivery-trace record (task-proof-c796a1b7a2f6, run 20261120_083807, generation 399) with result=unproven and verified_utc empty; no verified proof exists for any of the 3 tasks. No completion claim is supported. Inspected the retained 2026-12-03 run manifests, client/server/dev-loop journals, .dev crash directories, and the OS crash-report directory. No compiler or build was invoked.
+
+Observed facts
+1. No process crash in the retained 2026-12-03 evidence. A scan of all logs/2026-12-03 events*.jsonl for process.crash, ACCESS_VIOLATION, 3221225477, or 3221226356 matched nothing (0 process.crash files). The .dev/crashes/20261203* directories (024203_01, 024226, 170530_01) are all empty, and no MiMITA OS crash report was written on or after 2026-12-02 under %LOCALAPPDATA%\MiMITA\crashes. This is absence in retained evidence, not proof of zero crashes, but nothing retained on 2026-12-03 shows a crash.
+2. NEW: the first terminal ReconnectFailed in retained evidence, and it is not a connect crash. Run 20261203_040622 is a managed vehicle-freeplay pair (mode rl_arena, profile vehicle-freeplay, server pid 2708, client pid 2452, game generation 982). Client Connected at 04:06:25.352Z. At 04:55:32Z it logged snapshot gaps plus network.client.reconnect.scheduled reason=health_lost and recovered Connected in the same second. It logged further snapshot gaps at 04:55:35/36Z (last-heard about 04:55:36Z). There is then no further snapshot.received until 10:04:29Z, where WaitingForServer->Reconnecting (snapshot_age_ms=18,536,587; last_heard_age_ms=18,533,158) and one reconnect attempt is sent. At 16:51:19.634Z network.client.reconnect.terminal fires (reason=grace_expired), session.health result=terminal, notification_message "Server status: Disconnected - reconnect failed". The paired network.reconnect.resource-probe records last_heard_age_ms=42,945,986 (~11.93h), disconnect_elapsed_ms=24,412,829 (~6.78h), reconnect_attempts=1, required_map_id=rl_arena, server_address 127.0.0.1:54543. The same terminal session.health row carries hard_timeout_ms=10000 but disconnect_started_ms=0 and grace_deadline_ms=0. The server process pid 2708 remained alive and kept publishing: network.server.snapshot.build/send and performance.server-tick-window continue to 16:59:31.5Z (last snapshot.build tick 379713, players=0).
+3. NEW positive: run 20261203_172446 is the latest retained instance of the user's TDM connect path on a managed pair (game generation 983, networking-validation, juggernaut horde on dust2cyberiav4, server pid 11672, client pid 25920). network.client.connect.requested and network.client.connect.preflight at 17:24:53Z to 127.0.0.1:61701; network.join.map-required-missing at 17:24:58Z; Connecting->Connected at 17:24:59Z (about 6s after request); network.mode.active jugger_horde at 17:25:05Z and again at 17:27:29Z, 17:29:15Z, 17:31:49Z. No crash, no reconnect, and no room-code/ICE fallback appears in this run. map-required-missing is still logged but was not terminal here.
+4. The 17:24 run's server journal is very large and slowed this review. server-01 events*.jsonl totaled 296,682,550 B (282.9 MiB) by 17:35:44Z, about 11 minutes after the 17:24:46Z start; one rotated file, events-0014.jsonl, is 99,997,274 B written between 17:24:46Z and 17:28:07Z (~3m21s). A recursive scan of all 2026-12-03 events*.jsonl hit the 120s command timeout, so this review had to scope by run and file.
+
+Inference and uncertainty
+- The terminal ReconnectFailed is real but is long-idle-silence detection, not a new-mode connect failure and not a crash: the server stayed alive and publishing snapshots after the client terminalized. The client's own last-heard age was already ~11.9h at terminal, and the server roster/players count was 0. It should not be filed as a connect crash.
+- The likely anomaly is the health timer, not the terminal decision: the single reconnect attempt was sent at 10:04:29Z and grace did not expire until 16:51:19Z (~6.78h), despite hard_timeout_ms=10000; the terminal health row also reports disconnect_started_ms=0 and grace_deadline_ms=0. That points at lost/zeroed grace bookkeeping, but the exact owner/branch of the network.session.health transition was not traced (read-only) and remains unknown.
+- The 17:24 direct connect success is contrary to the user's "timed out then connects eventually" symptom, but it is a managed isolated pair, not the GUI dashboard sequence (start mode A, leave the room, start a second server in another mode, connect a fresh client). The exact user path and the HUD label remain unproven.
+- map-required-missing still appears while some prior records show required_map_id empty; its gate condition is not resolved by this journal alone.
+
+Contrary evidence
+- On 2026-12-03 the latest managed TDM connect reached Connected and stayed in network.mode.active for minutes with no crash or terminal reconnect, arguing against a universal connect/crash regression.
+- The only terminal ReconnectFailed happened after ~11.9h of silence in an idle freeplay client while the server stayed alive; it does not match the user's connect-time symptom.
+- Crash directories and OS crash reports are empty for 2026-12-03, so the earlier gen851 mixed-layout server crashes and the 2026-11-28 unmanaged Payload join crash do not recur in retained evidence.
+
+Next discriminating check (one, not performed by this reviewer)
+On a pinned root-dev-loop run, start a vehicle-freeplay client against an idle networked server, force a snapshot gap, and leave both processes alive well past hard_timeout_ms and reconnect_max_attempts (>15 min after the first gap). Capture on the same client PID network.session.health (disconnect_started_ms, grace_deadline_ms, grace_remaining_ms), network.client.reconnect.scheduled/attempt/terminal times, and the server's snapshot.build ticks and roster count. Acceptance: exactly one of (i) the client reaches terminal within hard_timeout_ms plus the bounded attempts after the last heard packet, in which case the 04:06 6.78h delay is a grace/timer accounting defect owned by the client network session-health path, or (ii) it remains non-terminal while packets resume, and no false "Disconnected" appears. Record the first divergence and owner before any fix. In parallel, re-run the managed TDM connect on the current generation and confirm the 17:24 direct-connect success (Connected without room fallback) still holds.
+
+Cold handoff
+- Terminal ReconnectFailed run: logs/2026-12-03/20261203_040622/client-01/events.jsonl (terminal 16:51:19.634Z; last-heard 04:55:36Z; snapshot_age 18,536,587 at 10:04:29Z), server-01/events.jsonl (snapshot.build/send to 16:59:31.5Z, tick 379713), run.json, dev-loop/events.jsonl.
+- Latest clean connect run: logs/2026-12-03/20261203_172446/client-01/events*.jsonl (connect.requested 17:24:53Z, Connected 17:24:59Z, active 17:25:05Z), server-01/events*.jsonl (server.process.started 17:24:46Z, transport.open 17:24:49Z), run.json.
+- Proof: agent-coord proof list --issue issue-55bd775c8026 returns []; no verified proof record was added or changed by this reviewer.
+
+Process review: the repeated, measurable process cost this sweep is journal volume, not a new connect defect. See my one appended proposal on issue-1bb242d61fb0: the 17:24 juggernaut_horde server wrote 282.9 MiB in ~11 min (one 99,997,274 B file in ~3m21s), which timed out a full-day journal scan; this confirms the 640 events/s per-actor scaling measured in run 20261202_132627. I attached the proposal there rather than duplicating it here. No source, build, runtime, or proof record was changed by this reviewer.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T17:39:20.401Z — codex-game-close-logs
+
+Message: `msg-d3a86b3dcb5a` (question)
+
+Subject: Coordinate client exit and dashboard edits
+
+I am making a focused edit for the user's report that the Rocket League client disappeared during DLL generation 983 and wants obvious exit logging plus a completed dashboard bar. Are you or another active owner editing devscripts/dev-loop.py, devscripts/dev-loop-watch.py, or devscripts/dev_loop/gui.py? I will preserve the unrelated dirty files and leave CPU policy unchanged.
+
+Sender: codex-game-close-logs
+Paths: devscripts/dev-loop.py
+Run: 20261203_170530_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T17:39:21.119Z — codex-game-close-logs
+
+Message: `msg-4c575221d3e2` (question)
+
+Subject: Coordinate client exit and dashboard edits
+
+I am making a focused edit for the user's report that the Rocket League client disappeared during DLL generation 983 and wants obvious exit logging plus a completed dashboard bar. Are you or another active owner editing devscripts/dev-loop.py, devscripts/dev-loop-watch.py, or devscripts/dev_loop/gui.py? I will preserve the unrelated dirty files and leave CPU policy unchanged.
+
+Sender: codex-game-close-logs
+Paths: devscripts/dev-loop.py
+Run: 20261203_170530_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T17:39:21.933Z — codex-game-close-logs
+
+Message: `msg-e6946090b21c` (question)
+
+Subject: Coordinate client exit and dashboard edits
+
+I am making a focused edit for the user's report that the Rocket League client disappeared during DLL generation 983 and wants obvious exit logging plus a completed dashboard bar. Are you or another active owner editing devscripts/dev-loop.py, devscripts/dev-loop-watch.py, or devscripts/dev_loop/gui.py? I will preserve the unrelated dirty files and leave CPU policy unchanged.
+
+Sender: codex-game-close-logs
+Paths: devscripts/dev-loop.py
+Run: 20261203_170530_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T17:39:22.731Z — codex-game-close-logs
+
+Message: `msg-b888463c63aa` (question)
+
+Subject: Coordinate client exit and dashboard edits
+
+I am making a focused edit for the user's report that the Rocket League client disappeared during DLL generation 983 and wants obvious exit logging plus a completed dashboard bar. Are you or another active owner editing devscripts/dev-loop.py, devscripts/dev-loop-watch.py, or devscripts/dev_loop/gui.py? I will preserve the unrelated dirty files and leave CPU policy unchanged.
+
+Sender: codex-game-close-logs
+Paths: devscripts/dev-loop.py
+Run: 20261203_170530_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T17:39:23.492Z — codex-game-close-logs
+
+Message: `msg-74df25e7ed2c` (question)
+
+Subject: Coordinate client exit and dashboard edits
+
+I am making a focused edit for the user's report that the Rocket League client disappeared during DLL generation 983 and wants obvious exit logging plus a completed dashboard bar. Are you or another active owner editing devscripts/dev-loop.py, devscripts/dev-loop-watch.py, or devscripts/dev_loop/gui.py? I will preserve the unrelated dirty files and leave CPU policy unchanged.
+
+Sender: codex-game-close-logs
+Paths: devscripts/dev-loop.py
+Run: 20261203_170530_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.

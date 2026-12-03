@@ -1906,6 +1906,24 @@ void mpProcessAttackResultPacket(MultiplayerContext& ctx, const AttackResultPack
         projectilePending = def &&
             def->executionType == WeaponExecutionType::Projectile &&
             networkWeaponTypeIsProjectile(networkWeaponTypeForDefinition(*def));
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "weapon.attack.local_result", std::to_string(ctx.localPlayerId),
+            event->accepted ? "attack-confirmed" : "attack-rejected",
+            ctx.tick,
+            nlohmann::json{{"request_id", event->requestId},
+                           {"accepted", event->accepted != 0},
+                           {"reason", (int)event->reason},
+                           {"client_tick", ctx.tick},
+                           {"client_simulation_tick",
+                            pendingIt->second.clientSimulationTick},
+                           {"waited_client_ticks",
+                            ctx.tick >= pendingIt->second.clientSimulationTick
+                                ? ctx.tick - pendingIt->second.clientSimulationTick
+                                : 0u},
+                           {"weapon_def_network_id", event->weaponDefNetworkId},
+                           {"projectile_id", event->projectileId},
+                           {"hit_verdict", event->hitVerdict}});
         ctx.pendingAttackRequests.erase(pendingIt);
     }
 

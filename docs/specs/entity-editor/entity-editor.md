@@ -1447,3 +1447,102 @@ Acceptance assertions:
 Spec-only for now: per-tick `block_tracks` animation and physical unanchored
 blocks. Lua remains deferred; data-driven area effects are the planned path for
 per-client area lighting.
+
+## Survive the Disasters arena authoring — 2026-12-03
+
+The arena and movement specs add authoring fields that the editor must expose.
+These are gameplay properties, not render-only values. Client and server must
+save and resolve the same values.
+
+### Per-surface movement
+
+Authored blocks and chunk parts gain:
+
+```json
+{
+  "movement_surface": "default",
+  "movement_faces": {
+    "+X": "default",
+    "-X": "default",
+    "+Y": "flat",
+    "-Y": "default",
+    "+Z": "default",
+    "-Z": "default"
+  }
+}
+```
+
+Values: `default`, `flat`, `ramp`, `climbable`, `wall`.
+
+Editor requirements:
+
+- block-level default;
+- per-face override for box blocks and supported parts;
+- visible overlay/color for `flat`, `ramp`, `climbable`, `wall`;
+- one-click "make this face flat";
+- persist through the normal undo/autosave path;
+- warn when a face is visually vertical but authored `flat`.
+
+Ownership and semantics: `docs/specs/movement/surface-traversal.md`.
+
+### Ladders and water
+
+The editor must author:
+
+- ladder volumes (`shape: "ladder"` or a ladder entity with bounds);
+- water volumes with a surface height and profile;
+- the same values on client and server.
+
+Ladder and swim behavior is defined by `docs/specs/movement/ladders.md` and
+`docs/specs/movement/swimming.md`; the editor only authors the data and visuals.
+
+### Reset groups and shop pads
+
+Authored blocks/entities may carry:
+
+```json
+{
+  "reset_group": "house_group",
+  "interaction_id": "shop_pad_skateboard"
+}
+```
+
+Editor requirements:
+
+- choose/create a reset group;
+- assign selected blocks/entities to it;
+- preview which group a selected object belongs to;
+- place a shop pad from the interaction template;
+- link the pad to a tool id and point threshold;
+- save through the map JSON.
+
+Reset semantics and shop behavior are owned by
+`docs/specs/gamemodes/survive-arena.md`. The editor must not implement a second
+reset or purchase path.
+
+### Map bounds and regions
+
+Add authoring for:
+
+- `arena_center`;
+- `arena_bounds`;
+- `hazard_bounds`;
+- `safe_zone`;
+- `shop_floor`;
+- `house_group`;
+- `spawn_group` with 10 points.
+
+The mode reads these ids; it must not hardcode world coordinates.
+
+### Events
+
+| Event | Required fields | Proves |
+|---|---|---|
+| `map-editor.movement_surface.applied` | map_id, kind, id, face, value, revision, result | per-face value reached the map |
+| `map-editor.reset_group.assigned` | map_id, group, ids, revision, result | reset membership saved |
+| `map-editor.shop_pad.created` | map_id, pad, tool, required_points, revision, result | shop pad authored |
+| `map-editor.arena_region.applied` | map_id, region, bounds, revision, result | mode region available |
+
+Acceptance: save/reload preserves every surface value, reset group, shop pad
+link, and region; a malformed value is rejected with the exact block/face and is
+not silently converted.

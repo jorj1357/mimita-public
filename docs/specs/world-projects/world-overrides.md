@@ -154,6 +154,11 @@ Anything not in this table is **forbidden**: changing it is
 `world.override.forbidden_domain`, not a silent ignore. New domains require a
 spec amendment.
 
+The `dialogue` runtime contract is
+[`actor-chat-and-emotion.md`](../npc-behavior/actor-chat-and-emotion.md). This
+table owns only what a world overlay may change; the chat/NPC owner owns
+selection, transport, rate limits, and speech presentation.
+
 ### Data shape
 
 The project source contains a manifest-declared overlay:

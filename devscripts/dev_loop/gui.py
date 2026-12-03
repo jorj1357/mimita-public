@@ -516,6 +516,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     progress = read_json(progress_path)
     current = read_json(root / "build" / "game" / "current.json")
     state_data = read_json(root / ".dev" / "state.json")
+    last_client_exit = read_json(root / ".dev" / "last-game-client-exit.json")
     change_report = read_json(root / "build" / "hot-reload" / "change-report.json")
     activation = _latest_generation_activation(root, state_data)
     history = _recent_game_generations(root)
@@ -535,7 +536,8 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     if not progress:
         return ("Game DLL: no active build progress",
                 "Waiting for root dev-loop game build",
-                {"pending_notes": pending_notes})
+                {"pending_notes": pending_notes,
+                 "last_game_client_exit": last_client_exit})
 
     progress_status = str(progress.get("status") or "").lower()
     phase = str(progress.get("phase") or progress_status or "unknown").upper()
@@ -682,6 +684,28 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         details.append("latest live activation: scanning server journal history")
     else:
         details.append("latest live activation: no game.generation.activated event found")
+    if last_client_exit:
+        code = last_client_exit.get("exit_code")
+        code_text = (f"{code} ({last_client_exit.get('exit_code_hex') or 'hex unavailable'})"
+                     if code is not None else "unavailable")
+        identity = (f"{last_client_exit.get('instance_id') or 'client'} "
+                    f"PID {last_client_exit.get('pid') or '?'}")
+        details.append(
+            "LAST GAME CLIENT EXIT: "
+            f"{last_client_exit.get('classification') or 'cause unknown'} · "
+            f"{identity} · exit {code_text} · "
+            f"{last_client_exit.get('observed_utc') or 'time unknown'}")
+        last_events = last_client_exit.get("last_events")
+        if isinstance(last_events, list) and last_events:
+            last_event = last_events[-1]
+            if isinstance(last_event, dict):
+                details.append(
+                    f"last client event: {last_event.get('event') or 'unknown'} · "
+                    f"{last_event.get('wall_time') or 'time unknown'}")
+        artifacts = last_client_exit.get("crash_artifacts")
+        if isinstance(artifacts, list) and artifacts:
+            details.append("crash artifacts: " + ", ".join(str(item) for item in artifacts[:3]))
+    progress["last_game_client_exit"] = last_client_exit
     return headline, "\n".join(details), progress
 
 
@@ -755,6 +779,8 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     elif available_jobs is not None:
         queue_summary += "  ·  memory-aware job capacity"
     generation = progress.get("generation") or game_build.get("generation")
+    source_total = int(progress.get("total") or 0)
+    completed = int(progress.get("completed") or 0)
     health = str(progress.get("build_health") or "").upper()
     scan_phase = str(progress.get("scan_phase") or "").lower()
     progress_age = progress.get("progress_age_s")
@@ -772,6 +798,13 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         job_title = "QUEUED · edits coalesce into the next game DLL generation"
     elif daemon_status == "failed" or progress_status == "failed":
         job_title = "LAST GAME DLL BUILD FAILED"
+    elif progress_status in ("ok", "published", "success", "succeeded", "no_op") and (
+            bool(progress.get("no_op")) or progress_status == "no_op" or
+            (source_total > 0 and completed >= source_total)):
+        job_title = (f"PUBLISHED · game-g{generation}.dll · 100%"
+                     if generation else "PUBLISHED · game DLL · 100%")
+        if progress.get("no_op") or progress_status == "no_op":
+            job_title += " · NO-OP"
     elif generation:
         job_title = f"IDLE · last published game-g{generation}.dll"
     else:
@@ -780,14 +813,15 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     phase = str(progress.get("phase") or daemon_status or "idle").replace("_", " ").upper()
     elapsed = progress.get("elapsed_s")
     now = datetime.now(timezone.utc)
-    total = _timestamp_elapsed(progress.get("started_utc"), now) if active else None
-    if total is None and isinstance(elapsed, (int, float)):
-        total = float(elapsed)
+    elapsed_seconds = (_timestamp_elapsed(progress.get("started_utc"), now)
+                       if active else None)
+    if elapsed_seconds is None and isinstance(elapsed, (int, float)):
+        elapsed_seconds = float(elapsed)
         if active:
-            total += _timestamp_elapsed(progress.get("updated_utc"), now) or 0.0
-    if total is None:
-        total = game_build.get("last_duration_seconds")
-    total_text = (_format_duration(float(total)) if isinstance(total, (int, float))
+            elapsed_seconds += _timestamp_elapsed(progress.get("updated_utc"), now) or 0.0
+    if elapsed_seconds is None:
+        elapsed_seconds = game_build.get("last_duration_seconds")
+    total_text = (_format_duration(float(elapsed_seconds)) if isinstance(elapsed_seconds, (int, float))
                   else "unavailable")
 
     phase_started = (progress.get("phase_started_utc")
@@ -802,9 +836,14 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     if subphase_elapsed is None and subphase and isinstance(
             progress.get("subphase_elapsed_ms"), (int, float)):
         subphase_elapsed = float(progress["subphase_elapsed_ms"]) / 1000.0
-    timer = (f"G{generation}  ·  ATTEMPT {total_text}  ·  {'RUNNING' if active else 'TOTAL'}"
-             if generation else f"DLL build  ·  ATTEMPT {total_text}  ·  {'RUNNING' if active else 'TOTAL'}")
-    timer += f"\nPHASE {phase} {phase_text}"
+    compiled = int(progress.get("compiled") or 0)
+    show_compile_count = active and phase == "COMPILE" and source_total > 0
+    attempt_display = (f"COMPILED {compiled}/{source_total}"
+                       if show_compile_count else f"ATTEMPT {total_text}")
+    timer = (f"G{generation}  ·  {attempt_display}  ·  {'RUNNING' if active else 'TOTAL'}"
+             if generation else f"DLL build  ·  {attempt_display}  ·  {'RUNNING' if active else 'TOTAL'}")
+    timer += (f"\nPHASE {phase}" if show_compile_count
+              else f"\nPHASE {phase} {phase_text}")
     if subphase:
         subphase_text = (_format_duration(subphase_elapsed)
                          if subphase_elapsed is not None else "duration not reported")
@@ -814,9 +853,6 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
                   or model.get("updated_at") or "unknown")
     stamp = (f"as of {updated}  ·  progress age {age_text}  ·  "
              f"health {health or 'UNKNOWN'}  ·  phase {phase}")
-    total = int(progress.get("total") or 0)
-    completed = int(progress.get("completed") or 0)
-    compiled = int(progress.get("compiled") or 0)
     skipped = int(progress.get("skipped") or 0)
     scan_parsed = int(progress.get("scan_parsed") or 0)
     scan_total = int(progress.get("scan_total") or 0)
@@ -849,11 +885,15 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         percent_text = f"{round(ratio * 100)}%" if ratio is not None else "percentage unavailable"
         text = (f"{scan_parsed}/{scan_total or '?'} depfiles parsed · "
                 f"{percent_text} · DEPENDENCY PREPASS")
-    elif ((active and total > 0 and phase in ("OBJECT CACHE SCAN", "COMPILE"))
-          or (not active and progress_status == "ok" and total > 0)):
-        ratio = min(1.0, max(0.0, completed / total))
-        text = (f"{completed}/{total} source units · {round(ratio * 100)}% · "
+    elif ((active and source_total > 0 and phase in ("OBJECT CACHE SCAN", "COMPILE"))
+          or (not active and progress_status in (
+              "ok", "published", "success", "succeeded") and source_total > 0)):
+        ratio = min(1.0, max(0.0, completed / source_total))
+        text = (f"{completed}/{source_total} source units · {round(ratio * 100)}% · "
                 f"{compiled} compiled / {skipped} reused")
+    elif not active and (bool(progress.get("no_op")) or progress_status == "no_op"):
+        ratio = 1.0
+        text = "NO-OP generation published · 100%"
     elif active:
         text = f"{phase} · completion percentage unavailable for this phase"
     else:
@@ -1590,16 +1630,19 @@ def run(status_provider: Callable[[], dict],
     game_queue_bar = tk.Canvas(game_queue_card, height=58, background="#180000",
                                highlightthickness=1, highlightbackground=RED, bd=0)
     game_queue_bar.grid(row=4, column=0, sticky="ew", pady=(4, 3))
+    game_queue_exit = label(game_queue_card, "LAST GAME CLIENT EXIT: no exit recorded",
+                            size=10, bold=True, color="#888888", wraplength=1100)
+    game_queue_exit.grid(row=5, column=0, sticky="ew", pady=(1, 3))
     game_queue_rows = tk.Text(
         game_queue_card, height=12, wrap="word", bg=BLACK, fg=WHITE,
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
         font=(family, 10), state="disabled", padx=3, pady=2)
-    game_queue_rows.grid(row=5, column=0, sticky="ew")
+    game_queue_rows.grid(row=6, column=0, sticky="ew")
     game_queue_scroll = tk.Scrollbar(
         game_queue_card, orient="vertical", command=game_queue_rows.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=RED, bd=1)
-    game_queue_scroll.grid(row=5, column=1, sticky="ns")
+    game_queue_scroll.grid(row=6, column=1, sticky="ns")
     game_queue_rows.configure(yscrollcommand=game_queue_scroll.set)
     runtime_card, runtime_value, runtime_detail = make_card("Runtime and mode/map")
     scenario_card, scenario_value, scenario_detail = make_card("Scenario evidence")
@@ -2885,8 +2928,30 @@ def run(status_provider: Callable[[], dict],
         game_queue_summary.configure(text=summary)
         job_color = RED if ("FAILED" in job_title or "NO PROGRESS" in job_title) else (
             "#ffcc00" if "SLOW" in job_title else (GREEN if "IDLE" in job_title else WHITE))
+        if job_title.startswith("PUBLISHED"):
+            job_color = GREEN
         game_queue_title.configure(text=job_title, fg=job_color)
         game_queue_time.configure(text=stamp)
+        exit_report = progress.get("last_game_client_exit") or {}
+        if exit_report:
+            last_event = exit_report.get("last_event") or {}
+            event_name = (last_event.get("event")
+                          if isinstance(last_event, dict) else "")
+            exit_code = exit_report.get("exit_code")
+            code_text = (f"{exit_code}/{exit_report.get('exit_code_hex') or '?'}"
+                         if exit_code is not None else "unavailable")
+            exit_text = (
+                "LAST GAME CLIENT EXIT · "
+                f"{exit_report.get('instance_id') or 'client'} "
+                f"PID {exit_report.get('pid') or '?'} · "
+                f"{exit_report.get('classification') or 'cause unknown'} · "
+                f"exit {code_text} · last event {event_name or 'unknown'}")
+            exit_color = (RED if exit_report.get("exit_kind") != "normal_exit"
+                          else "#ffcc00")
+        else:
+            exit_text = "LAST GAME CLIENT EXIT · no client exit report yet"
+            exit_color = "#888888"
+        game_queue_exit.configure(text=exit_text, fg=exit_color)
 
         width = max(1, game_queue_bar.winfo_width())
         height = max(18, game_queue_bar.winfo_height())
@@ -2894,8 +2959,9 @@ def run(status_provider: Callable[[], dict],
         game_queue_bar.create_rectangle(1, 1, width - 1, height - 1,
                                         fill="#180000", outline=RED)
         if ratio is not None:
+            progress_fill = "#008000" if ratio >= 1.0 else RED
             game_queue_bar.create_rectangle(2, 2, max(2, int((width - 2) * ratio)),
-                                            height - 2, fill=RED, outline="")
+                                            height - 2, fill=progress_fill, outline="")
         status_lines = [line for line in stamp.splitlines() if line.strip()]
         if len(status_lines) >= 2:
             game_queue_bar.create_text(

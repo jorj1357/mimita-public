@@ -27,6 +27,7 @@ dev-loop daemon process.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import datetime
 import hashlib
 import json
@@ -37,6 +38,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from ctypes import wintypes
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devscripts"))
@@ -54,8 +56,14 @@ CURRENT_RUN_PATH = DEV_ROOT / "state.json"
 WATCH_LOCK_PATH = DEV_ROOT / "dev-loop-watch.lock"
 WATCH_STATE_PATH = DEV_ROOT / "dev-loop-watch.json"
 WATCH_LOG_PATH = DEV_ROOT / "dev-loop-watch.log"
+LAST_GAME_CLIENT_EXIT_PATH = DEV_ROOT / "last-game-client-exit.json"
+LAST_DEV_LOOP_EXIT_PATH = DEV_ROOT / "last-dev-loop-exit.json"
 DASHBOARD_POLICY_PATH = DEV_ROOT / "dashboard-policy.json"
 DASHBOARD_LOCK_PATH = DEV_ROOT / "dev-loop-dashboard.lock"
+_KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True) if os.name == "nt" else None
+_WATCHED_CLIENTS: dict[tuple[str, str, int], dict] = {}
+_WATCHED_DAEMONS: dict[int, subprocess.Popen] = {}
+_REPORTED_DAEMON_EXITS: set[int] = set()
 
 
 def utc_now() -> str:
@@ -85,6 +93,289 @@ def write_json(path: Path, value) -> None:
         path.write_text(json.dumps(value, indent=2), encoding="utf-8")
     except OSError as error:
         log(f"unable to write {path}: {error}")
+
+
+def write_json_atomic(path: Path, value) -> None:
+    """Publish a small crash/exit report without leaving a partial JSON file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
+        os.replace(temporary, path)
+    except OSError as error:
+        log(f"unable to publish exit report {path}: {error}")
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+
+
+def _recent_events(path: str, limit: int = 5) -> list[dict]:
+    if not path:
+        return []
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 256 * 1024))
+            text = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    events = []
+    for line in text.splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(record, dict) or not record.get("event"):
+            continue
+        fields = record.get("fields") if isinstance(record.get("fields"), dict) else {}
+        events.append({
+            "event": str(record.get("event", ""))[:120],
+            "wall_time": str(record.get("wall_time", ""))[:40],
+            "reason": str(record.get("reason", ""))[:240],
+            "generation": fields.get("generation"),
+            "source": str(record.get("source", ""))[:160],
+        })
+    return events[-limit:]
+
+
+def _watch_log_tail(limit: int = 30) -> list[str]:
+    try:
+        with open(WATCH_LOG_PATH, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 128 * 1024))
+            text = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    return [line[:1000] for line in text.splitlines()[-limit:]]
+
+
+def _exit_classification(exit_code: int | None) -> tuple[str, str]:
+    if exit_code is None:
+        return "exit code unavailable", "unknown"
+    code = int(exit_code) & 0xFFFFFFFF
+    known = {
+        0xC0000005: "Windows exception: access violation",
+        0xC00000FD: "Windows exception: stack overflow",
+        0xC0000374: "Windows exception: heap corruption",
+        0xC0000409: "Windows fast-fail / security check",
+        0xC000001D: "Windows exception: illegal instruction",
+    }
+    if code == 0:
+        return "normal process exit; caller unknown", "normal_exit"
+    if code in known:
+        return known[code], "exception_exit"
+    return "nonzero process exit; cause unknown", "unknown"
+
+
+def _crash_artifacts(run_id: str, pid: int) -> list[str]:
+    roots = [DEV_ROOT / "crashes" / run_id, DEV_ROOT / "crashes"]
+    artifacts = []
+    for directory in roots:
+        try:
+            if not directory.is_dir() or directory.is_symlink():
+                continue
+            for path in directory.glob(f"crash-*-{pid}.*"):
+                if path.is_file() and path.suffix.lower() in {".dmp", ".txt"}:
+                    artifacts.append(str(path.resolve()))
+        except OSError:
+            continue
+    return sorted(set(artifacts))
+
+
+def _open_verified_client(instance: dict) -> tuple[int | None, str]:
+    """Hold a Windows process handle only after matching the recorded EXE."""
+    if _KERNEL32 is None:
+        return None, "process handles unavailable on this platform"
+    pid = int(instance.get("pid") or 0)
+    expected = str(instance.get("executable") or "")
+    if not pid or not expected:
+        return None, "process identity is incomplete"
+    _KERNEL32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _KERNEL32.OpenProcess.restype = wintypes.HANDLE
+    _KERNEL32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _KERNEL32.CloseHandle.restype = wintypes.BOOL
+    _KERNEL32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    _KERNEL32.WaitForSingleObject.restype = wintypes.DWORD
+    _KERNEL32.GetExitCodeProcess.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    _KERNEL32.GetExitCodeProcess.restype = wintypes.BOOL
+    rights = 0x00100000 | 0x1000  # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    handle = _KERNEL32.OpenProcess(rights, False, pid)
+    if not handle:
+        return None, f"unable to open process handle (winerror={ctypes.get_last_error()})"
+    _KERNEL32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD)]
+    _KERNEL32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    image = ctypes.create_unicode_buffer(32768)
+    image_size = wintypes.DWORD(len(image))
+    if not _KERNEL32.QueryFullProcessImageNameW(
+            handle, 0, image, ctypes.byref(image_size)):
+        error = ctypes.get_last_error()
+        _KERNEL32.CloseHandle(handle)
+        return None, f"unable to verify executable (winerror={error})"
+    actual = os.path.normcase(os.path.normpath(image.value))
+    wanted = os.path.normcase(os.path.normpath(expected))
+    if actual != wanted:
+        _KERNEL32.CloseHandle(handle)
+        return None, f"executable mismatch: expected {expected}; found {image.value}"
+    return int(handle), ""
+
+
+def _publish_client_exit(run: dict, instance: dict, exit_code: int | None,
+                         observed_by: str, identity_detail: str = "") -> None:
+    run_id = str(run.get("run_id") or instance.get("runtime_run_id") or "")
+    pid = int(instance.get("pid") or 0)
+    journal = str(instance.get("journal_path") or "")
+    last_events = _recent_events(journal)
+    classification, exit_kind = _exit_classification(exit_code)
+    report = {
+        "schema_version": 1,
+        "role": "client",
+        "instance_id": str(instance.get("instance_id") or "client"),
+        "run_id": run_id,
+        "pid": pid,
+        "executable": str(instance.get("executable") or ""),
+        "journal_path": journal,
+        "observed_utc": utc_now(),
+        "observed_by": observed_by,
+        "exit_code": exit_code,
+        "exit_code_hex": (f"0x{int(exit_code) & 0xFFFFFFFF:08X}"
+                           if exit_code is not None else ""),
+        "classification": classification,
+        "exit_kind": exit_kind,
+        "cause_status": "unknown",
+        "identity_detail": identity_detail,
+        "last_events": last_events,
+        "last_event": last_events[-1] if last_events else {},
+        "crash_artifacts": _crash_artifacts(run_id, pid),
+    }
+    write_json_atomic(LAST_GAME_CLIENT_EXIT_PATH, report)
+    events_path = str(run.get("events_path") or current_events_path())
+    append_journal_event(events_path, "dev-loop.instance.exited", report,
+                         f"GAME CLIENT EXIT: {classification}")
+    last_event = report["last_event"].get("event") or "no client event available"
+    log(f"GAME CLIENT EXIT: {report['instance_id']} pid={pid} "
+        f"code={exit_code if exit_code is not None else 'unavailable'} "
+        f"{report['exit_code_hex'] or ''} · {classification} · "
+        f"last client event={last_event} · report={LAST_GAME_CLIENT_EXIT_PATH}")
+
+
+def observe_managed_clients(run: dict) -> None:
+    """Retain process handles so a daemon crash cannot erase a client exit."""
+    instances = run.get("instances") if isinstance(run.get("instances"), list) else []
+    run_id = str(run.get("run_id") or "")
+    for row in instances:
+        if not isinstance(row, dict) or str(row.get("role", "")).lower() != "client":
+            continue
+        try:
+            pid = int(row.get("pid") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not pid:
+            continue
+        instance = dict(row)
+        instance_id = str(instance.get("instance_id") or f"client-{pid}")
+        key = (run_id, instance_id, pid)
+        if key in _WATCHED_CLIENTS:
+            continue
+        handle, detail = _open_verified_client(instance)
+        if handle is not None:
+            _WATCHED_CLIENTS[key] = {"handle": handle, "instance": instance,
+                                     "run_id": run_id, "journal_path": str(
+                                         instance.get("journal_path") or ""),
+                                     "events_path": str(run.get("events_path") or "")}
+        elif not pid_alive(pid):
+            # The watchdog may start after a client has already exited. Preserve
+            # the last known event and make the missing exit code explicit.
+            _publish_client_exit(run, instance, None, "watchdog", detail)
+            _WATCHED_CLIENTS[key] = {"reported": True}
+
+    for key, watched in list(_WATCHED_CLIENTS.items()):
+        if watched.get("reported"):
+            continue
+        handle = watched.get("handle")
+        if handle is None or _KERNEL32 is None:
+            continue
+        if _KERNEL32.WaitForSingleObject(handle, 0) != 0:
+            continue
+        exit_value = wintypes.DWORD()
+        exit_code = (int(exit_value.value)
+                     if _KERNEL32.GetExitCodeProcess(
+                         handle, ctypes.byref(exit_value)) else None)
+        context = {"run_id": watched.get("run_id"),
+                   "events_path": str(watched.get("events_path") or ""),
+                   "instances": []}
+        instance = watched.get("instance", {})
+        instance["journal_path"] = watched.get("journal_path", "")
+        _publish_client_exit(context, instance, exit_code, "watchdog")
+        _KERNEL32.CloseHandle(handle)
+        watched["handle"] = None
+        watched["reported"] = True
+
+
+def observe_daemon_exits(run: dict) -> None:
+    run_id = str(run.get("run_id") or "")
+    for pid, process in list(_WATCHED_DAEMONS.items()):
+        exit_code = process.poll()
+        if exit_code is None or pid in _REPORTED_DAEMON_EXITS:
+            continue
+        _REPORTED_DAEMON_EXITS.add(pid)
+        intent = stop_intent()
+        classification, exit_kind = _exit_classification(exit_code)
+        report = {
+            "schema_version": 1,
+            "role": "dev-loop-daemon",
+            "run_id": run_id,
+            "pid": pid,
+            "observed_utc": utc_now(),
+            "exit_code": exit_code,
+            "exit_code_hex": f"0x{int(exit_code) & 0xFFFFFFFF:08X}",
+            "classification": classification,
+            "exit_kind": exit_kind,
+            "shutdown_intent": intent,
+            "cause_status": "unknown",
+            "watch_log_tail": _watch_log_tail(),
+        }
+        write_json_atomic(LAST_DEV_LOOP_EXIT_PATH, report)
+        append_journal_event(str(run.get("events_path") or ""),
+                             "dev-loop.watcher.daemon-exited", report,
+                             f"DEV-LOOP EXIT: {classification}")
+        log(f"DEV-LOOP EXIT: pid={pid} code={exit_code} "
+            f"0x{int(exit_code) & 0xFFFFFFFF:08X} · {classification} · "
+            f"report={LAST_DEV_LOOP_EXIT_PATH}")
+        del _WATCHED_DAEMONS[pid]
+    previous = read_json(WATCH_STATE_PATH) or {}
+    try:
+        previous_pid = int(previous.get("last_daemon_pid") or 0)
+    except (TypeError, ValueError):
+        previous_pid = 0
+    if (previous_pid and previous_pid not in _WATCHED_DAEMONS
+            and previous_pid not in _REPORTED_DAEMON_EXITS
+            and not pid_alive(previous_pid)):
+        _REPORTED_DAEMON_EXITS.add(previous_pid)
+        report = {
+            "schema_version": 1,
+            "role": "dev-loop-daemon",
+            "run_id": run_id,
+            "pid": previous_pid,
+            "observed_utc": utc_now(),
+            "exit_code": None,
+            "exit_code_hex": "",
+            "classification": "daemon process disappeared; exit code unavailable",
+            "exit_kind": "unknown",
+            "cause_status": "unknown",
+            "watch_log_tail": _watch_log_tail(),
+        }
+        write_json_atomic(LAST_DEV_LOOP_EXIT_PATH, report)
+        append_journal_event(str(run.get("events_path") or ""),
+                             "dev-loop.watcher.daemon-exited", report,
+                             "DEV-LOOP EXIT: process disappeared; exit code unavailable")
+        log(f"DEV-LOOP EXIT: pid={previous_pid} exit code unavailable; "
+            f"report={LAST_DEV_LOOP_EXIT_PATH}")
 
 
 def script_sha256() -> str:
@@ -196,6 +487,7 @@ def start_daemon(profile: str, launch_mode: str, visibility: str) -> int:
     except OSError as error:
         log(f"VISIBLE ERROR: unable to start dev-loop daemon: {error}")
         return 0
+    _WATCHED_DAEMONS[process.pid] = process
     return process.pid
 
 
@@ -302,6 +594,8 @@ def acquire_watch_lock() -> bool:
         descriptor = os.open(str(WATCH_LOCK_PATH), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         owner = lock_pid_file(WATCH_LOCK_PATH)
+        if owner == os.getpid():
+            return True
         if owner and pid_alive(owner):
             log(f"another watcher is already running (PID {owner}); exiting")
             return False
@@ -367,6 +661,8 @@ def run_watch(args: argparse.Namespace) -> int:
         while True:
             run = read_json(CURRENT_RUN_PATH) or {}
             events_path = str(run.get("events_path") or "")
+            observe_managed_clients(run)
+            observe_daemon_exits(run)
             disk_hash = script_sha256()
             running_hash = str(run.get("daemon_script_hash") or "")
             current_pid = lock_pid()

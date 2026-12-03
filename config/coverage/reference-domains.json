@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "description": "Declared public names that must have a runtime consumer. Add a domain when a config key, action, event, packet, command, or other named contract needs coverage.",
+  "defaults": {
+    "consumer_roots": ["src"],
+    "extensions": [".cpp", ".cc", ".c", ".h", ".hpp", ".inl"],
+    "proof_roots": ["src"]
+  },
+  "domains": [
+    {
+      "id": "vehicle-controls",
+      "description": "Logical control actions and physical binding names used by the Rocket League vehicle and camera.",
+      "sources": [
+        {
+          "file": "config/input/gamepad.json",
+          "path": ["bindings"],
+          "extract": ["keys"]
+        },
+        {
+          "glob": "config/vehicle-profiles/*.json",
+          "path": ["bindings"],
+          "extract": ["keys", "values"]
+        }
+      ],
+      "required_items": [
+        {
+          "name": "passBall",
+          "known_gap": "Freeplay D-pad left predictive pass is specified but has no binding or consumer yet.",
+          "issue": "issue-e5a086b0a441"
+        }
+      ],
+      "ignore": ["comment"]
+    }
+  ]
+}

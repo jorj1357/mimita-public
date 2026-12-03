@@ -1215,6 +1215,78 @@ contact resolver. An action without `arm_physics` keeps its fixed clip.
 - Ragdoll/hybrid mode continues to own the final transform while active; when it
   releases, animation resumes from the current state.
 
+## Grounded lead-foot guarantee (2026-12-03)
+
+User report (verbatim): "assuming the server is 60hz animations always have at
+least 1 foot in front so that it doenst loko like just floating thats the main
+thing". The fix is a gait policy, not a clock policy.
+
+While an actor is grounded, alive, not ragdolling, within the foot-IK LOD, and
+the gait is enabled with a positive weight:
+
+- At least one foot is `planted` and its ground target is at least
+  `requiredLeadM` ahead of the hip at every fixed tick.
+- `requiredLeadM` is `max(leadM, leadFraction * measuredLegReach)`, clamped to
+  what the rigid leg can reach. `leadFraction`, `idleLeadFraction`, and
+  `maxReachFraction` are per-avatar gait config.
+- Moving stance band is `[requiredLeadM, requiredLeadM + stride * plantFraction]`.
+  A planted foot never sweeps behind the hip plane. The swing foot travels from
+  the previous plant to the next plant, so it is also at or beyond the lead.
+- Idle uses a split stance: the lead foot is `+idleLeadM` ahead and the trail
+  foot is `-idleLeadM` behind. Both have the same forward magnitude, so both can
+  stay on the floor with equal rigid-leg length. The forward-most foot is the
+  lead foot.
+- Hip height follows the planted foot, so the planted foot stays on the floor.
+- Airborne, ragdoll, dead, and far-LOD actors are excluded: they have no ground
+  contact or no IK solve.
+- A safety clamp pushes the forward-most foot to the lead line if weight blending
+  or a degenerate constraint would violate it. A violation is reported, never
+  silently accepted.
+
+Good events:
+
+- `anim.gait.lead` (sampled, ≤1 Hz for the diagnostic actor): `actor`, `avatar`,
+  `moving`, `phase`, `speed_mps`, `required_m`, `left_lead_m`, `right_lead_m`,
+  `forward_most_m`, `left_planted`, `right_planted`, `left_actual_lead_m`,
+  `right_actual_lead_m`, `left_contact_m`, `right_contact_m`, `contact_ok`,
+  `satisfied`.
+- `anim.gait` keeps the phase/stride/root-offset fields and adds
+  `required_lead_m`, `left_lead_m`, `right_lead_m`, `lead_satisfied`.
+
+Bad events:
+
+- `anim.gait.lead_violation`: grounded, gait enabled, and
+  `forward_most_m < required_m - tolerance` after the safety clamp.
+- `anim.gait.lead_unreachable`: the requested lead cannot fit the rigid leg at
+  the current reach; the value was clamped.
+
+Accuracy indicators:
+
+- `forward_most_m >= required_m` in every sample for a grounded, enabled actor.
+- `left_planted || right_planted` is true while grounded and gait enabled.
+- The planted foot's actual world Z is within `footIk.groundOffsetM` plus a
+  small tolerance of its ground sample.
+
+## Tick-rate constants (2026-12-03)
+
+Animation data and simulation time are different clocks. Both are 60 today, so
+hardcoded `60.0f` conversions happened to work. They must not be conflated:
+
+- `AnimTick::kAuthoredHz` (60) — authored clip/keyframe rate. `durationTicks`,
+  phase source ticks, and override `tick_rate` convert to seconds with this.
+- `MimitaNet::GAMEPLAY_SIMULATION_HZ` — gameplay simulation rate. `lockTicks`,
+  action runtime phase ticks, and cooldown windows convert to seconds with this.
+- `AnimTick::kAuthoredTicksPerSimTick` — one conversion for advancing authored
+  clip ticks per simulation tick.
+
+The runtime advances the clip by simulation-time seconds and samples authored
+ticks by `kAuthoredHz`. Changing the simulation rate therefore keeps a 1.0 s
+clip at 1.0 s of real time. Render interpolation remains presentation-only.
+
+No wall-clock clip clock is added. If a loop visually slows, fix the produced
+simulation rate or the work that prevents 60 ticks per second; do not compensate
+by running animation on a different clock.
+
 ## No unintended pose jitter (2026-11-30)
 
 Animation may only visibly step when the authored behavior intends a step (an
@@ -1724,3 +1796,25 @@ Evidence/context: `issue-1510df0047db`; user contexts `ctx-8e102b479723` and
 `src/entities/player-avatar-animations.*` settings owner.
 
 Agreed by: user (2026-12-02), arm-aim-stability.
+
+### 2026-12-03 — Guarantee a grounded lead foot; keep animation tick-locked
+
+Decision: Add a lead-foot guarantee to the distance-phased gait for grounded
+idle, walk, run, and crouch-walk on humans and NPCs inside the foot-IK LOD. Use
+a split idle stance and a forward-shifted moving stance band. Keep attack,
+hurt, and other action poses on authoritative simulation ticks. Do not add a
+wall-clock animation clock; a slow loop is a performance defect to fix at its
+source. Name the authored-animation and simulation-rate constants instead of
+hardcoding 60 Hz in animation/action timing.
+
+Rationale: The current gait targets both feet under the hip at idle and lets a
+planted foot sweep back to the hip plane while moving, so no foot is clearly in
+front for part of the cycle and actors can read as floating. The user explicitly
+rejected making animation run on a different clock from the server and chose to
+fix the slow server instead. The live NPC run showed animation is only ~1.55 ms
+of a 515.9 ms NPC-second; collision and physics dominate.
+
+Evidence/context: `issue-c752fd0da291`; user contexts `ctx-486257f1c16b` and
+`ctx-888e96f872bd`; run `20261203_172446` (`server.tick.rate` 12.2-28.9 Hz,
+`npc.phase-window` animation 1.55 ms vs collision 159.8 ms and physics 192.2 ms).
+

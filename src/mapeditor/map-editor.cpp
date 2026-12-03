@@ -5477,6 +5477,9 @@ void MapEditor::renderProceduralSection(GLFWwindow* window, float x,
     slider("gait weight", &state.procDraft.gait.weight, 0.0f, 1.0f);
     slider("stride m", &state.procDraft.gait.strideLengthM, 0.2f, 2.5f);
     slider("lead m", &state.procDraft.gait.leadM, 0.0f, 0.5f);
+    slider("lead frac", &state.procDraft.gait.leadFraction, 0.0f, 0.6f);
+    slider("idle lead frac", &state.procDraft.gait.idleLeadFraction, 0.0f, 0.6f);
+    slider("reach frac", &state.procDraft.gait.maxReachFraction, 0.35f, 0.8f);
     slider("swing fraction", &state.procDraft.gait.swingFraction, 0.1f, 0.9f);
     slider("lift m", &state.procDraft.gait.liftM, 0.0f, 0.5f);
 

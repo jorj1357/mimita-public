@@ -334,6 +334,24 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                         __FILE__, __LINE__, __FUNCTION__);
                 }
             }
+            // Queued-fire marker: the client has predicted a shot and the
+            // server has not committed it yet. Dark blue, presentation-only;
+            // the marker disappears when the terminal result arrives.
+            if (mpContext.active && !mpContext.pendingAttackRequests.empty())
+            {
+                uint32_t oldestTick = 0xffffffffu;
+                for (const auto& pending : mpContext.pendingAttackRequests)
+                    oldestTick = std::min(oldestTick,
+                                          pending.second.clientSimulationTick);
+                const uint32_t waited = mpContext.tick > oldestTick
+                    ? mpContext.tick - oldestTick : 0u;
+                const std::string queuedText =
+                    "QUEUED: " + std::to_string(waited);
+                uiDrawText(queuedText.c_str(),
+                           cx + crosshairRightExtent() + 8.0f,
+                           cy + 24.0f, 0.28f,
+                           {0.25f, 0.45f, 1.0f, 0.9f});
+            }
             hitmarkerX = cx;
             hitmarkerY = cy;
         }

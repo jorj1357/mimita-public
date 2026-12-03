@@ -51,6 +51,11 @@ struct FootIkResult {
     float maxHorizontalReachM = 0.0f;
     float rigGapM = 0.0f;
     float rootOffsetZ = 0.0f;
+    float requiredLeadM = 0.0f;
+    float leftLeadM = 0.0f;
+    float rightLeadM = 0.0f;
+    bool leadSatisfied = true;
+    bool leadClamped = false;
     FootIkLegResult left;
     FootIkLegResult right;
 };
@@ -60,6 +65,17 @@ struct FootIkResult {
 // tether clamp. Call once per fixed tick.
 FootIkResult solveFootIk(const Player& player, const World& world,
                          const AnimationProceduralProfile& profile, float dt);
+
+// Post-pose lead measurement. Call after updateModelWorldTransforms so the
+// sample is the pose that will be rendered and hit-tested.
+struct FootLeadSample {
+    bool valid = false;
+    float aheadM = 0.0f;
+    float footZ = 0.0f;
+};
+
+void measureFootLead(const Player& player, const glm::vec3& forward,
+                     FootLeadSample& left, FootLeadSample& right);
 
 struct WeaponClearanceResult {
     bool checked = false;

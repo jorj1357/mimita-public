@@ -25,3 +25,9 @@ Priority: high
 Question for the user:
 
 Which disaster-generation slice should be first (primitive combinations, giant bowling-ball impact, black hole, or colliding stars), and should extreme objects be physically simulated or represented with bounded approximations?
+
+## Agent suggestion
+
+### 2026-12-03T18:07:45.260Z — survive-disasters-specs
+
+Spec pass 2026-12-03: wrote the Survive overhaul contract. Files: docs/specs/gamemodes/survive-the-disasters.md, survive-arena.md, disaster-celestial-impact.md, data-saving/mode-points-ledger.md, movement/surface-traversal.md, ladders.md, swimming.md, npc-behavior/actor-chat-and-emotion.md, networking/server-notifications.md; updated mode-packs.md, data-saving.md section 56, entity-editor.md, ROUTER.md. Decisions: endless loop; 10s intermission; 10 actors (human == NPC); no immediate disaster repeat; per-server disaster number; round ends early only at zero actors; 100 non-spendable survival points per human survivor, server tracked + local mirror; touch shop pads unlock tools by lifetime threshold, no spending; per-round full map reset; per-face movement_surface flat/ramp/climbable/wall; ladders and swimming spec-only; moon is a generic high-energy impact body, not a special wipe; NPC chat/emotion is a separate opt-in NPC workstream; JSON disasters now, Luau later.

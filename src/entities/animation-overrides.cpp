@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "animation-rotation.h"
+#include "animation-tick-rate.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "utils/path_utils.h"
@@ -390,7 +391,8 @@ const AnimationClipOverride* AnimationOverrideRegistry::activeFor(
                     parsed.clip = root.value("clip", clip);
                     parsed.baseClipSha256 =
                         root.value("base_clip_sha256", std::string{});
-                    parsed.tickRate = root.value("tick_rate", 60);
+                    parsed.tickRate = root.value(
+                        "tick_rate", (int)AnimTick::kAuthoredHz);
                     if (root.contains("tracks") && root["tracks"].is_object()) {
                         for (auto t = root["tracks"].begin();
                              t != root["tracks"].end(); ++t) {

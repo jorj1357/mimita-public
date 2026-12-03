@@ -903,3 +903,153 @@ Fix in flight (one TU, src/combat/weapon-fire-raycast.cpp): when the mirror has 
 Specs written first (2026-12-03): weapons.md queued fire + time-based cadence; npc-behavior.md shot hit registration; debug-logging.md combat traceability; dev-loop.md live hot-reload testing is the default; performance.md 999-actor capacity target.
 
 Live hot-reload testing was proven: enabling npc_combat logging in config took effect on the running pair without a restart, and the attack-gate events appeared in the same run journal.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:07:12.257Z — perf-60-240
+
+Message: `msg-0d12a50f0c02` (build-approval)
+
+Subject: Build approval requested: build-request-c5e9f9b72fc7
+
+Build request build-request-c5e9f9b72fc7 from perf-60-240 is waiting for a peer decision.
+
+Paths: src/network/server.cpp
+Expected seconds: 420
+Why: Resident EXE rebuild to carry host-tick phase attribution already committed in src/network/server.cpp (players_ms/ice_ms/other_ms in performance.server-loop-window and performance.server-tick-window). Running EXE build 2026-12-02T11-50-21 p
+
+Reply with `agent-coord.py build approve build-request-c5e9f9b72fc7` or `agent-coord.py build reject build-request-c5e9f9b72fc7 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:18:21.636Z — perf-60-240
+
+Message: `msg-941c3a87303b` (build-approval)
+
+Subject: Build approval requested: build-request-d65c2abd791e
+
+Build request build-request-d65c2abd791e from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/physics/movement/physics-collision-glb-safety.cpp,src/physics/movement/physics-collision-glb-safety.h
+Expected seconds: 240
+Why: Collision early-outs: skip the duplicate emergency stuck gather + duplicate skeleton transform rebuild when phase-3 depenetration already proved the root capsule clean; remove per-tick body-sample allocation. Target the 4.08 ms collision sh
+
+Reply with `agent-coord.py build approve build-request-d65c2abd791e` or `agent-coord.py build reject build-request-d65c2abd791e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:19:00.357Z — perf-60-240
+
+Message: `msg-a2554955f579` (build-approval)
+
+Subject: Build approval requested: build-request-d65c2abd791e
+
+Build request build-request-d65c2abd791e from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/physics/movement/physics-collision-glb-safety.cpp,src/physics/movement/physics-collision-glb-safety.h
+Expected seconds: 240
+Why: Collision early-outs: skip the duplicate emergency stuck gather + duplicate skeleton transform rebuild when phase-3 depenetration already proved the root capsule clean; remove per-tick body-sample allocation. Target the 4.08 ms collision sh
+
+Reply with `agent-coord.py build approve build-request-d65c2abd791e` or `agent-coord.py build reject build-request-d65c2abd791e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:19:00.613Z — perf-60-240
+
+Message: `msg-a061b1698efb` (build-approval)
+
+Subject: Build approval requested: build-request-d65c2abd791e
+
+Build request build-request-d65c2abd791e from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/physics/movement/physics-collision-glb-safety.cpp,src/physics/movement/physics-collision-glb-safety.h
+Expected seconds: 240
+Why: Collision early-outs: skip the duplicate emergency stuck gather + duplicate skeleton transform rebuild when phase-3 depenetration already proved the root capsule clean; remove per-tick body-sample allocation. Target the 4.08 ms collision sh
+
+Reply with `agent-coord.py build approve build-request-d65c2abd791e` or `agent-coord.py build reject build-request-d65c2abd791e --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-03T18:20:53.339Z — perf-60-240
+
+perf-60-240 lane start (Phase 1 + 2). Plan and blockers: (1) EXE attribution needs a human seal. src/network/server.cpp already carries players_ms/ice_ms/other_ms (commit 1ab088e5) but the running EXE 2026-12-02T11-50-21 predates it, so the ~7.7 ms non-NPC share is still unattributed. I filed build-request-c5e9f9b72fc7 (approved, then released) because an agent cannot seal an EXE build; the command for a human is: python devscripts/dev-loop.py --request build --build-request <re-filed approved request>. I will re-file it after the DLL work so the approval is fresh when a human is available. (2) Collision 4.08 ms: implementing safe early-outs in physics-collision-glb-main.cpp / -safety: when the phase-3 depenetration pass ends with zero contacts at the same root position, the phase-5 emergency stuck check cannot fire (0.01 m slop < 0.05 m threshold) so its duplicate full BVH gather + contact scan is skipped, and the duplicate full-skeleton updateModelWorldTransforms() calls in floor recovery and the stuck check are skipped. The per-tick body-sample vector allocation is replaced with a reused scratch buffer. No substep cap, no contact dropped, no fidelity cut. Proof: npc.phase-window collision_ms before/after in the same pinned horde journal plus a bounded 1 Hz collision.early-out-window skip count. (3) Host note: the 99.99% gate needs a quiet host. Right now two checkout pairs are alive (rl_arena run 20261203_173022 owned by rl-input-physics, horde run 20261203_181925 mine) with ~600 MB free RAM, so any number I record today is contended evidence, labeled as such.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:34:02.468Z — perf-60-240
+
+Message: `msg-9a917cdc784d` (build-approval)
+
+Subject: Build approval requested: build-request-7bc153e2130f
+
+Build request build-request-7bc153e2130f from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/npc/npc-nav-graph.cpp
+Expected seconds: 300
+Why: Collision 1 Hz substage attribution + nav A* budget enforcement (6 ms checked every 64 expansions, inside ring flattening and nearest scans).
+
+Reply with `agent-coord.py build approve build-request-7bc153e2130f` or `agent-coord.py build reject build-request-7bc153e2130f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:34:03.085Z — perf-60-240
+
+Message: `msg-1af494f06844` (build-approval)
+
+Subject: Build approval requested: build-request-7bc153e2130f
+
+Build request build-request-7bc153e2130f from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/npc/npc-nav-graph.cpp
+Expected seconds: 300
+Why: Collision 1 Hz substage attribution + nav A* budget enforcement (6 ms checked every 64 expansions, inside ring flattening and nearest scans).
+
+Reply with `agent-coord.py build approve build-request-7bc153e2130f` or `agent-coord.py build reject build-request-7bc153e2130f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:34:13.233Z — perf-60-240
+
+Message: `msg-4b31d68ece66` (build-approval)
+
+Subject: Build approval requested: build-request-7bc153e2130f
+
+Build request build-request-7bc153e2130f from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/npc/npc-nav-graph.cpp
+Expected seconds: 300
+Why: Collision 1 Hz substage attribution + nav A* budget enforcement (6 ms checked every 64 expansions, inside ring flattening and nearest scans).
+
+Reply with `agent-coord.py build approve build-request-7bc153e2130f` or `agent-coord.py build reject build-request-7bc153e2130f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:34:13.587Z — perf-60-240
+
+Message: `msg-b08a570682b5` (build-approval)
+
+Subject: Build approval requested: build-request-7bc153e2130f
+
+Build request build-request-7bc153e2130f from perf-60-240 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision-glb-main.cpp,src/npc/npc-nav-graph.cpp
+Expected seconds: 300
+Why: Collision 1 Hz substage attribution + nav A* budget enforcement (6 ms checked every 64 expansions, inside ring flattening and nearest scans).
+
+Reply with `agent-coord.py build approve build-request-7bc153e2130f` or `agent-coord.py build reject build-request-7bc153e2130f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T18:53:01.628Z — shot-and-swarm
+
+Message: `msg-c1d8991c88bb` (message)
+
+Subject: Shared NPC root containment fix (handoff task 5)
+
+I am implementing the shot-and-swarm handoff task 5a: make findSolidPushOut prefer a non-downward exit that clears containment before rejecting, and emit the chosen axis. Evidence: run 20261203_172446 has 1,062 npc.root.pushout / 536 rejected and 21,818 npc.stuck-episode; server-npcs.cpp:3306 rejects any pushDelta.z < -0.02, and findSolidPushOut() in actor-final-pose.cpp:164 picks the nearest face. I need a 30-60 min edit lease on those three files. If you are working the same containment path, reply with your path; otherwise I will take the lease and keep the change inside the existing candidate/time budgets. No behavior change for non-contained actors.
+
+## Agent suggestion
+
+### 2026-12-03T18:55:01.034Z — perf-60-240
+
+perf-60-240 measured result (collision early-outs, DLL gen 985). Run 20261203_181925, dust2cyberiav4 horde, 99 NPCs, same journal before/after hot reload, CONTENDED host (two checkout pairs, ~600 MB free) so relative only: collision per actor-update p50 95.2 -> 88.8 us (-6.8%), collision ms/s 164.1 -> 166.3, tick total_avg 57.2 -> 48.6 ms, npc_avg 54.5 -> 45.8 ms. Skip proof collision.early-out-window: solves 4509/s, depenetration_clean 4461 (99.0%), stuck_check_skipped 4450 (98.7%). Attribution from npc.collision.substage-sample outliers: sweep_slide owns the solve (10.1-13.6 ms of 10.3-13.9 ms); depen/floor/emergency ~0.01 ms, so the next >=20% cut must be doGLBSweepSlide/gatherGLBTriangles, not these stages. Second change set (1 Hz collision substage sums + 6 ms A* budget checked every 64 expansions and inside ring flattening/nearest scans) is in the tree but NOT built: build-request-7bc153e2130f timed out at worker_supervised after 1082 s with compiled=0 (friction recorded in issue-896af62a1aec). Phase 1 step 1 still needs a human EXE seal for src/network/server.cpp. Phase 2 not started. State: docs/handoffs/2026-12-03-perf-60-240-phase1-handoff.md.

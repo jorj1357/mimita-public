@@ -478,6 +478,16 @@ struct ServerPlayer
     uint64_t nextProjectileFireTick = 0; // tick-based cooldown for projectiles
 
     // ── Authoritative per-player per-weapon runtime ─────────────────────
+    // Queued fire: an attack request that arrives before the wall-clock
+    // cadence is legal is kept here and fired on the first legal tick. Depth
+    // and age are bounded by the weapons spec (4 pending, 250 ms).
+    static constexpr uint8_t MAX_QUEUED_ATTACKS = 4;
+    struct QueuedAttack {
+        AttackRequestPacket request{};
+        uint64_t enqueueServerTick = 0;
+        uint64_t enqueueMs = 0;
+        bool reservedAmmo = false;
+    };
     struct ServerWeaponRuntime {
         int magazineAmmo = 0;
         int reserveAmmo = 0;
@@ -486,7 +496,38 @@ struct ServerPlayer
         uint64_t reloadCompleteTick = 0;
         uint32_t stateRevision = 0;
         bool initialized = false;
+        // Wall-clock cadence owner. lastFireMs is the time the previous shot
+        // was committed (or the virtual due time when draining a queue), so a
+        // slow server tick cannot stretch the weapon's rounds per second.
+        uint64_t lastFireMs = 0;
+        uint32_t cadenceMs = 0;
+        QueuedAttack queuedAttacks[MAX_QUEUED_ATTACKS];
+        uint8_t queuedAttackCount = 0;
     };
+
+    // ── Shot-funnel accounting (1 Hz player.combat.window) ─────────────
+    // Counters are accumulated by the attack owner and flushed once per
+    // second; they are never logged per shot beyond the terminal record.
+    struct CombatWindow {
+        uint32_t received = 0;
+        uint32_t queued = 0;
+        uint32_t fired = 0;
+        uint32_t rejected = 0;
+        uint32_t expired = 0;
+        uint32_t hitShots = 0;
+        uint32_t queueDepthMax = 0;
+        uint32_t oldestWaitMsMax = 0;
+        double damageDealt = 0.0;
+        double damageTaken = 0.0;
+        std::array<uint32_t, 16> rejectedByReason{};
+        uint64_t windowStartMs = 0;
+    };
+    CombatWindow combatWindow;
+    // Set only while the tick drains this exact queued request, so the shared
+    // attack handler can distinguish a scheduled release from a fresh packet.
+    uint32_t scheduledReleaseRequestId = 0;
+    uint64_t scheduledReleaseMs = 0;
+    uint64_t scheduledReleaseEnqueueTick = 0;
     std::unordered_map<std::string, ServerWeaponRuntime> weaponRuntimes;
     uint32_t spawnGeneration = 0;
     std::vector<std::string> ownedWeaponIds;
@@ -1277,6 +1318,20 @@ void handleAttackRequest(SOCKET sock, const sockaddr_in& from, const char* buffe
                          const HeadlessWorld& world,
                          uint32_t tick, uint64_t& totalPacketsOut,
                          DisagreementRetransmitState* retransmitState = nullptr);
+// Fire due queued attacks once per server tick. Called from the world phase so
+// projectiles, NPC mirrors, and the world are all available to the shared
+// attack handler.
+void drainAttackQueues(SOCKET sock,
+                       std::unordered_map<uint32_t, ServerPlayer>& players,
+                       std::unordered_map<uint32_t, ServerNpc>& npcs,
+                       std::unordered_map<uint32_t, ServerProjectile>& projectiles,
+                       uint32_t& nextProjectileId,
+                       const HeadlessWorld& world,
+                       uint32_t tick, uint64_t& totalPacketsOut,
+                       DisagreementRetransmitState* retransmitState);
+// Flush the 1 Hz per-player attack funnel window.
+void emitCombatWindows(std::unordered_map<uint32_t, ServerPlayer>& players,
+                       uint32_t tick);
 ServerProjectileAttackResult handleGenericProjectileAttack(
     SOCKET sock,
     std::unordered_map<uint32_t, ServerPlayer>& players,

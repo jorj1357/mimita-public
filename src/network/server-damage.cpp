@@ -87,7 +87,8 @@ static ServerDamageResult applyPlayerDamageLegacy(
     int damage,
     const glm::vec3& knockback,
     ServerDamageSource source,
-    ActorBodyPart bodyPart)
+    ActorBodyPart bodyPart,
+    uint64_t correlationId = 0)
 {
     ServerDamageResult result;
     result.healthBefore = target.health;
@@ -209,6 +210,15 @@ static ServerDamageResult applyPlayerDamageLegacy(
     recordServerMovementExternalImpulse(target, knockback);
     result.applied = true;
     result.healthAfter = target.health;
+    target.combatWindow.damageTaken += (double)clampedDamage;
+    if (attackerPlayerId != 0 && !attackerIsNpc)
+    {
+        auto attackerIt = players.find(attackerPlayerId);
+        if (attackerIt != players.end() &&
+            attackerIt->second.id != target.id)
+            attackerIt->second.combatWindow.damageDealt +=
+                (double)clampedDamage;
+    }
     {
         ServerGamemodeState& mode = serverGamemodeState();
         if (mode.zombieTower && !attackerIsNpc && attackerPlayerId != target.id) {
@@ -230,6 +240,7 @@ static ServerDamageResult applyPlayerDamageLegacy(
           {"attacker_team", attackerTeam}, {"target_actor_id", target.id},
           {"target_actor_type", "player"}, {"target_name", target.name},
           {"target_team", targetTeam},
+          {"request_id", correlationId},
           {"damage_requested", damage}, {"damage_applied", clampedDamage},
           {"health_before", result.healthBefore}, {"health_after", result.healthAfter},
           {"dead_before", false}, {"dead_after", target.health <= 0},
@@ -500,6 +511,8 @@ ServerDamageResult applyActorDamage(
             (int)std::min<double>(request.damage, damageLimit));
         target.health = std::max(0, target.health - appliedDamage);
         target.knockbackImpulse += request.knockback;
+        if (attacker.player)
+            attacker.player->combatWindow.damageDealt += (double)appliedDamage;
         ActorBodyPart part = bodyPart;
         if (part == ActorBodyPart::Unknown)
             part = ActorBodyPart::Torso;
@@ -546,7 +559,7 @@ ServerDamageResult applyActorDamage(
                                      attacker.kind == ServerActorKind::Npc,
                                      request.damage,
                                      request.knockback, request.source,
-                                     bodyPart);
+                                     bodyPart, request.correlationId);
     if (result.applied && !result.killed && attacker.kind == ServerActorKind::Npc) {
         victim.player->lastNpcDamageSourceId = attacker.id;
         victim.player->lastNpcDamageTick = request.serverTick;

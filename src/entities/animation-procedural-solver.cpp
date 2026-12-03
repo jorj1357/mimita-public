@@ -124,13 +124,19 @@ FootIkResult solveFootIk(const Player& player, const World& world,
         (leftSample.hip + rightSample.hip) * 0.5f,
         leftSample.valid ? leftSample.foot : glm::vec3(0.0f),
         rightSample.valid ? rightSample.foot : glm::vec3(0.0f),
-        speed, reach, bodyGroundZ, profile.gait, dt);
+        speed, reach, bodyGroundZ, profile.gait, dt,
+        profile.footIk.maxBehindM);
     result.phase = gait.phase;
     result.moving = gait.moving;
     result.strideM = gait.strideM;
     result.maxHorizontalReachM = gait.maxHorizontalReachM;
     result.rigGapM = AnimGait::rigRestGapM(player);
     result.rootOffsetZ = gait.rootOffsetM;
+    result.requiredLeadM = gait.requiredLeadM;
+    result.leftLeadM = gait.leftLeadM;
+    result.rightLeadM = gait.rightLeadM;
+    result.leadSatisfied = gait.leadSatisfied;
+    result.leadClamped = gait.leadClamped;
 
     auto solveLegFor = [&](const LegSample& sample,
                            const AnimGait::FootTarget& footTarget, int index) {
@@ -233,6 +239,45 @@ WeaponClearanceResult checkWeaponClearance(
     result.blocked = true;
     result.clearanceM = hitDistance;
     return result;
+}
+
+void measureFootLead(const Player& player, const glm::vec3& forward,
+                     FootLeadSample& left, FootLeadSample& right)
+{
+    left = FootLeadSample{};
+    right = FootLeadSample{};
+
+    glm::vec3 flat(forward.x, forward.y, 0.0f);
+    if (glm::length(flat) < 1e-4f)
+        return;
+    flat = glm::normalize(flat);
+
+    const PhysicalBodyPart* leftLeg = findPart(player, "leftLeg");
+    const PhysicalBodyPart* rightLeg = findPart(player, "rightLeg");
+    glm::vec3 bodyHip(0.0f);
+    int hipCount = 0;
+    if (leftLeg != nullptr) {
+        bodyHip += glm::vec3(leftLeg->worldTransform[3]);
+        ++hipCount;
+    }
+    if (rightLeg != nullptr) {
+        bodyHip += glm::vec3(rightLeg->worldTransform[3]);
+        ++hipCount;
+    }
+    if (hipCount == 0)
+        return;
+    bodyHip /= static_cast<float>(hipCount);
+
+    auto sample = [&](const PhysicalBodyPart* leg, FootLeadSample& out) {
+        if (leg == nullptr)
+            return;
+        const glm::vec3 foot = lowestColliderCorner(*leg);
+        out.valid = true;
+        out.aheadM = glm::dot(foot - bodyHip, flat);
+        out.footZ = foot.z;
+    };
+    sample(leftLeg, left);
+    sample(rightLeg, right);
 }
 
 void forgetActor(const Player* player)

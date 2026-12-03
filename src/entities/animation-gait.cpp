@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include "animation-procedural.h"
+#include "player.h"
 
 namespace AnimGait {
 
@@ -114,39 +115,70 @@ void observeGrounding(const Player& player, const char* avatar, float rigGapM,
 Output update(const Player& player, const glm::vec3& forward,
               const glm::vec3& hip, const glm::vec3& leftFoot,
               const glm::vec3& rightFoot, float speedMps, float reachM,
-              float groundZ, const ProceduralGaitConfig& config, float dt)
+              float groundZ, const ProceduralGaitConfig& config, float dt,
+              float maxBehindM)
 {
     State& state = stateFor(&player);
     Output out;
-    out.strideM = std::max(0.2f, config.strideLengthM);
-    // Exactly one foot in stance at a time: a rigid 1-bone leg can only hold
-    // one foot on the floor for a given hip height.
-    out.plantFraction =
-        std::clamp(1.0f - config.swingFraction, 0.35f, 0.5f);
+
     // Use the rest-calibrated rigid length; a live AABB corner inflates it.
     const float reach = std::max(0.1f, state.reachM > 0.1f
                                           ? state.reachM : reachM);
     out.rigidReachM = reach;
+    const float reachFraction =
+        std::clamp(config.maxReachFraction, 0.35f, 0.80f);
+    out.maxHorizontalReachM = reach * reachFraction;
 
-    // A rigid leg can place the foot anywhere on its sphere; half the reach is
-    // the useful forward stride before the body has to crawl.
-    out.maxHorizontalReachM = reach * 0.5f;
+    // Exactly one foot in stance at a time while moving: a rigid 1-bone leg
+    // can only hold one foot on the floor for a given hip height.
+    out.plantFraction =
+        std::clamp(1.0f - config.swingFraction, 0.35f, 0.5f);
 
-    // Shorten the cycle distance so one plant never carries a foot behind the
-    // hip. Distance phasing is what makes stride follow speed.
-    if (out.maxHorizontalReachM > 0.01f && out.plantFraction > 0.05f) {
-        const float strideLimit =
-            out.maxHorizontalReachM * 0.98f / out.plantFraction;
-        out.strideM = std::min(out.strideM, std::max(0.2f, strideLimit));
-    }
-
-    const bool moving = config.enabled &&
+    const float weight = std::clamp(config.weight, 0.0f, 1.0f);
+    const bool gaitActive = config.enabled && weight > 0.0f;
+    const bool moving = gaitActive &&
         speedMps > std::max(0.01f, config.minSpeedMps);
     out.moving = moving;
 
     const glm::vec3 flatForward = horizontalForward(forward);
     const glm::vec3 right = rightOf(flatForward);
     const glm::vec3 moveDirection = flatForward;
+
+    // Grounded lead invariant. `leadM` is an absolute floor; the fraction
+    // follows the measured leg length, and the reach clamp keeps the target
+    // inside the rigid leg sphere. Crouch lowers the hip, so shrink the lead
+    // rather than break the leg.
+    const float crouchScale = player.crouching ? 0.70f : 1.0f;
+    const float usefulReach = out.maxHorizontalReachM * 0.98f;
+    const float minSweep = std::max(0.03f, reach * 0.04f);
+    const float leadCeiling = std::max(0.0f, usefulReach - minSweep);
+    float leadWanted = gaitActive
+        ? std::clamp(std::max(config.leadM,
+                              config.leadFraction * reach) * crouchScale,
+                     0.0f, leadCeiling)
+        : 0.0f;
+    const float idleWanted = gaitActive
+        ? std::clamp(std::max(config.leadM,
+                              config.idleLeadFraction * reach) * crouchScale,
+                     0.0f, leadCeiling)
+        : 0.0f;
+
+    // Moving stance band: start at lead + sweep, end at lead. The body never
+    // passes the planted foot, so the forward-most foot stays ahead.
+    const float requestedSweep =
+        std::max(0.05f, config.strideLengthM * out.plantFraction);
+    float maxSweep = std::max(0.0f, usefulReach - leadWanted);
+    if (maxSweep < minSweep) {
+        leadWanted = std::max(0.0f, usefulReach - minSweep);
+        maxSweep = std::max(0.0f, usefulReach - leadWanted);
+        out.leadClamped = true;
+    }
+    float sweep = std::min(requestedSweep, maxSweep);
+    // Keep stride exactly equal to the stance sweep: the body advances one
+    // sweep during contact, so the planted foot ends on the lead line.
+    out.strideM = std::max(0.001f, sweep / out.plantFraction);
+    sweep = out.strideM * out.plantFraction;
+    out.requiredLeadM = moving ? leadWanted : idleWanted;
 
     if (moving) {
         state.distanceM += speedMps * std::max(0.0f, dt);
@@ -157,16 +189,17 @@ Output update(const Player& player, const glm::vec3& forward,
     }
     out.phase = state.phase;
 
-    // Move direction is the body forward for normal locomotion; the target is
-    // still measured against the body forward for the no-behind report.
-    const float plantAhead = std::max(
-        std::max(0.0f, config.leadM), out.strideM * out.plantFraction) + 0.04f;
     const float liftHeight = std::max(0.0f, config.liftM);
 
     const glm::vec3 feet[2] = {leftFoot, rightFoot};
+    float lateralOffsets[2] = {0.0f, 0.0f};
+    for (int index = 0; index < 2; ++index)
+        lateralOffsets[index] = glm::dot(feet[index] - hip, right);
+
     for (int index = 0; index < 2; ++index) {
         LegState& leg = state.legs[index];
         const glm::vec3 foot = feet[index];
+        const bool footValid = glm::length(foot) > 1e-4f;
         FootTarget target;
         target.valid = true;
         const float offset = index == 1 ? 0.5f : 0.0f;
@@ -175,13 +208,14 @@ Output update(const Player& player, const glm::vec3& forward,
         target.planted = planted;
 
         const glm::vec3 footOffset = foot - hip;
-        const float lateral = glm::dot(footOffset, right);
+        const float lateral = lateralOffsets[index];
 
         if (planted && moving) {
             if (!leg.wasPlanted || !leg.hasPlant) {
-                // New plant: place it a full plant-sweep ahead so it ends the
-                // contact even with the hip instead of behind it.
-                leg.plant = hip + moveDirection * plantAhead + right * lateral;
+                // New plant: place it a full stance sweep ahead so it ends the
+                // contact still on the lead line, never behind the hip.
+                leg.plant = hip + moveDirection * (leadWanted + sweep) +
+                    right * lateral;
                 leg.hasPlant = true;
             }
             target.plant = leg.plant;
@@ -190,11 +224,27 @@ Output update(const Player& player, const glm::vec3& forward,
                 glm::vec2(foot.x - leg.plant.x, foot.y - leg.plant.y));
             target.behindM = -glm::dot(footOffset, flatForward);
         } else if (planted) {
-            // Standing: keep the foot under its current lateral offset and let
-            // the solve drop it to the ground.
-            target.target = hip + right * lateral;
-            target.plant = foot;
-            target.behindM = -glm::dot(footOffset, flatForward);
+            // Idle split stance: the lead foot is forward and the trail foot
+            // is behind. A rigid leg can only ground two feet at the same
+            // distance from the hip, so equalize the total horizontal distance
+            // (forward + lateral) instead of only the forward offset.
+            float idleSide = 0.0f;
+            if (gaitActive) {
+                const float d0 = std::sqrt(idleWanted * idleWanted +
+                                           lateralOffsets[0] * lateralOffsets[0]);
+                const float d1 = std::sqrt(idleWanted * idleWanted +
+                                           lateralOffsets[1] * lateralOffsets[1]);
+                const float commonD = std::max(d0, d1);
+                const float forward = std::sqrt(std::max(
+                    0.0f, commonD * commonD -
+                              lateral * lateral));
+                idleSide = index == 0 ? forward : -forward;
+            }
+            const glm::vec3 desired = hip + right * lateral +
+                flatForward * idleSide;
+            target.target = desired;
+            target.plant = desired;
+            target.behindM = -glm::dot(desired - hip, flatForward);
             leg.hasPlant = false;
         } else {
             // Swing: interpolate from the previous plant to the next one.
@@ -206,13 +256,12 @@ Output update(const Player& player, const glm::vec3& forward,
                 (3.0f - 2.0f * swingTime);
             const glm::vec3 from = leg.hasPlant
                 ? leg.plant
-                : hip + right * lateral;
-            const glm::vec3 to =
-                hip + moveDirection * plantAhead + right * lateral;
+                : (footValid ? foot : hip + right * lateral);
+            const glm::vec3 to = hip +
+                moveDirection * (leadWanted + sweep) + right * lateral;
             target.target = glm::mix(from, to, ease);
             target.plant = to;
-            target.liftM =
-                liftHeight * std::sin(kPi * swingTime);
+            target.liftM = liftHeight * std::sin(kPi * swingTime);
             target.behindM = -glm::dot(target.target - hip, flatForward);
             if (swingTime >= 0.999f)
                 leg.hasPlant = false;
@@ -221,7 +270,6 @@ Output update(const Player& player, const glm::vec3& forward,
         target.plantAheadM = glm::dot(target.plant - hip, flatForward);
         // Config weight blends the gait policy against the neutral stance
         // (foot under its lateral offset, no lead, no lift).
-        const float weight = std::clamp(config.weight, 0.0f, 1.0f);
         if (weight < 0.999f) {
             const glm::vec3 neutral = hip + right * lateral;
             target.target = glm::mix(neutral, target.target, weight);
@@ -234,12 +282,53 @@ Output update(const Player& player, const glm::vec3& forward,
             out.right = target;
     }
 
+    // Moving only: a foot may not pass more than maxBehindM behind the hip.
+    // The idle split stance is exempt because its trail foot is deliberately
+    // behind by the same magnitude as the lead foot.
+    if (moving && maxBehindM >= 0.0f) {
+        FootTarget* legs[2] = {&out.left, &out.right};
+        for (FootTarget* leg : legs) {
+            if (!leg->valid)
+                continue;
+            const float behind = -glm::dot(leg->target - hip, flatForward);
+            if (behind > maxBehindM) {
+                leg->target += flatForward * (behind - maxBehindM);
+                leg->behindM = -glm::dot(leg->target - hip, flatForward);
+            }
+        }
+    }
+
+    // Safety clamp: never leave the forward-most foot short of the lead line.
+    // Prefer moving the unplanted foot; at idle both are planted, so move the
+    // lead foot (there is no world-fixed plant while standing still).
+    float leftLead = glm::dot(out.left.target - hip, flatForward);
+    float rightLead = glm::dot(out.right.target - hip, flatForward);
+    if (gaitActive &&
+        std::max(leftLead, rightLead) + 1e-3f < out.requiredLeadM) {
+        const bool pushLeft = (out.left.planted && !out.right.planted)
+            ? false
+            : (out.right.planted && !out.left.planted
+                   ? true : leftLead >= rightLead);
+        if (pushLeft) {
+            out.left.target += flatForward * (out.requiredLeadM - leftLead);
+            leftLead = out.requiredLeadM;
+        } else {
+            out.right.target += flatForward * (out.requiredLeadM - rightLead);
+            rightLead = out.requiredLeadM;
+        }
+        out.leadClamped = true;
+    }
+    out.leftLeadM = leftLead;
+    out.rightLeadM = rightLead;
+    out.leadSatisfied = !gaitActive ||
+        std::max(leftLead, rightLead) + 1e-3f >= out.requiredLeadM;
+
     // Body height: with a rigid leg the hip must sit at
     //   ground + sqrt(reach^2 - d^2)
     // for the planted foot's horizontal distance d, otherwise that foot is
-    // either floating or pushed through the floor. Moving that height is the
-    // gait bob; it replaces any per-part leg translation (the tether stays
-    // untouched).
+    // either floating or pushed through the floor. With two planted feet at
+    // different distances, the larger distance needs the lower hip, so take
+    // the minimum reachable height.
     if (state.initialized) {
         float needed = reach * 0.995f;
         bool anyPlanted = false;
@@ -252,7 +341,15 @@ Output update(const Player& player, const glm::vec3& forward,
             const float distance = std::sqrt(dx * dx + dy * dy);
             const float height = std::sqrt(std::max(
                 0.0f, reach * reach - distance * distance));
-            needed = anyPlanted ? std::max(needed, height) : height;
+            if (!anyPlanted) {
+                needed = height;
+            } else if (gaitActive) {
+                // Equal-distance idle stance: keep the lead foot grounded.
+                needed = std::min(needed, height);
+            } else {
+                // Gait disabled: preserve the old neutral-stance behavior.
+                needed = std::max(needed, height);
+            }
             anyPlanted = true;
         }
         const float desiredHipZ = groundZ + needed;

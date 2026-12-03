@@ -435,3 +435,17 @@ Occurrence 2026-12-03T03:01:16.066Z (issue-f02437faed17): the game-dll-build/gam
 Fresh occurrence on wait game-dll-build:2026-12-03T03:19:12.187Z (issue-36529f2e6f53): evidence.reason is again a mid-JSON tail, '019.637,"build_attempt_id":"game-dll-20261203T031912248483Z-c8b3c2",..."record_overhead_ms":40.523}', not a readable stage summary. Same root: dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] copied by check_wait_budget reason=self.game_build_detail. Journal logs/2026-12-03/20261203_024203_01/dev-loop/events.jsonl dev-loop.wait.over_budget wall_time 2026-12-03T03:20:31.201Z. The attempt was a real 1082.798s timeout (jobs=1, memory pressure), so this was not a no-op. Reviewer: build-wait-reviewer.
 
 Evidence: {"build_attempt_id": "game-dll-20261203T031912248483Z-c8b3c2", "build_total_seconds": 1082.798, "generation": 977, "issue": "issue-36529f2e6f53", "journal": "logs/2026-12-03/20261203_024203_01/dev-loop/events.jsonl", "over_budget_wall_time": "2026-12-03T03:20:31.201Z", "reason_tail": "019.637,\"build_attempt_id\":\"game-dll-20261203T031912248483Z-c8b3c2\",...\"record_overhead_ms\":40.523}", "source": "devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]; check_wait_budget reason", "source_generation": 4, "wait_id": "game-dll-build:2026-12-03T03:19:12.187Z"}
+
+## Occurrence
+
+### 2026-12-03T18:11:03.093Z — build-wait-reviewer
+
+Occurrence for gen-984 wait game-dll-build:2026-12-03T17:27:15.161Z: evidence.reason stored as a mid-JSON tail, not a readable stage summary (dev-loop.py check_wait_budget copies game_build_detail verbatim). evidence.build_id is the test build id 2026-12-02T11:50:21.385428Z and generation is null instead of this attempt's game-dll-20261203T172715280209Z-4fbaac / gen 984.
+
+Evidence: {"build_attempt_id": "game-dll-20261203T172715280209Z-4fbaac", "generation": 984, "issue": "issue-896af62a1aec", "journal": "logs/2026-12-03/20261203_170530_01/dev-loop/events.jsonl", "reason_tail": "rand scan\",\"raw\":\"tree operand scan ... record_overhead_ms\":7.545}", "wait_id": "game-dll-build:2026-12-03T17:27:15.161Z"}
+
+## Agent suggestion
+
+### 2026-12-03T18:44:44.346Z — build-wait-reviewer
+
+Occurrence 2026-12-03T18:21:04.795Z (review of issue-ff0e24e8793a, wake-37eb211dfa2c, run 20261203_181844). Unlike most prior occurrences, evidence.reason is readable this time ('[GAME BUILD] revision=... sources=659 jobs=1 ... cpu=100.0 ram_mb=621.0'), so the reason-slice half did not recur. The stale-identity half did recur: evidence.build_id=2026-12-02T11:50:21.385428Z (prior/test EXE artifact via dev-loop self.latest_build, ~1 day old) and evidence.generation=null, while the in-flight attempt was game-dll-20261203T182105050079Z-c71afb / generation 985 (succeeded 18:26:22.637Z in 316.249s). Source unchanged: dev-loop.check_wait_budget records build_id=self.latest_build and generation=self.game_build_generation. No duplicate issue filed; no fix claimed.
