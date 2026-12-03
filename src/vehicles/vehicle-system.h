@@ -82,6 +82,9 @@ public:
     VehicleInput sampleLocalInput();
     // Interaction callback used by the general interaction target.
     bool activateVehicleInteraction(uint32_t vehicleId, const Camera* camera);
+    // Nearest local-pilot vehicle within maxDistance (0 when none). One owner
+    // for F entry and the vehicle_enter terminal command.
+    uint32_t nearestVehicleToLocalPlayer(float maxDistance) const;
     bool hasLocalDriver() const { return mLocalVehicleId != 0; }
     uint32_t localVehicleId() const { return mLocalVehicleId; }
     uint32_t localVehicleEntityId() const;
@@ -137,7 +140,7 @@ private:
     // D-pad-left freeplay pass edge latch, polled for the local driver.
     void pollLocalPass(const VehicleState& state, uint32_t tick);
     // Exit-vehicle key (F) edge latch, polled for the local driver.
-    void pollLocalExitKey(const VehicleState& state);
+    void pollLocalVehicleKey(uint32_t tick);
 
 public:
     // Presentation preferences owned here because they describe the local seat:
@@ -181,7 +184,7 @@ private:
     bool mPrevShiftDownKey = false;
     bool mPrevBallCamHeld = false;
     bool mPrevPassHeld = false;
-    bool mPrevExitKey = false;
+    bool mPrevVehicleKey = false;
     bool mHudCarAssist = false;
     bool mHudSpeed = false;
     bool mExitPrompt = false;

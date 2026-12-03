@@ -27,6 +27,12 @@ inline constexpr const char* kHazardSpawn = "hazard.spawn";
 inline constexpr const char* kDamageArea = "damage.area";
 inline constexpr const char* kObjectiveFinishVolume = "objective.finish_volume";
 inline constexpr const char* kPresentationDisasterBanner = "presentation.disaster_banner";
+// Survive-the-disasters first playable.
+inline constexpr const char* kActorsFill = "actors.fill";
+inline constexpr const char* kWinSurviveDuration = "win.survive_duration";
+inline constexpr const char* kRewardSurvive = "reward.survive";
+inline constexpr const char* kMapReset = "map.reset";
+inline constexpr const char* kPresentationAnnounce = "presentation.announce";
 } // namespace Cap
 
 // Allowlist owner. The mode-pack registry asks this registry whether a

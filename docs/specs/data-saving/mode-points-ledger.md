@@ -222,3 +222,13 @@ Survival points are never spent.
 - 2026-12-03 — Survival points are non-spendable, server-tracked, and mirrored
   locally. RPG gold stays separate. Future MiMITA-wide currency stays separate
   and unapproved. Context `ctx-6914372d2adf`.
+- 2026-12-03 — First core implementation (`issue-397c6c6d0e90`): the
+  authoritative ledger lives at
+  `%LOCALAPPDATA%/Mimita/ServerState/<mode>-points.json` with a stable generated
+  `server_id` from the counter store and a `MIMITA_MODE_STATE_ROOT` override for
+  isolated runs. Guest identity is the normalized player name plus a short
+  hash; registered players use `acct-<accountId>`. Dedup key is
+  `server_id:mode_id:round_id:player`. The first shop pad records a lifetime
+  unlock and announces it; it does not equip a weapon until the per-player
+  hotbar owner exists. The client mirror packet is deferred; the server ledger
+  and notification totals are authoritative for the first playable.

@@ -36,31 +36,8 @@
 
 namespace {
 
-constexpr float kPlanRadius = 12.5f;   // legacy half-extent of the local plan window
-constexpr float kCell = 2.5f;          // surface-grid cell size
-constexpr float kUpProbe = 4.0f;       // probe start above the actor
-constexpr float kProbeDepth = 12.0f;   // probe reach below the actor
-constexpr float kStepUp = 0.65f;       // walk-up without jumping
-constexpr float kReachXZ = 1.5f;       // waypoint arrival (planar)
-// Max waypoint rise still treated as "reached" while walking. Navigation nodes
-// are floor surfaces (feet height) while body.pos is the capsule center, so a
-// walk node at floor height is ~1.8 m below and must count as reached.
-constexpr float kReachAbove = 1.5f;
-constexpr float kRepathInterval = 1.5f;
-constexpr float kBlockedRetryInterval = 2.0f;  // no-route retry delay
-constexpr float kGoalMoveThreshold = 2.5f;
-// Route planning is bounded per fixed tick by measured work, not by a
-// process-wide plans-per-second count. The count starved a large roster: four
-// plans per second for every actor could never cover 67+ NPCs, so actors that
-// were merely waiting for a planning slot never received a route and stayed
-// put. The caller charges the actual plan cost; a cheap Recast query lets many
-// actors plan in one tick while an expensive local A* consumes the budget.
-constexpr double kPlanBudgetMsPerTick = 6.0;
-constexpr double kPlanTokenReserveMs = 1.0;
-constexpr int kMaxSurfacesPerColumn = 4;  // stacked floors/bridges per X/Y
-// Extra rise a dash-jump adds over a standing jump. Must match the traversal
-// executor's kClimbDashJumpExtraRise so a climb step is never unreachable for it.
-constexpr float kClimbDashJumpExtraRise = 2.5f;
+// Navigation tuning is resolved per NPC from the behavior profile and the
+// global fallback. These helpers only read it; they do not own numbers.
 
 bool recastCompareEnabled()
 {
@@ -129,6 +106,13 @@ float horizontalDistance(const glm::vec3& a, const glm::vec3& b)
     return std::sqrt(dx * dx + dy * dy);
 }
 
+bool npcArrivedAtGoal3D(const glm::vec3& pos, const glm::vec3& goal,
+                        float planarTolerance, float verticalTolerance)
+{
+    return horizontalDistance(pos, goal) <= std::max(0.0f, planarTolerance) &&
+           std::fabs(goal.z - pos.z) <= std::max(0.0f, verticalTolerance);
+}
+
 // Gather every walkable surface in the vertical column at (x,y). Unlike a
 // single highest-floor probe this keeps stacked floors so multi-level spaces
 // path correctly. A surface is dropped when its headroom is below the actor
@@ -136,6 +120,7 @@ float horizontalDistance(const glm::vec3& a, const glm::vec3& b)
 void gatherColumnSurfaces(const World& world, const std::vector<int>& candidates,
                           float x, float y, float fromZ, float depth,
                           float walkableDot, float npcHeight,
+                          int maxSurfacesPerColumn,
                           std::vector<NavigationSurface>& out)
 {
     out.clear();
@@ -166,7 +151,8 @@ void gatherColumnSurfaces(const World& world, const std::vector<int>& candidates
               [](const NavigationSurface& a, const NavigationSurface& b) {
                   return a.height > b.height;
               });
-    if ((int)out.size() > kMaxSurfacesPerColumn) out.resize(kMaxSurfacesPerColumn);
+    if ((int)out.size() > maxSurfacesPerColumn)
+        out.resize(maxSurfacesPerColumn);
 
     const glm::vec3 up(0.0f, 0.0f, 1.0f);
     out.erase(std::remove_if(out.begin(), out.end(), [&](const NavigationSurface& s) {
@@ -215,23 +201,23 @@ bool segmentClear(const World& world, const std::vector<int>& candidates,
 thread_local uint32_t gPlanBudgetTick = std::numeric_limits<uint32_t>::max();
 thread_local double gPlanBudgetUsedMs = 0.0;
 
-bool consumePlanToken(uint32_t tick)
+bool consumePlanToken(uint32_t tick, float budgetMs, float reserveMs)
 {
     if (tick != gPlanBudgetTick) {
         gPlanBudgetTick = tick;
         gPlanBudgetUsedMs = 0.0;
     }
-    if (gPlanBudgetUsedMs >= kPlanBudgetMsPerTick)
+    if (gPlanBudgetUsedMs >= budgetMs)
         return false;
-    gPlanBudgetUsedMs += kPlanTokenReserveMs;
+    gPlanBudgetUsedMs += reserveMs;
     return true;
 }
 
-void recordPlanCost(uint32_t tick, double milliseconds)
+void recordPlanCost(uint32_t tick, double milliseconds, float reserveMs)
 {
     if (tick != gPlanBudgetTick)
         return;
-    gPlanBudgetUsedMs += std::max(0.0, milliseconds - kPlanTokenReserveMs);
+    gPlanBudgetUsedMs += std::max(0.0, milliseconds - reserveMs);
 }
 
 // Pick the nearby direction with the most usable room when the direct line is
@@ -299,13 +285,14 @@ bool findClimbStep(const Npc& npc, const glm::vec3& goal, const World& world,
                    glm::vec3& outStep, bool& outActorBounce)
 {
     outActorBounce = false;
+    const auto& nav = npc.behavior.techniques.navigation;
     const float rise = goal.z - npc.body.pos.z;
-    const float jumpReach = npcMaxJumpHeight(movement) + kClimbDashJumpExtraRise;
+    const float jumpReach = npcMaxJumpHeight(movement) + nav.maxClimbStepRiseM;
     if (rise <= jumpReach + 0.5f)
         return false;  // ordinary routing and jumps already cover this goal
     const glm::vec3 origin = npc.body.pos;
     const float radius = std::clamp(settings.searchRadius, 6.0f, 20.0f);
-    const float c = kCell;
+    const float c = nav.cellSizeM;
     const float walkableDot = settings.maxWalkableSlopeDot > 0.0f
         ? settings.maxWalkableSlopeDot : kWalkableNormalZ;
     const Capsule cap = npc.body.getCapsule();
@@ -331,7 +318,8 @@ bool findClimbStep(const Npc& npc, const glm::vec3& goal, const World& world,
             const float x = origin.x + gx * c * 1.5f;
             const float y = origin.y + gy * c * 1.5f;
             gatherColumnSurfaces(world, candidates, x, y, fromZ, depth,
-                                 walkableDot, npcHeight, column);
+                                 walkableDot, npcHeight,
+                                 nav.maxSurfacesPerColumn, column);
             for (const NavigationSurface& s : column) {
                 const float h = s.position.z;
                 // Must need at least a jump to leave the current surface and
@@ -386,13 +374,80 @@ bool findClimbStep(const Npc& npc, const glm::vec3& goal, const World& world,
     return found;
 }
 
+// Goal-directed downward step. When the goal is lower and no planned route ends
+// on its level, route to the highest reachable lower surface toward the goal.
+// Arriving re-plans from the lower origin, so a long descent is a chain of
+// bounded drops instead of walking at the wrong height.
+bool findDropStep(const Npc& npc, const glm::vec3& goal, const World& world,
+                  const NpcNavigationSettings& settings,
+                  glm::vec3& outStep)
+{
+    const auto& nav = npc.behavior.techniques.navigation;
+    const float drop = npc.body.pos.z - goal.z;
+    if (drop <= nav.traversal.dropThresholdM)
+        return false;
+
+    const glm::vec3 origin = npc.body.pos;
+    const float radius = std::clamp(nav.verticalStepSearchRadiusM,
+                                    6.0f, 30.0f);
+    const float c = nav.cellSizeM;
+    const float walkableDot = settings.maxWalkableSlopeDot > 0.0f
+        ? settings.maxWalkableSlopeDot : kWalkableNormalZ;
+    const Capsule cap = npc.body.getCapsule();
+    const float npcHeight = std::max(
+        1.0f, (cap.b.z - cap.a.z) + 2.0f * cap.r);
+
+    const float fromZ = origin.z + 1.0f;
+    const float depth = std::min(drop, nav.maxDropStepM) + 2.0f;
+    AABB win;
+    win.min = glm::vec3(origin.x - radius, origin.y - radius,
+                        fromZ - depth);
+    win.max = glm::vec3(origin.x + radius, origin.y + radius, fromZ);
+    static thread_local std::vector<int> candidates;
+    candidates.clear();
+    appendChunkTrianglesForAABB(world, win, 0.0f, candidates, "npcDropStep");
+
+    std::vector<NavigationSurface> column;
+    float bestScore = 1e18f;
+    bool found = false;
+    for (int gy = -4; gy <= 4; ++gy) {
+        for (int gx = -4; gx <= 4; ++gx) {
+            if (gx == 0 && gy == 0) continue;
+            const float x = origin.x + gx * c * 1.5f;
+            const float y = origin.y + gy * c * 1.5f;
+            gatherColumnSurfaces(world, candidates, x, y, fromZ, depth,
+                                 walkableDot, npcHeight,
+                                 nav.maxSurfacesPerColumn, column);
+            for (const NavigationSurface& s : column) {
+                const float h = s.position.z;
+                if (h >= origin.z - 0.5f) continue;
+                if (h <= goal.z + 0.5f) continue;
+                if (origin.z - h > nav.maxDropStepM) continue;
+                const float planar = glm::length(glm::vec2(
+                    x - origin.x, y - origin.y));
+                if (planar < 1.5f || planar > radius) continue;
+                const float score =
+                    planar * 0.5f + std::fabs(goal.z - h) * 0.25f +
+                    glm::length(glm::vec2(x - goal.x, y - goal.y)) * 0.25f;
+                if (score < bestScore) {
+                    bestScore = score;
+                    outStep = s.position;
+                    found = true;
+                }
+            }
+        }
+    }
+    return found;
+}
+
 bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                    const MovementConfig& movement, const NpcNavigationSettings& settings,
                    const NpcMovementPolicy* policy,
                    std::vector<glm::vec3>& outPoints, std::vector<uint8_t>& outGaps,
                    std::vector<uint8_t>& outCaps)
 {
-    const float c = kCell;
+    const auto& nav = npc.behavior.techniques.navigation;
+    const float c = nav.cellSizeM;
     const float halfExtent = std::clamp(settings.searchRadius, 6.0f, 20.0f);
     const int half = std::max(2, (int)std::floor(halfExtent / c));
     const int N = 2 * half + 1;
@@ -409,9 +464,9 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
 
     AABB win;
     win.min = glm::vec3(ox - half * c - c, oy - half * c - c,
-                        npc.body.pos.z - kProbeDepth);
+                        npc.body.pos.z - nav.probeDepthM);
     win.max = glm::vec3(ox + half * c + c, oy + half * c + c,
-                        npc.body.pos.z + kUpProbe);
+                        npc.body.pos.z + nav.upProbeM);
     static thread_local std::vector<int> candidates;
     candidates.clear();
     appendChunkTrianglesForAABB(world, win, 0.0f, candidates, "npcNavPlan");
@@ -423,14 +478,15 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
     std::vector<PlanSurfaceNode> nodes;
     std::vector<std::vector<int>> cellNodes((size_t)N * N);
     std::vector<NavigationSurface> column;
-    const float fromZ = npc.body.pos.z + kUpProbe;
-    const float depth = kProbeDepth + kUpProbe;
+    const float fromZ = npc.body.pos.z + nav.upProbeM;
+    const float depth = nav.probeDepthM + nav.upProbeM;
     for (int gy = 0; gy < N; ++gy) {
         for (int gx = 0; gx < N; ++gx) {
             const float x = ox + (gx - half) * c;
             const float y = oy + (gy - half) * c;
             gatherColumnSurfaces(world, candidates, x, y, fromZ, depth,
-                                 walkableDot, npcHeight, column);
+                                 walkableDot, npcHeight,
+                                 nav.maxSurfacesPerColumn, column);
             const int cell = gy * N + gx;
             for (const NavigationSurface& s : column) {
                 PlanSurfaceNode node;
@@ -472,14 +528,14 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
     const auto planStart = std::chrono::steady_clock::now();
     const auto planDeadline =
         planStart + std::chrono::milliseconds(6);
-    constexpr int kMaxPlanExpansions = 12000;
+    const int maxPlanExpansions = nav.maxPlanExpansions;
     int planExpansions = 0;
     bool planBudgetExceeded = false;
     auto planBudgetOk = [&]() {
         if (planBudgetExceeded)
             return false;
         if (std::chrono::steady_clock::now() > planDeadline ||
-            planExpansions > kMaxPlanExpansions) {
+            planExpansions > maxPlanExpansions) {
             planBudgetExceeded = true;
             return false;
         }
@@ -605,7 +661,7 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                                {"candidates", candidates.size()},
                                {"elapsed_ms", elapsedMs},
                                {"deadline_ms", 6.0},
-                               {"max_expansions", kMaxPlanExpansions},
+                               {"max_expansions", maxPlanExpansions},
                                {"grid", N}},
                 __FILE__, __LINE__, __FUNCTION__);
         }
@@ -1173,6 +1229,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
 {
     Perf::ScopedTimer navigationTimer("Npc::Navigation");
     NpcNavResult result;
+    const auto& navTuning = npc.behavior.techniques.navigation;
     // Plan-stage costs live at function scope so the update-cost probe below
     // can report them from any return path.
     double globalGraphMs = 0.0;
@@ -1236,7 +1293,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         eff = *settings;
     } else {
         eff.configured = false;
-        eff.searchRadius = kPlanRadius;
+        eff.searchRadius = navTuning.planRadiusM;
     }
     const bool wantPlanning =
         eff.mode == "automatic_surface_path" && eff.automaticFromCollision;
@@ -1317,9 +1374,9 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     // actor from throwing away a good route just because a little time passed.
     if (repathTimer > 0.0f) repathTimer -= dt;
     const float goalThreshold = commitment ? commitment->goalMoveThresholdMeters
-                                           : kGoalMoveThreshold;
+                                           : navTuning.goalMoveThresholdM;
     const float repathInterval = commitment ? commitment->repathIntervalSeconds
-                                            : kRepathInterval;
+                                            : navTuning.repathIntervalSeconds;
     const bool justRetryDelay = repathTimer > 0.0f;
     const bool routeFinished = !path.empty() && pathIndex >= (int)path.size();
     const bool targetMoved = hasLastGoal &&
@@ -1372,9 +1429,16 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
 
     // An actor already inside the goal tolerance has no route to plan. In
     // particular, avoid asking Recast to query a zero-distance path, which
-    // has caused multi-second fixed-tick stalls in FCS.
-    if (needPlan && horizontalDistance(npc.body.pos, dest) <=
-                        std::max(0.0f, goal.tolerance)) {
+    // has caused multi-second fixed-tick stalls in FCS. Arrival is 3D: a
+    // horizontal match with a remaining vertical error must still plan.
+    const uint32_t reachedTick =
+        static_cast<uint32_t>(npc.sensors.time * 60.0f);
+    const float planarToGoal = horizontalDistance(npc.body.pos, dest);
+    const float verticalToGoal = std::fabs(dest.z - npc.body.pos.z);
+    const bool insidePlanar = planarToGoal <= std::max(0.0f, goal.tolerance);
+    const bool insideVertical =
+        verticalToGoal <= navTuning.goalArrivalVerticalM;
+    if (needPlan && insidePlanar && insideVertical) {
         path.clear();
         pathGap.clear();
         pathCapability.clear();
@@ -1382,8 +1446,6 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         lastGoal = dest;
         hasLastGoal = true;
 
-        const uint32_t reachedTick =
-            static_cast<uint32_t>(npc.sensors.time * 60.0f);
         static std::unordered_map<uint32_t, uint32_t> lastReachedLogTick;
         auto lastLog = lastReachedLogTick.find(npc.id);
         if (lastLog == lastReachedLogTick.end() ||
@@ -1398,9 +1460,11 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                 reachedTick,
                 nlohmann::json{{"actor", npc.id},
                                {"goal_kind", static_cast<int>(goal.kind)},
-                               {"destination_distance_m",
-                                horizontalDistance(npc.body.pos, dest)},
+                               {"destination_distance_m", planarToGoal},
                                {"goal_tolerance_m", goal.tolerance},
+                               {"vertical_delta_m", verticalToGoal},
+                               {"vertical_tolerance_m",
+                                navTuning.goalArrivalVerticalM},
                                {"replan_reason", reason},
                                {"recast_query_skipped", true}},
                 __FILE__, __LINE__, __FUNCTION__);
@@ -1410,11 +1474,48 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         result.waypoint = dest;
         return result;
     }
+    if (needPlan && insidePlanar && !insideVertical) {
+        // Do not report a planar match as arrival. Keep planning so the
+        // climb/drop step below can change level.
+        path.clear();
+        pathGap.clear();
+        pathCapability.clear();
+        pathIndex = 0;
+        reason = "level";
+        static std::unordered_map<uint32_t, uint32_t> lastLevelLogTick;
+        auto lastLog = lastLevelLogTick.find(npc.id);
+        if (lastLog == lastLevelLogTick.end() ||
+            reachedTick >= lastLog->second + 60u) {
+            if (lastLevelLogTick.size() > 128)
+                lastLevelLogTick.clear();
+            lastLevelLogTick[npc.id] = reachedTick;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.nav.level-mismatch", std::to_string(npc.id),
+                "planar arrival with remaining vertical error",
+                reachedTick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"goal_kind", static_cast<int>(goal.kind)},
+                    {"position", {npc.body.pos.x, npc.body.pos.y,
+                                  npc.body.pos.z}},
+                    {"goal", {dest.x, dest.y, dest.z}},
+                    {"planar_distance_m", planarToGoal},
+                    {"vertical_delta_m", verticalToGoal},
+                    {"vertical_tolerance_m", navTuning.goalArrivalVerticalM},
+                    {"direction", verticalToGoal > 0.0f
+                        ? (dest.z > npc.body.pos.z ? "up" : "down")
+                        : "none"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
 
     bool graphDeferred = false;   // graph chunks still building in later ticks
     const uint32_t planTick =
         static_cast<uint32_t>(npc.sensors.time * 60.0f);
-    if (needPlan && wantPlanning && consumePlanToken(planTick)) {
+    if (needPlan && wantPlanning &&
+        consumePlanToken(planTick, navTuning.planBudgetMsPerTick,
+                         navTuning.planTokenReserveMs)) {
         const MovementConfig& cfg = movement ? *movement
                                              : MovementJsonConfig::instance().config();
         std::vector<glm::vec3> plan;
@@ -1550,7 +1651,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                     const glm::vec3 first = recastPlan.front();
                     const float fdx = first.x - npc.body.pos.x;
                     const float fdy = first.y - npc.body.pos.y;
-                    if (std::sqrt(fdx * fdx + fdy * fdy) <= kReachXZ)
+                    if (std::sqrt(fdx * fdx + fdy * fdy) <= navTuning.reachXzM)
                         recastPlan.erase(recastPlan.begin());
                 }
                 if (!recastPlan.empty()) {
@@ -1585,23 +1686,37 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
             }
         }
         const bool goalAboveReach = dest.z - npc.body.pos.z >
-            npcMaxJumpHeight(cfg) + kClimbDashJumpExtraRise;
-        const bool planIsLong = planned && goalAboveReach &&
+            npcMaxJumpHeight(cfg) + navTuning.maxClimbStepRiseM;
+        const bool goalBelowReach = npc.body.pos.z - dest.z >
+            navTuning.traversal.dropThresholdM;
+        const bool verticalMismatch =
+            std::fabs(dest.z - npc.body.pos.z) > navTuning.levelMismatchM;
+        const bool routeEndsAtGoalLevel = planned && !plan.empty() &&
+            std::fabs(plan.back().z - dest.z) <= navTuning.levelMismatchM;
+        const bool planIsLong = planned && (goalAboveReach || goalBelowReach) &&
             directDist > 0.5f && plannedDist > directDist * 1.6f;
 
-        // Goal-directed intermediate climb target (see findClimbStep): route to
-        // a reachable higher surface when the goal is above jump+dash reach and
-        // no full route exists. Arriving re-plans from the higher origin, so a
-        // long climb becomes a chain of bounded steps.
-        if (!planned || planIsLong) {
-            glm::vec3 climbStep(0.0f);
+        // Goal-directed intermediate climb/drop target. The step changes level;
+        // arriving re-plans from the new origin, so a long climb or descent is a
+        // chain of bounded steps instead of a walk at the wrong height.
+        if (!planned || planIsLong ||
+            (verticalMismatch && !routeEndsAtGoalLevel)) {
+            glm::vec3 stepPoint(0.0f);
             bool actorBounce = false;
-            if (findClimbStep(npc, dest, world, eff, cfg, system, climbStep,
-                              actorBounce)) {
+            bool haveStep = false;
+            const char* stepEvent = "npc.climb-step";
+            if (goalAboveReach) {
+                haveStep = findClimbStep(npc, dest, world, eff, cfg, system,
+                                         stepPoint, actorBounce);
+            } else if (goalBelowReach) {
+                haveStep = findDropStep(npc, dest, world, eff, stepPoint);
+                stepEvent = "npc.drop-step";
+            }
+            if (haveStep) {
                 plan.clear();
                 planGaps.clear();
                 planCaps.clear();
-                bool stepPlanned = planLocalPath(npc, climbStep, world, cfg, eff,
+                bool stepPlanned = planLocalPath(npc, stepPoint, world, cfg, eff,
                                                  policy, plan, planGaps,
                                                  planCaps);
                 if (!stepPlanned && actorBounce) {
@@ -1611,35 +1726,38 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                     plan.clear();
                     planGaps.clear();
                     planCaps.clear();
-                    plan.push_back(climbStep);
+                    plan.push_back(stepPoint);
                     planGaps.push_back(0);
                     planCaps.push_back(static_cast<uint8_t>(NavCapability::Walk));
                     stepPlanned = true;
                 }
                 if (stepPlanned) {
                     planned = true;
-                    static thread_local uint64_t lastClimbLogMs = 0;
-                    const uint64_t climbNowMs = (uint64_t)
+                    static thread_local uint64_t lastStepLogMs = 0;
+                    const uint64_t stepNowMs = (uint64_t)
                         std::chrono::duration_cast<std::chrono::milliseconds>(
                             std::chrono::steady_clock::now()
                                 .time_since_epoch()).count();
-                    if (climbNowMs - lastClimbLogMs >= 1000) {
-                        lastClimbLogMs = climbNowMs;
+                    if (stepNowMs - lastStepLogMs >= 1000) {
+                        lastStepLogMs = stepNowMs;
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::NpcMovement,
-                            StructuredLevel::Important, "npc.climb-step",
+                            StructuredLevel::Important, stepEvent,
                             std::to_string(npc.id),
-                            "goal above reach: routing to an intermediate climb target",
+                            goalAboveReach
+                                ? "goal above reach: routing to an intermediate climb target"
+                                : "goal below reach: routing to an intermediate drop target",
                             (uint32_t)(npc.sensors.time * 60.0f),
                             nlohmann::json{
                                 {"actor", npc.id},
-                                {"step", {climbStep.x, climbStep.y, climbStep.z}},
+                                {"step", {stepPoint.x, stepPoint.y, stepPoint.z}},
                                 {"from", {npc.body.pos.x, npc.body.pos.y,
                                           npc.body.pos.z}},
                                 {"goal", {dest.x, dest.y, dest.z}},
                                 {"rise", dest.z - npc.body.pos.z},
+                                {"level_delta", dest.z - npc.body.pos.z},
                                 {"jump_reach", npcMaxJumpHeight(cfg) +
-                                                   kClimbDashJumpExtraRise},
+                                                   navTuning.maxClimbStepRiseM},
                                 {"actor_bounce", actorBounce},
                                 {"path_nodes", plan.size()}},
                             __FILE__, __LINE__, __FUNCTION__);
@@ -1686,14 +1804,14 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
             pathIndex = 0;
             lastGoal = dest;
             hasLastGoal = true;
-            repathTimer = kBlockedRetryInterval;
+            repathTimer = navTuning.blockedRetryIntervalSeconds;
             result.planFailed = true;
             result.replanReason = reason;
         }
 
         const double planTotalMs =
             globalGraphMs + localPlanMs + recastMs;
-        recordPlanCost(planTick, planTotalMs);
+        recordPlanCost(planTick, planTotalMs, navTuning.planTokenReserveMs);
         if (planTotalMs > 5.0)
         {
             static thread_local uint64_t lastPlanLogMs = 0;
@@ -1724,13 +1842,13 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     const MovementConfig& followCfg = movement
         ? *movement : MovementJsonConfig::instance().config();
     const float reachableRise = npcMaxJumpHeight(followCfg) +
-                                kClimbDashJumpExtraRise;
+                                navTuning.maxClimbStepRiseM;
     while (!path.empty() && pathIndex < (int)path.size()) {
         const glm::vec3& wp = path[pathIndex];
         const float dx = wp.x - npc.body.pos.x;
         const float dy = wp.y - npc.body.pos.y;
         const float horizSq = dx * dx + dy * dy;
-        const bool horizReached = std::sqrt(horizSq) <= kReachXZ;
+        const bool horizReached = std::sqrt(horizSq) <= navTuning.reachXzM;
         const float rise = wp.z - npc.body.pos.z;
         // A stacked-floor node can sit directly above the actor. It gives no
         // walkable heading, and holding zero input under it froze whole
@@ -1738,11 +1856,17 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         // walk node or a rise this actor cannot traverse at all. Reachable
         // jump/climb nodes are kept so the traversal owner still launches.
         const bool unreachableRise = rise > reachableRise;
-        if (horizReached && (rise <= kReachAbove || unreachableRise)) {
+        const bool isFinalNode = (pathIndex + 1 == (int)path.size());
+        // Keep the final vertical node even when it is above normal reach: it
+        // is the only level link, and the traversal owner can request a
+        // climb/rocket step for it.
+        if (horizReached &&
+            (rise <= navTuning.reachAboveM ||
+             (unreachableRise && !isFinalNode))) {
             ++pathIndex;
             continue;
         }
-        if (horizSq <= 1e-6f && unreachableRise) {
+        if (horizSq <= 1e-6f && unreachableRise && !isFinalNode) {
             ++pathIndex;
             continue;
         }
@@ -1785,7 +1909,8 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     // blocking wall; it turns, holds, and waits for the next replan instead.
     glm::vec3 toDest(dest.x - npc.body.pos.x, dest.y - npc.body.pos.y, 0.0f);
     const float goalDist = glm::length(toDest);
-    if (goalDist <= goal.tolerance) {
+    if (npcArrivedAtGoal3D(npc.body.pos, dest, goal.tolerance,
+                           navTuning.goalArrivalVerticalM)) {
         result.dir = glm::vec3(0.0f);
         return result;
     }

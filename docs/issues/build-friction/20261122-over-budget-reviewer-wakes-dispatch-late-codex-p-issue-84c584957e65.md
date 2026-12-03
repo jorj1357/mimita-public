@@ -980,3 +980,11 @@ Fresh occurrence for the "over-budget reviewer wake dispatch late" gap, 2026-12-
 - Wake wake-10e7acb424f7 (issue-a984d6d1d15d) queued 2026-12-03T19:04:26.605Z with primary adapter codex. codex claimed/launched 19:04:27.819Z/19:04:27.881Z, then wake.retry to opencode at 19:26:21.480Z, and opencode claimed/launched at 19:31:09.172Z/19:31:09.202Z. That is ~26.7 min from queue to a working adapter launch, matching the failure mode described here.
 - Evidence: .dev/agent-wake/events.jsonl (wake.queued/claimed/launched/retry for wake-10e7acb424f7); logs/2026-12-03/20261203_190401/dev-loop/events.jsonl line 37 (dev-loop.wait.reviewer-wake queued:true adapter codex).
 - Suggested next check: confirm a running daemon drains the opencode fallback promptly after a codex model-check failure, and measure queue->working-launch latency for the next over-budget wait (target well under one build cycle).
+
+## Occurrence
+
+### 2026-12-03T19:58:56.662Z — build-wait-reviewer
+
+Occurrence wake-b3753a773943 (issue-0d975cbad110, wait game-dll-build:2026-12-03T19:34:33.561Z): the over-budget reviewer wake was queued at 2026-12-03T19:35:35.331Z, the codex primary adapter claimed and launched at 19:35:51.250Z/19:35:51.342Z but exited, and the fallback was not drained until a retry at 19:44:12.799Z; the opencode fallback was claimed/launched at 19:49:30.755Z/19:49:30.784Z. Queued-to-final-launch latency ~13m55s (835.5s), and no launch occurred in the 8m21s gap between the codex exit and the 19:44 retry. The issue record and the single wake request exist; only dispatch timing is affected. Reviewer build-wait-reviewer.
+
+Evidence: {"affected_issue": "issue-0d975cbad110", "codex_launched_utc": "2026-12-03T19:35:51.342Z", "opencode_launched_utc": "2026-12-03T19:49:30.784Z", "opencode_retry_utc": "2026-12-03T19:44:12.799Z", "queued_to_final_launch_seconds": 835.5, "queued_utc": "2026-12-03T19:35:35.331Z", "retry_gap_seconds": 501.5, "wake": "wake-b3753a773943"}

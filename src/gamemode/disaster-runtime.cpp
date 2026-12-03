@@ -13,7 +13,8 @@
 
 namespace MimitaGamemode {
 
-const DisasterDefinition* disasterSelect(const ModePack& pack, uint32_t seed)
+const DisasterDefinition* disasterSelect(const ModePack& pack, uint32_t seed,
+                                         const std::string& excludeId)
 {
     if (pack.disasters.empty())
         return nullptr;
@@ -21,25 +22,36 @@ const DisasterDefinition* disasterSelect(const ModePack& pack, uint32_t seed)
     // Order-independent selection: score each disaster from (seed, pack id, its
     // own id) and take the highest, with the id as a stable tie-breaker. Editing
     // the manifest order can never change the same (manifest, seed) outcome.
-    const DisasterDefinition* best = nullptr;
-    uint32_t bestScore = 0;
-    for (const DisasterDefinition& disaster : pack.disasters) {
-        const uint32_t score = mixSeed(
-            seed, ((uint64_t)hashString(pack.id) * 1099511628211ull) ^
-                  ((uint64_t)hashString(disaster.id) * 2654435761ull));
-        if (!best || score > bestScore ||
-            (score == bestScore && disaster.id < best->id)) {
-            best = &disaster;
-            bestScore = score;
+    // The previous round's id is skipped while another valid entry remains.
+    auto bestOf = [&](bool allowExcluded) -> const DisasterDefinition* {
+        const DisasterDefinition* best = nullptr;
+        uint32_t bestScore = 0;
+        for (const DisasterDefinition& disaster : pack.disasters) {
+            if (!allowExcluded && !excludeId.empty() && disaster.id == excludeId)
+                continue;
+            const uint32_t score = mixSeed(
+                seed, ((uint64_t)hashString(pack.id) * 1099511628211ull) ^
+                      ((uint64_t)hashString(disaster.id) * 2654435761ull));
+            if (!best || score > bestScore ||
+                (score == bestScore && disaster.id < best->id)) {
+                best = &disaster;
+                bestScore = score;
+            }
         }
-    }
-    return best;
+        return best;
+    };
+
+    if (const DisasterDefinition* preferred = bestOf(false))
+        return preferred;
+    // Only the excluded disaster remains: repeat it rather than stall.
+    return bestOf(true);
 }
 
 void disasterConfigure(DisasterState& state, const ModePack& pack, uint32_t seed,
+                       uint32_t disasterNumber, const std::string& excludeId,
                        const std::vector<std::string>& fallbackWeaponPool)
 {
-    const DisasterDefinition* selected = disasterSelect(pack, seed);
+    const DisasterDefinition* selected = disasterSelect(pack, seed, excludeId);
     if (!selected) {
         state = DisasterState{};
         return;
@@ -52,9 +64,20 @@ void disasterConfigure(DisasterState& state, const ModePack& pack, uint32_t seed
     state.name = selected->name.empty() ? selected->id : selected->name;
     state.description = selected->description;
     state.seed = seed;
+    state.disasterNumber = disasterNumber;
     state.durationTicks = (uint32_t)(selected->durationSeconds * 60.0f + 0.5f);
     state.winPolicy = selected->winPolicy.empty() ? "last_actor_alive" : selected->winPolicy;
+    state.rewardSurvivePoints = selected->rewardSurvivePoints > 0
+        ? selected->rewardSurvivePoints : 100;
+    state.tags = selected->tags;
     state.weaponPool = selected->weaponPool.empty() ? fallbackWeaponPool : selected->weaponPool;
+}
+
+uint32_t disasterRoundSeed(const std::string& serverId, uint32_t disasterNumber)
+{
+    if (disasterNumber == 0)
+        disasterNumber = 1;
+    return mixSeed(disasterNumber, (uint64_t)hashString(serverId));
 }
 
 void disasterBegin(DisasterState& state, const std::vector<uint32_t>& actors,
@@ -65,9 +88,12 @@ void disasterBegin(DisasterState& state, const std::vector<uint32_t>& actors,
     state.resolved = false;
     state.resolveSource = 0;
     state.startTick = startTick;
-    state.active = state.configured && !state.weaponPool.empty();
+    // A survival disaster may declare no weapons at all; it is still active.
+    state.active = state.configured;
 
     for (uint32_t actorId : actors) {
+        if (state.weaponPool.empty())
+            break;
         // Salt by both the round seed and the actor id so two actors in the
         // same round cannot always draw the same weapon, and so the same actor
         // draws the same weapon on every server and client.
@@ -191,6 +217,44 @@ bool disasterRuntimeSelfTest(std::string& report)
     ok &= check(!disasterDurationElapsed(state, 100 + 5399) &&
                 disasterDurationElapsed(state, 100 + 5400),
                 "duration boundary is exact", report);
+
+    // No-repeat: a two-entry catalog never picks the excluded id.
+    ModePack two = pack;
+    DisasterDefinition other;
+    other.id = "other";
+    other.durationSeconds = 30.0f;
+    two.disasters.push_back(other);
+    bool neverRepeats = true;
+    for (uint32_t round = 1; round <= 8; ++round) {
+        const std::string previous = (round == 1) ? "" : "other";
+        const DisasterDefinition* pick =
+            disasterSelect(two, disasterRoundSeed("server-a", round), previous);
+        if (!pick) { neverRepeats = false; break; }
+        if (pick->id == previous) neverRepeats = false;
+    }
+    // Alternate the excluded id so the check covers both directions.
+    for (uint32_t round = 1; round <= 8; ++round) {
+        const DisasterDefinition* pick =
+            disasterSelect(two, disasterRoundSeed("server-a", round), d.id);
+        if (!pick || pick->id == d.id) neverRepeats = false;
+    }
+    ok &= check(neverRepeats, "selection skips the previous disaster id", report);
+    ok &= check(disasterSelect(two, 1, d.id) != nullptr,
+                "selection still returns a disaster when only the excluded one remains",
+                report);
+
+    // A survival disaster with no weapon pool still becomes active.
+    ModePack noWeapons = pack;
+    noWeapons.disasters[0].weaponPool.clear();
+    DisasterState weaponless;
+    disasterConfigure(weaponless, noWeapons, 42, 3, "");
+    disasterBegin(weaponless, actors, 100);
+    ok &= check(weaponless.active && weaponless.weaponByActor.empty(),
+                "disaster without a weapon pool still activates", report);
+
+    ok &= check(disasterRoundSeed("server-a", 5) == disasterRoundSeed("server-a", 5) &&
+                disasterRoundSeed("server-a", 5) != disasterRoundSeed("server-b", 5),
+                "round seed is deterministic in (server id, number)", report);
 
     const std::vector<uint32_t> survivorsA = {11, 22, 33};
     const std::vector<uint32_t> survivorsB = {33, 11, 22};

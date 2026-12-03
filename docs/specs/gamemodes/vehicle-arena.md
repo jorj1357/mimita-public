@@ -629,6 +629,26 @@ owner was reached.
 - Focus loss must zero the axes and not leave a stuck throttle, but the muted
   state must be visible before the player thinks the controller is broken.
 
+### 11.5 Vehicle freeplay spawn and seat contract (2026-12-03)
+
+- In `vehicle_arena` and `vehicle_freeplay` the server spawns the pilot at an
+  enabled arena kickoff (the car spawn), offset beside the authored car and
+  ground-settled. The generic map spawnpoint/probe path must never return a
+  point above the map `bounds_max.z`; `rl_arena` previously spawned the pilot at
+  `z=23.52` with a `z_max` of `21.75`, which looped dead/respawn.
+- Freeplay seats the pilot once per life. The first Active spawn auto-seats
+  into the nearest free car; after an exit the pilot stays on foot until F is
+  pressed near a car or a new life begins. Match modes keep normal auto-seat.
+- F is the vehicle in/out key. On foot it enters the nearest car inside that
+  vehicle's configured interaction radius; seated it exits, and the exit is
+  not undone by auto-seat.
+- `va_car_spawn` spawns one authoritative `octane_rl` (or the map's enabled car
+  template) at the nearest free arena kickoff, with no driver and no team. It
+  marks the requester's seat policy consumed so F, not auto-seat, enters the
+  new car. The runtime spawn is replicated by the existing vehicle spawn event.
+- The isolated mode-60 test path must reach an Active, seated car that emits
+  `vehicle.input.local`; a run that only connects is not a playable test.
+
 ## 12. Arena authoring (2026-11-05)
 
 Arena geometry, ball spawn, goals, kickoffs, and boost pads are authored through
@@ -855,8 +875,9 @@ broken.
 | Engine / gear / diff readout | `hud_car_assist on\|off` (no argument toggles) | off | Draws `ENGINE ON/OFF  AUTO/MANUAL  GEAR n  DIFF x` above the speed line |
 | Enter/exit vehicle prompt | `vehicle_exit_prompt on\|off` (no argument toggles) | off | Shows the `enter seat` / `exit vehicle` prompt |
 
-- **F always exits the vehicle**, independently of the prompt. It logs
-  `vehicle.exit.key` with the prompt state so the behaviour is visible.
+- **F enters the nearest car when on foot and exits when seated**, independently
+  of the prompt. It logs `vehicle.seat.key` with the action, distance, and
+  prompt state so the behaviour is visible.
 - Each change logs `vehicle.preference` with the preference name, the new value,
   and the compiled default.
 - Turning a preference on is presentation only; it never gates driving,
@@ -1489,3 +1510,17 @@ Rationale: one pass owner serves the terminal, pad, and tests; the predictive
 throw already existed server-side.
 Evidence/context: `ctx-b733b693c201`; `issue-e5a086b0a441`;
 `docs/specs/gamemodes/vehicle-arena.md` section 21.
+
+### 2026-12-03 - Freeplay spawn, seat-once, and va_car_spawn
+
+Decision: vehicle-mode pilots spawn at the arena car kickoffs, not at generic
+map probes. Freeplay auto-seats once per life and then F owns entering and
+exiting; match modes keep auto-seat. `va_car_spawn` creates a driverless,
+teamless car at the nearest free kickoff for the no-car case. The isolated
+freeplay test path must reach a seated, input-producing car.
+Rationale: run `20261203_194527` spawned the pilot above the `rl_arena`
+ceiling and looped dead/respawn; run `20261203_194937` spawned alive but the
+isolated client never sent `SpawnAck`, so auto-seat was gated out. The user
+requires rl_arena, F in/out, and an agent-testable mode.
+Evidence/context: `ctx-b733b693c201`; `issue-e5a086b0a441`;
+`issue-5874787922c2`; runs `20261203_194527`, `20261203_194937`.

@@ -87,6 +87,8 @@ public:
     // Revision of behavior-profiles.json used to resolve `behavior`.
     // Changed profile values apply to living NPCs on the next simulation tick.
     uint64_t behaviorRevision = 0;
+    // Revision of npc-difficulty.json used for the global technique fallback.
+    uint64_t techniqueConfigRevision = 0;
     // Target-acquisition edge tracking for the reaction-delay gate.
     bool prevHadTarget = false;
     // Server-selected current target id (persisted for stickiness/scoring).
@@ -214,6 +216,12 @@ public:
 
     float dashCooldown = 0.0f;
     float downDashCooldown = 0.0f;
+    // Optional-technique gates. Required traversal dashes bypass these; the
+    // arbiter uses them to keep one technique from dominating.
+    float optionalDashCooldown = 0.0f;
+    float slopeDashCooldown = 0.0f;
+    float downDashChainCooldown = 0.0f;
+    float airTime = 0.0f;
     // Bounds recovery hopping. Without this an actor pinned against geometry
     // jumped almost every tick, which hid the real navigation failure and
     // produced tens of thousands of jump events.

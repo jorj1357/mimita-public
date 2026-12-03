@@ -82,6 +82,9 @@ void WorldInteractionRuntime::syncIfChanged(const MapObjectiveConfig& config,
     for (const auto& definition : config.interactions) {
         if (!definition.enabled || definition.actionId.empty())
             continue;
+        // Touch pads are server-evaluated overlap volumes, not F targets.
+        if (definition.inputMode == "touch")
+            continue;
         const glm::vec3 position = interactionPosition(config, definition);
         InteractionTarget target;
         target.owner = kOwner;

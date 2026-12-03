@@ -101,8 +101,10 @@ inline constexpr Entry kEntries[] = {
     {80, "PACKET_VEHICLE_SEAT_EVENT", Path::Dll, Path::Dll},
     {81, "PACKET_MAP_CONFIG_SNAPSHOT", Path::Dll, Path::Dll},
     {82, "PACKET_VEHICLE_POSE", Path::Dll, Path::Dll},
+    {83, "PACKET_BOOST_PAD_STATE", Path::Dll, Path::Dll},
+    {84, "PACKET_DISASTER_WORLD_EFFECT", Path::Dll, Path::Dll},
 };
-inline constexpr std::size_t kEntryCount = 80;
+inline constexpr std::size_t kEntryCount = 82;
 
 inline const Entry* find(std::uint16_t id) {
     for (const Entry& entry : kEntries) {

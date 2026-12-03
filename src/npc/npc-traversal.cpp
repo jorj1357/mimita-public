@@ -42,28 +42,15 @@ bool npcFindRocketJumpWeapon(const Npc& npc, std::string& outWeaponId)
 
 namespace {
 
-constexpr float kArriveXZ = 1.1f;
-constexpr float kArriveZ = 1.4f;
-constexpr float kRetargetDist = 1.6f;
-constexpr float kStepUp = 0.25f;
-constexpr float kDropThreshold = 2.0f;     // steeper than this is a real drop
-constexpr float kWalkableSlope = 0.75f;    // |dz|/dist walkable on foot
-constexpr float kJumpTakeoffDist = 3.0f;
-constexpr float kDashMinDistance = 8.0f;
-constexpr int kTraversalStuckTicks = 75;   // ~1.25s with no progress
-constexpr int kTraversalTimeoutTicks = 360; // 6s hard backstop
-constexpr float kFailCooldown = 0.7f;
-constexpr float kDashBanSeconds = 1.5f;
-// A dash-jump adds roughly this much vertical reach over a standing jump.
-constexpr float kDashJumpExtraRise = 2.5f;
-
 // A rocket jump needs a rocket-family weapon in the loadout with ammo (it is
 // equipped for the launch), enough health for the normal self-damage, and an
-// off-cooldown self-launch.
+// off-cooldown self-launch. The numbers come from the resolved profile.
 bool npcCanRocketJump(const Npc& npc)
 {
+    const auto& tuning = npc.behavior.techniques.rocketJump;
+    if (!tuning.enabled) return false;
     if (npc.rocketJumpCooldown > 0.0f) return false;
-    if (npc.body.currentHp < 45) return false;
+    if (static_cast<float>(npc.body.currentHp) < tuning.minHealth) return false;
     std::string weaponId;
     return npcFindRocketJumpWeapon(npc, weaponId);
 }
@@ -102,28 +89,35 @@ TraversalType NpcTraversalExecutor::select(Npc& npc, const NpcNavResult& nav,
                                            const MovementConfig& cfg, bool& feasible) const
 {
     feasible = true;
+    const auto& tuning = npc.behavior.techniques;
     const float singleJump = npcMaxJumpHeight(cfg);
     const bool dashReady = cfg.dashEnabled && npc.body.dash.dashAvailable &&
                            mDashBanTimer <= 0.0f;
+    const bool optionalDashReady = dashReady && npc.dashCooldown <= 0.0f &&
+                                   npc.optionalDashCooldown <= 0.0f;
     const float dz = nav.heightDelta;
     const float dist = nav.distance;
 
     if (nav.hasGap) {
         if (!dashReady) { feasible = false; return TraversalType::Walk; }
-        return dz > kStepUp ? TraversalType::DashJump : TraversalType::Dash;
+        return dz > tuning.traversal.stepUpM
+            ? TraversalType::DashJump : TraversalType::Dash;
     }
     // A walkable slope is walked in either direction; only steeper/larger
     // height changes become jump/drop traversals.
     const float slope = nav.distance > 0.01f ? dz / nav.distance : 0.0f;
-    if (std::fabs(dz) < kDropThreshold && std::fabs(slope) <= kWalkableSlope) {
+    if (std::fabs(dz) < tuning.traversal.dropThresholdM &&
+        std::fabs(slope) <= tuning.traversal.walkableSlope) {
         // Long open run: profile chance controls optional dash use. Dashes
         // needed for gaps or large steps above remain traversal requirements.
-        const float dashChance = npc.behavior.active && npc.behavior.dashChance >= 0.0f
-            ? std::clamp(npc.behavior.dashChance, 0.0f, 1.0f) : 1.0f;
-        if (dashReady && dist > kDashMinDistance) {
-            const std::uint32_t tick = static_cast<std::uint32_t>(npc.sensors.time * 60.0f);
+        const float dashChance = std::clamp(
+            tuning.dash.optionalChance, 0.0f, 1.0f);
+        if (optionalDashReady && dist > tuning.traversal.dashMinDistanceM) {
+            const std::uint32_t tick = static_cast<std::uint32_t>(
+                npc.sensors.time * 60.0f);
             const bool useDash = ModuleHost::instance().npcBehaviorLoaded()
-                ? ModuleHost::instance().npcBehaviorDashChoice(npc.id, tick, dashChance)
+                ? ModuleHost::instance().npcBehaviorDashChoice(
+                      npc.id, tick, dashChance)
                 : random01(npc.rngState) < dashChance;
             if (useDash)
                 return TraversalType::Dash;
@@ -132,7 +126,7 @@ TraversalType NpcTraversalExecutor::select(Npc& npc, const NpcNavResult& nav,
     }
     if (dz > 0.0f) {
         if (dz <= singleJump) return TraversalType::Jump;
-        if (dashReady && dz <= singleJump + kDashJumpExtraRise)
+        if (dashReady && dz <= singleJump + tuning.traversal.dashJumpExtraRiseM)
             return TraversalType::DashJump;  // horizontal assist
         // Above jump+dash reach: only a rocket jump can gain the height.
         if (npcCanRocketJump(npc)) return TraversalType::RocketJump;
@@ -181,9 +175,9 @@ void NpcTraversalExecutor::fail(Npc& npc, const char* reason)
         "[NPC TRAVERSAL] actor=%u fail type=%s reason=%s\n",
         npc.id, traversalTypeName(mType), reason);
     if (mType == TraversalType::Dash || mType == TraversalType::DashJump)
-        mDashBanTimer = kDashBanSeconds;
+        mDashBanTimer = npc.behavior.techniques.traversal.dashBanSeconds;
     npc.navigator.requestRepath();
-    mFailCooldown = kFailCooldown;
+    mFailCooldown = npc.behavior.techniques.traversal.failCooldownSeconds;
     mActive = false;
 }
 
@@ -201,6 +195,8 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
 
     const MovementConfig& cfg = movement ? *movement
                                          : MovementJsonConfig::instance().config();
+    const auto& tuning = npc.behavior.techniques.traversal;
+    const auto& downTuning = npc.behavior.techniques.downDash;
     const glm::vec3 target = nav.hasPath ? nav.waypoint : nav.destination;
     const float dx = target.x - npc.body.pos.x;
     const float dy = target.y - npc.body.pos.y;
@@ -209,11 +205,12 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
 
     // A material waypoint change ends the current traversal (it completed the
     // previous segment); the next tick selects for the new target.
-    if (mActive && glm::length(target - mTarget) > kRetargetDist)
+    if (mActive && glm::length(target - mTarget) > tuning.retargetDistanceM)
         finish(npc, true);
 
     // Direct destination arrival (no multi-node path left).
-    if (!nav.hasPath && planar <= kArriveXZ && vertical <= kArriveZ) {
+    if (!nav.hasPath && planar <= tuning.arriveXzM &&
+        vertical <= tuning.arriveZM) {
         if (mActive) finish(npc, true);
         return step;
     }
@@ -223,8 +220,8 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
         const TraversalType type = select(npc, nav, cfg, feasible);
         if (!feasible) {
             mType = nav.hasGap ? TraversalType::Dash
-                 : (nav.heightDelta > kStepUp ? TraversalType::Jump
-                                              : TraversalType::Walk);
+                 : (nav.heightDelta > tuning.stepUpM ? TraversalType::Jump
+                                                     : TraversalType::Walk);
             fail(npc, nav.hasGap ? "no_dash" : "no_jump");
             return step;
         }
@@ -248,17 +245,19 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
         case TraversalType::Walk:
             break;
         case TraversalType::Jump:
-            if (!mJumpIssued && npc.sensors.touchFloor && planar <= kJumpTakeoffDist) {
+            if (!mJumpIssued && npc.sensors.touchFloor &&
+                planar <= tuning.jumpTakeoffDistanceM) {
                 step.jump = true;
                 mJumpIssued = true;
             }
             break;
         case TraversalType::Drop:
-            if (cfg.downDashEnabled && !mDashIssued && !npc.sensors.touchFloor) {
+            if (cfg.downDashEnabled && downTuning.enabled &&
+                !mDashIssued && !npc.sensors.touchFloor) {
                 step.downDash = true;
                 mDashIssued = true;
-            } else if (mDashIssued && npc.sensors.touchFloor &&
-                       npc.body.dash.dashAvailable) {
+            } else if (downTuning.slopeChain && mDashIssued &&
+                       npc.sensors.touchFloor && npc.body.dash.dashAvailable) {
                 // Down-dash chain: convert the landing into a forward dash
                 // while the shared dash ability is still available.
                 step.dash = true;
@@ -275,7 +274,8 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
                 step.dash = true;
                 mDashIssued = true;
             }
-            if (!mJumpIssued && npc.sensors.touchFloor && planar <= kJumpTakeoffDist) {
+            if (!mJumpIssued && npc.sensors.touchFloor &&
+                planar <= tuning.jumpTakeoffDistanceM) {
                 step.jump = true;
                 mJumpIssued = true;
             }
@@ -301,14 +301,14 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
     }
 
     // Fail when the actor stops making progress (do not retry forever).
-    if (planar < mLastDist - 0.02f) {
+    if (planar < mLastDist - tuning.progressEpsilonM) {
         mLastDist = planar;
         mNoProgressTicks = 0;
     } else {
         ++mNoProgressTicks;
     }
-    if (mNoProgressTicks > kTraversalStuckTicks || mTicks > kTraversalTimeoutTicks) {
-        fail(npc, mNoProgressTicks > kTraversalStuckTicks ? "blocked" : "timeout");
+    if (mNoProgressTicks > tuning.stuckTicks || mTicks > tuning.timeoutTicks) {
+        fail(npc, mNoProgressTicks > tuning.stuckTicks ? "blocked" : "timeout");
         step.active = false;
         return step;
     }

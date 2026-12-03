@@ -40,6 +40,17 @@ network.client.ice.state: every ICE state change, candidate pair, local/remote c
 network.client.transport.ready: remote endpoint, selected path, setup duration.
 network.client.transport.failed: stage, OS error, peer endpoint, retry eligibility.
 network.client.transport.closed: normal/leave/timeout/reload, bytes transferred, queue depth.
+## Session lifecycle
+
+Join, map, spawn, death, respawn, inventory, equipped identity, and match-state
+are owned by the session state machine in
+[`session-lifecycle.md`](session-lifecycle.md). Spawn/death/respawn/equip use
+the reliable ordered contract, not only the event-deduplicated envelope. A
+session change is announced and adopted by the client; a spawn ACK timeout
+re-publishes and then recovers instead of locking the player out of a life. A
+legal post-respawn attack must never be rejected for stale spawn or equip
+state.
+
 Join and session
 
 network.client.hello.sent

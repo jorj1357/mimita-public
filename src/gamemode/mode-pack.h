@@ -15,9 +15,32 @@
 
 namespace MimitaGamemode {
 
-// One disaster a mode can run. `durationSeconds` bounds the disaster; when it
-// ends without a winner the runtime resolves a deterministic winner. The
-// `weaponPool` is the logical weapon-id set a per-actor assignment may pick.
+// One compiled primitive a disaster may request. This is the catalog wrapper
+// only; execution and parameter interpretation belong to the primitive runtime.
+struct DisasterPrimitive
+{
+    std::string type;
+    int count = 1;
+    float startSeconds = 0.0f;
+    float intervalSeconds = 0.0f;
+    float durationSeconds = 0.0f;
+    std::string region;
+    std::string cleanup;
+};
+
+// Declared caps for one disaster. The loader rejects entries over the caps so
+// content can never stall or overload a round.
+struct DisasterBudget
+{
+    int maxPrimitives = 0;
+    int maxPhysicalBodies = 0;
+    int maxNpcs = 0;
+    int maxParticles = 0;
+};
+
+// One disaster a mode can run. `durationSeconds` bounds the disaster; the mode's
+// generic win condition decides what happens at the end. `weaponPool` is
+// optional: a survival disaster may declare no weapons at all.
 struct DisasterDefinition
 {
     std::string id;
@@ -25,7 +48,11 @@ struct DisasterDefinition
     std::string description;
     float durationSeconds = 0.0f;
     std::vector<std::string> weaponPool;
-    std::string winPolicy;  // e.g. "last_actor_alive"
+    std::string winPolicy;  // legacy; the mode win condition is authoritative
+    std::vector<DisasterPrimitive> primitives;
+    std::vector<std::string> tags;
+    DisasterBudget budget;
+    int rewardSurvivePoints = 100;
 };
 
 struct ModePack
@@ -49,6 +76,8 @@ struct ModePack
 
     // Stable capability ids (see capability-registry.h).
     std::vector<std::string> capabilities;
+    // Optional folder catalog under config/disasters/<catalog-id>/.
+    std::string disasterCatalog;
     std::vector<DisasterDefinition> disasters;
 
     // Declared references. The loader only requires that they are well-formed;

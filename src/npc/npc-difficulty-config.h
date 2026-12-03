@@ -139,6 +139,12 @@ struct NpcDifficultySettings {
     int navGraphMaxRoutes = 3;
     float navGraphMaxDropHeight = 14.0f;
 
+    // Global fallback for movement-technique tuning. Per-profile overrides live
+    // in config/behavior-profiles.json; this object is applied only when the
+    // active profile/tier does not supply a field. Kept as raw JSONC-parsed data
+    // because the typed reader lives with the behavior profiles.
+    nlohmann::json techniquesJson = nlohmann::json::object();
+
     // Force a specific weapon. When non-empty, NPCs always use this weapon
     // and ignore distance-based switching. Set to a weapon id to test it.
     std::string forceWeapon = "";

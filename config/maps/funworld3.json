@@ -41,6 +41,49 @@
         17.169757843017578
       ],
       "tags": []
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.25,
+        0.85,
+        1.0,
+        1.0
+      ],
+      "enabled": true,
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "id": "shop_pad_floor",
+      "material": "stonev2",
+      "material_preset": "",
+      "name": "Shop Pad",
+      "opacity": 1.0,
+      "position": [
+        120.0,
+        89.8,
+        328.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        4.0,
+        0.4,
+        4.0
+      ],
+      "tags": [
+        "shop"
+      ]
     }
   ],
   "bomb": {
@@ -150,9 +193,9 @@
       "order": 0,
       "pickupId": "",
       "position": [
-        243.47145080566406,
-        -83.023681640625,
-        404.9280700683594
+        125.0,
+        90.0,
+        330.0
       ],
       "presetId": "",
       "radius": 1.0,
@@ -295,6 +338,19 @@
       "range": 6.0,
       "target_id": "0",
       "target_kind": "none"
+    },
+    {
+      "action": "tool.unlock",
+      "enabled": true,
+      "id": "shop_pad_shotgun",
+      "mode": "touch",
+      "prompt": "Unlock Shotgun (100 points)",
+      "range": 4.0,
+      "required_survival_points": 100,
+      "target_id": "shop_pad_floor",
+      "target_kind": "block",
+      "tool_id": "shotgun",
+      "touch_cooldown_ticks": 120
     }
   ],
   "npc_presets": [],

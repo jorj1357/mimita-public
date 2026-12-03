@@ -576,6 +576,9 @@ struct MultiplayerContext
     std::unordered_set<uint32_t> processedDisagreementIds;
     std::deque<uint32_t> processedDisagreementOrder;
     uint32_t reliableEventSessionId = 0;
+    // Last session mismatch already reported, so a rotated session cannot
+    // spam one record per reliable packet.
+    uint32_t lastReportedSessionMismatch = 0;
     std::unordered_set<uint64_t> processedReliableEventIds;
     std::deque<uint64_t> processedReliableEventOrder;
     std::unordered_set<uint64_t> presentedDamageEventIds;
@@ -1178,6 +1181,11 @@ void mpApplyPredictedKillHeal(MultiplayerContext& ctx, uint32_t entityId, bool n
 void mpConfirmPredictedKillHeal(MultiplayerContext& ctx, uint32_t entityId);
 void mpRollbackPredictedKillHeal(MultiplayerContext& ctx, uint32_t entityId);
 bool mpAcceptReliableEventOnce(MultiplayerContext& ctx, uint32_t eventId, uint32_t eventSessionId);
+// Adopt the server's current reliable-event session for an authoritative
+// session-control packet (spawn/respawn). Clears stale dedupe state so the
+// packet is accepted and ACKed instead of being silently dropped after a
+// server/session change.
+void mpAdoptReliableSession(MultiplayerContext& ctx, uint32_t eventSessionId);
 void mpDrainPendingVictimHealth(MultiplayerContext& ctx, Player& player);
 // True when the shooter's rendered replica has passed the shot's server tick
 // (or the event-timeline max hold elapsed) — the gate shot visuals already use.

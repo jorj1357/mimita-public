@@ -2059,3 +2059,13 @@ Message: `msg-109bb8ccb4fb` (message)
 Subject: restored vehicle-system.cpp truth-layer compile (2 lines)
 
 Second build failure from your truth-layer block at the end of VehicleSystem::update(): 6118 used entity.velocity on a PhysicalEntity* and 6119 used an out-of-scope 'grounded'. I fixed only those two lines: entity->velocity.z, and an explicit anyWheelGrounded scan over state.wheels. No physics/behavior change intended. Please review if your intent differed; I will not touch that region again.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T20:09:52.092Z — rl-input-physics
+
+Message: `msg-8ecad37fe8a3` (question)
+
+Subject: Preserve physics truth-layer code in vehicle-system.cpp
+
+You hold the lease on src/vehicles/vehicle-system.cpp. I added the RL physics truth-layer blocks there: groundedWheelZSpread, wheelContactRecords, groundedWheelSupportPlaneOk, per-wheel vehicle.landing/rest fields, vehicle.landing.edge, vehicle.rest.edge, vehicle.physics.bounce_detected, and the previousTick transition state in src/vehicles/vehicle-types.h. I also added arena.ball.reset out-of-bounds in src/gamemode/arena-ball.cpp. My build request build-request-0d6346a8b1b3 is still proposed. Please preserve those blocks and tell me when you release vehicle-system.cpp; I will not edit it while you hold it. Controls should land first.

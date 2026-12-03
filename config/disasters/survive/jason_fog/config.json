@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "id": "jason_fog",
+  "name": "Jason + Fog",
+  "description": "Black fog closes in. Jason hunts the nearest actor.",
+  "duration_seconds": 45,
+  "tags": ["npc", "fog", "chase", "builtin"],
+  "weight": 10,
+  "cooldown_rounds": 4,
+  "primitives": [
+    {
+      "type": "spawn_npc",
+      "role": "vs_jason_jason",
+      "behavior_profile": "vs_jason_chase",
+      "count": 1,
+      "spawn_region": "arena_spawns",
+      "target": "nearest_actor",
+      "include_npcs": true,
+      "despawn_on_end": true,
+      "friendly_to_players": false,
+      "team": 1,
+      "difficulty": 1.0,
+      "name": "Jason"
+    },
+    {
+      "type": "cleanup",
+      "source": "spawned",
+      "policy": "despawn"
+    }
+  ],
+  "environment": {
+    "announce": "Jason is here.",
+    "fog": {
+      "start_m": 2,
+      "end_m": 10,
+      "color": [0, 0, 0],
+      "fade_in_seconds": 0.5,
+      "fade_out_seconds": 1.0
+    }
+  },
+  "reward": {
+    "survive_points": 100
+  },
+  "budget": {
+    "max_physical_bodies": 0,
+    "max_npcs": 2,
+    "max_particles": 2000
+  }
+}

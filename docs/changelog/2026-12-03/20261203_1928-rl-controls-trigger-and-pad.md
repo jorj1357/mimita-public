@@ -72,6 +72,28 @@
   known gap. `python devscripts/check-control-coverage.py` reports 28 items,
   28 consumed, 0 known gap, 0 missing.
 
+### Freeplay spawn, seat-once, and `va_car_spawn`
+
+- Vehicle-mode pilots spawn at the arena car kickoffs (`arena.kickoffs`),
+  offset beside the authored car and ground-settled. The generic map
+  spawnpoint/probe path now rejects probes above `bounds_max.z`; `rl_arena` no
+  longer spawns the pilot at `z=23.52` above its `z_max=21.75`.
+- Freeplay auto-seats once per life. A new `serverResetSeatPolicyForPlayer` /
+  `serverConsumeSeatPolicyForPlayer` owner tracks the per-life policy so an F
+  exit is not undone by the next auto-seat tick; a respawn clears it.
+- F is now the vehicle in/out key: on foot it enters the nearest car inside
+  that car's configured interaction radius, seated it exits. It logs
+  `vehicle.seat.key` with `action=enter|exit`.
+- `va_car_spawn` queues one driverless, teamless car at the nearest free arena
+  kickoff; `serverTickVehicles` spawns it and the existing vehicle spawn event
+  replicates it. It marks the requester's seat policy consumed so F enters it.
+- The isolated `vehicle-freeplay` test profile now requires
+  `vehicle.input.local` (`require_local_driver`), so a connected-but-unseated
+  run fails loudly instead of being reported online.
+- The client arms `SpawnAck` from the snapshot new-life reconcile path
+  (`client.actor.spawn_ack.armed`) so a dropped respawn packet cannot leave the
+  server in `AwaitingSpawnAck` and gate out auto-seat.
+
 ## Docs
 
 - `docs/specs/gamemodes/vehicle-arena.md` section 11.2-11.4 updated and two

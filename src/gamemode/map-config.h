@@ -158,9 +158,15 @@ struct AuthoredInteraction
     std::string targetId;
     float range = 3.0f;
     // "press" activates once on the F key-down edge. "hold" accumulates fixed
-    // simulation ticks and only activates on completion.
+    // simulation ticks and only activates on completion. "touch" is evaluated
+    // by the server every fixed tick while an actor overlaps the pad volume.
     std::string inputMode = "press";
     int holdTicks = 0;
+    // Touch-pad data. The server checks lifetime points and records the unlock;
+    // it never subtracts points. `toolId` defaults to `targetId` when empty.
+    std::string toolId;
+    int requiredSurvivalPoints = 0;
+    int touchCooldownTicks = 120;
     bool enabled = true;
 };
 

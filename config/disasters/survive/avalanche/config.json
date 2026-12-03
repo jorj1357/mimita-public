@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "id": "avalanche",
+  "name": "Avalanche",
+  "description": "Heavy snow boulders fall from above the arena and crush anything they touch.",
+  "duration_seconds": 45,
+  "tags": ["physical", "falling", "contact", "builtin"],
+  "weight": 10,
+  "cooldown_rounds": 4,
+  "primitives": [
+    {
+      "type": "spawn_physics_body",
+      "shape": "sphere",
+      "count": 20,
+      "start_seconds": 1.0,
+      "interval_seconds": 0.35,
+      "radius_m": 2.5,
+      "mass_kg": 1200,
+      "friction": 0.6,
+      "restitution": 0.25,
+      "linear_damping": 0.05,
+      "spawn_region": "hazard_bounds",
+      "spawn_mode": "random_above",
+      "velocity_mps": [0, 0, -60],
+      "lifetime_seconds": 10,
+      "cleanup": "despawn"
+    },
+    {
+      "type": "contact_damage",
+      "source": "spawned_bodies",
+      "target": "actors",
+      "damage_base": 0,
+      "damage_scale": 0.007,
+      "damage_cap": 1000000,
+      "knockback_scale": 0.5,
+      "minimum_speed_mps": 1.0,
+      "damage_interval_seconds": 0.25,
+      "contact_factor": {
+        "flat_face": 1.0,
+        "edge": 1.5,
+        "corner": 2.0
+      },
+      "effect": "snow_burst",
+      "sound": "world/impact/heavy"
+    },
+    {
+      "type": "cleanup",
+      "source": "spawned",
+      "policy": "despawn"
+    }
+  ],
+  "environment": {
+    "announce": "Avalanche!"
+  },
+  "reward": {
+    "survive_points": 100
+  },
+  "budget": {
+    "max_physical_bodies": 32,
+    "max_npcs": 0,
+    "max_particles": 2000
+  }
+}

@@ -9,11 +9,13 @@
 */
 
 #include "network/server.h"
+#include "network/vehicle-seat-policy.h"
 #include "network/actor-lifecycle.h"
 #include "network/server-gamemode.h"
 #include "network/community-server-config.h"
 #include "network/network-weapons.h"
 #include "gamemode/match-roles.h"
+#include "gamemode/map-config.h"
 #include "map/map-authored-geometry.h"
 #include "physics/movement/movement-conversion.h"
 #include "physics/movement/movement-step.h"
@@ -535,6 +537,54 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
         return true;
     }
 
+    // Vehicle modes spawn the pilot where the arena spawns its cars, so the
+    // pilot stands beside the authored car and presses F to enter it. This
+    // also prevents the generic map probe from returning a point above the
+    // arena ceiling (rl_arena produced z=23.52 with z_max=21.75).
+    if (isVehicleArenaMode(serverGamemodeState().matchMode))
+    {
+        const MapObjectiveConfig& map = MapConfigRegistry::instance().current();
+        const size_t kickoffCount = map.arena.kickoffs.size();
+        if (kickoffCount > 0)
+        {
+            const size_t defaultIdx = (playerId - 1) % kickoffCount;
+            constexpr float kPilotSideOffsetM = 1.8f;
+            for (size_t k = 0; k < kickoffCount; ++k)
+            {
+                const size_t idx = (defaultIdx + k) % kickoffCount;
+                const ArenaKickoffConfig& kickoff = map.arena.kickoffs[idx];
+                if (!kickoff.enabled)
+                    continue;
+                const float yawRad = glm::radians(kickoff.yaw);
+                const glm::vec3 right(std::sin(yawRad), -std::cos(yawRad),
+                                      0.0f);
+                const glm::vec3 candidate =
+                    kickoff.position + right * kPilotSideOffsetM +
+                    glm::vec3(0.0f, 0.0f, 0.05f);
+                if (!world)
+                {
+                    outPos = candidate;
+                    outYaw = kickoff.yaw;
+                    if (outIndex)
+                        *outIndex = idx;
+                    emit("arena-kickoff-unvalidated", (long)idx, true);
+                    return true;
+                }
+                glm::vec3 standing;
+                if (!serverValidateStandingSpot(*world, candidate, standing))
+                    continue;
+                if (standing.z > world->boundsMax.z + 0.5f)
+                    continue;
+                outPos = standing;
+                outYaw = kickoff.yaw;
+                if (outIndex)
+                    *outIndex = idx;
+                emit("arena-kickoff", (long)idx, true);
+                return true;
+            }
+        }
+    }
+
     if (world && !world->spawnPoints.empty())
     {
         const std::vector<ServerSpawnPoint>& points = world->spawnPoints;
@@ -565,7 +615,8 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
         glm::vec3 probePos;
         float probeYaw = 0.0f;
         if (serverProbeSafeStanding(*world, points[defaultIdx].position,
-                                    probePos, probeYaw))
+                                    probePos, probeYaw) &&
+            probePos.z <= world->boundsMax.z + 0.5f)
         {
             outPos = probePos;
             outYaw = probeYaw;
@@ -933,6 +984,7 @@ void resetPlayerForSpawn(ServerPlayer& player, bool isInitialSpawn)
         VehicleSystem::instance().exitSeatByActor(player.id);
     player.seatedVehicleId = 0;
     player.seatedSeat = -1;
+    serverResetSeatPolicyForPlayer(player.id);
     player.input = {};
     player.inputStateFlags = 0;
     player.attackQueued = false;

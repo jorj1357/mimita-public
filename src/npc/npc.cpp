@@ -190,13 +190,15 @@ NpcMovementExecutor activeMovementExecutor(const Npc& npc)
 bool shouldDash(Npc& npc, float d01, float distance, const WeaponDefinition* def, bool targetCanSeeMe)
 {
     const auto& cfg = NpcDifficultyConfig::instance().settings();
-    if (npc.dashCooldown > 0.0f)
+    const auto& dash = npc.behavior.techniques.dash;
+    if (!dash.enabled || npc.dashCooldown > 0.0f ||
+        npc.optionalDashCooldown > 0.0f)
         return false;
 
     float healthFraction = npc.body.maxHp > 0
         ? (float)npc.body.currentHp / (float)npc.body.maxHp : 1.0f;
     float chanceScale = (npc.behavior.active && npc.behavior.dashChance >= 0.0f)
-        ? npc.behavior.dashChance : cfg.dashChance;
+        ? npc.behavior.dashChance : dash.optionalChance;
     const float roll = random01(npc.rngState);
 
     mimita_npc_behavior::DashDecisionV1 request{};
@@ -217,21 +219,28 @@ bool shouldDash(Npc& npc, float d01, float distance, const WeaponDefinition* def
         request.flags |= mimita_npc_behavior::DASH_OBJECTIVE_RUSH;
     if (npc.utilityContext.objectiveKnown)
         request.flags |= mimita_npc_behavior::DASH_OBJECTIVE_KNOWN;
+    auto choose = [&](bool value) {
+        if (value)
+            npc.optionalDashCooldown = dash.optionalCooldownSeconds;
+        return value;
+    };
     if (ModuleHost::instance().npcDashDecision(&request))
-        return request.outDash != 0;
+        return choose(request.outDash != 0);
 
-    // Module unavailable: retain the original threshold policy with the same
-    // single deterministic roll so the ability is never blocked by reload.
+    // Module unavailable: retain the same single deterministic roll so the
+    // ability is never blocked by reload. The thresholds are profile data.
     if (npc.behavior.active && npc.behavior.objectiveRush &&
         npc.utilityContext.objectiveKnown && !npc.sensors.hasTarget)
-        return roll < std::clamp(chanceScale, 0.0f, 1.0f);
-    if (distance > 10.0f && d01 > 0.3f)
-        return roll < (0.6f * chanceScale);
-    if (healthFraction < 0.35f && distance < 8.0f)
-        return roll < (0.7f * chanceScale);
+        return choose(roll < std::clamp(chanceScale, 0.0f, 1.0f));
+    if (distance > dash.minDistanceM && d01 > 0.3f)
+        return choose(roll < (dash.closeRangeChance * chanceScale));
+    if (healthFraction < dash.lowHealthFraction && distance < dash.closeRangeM)
+        return choose(roll < (dash.lowHealthChance * chanceScale));
     if (targetCanSeeMe && d01 > 0.2f)
-        return roll < ((0.15f + d01 * 0.25f) * chanceScale);
-    return roll < ((0.05f + d01 * 0.15f) * chanceScale);
+        return choose(roll < ((dash.targetVisibleBase +
+                               d01 * dash.targetVisibleScale) * chanceScale));
+    return choose(roll < ((dash.defaultBase + d01 * dash.defaultScale) *
+                          chanceScale));
 }
 
 namespace {
@@ -580,11 +589,12 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
     UtilityContext uctx = npc.utilityContext;
     uctx.hasVisibleTarget = npc.belief.hasVisibleTarget;
     uctx.hasKnownTarget = npc.belief.hasTarget;
-    const auto& npcConfig = NpcDifficultyConfig::instance().settings();
+    const auto& downTuning = npc.behavior.techniques.downDash;
     const float targetHeight = npc.body.pos.z - npc.sensors.targetPos.z;
-    uctx.downDashOpportunity = npc.sensors.hasTarget && !npc.sensors.touchFloor &&
-        npc.downDashCooldown <= 0.0f && targetHeight > 3.0f;
-    uctx.downDashChance = 0.8f * npcConfig.downDashChance;
+    uctx.downDashOpportunity = downTuning.enabled && npc.sensors.hasTarget &&
+        !npc.sensors.touchFloor && npc.downDashCooldown <= 0.0f &&
+        targetHeight > downTuning.minTargetHeightM;
+    uctx.downDashChance = downTuning.chance;
     uctx.targetDistance = sensors.targetDistance;
     if (uctx.payloadObjective)
         uctx.targetCartDistance = glm::length(glm::vec2(
@@ -1644,10 +1654,15 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     {
         auto& profiles = BehaviorProfileRegistry::instance();
         const uint64_t revision = profiles.revision();
-        if (!npc.behaviorProfileId.empty() && npc.behaviorRevision != revision) {
+        const uint64_t techniqueRevision =
+            NpcDifficultyConfig::instance().revision();
+        if (!npc.behaviorProfileId.empty() &&
+            (npc.behaviorRevision != revision ||
+             npc.techniqueConfigRevision != techniqueRevision)) {
             npc.behavior = resolveNpcBehavior(npc.behaviorProfileId);
             npcApplyBehaviorDifficulty(npc);
             npc.behaviorRevision = revision;
+            npc.techniqueConfigRevision = techniqueRevision;
             npc.cycleWeapon.clear();
             npc.cycleVisitShotsRemaining = 0;
             npc.cycleVisitShotsTotal = 0;
@@ -1665,7 +1680,12 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 
     npc.dashCooldown = std::max(0.0f, npc.dashCooldown - safeDt);
     npc.downDashCooldown = std::max(0.0f, npc.downDashCooldown - safeDt);
+    npc.optionalDashCooldown = std::max(0.0f, npc.optionalDashCooldown - safeDt);
+    npc.slopeDashCooldown = std::max(0.0f, npc.slopeDashCooldown - safeDt);
+    npc.downDashChainCooldown =
+        std::max(0.0f, npc.downDashChainCooldown - safeDt);
     npc.jumpCooldown = std::max(0.0f, npc.jumpCooldown - safeDt);
+    npc.airTime = npc.sensors.touchFloor ? 0.0f : npc.airTime + safeDt;
     npc.attackCooldown = std::max(0.0f, npc.attackCooldown - safeDt);
     npc.weaponSwitchCooldown = std::max(0.0f, npc.weaponSwitchCooldown - safeDt);
     npc.rocketJumpCooldown = std::max(0.0f, npc.rocketJumpCooldown - safeDt);
@@ -3646,13 +3666,17 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // route with no visible target. This is a legal shared input, not an
     // NPC-only jump rule. Any target, hazard, stuck episode, failed route, or
     // local correction ends the hold immediately.
+    const auto& bhopTuning = npc.behavior.techniques.bhop;
     if (npc.eliteBhopTicks > 0) {
         const bool bhopInterrupted =
-            npc.sensors.hasTarget || npc.utilityContext.hazardActive ||
+            (bhopTuning.requiresNoTarget && npc.sensors.hasTarget) ||
+            npc.utilityContext.hazardActive ||
             npc.movementStuckEpisodeActive || npc.navigator.areaEscapeActive ||
             npc.navigator.localCorrectionActive || npc.navigator.backtrackActive ||
-            !npc.staggeredNavResult.valid || !npc.staggeredNavResult.hasPath ||
-            npc.staggeredNavResult.blocked ||
+            (bhopTuning.requiresLiveRoute &&
+             (!npc.staggeredNavResult.valid ||
+              !npc.staggeredNavResult.hasPath ||
+              npc.staggeredNavResult.blocked)) ||
             (policy && !npcPolicyAllowsJump(*policy, NpcJumpReason::Navigation));
         if (bhopInterrupted) {
             npc.eliteBhopTicks = 0;
@@ -3661,25 +3685,27 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             jump = true;
             jumpReason = NpcJumpReason::Navigation;
         }
-    } else if (npc.behavior.active &&
-               (npc.behavior.skillTier == "elite" ||
-                npc.behavior.skillTier == "ultra_elite") &&
-               npc.behavior.objectiveRush && !npc.sensors.hasTarget &&
+    } else if (bhopTuning.enabled && npc.behavior.active &&
+               (npc.behavior.objectiveRush || npc.behavior.dashToTarget ||
+                npc.behavior.focusEnabled) &&
+               (!bhopTuning.requiresNoTarget || !npc.sensors.hasTarget) &&
                !npc.utilityContext.hazardActive && npc.sensors.touchFloor &&
-               npc.jumpCooldown <= 0.0f && npc.staggeredNavResult.valid &&
-               npc.staggeredNavResult.hasPath &&
-               !npc.staggeredNavResult.blocked &&
+               npc.jumpCooldown <= 0.0f &&
+               (!bhopTuning.requiresLiveRoute ||
+                (npc.staggeredNavResult.valid &&
+                 npc.staggeredNavResult.hasPath &&
+                 !npc.staggeredNavResult.blocked)) &&
                !npc.movementStuckEpisodeActive &&
                !npc.navigator.areaEscapeActive &&
                !npc.navigator.localCorrectionActive &&
                !npc.navigator.backtrackActive &&
                (!policy || npcPolicyAllowsJump(*policy, NpcJumpReason::Navigation)) &&
-               random01(npc.rngState) < 0.03f) {
-        // Ultra elite keeps the bhop hold longer than elite.
-        const int bhopBase =
-            npc.behavior.skillTier == "ultra_elite" ? 75 : 45;
+               random01(npc.rngState) < bhopTuning.startChancePerTick) {
+        const int bhopBase = bhopTuning.holdTicksMin;
+        const int bhopSpan = std::max(
+            0, bhopTuning.holdTicksMax - bhopTuning.holdTicksMin);
         npc.eliteBhopTicks = bhopBase + static_cast<int>(
-            random01(npc.rngState) * 75.0f);
+            random01(npc.rngState) * static_cast<float>(bhopSpan));
         jump = true;
         jumpReason = NpcJumpReason::Navigation;
     }
@@ -3837,8 +3863,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // Slope launch: a grounded actor running up a 25-60 degree ramp jumps at
     // the lip. The along-ramp velocity is already in the body, so the jump
     // converts it into height and distance. Dash into the ramp when available.
-    if (!npc.replayControlled && npc.behavior.active && npc.sensors.touchFloor &&
-        navMovement && navMovement->dashEnabled &&
+    const auto& slopeTuning = npc.behavior.techniques.slopeLaunch;
+    if (!npc.replayControlled && npc.behavior.active && slopeTuning.enabled &&
+        npc.sensors.touchFloor && navMovement && navMovement->dashEnabled &&
         glm::length(moveDir) > 0.1f)
     {
         glm::vec3 slopeNormal(0.0f, 0.0f, 1.0f);
@@ -3856,23 +3883,27 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             const float speed = glm::length(velH);
             // Up-slope is opposite the horizontal part of the surface normal.
             const glm::vec3 upSlope(-slopeNormal.x, -slopeNormal.y, 0.0f);
-            // Any slope from 5 to 85 degrees is a launch ramp (90 deg is a wall,
-            // and the shared wall traversal owns that case). 5 deg = 0.996,
-            // 85 deg = 0.087.
-            const bool ramp = slopeNormal.z > 0.08f && slopeNormal.z < 0.996f;
+            // The configured normal range selects valid ramps. The default
+            // accepts the 5-85 degree range; 90 degrees is a wall and the
+            // shared wall traversal owns that case.
+            const bool ramp = slopeNormal.z > slopeTuning.minNormalZ &&
+                              slopeNormal.z < slopeTuning.maxNormalZ;
             float upDot = 0.0f;
             if (speed > 0.5f && glm::length(upSlope) > 0.05f)
                 upDot = glm::dot(glm::normalize(velH),
                                  glm::normalize(upSlope));
-            const bool climbing = ramp && speed > 1.0f && upDot > 0.5f;
+            const bool climbing = ramp && speed > 1.0f &&
+                                  upDot > slopeTuning.minUpDot;
             glm::vec3 aheadNormal(0.0f, 0.0f, 1.0f);
             float aheadZ = 0.0f;
             bool lipAhead = false;
             if (climbing && glm::length(upSlope) > 0.05f) {
                 lipAhead = !NpcNavigation::groundNormalAt(
                     world,
-                    npc.body.pos + glm::normalize(upSlope) * 0.9f,
-                    slopeSearch, 0.35f, aheadNormal, aheadZ) ||
+                    npc.body.pos + glm::normalize(upSlope) *
+                                       slopeTuning.probeDistanceM,
+                    slopeSearch, slopeTuning.probeHeightOffsetM,
+                    aheadNormal, aheadZ) ||
                     aheadNormal.z > 0.98f;
             }
             // Diagnostic: one bounded sample per actor per second, so the
@@ -3899,10 +3930,13 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                                    {"z", npc.body.pos.z}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
-            if (climbing && speed > 6.0f)
+            if (climbing && speed > slopeTuning.minSpeed)
             {
-                if (npc.body.dash.dashAvailable)
+                if (slopeTuning.dashOnRamp && npc.body.dash.dashAvailable &&
+                    npc.slopeDashCooldown <= 0.0f) {
                     dash = true;
+                    npc.slopeDashCooldown = slopeTuning.dashCooldownSeconds;
+                }
                 // Jump on the ramp itself: the along-ramp velocity is already
                 // in the body, so the jump converts it into height and
                 // distance. The lip is a bonus, not a requirement; requiring it
@@ -3940,15 +3974,19 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // Source-style air strafe: alternate a lateral wish component while
     // airborne so air acceleration adds speed toward the goal. Aim/facing is
     // unchanged, so this is a legal shared input.
-    if (!npc.replayControlled && npc.behavior.active && !npc.sensors.touchFloor)
+    const auto& airTuning = npc.behavior.techniques.airStrafe;
+    if (!npc.replayControlled && npc.behavior.active && airTuning.enabled &&
+        !npc.sensors.touchFloor && npc.airTime >= airTuning.minAirSeconds)
     {
         glm::vec3 planar(moveDir.x, moveDir.y, 0.0f);
         if (glm::length(planar) > 0.05f)
         {
             planar = glm::normalize(planar);
             const glm::vec3 lateral(-planar.y, planar.x, 0.0f);
-            const float phase = std::sin(npc.sensors.time * 12.0f);
-            moveDir = glm::normalize(planar + lateral * (0.6f * phase));
+            const float phase = std::sin(
+                npc.sensors.time * airTuning.frequencyRadPerSec);
+            moveDir = glm::normalize(
+                planar + lateral * (airTuning.strength * phase));
         }
     }
 
@@ -4975,7 +5013,3 @@ std::vector<DebugVis::NpcDebugInfo> NpcSystem::debugInfo() const
         info.onFloor = npc.sensors.touchFloor;
         info.hasTarget = npc.sensors.hasTarget;
         out.push_back(info);
-    }
-
-    return out;
-}

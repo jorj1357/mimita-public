@@ -10,6 +10,7 @@
 * DOES NOT own NPC combat, projectile, or movement packet handling.
 */
 #include "network/server.h"
+#include "network/vehicle-seat-policy.h"
 #include "rpg/rpg-profile-store.h"
 #if defined(MIMITA_GAME_DLL)
 #include "game/transport-bridge-module.h"
@@ -676,6 +677,21 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
     {
         serverResetPlayerVehicleToKickoff(it->second, tick);
         ack(true, "applied: va_car_reset");
+        return;
+    }
+
+    // Player-owned car spawn fallback: create a driverless arena car at the
+    // nearest free kickoff. The pilot enters it with F, so a stranded player
+    // with no car is never stuck.
+    if (commandStr == "va_car_spawn")
+    {
+        if (it->second.seatedVehicleId != 0)
+        {
+            ack(false, "rejected: already in a car; press F to exit first");
+            return;
+        }
+        serverRequestPlayerCarSpawn(it->second.id);
+        ack(true, "applied: va_car_spawn");
         return;
     }
 
@@ -1719,6 +1735,47 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
                                {"players_healed", healedPlayers},
                                {"npcs_healed", healedNpcs},
                                {"npc_system_available", npcSystem != nullptr}});
+        }
+    }
+    else if (commandStr.rfind("damageall ", 0) == 0)
+    {
+        // Host-only diagnostic stimulus: apply authoritative environmental
+        // damage to every live actor through the shared damage owner. Used to
+        // exercise the survival zero-actor early end without adding a mode
+        // branch or a second damage path.
+        int value = 0;
+        bool valid = true;
+        try { value = std::stoi(commandStr.substr(10)); }
+        catch (...) { valid = false; }
+        if (!valid || value <= 0) {
+            ack(false, "rejected: damageall <positive_hp>");
+        } else {
+            size_t hitPlayers = 0;
+            size_t killedPlayers = 0;
+            for (auto& kv : players) {
+                if (kv.second.dead) continue;
+                const ServerDamageResult result = applyServerDamage(
+                    players, kv.second, it->second.id, value, glm::vec3(0.0f),
+                    ServerDamageSource::Environment);
+                if (result.applied) ++hitPlayers;
+                if (result.killed) ++killedPlayers;
+            }
+            size_t hitNpcs = 0;
+            for (auto& kv : npcs) {
+                if (kv.second.health <= 0) continue;
+                kv.second.health = 0;
+                ++hitNpcs;
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "server.damageall.applied", std::to_string(it->second.id),
+                "host applied environmental damage to every live actor", tick,
+                nlohmann::json{{"command", commandStr},
+                               {"damage", value},
+                               {"players_hit", hitPlayers},
+                               {"players_killed", killedPlayers},
+                               {"npcs_killed", hitNpcs}});
+            ack(true, ("applied: damageall " + std::to_string(value)).c_str());
         }
     }
     else if (commandStr == "setspawn_set")

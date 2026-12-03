@@ -8,6 +8,7 @@
 * Does NOT create a separate local-play projectile simulation path.
 */
 
+#include "network/server-attack-clock.h"
 #include "network/server.h"
 #include "entities/player-avatar-animations.h"
 #include "network/server-contact.h"
@@ -1495,7 +1496,7 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
     const uint32_t cadenceMs = definition.fireDelay > 0.0f
         ? (uint32_t)std::max(1.0, std::round(definition.fireDelay * 1000.0))
         : 0u;
-    const uint64_t now = nowMs();
+    const uint64_t now = attackSimNow();
     if (!scheduledRelease && cadenceMs > 0 && runtime.lastFireMs != 0 &&
         now < runtime.lastFireMs + cadenceMs)
     {

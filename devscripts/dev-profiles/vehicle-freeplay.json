@@ -18,5 +18,6 @@
   "join_via_room_code": true,
   "require_client_connection": true,
   "require_mode_start": false,
+  "require_local_driver": true,
   "max_mimita_processes": 2
 }

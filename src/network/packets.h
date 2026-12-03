@@ -167,7 +167,14 @@ enum PacketType : uint8_t
     // see exactly what the driver sees.
     PACKET_VEHICLE_POSE = 82,
     // Depleted arena boost pads and their remaining recharge time.
-    PACKET_BOOST_PAD_STATE = 83
+    PACKET_BOOST_PAD_STATE = 83,
+    // ── Disaster primitive presentation (server → all clients) ──────
+    // One authoritative visible contact effect (impact spark, explosion) at a
+    // world point. Presentation only; the server already applied damage.
+    PACKET_DISASTER_WORLD_EFFECT = 84,
+    // Per-disaster environment override (fog start/end/colour/fade). The client
+    // applies it on top of the map environment and restores it on clear.
+    PACKET_DISASTER_ENVIRONMENT = 85
 };
 
 constexpr int MAX_VIP_STYLE_COLORS = 32;

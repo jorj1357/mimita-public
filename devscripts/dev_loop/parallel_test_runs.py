@@ -825,6 +825,15 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             # A free-play profile has no match-start event. The client being
             # connected and running its first tick is the readiness signal.
             active = {}
+        if profile.get("require_local_driver", False):
+            # A vehicle freeplay run is only playable once the client is seated
+            # and sampling local input. Fail loudly instead of reporting a
+            # connected-but-unusable run that a later proof cannot trust.
+            if _wait_event(layout.client_journal, "vehicle.input.local",
+                           client.pid, 45.0) is None:
+                raise RuntimeError(
+                    "test client never produced vehicle.input.local "
+                    "(no seated local driver)")
         generation = int(game_identity.get("generation") or 0)
         pinned_game = bool(
             (game_identity.get("source_validation") or {}).get(

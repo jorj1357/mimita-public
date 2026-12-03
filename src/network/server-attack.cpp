@@ -8,6 +8,7 @@
 * Does NOT own projectile simulation internals, render correction, or legacy direct fire packets.
 */
 
+#include "network/server-attack-clock.h"
 #include "network/server.h"
 #include "network/server-contact.h"
 #include "network/packets.h"
@@ -628,13 +629,51 @@ void handleAttackRequest(
         return;
     }
 
+    // ── Validate spawn generation ──────────────────────────────────────
+    if (req->spawnGeneration == 0 || req->spawnGeneration != shooter.spawnGeneration)
+    {
+        Debug::log(Debug::Category::Weapons, "[ATTACK REJECT] playerId=%u requestId=%u stale spawnGeneration req=%u cur=%u\n",
+                   shooter.id, req->requestId, req->spawnGeneration, shooter.spawnGeneration);
+        emitAttackRejection(sock, players, tick, totalPacketsOut, retransmitState,
+                            shooter, req->requestId, "STALE SPAWN GENERATION");
+        sendAttackResult(sock, shooter, req, tick, false, 8, 0, -1, -1, 0, 0);
+        return;
+    }
+
     // Attack identity comes from weaponDefNetworkId. Authorize against the
     // authoritative stable equipped id when it is known; fall back to the
-    // derived native slot only for pre-identity state. The packet's slot is a
-    // client logical position and is never the deciding check.
-    const bool identityMatches = !shooter.equippedWeaponId.empty()
+    // derived native slot only for pre-identity state. A legal request for an
+    // owned weapon is adopted rather than rejected: the client may fire while
+    // the equip round-trip from the previous life or a hotbar switch is still
+    // in flight. The packet's slot is only a client logical position.
+    bool identityMatches = !shooter.equippedWeaponId.empty()
         ? shooter.equippedWeaponId == def->id
         : shooter.equippedSlot == def->slot;
+    if (!identityMatches)
+    {
+        const bool owned = std::find(shooter.ownedWeaponIds.begin(),
+                                     shooter.ownedWeaponIds.end(),
+                                     def->id) != shooter.ownedWeaponIds.end();
+        if (owned)
+        {
+            const std::string previousId = shooter.equippedWeaponId;
+            const int16_t previousSlot = shooter.equippedSlot;
+            shooter.equippedWeaponId = def->id;
+            shooter.equippedSlot = (int16_t)def->slot;
+            identityMatches = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "weapon.attack.equip_adopted", std::to_string(shooter.id),
+                "attack adopted the requested owned weapon", tick,
+                nlohmann::json{{"request_id", req->requestId},
+                               {"weapon", def->id},
+                               {"previous_weapon_id", previousId},
+                               {"previous_native_slot", previousSlot},
+                               {"adopted_native_slot", def->slot},
+                               {"spawn_generation", shooter.spawnGeneration},
+                               {"mode", serverGamemodeState().matchMode}});
+        }
+    }
     if (!identityMatches)
     {
         StructuredLogger::instance().writeEvent(
@@ -654,17 +693,6 @@ void handleAttackRequest(
         emitAttackRejection(sock, players, tick, totalPacketsOut, retransmitState,
                             shooter, req->requestId, "WEAPON NOT EQUIPPED");
         sendAttackResult(sock, shooter, req, tick, false, 4, 0, -1, -1, 0, 0);
-        return;
-    }
-
-    // ── Validate spawn generation ──────────────────────────────────────
-    if (req->spawnGeneration == 0 || req->spawnGeneration != shooter.spawnGeneration)
-    {
-        Debug::log(Debug::Category::Weapons, "[ATTACK REJECT] playerId=%u requestId=%u stale spawnGeneration req=%u cur=%u\n",
-                   shooter.id, req->requestId, req->spawnGeneration, shooter.spawnGeneration);
-        emitAttackRejection(sock, players, tick, totalPacketsOut, retransmitState,
-                            shooter, req->requestId, "STALE SPAWN GENERATION");
-        sendAttackResult(sock, shooter, req, tick, false, 8, 0, -1, -1, 0, 0);
         return;
     }
 
@@ -744,7 +772,7 @@ void handleAttackRequest(
     {
         if (rt.cadenceMs != cadenceMs)
             rt.cadenceMs = cadenceMs;
-        const uint64_t now = nowMs();
+        const uint64_t now = attackSimNow();
         if (!scheduledRelease && rt.lastFireMs != 0)
         {
             const uint64_t readyAt = rt.lastFireMs + cadenceMs;
@@ -1241,7 +1269,7 @@ void handleAttackRequest(
         if (!scheduledRelease && rt.magazineAmmo > 0)
             rt.magazineAmmo--;
         rt.nextAllowedFireTick = cadenceDeadlineTick(*def, tick);
-        rt.lastFireMs = scheduledRelease ? shooter.scheduledReleaseMs : nowMs();
+        rt.lastFireMs = scheduledRelease ? shooter.scheduledReleaseMs : attackSimNow();
         rt.reloading = false;
         rt.stateRevision++;
         shooter.shotsThisTick++;
@@ -1816,7 +1844,8 @@ void drainAttackQueues(SOCKET sock,
                        uint32_t tick, uint64_t& totalPacketsOut,
                        DisagreementRetransmitState* retransmitState)
 {
-    const uint64_t now = nowMs();
+    advanceAttackSimClock();
+    const uint64_t now = attackSimNow();
     for (auto& playerEntry : players)
     {
         ServerPlayer& player = playerEntry.second;

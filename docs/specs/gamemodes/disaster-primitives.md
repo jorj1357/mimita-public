@@ -492,3 +492,37 @@ environment is restored at round end.
 - 2026-12-03 — Disaster primitives are compiled, data-parameterized, fixed-tick
   blocks. Contact is a server-owned visible event, not a client `.Touched`-style
   callback. Context `ctx-6914372d2adf`.
+- 2026-12-03 — Implementation decisions for the primitive lane (context
+  `ctx-ee5324abe51d`, issue `issue-18d36b1868bd`):
+  - The five hooks are amended to carry an explicit `DisasterPrimitiveContext`
+    (players, npcs, world, npcSystem, npcIdsAlive, socket, packetsOut, tick).
+    `begin`/`end` keep the `ServerGamemodeState&`; `tick`/`end` take the context
+    because contact, NPC spawn, and cleanup need the authoritative windows.
+  - The hook package type is the lane-owned `DisasterPackage` (v2 folder
+    `config/disasters/<catalog>/<id>/config.json`). The core `DisasterDefinition`
+    carries only the scheduling wrapper (`DisasterPrimitive`) and budget; the
+    runtime resolves full parameters by disaster id.
+  - A world hazard has no attacker actor, so contact damage uses the shared
+    world-damage path (`applyServerDamage` with attacker 0 for players, direct
+    authoritative health + knockback for NPCs). `applyActorDamage` is not used
+    for hazards because it rejects unknown attackers by design.
+  - Visible contact is a new server-owned `PACKET_DISASTER_WORLD_EFFECT`
+    (effect id + point + normal + scale), broadcast reliably and deduped by the
+    reliable event id. Zero-damage contacts still show the effect.
+  - Per-disaster environment is a new `PACKET_DISASTER_ENVIRONMENT`
+    (fog active/start/end/colour/fade). The client applies it as a render
+    override and restores the map/mode fog when cleared. Core's
+    `DisasterStatePacket` is unchanged.
+  - Contact defaults are recorded as data: momentum input, flat/edge/corner
+    factors 1.0/1.5/2.0, `damage_interval_seconds` 0.15, knockback cap 40 m/s.
+  - Budget defaults when a package omits caps: 64 bodies, 16 NPCs, 2000
+    particles, plus hard caps 256/64 in the loader.
+  - Spawn regions are resolved from authored map spawn points plus the arena
+    spec's 100 m target bounds (`arena_center`, `arena_bounds`,
+    `hazard_bounds`, `arena_spawns`, `spawn_group`). No absolute world
+    coordinate is hardcoded; a missing/unknown region rejects that primitive.
+  - First-slice compiled primitive set is `spawn_physics_body`, `spawn_npc`,
+    `contact_damage`, `fog`, `cleanup`. Other known types are rejected with an
+    explicit "unsupported primitive type" diagnostic rather than silently
+    doing nothing. `timed_fuse`, `area_damage`, beam/decal/shockwave follow in
+    the next slice.

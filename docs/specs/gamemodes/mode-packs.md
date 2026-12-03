@@ -62,9 +62,14 @@ Disaster definition:
 | Field | Meaning |
 |---|---|
 | `id`, `name`, `description` | stable id + display |
-| `duration_seconds` | bounded duration; must be > 0 |
-| `weapon_pool[]` | logical weapon ids for per-actor assignment; non-empty |
-| `win_policy` | win policy id; defaults to `last_actor_alive` |
+| `duration_seconds` | bounded duration (5–120); must be > 0 |
+| `weapon_pool[]` | optional logical weapon ids for per-actor assignment |
+| `win_policy` | legacy win policy id; the mode win condition is authoritative |
+| `tags[]` | selection/chat/music/presentation tags |
+| `primitives[]` | compiled primitive descriptors (`hazards[]` is a legacy alias) |
+| `reward.survive_points` | survival points per human survivor (default 100) |
+| `budget` | max primitives / physical bodies / NPCs / particles |
+| `disaster_catalog` (pack) | folder catalog under `config/disasters/<catalog>/` |
 
 ## Capabilities
 

@@ -382,6 +382,53 @@ struct DisasterStatePacket
 
 static_assert(sizeof(DisasterStatePacket) <= 256, "DisasterStatePacket is too large");
 
+// Preferred disaster presentation effects. The id is data on the wire so a
+// future primitive can add an effect without a new packet.
+enum DisasterWorldEffectId : uint16_t
+{
+    DISASTER_WORLD_EFFECT_IMPACT_SPARK = 1,
+    DISASTER_WORLD_EFFECT_EXPLOSION = 2,
+    DISASTER_WORLD_EFFECT_SNOW_BURST = 3
+};
+
+// Server → all clients: one server-owned visible contact effect. The effect is
+// presentation only; damage/knockback already happened authoritatively.
+struct DisasterWorldEffectPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t serverTick = 0;
+    uint16_t effectId = DISASTER_WORLD_EFFECT_IMPACT_SPARK;
+    uint16_t flags = 0;
+    float position[3] = {};
+    float normal[3] = {0.0f, 0.0f, 1.0f};
+    float scale = 1.0f;
+};
+
+static_assert(sizeof(DisasterWorldEffectPacket) <= 120,
+              "DisasterWorldEffectPacket is too large");
+
+// Server → all clients: per-disaster environment override. `active=1` applies
+// the authored fog; `active=0` restores the map/mode environment.
+struct DisasterEnvironmentPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t serverTick = 0;
+    uint8_t active = 0;
+    uint8_t reserved[3] = {};
+    float fogStartM = 0.0f;
+    float fogEndM = 0.0f;
+    float fogColor[3] = {0.0f, 0.0f, 0.0f};
+    float fadeInSeconds = 0.0f;
+    float fadeOutSeconds = 0.0f;
+};
+
+static_assert(sizeof(DisasterEnvironmentPacket) <= 96,
+              "DisasterEnvironmentPacket is too large");
+
 #pragma pack(pop)
 
 }  // namespace MimitaNet

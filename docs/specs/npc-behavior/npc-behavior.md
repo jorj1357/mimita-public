@@ -1477,6 +1477,85 @@ Bad/inaccuracy indicators:
 - a new gameplay literal in a decision file;
 - any technique applied without the shared ability/cooldown gate.
 
+### 17.4 Human editing contract
+
+`config/behavior-profiles.json` is a human-authored JSONC file. The comments are
+part of the source of truth because they carry units, ranges, and intent. A
+tool that rewrites the file must preserve comments and formatting or refuse to
+write. A generic JSON dump is forbidden.
+
+The supported human edit loop is:
+
+1. Open `config/behavior-profiles.json` or `config/npc-difficulty.json`.
+2. Edit the number, boolean, string, or array in place.
+3. Save.
+4. The owning registry `pollReload()` detects the change, validates the whole
+   file, and publishes a new revision.
+5. The next NPC decision uses the new resolved values. No rebuild and no NPC
+   respawn is required. An action already in progress keeps its starting values
+   until it ends or is interrupted.
+
+Field rules:
+
+- Every field name is stable and descriptive; no generated or opaque keys.
+- Units are in the field name or an adjacent comment (`_m`, `_seconds`,
+  `_ticks`, `_deg`, `_rad_per_sec`, `_fraction`).
+- A number that can be negative or unset has an explicit documented sentinel.
+- A nested block is preferred over a long flat namespace only when it groups one
+  technique. `techniques.dash.optional_chance` is preferred over
+  `technique_dash_optional_chance`.
+- Arrays keep their existing order and meaning. `weapon_cycle` and
+  `weapon_visit_shots` are not reordered by a tuning edit.
+
+The comment-preserving writer is `devscripts/npc-tune.py`:
+
+- `npc-tune.py show [profile]` prints the global value, resolved value, and
+  source layer.
+- `npc-tune.py set <profile|global> <path> <value>` replaces only the scalar
+  token for an existing key or inserts a new key inside the target object.
+- It validates the patched text with `devscripts/jsonc.py` before writing.
+- It writes atomically and refuses on an ambiguous target, parse failure, or
+  unsupported value.
+- It never reorders existing keys and never removes comments.
+
+The in-game terminal command `npc_move_status` is read-only for
+`behavior-profiles.json`. The terminal write path remains limited to the
+write-safe `config/npc-difficulty.json` global fallback.
+
+### 17.5 Startup with missing or invalid skill tiers
+
+The tier baselines are data, not compiled-in defaults. At startup:
+
+- If `skill_tiers` is missing, empty, or invalid, the process logs a fatal
+  configuration error naming the file and missing tier, and does not synthesize
+  a tier from compiled-in numbers.
+- Profiles that reference a missing tier keep their neutral field values and an
+  `npc.config.rejected` record names the profile and missing tier.
+- A live reload that becomes invalid keeps the last valid registry. The process
+  does not partially apply a broken tier table.
+
+This is deliberate: a missing tier is a content error, not a reason to silently
+change every NPC's competence.
+
+### 17.6 Literal gate baseline
+
+`devscripts/check-npc-tuning-literals.py` starts with a checked-in baseline at
+`config/coverage/npc-tuning-literals.json`.
+
+- The baseline records the existing gameplay literals that are not yet migrated
+  in Phase 1 (initially utility/targeting scoring and other Phase 2 values).
+- A new gameplay literal that is not in the baseline fails the gate.
+- Removing a baseline entry is expected as values migrate; adding one requires a
+  review note and an issue id in the baseline record.
+- Structural/math exemptions are explicit in the same file and name the reason.
+
+### 17.7 Phase 1 tuning inventory
+
+`docs/specs/npc-behavior/npc-tuning-inventory.md` lists every Phase 1 value, its
+current source location, config owner, default, units, and migration status. It
+is the human checklist for this rule. A value missing from the inventory is a
+spec gap, not an acceptable hidden literal.
+
 ## 18. Level-aware navigation (2026-12-03)
 
 NPCs must treat the world as 3D when deciding whether a goal is reached. The
@@ -1558,4 +1637,12 @@ Acceptance:
   tolerance, no planar-only `finished`, explicit up/down intent, climb and drop
   steps, and `npc.nav.level-mismatch` evidence. Context
   `ctx-39fdb05965b5`; issue `issue-efeaa9effcc3`.
+- 2026-12-03 — Phase 1 literal migration covers skill tiers, movement
+  techniques, traversal, combat cadence, and navigation. Utility/targeting
+  scoring stays in the literal-gate baseline and migrates in Phase 2. Context
+  `ctx-3580499d7481`; issue `issue-efeaa9effcc3`.
+- 2026-12-03 — Human editing is first-class: `behavior-profiles.json` stays
+  comment-bearing JSONC, the comment-preserving writer is
+  `devscripts/npc-tune.py`, and the in-game terminal is read-only for that file.
+  Context `ctx-3580499d7481`; issue `issue-efeaa9effcc3`.
 

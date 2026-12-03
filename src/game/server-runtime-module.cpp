@@ -231,6 +231,71 @@ static void syncArcadeCollision() {
     CollisionConfig::instance().setArcadeCollision(mode.features.arcadeCollision);
 }
 
+namespace {
+
+struct SpawnAckWait {
+    uint32_t generation = 0;
+    uint32_t firstTick = 0;
+    uint8_t retries = 0;
+};
+
+std::unordered_map<uint32_t, SpawnAckWait> gSpawnAckWait;
+
+// A spawn activation must never depend on one possibly-lost reliable ACK.
+// Re-publish after the timeout, then force Active as the safety net so a
+// player can never be permanently locked out of a life.
+void tickSpawnAckRecovery(
+    SOCKET sock,
+    std::unordered_map<uint32_t, MimitaNet::ServerPlayer>& players,
+    uint32_t tick) {
+    constexpr uint32_t kTimeoutTicks = 120;
+    constexpr uint8_t kMaxRetries = 2;
+    for (auto& entry : players) {
+        MimitaNet::ServerPlayer& player = entry.second;
+        if (player.spawnState != MimitaNet::ServerPlayer::AwaitingSpawnAck ||
+            player.dead || player.connectionStale) {
+            gSpawnAckWait.erase(player.id);
+            continue;
+        }
+        SpawnAckWait& wait = gSpawnAckWait[player.id];
+        if (wait.generation != player.spawnGeneration) {
+            wait.generation = player.spawnGeneration;
+            wait.firstTick = tick;
+            wait.retries = 0;
+            continue;
+        }
+        if (tick < wait.firstTick + kTimeoutTicks) {
+            continue;
+        }
+        if (wait.retries < kMaxRetries) {
+            ++wait.retries;
+            wait.firstTick = tick;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "server.spawn.ack_timeout", std::to_string(player.id),
+                "spawn activation not acknowledged; re-publishing", tick,
+                nlohmann::json{{"actor", player.id},
+                               {"spawn_generation", player.spawnGeneration},
+                               {"retry", wait.retries},
+                               {"timeout_ticks", kTimeoutTicks}});
+            MimitaNet::completeAuthoritativeSpawn(sock, player, false);
+            continue;
+        }
+        player.spawnState = MimitaNet::ServerPlayer::Active;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "server.spawn.ack_timeout.forced", std::to_string(player.id),
+            "spawn retries exhausted; forcing Active to avoid a lockout", tick,
+            nlohmann::json{{"actor", player.id},
+                           {"spawn_generation", player.spawnGeneration},
+                           {"retries", wait.retries},
+                           {"timeout_ticks", kTimeoutTicks}});
+        gSpawnAckWait.erase(player.id);
+    }
+}
+
+}  // namespace
+
 int serverRuntimeSimulatePlayers(void* rawFrame) {
     if (!rawFrame) {
         return 0;
@@ -260,6 +325,7 @@ int serverRuntimeSimulatePlayers(void* rawFrame) {
         }
     }
     MimitaNet::tickWeaponRuntimes(players, frame.tick);
+    tickSpawnAckRecovery(sock, players, frame.tick);
     MimitaNet::checkVoidDeath(players, npcs);
     validatePlayerDomains(players, npcs, frame.tick);
     frame.simulate_players_us = microsecondsSince(start);

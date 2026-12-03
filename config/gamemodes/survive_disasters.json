@@ -4,8 +4,8 @@
 {
   "id": "survive_disasters",
   "name": "Survive the Disasters",
-  "description": "Survive crazy disasters like exploding ducks, acid volcanoes, and crazy monsters.",
-  "team_names": [],
+  "description": "Survive endless disasters with nine other actors. One life per disaster.",
+  "team_names": ["SURVIVORS"],
   "goal_value": 0,
   "weapon_set_id": 1,
   "force_weapon_set_for_all_actors": false,
@@ -21,22 +21,39 @@
   "spawn_tracer_seconds": 1.5,
   "allow_rematch": true,
   "spawn_offset_radius": 5.0,
-  "spawn_strategy": "shared",
-  "intermission_seconds": 15,
-  "results_seconds": 8,
+  "spawn_strategy": "team_shared",
+  "intermission_seconds": 10,
+  "results_seconds": 4,
   "maps": [
-    "mimita-duels-map-v3",
-    "atdm",
-    "funworld"
+    "funworld3"
   ],
-  "teams": [],
+  "teams": [
+    {
+      "id": "survivors",
+      "display_name": "SURVIVORS",
+      "capacity": 10,
+      "respawn_seconds": 0,
+      "kill_heal_percent": null,
+      "role": "elite_fighter",
+      "npc_role": "",
+      "spawn_group": "",
+      "spawn_tag_contains": "",
+      "spawn_tag_excludes": "",
+      "attackers_per_site": 0,
+      "defenders_per_site": 0,
+      "one_rotator": null,
+      "players": true,
+      "npcs": true,
+      "prefer_humans": true
+    }
+  ],
   "spawn_groups": {},
   "objectives": [],
   "rounds": {
     "max_rounds": 0,
     "rounds_to_win": 0,
     "endless_rounds": false,
-    "round_seconds": 0.0,
+    "round_seconds": 45.0,
     "freeze_seconds": 0.0,
     "countdown_seconds": 0.0,
     "intermission_seconds": 0.0,
@@ -46,7 +63,7 @@
     "type": ""
   },
   "victory_condition": "",
-  "win_condition": "last_actor_alive",
+  "win_condition": "survive_duration",
   "payload": {
     "enabled": false,
     "attacker_team": "attackers",
@@ -96,6 +113,18 @@
     "friendly_healthbars": null,
     "player_outlines": true,
     "friendly_outlines": true,
+    "hud": {
+      "enabled": true,
+      "layer": "normal",
+      "show_chat": true,
+      "show_hotbar": true,
+      "show_crosshair": true,
+      "show_status": true,
+      "ca_strength": 0.12
+    },
+    "proximity_fade": "inherit",
+    "gore_mode": 1,
+    "first_person": null,
     "player_wireframes": null,
     "friendly_wireframes": null,
     "enemy_outline_alpha": 1.0,
@@ -153,7 +182,7 @@
     "fog": false,
     "rain": false,
     "torch_lighting": false,
-    "freeze_during_countdown": false,
+    "freeze_during_countdown": true,
     "freeze_during_go": true,
     "objective_only_round_wins": false,
     "destructible_body_parts": false,
@@ -193,6 +222,7 @@
   "actor_preset": "",
   "movement_preset": "",
   "vehicle_profile": "",
+  "vehicle_possess_actor": false,
   "npc_behavior_profile": "",
   "npc_targeting": {
     "enabled": false,
@@ -242,8 +272,8 @@
     "random_pool": []
   },
   "npc_spawn": {
-    "policy": "",
-    "max_count": 0,
+    "policy": "team_roster",
+    "max_count": 10,
     "interval_ticks": 60,
     "per_interval": 1
   },

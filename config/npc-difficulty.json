@@ -69,6 +69,96 @@
   "startingWeapon": "revolver",
   "switchCooldown": 0.10000000149011612,
   "targetMode": "player",
+  "techniques": {
+    "air_strafe": {
+      "enabled": true,
+      "frequency_rad_per_sec": 12.0,
+      "min_air_seconds": 0.1,
+      "strength": 0.6
+    },
+    "bhop": {
+      "enabled": true,
+      "hold_ticks_max": 120,
+      "hold_ticks_min": 45,
+      "requires_live_route": true,
+      "requires_no_target": true,
+      "start_chance_per_tick": 0.02
+    },
+    "dash": {
+      "close_range_chance": 0.6,
+      "default_base": 0.05,
+      "default_scale": 0.15,
+      "enabled": true,
+      "low_health_chance": 0.7,
+      "low_health_fraction": 0.35,
+      "min_distance_m": 10.0,
+      "optional_chance": 0.15,
+      "optional_cooldown_seconds": 6.0,
+      "target_visible_base": 0.15,
+      "target_visible_scale": 0.25
+    },
+    "down_dash": {
+      "chance": 0.8,
+      "cooldown_seconds": 0.5,
+      "enabled": true,
+      "slope_chain": true,
+      "slope_only": true
+    },
+    "navigation": {
+      "blocked_retry_interval_seconds": 2.0,
+      "cell_size_m": 2.5,
+      "goal_arrival_vertical_m": 2.0,
+      "goal_move_threshold_m": 2.5,
+      "level_mismatch_m": 2.0,
+      "max_climb_step_rise_m": 2.5,
+      "max_drop_step_m": 30.0,
+      "max_plan_expansions": 12000,
+      "max_surfaces_per_column": 4,
+      "plan_budget_ms_per_tick": 6.0,
+      "plan_radius_m": 12.5,
+      "plan_token_reserve_ms": 1.0,
+      "probe_depth_m": 12.0,
+      "reach_above_m": 1.5,
+      "reach_xz_m": 1.5,
+      "repath_interval_seconds": 1.5,
+      "step_up_m": 0.65,
+      "up_probe_m": 4.0,
+      "vertical_step_search_radius_m": 20.0
+    },
+    "rocket_jump": {
+      "cooldown_seconds": 3.0,
+      "enabled": true,
+      "min_health": 45.0,
+      "optional_chance": 0.0,
+      "required_rise_m": 5.0
+    },
+    "slope_launch": {
+      "dash_cooldown_seconds": 4.0,
+      "dash_on_ramp": true,
+      "enabled": true,
+      "max_normal_z": 0.996,
+      "min_normal_z": 0.08,
+      "min_speed": 6.0,
+      "min_up_dot": 0.5,
+      "probe_distance_m": 0.9,
+      "probe_height_offset_m": 0.35
+    },
+    "traversal": {
+      "arrive_xz_m": 1.1,
+      "arrive_z_m": 1.4,
+      "dash_ban_seconds": 1.5,
+      "dash_jump_extra_rise_m": 2.5,
+      "dash_min_distance_m": 8.0,
+      "drop_threshold_m": 2.0,
+      "fail_cooldown_seconds": 0.7,
+      "jump_takeoff_distance_m": 3.0,
+      "retarget_distance_m": 1.6,
+      "step_up_m": 0.25,
+      "stuck_ticks": 75,
+      "timeout_ticks": 360,
+      "walkable_slope": 0.75
+    }
+  },
   "turnSideBias": 0.75,
   "turnSpeed": 1080.0,
   "useNavGraph": true,

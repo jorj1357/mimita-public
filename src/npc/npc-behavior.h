@@ -16,6 +16,10 @@
 #include <vector>
 #include <unordered_map>
 
+#include <nlohmann/json.hpp>
+
+#include "npc/npc-technique-tuning.h"
+
 // One named behavior profile. Missing numeric fields are left at their
 // "no override" sentinel so callers fall back to existing defaults.
 struct BehaviorProfileDefinition
@@ -147,6 +151,10 @@ struct BehaviorProfileDefinition
     // Navigation backend for this actor: "custom" | "compare" | "recast".
     // Empty/"custom" preserves the current authoritative custom planner.
     std::string navigationBackend = "custom";
+
+    // Raw techniques overlay from this profile. Resolved against the skill tier
+    // and the global fallback when the profile is resolved for an actor.
+    nlohmann::json techniquesJson = nlohmann::json::object();
 };
 
 // Resolved combat tuning carried by an NPC for its current life. `active` is
@@ -247,6 +255,9 @@ struct NpcBehaviorTuning
     bool fastestKillWeapon = false;
     // Navigation backend for this actor: "custom" | "compare" | "recast".
     std::string navigationBackend = "custom";
+    // Resolved movement-technique numbers for this profile. C++ reads these;
+    // the JSON profiles own the values.
+    NpcTechniqueTuning techniques;
 };
 
 class BehaviorProfileRegistry
@@ -259,6 +270,7 @@ public:
     uint64_t revision() const { return mRevision; }
 
     const BehaviorProfileDefinition* get(const std::string& id) const;
+    const BehaviorProfileDefinition* getSkillTier(const std::string& id) const;
     const std::vector<BehaviorProfileDefinition>& all() const { return mProfiles; }
 
 private:
@@ -266,6 +278,7 @@ private:
 
     std::vector<BehaviorProfileDefinition> mProfiles;
     std::unordered_map<std::string, int> mIndexById;
+    std::unordered_map<std::string, BehaviorProfileDefinition> mSkillTiers;
     std::string mPath = "config/behavior-profiles.json";
     std::filesystem::file_time_type mLastWrite{};
     uint64_t mRevision = 0;

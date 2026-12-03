@@ -25,6 +25,7 @@
 #include "config/camera-config.h"
 #include "render/dynamic-light.h"
 #include "effects/zombie-tower-effects.h"
+#include "gamemode/disaster-environment.h"
 #include "gamemode/gamemode.h"
 #include "network/community-match-client.h"
 #include "shadow/shadow-config.h"
@@ -229,6 +230,16 @@ void setUniforms(r::WorldShader& shader, const glm::vec3& cameraPos)
         setFloat(shader, "uFogDensity", fogDensity);
         setFloat(shader, "uFogStart", fogStart);
         setFloat(shader, "uFogEnd", fogEnd);
+        setVec3(shader, "uCameraPos", cameraPos);
+    }
+    // A per-disaster environment override (Jason fog) wins over the map/mode
+    // fog while it is active, then releases back to the normal path.
+    if (DisasterEnvironment::instance().overrideActive()) {
+        setInt(shader, "uFogEnabled", 1);
+        setVec3(shader, "uFogColor", DisasterEnvironment::instance().fogColor());
+        setFloat(shader, "uFogDensity", 0.0f);
+        setFloat(shader, "uFogStart", DisasterEnvironment::instance().fogStartM());
+        setFloat(shader, "uFogEnd", DisasterEnvironment::instance().fogEndM());
         setVec3(shader, "uCameraPos", cameraPos);
     }
 

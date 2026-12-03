@@ -35,7 +35,28 @@ bool defaultScheduleFor(const std::string& capabilityId, ScheduledAction& out)
         out.phase = (uint8_t)ActionPhase::Active;
         return true;
     }
-    if (capabilityId == kWinLastActorAlive) {
+    if (capabilityId == kActorsFill) {
+        out.trigger = ActionTrigger::MatchStart;
+        out.phase = (uint8_t)ActionPhase::Active;
+        return true;
+    }
+    if (capabilityId == kRewardSurvive) {
+        out.trigger = ActionTrigger::PhaseEnter;
+        out.phase = (uint8_t)ActionPhase::Results;
+        return true;
+    }
+    if (capabilityId == kPresentationAnnounce) {
+        out.trigger = ActionTrigger::PhaseEnter;
+        out.phase = (uint8_t)ActionPhase::Results;
+        return true;
+    }
+    if (capabilityId == kMapReset) {
+        out.trigger = ActionTrigger::PhaseEnter;
+        out.phase = (uint8_t)ActionPhase::Intermission;
+        return true;
+    }
+    if (capabilityId == kWinLastActorAlive ||
+        capabilityId == kWinSurviveDuration) {
         out.trigger = ActionTrigger::Interval;
         out.phase = (uint8_t)ActionPhase::Active;
         out.intervalTicks = 1;
@@ -84,7 +105,8 @@ ActionGraph ActionGraph::build(const ModePack& pack)
             shield.phase = (uint8_t)ActionPhase::Active;
             graph.mActions.push_back(std::move(shield));
         }
-        if (!graph.hasCapability(Cap::kWinLastActorAlive)) {
+        if (!graph.hasCapability(Cap::kWinLastActorAlive) &&
+            !graph.hasCapability(Cap::kWinSurviveDuration)) {
             ScheduledAction win;
             win.capabilityId = Cap::kWinLastActorAlive;
             win.trigger = ActionTrigger::Interval;

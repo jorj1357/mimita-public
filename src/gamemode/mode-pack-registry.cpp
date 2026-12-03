@@ -14,7 +14,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include "debug/debug-log.h"
 #include "gamemode/capability-registry.h"
+#include "gamemode/disaster-package.h"
 #include "utils/json-comments.h"
 
 namespace MimitaGamemode {
@@ -66,6 +68,100 @@ std::vector<std::string> optStringArray(const json& root, const char* key)
             out.push_back(item.get<std::string>());
     }
     return out;
+}
+
+// Compiled primitive types the catalog may declare. Execution lives in the
+// primitive runtime; the catalog only guarantees the type is known so a typo
+// rejects one disaster instead of silently doing nothing.
+bool isKnownPrimitiveType(const std::string& type)
+{
+    static const std::set<std::string> known = {
+        "spawn_model", "spawn_physics_body", "spawn_npc", "timed_fuse",
+        "contact_damage", "area_damage", "projectile_volley", "infection",
+        "moving_wall", "safe_zone", "fog", "beam", "decal", "shockwave",
+        "sound", "cleanup"};
+    return known.count(type) != 0;
+}
+
+bool parseDisaster(const std::string& packId, const json& entry,
+                   DisasterDefinition& out, std::vector<std::string>& diagnostics)
+{
+    if (!entry.is_object()) {
+        diagnostics.push_back(packId + ": disaster entry must be an object");
+        return false;
+    }
+    out = DisasterDefinition{};
+    out.id = optString(entry, "id");
+    if (out.id.empty()) {
+        diagnostics.push_back(packId + ": disaster missing required field \"id\"");
+        return false;
+    }
+    out.name = optString(entry, "name", out.id);
+    out.description = optString(entry, "description");
+    out.durationSeconds = optFloat(entry, "duration_seconds", 0.0f);
+    if (out.durationSeconds < 5.0f || out.durationSeconds > 120.0f) {
+        diagnostics.push_back(packId + ": disaster \"" + out.id +
+                              "\" duration_seconds must be within 5..120");
+        return false;
+    }
+    out.weaponPool = optStringArray(entry, "weapon_pool");
+    out.winPolicy = optString(entry, "win_policy", "last_actor_alive");
+    out.tags = optStringArray(entry, "tags");
+    if (entry.contains("reward") && entry["reward"].is_object()) {
+        out.rewardSurvivePoints = optInt(entry["reward"], "survive_points", 100);
+    }
+    if (entry.contains("budget") && entry["budget"].is_object()) {
+        const json& budget = entry["budget"];
+        out.budget.maxPrimitives = std::max(0, optInt(budget, "max_primitives", 0));
+        out.budget.maxPhysicalBodies = std::max(0, optInt(budget, "max_physical_bodies", 0));
+        out.budget.maxNpcs = std::max(0, optInt(budget, "max_npcs", 0));
+        out.budget.maxParticles = std::max(0, optInt(budget, "max_particles", 0));
+    }
+
+    // `hazards` is the accepted legacy alias for `primitives` during migration.
+    const char* primitiveKey = entry.contains("primitives") ? "primitives"
+        : (entry.contains("hazards") ? "hazards" : nullptr);
+    if (primitiveKey) {
+        if (!entry[primitiveKey].is_array()) {
+            diagnostics.push_back(packId + ": disaster \"" + out.id +
+                                  "\" field \"" + primitiveKey + "\" must be an array");
+            return false;
+        }
+        for (const auto& primitiveEntry : entry[primitiveKey]) {
+            if (!primitiveEntry.is_object()) {
+                diagnostics.push_back(packId + ": disaster \"" + out.id +
+                                      "\" primitive entry must be an object");
+                return false;
+            }
+            DisasterPrimitive primitive;
+            primitive.type = optString(primitiveEntry, "type");
+            if (primitive.type.empty()) {
+                diagnostics.push_back(packId + ": disaster \"" + out.id +
+                                      "\" primitive missing required field \"type\"");
+                return false;
+            }
+            if (!isKnownPrimitiveType(primitive.type)) {
+                diagnostics.push_back(packId + ": disaster \"" + out.id +
+                                      "\" unknown primitive type \"" + primitive.type + "\"");
+                return false;
+            }
+            primitive.count = std::max(0, optInt(primitiveEntry, "count", 1));
+            primitive.startSeconds = std::max(0.0f, optFloat(primitiveEntry, "start_seconds", 0.0f));
+            primitive.intervalSeconds = std::max(0.0f, optFloat(primitiveEntry, "interval_seconds", 0.0f));
+            primitive.durationSeconds = std::max(0.0f, optFloat(primitiveEntry, "duration_seconds", 0.0f));
+            primitive.region = optString(primitiveEntry, "region");
+            primitive.cleanup = optString(primitiveEntry, "cleanup");
+            out.primitives.push_back(std::move(primitive));
+        }
+    }
+
+    if (out.budget.maxPrimitives > 0 &&
+        (int)out.primitives.size() > out.budget.maxPrimitives) {
+        diagnostics.push_back(packId + ": disaster \"" + out.id +
+                              "\" exceeds max_primitives");
+        return false;
+    }
+    return true;
 }
 
 // Parse one manifest. Returns false and appends a diagnostic on any problem.
@@ -130,6 +226,7 @@ bool parsePack(const std::string& path, ModePack& out, std::vector<std::string>&
     // ── Capabilities: every declared id must be known. ──────────────
     const CapabilityRegistry& capabilities = CapabilityRegistry::instance();
     pack.capabilities = optStringArray(root, "capabilities");
+    pack.disasterCatalog = optString(root, "disaster_catalog");
     for (const std::string& capabilityId : pack.capabilities) {
         if (capabilityId.empty() || !capabilities.isKnown(capabilityId)) {
             diagnostics.push_back(id + ": unknown capability \"" + capabilityId +
@@ -145,34 +242,13 @@ bool parsePack(const std::string& path, ModePack& out, std::vector<std::string>&
             return false;
         }
         for (const auto& d : root["disasters"]) {
-            if (!d.is_object()) {
-                diagnostics.push_back(id + ": disaster entry must be an object");
-                return false;
-            }
             DisasterDefinition disaster;
-            disaster.id = optString(d, "id");
-            if (disaster.id.empty()) {
-                diagnostics.push_back(id + ": disaster missing required field \"id\"");
+            if (!parseDisaster(id, d, disaster, diagnostics))
                 return false;
-            }
-            disaster.name = optString(d, "name", disaster.id);
-            disaster.description = optString(d, "description");
-            disaster.durationSeconds = std::max(0.0f, optFloat(d, "duration_seconds", 0.0f));
-            if (disaster.durationSeconds <= 0.0f) {
-                diagnostics.push_back(id + ": disaster \"" + disaster.id +
-                                      "\" requires duration_seconds > 0");
-                return false;
-            }
-            disaster.weaponPool = optStringArray(d, "weapon_pool");
-            disaster.winPolicy = optString(d, "win_policy", "last_actor_alive");
-            if (disaster.weaponPool.empty()) {
-                diagnostics.push_back(id + ": disaster \"" + disaster.id +
-                                      "\" requires a non-empty weapon_pool");
-                return false;
-            }
             pack.disasters.push_back(std::move(disaster));
         }
     }
+    pack.disasterCatalog = optString(root, "disaster_catalog");
 
     out = std::move(pack);
     return true;
@@ -275,6 +351,30 @@ bool ModePackRegistry::loadDirectory(const std::string& dir,
         mDiagnostics = std::move(problems);
         if (diagnostics) *diagnostics = mDiagnostics;
         return false;
+    }
+
+    // ── v2 disaster catalogs: append validated package definitions. ──
+    // The catalog is a separate atomic unit. A bad package is skipped and never
+    // fails the owning mode pack.
+    {
+        const std::filesystem::path catalogRoot =
+            std::filesystem::path(dir).parent_path() / "disasters";
+        std::vector<std::string> catalogProblems;
+        DisasterCatalog::instance().loadDirectory(catalogRoot.string(),
+                                                  &catalogProblems);
+        for (const std::string& problem : catalogProblems)
+            Debug::warn(Debug::Category::Duel, "[DISASTER CATALOG] %s\n",
+                        problem.c_str());
+        for (ModePack& pack : next) {
+            if (pack.disasterCatalog.empty())
+                continue;
+            std::vector<std::string> warnings;
+            DisasterCatalog::instance().appendDefinitions(
+                pack.disasterCatalog, pack.disasters, &warnings);
+            for (const std::string& warning : warnings)
+                Debug::warn(Debug::Category::Duel, "[DISASTER CATALOG] %s: %s\n",
+                            pack.id.c_str(), warning.c_str());
+        }
     }
 
     // Deterministic catalog order, independent of filename or iteration order.

@@ -171,6 +171,8 @@ bool NpcDifficultyConfig::load(const std::string& path)
         next.freezeChance = std::max(0.0f, optFloat(root, "freezeChance", next.freezeChance));
         next.movementNoiseScale = std::max(0.0f, optFloat(root, "movementNoiseScale", next.movementNoiseScale));
         next.jukeFrequency = std::max(0.0f, optFloat(root, "jukeFrequency", next.jukeFrequency));
+        if (root.contains("techniques") && root["techniques"].is_object())
+            next.techniquesJson = root["techniques"];
         next.wallAvoidanceEnabled = optBool(root, "wallAvoidanceEnabled", next.wallAvoidanceEnabled);
         next.wallCastDistance = std::clamp(optFloat(root, "wallCastDistance", next.wallCastDistance), 0.25f, 8.0f);
         next.wallSearchDistance = std::clamp(optFloat(root, "wallSearchDistance", next.wallSearchDistance), 0.5f, 8.0f);
@@ -368,6 +370,7 @@ bool NpcDifficultyConfig::save(const std::string& path)
     j["hitReactionDurationScale"] = mData.hitReactionDurationScale;
     j["dashChance"] = mData.dashChance;
     j["downDashChance"] = mData.downDashChance;
+    j["techniques"] = mData.techniquesJson;
     j["freezeChance"] = mData.freezeChance;
     j["movementNoiseScale"] = mData.movementNoiseScale;
     j["jukeFrequency"] = mData.jukeFrequency;

@@ -2246,3 +2246,9 @@ Cold handoff
 - Start from logs/2026-12-02/20261202_132627/{server-01,client-01,dev-loop} and run.json. Artifact EXE build 2026-12-02T11:50:21.385428Z (sha 2ebde528...), game generation 971 / DLL sha 93e526e3..., juggernaut horde dust2cyberiav4, server PID 27336, client PID 23748, explicitly stopped. Reportable new fact: 158 client `client.snapshot.chunk-timeout` (17 expected, 1-16 received) while the server logs 17 chunks / 34 sent / 0 failed, reproducible across horde gen 966-971 and absent in all non-horde runs today. Connection path stayed clean (0 reconnect.scheduled). proof list empty; related_build gen 446 is ~525 generations stale.
 
 Verdict: evidence-gap plus a new, high-rate, horde-specific first divergence (client chunked-snapshot reassembly timeout while the server reports complete sends); connection/reconnect is clean in these runs, but proof is unlinked, related_build is stale, room_code metadata is inconsistent, and the >250 ms client-frame and FCS/GUI facets remain unproven.
+
+## Scheduled independent review
+
+### 2026-12-03T20:21:10.609Z — shot-and-swarm-2
+
+A bounded independent review was queued as wake wake-edfc7d840b3e after 1199 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

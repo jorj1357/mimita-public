@@ -27,6 +27,11 @@ CapabilityRegistry::CapabilityRegistry()
         Cap::kDamageArea,
         Cap::kObjectiveFinishVolume,
         Cap::kPresentationDisasterBanner,
+        Cap::kActorsFill,
+        Cap::kWinSurviveDuration,
+        Cap::kRewardSurvive,
+        Cap::kMapReset,
+        Cap::kPresentationAnnounce,
     };
     std::sort(mKnown.begin(), mKnown.end());
 }

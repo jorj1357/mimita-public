@@ -90,25 +90,8 @@ const char* gearName(int gear, char* buffer, size_t size)
 
 uint32_t nearestVehicleToPlayer()
 {
-    VehicleSystem& vehicles = VehicleSystem::instance();
-    Player& player = THE_PLAYER;
-    uint32_t best = 0;
-    float bestDistance = 1.0e30f;
-    for (const VehicleState& state : vehicles.vehicles())
-    {
-        const PhysicalEntity* entity =
-            PhysicalEntitySystem::instance().find(state.entityId);
-        if (!entity)
-            continue;
-        const float distance =
-            glm::distance(player.pos, glm::vec3(entity->transform[3]));
-        if (distance < bestDistance)
-        {
-            bestDistance = distance;
-            best = state.id;
-        }
-    }
-    return best;
+    // One owner: VehicleSystem resolves the nearest car to the local pilot.
+    return VehicleSystem::instance().nearestVehicleToLocalPlayer(1.0e30f);
 }
 
 void logVehicleState(const VehicleState& state)
@@ -852,6 +835,57 @@ void registerVehicleCommands()
             Terminal::instance().addLog(
                 "[VEHICLE] boost hold on, steer=" +
                 std::to_string(input.steer));
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "va_car_spawn",
+        "Spawn a driverless arena car at the nearest free kickoff (freeplay)",
+        "va_car_spawn",
+        [](const std::vector<std::string>&) {
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+            {
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                               "va_car_spawn");
+                Terminal::instance().addLog("[VEHICLE] car spawn requested");
+                return;
+            }
+            // Single-player fallback: spawn the arena car locally at the
+            // nearest kickoff with no driver.
+            const MapObjectiveConfig& map =
+                MapConfigRegistry::instance().current();
+            const VehicleSpec* spec =
+                VehicleConfigRegistry::instance().find("octane_rl");
+            if (!spec)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] car template octane_rl is missing");
+                return;
+            }
+            glm::vec3 position(0.0f);
+            float yaw = 0.0f;
+            float bestDistance = 1.0e30f;
+            for (const ArenaKickoffConfig& kickoff : map.arena.kickoffs)
+            {
+                if (!kickoff.enabled)
+                    continue;
+                const float distance =
+                    glm::distance(kickoff.position, glm::vec3(THE_PLAYER.pos));
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    position = kickoff.position;
+                    yaw = kickoff.yaw;
+                }
+            }
+            const glm::mat4 transform =
+                glm::translate(glm::mat4(1.0f), position) *
+                glm::mat4_cast(glm::angleAxis(yaw, glm::vec3(0.0f, 0.0f, 1.0f)));
+            const uint32_t id =
+                VehicleSystem::instance().spawn("octane_rl", transform, 0);
+            Terminal::instance().addLog(
+                id ? "[VEHICLE] car spawned" : "[VEHICLE] car spawn failed");
         }
     });
 

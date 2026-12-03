@@ -24,6 +24,15 @@ A launch is successful only when:
 
 A live process alone is not a successful launch.
 
+A launch is not ready unless `room_code_ready_utc`, `client_spawned_utc`, and
+`mode_started_utc` are present. `client_spawned_utc` means the server marked the
+player Active and the client applied the authoritative spawn, not merely that a
+socket connected. If the room-code file is empty, the client retries it for a
+bounded window and the launch reports `room_code_timeout` instead of showing an
+empty room code. Runtime invariants
+([`invariants.md`](invariants.md)) are evaluated on the same run; a red critical
+invariant blocks "ready".
+
 ## Launch timeline
 
 Persist one record per launch:

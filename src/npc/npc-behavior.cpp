@@ -11,10 +11,14 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <functional>
+#include <unordered_set>
 
 #include <nlohmann/json.hpp>
 
 #include "debug/debug-log.h"
+#include "npc/npc-difficulty-config.h"
+#include "npc/npc-technique-tuning.h"
 
 using json = nlohmann::json;
 
@@ -63,230 +67,39 @@ std::string lowercaseCopy(std::string s)
 
 // Code-owned skill baselines. Elite is deliberately the strongest complete
 // behavior set; JSON exists to tune downward, not to enable basic competence.
-void applySkillTier(const std::string& tierId, BehaviorProfileDefinition& out)
+void applySkillTier(
+    const std::unordered_map<std::string, BehaviorProfileDefinition>& tiers,
+    const std::string& tierId, BehaviorProfileDefinition& out)
 {
     const std::string tier = lowercaseCopy(tierId);
     out.skillTier = tier;
-    if (tier == "elite") {
-        out.aimErrorDeg = 0.06f;
-        out.reactionDelay = 0.01f;
-        out.fireCadenceMultiplier = 1.35f;
-        out.aggression = 1.0f;
-        out.preferredRange = 6.0f;
-        out.turnSpeedDegPerSec = 1800.0f;
-        out.aimLeadSeconds = 0.10f;
-        out.predictionSeconds = 0.04f;
-        out.predictionErrorMeters = 0.02f;
-        out.targetStickiness = 0.85f;
-        out.targetSwitchThreshold = 0.05f;
-        out.lowHealthTargetBias = 0.35f;
-        out.threatBias = 0.9f;
-        out.distanceTargetBias = 0.7f;
-        out.weaponRangeBias = 0.5f;
-        out.weaponDamageBias = 1.0f;
-        out.weaponSafetyBias = 0.05f;
-        out.weaponSwitchThreshold = 0.01f;
-        out.pursuitMode = "persistent";
-        out.continueThroughCover = true;
-        out.pursueLastKnownPosition = true;
-        out.pursuitSearchTicks = 900;
-        out.afterReachingLastKnown = "continue_pursuit";
-        out.informationMode = "memory";
-        out.radarMemoryMode = "normal";
-        out.radarMemoryTicks = 1800;
-        out.rememberedPathPoints = 32;
-        out.continuePredictedPath = true;
-        out.repathIntervalSeconds = 0.35f;
-        out.goalMoveThresholdMeters = 1.25f;
-        out.commitmentEnabled = true;
-        out.commitmentDirectionSeconds = 2.5f;
-        out.commitmentProgressCheckSeconds = 0.5f;
-        out.commitmentMinimumProgressMeters = 0.5f;
-        out.commitmentCandidateDistanceMeters = 24.0f;
-        out.commitmentAllowReverse = false;
-        out.commitmentAvoidRecentPath = true;
-        out.commitmentRecentPathAvoidRadius = 4.0f;
-        out.commitmentVisibleEnemyAllowsCombatMovement = true;
-        out.commitmentForwardBias = 1.0f;
-        out.commitmentTargetProgressBias = 8.0f;
-        out.commitmentOpenDistanceBias = 4.0f;
-        out.commitmentReversePenalty = 10.0f;
-        out.travelTargetDistanceMeters = 80.0f;
-        out.travelTargetReachedMeters = 3.0f;
-        out.focusEnabled = true;
-        out.focusMode = "hostile_team";
-        out.swarm = true;
-        out.cohesion = 0.5f;
-        out.spreadRadiusMeters = 5.0f;
-        out.approachStyle = "arc";
-        // An elite squad commits its whole living group to the shared focus.
-        // The cap stays permissive rather than slicing the team into a small
-        // attacker subset; the ring slots still spread them around the target.
-        out.maxAttackersPerTarget = 16;
-        out.rallyDistanceMeters = 7.0f;
-        out.focusReacquireSeconds = 1.5f;
-        out.slotStickiness = 0.95f;
-        out.navigationBackend = "recast";
-        out.weaponCycle = {"shotgun", "revolver", "rocket_launcher",
-                           "projectile_rifle", "hitscan_rifle",
-                           "big_shotgun", "large_machine_gun", "force_punch",
-                           "spyknife"};
-        out.weaponVisitShots = {
-            {"shotgun", 2}, {"revolver", 6}, {"rocket_launcher", 1},
-            {"projectile_rifle", 2}, {"hitscan_rifle", 6},
-            {"big_shotgun", 1}, {"large_machine_gun", 12},
-            {"force_punch", 1}, {"spyknife", 1}};
-        out.weaponVisitJitterShots = 0;
-        out.weaponSwitchDelayMin = 0.02f;
-        out.weaponSwitchDelayMax = 0.10f;
-        out.weaponCycleIncludeMelee = true;
+    auto it = tiers.find(tier);
+    if (it == tiers.end()) {
+        Debug::warn(Debug::Category::NpcCombat,
+            "[BEHAVIOR] Missing skill tier '%s'; using neutral profile values.\n",
+            tier.c_str());
         return;
     }
-    if (tier == "ultra_elite") {
-        // TDM's top tier. Everything from elite, then tighter aim, faster
-        // firing/switching, direct travel dash, and the TDM-only knowledge
-        // cheat flags. Values stay in C++; JSON only opts the profile in.
-        applySkillTier("elite", out);
-        out.skillTier = tier;
-        out.reactionDelay = 0.20f;          // 200 ms acquisition
-        out.aimErrorDeg = 0.02f;            // tighter than FCS elite (0.06)
-        out.turnSpeedDegPerSec = 2200.0f;
-        out.fireCadenceMultiplier = 1.5f;
-        out.fireIntervalTicks = 3;          // 50 ms legal accepted-shot floor
-        out.weaponSwitchDelayMin = 0.02f;
-        out.weaponSwitchDelayMax = 0.04f;
-        out.weaponSwitchThreshold = 0.0f;
-        out.dashChance = 1.0f;
-        out.dashCooldownTicks = 3;
-        out.focusReacquireSeconds = 1.5f;
-        out.maxAttackersPerTarget = 16;
-        out.aggression = 1.0f;
-        // Direct closing: do not orbit or strafe instead of advancing. The
-        // movement commitment still checks geometry and progress.
-        out.commitmentVisibleEnemyAllowsCombatMovement = false;
-        out.commitmentMinimumProgressMeters = 1.5f;
-        out.commitmentProgressCheckSeconds = 0.5f;
-        out.commitmentTargetProgressBias = 12.0f;
-        out.commitmentForwardBias = 1.0f;
-        out.commitmentOpenDistanceBias = 2.0f;
-        out.commitmentReversePenalty = 12.0f;
-        out.repathIntervalSeconds = 0.35f;
-        out.goalMoveThresholdMeters = 1.25f;
-        // TDM-only opt-ins.
-        out.sharedEnemyKnowledge = true;
-        out.enemyPositionsThroughWalls = true;
-        out.directRush = true;
-        out.dashToTarget = true;
-        out.stuckRecovery = true;
-        out.pacingPenalty = true;
-        out.symmetricAwareness = true;
-        out.awarenessRadiusMeters = 50.0f;
-        out.fastestKillWeapon = true;
-        return;
-    }
-    if (tier == "advanced") {
-        out.aimErrorDeg = 1.0f;
-        out.reactionDelay = 0.10f;
-        out.fireCadenceMultiplier = 1.15f;
-        out.aggression = 0.9f;
-        out.preferredRange = 10.0f;
-        out.turnSpeedDegPerSec = 900.0f;
-        out.aimLeadSeconds = 0.06f;
-        out.predictionSeconds = 0.08f;
-        out.predictionErrorMeters = 0.08f;
-        out.targetStickiness = 0.65f;
-        out.targetSwitchThreshold = 0.2f;
-        out.lowHealthTargetBias = 0.3f;
-        out.threatBias = 0.5f;
-        out.distanceTargetBias = 0.9f;
-        out.pursuitMode = "persistent";
-        out.continueThroughCover = true;
-        out.pursueLastKnownPosition = true;
-        out.afterReachingLastKnown = "look_around";
-        out.informationMode = "memory";
-        out.repathIntervalSeconds = 0.6f;
-        out.goalMoveThresholdMeters = 2.0f;
-        out.commitmentDirectionSeconds = 5.0f;
-        out.focusEnabled = true;
-        out.swarm = true;
-        out.cohesion = 0.4f;
-        out.spreadRadiusMeters = 6.0f;
-        out.maxAttackersPerTarget = 4;
-        out.rallyDistanceMeters = 9.0f;
-        out.navigationBackend = "recast";
-        return;
-    }
-    if (tier == "intermediate") {
-        out.aimErrorDeg = 4.0f;
-        out.reactionDelay = 0.22f;
-        out.fireCadenceMultiplier = 1.0f;
-        out.aggression = 0.65f;
-        out.preferredRange = 12.0f;
-        out.turnSpeedDegPerSec = 450.0f;
-        out.aimLeadSeconds = 0.03f;
-        out.predictionSeconds = 0.12f;
-        out.predictionErrorMeters = 0.2f;
-        out.targetStickiness = 0.3f;
-        out.targetSwitchThreshold = 0.3f;
-        out.focusEnabled = true;
-        out.swarm = false;
-        out.cohesion = 0.3f;
-        out.spreadRadiusMeters = 7.0f;
-        out.maxAttackersPerTarget = 5;
-        out.navigationBackend = "custom";
-        return;
-    }
-    if (tier == "beginner") {
-        out.aimErrorDeg = 12.0f;
-        out.reactionDelay = 0.8f;
-        out.fireCadenceMultiplier = 0.75f;
-        out.aggression = 0.25f;
-        out.preferredRange = 18.0f;
-        out.turnSpeedDegPerSec = 240.0f;
-        out.aimLeadSeconds = 0.0f;
-        out.predictionSeconds = 0.15f;
-        out.predictionErrorMeters = 0.4f;
-        out.targetStickiness = 0.1f;
-        out.targetSwitchThreshold = 0.5f;
-        out.pursuitMode = "persistent";
-        out.continueThroughCover = true;
-        out.pursueLastKnownPosition = true;
-        out.afterReachingLastKnown = "look_around";
-        out.informationMode = "memory";
-        out.focusEnabled = false;
-        out.swarm = false;
-        out.navigationBackend = "custom";
-        return;
-    }
-    if (tier == "idle") {
-        out.aimErrorDeg = 45.0f;
-        out.reactionDelay = 2.0f;
-        out.fireCadenceMultiplier = 0.4f;
-        out.aggression = 0.0f;
-        out.preferredRange = 30.0f;
-        out.turnSpeedDegPerSec = 120.0f;
-        out.aimLeadSeconds = 0.0f;
-        out.predictionSeconds = 0.2f;
-        out.predictionErrorMeters = 0.6f;
-        out.targetStickiness = 0.0f;
-        out.targetSwitchThreshold = 1.0f;
-        out.pursuitMode = "persistent";
-        out.continueThroughCover = true;
-        out.pursueLastKnownPosition = true;
-        out.afterReachingLastKnown = "look_around";
-        out.informationMode = "memory";
-        out.focusEnabled = false;
-        out.swarm = false;
-        out.navigationBackend = "custom";
-    }
+    // The tier supplies the values; the profile keeps its own id.
+    const std::string id = out.id;
+    out = it->second;
+    out.id = id;
+    out.skillTier = tier;
 }
 
 void readProfile(const json& j, const std::string& fallbackId,
-                 BehaviorProfileDefinition& out)
+                 BehaviorProfileDefinition& out,
+                 const std::unordered_map<std::string, BehaviorProfileDefinition>* tiers,
+                 bool applyTier)
 {
     out.id = j.value("id", fallbackId);
-    if (j.contains("skill_tier") && j["skill_tier"].is_string())
-        applySkillTier(j["skill_tier"].get<std::string>(), out);
+    if (applyTier && tiers &&
+        j.contains("skill_tier") && j["skill_tier"].is_string())
+        applySkillTier(*tiers, j["skill_tier"].get<std::string>(), out);
+    if (applyTier)
+        out.techniquesJson = json::object();
+    if (j.contains("techniques") && j["techniques"].is_object())
+        out.techniquesJson = j["techniques"];
     out.difficulty = clampWarn(
         j, "difficulty", 0.0f, 10.0f, out.difficulty, out.id);
     out.aimErrorDeg = j.value("aim_error_deg", out.aimErrorDeg);
@@ -488,7 +301,290 @@ void readProfile(const json& j, const std::string& fallbackId,
     out.navigationBackend = j.value("navigation_backend", out.navigationBackend);
 }
 
+float techniqueFloat(const json& j, const char* key, float fallback,
+                     float lo, float hi)
+{
+    if (!j.contains(key) || !j[key].is_number())
+        return fallback;
+    return std::clamp(j[key].get<float>(), lo, hi);
+}
+
+int techniqueInt(const json& j, const char* key, int fallback, int lo, int hi)
+{
+    if (!j.contains(key) || !j[key].is_number_integer())
+        return fallback;
+    return std::clamp(j[key].get<int>(), lo, hi);
+}
+
+bool techniqueBool(const json& j, const char* key, bool fallback)
+{
+    if (!j.contains(key) || !j[key].is_boolean())
+        return fallback;
+    return j[key].get<bool>();
+}
+
+const json* techniqueObject(const json& j, const char* key)
+{
+    if (!j.contains(key) || !j[key].is_object())
+        return nullptr;
+    return &j[key];
+}
+
 } // anonymous namespace
+
+void applyNpcTechniqueJson(const nlohmann::json& j, NpcTechniqueTuning& out)
+{
+    if (!j.is_object())
+        return;
+
+    if (const json* d = techniqueObject(j, "dash")) {
+        out.dash.enabled = techniqueBool(*d, "enabled", out.dash.enabled);
+        out.dash.optionalChance = techniqueFloat(
+            *d, "optional_chance", out.dash.optionalChance, 0.0f, 1.0f);
+        out.dash.optionalCooldownSeconds = techniqueFloat(
+            *d, "optional_cooldown_seconds", out.dash.optionalCooldownSeconds,
+            0.0f, 120.0f);
+        out.dash.minDistanceM = techniqueFloat(
+            *d, "min_distance_m", out.dash.minDistanceM, 0.0f, 200.0f);
+        out.dash.closeRangeM = techniqueFloat(
+            *d, "close_range_m", out.dash.closeRangeM, 0.0f, 200.0f);
+        out.dash.lowHealthFraction = techniqueFloat(
+            *d, "low_health_fraction", out.dash.lowHealthFraction, 0.0f, 1.0f);
+        out.dash.lowHealthChance = techniqueFloat(
+            *d, "low_health_chance", out.dash.lowHealthChance, 0.0f, 1.0f);
+        out.dash.closeRangeChance = techniqueFloat(
+            *d, "close_range_chance", out.dash.closeRangeChance, 0.0f, 1.0f);
+        out.dash.targetVisibleBase = techniqueFloat(
+            *d, "target_visible_base", out.dash.targetVisibleBase, 0.0f, 1.0f);
+        out.dash.targetVisibleScale = techniqueFloat(
+            *d, "target_visible_scale", out.dash.targetVisibleScale, 0.0f, 1.0f);
+        out.dash.defaultBase = techniqueFloat(
+            *d, "default_base", out.dash.defaultBase, 0.0f, 1.0f);
+        out.dash.defaultScale = techniqueFloat(
+            *d, "default_scale", out.dash.defaultScale, 0.0f, 1.0f);
+    }
+
+    if (const json* b = techniqueObject(j, "bhop")) {
+        out.bhop.enabled = techniqueBool(*b, "enabled", out.bhop.enabled);
+        out.bhop.startChancePerTick = techniqueFloat(
+            *b, "start_chance_per_tick", out.bhop.startChancePerTick,
+            0.0f, 1.0f);
+        out.bhop.holdTicksMin = techniqueInt(
+            *b, "hold_ticks_min", out.bhop.holdTicksMin, 1, 1200);
+        out.bhop.holdTicksMax = techniqueInt(
+            *b, "hold_ticks_max", out.bhop.holdTicksMax, 1, 1200);
+        if (out.bhop.holdTicksMax < out.bhop.holdTicksMin)
+            out.bhop.holdTicksMax = out.bhop.holdTicksMin;
+        out.bhop.requiresNoTarget = techniqueBool(
+            *b, "requires_no_target", out.bhop.requiresNoTarget);
+        out.bhop.requiresLiveRoute = techniqueBool(
+            *b, "requires_live_route", out.bhop.requiresLiveRoute);
+    }
+
+    if (const json* a = techniqueObject(j, "air_strafe")) {
+        out.airStrafe.enabled = techniqueBool(*a, "enabled", out.airStrafe.enabled);
+        out.airStrafe.strength = techniqueFloat(
+            *a, "strength", out.airStrafe.strength, 0.0f, 2.0f);
+        out.airStrafe.frequencyRadPerSec = techniqueFloat(
+            *a, "frequency_rad_per_sec", out.airStrafe.frequencyRadPerSec,
+            0.0f, 60.0f);
+        out.airStrafe.minAirSeconds = techniqueFloat(
+            *a, "min_air_seconds", out.airStrafe.minAirSeconds, 0.0f, 5.0f);
+    }
+
+    if (const json* s = techniqueObject(j, "slope_launch")) {
+        out.slopeLaunch.enabled = techniqueBool(*s, "enabled", out.slopeLaunch.enabled);
+        out.slopeLaunch.minSpeed = techniqueFloat(
+            *s, "min_speed", out.slopeLaunch.minSpeed, 0.0f, 100.0f);
+        out.slopeLaunch.minNormalZ = techniqueFloat(
+            *s, "min_normal_z", out.slopeLaunch.minNormalZ, -1.0f, 1.0f);
+        out.slopeLaunch.maxNormalZ = techniqueFloat(
+            *s, "max_normal_z", out.slopeLaunch.maxNormalZ, -1.0f, 1.0f);
+        if (out.slopeLaunch.maxNormalZ < out.slopeLaunch.minNormalZ)
+            out.slopeLaunch.maxNormalZ = out.slopeLaunch.minNormalZ;
+        out.slopeLaunch.minUpDot = techniqueFloat(
+            *s, "min_up_dot", out.slopeLaunch.minUpDot, -1.0f, 1.0f);
+        out.slopeLaunch.dashOnRamp = techniqueBool(
+            *s, "dash_on_ramp", out.slopeLaunch.dashOnRamp);
+        out.slopeLaunch.dashCooldownSeconds = techniqueFloat(
+            *s, "dash_cooldown_seconds", out.slopeLaunch.dashCooldownSeconds,
+            0.0f, 120.0f);
+        out.slopeLaunch.probeDistanceM = techniqueFloat(
+            *s, "probe_distance_m", out.slopeLaunch.probeDistanceM, 0.1f, 10.0f);
+        out.slopeLaunch.probeHeightOffsetM = techniqueFloat(
+            *s, "probe_height_offset_m", out.slopeLaunch.probeHeightOffsetM,
+            -5.0f, 5.0f);
+    }
+
+    if (const json* d = techniqueObject(j, "down_dash")) {
+        out.downDash.enabled = techniqueBool(*d, "enabled", out.downDash.enabled);
+        out.downDash.chance = techniqueFloat(
+            *d, "chance", out.downDash.chance, 0.0f, 1.0f);
+        out.downDash.cooldownSeconds = techniqueFloat(
+            *d, "cooldown_seconds", out.downDash.cooldownSeconds, 0.0f, 60.0f);
+        out.downDash.minTargetHeightM = techniqueFloat(
+            *d, "min_target_height_m", out.downDash.minTargetHeightM,
+            0.0f, 100.0f);
+        out.downDash.slopeOnly = techniqueBool(
+            *d, "slope_only", out.downDash.slopeOnly);
+        out.downDash.slopeChain = techniqueBool(
+            *d, "slope_chain", out.downDash.slopeChain);
+    }
+
+    if (const json* r = techniqueObject(j, "rocket_jump")) {
+        out.rocketJump.enabled = techniqueBool(
+            *r, "enabled", out.rocketJump.enabled);
+        out.rocketJump.minHealth = techniqueFloat(
+            *r, "min_health", out.rocketJump.minHealth, 0.0f, 1000.0f);
+        out.rocketJump.cooldownSeconds = techniqueFloat(
+            *r, "cooldown_seconds", out.rocketJump.cooldownSeconds, 0.0f, 120.0f);
+        out.rocketJump.optionalChance = techniqueFloat(
+            *r, "optional_chance", out.rocketJump.optionalChance, 0.0f, 1.0f);
+        out.rocketJump.requiredRiseM = techniqueFloat(
+            *r, "required_rise_m", out.rocketJump.requiredRiseM, 0.0f, 100.0f);
+    }
+
+    if (const json* n = techniqueObject(j, "navigation")) {
+        out.navigation.goalArrivalVerticalM = techniqueFloat(
+            *n, "goal_arrival_vertical_m", out.navigation.goalArrivalVerticalM,
+            0.05f, 30.0f);
+        out.navigation.levelMismatchM = techniqueFloat(
+            *n, "level_mismatch_m", out.navigation.levelMismatchM, 0.05f, 30.0f);
+        out.navigation.maxClimbStepRiseM = techniqueFloat(
+            *n, "max_climb_step_rise_m", out.navigation.maxClimbStepRiseM,
+            0.1f, 30.0f);
+        out.navigation.maxDropStepM = techniqueFloat(
+            *n, "max_drop_step_m", out.navigation.maxDropStepM, 0.5f, 200.0f);
+        out.navigation.verticalStepSearchRadiusM = techniqueFloat(
+            *n, "vertical_step_search_radius_m",
+            out.navigation.verticalStepSearchRadiusM, 1.0f, 100.0f);
+        out.navigation.planRadiusM = techniqueFloat(
+            *n, "plan_radius_m", out.navigation.planRadiusM, 1.0f, 100.0f);
+        out.navigation.cellSizeM = techniqueFloat(
+            *n, "cell_size_m", out.navigation.cellSizeM, 0.25f, 20.0f);
+        out.navigation.upProbeM = techniqueFloat(
+            *n, "up_probe_m", out.navigation.upProbeM, 0.0f, 50.0f);
+        out.navigation.probeDepthM = techniqueFloat(
+            *n, "probe_depth_m", out.navigation.probeDepthM, 0.0f, 100.0f);
+        out.navigation.stepUpM = techniqueFloat(
+            *n, "step_up_m", out.navigation.stepUpM, 0.0f, 10.0f);
+        out.navigation.reachXzM = techniqueFloat(
+            *n, "reach_xz_m", out.navigation.reachXzM, 0.05f, 20.0f);
+        out.navigation.reachAboveM = techniqueFloat(
+            *n, "reach_above_m", out.navigation.reachAboveM, 0.05f, 20.0f);
+        out.navigation.repathIntervalSeconds = techniqueFloat(
+            *n, "repath_interval_seconds", out.navigation.repathIntervalSeconds,
+            0.05f, 60.0f);
+        out.navigation.blockedRetryIntervalSeconds = techniqueFloat(
+            *n, "blocked_retry_interval_seconds",
+            out.navigation.blockedRetryIntervalSeconds, 0.05f, 60.0f);
+        out.navigation.goalMoveThresholdM = techniqueFloat(
+            *n, "goal_move_threshold_m", out.navigation.goalMoveThresholdM,
+            0.0f, 100.0f);
+        out.navigation.planBudgetMsPerTick = techniqueFloat(
+            *n, "plan_budget_ms_per_tick", out.navigation.planBudgetMsPerTick,
+            0.5f, 50.0f);
+        out.navigation.planTokenReserveMs = techniqueFloat(
+            *n, "plan_token_reserve_ms", out.navigation.planTokenReserveMs,
+            0.0f, 50.0f);
+        out.navigation.maxSurfacesPerColumn = techniqueInt(
+            *n, "max_surfaces_per_column", out.navigation.maxSurfacesPerColumn,
+            1, 16);
+        out.navigation.maxPlanExpansions = techniqueInt(
+            *n, "max_plan_expansions", out.navigation.maxPlanExpansions,
+            100, 1000000);
+    }
+
+    if (const json* t = techniqueObject(j, "traversal")) {
+        out.traversal.arriveXzM = techniqueFloat(
+            *t, "arrive_xz_m", out.traversal.arriveXzM, 0.05f, 20.0f);
+        out.traversal.arriveZM = techniqueFloat(
+            *t, "arrive_z_m", out.traversal.arriveZM, 0.05f, 20.0f);
+        out.traversal.retargetDistanceM = techniqueFloat(
+            *t, "retarget_distance_m", out.traversal.retargetDistanceM,
+            0.05f, 20.0f);
+        out.traversal.stepUpM = techniqueFloat(
+            *t, "step_up_m", out.traversal.stepUpM, 0.0f, 10.0f);
+        out.traversal.dropThresholdM = techniqueFloat(
+            *t, "drop_threshold_m", out.traversal.dropThresholdM, 0.0f, 100.0f);
+        out.traversal.walkableSlope = techniqueFloat(
+            *t, "walkable_slope", out.traversal.walkableSlope, 0.0f, 10.0f);
+        out.traversal.jumpTakeoffDistanceM = techniqueFloat(
+            *t, "jump_takeoff_distance_m", out.traversal.jumpTakeoffDistanceM,
+            0.0f, 30.0f);
+        out.traversal.dashMinDistanceM = techniqueFloat(
+            *t, "dash_min_distance_m", out.traversal.dashMinDistanceM,
+            0.0f, 100.0f);
+        out.traversal.stuckTicks = techniqueInt(
+            *t, "stuck_ticks", out.traversal.stuckTicks, 1, 6000);
+        out.traversal.timeoutTicks = techniqueInt(
+            *t, "timeout_ticks", out.traversal.timeoutTicks, 1, 60000);
+        out.traversal.progressEpsilonM = techniqueFloat(
+            *t, "progress_epsilon_m", out.traversal.progressEpsilonM,
+            0.0f, 5.0f);
+        out.traversal.failCooldownSeconds = techniqueFloat(
+            *t, "fail_cooldown_seconds", out.traversal.failCooldownSeconds,
+            0.0f, 60.0f);
+        out.traversal.dashBanSeconds = techniqueFloat(
+            *t, "dash_ban_seconds", out.traversal.dashBanSeconds, 0.0f, 60.0f);
+        out.traversal.dashJumpExtraRiseM = techniqueFloat(
+            *t, "dash_jump_extra_rise_m", out.traversal.dashJumpExtraRiseM,
+            0.0f, 30.0f);
+    }
+}
+
+bool npcTechniqueTuningSelfTest(std::string& report)
+{
+    bool ok = true;
+    auto fail = [&](const std::string& why) {
+        ok = false;
+        report += "FAIL: " + why + "\n";
+    };
+
+    NpcTechniqueTuning defaults;
+    if (defaults.dash.optionalChance != 0.15f)
+        fail("dash default");
+    if (defaults.navigation.goalArrivalVerticalM != 2.0f)
+        fail("navigation default");
+
+    NpcTechniqueTuning partial;
+    const json overlay = json::parse(R"({
+        "dash": {"optional_chance": 0.4},
+        "bhop": {"hold_ticks_min": 90, "hold_ticks_max": 30},
+        "navigation": {"goal_arrival_vertical_m": 3.5}
+    })");
+    applyNpcTechniqueJson(overlay, partial);
+    if (partial.dash.optionalChance != 0.4f)
+        fail("dash override");
+    if (partial.dash.optionalCooldownSeconds != 6.0f)
+        fail("dash unrelated default");
+    if (partial.bhop.holdTicksMin != 90 || partial.bhop.holdTicksMax != 90)
+        fail("bhop range clamp");
+    if (partial.navigation.goalArrivalVerticalM != 3.5f)
+        fail("navigation override");
+    if (partial.navigation.levelMismatchM != 2.0f)
+        fail("navigation unrelated default");
+
+    NpcTechniqueTuning clamped;
+    const json bad = json::parse(R"({
+        "dash": {"optional_chance": 5.0},
+        "rocket_jump": {"min_health": -10.0}
+    })");
+    applyNpcTechniqueJson(bad, clamped);
+    if (clamped.dash.optionalChance != 1.0f)
+        fail("chance clamp");
+    if (clamped.rocketJump.minHealth != 0.0f)
+        fail("health clamp");
+
+    NpcTechniqueTuning ignored;
+    const json wrong = json::parse(R"({"dash": {"optional_chance": "many"}})");
+    applyNpcTechniqueJson(wrong, ignored);
+    if (ignored.dash.optionalChance != 0.15f)
+        fail("wrong type must keep default");
+
+    report += ok ? "PASS\n" : "FAIL\n";
+    return ok;
+}
 
 BehaviorProfileRegistry& BehaviorProfileRegistry::instance()
 {
@@ -516,6 +612,57 @@ bool BehaviorProfileRegistry::load(const std::string& path)
         json root;
         root = json::parse(file, nullptr, true, true);
 
+        std::unordered_map<std::string, BehaviorProfileDefinition> tiers;
+        if (root.contains("skill_tiers") && root["skill_tiers"].is_object()) {
+            const auto& st = root["skill_tiers"];
+            std::unordered_set<std::string> visiting;
+            std::function<bool(const std::string&)> resolveTier =
+                [&](const std::string& name) -> bool {
+                    if (tiers.count(name)) return true;
+                    if (visiting.count(name)) {
+                        Debug::error(Debug::Category::NpcCombat,
+                            "[BEHAVIOR] Skill tier inheritance cycle at '%s'.\\n",
+                            name.c_str());
+                        return false;
+                    }
+                    if (!st.contains(name) || !st[name].is_object()) {
+                        Debug::error(Debug::Category::NpcCombat,
+                            "[BEHAVIOR] Skill tier '%s' is missing or not an object.\\n",
+                            name.c_str());
+                        return false;
+                    }
+                    visiting.insert(name);
+                    const auto& item = st[name];
+                    BehaviorProfileDefinition def;
+                    json inheritedTechniques = json::object();
+                    if (item.contains("inherits") && item["inherits"].is_string()) {
+                        const std::string base = item["inherits"].get<std::string>();
+                        if (!resolveTier(base)) {
+                            visiting.erase(name);
+                            return false;
+                        }
+                        def = tiers[base];
+                        inheritedTechniques = def.techniquesJson;
+                    }
+                    readProfile(item, name, def, nullptr, false);
+                    json merged = inheritedTechniques.is_object()
+                        ? inheritedTechniques : json::object();
+                    if (item.contains("techniques") && item["techniques"].is_object())
+                        merged.merge_patch(item["techniques"]);
+                    def.techniquesJson = std::move(merged);
+                    tiers[name] = std::move(def);
+                    visiting.erase(name);
+                    return true;
+                };
+            for (auto it = st.begin(); it != st.end(); ++it)
+                resolveTier(it.key());
+        } else {
+            Debug::error(Debug::Category::NpcCombat,
+                "[BEHAVIOR] %s has no skill_tiers block; profiles that reference "
+                "a tier will keep neutral values.\\n", mPath.c_str());
+        }
+        mSkillTiers = std::move(tiers);
+
         std::vector<BehaviorProfileDefinition> profiles;
         if (root.contains("profiles")) {
             const auto& p = root["profiles"];
@@ -523,14 +670,14 @@ bool BehaviorProfileRegistry::load(const std::string& path)
                 for (const auto& item : p) {
                     if (!item.is_object()) continue;
                     BehaviorProfileDefinition def;
-                    readProfile(item, "", def);
+                    readProfile(item, "", def, &mSkillTiers, true);
                     if (!def.id.empty()) profiles.push_back(std::move(def));
                 }
             } else if (p.is_object()) {
                 for (auto it = p.begin(); it != p.end(); ++it) {
                     if (!it.value().is_object()) continue;
                     BehaviorProfileDefinition def;
-                    readProfile(it.value(), it.key(), def);
+                    readProfile(it.value(), it.key(), def, &mSkillTiers, true);
                     if (!def.id.empty()) profiles.push_back(std::move(def));
                 }
             }
@@ -582,6 +729,13 @@ const BehaviorProfileDefinition* BehaviorProfileRegistry::get(const std::string&
     const int index = it->second;
     if (index < 0 || index >= (int)mProfiles.size()) return nullptr;
     return &mProfiles[index];
+}
+
+const BehaviorProfileDefinition* BehaviorProfileRegistry::getSkillTier(
+    const std::string& id) const
+{
+    auto it = mSkillTiers.find(id);
+    return it == mSkillTiers.end() ? nullptr : &it->second;
 }
 
 NpcBehaviorTuning resolveNpcBehavior(const std::string& id)
@@ -690,6 +844,24 @@ NpcBehaviorTuning resolveNpcBehavior(const std::string& id)
     out.focusReacquireSeconds = std::max(0.0f, def->focusReacquireSeconds);
     out.slotStickiness = std::clamp(def->slotStickiness, 0.0f, 1.0f);
     out.navigationBackend = def->navigationBackend;
+
+    // Resolve movement-technique numbers with the documented precedence:
+    // profile > skill tier > config/npc-difficulty.json > struct defaults.
+    NpcTechniqueTuning techniques;
+    const auto& globalTechniques =
+        NpcDifficultyConfig::instance().settings().techniquesJson;
+    if (globalTechniques.is_object())
+        applyNpcTechniqueJson(globalTechniques, techniques);
+    if (!def->skillTier.empty()) {
+        if (const auto* tier =
+                BehaviorProfileRegistry::instance().getSkillTier(def->skillTier)) {
+            if (tier->techniquesJson.is_object())
+                applyNpcTechniqueJson(tier->techniquesJson, techniques);
+        }
+    }
+    if (def->techniquesJson.is_object())
+        applyNpcTechniqueJson(def->techniquesJson, techniques);
+    out.techniques = techniques;
     return out;
 }
 
@@ -724,7 +896,7 @@ bool behaviorProfileSelfTest(std::string& report)
                 "open_distance_bias": 7.0,
                 "reverse_penalty": 9.0
             }
-        })"), "", def);
+        })"), "", def, nullptr, false);
         check(def.id == id, "id parsed");
         check(std::fabs(def.repathIntervalSeconds - 2.0f) < 1e-5f, "repath interval parsed");
         check(std::fabs(def.goalMoveThresholdMeters - 8.0f) < 1e-5f, "goal threshold parsed");
@@ -745,7 +917,7 @@ bool behaviorProfileSelfTest(std::string& report)
     {
         // Omitted fields keep safe defaults; timers keep the -1 sentinel.
         BehaviorProfileDefinition def;
-        readProfile(json::parse(R"({"id": "selftest"})"), "", def);
+        readProfile(json::parse(R"({"id": "selftest"})"), "", def, nullptr, false);
         check(def.repathIntervalSeconds < 0.0f, "omitted repath keeps sentinel");
         check(def.goalMoveThresholdMeters < 0.0f, "omitted goal threshold keeps sentinel");
         check(def.commitmentEnabled, "omitted commitment enabled defaults true");
@@ -766,7 +938,7 @@ bool behaviorProfileSelfTest(std::string& report)
                 "forward_bias": 999.0,
                 "reverse_penalty": 999.0
             }
-        })"), "", def);
+        })"), "", def, nullptr, false);
         check(std::fabs(def.repathIntervalSeconds - 30.0f) < 1e-5f, "repath clamps high to 30");
         check(std::fabs(def.goalMoveThresholdMeters - 0.0f) < 1e-5f, "goal threshold clamps low to 0");
         check(std::fabs(def.commitmentDirectionSeconds - 0.5f) < 1e-5f, "direction commit clamps low to 0.5");

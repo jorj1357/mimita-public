@@ -4,8 +4,28 @@ Date: 2026-12-03.
 Lane: **survive-core**.
 Parallel lane: **survive-disaster-primitives**
 (`docs/handoffs/2026-12-03-survive-disaster-primitives-handoff.md`).
-Status: **spec complete, no implementation code has been written for this
-overhaul.**
+Status: **core implementation in progress (2026-12-03).** The mode-pack v2
+loader, per-round selection/counter, generic `survive_duration` rule, roster,
+result, points ledger, and touch-pad unlock are written. The primitive lane's
+`disaster-primitives.*` and `config/disasters/survive/{avalanche,jason_fog}` are
+integrated through the five hooks. Build and runtime proof are the remaining
+gate; see `issue-397c6c6d0e90`.
+
+Implementation decisions (durable copy in the spec decision logs):
+
+- Win condition: `survive_duration`.
+- Counter/points root: `%LOCALAPPDATA%/Mimita/ServerState/` with
+  `MIMITA_MODE_STATE_ROOT` for isolated runs; stable generated `server_id`.
+- Guest identity: normalized name + short hash; registered: `acct-<id>`.
+- First shop pad: records an unlock and announces it; no equip until the
+  per-player hotbar owner exists.
+- Placeholder inline disasters: `nothing_happens`, `random_weapons`; catalog
+  packages from the primitive lane are appended by `disaster_catalog: survive`.
+- Zero-actor proof stimulus: host-only `damageall <hp>` through the shared
+  damage owner.
+- Client points mirror packet deferred; server ledger + notification totals are
+  authoritative for the first playable.
+
 
 Read first:
 

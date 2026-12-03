@@ -766,6 +766,17 @@
       "expect_map": "atdm",
       "expect_mode": "rpg_goblin",
       "expect_gamemode": "goblin_test"
+    },
+    "78": {
+      "name": "Survive the Disasters - core loop",
+      "server_args": ["--mode", "survive_disasters", "--gamemode", "survive_disasters"],
+      "client_args": [],
+      "map": "funworld3",
+      "expect_map": "funworld3",
+      "expect_mode": "survive_disasters",
+      "expect_gamemode": "survive_disasters",
+      "require_client_connection": true,
+      "require_mode_start": true
     }
   }
 }

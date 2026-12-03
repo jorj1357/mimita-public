@@ -2160,6 +2160,23 @@ void simulateSharedNpcs(SOCKET sock,
                         uint32_t tick,
                         uint64_t& totalPacketsOut)
 {
+    // Disaster primitives run once per authoritative fixed tick. This call site
+    // carries the exact player/NPC/world windows the runtime needs and does not
+    // fork the gamemode loop. The runtime self-arms from the replicated
+    // disaster active flag, so the core owns phase transitions.
+    {
+        MimitaGamemode::DisasterPrimitiveContext primitiveContext;
+        primitiveContext.players = &players;
+        primitiveContext.npcs = &npcs;
+        primitiveContext.world = &playerWorld;
+        primitiveContext.npcSystem = &npcSystem;
+        primitiveContext.npcIdsAlive = &npcIdsAlive;
+        primitiveContext.sock = sock;
+        primitiveContext.packetsOut = &totalPacketsOut;
+        primitiveContext.tick = tick;
+        MimitaGamemode::disasterPrimitivesTick(
+            serverGamemodeState(), primitiveContext);
+    }
     pollNpcRecastPrewarm(world);
     const auto simStart = std::chrono::steady_clock::now();
     const auto loggerIoBefore = StructuredLogger::instance().ioStats(false);

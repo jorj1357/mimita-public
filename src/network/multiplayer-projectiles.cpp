@@ -599,7 +599,20 @@ bool acceptReliableEventOnce(MultiplayerContext& ctx, uint32_t eventId, uint32_t
     if (eventId == 0 || eventSessionId == 0)
         return true;
     if (ctx.reliableEventSessionId != 0 && eventSessionId != ctx.reliableEventSessionId)
+    {
+        if (ctx.lastReportedSessionMismatch != eventSessionId)
+        {
+            ctx.lastReportedSessionMismatch = eventSessionId;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "network.reliable.session-mismatch", std::to_string(ctx.localPlayerId),
+                "reliable event used a different session; dropped without ack", ctx.tick,
+                nlohmann::json{{"expected_session", ctx.reliableEventSessionId},
+                               {"actual_session", eventSessionId},
+                               {"event_id", eventId}});
+        }
         return false;
+    }
     ackReliableEvent(ctx, eventId, eventSessionId);
     const uint64_t key = reliableEventKey(eventSessionId, eventId);
     if (ctx.processedReliableEventIds.count(key))
@@ -615,6 +628,24 @@ bool acceptReliableEventOnce(MultiplayerContext& ctx, uint32_t eventId, uint32_t
 }
 
 } // namespace
+
+void mpAdoptReliableSession(MultiplayerContext& ctx, uint32_t eventSessionId)
+{
+    if (eventSessionId == 0 || eventSessionId == ctx.reliableEventSessionId)
+        return;
+    const uint32_t previous = ctx.reliableEventSessionId;
+    ctx.reliableEventSessionId = eventSessionId;
+    ctx.processedReliableEventIds.clear();
+    ctx.processedReliableEventOrder.clear();
+    ctx.lastReportedSessionMismatch = 0;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "client.session.adopted", std::to_string(ctx.localPlayerId),
+        "adopted the server reliable-event session for an authoritative packet",
+        ctx.tick,
+        nlohmann::json{{"previous_session", previous},
+                       {"adopted_session", eventSessionId}});
+}
 
 bool mpClientSmokeBlocksSegment(const glm::vec3& from, const glm::vec3& to)
 {

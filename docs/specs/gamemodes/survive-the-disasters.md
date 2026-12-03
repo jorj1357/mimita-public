@@ -625,3 +625,21 @@ Later/parallel:
 - Related existing issues: `issue-b80abf025211` (emergent physically grounded
   disasters), `issue-4df5f174932e` (composable disaster ingredients),
   `issue-216e509afae2` (NPC dialogue/emotions per actor preset).
+- 2026-12-03 — Core first-playable decisions recorded for `issue-397c6c6d0e90`:
+  the generic win condition is named `survive_duration`; the per-server counter
+  and the points ledger live under the per-user data root
+  (`%LOCALAPPDATA%/Mimita/ServerState/`) with a generated stable `server_id`
+  and a `MIMITA_MODE_STATE_ROOT` override for isolated runs; guests use a
+  normalized name plus a short hash as identity; the first shop pad records a
+  lifetime unlock and announces it, but does not equip a weapon until the
+  per-player hotbar/inventory owner exists; the M1 catalog uses two built-in
+  no-op placeholder disasters (`nothing_happens`, `random_weapons`) until the
+  primitive lane provides Avalanche/Jason; the client points mirror packet is
+  deferred (the server ledger and notification totals are authoritative).
+- 2026-12-03 — The zero-actor early end is exercised with a generic host-only
+  `damageall <hp>` diagnostic through the shared damage owner, not a
+  mode-specific kill command.
+- 2026-12-03 — First shop pad threshold is 100 lifetime survival points (one
+  survived round) on the `shotgun`, so the points→unlock proof is reachable in a
+  short run. The 500-point example in the arena spec remains a later catalog
+  value; unlocking still never subtracts.

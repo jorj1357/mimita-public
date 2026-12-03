@@ -48,6 +48,8 @@
 #include "impact/destructible-async-cut.h"
 #include "ragdoll/ragdoll-mode.h"
 #include "notifications/notifications.h"
+#include "effects/effect-part.h"
+#include "gamemode/disaster-environment.h"
 #include "gui/hud/reward-popup.h"
 #include "killfeed/killfeed.h"
 #include "npc/npc-avatar.h"
@@ -2423,6 +2425,38 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 return;
             CommunityMatchClient::instance().onDisasterState(*disaster);
         }
+        else if (header->type == PACKET_DISASTER_WORLD_EFFECT &&
+                 bytes >= (int)sizeof(DisasterWorldEffectPacket))
+        {
+            const DisasterWorldEffectPacket* effect =
+                reinterpret_cast<const DisasterWorldEffectPacket*>(buffer);
+            if (!mpAcceptReliableEventOnce(ctx, effect->eventId,
+                                           effect->eventSessionId))
+                return;
+            const glm::vec3 point(effect->position[0], effect->position[1],
+                                  effect->position[2]);
+            glm::vec3 color(1.0f, 0.75f, 0.2f);
+            float radius = 0.25f;
+            if (effect->effectId == DISASTER_WORLD_EFFECT_EXPLOSION) {
+                color = glm::vec3(1.0f, 0.35f, 0.05f);
+                radius = 0.6f;
+            } else if (effect->effectId == DISASTER_WORLD_EFFECT_SNOW_BURST) {
+                color = glm::vec3(0.92f, 0.96f, 1.0f);
+                radius = 0.5f;
+            }
+            EffectPartSystem::instance().spawnImpactSphereTick(
+                point, color, radius * std::max(0.1f, effect->scale));
+        }
+        else if (header->type == PACKET_DISASTER_ENVIRONMENT &&
+                 bytes >= (int)sizeof(DisasterEnvironmentPacket))
+        {
+            const DisasterEnvironmentPacket* environment =
+                reinterpret_cast<const DisasterEnvironmentPacket*>(buffer);
+            if (!mpAcceptReliableEventOnce(ctx, environment->eventId,
+                                           environment->eventSessionId))
+                return;
+            DisasterEnvironment::instance().onPacket(*environment);
+        }
         else if (header->type == PACKET_DUEL_ENEMY_SPAWN &&
                  bytes >= (int)sizeof(DuelEnemySpawnPacket))
         {
@@ -2598,6 +2632,10 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             // Reliable-event dedup + auto-ack: the server now delivers the
             // spawn sync through the reliable-event transport (like shot
             // events), so a retransmitted copy is dropped here and ACKed.
+            // A spawn is authoritative session-control traffic: adopt the
+            // current server session before dedup so a reconnect or server
+            // change cannot make the client drop the new life forever.
+            mpAdoptReliableSession(ctx, pr->eventSessionId);
             if (!mpAcceptReliableEventOnce(ctx, pr->eventId, pr->eventSessionId))
             {
                 Debug::log(Debug::Category::Weapons,

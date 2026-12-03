@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -1686,31 +1687,92 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
     return input;
 }
 
-void VehicleSystem::pollLocalExitKey(const VehicleState& state)
+uint32_t VehicleSystem::nearestVehicleToLocalPlayer(float maxDistance) const
 {
-    if (!state.localDriver)
+    uint32_t best = 0;
+    float bestDistance = maxDistance;
+    for (const VehicleState& state : mVehicles)
+    {
+        const PhysicalEntity* entity =
+            PhysicalEntitySystem::instance().find(state.entityId);
+        if (!entity)
+            continue;
+        const float distance = glm::distance(
+            glm::vec3(THE_PLAYER.pos), glm::vec3(entity->transform[3]));
+        if (distance <= bestDistance)
+        {
+            bestDistance = distance;
+            best = state.id;
+        }
+    }
+    return best;
+}
+
+void VehicleSystem::pollLocalVehicleKey(uint32_t tick)
+{
+    if (mServerProcess)
         return;
     const bool held =
         InputCommandSystem::instance().isKeyHeld(GLFW_KEY_F);
-    const bool pressed = held && !mPrevExitKey;
-    mPrevExitKey = held;
+    const bool pressed = held && !mPrevVehicleKey;
+    mPrevVehicleKey = held;
     if (!pressed)
         return;
-    VehicleState* mutableState = find(state.id);
-    if (!mutableState)
+
+    if (mLocalVehicleId != 0)
+    {
+        VehicleState* mutableState = find(mLocalVehicleId);
+        if (!mutableState)
+            return;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.seat.key", std::to_string(mLocalVehicleId),
+            "local pilot pressed F to exit the car", tick,
+            {{"vehicle_id", mLocalVehicleId},
+             {"action", "exit"},
+             {"networked", mutableState->serverMirror},
+             {"prompt_enabled", mExitPrompt}},
+            __FILE__, __LINE__, __func__);
+        if (mutableState->serverMirror)
+            requestSeat(mutableState->id, -1, true);
+        else
+            exitLocalDriver();
         return;
+    }
+
+    // On foot: F enters the nearest car inside that car's configured
+    // interaction radius.
+    uint32_t bestId = 0;
+    float bestDistance = std::numeric_limits<float>::max();
+    for (const VehicleState& state : mVehicles)
+    {
+        const VehicleSpec* spec =
+            VehicleConfigRegistry::instance().find(state.templateId);
+        const PhysicalEntity* entity =
+            PhysicalEntitySystem::instance().find(state.entityId);
+        if (!spec || !entity)
+            continue;
+        const float distance = glm::distance(
+            glm::vec3(THE_PLAYER.pos), glm::vec3(entity->transform[3]));
+        if (distance > std::max(1.0f, spec->interactionRadius))
+            continue;
+        if (distance < bestDistance)
+        {
+            bestDistance = distance;
+            bestId = state.id;
+        }
+    }
+    if (bestId == 0)
+        return;
+    activateVehicleInteraction(bestId, nullptr);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Physics, StructuredLevel::Important,
-        "vehicle.exit.key", std::to_string(state.id),
-        "local driver pressed the exit key", 0,
-        {{"vehicle_id", state.id},
-         {"networked", mutableState->serverMirror},
-         {"prompt_enabled", mExitPrompt}},
+        "vehicle.seat.key", std::to_string(bestId),
+        "local pilot pressed F to enter the nearest car", tick,
+        {{"vehicle_id", bestId},
+         {"action", "enter"},
+         {"distance_m", bestDistance}},
         __FILE__, __LINE__, __func__);
-    if (mutableState->serverMirror)
-        requestSeat(state.id, -1, true);
-    else
-        exitLocalDriver();
 }
 
 bool VehicleSystem::pollLocalBallCam(const VehicleState& state, uint32_t tick)
@@ -4782,6 +4844,12 @@ void VehicleSystem::update(float dt, const World& world)
     static uint64_t sFuzzJumpAtTick = 0;
     static uint64_t sFuzzDodgeAtTick = 0;
 
+    // F is the local vehicle in/out key. Poll once per tick, not per vehicle:
+    // on foot it enters the nearest car, seated it exits and the freeplay seat
+    // policy keeps the pilot on foot until F is pressed again.
+    pollLocalVehicleKey(static_cast<uint32_t>(
+        PhysicalEntitySystem::instance().simulationTick()));
+
     for (VehicleState& state : mVehicles)
     {
         PhysicalEntity* entity =
@@ -5094,7 +5162,6 @@ void VehicleSystem::update(float dt, const World& world)
         // its car as a server mirror and returns before the input path.
         pollLocalBallCam(state, static_cast<uint32_t>(simulationTick));
         pollLocalPass(state, static_cast<uint32_t>(simulationTick));
-        pollLocalExitKey(state);
 
         if (state.serverMirror && !state.clientPredicted)
         {

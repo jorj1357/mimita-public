@@ -153,8 +153,8 @@
       "id": "survive_disasters",
       "gamemode_id": "survive_disasters",
       "name": "Survive the Disasters",
-      "description": "Random weapons, one life. Last actor standing wins.",
-      "teams": 0,
+      "description": "Endless 10-actor survival rounds against a new disaster each round.",
+      "teams": 1,
       "score_limit": 0
     },
     {

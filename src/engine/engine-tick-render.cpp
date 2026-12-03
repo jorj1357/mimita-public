@@ -49,6 +49,7 @@
 #include "effects/hit-effects.h"
 #include "effects/rain-system.h"
 #include "effects/zombie-tower-effects.h"
+#include "gamemode/disaster-environment.h"
 #include "render/dynamic-light.h"
 #include "map/map_loader.h"
 #include "physics/physical-entity.h"
@@ -1120,6 +1121,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         }
     }
     const auto& match = MimitaNet::CommunityMatchClient::instance();
+    DisasterEnvironment::instance().update(dt);
     ZombieTowerEffects& fx = ZombieTowerEffects::instance();
     const bool ztMode = match.active() && match.mode() == "zombie_tower";
     fx.setFogEnabled(ztMode && match.ztFog());

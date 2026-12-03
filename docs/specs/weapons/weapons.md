@@ -2821,6 +2821,17 @@ queued shot in one tick if the cadence allows it. This keeps damage per second
 independent of the server tick rate and makes the network behavior invisible to
 the player.
 
+The gate uses **simulation milliseconds**, advanced once per server tick by the
+measured tick delta, not raw per-packet time and not integer ticks. Integer
+ticks would stretch the cadence whenever the server tick rate drops; raw
+per-packet time adds jitter and is not replay-friendly. `requested_tick` and
+`fired_tick` are still recorded for evidence.
+
+All hitscan weapons share one impact-presentation owner. Damage remains
+authoritative in `server.damage.applied` (one result per target). Presentation
+is one batch with N impacts: one for the revolver, N for the shotgun. No
+weapon-specific blood/impact path.
+
 Events (all carry `request_id`): `weapon.attack.local_request`,
 `weapon.attack.local_result`, `weapon.attack.queued`, `weapon.attack.fired`,
 `weapon.attack.rejected` (reason, reason_code, delta ticks),

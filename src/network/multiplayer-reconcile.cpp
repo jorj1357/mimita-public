@@ -446,6 +446,31 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
                (unsigned long long)(nowMs() - ctx.pendingRespawnStartedMs));
         ctx.pendingRespawnSerial = 0;
         ctx.pendingRespawnStartEpoch = 0;
+
+        // The authoritative spawn can arrive through the snapshot path before
+        // the respawn packet, or after the reliable event was deduped. Arm the
+        // SpawnAck here too so the server cannot stay in AwaitingSpawnAck and
+        // gate out auto-seat. The mpTick retry loop sends it.
+        if (ctx.connected && ctx.localPlayerId &&
+            ctx.pendingSpawnAckGeneration != player.spawnGeneration)
+        {
+            ctx.pendingSpawnAckGeneration = player.spawnGeneration;
+            ctx.pendingSpawnAckEpoch =
+                static_cast<uint32_t>(ctx.localServerEpoch);
+            ctx.pendingSpawnAckLastSendMs = 0;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "client.actor.spawn_ack.armed",
+                std::to_string(ctx.localPlayerId),
+                "armed SpawnAck from the snapshot new-life path",
+                ctx.latestLocalSnapshotTick,
+                nlohmann::json{
+                    {"actor_id", ctx.localPlayerId},
+                    {"spawn_generation", ctx.pendingSpawnAckGeneration},
+                    {"transform_epoch", ctx.pendingSpawnAckEpoch},
+                    {"source", "snapshot_reconcile"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
     }
     else if (serverKilledPlayer && ctx.pendingVictimHealth.empty())
     {

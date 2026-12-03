@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "description": "Critical runtime invariants for the network player lifecycle. Checked by devscripts/invariant-watch.py. A red critical invariant blocks proof completion.",
+  "defaults": {
+    "window_s": 10,
+    "grace_s": 5
+  },
+  "invariants": [
+    {
+      "id": "launch.mode_started",
+      "severity": "critical",
+      "owner": "dev-loop",
+      "kind": "require_event",
+      "require": ["network.mode.active"],
+      "window_s": 60,
+      "grace_s": 30,
+      "paths": [
+        "devscripts/dev-loop.py",
+        "devscripts/dev_loop/parallel_test_runs.py",
+        "src/network/community-match-client.cpp"
+      ]
+    },
+    {
+      "id": "launch.room_code_visible",
+      "severity": "critical",
+      "owner": "dev-loop",
+      "kind": "field_nonempty",
+      "event": "network.connection-state.changed",
+      "field": "hud_room_code",
+      "window_s": 60,
+      "paths": [
+        "devscripts/dev-loop.py",
+        "src/game/game-module.cpp",
+        "src/network/multiplayer-packets.cpp"
+      ]
+    },
+    {
+      "id": "spawn.activates",
+      "severity": "critical",
+      "owner": "session-transport",
+      "kind": "spawn_activation",
+      "window_s": 10,
+      "paths": [
+        "src/network/multiplayer-projectiles.cpp",
+        "src/network/multiplayer-tick.cpp",
+        "src/network/reliable-gameplay-events.cpp",
+        "src/network/server-packets.cpp"
+      ]
+    },
+    {
+      "id": "attack.first_accepted",
+      "severity": "critical",
+      "owner": "combat",
+      "kind": "first_attack_after_spawn",
+      "window_s": 15,
+      "forbid_reasons": ["spawn_invalid", "weapon_not_equipped"],
+      "paths": [
+        "src/network/server-attack.cpp",
+        "src/network/server.h"
+      ]
+    },
+    {
+      "id": "respawn.activates_and_equips",
+      "severity": "critical",
+      "owner": "session-transport",
+      "kind": "lives",
+      "min_lives": 3,
+      "window_s": 120,
+      "paths": [
+        "src/network/multiplayer-tick.cpp",
+        "src/network/server-packets.cpp",
+        "src/network/server-attack.cpp"
+      ]
+    },
+    {
+      "id": "reliable.spawn_acked",
+      "severity": "critical",
+      "owner": "session-transport",
+      "kind": "forbid_event",
+      "forbid": ["server.spawn.ack_timeout", "server.spawn.ack_timeout.forced"],
+      "window_s": 120,
+      "paths": [
+        "src/network/server-packets.cpp",
+        "src/network/reliable-gameplay-events.cpp",
+        "src/network/multiplayer-tick.cpp"
+      ]
+    },
+    {
+      "id": "reliable.session_adopted",
+      "severity": "high",
+      "owner": "session-transport",
+      "kind": "forbid_event",
+      "forbid": ["network.reliable.session-mismatch"],
+      "window_s": 120,
+      "paths": [
+        "src/network/multiplayer-projectiles.cpp",
+        "src/network/reliable-gameplay-events.cpp"
+      ]
+    },
+    {
+      "id": "damage.presentation",
+      "severity": "high",
+      "owner": "combat",
+      "kind": "impact_presentation",
+      "window_s": 60,
+      "paths": [
+        "src/network/server-attack.cpp",
+        "src/network/multiplayer-shots.cpp",
+        "src/network/multiplayer-projectiles.cpp"
+      ]
+    },
+    {
+      "id": "server.tick_alive",
+      "severity": "high",
+      "owner": "perf",
+      "kind": "last_field_min",
+      "event": "server.tick.rate",
+      "field": "hz",
+      "min": 20.0,
+      "window_s": 30,
+      "paths": [
+        "src/network/server.cpp",
+        "src/game/server-runtime-module.cpp"
+      ]
+    }
+  ]
+}

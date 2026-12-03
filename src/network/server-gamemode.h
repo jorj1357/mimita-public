@@ -28,6 +28,7 @@
 #include "procedural/procedural-world.h"
 #include "gamemode/action-graph.h"
 #include "gamemode/disaster-runtime.h"
+#include "gamemode/disaster-primitives.h"
 
 inline constexpr std::uint32_t kServerGamemodeSchemaVersion = 1u;
 #include "gamemode/gamemode.h"
@@ -462,7 +463,14 @@ struct ServerGamemodeState
     uint32_t matchSeed = 0;                       // replicated round seed
     MimitaGamemode::ActionGraph disasterGraph;    // resolved capability schedule
     MimitaGamemode::DisasterState disaster;       // active disaster state
+    MimitaGamemode::DisasterPrimitiveState disasterPrimitives; // runtime hazards
     uint32_t disasterPhaseStartTick = 0;          // tick the active phase began
+    // Survive-the-disasters per-server loop state. The disaster number is the
+    // 1-based round index; the counter store persists it across restarts.
+    uint32_t surviveDisasterNumber = 0;
+    std::string lastDisasterId;                   // no-immediate-repeat guard
+    bool surviveRoundResolved = false;            // one result edge per round
+    std::unordered_map<std::string, uint32_t> surviveShopPadNextTick;
 
     // ── Procedural world (Infinite Dungeon Slayer) ──────────────────
     // Server-owned room lifecycle state, replicated via DuelStatePacket.

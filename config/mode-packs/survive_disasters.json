@@ -2,33 +2,51 @@
   "schema_version": 1,
   "id": "survive_disasters",
   "name": "Survive the Disasters",
-  "description": "Random-weapon, one-life disaster rounds. Last actor standing wins.",
+  "description": "Endless 10-actor survival rounds: intermission, one disaster, survivor result, repeat.",
   "gamemode_id": "survive_disasters",
+  "disaster_catalog": "survive",
   "enabled": true,
-  "intermission_seconds": 15,
+  "intermission_seconds": 10,
   "countdown_seconds": 3,
-  "results_seconds": 8,
+  "results_seconds": 4,
   "hud_layout": "survive_disasters",
   "banner_audio": "ui/click",
-  "maps": ["mimita-duels-map-v3", "atdm", "funworld"],
+  "maps": ["funworld3"],
   "weapons": ["revolver", "shotgun", "rocket_launcher", "spyknife", "force_punch"],
   "actors": [],
   "assets": [],
   "capabilities": [
     "lifecycle.intermission_countdown",
     "participants.all_actors",
+    "actors.fill",
     "inventory.random_per_actor",
-    "win.last_actor_alive",
+    "win.survive_duration",
+    "reward.survive",
+    "map.reset",
+    "presentation.announce",
     "presentation.disaster_banner"
   ],
   "disasters": [
     {
-      "id": "random_weapon_last_alive",
-      "name": "Random Weapon Last Alive",
-      "description": "Everyone gets a random weapon. No respawns. Last one standing wins.",
-      "duration_seconds": 90,
-      "win_policy": "last_actor_alive",
-      "weapon_pool": ["revolver", "shotgun", "rocket_launcher", "spyknife", "force_punch"]
+      "id": "nothing_happens",
+      "name": "Nothing Happens",
+      "description": "A quiet round. Stay alive until the timer runs out.",
+      "duration_seconds": 45,
+      "tags": ["safe", "builtin"],
+      "reward": { "survive_points": 100 },
+      "budget": { "max_primitives": 0, "max_physical_bodies": 0, "max_npcs": 0, "max_particles": 0 },
+      "primitives": []
+    },
+    {
+      "id": "random_weapons",
+      "name": "Random Weapons",
+      "description": "Everyone draws a random weapon. The disaster is the arena.",
+      "duration_seconds": 45,
+      "tags": ["weapons", "builtin"],
+      "weapon_pool": ["revolver", "shotgun", "rocket_launcher", "spyknife", "force_punch"],
+      "reward": { "survive_points": 100 },
+      "budget": { "max_primitives": 0, "max_physical_bodies": 0, "max_npcs": 0, "max_particles": 0 },
+      "primitives": []
     }
   ]
 }

@@ -375,6 +375,9 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"prompt", interaction.prompt}, {"target_kind", interaction.targetKind},
             {"target_id", interaction.targetId}, {"range", interaction.range},
             {"mode", interaction.inputMode}, {"hold_ticks", interaction.holdTicks},
+            {"tool_id", interaction.toolId},
+            {"required_survival_points", interaction.requiredSurvivalPoints},
+            {"touch_cooldown_ticks", interaction.touchCooldownTicks},
             {"enabled", interaction.enabled},
         });
     }
@@ -1068,9 +1071,18 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 interaction.range = std::max(0.25f, item.value("range", interaction.range));
                 interaction.inputMode = item.value("mode", item.value("input_mode", interaction.inputMode));
                 interaction.holdTicks = std::max(0, item.value("hold_ticks", item.value("holdTicks", interaction.holdTicks)));
-                if (interaction.inputMode != "hold") interaction.inputMode = "press";
+                if (interaction.inputMode != "hold" && interaction.inputMode != "touch")
+                    interaction.inputMode = "press";
                 if (interaction.inputMode == "hold" && interaction.holdTicks <= 0)
                     interaction.holdTicks = 30;
+                interaction.toolId = item.value("tool_id", item.value("toolId", std::string{}));
+                interaction.requiredSurvivalPoints = std::max(
+                    0, item.value("required_survival_points",
+                                  item.value("requiredSurvivalPoints", 0)));
+                interaction.touchCooldownTicks = std::max(
+                    1, item.value("touch_cooldown_ticks",
+                                  item.value("touchCooldownTicks",
+                                             interaction.touchCooldownTicks)));
                 interaction.enabled = item.value("enabled", true);
                 next.interactions.push_back(std::move(interaction));
             }

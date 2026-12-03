@@ -7,6 +7,7 @@
 */
 
 #include "network/server.h"
+#include "network/vehicle-seat-policy.h"
 
 #include <algorithm>
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -223,11 +225,6 @@ const PhysicalEntity* findArenaBall()
 // Free play shares the arena rules and the arena car, so both modes take the
 // arena path. Kept in one place so a future arena variant does not need a new
 // comparison at every call site.
-bool isVehicleArenaMode(const std::string& modeId)
-{
-    return modeId == "vehicle_arena" || modeId == "vehicle_freeplay";
-}
-
 bool gamemodeAllowsScoreNpc(const std::string& modeId)
 {
     const Gamemode& gm = GamemodeRegistry::instance().get(modeId);
@@ -1337,6 +1334,45 @@ void broadcastSeatEvent(SOCKET sock,
 
 } // namespace
 
+bool isVehicleArenaMode(const std::string& modeId)
+{
+    return modeId == "vehicle_arena" || modeId == "vehicle_freeplay";
+}
+
+namespace {
+// va_car_spawn requests and the per-life seat policy. Drained/owned by this
+// file, which owns npcWorld, nextEntityId, and the seat authority.
+std::vector<uint32_t> sPendingPlayerCarSpawns;
+std::unordered_set<uint32_t> sSeatPolicyConsumedPlayers;
+} // namespace
+
+void serverResetSeatPolicyForPlayer(uint32_t playerId)
+{
+    if (playerId != 0)
+        sSeatPolicyConsumedPlayers.erase(playerId);
+}
+
+void serverConsumeSeatPolicyForPlayer(uint32_t playerId)
+{
+    if (playerId != 0)
+        sSeatPolicyConsumedPlayers.insert(playerId);
+}
+
+bool serverSeatPolicyConsumed(uint32_t playerId)
+{
+    return sSeatPolicyConsumedPlayers.count(playerId) != 0;
+}
+
+void serverRequestPlayerCarSpawn(uint32_t playerId)
+{
+    if (playerId == 0)
+        return;
+    if (std::find(sPendingPlayerCarSpawns.begin(),
+                  sPendingPlayerCarSpawns.end(),
+                  playerId) == sPendingPlayerCarSpawns.end())
+        sPendingPlayerCarSpawns.push_back(playerId);
+}
+
 void serverResetPlayerVehicleToKickoff(ServerPlayer& player, uint32_t tick)
 {
     if (player.seatedVehicleId == 0)
@@ -1798,15 +1834,97 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
         }
     }
 
+    // va_car_spawn: a carless pilot asks for a new car. Spawn it driverless and
+    // teamless at the nearest free arena kickoff; the existing vehicle spawn
+    // replication tells the client, and F enters it.
+    if (!sPendingPlayerCarSpawns.empty() &&
+        isVehicleArenaMode(serverGamemodeState().matchMode))
+    {
+        std::string templateId;
+        for (const MapVehicleSpawn& spawn : map.vehicles)
+            if (spawn.enabled && !spawn.templateId.empty())
+            {
+                templateId = spawn.templateId;
+                break;
+            }
+        if (templateId.empty())
+            templateId = "octane_rl";
+        const VehicleSpec* spec =
+            VehicleConfigRegistry::instance().find(templateId);
+        for (uint32_t playerId : sPendingPlayerCarSpawns)
+        {
+            const auto playerIt = players.find(playerId);
+            if (playerIt == players.end() || !spec)
+                continue;
+            ServerPlayer& player = playerIt->second;
+            const ArenaKickoffConfig* best = nullptr;
+            float bestDistance = std::numeric_limits<float>::max();
+            for (const ArenaKickoffConfig& kickoff : map.arena.kickoffs)
+            {
+                if (!kickoff.enabled)
+                    continue;
+                bool occupied = false;
+                for (const VehicleState& vehicle :
+                     VehicleSystem::instance().vehicles())
+                    if (glm::length(vehicle.origin - kickoff.position) < 3.0f)
+                    {
+                        occupied = true;
+                        break;
+                    }
+                if (occupied)
+                    continue;
+                const float distance =
+                    glm::length(kickoff.position - player.pos);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = &kickoff;
+                }
+            }
+            const glm::vec3 position =
+                best ? best->position
+                     : player.pos + glm::vec3(2.0f, 0.0f, 0.0f);
+            const float yaw = best ? best->yaw : player.yaw;
+            glm::mat4 transform =
+                glm::translate(glm::mat4(1.0f), position) *
+                glm::mat4_cast(glm::angleAxis(yaw, glm::vec3(0.0f, 0.0f, 1.0f)));
+            if (npcWorld)
+                transform =
+                    settleVehicleSpawnTransform(*npcWorld, *spec, transform);
+            const uint32_t chassisNetworkId = nextEntityId++;
+            const uint32_t vehicleId =
+                VehicleSystem::instance().spawnAuthoritative(
+                    templateId, transform, chassisNetworkId);
+            if (vehicleId == 0)
+                continue;
+            // F enters the requested car; auto-seat must not steal it.
+            serverConsumeSeatPolicyForPlayer(player.id);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "vehicle.server.spawned", "va_car_spawn",
+                "runtime arena car spawned for a carless player", tick,
+                {{"vehicle_id", vehicleId},
+                 {"player_id", playerId},
+                 {"template", templateId},
+                 {"chassis_network_id", chassisNetworkId},
+                 {"team", ""},
+                 {"position", {position.x, position.y, position.z}},
+                 {"map", mapId}});
+        }
+        sPendingPlayerCarSpawns.clear();
+    }
+
     // Vehicle Arena players spawn as their car. Seat an active, unseated player
     // into the nearest free authoritative car without adding a second vehicle
-    // or a mode-specific physics path.
+    // or a mode-specific physics path. Freeplay consumes this once per life:
+    // after an exit the pilot enters with F (va_car_spawn also marks consumed).
     if (isVehicleArenaMode(serverGamemodeState().matchMode))
     {
         for (auto& [playerId, player] : players)
         {
             if (player.dead || player.seatedVehicleId != 0 ||
-                player.spawnState != ServerPlayer::Active)
+                player.spawnState != ServerPlayer::Active ||
+                serverSeatPolicyConsumed(player.id))
                 continue;
             VehicleState* best = nullptr;
             float bestDistance = std::numeric_limits<float>::max();
@@ -1830,6 +1948,7 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
             best->engineOn = true;
             player.seatedVehicleId = best->id;
             player.seatedSeat = 0;
+            serverConsumeSeatPolicyForPlayer(player.id);
             player.vel = glm::vec3(0.0f);
             glm::vec3 seatPosition(0.0f);
             glm::vec3 seatForward(0.0f, 1.0f, 0.0f);
@@ -2379,6 +2498,8 @@ void handleVehicleSeatRequest(SOCKET sock, const char* buffer, int bytes,
                                            player.seatedSeat, player.id);
         player.seatedVehicleId = 0;
         player.seatedSeat = -1;
+        // The pilot asked to leave; F owns re-entry until the next life.
+        serverConsumeSeatPolicyForPlayer(player.id);
         player.pos = seatPos + right * 1.4f;
         player.vel = glm::vec3(0.0f);
         player.onGround = false;

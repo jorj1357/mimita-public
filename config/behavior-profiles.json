@@ -5,19 +5,300 @@
 * back to NpcDifficultyConfig / neutral defaults.
 * Does NOT contain role/team/health/loadout/movement data.
 *
-* skill_tier is the code-owned difficulty baseline:
-*   idle < beginner < intermediate < advanced < elite
-* elite enables the strongest complete behavior (aim, tracking, prediction,
-* squad focus, Recast navigation) in C++. Any explicit field below overrides
-* the tier value, so JSON is the tuning surface and the code owns competence.
+* skill_tier selects a baseline from the "skill_tiers" object below. The tier
+* values are authored in this file; C++ only applies them. Any explicit profile
+* field overrides the tier value. Edit numbers here; the game hot-reloads them.
 */
 {
   // Every profile uses the same fields. The comments in the balanced profile
   // explain the meaning of each field; the other profiles use those same
   // meanings with different numbers.
+
+  // ── Skill-tier baselines (human-editable) ────────────────────────────────
+  // Each tier is the same shape as a profile. C++ applies these values; it does
+  // not own them. `inherits` copies the parent tier first, then the fields here
+  // override it. Units are in the field names or adjacent comments.
+  "skill_tiers": {
+    "elite": {
+      "aim_error_deg": 0.06,
+      "reaction_delay": 0.01,
+      "fire_cadence_multiplier": 1.35,
+      "aggression": 1.0,
+      "preferred_range": 6.0,
+      "turn_speed_deg_per_sec": 1800.0,
+      "aim_lead_seconds": 0.10,
+      "prediction_seconds": 0.04,
+      "prediction_error_meters": 0.02,
+      "target_stickiness": 0.85,
+      "target_switch_threshold": 0.05,
+      "low_health_target_bias": 0.35,
+      "threat_bias": 0.9,
+      "distance_target_bias": 0.7,
+      "weapon_range_bias": 0.5,
+      "weapon_damage_bias": 1.0,
+      "weapon_safety_bias": 0.05,
+      "weapon_switch_threshold": 0.01,
+      "pursuit_mode": "persistent",
+      "continue_through_cover": true,
+      "pursue_last_known_position": true,
+      "pursuit_search_ticks": 900,
+      "after_reaching_last_known": "continue_pursuit",
+      "information_mode": "memory",
+      "radar_memory_mode": "normal",
+      "radar_memory_ticks": 1800,
+      "remembered_path_points": 32,
+      "continue_predicted_path": true,
+      "repath_interval_seconds": 0.35,
+      "goal_move_threshold_meters": 1.25,
+      "movement_commitment": {
+        "enabled": true,
+        "direction_commit_seconds": 2.5,
+        "progress_check_seconds": 0.5,
+        "minimum_progress_meters": 0.5,
+        "candidate_distance_meters": 24.0,
+        "allow_reverse": false,
+        "avoid_recent_path": true,
+        "recent_path_avoid_radius": 4.0,
+        "visible_enemy_allows_combat_movement": true,
+        "forward_bias": 1.0,
+        "target_progress_bias": 8.0,
+        "open_distance_bias": 4.0,
+        "reverse_penalty": 10.0
+      },
+      "travel_target_distance_meters": 80.0,
+      "travel_target_reached_meters": 3.0,
+      "focus_enabled": true,
+      "focus_mode": "hostile_team",
+      "swarm": true,
+      "cohesion": 0.5,
+      "spread_radius_meters": 5.0,
+      "approach_style": "arc",
+      "max_attackers_per_target": 16,
+      "rally_distance_meters": 7.0,
+      "focus_reacquire_seconds": 1.5,
+      "slot_stickiness": 0.95,
+      "navigation_backend": "recast",
+      "weapon_cycle": ["shotgun", "revolver", "rocket_launcher",
+                       "projectile_rifle", "hitscan_rifle", "big_shotgun",
+                       "large_machine_gun", "force_punch", "spyknife"],
+      "weapon_visit_shots": {
+        "shotgun": 2, "revolver": 6, "rocket_launcher": 1,
+        "projectile_rifle": 2, "hitscan_rifle": 6, "big_shotgun": 1,
+        "large_machine_gun": 12, "force_punch": 1, "spyknife": 1
+      },
+      "weapon_visit_jitter_shots": 0,
+      "weapon_switch_delay_min": 0.02,
+      "weapon_switch_delay_max": 0.10,
+      "weapon_cycle_include_melee": true,
+      "techniques": {
+        "dash": {
+          "enabled": true,
+          "optional_chance": 0.85,
+          "optional_cooldown_seconds": 6.0,
+          "min_distance_m": 10.0,
+          "low_health_fraction": 0.35,
+          "low_health_chance": 0.7,
+          "close_range_chance": 0.6,
+          "target_visible_base": 0.15,
+          "target_visible_scale": 0.25,
+          "default_base": 0.05,
+          "default_scale": 0.15
+        },
+        "bhop": {
+          "enabled": true,
+          "start_chance_per_tick": 0.02,
+          "hold_ticks_min": 45,
+          "hold_ticks_max": 120,
+          "requires_no_target": true,
+          "requires_live_route": true
+        },
+        "air_strafe": {
+          "enabled": true,
+          "strength": 0.6,
+          "frequency_rad_per_sec": 12.0,
+          "min_air_seconds": 0.1
+        },
+        "slope_launch": {
+          "enabled": true,
+          "min_speed": 6.0,
+          "min_normal_z": 0.08,
+          "max_normal_z": 0.996,
+          "min_up_dot": 0.5,
+          "dash_on_ramp": true,
+          "dash_cooldown_seconds": 4.0,
+          "probe_distance_m": 0.9,
+          "probe_height_offset_m": 0.35
+        },
+        "down_dash": {
+          "enabled": true,
+          "chance": 0.8,
+          "cooldown_seconds": 0.5,
+          "slope_only": true,
+          "slope_chain": true
+        },
+        "rocket_jump": {
+          "enabled": true,
+          "min_health": 45,
+          "cooldown_seconds": 3.0,
+          "optional_chance": 0.0,
+          "required_rise_m": 5.0
+        },
+        "navigation": {
+          "goal_arrival_vertical_m": 2.0,
+          "level_mismatch_m": 2.0,
+          "max_climb_step_rise_m": 2.5,
+          "max_drop_step_m": 30.0,
+          "vertical_step_search_radius_m": 20.0
+        }
+      }
+    },
+    "ultra_elite": {
+      "inherits": "elite",
+      "reaction_delay": 0.20,
+      "aim_error_deg": 0.02,
+      "turn_speed_deg_per_sec": 2200.0,
+      "fire_cadence_multiplier": 1.5,
+      "fire_interval_ticks": 3,
+      "weapon_switch_delay_min": 0.02,
+      "weapon_switch_delay_max": 0.04,
+      "weapon_switch_threshold": 0.0,
+      "dash_chance": 0.15,
+      "dash_cooldown_ticks": 300,
+      "focus_reacquire_seconds": 1.5,
+      "max_attackers_per_target": 16,
+      "aggression": 1.0,
+      "movement_commitment": {
+        "visible_enemy_allows_combat_movement": false,
+        "minimum_progress_meters": 1.5,
+        "progress_check_seconds": 0.5,
+        "target_progress_bias": 12.0,
+        "forward_bias": 1.0,
+        "open_distance_bias": 2.0,
+        "reverse_penalty": 12.0
+      },
+      "repath_interval_seconds": 0.35,
+      "goal_move_threshold_meters": 1.25,
+      "shared_enemy_knowledge": true,
+      "enemy_positions_through_walls": true,
+      "direct_rush": true,
+      "dash_to_target": true,
+      "stuck_recovery": true,
+      "pacing_penalty": true,
+      "symmetric_awareness": true,
+      "awareness_radius_m": 50.0,
+      "fastest_kill_weapon": true,
+      "techniques": {
+        "dash": {
+          "optional_chance": 0.15,
+          "optional_cooldown_seconds": 8.0
+        },
+        "bhop": {
+          "start_chance_per_tick": 0.03
+        },
+        "rocket_jump": {
+          "optional_chance": 0.02
+        }
+      }
+    },
+    "advanced": {
+      "aim_error_deg": 1.0,
+      "reaction_delay": 0.10,
+      "fire_cadence_multiplier": 1.15,
+      "aggression": 0.9,
+      "preferred_range": 10.0,
+      "turn_speed_deg_per_sec": 900.0,
+      "aim_lead_seconds": 0.06,
+      "prediction_seconds": 0.08,
+      "prediction_error_meters": 0.08,
+      "target_stickiness": 0.65,
+      "target_switch_threshold": 0.2,
+      "low_health_target_bias": 0.3,
+      "threat_bias": 0.5,
+      "distance_target_bias": 0.9,
+      "pursuit_mode": "persistent",
+      "continue_through_cover": true,
+      "pursue_last_known_position": true,
+      "after_reaching_last_known": "look_around",
+      "information_mode": "memory",
+      "repath_interval_seconds": 0.6,
+      "goal_move_threshold_meters": 2.0,
+      "movement_commitment": {
+        "direction_commit_seconds": 5.0
+      },
+      "focus_enabled": true,
+      "swarm": true,
+      "cohesion": 0.4,
+      "spread_radius_meters": 6.0,
+      "max_attackers_per_target": 4,
+      "rally_distance_meters": 9.0,
+      "navigation_backend": "recast"
+    },
+    "intermediate": {
+      "aim_error_deg": 4.0,
+      "reaction_delay": 0.22,
+      "fire_cadence_multiplier": 1.0,
+      "aggression": 0.65,
+      "preferred_range": 12.0,
+      "turn_speed_deg_per_sec": 450.0,
+      "aim_lead_seconds": 0.03,
+      "prediction_seconds": 0.12,
+      "prediction_error_meters": 0.2,
+      "target_stickiness": 0.3,
+      "target_switch_threshold": 0.3,
+      "focus_enabled": true,
+      "swarm": false,
+      "cohesion": 0.3,
+      "spread_radius_meters": 7.0,
+      "max_attackers_per_target": 5,
+      "navigation_backend": "custom"
+    },
+    "beginner": {
+      "aim_error_deg": 12.0,
+      "reaction_delay": 0.8,
+      "fire_cadence_multiplier": 0.75,
+      "aggression": 0.25,
+      "preferred_range": 18.0,
+      "turn_speed_deg_per_sec": 240.0,
+      "aim_lead_seconds": 0.0,
+      "prediction_seconds": 0.15,
+      "prediction_error_meters": 0.4,
+      "target_stickiness": 0.1,
+      "target_switch_threshold": 0.5,
+      "pursuit_mode": "persistent",
+      "continue_through_cover": true,
+      "pursue_last_known_position": true,
+      "after_reaching_last_known": "look_around",
+      "information_mode": "memory",
+      "focus_enabled": false,
+      "swarm": false,
+      "navigation_backend": "custom"
+    },
+    "idle": {
+      "aim_error_deg": 45.0,
+      "reaction_delay": 2.0,
+      "fire_cadence_multiplier": 0.4,
+      "aggression": 0.0,
+      "preferred_range": 30.0,
+      "turn_speed_deg_per_sec": 120.0,
+      "aim_lead_seconds": 0.0,
+      "prediction_seconds": 0.2,
+      "prediction_error_meters": 0.6,
+      "target_stickiness": 0.0,
+      "target_switch_threshold": 1.0,
+      "pursuit_mode": "persistent",
+      "continue_through_cover": true,
+      "pursue_last_known_position": true,
+      "after_reaching_last_known": "look_around",
+      "information_mode": "memory",
+      "focus_enabled": false,
+      "swarm": false,
+      "navigation_backend": "custom"
+    }
+  },
+
   "profiles": [
     {
-      // Elite baseline: the C++ skill tier owns the strong defaults. These
+      // Elite baseline: skill_tiers.elite supplies the strong defaults. These
       // fields are only the durable mode-facing squad choices and intentional
       // overrides. Tune downward by selecting a lower skill_tier or editing a
       // field here.
