@@ -1626,8 +1626,12 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             else if (part.name == "rightLeg" && footIk.right.valid)
                 leg = &footIk.right;
             if (leg != nullptr && leg->grounded) {
+                // The world transform was built from the spring-smoothed
+                // `part.pose`, not from `perfectPose`. Using the perfect pose
+                // here gives the wrong rest frame whenever the spring lags,
+                // which discarded most of the correction (run 20261203_190213).
                 const glm::quat prevPose = AnimRotation::eulerXyzDegreesToQuat(
-                    part.perfectPose.rotationEuler);
+                    part.pose.rotationEuler);
                 const glm::mat3 poseRot = glm::mat3_cast(prevPose);
                 const glm::mat3 worldRot(part.worldTransform);
                 glm::mat3 rest = worldRot;

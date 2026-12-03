@@ -56,6 +56,37 @@ the EXE. A change that needs a new host call site is a
 `HOT_RELOAD_BOUNDARY_VIOLATION`; generalize the existing capability/event
 surface instead.
 
+## Live numeric tuning (2026-12-03)
+
+Decision logic lives in C++. Every number that logic uses lives in JSON and is
+hot-reloaded. This applies to combat cadence, target selection, movement
+technique choice, traversal, recovery, and navigation.
+
+- Per-profile values: `config/behavior-profiles.json` (`skill_tiers` and
+  `techniques`).
+- Global fallbacks: `config/npc-difficulty.json`.
+- Physical movement values: `config/movement/*.json`.
+- No parallel NPC tuning file.
+- No gameplay-facing numeric literal in an NPC decision branch. Structural
+  values, array bounds, math constants, and deterministic RNG normalization are
+  allowed and recorded as such.
+- The resolved values are cached on the actor and refreshed on config revision.
+  A valid edit applies on the next decision tick without a rebuild or NPC
+  respawn. An action already in progress keeps its starting values until it ends
+  or is interrupted.
+- `devscripts/check-npc-tuning-literals.py` is the enforcement gate. It names the
+  config field that should own a new literal.
+
+Movement-technique arbitration is movement intent, so it belongs to the hot
+`npc-behavior` module. The host supplies bounded eligibility facts (grounded,
+abilities, route, hazard, stuck, target, slope, health, ammo, cooldowns); the
+module returns at most one optional technique per decision window. Required
+traversal (gap dash, climb jump, rocket step) is a separate flag and wins over
+the optional choice. The host executes the chosen technique through the shared
+movement/collision path. Existing host-side bhop, slope, and air-strafe branches
+are a transitional boundary gap; new work must extend the existing decision
+event, not add another one-off host call.
+
 ## Wall climbing and shortcut selection (2026-11-29)
 
 - NPCs use the same movement rules as players: 5-85 degrees is a ramp, 90
@@ -3110,6 +3141,32 @@ Acceptance scenarios:
   through solid geometry.
 - Crowded corners and spawn areas: verify the existing corner and no-pinning
   requirements keep NPCs from deadlocking or being pushed into closed geometry.
+
+### Level-aware arrival rule (2026-12-03)
+
+A multi-floor navigator must not treat planar arrival as goal arrival. The
+current defect is exact: an actor at Z=892 with a goal at Z=846 receives
+`replan_reason="finished"` because only horizontal distance was tested, then
+walks at the wrong height.
+
+Required rule:
+
+1. A goal is reached only when planar distance is within the planar tolerance
+   **and** `abs(goal.z - actor.z)` is within the configured vertical tolerance.
+2. A cached path is complete only when its endpoint is on the goal's level.
+3. Horizontal arrival with a remaining vertical error must create an explicit
+   `up` or `down` traversal step, or a replan. It must never return `finished`.
+4. Up uses the existing climb-step search, bounded by the configured maximum
+   rise and the actor's legal jump/dash/rocket reach.
+5. Down uses a drop-step search to a reachable lower surface toward the goal,
+   then the existing drop/down-dash traversal.
+6. A stacked-floor waypoint directly above or below the actor is not skipped
+   when it is the only vertical link.
+7. A route ending on a different level than the goal is rejected in favor of a
+   vertical step or a replan.
+8. `npc.nav.level-mismatch` records actor, goal, waypoint, plan endpoint,
+   nearest surface, delta, chosen direction, and reason, rate-limited to 1 Hz
+   per actor.
 
 The Zombie Tower v1 specification requires at least 50 floors. Its latest
 design note asks whether the target should be 100; this navigation issue does

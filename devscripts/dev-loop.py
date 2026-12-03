@@ -5334,6 +5334,10 @@ class DevLoop:
             "MIMITA_RUN_METADATA": json.dumps(self.run_metadata, separators=(",", ":")),
             "MIMITA_PROCESS_ROLE": "client",
         }
+        # A launch mode may carry bounded environment overrides for the client
+        # as well (for example MIMITA_INPUT_CAPTURE=always for local freeplay).
+        for key, value in (self.launch_mode.get("env") or {}).items():
+            client_env[str(key)] = str(value)
         if self.hot_client:
             client_env["MIMITA_GAME_HOT_CLIENT"] = "1"
         print(f"[DEV] launching build {selected_build} client")

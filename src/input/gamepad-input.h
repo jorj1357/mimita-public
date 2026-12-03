@@ -59,6 +59,13 @@ public:
     // Emit one structured snapshot of the current device and logical actions.
     void logState(const char* reason);
 
+    // True while the focused-window capture policy is zeroing pad input.
+    bool muted() const
+    {
+        return mConnected && mCaptureMode == "focused" && !mWindowFocused;
+    }
+    bool captureAlways() const { return mCaptureMode == "always"; }
+
     bool held(const std::string& action) const;
     // Raw device axis value (index 0..15), for diagnostics only.
     float rawAxis(int axis) const
@@ -83,6 +90,7 @@ public:
     bool airRollLeft() const { return held("airRollLeft"); }
     bool airRollRight() const { return held("airRollRight"); }
     bool lookBehind() const { return held("lookBehind"); }
+    bool passBall() const { return held("passBall"); }
 
 private:
     GamepadInput();
@@ -94,6 +102,10 @@ private:
     void logPoll();
     void updateTriggerCalibration();
     void finishTriggerCalibration();
+    void resolveStandardTriggerMode();
+    const char* backendName() const;
+    void triggerTravel(int axis, float& rest, float& lo, float& hi,
+                       const char*& convention) const;
     float axisValue(int axis, bool trigger, bool invert, float deadzone,
                     float upperDeadzone = 1.0f,
                     const std::string& mode = "auto",
@@ -123,6 +135,14 @@ private:
     std::string mConfigPath = "config/input/gamepad.json";
     std::string mMappingsPath = "config/input/gamecontrollerdb.txt";
     std::string mCaptureMode = "focused";
+    // GLFW standard triggers are documented as -1..1, but some mappings pass
+    // the raw 0..1 axis through (observed on a Bluetooth DS4). Resolve the
+    // convention once per controller from the released extreme of axes 4/5;
+    // never track it afterwards.
+    std::string mStandardTriggerMode;
+    // Live-editable trigger knobs loaded from config/input/gamepad.json.
+    float mTriggerReleaseSnap = 0.03f;
+    int mTriggerCalibrationFrames = 30;
     bool mWindowFocused = false;
 
     // GLFW standardized state, or raw fallback.

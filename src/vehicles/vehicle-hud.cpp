@@ -12,6 +12,7 @@
 #include "debug/structured-log.h"
 #include "gamemode/map-config.h"
 #include "gui/ui-system.h"
+#include "input/gamepad-input.h"
 #include "physics/physical-entity.h"
 #include "terminal/terminal-state.h"
 #include "vehicles/vehicle-boost-pads.h"
@@ -148,6 +149,20 @@ void drawArenaVehicleHud(const VehicleState& state, const VehicleSpec* spec,
     }
 
     char gearBuffer[8] = {0};
+    // Focused-window capture: make the mute visible before the player thinks
+    // the pad is broken.
+    if (GamepadInput::instance().muted())
+    {
+        const char* mutedText = "INPUT MUTED - click the game window";
+        const float scale = 0.42f;
+        const float textW = uiMeasureText(mutedText, scale);
+        const float textX = (screenW - textW) * 0.5f;
+        const float textY = screenH * 0.16f;
+        uiDrawRect({textX - 16.0f, textY - 10.0f, textW + 32.0f, 40.0f},
+                   {0.05f, 0.06f, 0.08f, 0.72f}, "input-muted-bg");
+        uiDrawText(mutedText, textX, textY, scale,
+                   {1.0f, 0.82f, 0.28f, 0.98f});
+    }
     logVehicleHud(state, "arena", gearLabel(state.gear, gearBuffer,
                                             sizeof(gearBuffer)),
                   speedKmh, boostPercent, state.ballCam);

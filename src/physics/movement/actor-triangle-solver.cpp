@@ -684,7 +684,11 @@ bool solveActorTriangleCollision(
         weaponTriangleMode ? std::vector<BodyWeaponSphere>{}
                            : collectBodyWeaponSpheres(player, false);
 
-    std::vector<int> candidates;
+    // Reused per-thread scratch: this runs twice per actor per tick, so a
+    // fresh vector here was one heap allocation per solve. appendChunkTrianglesForAABB
+    // appends, so clear first.
+    static thread_local std::vector<int> candidates;
+    candidates.clear();
     AABB box = makeSweptActorMeshAABB(baseMeshes, desiredMovement);
     if (!finiteAabb(box))
         return false;

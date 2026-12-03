@@ -77,6 +77,23 @@ other settings; create a narrower role when only the movement/presentation
 preset should change. `behavior-profiles.json` should not gain a
 `movement_preset` field because it has a separate responsibility.
 
+### NPC numbers, skill tiers, and technique tuning
+
+`config/behavior-profiles.json` owns every number an NPC decision uses:
+combat cadence, reaction, aim, target selection, and the numeric movement
+technique fields (`techniques.*`). Skill-tier baselines live there under
+`skill_tiers`, not in C++. `config/npc-difficulty.json` is the global fallback
+for profiles that omit a value. `config/movement/*.json` remains the only owner
+of physical movement values such as dash impulse, air acceleration, gravity,
+speed caps, and friction; a behavior profile references those values rather
+than copying them.
+
+Decision logic is C++. JSON is not an executable move script: it supplies the
+numbers and enable flags that the C++ technique executor reads. A new parallel
+NPC tuning file is forbidden. Every field is hot-reloaded; a valid edit applies
+without a rebuild or NPC respawn, and an action already in progress keeps its
+starting values until it ends or is interrupted.
+
 - Status: Target specification. The repository has a partial, transitional implementation; current behavior is identified separately below.
 - Scope: Explain which JSON owns an actor's reusable setup, how a role applies it, and how a game mode assigns that role to humans and NPCs.
 

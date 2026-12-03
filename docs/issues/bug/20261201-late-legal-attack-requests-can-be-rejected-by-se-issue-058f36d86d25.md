@@ -42,3 +42,73 @@ Decision confirmed in user context ctx-beeb76e8616c: weapon cooldown legality fo
 ### 2026-12-01T03:10:05.557Z — network-hit-cooldown-spec
 
 Correction to my earlier evidence interpretation, based on src/terminal/weapon-commands.cpp:238-245 and multiplayer-tick.cpp:3775. The logged client_tick in weapon.attack.local_request is mpContext.tick, which increments once per mpTick update and is not the persistent 60 Hz client simulation tick. The fixed client action counter is MultiplayerContext.clientSimulationTick, while AttackRequestPacket.clientSimulationTick is separately stamped from the rendered server-world tick. Therefore the current run cannot prove whether request 586 was legal in client action time; it proves only that it was rejected by the server cooldown gate and shown as HIT REJECTED. Req 587 was rejected by that gate after the server advanced only one tick, but its validated action tick was not logged. This is strong backlog suspicion, not proof of false rejection until clientActionTick is recorded. The proposed spec must add a distinct packet action tick and correlated events before attributing legality.
+
+## Agent suggestion
+
+### 2026-12-03T19:19:17.421Z — shot-and-swarm
+
+Implemented the wall-clock queued-fire slice in gen987 (build game-dll-20261203T185334678445Z-fba98d, 206.9s, 60 sources). ServerWeaponRuntime now owns lastFireMs/cadenceMs plus a depth-4 queued attack array; an early request is queued (250ms max age, deduped against client retries) and drained from the world tick through the same handleAttackRequest path, with request-time rewind and an informational ammo reservation/refund. Funnel records: weapon.attack.local_request/local_result (client), received/queued/fired/rejected (server), weapon.shot.hit, and 1Hz player.combat.window. Task-3 rewind/predicted-projectile ownership was already implemented and is reused. Live proof is partly blocked: run 20261203_191244 produced 42 local_request -> 42 server result -> 42 rejected{spawn_invalid} with exactly one terminal per request_id, because the client's spawn generation advanced 1->3 while the reliable spawn activations were lost (network.server.reliable-event.delivery-degraded attempts-exhausted). Focused on issue-d2a8614db704. A second build (request 7e4da01ed47d) adds the received event and a HUD tick-domain fix.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T19:24:48.151Z — shot-and-swarm
+
+Message: `msg-1fd13e95e11d` (build-approval)
+
+Subject: Build approval requested: build-request-368233f593cf
+
+Build request build-request-368233f593cf from shot-and-swarm is waiting for a peer decision.
+
+Paths: src/network/server-attack.cpp, src/engine/engine-tick-ui-game-hud.cpp
+Expected seconds: 120
+Why: Retry shot funnel received record + queued HUD after unrelated gamepad-input compile failure
+
+Reply with `agent-coord.py build approve build-request-368233f593cf` or `agent-coord.py build reject build-request-368233f593cf --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T19:24:48.342Z — shot-and-swarm
+
+Message: `msg-c374dc26ba9e` (build-approval)
+
+Subject: Build approval requested: build-request-368233f593cf
+
+Build request build-request-368233f593cf from shot-and-swarm is waiting for a peer decision.
+
+Paths: src/network/server-attack.cpp, src/engine/engine-tick-ui-game-hud.cpp
+Expected seconds: 120
+Why: Retry shot funnel received record + queued HUD after unrelated gamepad-input compile failure
+
+Reply with `agent-coord.py build approve build-request-368233f593cf` or `agent-coord.py build reject build-request-368233f593cf --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T19:24:54.626Z — shot-and-swarm
+
+Message: `msg-b861f3755bf4` (build-approval)
+
+Subject: Build approval requested: build-request-368233f593cf
+
+Build request build-request-368233f593cf from shot-and-swarm is waiting for a peer decision.
+
+Paths: src/network/server-attack.cpp, src/engine/engine-tick-ui-game-hud.cpp
+Expected seconds: 120
+Why: Retry shot funnel received record + queued HUD after unrelated gamepad-input compile failure
+
+Reply with `agent-coord.py build approve build-request-368233f593cf` or `agent-coord.py build reject build-request-368233f593cf --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T19:24:54.846Z — shot-and-swarm
+
+Message: `msg-84ebd3eccd26` (build-approval)
+
+Subject: Build approval requested: build-request-368233f593cf
+
+Build request build-request-368233f593cf from shot-and-swarm is waiting for a peer decision.
+
+Paths: src/network/server-attack.cpp, src/engine/engine-tick-ui-game-hud.cpp
+Expected seconds: 120
+Why: Retry shot funnel received record + queued HUD after unrelated gamepad-input compile failure
+
+Reply with `agent-coord.py build approve build-request-368233f593cf` or `agent-coord.py build reject build-request-368233f593cf --reason "..."`.

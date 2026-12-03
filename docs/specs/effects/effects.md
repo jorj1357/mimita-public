@@ -998,3 +998,10 @@ Radius-indicator spheres use the same effect primitive as other effects:
 
 All effect lifetimes and color/alpha phases are expressed in ticks so the same
 event and configuration reproduce the same visuals in live play and replay.
+
+## Related: generic decals and beams
+
+Generic surface decals, server-authoritative beams, client-side bounded beam
+jitter, and reusable shockwave models are defined in
+[`decals-and-beams.md`](decals-and-beams.md). That contract reuses this effect
+event path and does not create a second effects system.

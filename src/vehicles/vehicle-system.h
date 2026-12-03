@@ -89,6 +89,10 @@ public:
     // Network seat request bridge. The interaction callback fills this while a
     // multiplayer client is connected; networking sends it until confirmed.
     void requestSeat(uint32_t vehicleId, int seat, bool exit);
+    // One owner for the freeplay predictive pass request. The terminal command
+    // and the local pad edge both call this; the server owns the throw.
+    bool requestArenaBallPass(uint32_t vehicleId, const char* source,
+                              uint32_t tick);
     bool hasPendingSeatRequest() const { return mSeatRequestPending; }
     uint32_t pendingSeatVehicleId() const { return mSeatRequestVehicleId; }
     int pendingSeatIndex() const { return mSeatRequestSeat; }
@@ -130,6 +134,8 @@ private:
     // outside the simulation branch; a networked client owns its car as a
     // server mirror and never reaches the input path in `update`.
     bool pollLocalBallCam(const VehicleState& state, uint32_t tick);
+    // D-pad-left freeplay pass edge latch, polled for the local driver.
+    void pollLocalPass(const VehicleState& state, uint32_t tick);
     // Exit-vehicle key (F) edge latch, polled for the local driver.
     void pollLocalExitKey(const VehicleState& state);
 
@@ -174,6 +180,7 @@ private:
     bool mPrevShiftUpKey = false;
     bool mPrevShiftDownKey = false;
     bool mPrevBallCamHeld = false;
+    bool mPrevPassHeld = false;
     bool mPrevExitKey = false;
     bool mHudCarAssist = false;
     bool mHudSpeed = false;

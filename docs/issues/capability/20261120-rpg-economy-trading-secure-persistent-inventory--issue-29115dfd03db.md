@@ -1085,3 +1085,9 @@ Generation 924 runtime evidence: run 20261130_030053 verified automatic complete
 ### 2026-11-30T03:13:53.220Z — rpg-profile-sync
 
 Capacity preflight (2026-11-30 03:13:37 UTC): current host reports 15.65 GiB total memory and 3.07 GiB free; evidence-watch lists no MiMITA processes, while RobloxPlayerBeta PID 31780 is running. Repository search found no lightweight client/load generator. docs/workflows/multi-client-dev-testing.md starts additional real clients through the root dev-loop, and --headless only hides each game window. This is host-capacity context, not gameplay/load evidence; no 100-client launch was attempted. Stance: wait for a higher-capacity test host before measuring full 100-client join, snapshot fanout, and queued save/load tick impact.
+
+## Agent suggestion
+
+### 2026-12-03T19:25:42.760Z — survive-disasters-specs-2
+
+Spec pass 2026-12-03: inventory/tool contract expanded. Inventory v2 now specifies infinite logical storage, hotbar 1-0, drag/drop + swap (inventory slot 565 <-> hotbar 3), green-prefix search with the exact no-results text, walk-over/interact/click pickup, next-free-slot auto-equip, backspace drop, one held tool, and server-authoritative idempotent pickup/drop. Tools spec covers weapon/movement/toy/utility/placeable classes, per-mode pickup policy, food/toy actions, and bot tool use. Skateboard/BMX specs now define tool pickup/hotbar/drop and controls. Files: docs/specs/gui/inventory.md, docs/specs/tools/tools.md, docs/specs/vehicles/vehicles-skateboard.md, docs/specs/vehicles/vehicles-bmx.md. No code changed.

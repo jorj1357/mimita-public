@@ -64,6 +64,92 @@ apply, how memory decays, and what action to request. Editing perception,
 sensing policy, targeting, navigation choice, or combat policy must not relink
 the EXE. A new one-off host call site is a `HOT_RELOAD_BOUNDARY_VIOLATION`.
 
+## Live numeric tuning and decision ownership (2026-12-03)
+
+> **Decision logic lives in C++. Every number that logic uses lives in JSON and
+> is hot-reloaded while the process runs. No gameplay-facing numeric literal may
+> appear in an NPC decision branch.**
+
+This is the permanent contract for NPC behavior. It applies to combat cadence,
+target selection, movement-technique choice, traversal, recovery, and
+navigation. Chat, task prompts, and transient tuning are not the source of
+truth; the JSON field named by this specification is.
+
+Definitions:
+
+- **Decision logic** is eligibility, ordering, arbitration, sequencing,
+  conditions, state transitions, failure handling, and event emission.
+- **A number** is any chance, cooldown, duration, distance, height, speed,
+  angle, weight, tick count, health floor, ammo floor, tolerance, search radius,
+  hold time, or multiplier used by a decision.
+- **Structural values** allowed in C++ are `0`, `1`, array bounds, loop
+  indices, math constants such as `pi`/`pi/2`, deterministic RNG normalization
+  constants, and exact sentinel checks. These are not tuning values.
+
+### Ownership
+
+| Data | Owner |
+|---|---|
+| Per-profile NPC decision numbers (chances, cooldowns, weights, ticks, ranges, tolerances, technique enable flags) | `config/behavior-profiles.json` |
+| Skill-tier baselines (`idle`, `beginner`, `intermediate`, `advanced`, `elite`, `ultra_elite`) | `config/behavior-profiles.json` under `skill_tiers` |
+| Global fallback numbers used when a profile omits a value | `config/npc-difficulty.json` |
+| Physical movement values (dash impulse, air acceleration, gravity, speed caps, friction) | `config/movement/*.json` |
+| Decision logic | C++ (`npc-behavior` hot module and the shared movement executor) |
+| Physical execution, collision, authoritative validation, fixed 60 Hz tick | host |
+
+Do not add a parallel NPC tuning file or a mode-specific combat branch. The
+existing `config/behavior-profiles.json` and `config/npc-difficulty.json` are the
+only NPC tuning surfaces. `config/movement/*.json` remains the only owner of
+physical movement values; NPC tuning must reference those values, not duplicate
+them.
+
+### Precedence and live reload
+
+1. explicit value in the active behavior profile;
+2. explicit value in the mode/role profile;
+3. `skill_tiers.<tier>` default;
+4. `config/npc-difficulty.json` global fallback;
+5. shared movement config for physical values only.
+
+The resolved values are cached on the actor and refreshed when the owning
+config revision changes. A valid edit applies on the next decision tick without
+a rebuild or NPC respawn. An action already in progress keeps its starting
+values until it ends or is interrupted, matching the existing melee-profile
+rule in `docs/specs/gamemodes/supersmashbrosmelee.md`.
+
+If the config is missing or invalid, the process keeps the last valid values and
+emits a degraded-mode event naming the file and field. It does not silently fall
+back to a different gameplay behavior.
+
+### Technique arbitration
+
+Movement-technique selection is decision logic. It belongs to the hot
+`npc-behavior` module, consistent with the ownership rule above:
+
+- the host supplies bounded eligibility facts: grounded/airborne, ability
+  availability, route state, hazard state, stuck state, target state, slope
+  normal, health, ammo, and cooldowns;
+- the module selects at most one optional technique per decision window from the
+  eligible set using the actor's deterministic `(actorId, tick)` roll and the
+  configured weights/chances;
+- required traversal (a gap dash, climb jump, or rocket step needed to reach the
+  goal) is a separate flag and wins over the optional choice;
+- the host applies the chosen technique through the existing shared movement
+  input and collision path.
+
+The current host-side bhop, slope, and air-strafe branches in `npc.cpp` are a
+transitional boundary gap. New technique work must extend the existing
+`npc-behavior` decision event, not add another one-off host call.
+
+### Enforcement
+
+`devscripts/check-npc-tuning-literals.py` scans the NPC decision files
+(`npc.cpp`, `npc-traversal.cpp`, `npc-combat.cpp`, `npc-utility.cpp`,
+`npc-behavior.cpp`, `npc-behavior-module.cpp`, `npc-navigator.cpp`) for
+gameplay numeric literals. New literals fail the check unless the file records a
+structural/math exemption. The failure names the config field that should own
+the value. This gate is what keeps the rule true over time.
+
 ## 1. Goals
 
 NPCs should be able to sustain a visible firefight by firing the weapons in
@@ -160,14 +246,15 @@ and profile floor, and one burst must leave the player a reasonable opportunity
 to react. Balance that opportunity through the existing difficulty and weapon
 timing owners, not by changing revolver ammunition or hit validation globally.
 
-## 3. Authored movement repertoire
+## 3. C++ movement technique repertoire
 
-NPCs should be able to select a movement move from a JSON-authored library,
-with a profile controlling which moves are eligible and how likely they are.
-The library describes sequences of shared actor inputs and conditions; it does
-not implement a second movement or collision system.
+NPCs select a movement technique from a C++ repertoire. A behavior profile
+controls which techniques are eligible and how likely they are through numeric
+JSON fields; it does not author the sequence. Each technique is a C++ procedure
+over shared actor inputs and conditions, and it does not implement a second
+movement or collision system.
 
-Each move definition should be able to state:
+Each technique should be able to state:
 
 - a stable move ID and human-readable purpose;
 - selection weight and eligibility conditions, such as grounded/airborne,
@@ -188,7 +275,9 @@ technique; it must not produce unbounded random key noise or bypass movement
 rules. Geometry and current ability availability are checked before a move
 starts and while it runs.
 
-The first move library should include these examples:
+The first technique set should include these examples. Each is a C++ procedure
+over shared actor inputs; the JSON fields only tune its enable flag, numbers,
+and selection weight:
 
 ### Contact-triggered down-dash and forward-dash chain
 
@@ -255,11 +344,17 @@ never receives free vertical velocity.
 
 Required behavior:
 
-- Only when the goal needs more rise than a standing jump plus dash-jump can
-  reach, or when an authored route explicitly needs a rocket launch.
-- Health floor and cooldown are mandatory (the current implementation uses a
-  45 HP floor and a 3 s cooldown); the actor must not trade a likely death for a
-  traversal.
+- The required case is a goal that needs more rise than a standing jump plus
+  dash-jump can reach, or an authored route that explicitly needs a rocket
+  launch. An eligible profile may also use a configured optional rocket jump as
+  a first-class movement choice; it is not only a recovery fallback.
+- Health floor and cooldown are mandatory. They are configured in
+  `techniques.rocket_jump.min_health` and
+  `techniques.rocket_jump.cooldown_seconds`; the starting defaults are 45 HP and
+  3 s. The actor must not trade a likely death for a traversal.
+- The launcher is equipped for the launch tick even when the actor's combat
+  weapon is different; the shared projectile/explosion/self-damage path applies
+  the result. Do not gate the technique on the currently equipped weapon.
 - The launch may cancel that tick's normal attack, but only that tick. The actor
   re-selects its combat weapon and resumes fire as soon as the cooldown allows.
 - A failed clearance or a blocked route cancels the move and returns the actor
@@ -293,14 +388,21 @@ it must not store map-specific world coordinates.
 
 ## 4. Authoring and selection boundary
 
-The proposed data split is:
+The data split is:
 
 - role or game-mode selection chooses an NPC behavior profile;
-- the behavior profile chooses combat-cycle settings and eligible movement
-  move IDs or weights;
-- a JSON move library defines reusable movement sequences;
+- the behavior profile chooses combat-cycle settings and the numeric
+  eligibility, weight, chance, cooldown, and hold values for movement
+  techniques;
+- C++ owns technique selection, sequencing, interruption, and execution,
+  through the hot `npc-behavior` module and the shared movement executor;
 - the existing weapon and movement configurations continue to own weapon
   statistics, movement presets, and physics values.
+
+JSON is not an executable move-script language. A technique sequence is a C++
+procedure over shared actor inputs; JSON supplies the numbers and enable flags
+that procedure reads. This prevents a second, data-authored behavior engine and
+keeps the decision path reviewable, deterministic, and profile-gated.
 
 High-level profile names should hide confusing low-level combinations. A
 designer should be able to select an elite, standard, or beginner behavior and
@@ -309,10 +411,9 @@ variation, and eligible movement techniques. Individual fields remain
 available for deliberate tuning, but a designer must not need to coordinate
 unrelated global fallback settings to obtain the named behavior.
 
-This is a desired data contract, not a claim that a move-library JSON schema or
-runtime loader already exists. Future implementation should keep values and
-move sequences data-authored while using the shared actor/movement owners to
-execute them.
+The implementation of this rule is the `skill_tiers` and technique fields in
+`config/behavior-profiles.json`, with `config/npc-difficulty.json` as the global
+fallback. See the live numeric tuning section above.
 
 ## 5. Acceptance scenarios
 
@@ -670,15 +771,16 @@ The repository already has pieces that can be used immediately:
   preset. `docs/specs/movement/movement.md` defines forward as horizontal
   camera-relative movement and air strafing as airborne-only.
 - `src/npc/npc.cpp` produces NPC movement inputs and feeds shared movement
-  execution. Dash and down-dash inputs exist, but current chance-based choices
-  are not an authored, event-sequenced move library.
+  execution. Dash and down-dash inputs exist, but the current host-side
+  chance branches are transitional; the target ownership is the hot
+  `npc-behavior` technique arbiter described in section 17.
 
-Therefore, designers can tune the current loadout, starting weapon, general
-fire cadence, weapon preferences, movement preset, and existing randomized
-dash/down-dash behavior now. They cannot yet author the requested guaranteed
-six-shot/two-shot weapon visit cycle or the reusable conditional movement
-sequences solely through JSON. Those require a profile/data schema and an
-executor that requests existing shared actor actions.
+Therefore, designers tune the loadout, starting weapon, fire cadence, weapon
+preferences, movement preset, skill tier, and every technique number through
+`config/behavior-profiles.json` and `config/npc-difficulty.json`. They do not
+author executable movement sequences in JSON. The C++ executor owns the
+sequence; the profile owns the numbers and enable flags. Changing a decision
+still requires the C++ owner, while changing any of its values is live.
 
 ### What can be configured today
 
@@ -695,26 +797,31 @@ executor that requests existing shared actor actions.
   to switch.
 - Select a movement preset in the role or NPC difficulty configuration.
   `config/movement/movement-source.json` currently enables auto-bhop. The
-  global `dashChance`, `downDashChance`, and `jukeFrequency` can tune existing
-  randomized behavior, but cannot express “on contact, wait one tick, dash,
-  then down-dash” or a five-action move sequence.
+  global `dashChance`, `downDashChance`, `jukeFrequency`, and the
+  `techniques.*` fields tune the existing C++ techniques. A sequence such as
+  “on contact, wait one tick, dash, then down-dash” is a C++ procedure; its
+  enable flag, chance, cooldown, and tick waits are JSON fields.
 
-These are useful approximations and tuning controls. The exact requested
-weapon cycle and authored movement recipes need the profile fields, move-library
-JSON, and sequence executor specified above.
+These are the current tuning controls. The weapon visit cycle and movement
+technique sequences are C++ behavior; every number they use is in the profile
+or the global fallback. A designer does not author executable sequences in
+JSON.
 
-## 7. Elite skill tier implementation — 2026-10-25
+## 7. Elite skill tier implementation — 2026-10-25, ownership corrected 2026-12-03
 
-The default strong behavior is now a code-owned `skill_tier` baseline. JSON is
-the tuning surface: `elite` starts from the strongest complete behavior set and
-explicit profile fields override it; `advanced`, `intermediate`, `beginner`, and
-`idle` scale the same capability set down. Profiles without `skill_tier` keep
-their previous explicit values.
+The default strong behavior is a config-authored `skill_tier` baseline. The tier
+values live in `config/behavior-profiles.json` under `skill_tiers`; C++ validates
+and applies the resolved tier. `elite` starts from the strongest complete
+behavior set and explicit profile fields override it; `advanced`,
+`intermediate`, `beginner`, and `idle` scale the same capability set down.
+Profiles without `skill_tier` keep their previous explicit values.
 
 The elite baseline enables squad focus and swarm, Recast navigation, fast
 target tracking, small aim error, target leading, persistent pursuit, and short
-movement commitments in C++ rather than requiring JSON to opt in. Duel, TDM, and
-Payload now select the `elite_squad` profile through their mode/team roles.
+movement commitments through config values rather than compiled-in numbers.
+Duel, TDM, and Payload select the `elite_squad` profile through their mode/team
+roles. Selecting a tier is a JSON decision; no competence number is compiled
+into the decision code.
 
 A visible legal target is sufficient to request attack in code, independent of
 the current movement state; firing still requires the shared line-of-sight,
@@ -785,10 +892,11 @@ punch. The weapon cycle remains a shared NPC rule and respects the resolved
 role loadout, ammo, and reload rules.
 
 Roster NPCs must not be hardcoded to a low difficulty that suppresses shared
-movement abilities. Dash use follows the shared dash rules and a data-driven
-difficulty or dash tuning value from the role/behavior profile. The acceptance
-case is a live Juggernaut round where hostile Fighters dash and visibly use
-more than one weapon from the role set.
+movement abilities. Dash use follows the shared dash rules and the resolved
+`techniques.dash.*` values from the role/behavior profile. Other technique
+counts and cooldowns are resolved the same way. The acceptance case is a live
+Juggernaut round where hostile Fighters use a varied movement mix and visibly
+use more than one weapon from the role set.
 
 ## 11. Target-relative approach sectors (2026-10-29)
 
@@ -916,9 +1024,11 @@ a parallel damage path.
   do not create a new damage, movement, or navigation owner. Log decisions as
   `npc.hazard-avoid`.
 
-## 14. NPC tuning cheat sheet (2026-11-01)
+## 14. NPC tuning cheat sheet (2026-11-01, ownership corrected 2026-12-03)
 
-Edit NPC behavior through data, not new C++ branches. The owners are:
+Tune existing behavior through data; add or change a decision through the C++
+owner. A new C++ branch is not a tuning surface, and a new parallel tuning file
+is forbidden. The owners are:
 
 | What to tune | File | Field |
 |---|---|---|
@@ -926,14 +1036,22 @@ Edit NPC behavior through data, not new C++ branches. The owners are:
 | Which movement preset a role uses | `config/roles.json` | `movement_preset` |
 | Which weapon set a role uses | `config/roles.json` | `weapon_set` |
 | Which actor preset a role uses | `config/roles.json` | `actor_preset` |
+| Skill-tier baseline | `config/behavior-profiles.json` | `skill_tiers.<tier>` |
 | Minimum gap between accepted shots | `config/behavior-profiles.json` | `fire_interval_ticks` (fixed 60 Hz ticks) |
 | Fire cadence scaling | `config/behavior-profiles.json` | `fire_cadence_multiplier` |
-| Dash probability / cooldown | `config/behavior-profiles.json` | `dash_chance`, `dash_cooldown_ticks` |
+| Dash probability / cooldown | `config/behavior-profiles.json` | `dash_chance`, `dash_cooldown_ticks`, `techniques.dash.*` |
+| Bunny-hop enable/chance/hold | `config/behavior-profiles.json` | `techniques.bhop.*` |
+| Air-strafe strength/frequency | `config/behavior-profiles.json` | `techniques.air_strafe.*` |
+| Slope-launch thresholds | `config/behavior-profiles.json` | `techniques.slope_launch.*` |
+| Down-dash slope chain | `config/behavior-profiles.json` | `techniques.down_dash.*` |
+| Rocket-jump health/cooldown/chance | `config/behavior-profiles.json` | `techniques.rocket_jump.*` |
+| Level-arrival tolerances | `config/behavior-profiles.json` | `techniques.navigation.*` |
 | Objective-rush mode | `config/behavior-profiles.json` | `objective_rush` |
 | Objective formation spread | `config/behavior-profiles.json` | `formation_slots`, `formation_radius_m` |
 | Nearby-actor separation | `config/behavior-profiles.json` | `separation_m` |
 | Global fallback fire pacing | `config/npc-difficulty.json` | `fireDelayMin`, `fireDelayMax` |
-| Global fallback dash chance | `config/npc-difficulty.json` | `dashChance` |
+| Global fallback dash chance | `config/npc-difficulty.json` | `dashChance`, `techniques.dash.optional_chance` |
+| Global fallback technique values | `config/npc-difficulty.json` | `techniques.*` |
 | Global fallback movement preset | `config/npc-difficulty.json` | `movementPreset` |
 | Shared speed, dash impulse, speed limit | `config/movement/movement-*.json` | `ground_speed`, `air_speed`, `ground_dash_impulse`, `air_dash_impulse`, `speed_limit_enabled` |
 
@@ -941,8 +1059,9 @@ Precedence for per-actor combat/movement tuning:
 
 1. explicit behavior-profile value;
 2. mode/role loadout or movement preset;
-3. `config/npc-difficulty.json` fallback;
-4. weapon definition (fire delay floor) and shared movement physics.
+3. `skill_tiers.<tier>` default;
+4. `config/npc-difficulty.json` fallback;
+5. weapon definition (fire delay floor) and shared movement physics.
 
 `fire_interval_ticks` is a hard floor: no weapon, cadence multiplier, or
 aggression setting may produce an accepted NPC shot faster than that interval.
@@ -1010,7 +1129,9 @@ objective priority, and movement-technique use. It never means force-hits, extra
 ammunition, hidden health, firing through blocked line of sight, or bypassed
 movement, collision, weapon, or interaction rules.
 
-Fun Counter Strike uses `fun_cs_rush` as its default elite profile:
+Fun Counter Strike uses `fun_cs_rush` as its default elite profile. The values
+below are starting defaults; the resolved fields in
+`config/behavior-profiles.json` are authoritative and hot-reloaded:
 
 - `aim_error_deg: 0.06`, `turn_speed_deg_per_sec: 1800`,
   `reaction_delay: 0.2`, `fire_interval_ticks: 3` (50 ms accepted-shot floor).
@@ -1106,10 +1227,12 @@ Acceptance:
 
 ## 16. TDM ultra-elite knowledge and aggression (2026-11-28)
 
-Team Deathmatch may select the code-owned `ultra_elite` tier. It is a
+Team Deathmatch may select the config-authored `ultra_elite` tier. It is a
 gameplay-cheat profile for NPCs only, default off, and must not change human
-actors. The C++ tier owns every competence value; the profile JSON only opts in
-with flags.
+actors. The `ultra_elite` values live in
+`config/behavior-profiles.json` under `skill_tiers.ultra_elite`; the profile
+opts in and may override any field. No competence number is compiled into the
+decision code.
 
 Profile flags:
 
@@ -1142,15 +1265,24 @@ Behavior:
 4. **Direct rush.** While a known hostile exists, the NPC paths directly to it
    and does not orbit, strafe, or pace instead of closing. Zero net movement is
    penalized and the route is re-planned.
-5. **Dash to target.** When the focus or squad slot is far, the route is safe,
-   and the shared dash ability is available, the NPC dashes toward it.
+5. **Movement variety, not dash spam.** When the focus or squad slot is far and
+   the route is safe, the NPC may use the configured optional techniques
+   (dash, bunny-hop, air strafe, slope launch, downhill down-dash chain, or
+   rocket jump) according to `techniques.*` and the shared ability rules. A
+   single optional technique is chosen per decision window; the durable target
+   is a varied mix, not one repeated action. The profile field `dash_chance` is
+   the optional dash weight, not a guarantee.
 6. **Fastest-kill weapons.** Choose the usable weapon with the highest expected
    burst damage per second at the current range; switch as soon as a better
    weapon is legal. Ammunition, reload, cooldown, and attack validation remain
    authoritative.
-7. **Ultra aim and cadence.** 200 ms acquisition, tight aim error, high turn
-   rate, fast fire cadence, and fast weapon switching. The accepted-shot floor
-   remains three fixed ticks (50 ms).
+7. **Ultra aim and cadence.** The starting defaults are 200 ms acquisition,
+   tight aim error, high turn rate, fast fire cadence, and fast weapon
+   switching. The authoritative values are the resolved profile fields, including
+   `reaction_delay`, `aim_error_deg`, `turn_speed_deg_per_sec`,
+   `fire_cadence_multiplier`, and `fire_interval_ticks`. `fire_interval_ticks`
+   is a configured accepted-shot floor; the starting default is three fixed
+   ticks (50 ms).
 
 Acceptance:
 
@@ -1250,4 +1382,180 @@ Acceptance: in a pinned 100-NPC horde run, no living NPC remains inside a
 closed solid or stationary without an explicit recovery/action state for more
 than 1 s; `npc.root.pushout.rejected` only appears when no ordered exit clears;
 every forced displacement has a matching `npc.recovery.teleport`.
+
+## 17. Live numeric tuning schema (2026-12-03)
+
+This section makes the rule at the top of this document implementable. Every
+field is hot-reloaded. A missing field keeps the last valid value; an invalid
+value is rejected with a diagnostic and does not silently fall back to a
+different behavior.
+
+### 17.1 `config/behavior-profiles.json`
+
+The file gains a top-level `skill_tiers` object and a per-profile
+`techniques` object. Existing keys keep working.
+
+```jsonc
+"skill_tiers": {
+  "elite": {
+    "aim_error_deg": 0.06,
+    "reaction_delay": 0.01,
+    "fire_cadence_multiplier": 1.35,
+    "fire_interval_ticks": 3,
+    "turn_speed_deg_per_sec": 1800.0,
+    "dash_chance": 0.85,
+    "dash_cooldown_ticks": 30,
+    "techniques": {
+      "dash": { "optional_chance": 0.85, "optional_cooldown_seconds": 6.0 },
+      "bhop": { "enabled": true, "start_chance_per_tick": 0.02, "hold_ticks_min": 45, "hold_ticks_max": 120 },
+      "air_strafe": { "enabled": true, "strength": 0.6, "frequency_rad_per_sec": 12.0 },
+      "slope_launch": { "enabled": true, "min_speed": 6.0, "min_normal_z": 0.08, "max_normal_z": 0.996, "dash_cooldown_seconds": 4.0 },
+      "down_dash": { "enabled": true, "chance": 0.8, "cooldown_seconds": 3.0, "slope_chain": true },
+      "rocket_jump": { "enabled": true, "min_health": 45, "cooldown_seconds": 3.0, "optional_chance": 0.0 },
+      "navigation": { "goal_arrival_vertical_m": 2.0, "level_mismatch_m": 2.0, "max_climb_step_rise_m": 2.5, "max_drop_step_m": 30.0 }
+    }
+  },
+  "ultra_elite": {
+    "inherits": "elite",
+    "reaction_delay": 0.20,
+    "aim_error_deg": 0.02,
+    "turn_speed_deg_per_sec": 2200.0,
+    "fire_cadence_multiplier": 1.5,
+    "fire_interval_ticks": 3,
+    "dash_chance": 0.15,
+    "dash_cooldown_ticks": 300,
+    "techniques": {
+      "bhop": { "enabled": true, "start_chance_per_tick": 0.03 },
+      "rocket_jump": { "optional_chance": 0.02 }
+    }
+  }
+},
+"profiles": [
+  { "id": "tdm_ultra", "skill_tier": "ultra_elite", "shared_enemy_knowledge": true }
+]
+```
+
+Rules:
+
+- `inherits` is resolved before explicit fields.
+- Per-profile `techniques` override the tier values.
+- `dash_chance` and `dash_cooldown_ticks` remain for compatibility; when a
+  `techniques.dash` field is present it wins.
+- `rocket_jump.optional_chance` is zero by default for normal profiles. It is
+  enabled only after a measured self-damage and death check.
+- The file is JSONC and may contain comments. A writer must preserve comments or
+  refuse to write; a generic JSON dump is not an acceptable editor.
+
+### 17.2 `config/npc-difficulty.json`
+
+The write-safe global fallback block is `techniques` with the same field names.
+It is used only when the active profile does not supply a value. It is not a
+second per-profile tuning surface.
+
+### 17.3 Live edit evidence
+
+- A config edit changes the next decision without a rebuild or NPC respawn.
+- `npc.technique` reports the chosen technique, the config revision, and the
+  resolved values for that decision.
+- `npc.technique-blocked` reports why a candidate was not eligible.
+- The literal gate fails if a new gameplay number appears in a decision file.
+
+Evidence contract:
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `npc.technique` | on a technique change, or 1 Hz per actor | actor, team, profile, technique, eligible techniques, config revision, resolved chance/cooldown | the chosen technique and its config values |
+| `npc.technique-blocked` | on a blocked candidate, change-edge | actor, technique, reason, cooldown, ability, route, health, ammo | why variety is unavailable |
+| `npc.movement-metric` | 1 Hz per actor | bhop/dash/down-dash/air-dash counts, air gain, jump count | the observed mix and speed gain |
+| `npc.config.rejected` | on an invalid field | file, field, value, reason, previous value | no silent fallback |
+
+Bad/inaccuracy indicators:
+
+- one technique above the configured dominance share for a long window;
+- zero bhop/rocket/slope/down-dash in a scenario whose profile enables them;
+- a valid JSON edit with no `npc.technique` value change on the next decision;
+- a new gameplay literal in a decision file;
+- any technique applied without the shared ability/cooldown gate.
+
+## 18. Level-aware navigation (2026-12-03)
+
+NPCs must treat the world as 3D when deciding whether a goal is reached. The
+current navigator uses planar distance only and reports a target 40-60 m above
+or below as `replan_reason="finished"`; the actor then walks at the wrong Z.
+That is a navigation defect, not a target-selection preference.
+
+Rules:
+
+1. **Arrival is 3D.** A goal is reached only when planar distance is within the
+   planar tolerance **and** `abs(goal.z - actor.z)` is within
+   `techniques.navigation.goal_arrival_vertical_m`.
+2. **A cached path is complete only when its endpoint is on the goal's level.**
+   An endpoint Z difference above `level_mismatch_m` is not completion.
+3. **No planar-only finish.** Horizontally inside tolerance but vertically
+   outside it must produce a vertical step or a replan, never `finished`.
+4. **Explicit vertical intent.** The navigator reports `up`, `down`, or `none`.
+5. **Up:** use the existing climb-step search, bounded by
+   `max_climb_step_rise_m` and the actor's legal jump/dash/rocket reach.
+6. **Down:** add a drop-step search. Route to a reachable lower surface toward
+   the goal, then use the existing drop/down-dash traversal.
+7. **Stacked floors:** do not skip the only vertical link as an "unreachable
+   stacked floor"; keep it as a traversal target.
+8. **Route quality:** a route that ends on a different level than the goal is
+   rejected in favor of a vertical step or a replan.
+9. **No invented routes:** disconnected levels report no route; do not
+   fabricate a path through solid geometry.
+10. **Evidence:** emit `npc.nav.level-mismatch` with actor, goal, waypoint,
+    plan endpoint, nearest surface, delta, chosen direction, and reason. Rate
+    limit it to 1 Hz per actor.
+
+Physical compatibility:
+
+- Down-dash into a normal slope is intentionally allowed to launch; do not add
+  safety logic that removes it (`docs/specs/movement/movement.md`).
+- `flat` authored surfaces suppress slope launch; respect the resolved surface
+  type (`docs/specs/movement/surface-traversal.md`).
+- Air strafe remains airborne-only.
+- The host still owns collision, physics, and the fixed 60 Hz tick.
+
+Evidence contract:
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `npc.nav.level-mismatch` | horizontal arrival with remaining vertical error, 1 Hz per actor | actor, goal, waypoint, plan endpoint, nearest surface, delta, direction, chosen step | the vertical error and the chosen correction |
+| `npc.nav.goal-reached` | goal reached | actor, goal, planar distance, vertical delta, tolerance | arrival required both axes |
+| `npc.movement-decision` | 1 Hz per actor | goal, nav height delta, position, velocity, path state | the actor actually moved toward the goal level |
+| `npc.climb-step` / `npc.rocket-jump` | on a vertical step/launch | rise, jump reach, origin, goal | the vertical traversal path used |
+
+Bad/inaccuracy indicators:
+
+- `replan_reason="finished"` or `npc.nav.goal-reached` with vertical error above
+  `level_mismatch_m`;
+- an actor pacing at the same X/Y for a full window while the goal is on another
+  level;
+- a route endpoint on a different level than the goal;
+- an invented route through solid geometry.
+
+Acceptance:
+
+- On mimita-pipes, an NPC whose target is on another level routes to a ramp,
+  drop, or climb and reduces `abs(goal.z - actor.z)`.
+- No `npc.nav.goal-reached` or `replan_reason="finished"` remains when the
+  vertical error is above `level_mismatch_m`.
+- `npc.nav.level-mismatch` appears only when no legal route exists.
+- Client and server agree on the resolved surface and the actor's level.
+
+## Decision log
+
+- 2026-12-03 — NPC decision logic is C++; all tunable numbers are JSON and
+  live-reloaded. Per-profile values live in `config/behavior-profiles.json`
+  (`skill_tiers` and `techniques`); global fallbacks live in
+  `config/npc-difficulty.json`; physical movement values remain in
+  `config/movement/*.json`. No parallel NPC tuning file. Movement-technique
+  arbitration belongs to the hot `npc-behavior` module. Context
+  `ctx-39fdb05965b5`, `ctx-8e89d8dbabcf`, `ctx-3580499d7481`; issue
+  `issue-efeaa9effcc3`.
+- 2026-12-03 — NPC navigation arrival is 3D: planar tolerance plus vertical
+  tolerance, no planar-only `finished`, explicit up/down intent, climb and drop
+  steps, and `npc.nav.level-mismatch` evidence. Context
+  `ctx-39fdb05965b5`; issue `issue-efeaa9effcc3`.
 

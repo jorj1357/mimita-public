@@ -487,8 +487,13 @@ void registerVehicleCommands()
                 return;
             }
             VehicleInput input;
-            input.throttle = std::clamp(throttle, 0.0f, 1.0f);
-            input.brake = std::clamp(brake, 0.0f, 1.0f);
+            // Signed throttle: negative travels through the brake channel so
+            // physics still gets drive = throttle - brake and the drivetrain
+            // clamp (0..1) cannot eat a reverse command.
+            const float signedThrottle = std::clamp(throttle, -1.0f, 1.0f);
+            input.throttle = std::max(0.0f, signedThrottle);
+            input.brake = std::max(std::clamp(brake, 0.0f, 1.0f),
+                                   std::max(0.0f, -signedThrottle));
             input.steer = std::clamp(steer, -1.0f, 1.0f);
             input.clutch = std::clamp(clutch, 0.0f, 1.0f);
             input.handbrake = std::clamp(handbrake, 0.0f, 1.0f);
@@ -861,23 +866,11 @@ void registerVehicleCommands()
                 Terminal::instance().addLog("[VEHICLE] not in a car");
                 return;
             }
-            if (::mimita::game::mpContextPtr() &&
-                ::mimita::game::mpContextPtr()->active)
-            {
-                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
-                                               "va_ball_pass");
-                Terminal::instance().addLog("[VEHICLE] ball pass requested");
-            }
-            else
-            {
-                Terminal::instance().addLog(
-                    "[VEHICLE] ball pass requires a server");
-            }
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Physics, StructuredLevel::Important,
-                "vehicle.ballpass.request", std::to_string(id),
-                "client requested a server ball pass", 0,
-                {{"vehicle_id", id}});
+            const bool sent = VehicleSystem::instance().requestArenaBallPass(
+                id, "terminal", 0);
+            Terminal::instance().addLog(sent
+                ? "[VEHICLE] ball pass requested"
+                : "[VEHICLE] ball pass requires a server");
         }
     });
 

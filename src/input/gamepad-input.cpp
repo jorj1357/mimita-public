@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -470,15 +471,34 @@ bool GamepadInput::reloadConfig()
         mCaptureMode = root.value("capture_mode", mCaptureMode);
         if (mCaptureMode != "always" && mCaptureMode != "focused")
             mCaptureMode = "focused";
+        // Run-scoped override for local freeplay. Networked clients keep the
+        // config default ("focused"); a dev-launch mode that runs a single
+        // visible freeplay session may ask for "always" so clicking another
+        // window does not silently zero the pad.
+        const char* captureOverride = std::getenv("MIMITA_INPUT_CAPTURE");
+        const char* captureSource = "config";
+        if (captureOverride &&
+            (std::strcmp(captureOverride, "always") == 0 ||
+             std::strcmp(captureOverride, "focused") == 0))
+        {
+            mCaptureMode = captureOverride;
+            captureSource = "env:MIMITA_INPUT_CAPTURE";
+        }
         StructuredLogger::instance().writeEvent(
             StructuredCategory::General, StructuredLevel::Important,
             "input.gamepad.capture_mode", "gamepad",
             "gamepad capture policy loaded", 0,
             {{"capture_mode", mCaptureMode},
              {"default", "focused"},
+             {"source", captureSource},
              {"config", mConfigPath}});
         const float defaultDeadzone =
             root.value("deadzone", 0.15f);
+        mTriggerReleaseSnap = std::clamp(
+            root.value("triggerReleaseSnap", mTriggerReleaseSnap), 0.0f, 0.5f);
+        mTriggerCalibrationFrames = std::max(
+            1, root.value("triggerCalibrationFrames",
+                          mTriggerCalibrationFrames));
         if (root.contains("bindings") && root["bindings"].is_object())
         {
             for (auto it = root["bindings"].begin();
@@ -652,7 +672,23 @@ void GamepadInput::clearVirtualState()
 
 void GamepadInput::updateTriggerCalibration()
 {
-    constexpr int kCalibrationFrames = 30;
+    // Both real backends own an explicit, sticky trigger convention:
+    //   raw DualShock 4 HID (device -2): 0.0 released .. 1.0 pressed
+    //   GLFW standard mapping:          -1.0 released .. +1.0 pressed
+    // They never need a measured rest, and a live rest must never be learned
+    // from a pressed sample (that regression collapsed a held R2 to 0.0).
+    // Only an unknown raw GLFW joystick falls back to a measured window.
+    if (mDeviceId == -2 || mStandardMapping)
+    {
+        mCalibrationFrames = 0;
+        for (AxisCalibration& cal : mAxisCal)
+            cal = AxisCalibration{};
+        return;
+    }
+    constexpr int kDefaultCalibrationFrames = 30;
+    const int calibrationFrames =
+        std::max(1, mTriggerCalibrationFrames > 0 ? mTriggerCalibrationFrames
+                                                  : kDefaultCalibrationFrames);
     for (int axis = 0; axis < mAxisCount && axis < 16; ++axis)
     {
         const float observed = mAxes[axis];
@@ -667,19 +703,18 @@ void GamepadInput::updateTriggerCalibration()
         }
         else
         {
-            // Do not freeze the rest value on the first frame. Some pads
-            // report -1 for a trigger on their first poll and settle to 0 on
-            // the next one; freezing -1 made a released trigger read 0.578
-            // forever. Use the latest sample as rest and keep learning travel.
-            cal.rest = observed;
+            // Unknown backend: latch the lowest released sample as rest and
+            // keep widening travel. Taking the minimum means a held trigger
+            // can never become its own rest value.
+            cal.rest = std::min(cal.rest, observed);
             cal.lo = std::min(cal.lo, observed);
             cal.hi = std::max(cal.hi, observed);
         }
     }
-    if (mCalibrationFrames < kCalibrationFrames)
+    if (mCalibrationFrames < calibrationFrames)
     {
         ++mCalibrationFrames;
-        if (mCalibrationFrames == kCalibrationFrames)
+        if (mCalibrationFrames == calibrationFrames)
             finishTriggerCalibration();
     }
 }
@@ -744,8 +779,99 @@ void GamepadInput::finishTriggerCalibration()
          {"axes", axes}});
 }
 
+const char* GamepadInput::backendName() const
+{
+    if (mDeviceId == -2)
+        return "raw_hid";
+    if (mStandardMapping)
+        return "glfw_standard";
+    if (mRawOnly)
+        return "glfw_raw";
+    return mConnected ? "unknown" : "none";
+}
+
+void GamepadInput::resolveStandardTriggerMode()
+{
+    if (!mStandardTriggerMode.empty() || mAxisCount <= 5)
+        return;
+    const float brakeAxis = mAxes[4];
+    const float throttleAxis = mAxes[5];
+    if (!std::isfinite(brakeAxis) || !std::isfinite(throttleAxis))
+        return;
+    // The released trigger is the lowest of the two. A held trigger cannot
+    // hide the convention because the other one is released.
+    const float lowest = std::min(brakeAxis, throttleAxis);
+    const char* resolved = nullptr;
+    if (lowest <= -0.5f)
+        resolved = "signed";
+    else if (lowest <= 0.15f)
+        resolved = "axis01";
+    if (!resolved)
+        return;  // both triggers look pressed; wait for a released sample
+    mStandardTriggerMode = resolved;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "input.gamepad.trigger_convention", "gamepad",
+        "GLFW standard trigger convention resolved from a released sample", 0,
+        {{"backend", "glfw_standard"},
+         {"mode", mStandardTriggerMode},
+         {"device_id", mDeviceId},
+         {"name", mName},
+         {"raw_brake_axis", brakeAxis},
+         {"raw_throttle_axis", throttleAxis}});
+}
+
+void GamepadInput::triggerTravel(int axis, float& rest, float& lo, float& hi,
+                                 const char*& convention) const
+{
+    if (mDeviceId == -2)
+    {
+        rest = 0.0f;
+        lo = 0.0f;
+        hi = 1.0f;
+        convention = "axis01";
+        return;
+    }
+    if (mStandardMapping)
+    {
+        if (mStandardTriggerMode == "axis01")
+        {
+            rest = 0.0f;
+            lo = 0.0f;
+            hi = 1.0f;
+            convention = "axis01";
+        }
+        else if (mStandardTriggerMode == "signed")
+        {
+            rest = -1.0f;
+            lo = -1.0f;
+            hi = 1.0f;
+            convention = "signed";
+        }
+        else
+        {
+            rest = 0.0f;
+            lo = 0.0f;
+            hi = 1.0f;
+            convention = "unresolved";
+        }
+        return;
+    }
+    const AxisCalibration& cal = mAxisCal[axis];
+    rest = cal.rest;
+    lo = cal.lo;
+    hi = cal.hi;
+    convention = cal.valid ? "measured" : "uncalibrated";
+}
+
 void GamepadInput::logState(const char* reason)
 {
+    float throttleRest = 0.0f, throttleLo = 0.0f, throttleHi = 1.0f;
+    float brakeRest = 0.0f, brakeLo = 0.0f, brakeHi = 1.0f;
+    const char* throttleConvention = "axis01";
+    const char* brakeConvention = "axis01";
+    triggerTravel(5, throttleRest, throttleLo, throttleHi, throttleConvention);
+    triggerTravel(4, brakeRest, brakeLo, brakeHi, brakeConvention);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::General, StructuredLevel::Important,
         "input.gamepad.state", "gamepad",
@@ -754,13 +880,26 @@ void GamepadInput::logState(const char* reason)
          {"virtual", mVirtual},
          {"name", mName},
          {"device_id", mDeviceId},
+         {"backend", backendName()},
          {"standard_mapping", mStandardMapping},
          {"raw_fallback", mRawOnly},
+         {"muted", muted()},
+         {"capture_mode", mCaptureMode},
          {"axis_count", mAxisCount},
          {"button_count", mButtonCount},
          {"raw_throttle_axis", mAxisCount > 5 ? mAxes[5] : 0.0f},
          {"raw_brake_axis", mAxisCount > 4 ? mAxes[4] : 0.0f},
-         {"trigger_calibrated", mAxisCal[4].valid && mAxisCal[5].valid},
+         {"throttle_rest", throttleRest},
+         {"throttle_lo", throttleLo},
+         {"throttle_hi", throttleHi},
+         {"throttle_convention", throttleConvention},
+         {"brake_rest", brakeRest},
+         {"brake_lo", brakeLo},
+         {"brake_hi", brakeHi},
+         {"brake_convention", brakeConvention},
+         {"trigger_calibrated",
+          mDeviceId == -2 || mStandardMapping ||
+              (mAxisCal[4].valid && mAxisCal[5].valid)},
          {"throttle", value("throttle")},
          {"brake", value("brake")},
          {"steer", value("steer")},
@@ -825,7 +964,10 @@ void GamepadInput::poll()
 #if defined(_WIN32)
     // Raw-HID fallback: a Bluetooth DS4 can be present and standard-mapped in
     // GLFW while every GLFW axis stays idle. Once selected, the raw HID state
-    // is authoritative and the GLFW path is only a fallback.
+    // is authoritative and the GLFW path is only a fallback. A flip happens
+    // only after the HID device is silent for more than a second (hidDs4Read
+    // closes the handle); because the trigger convention is derived from the
+    // active backend, that flip cannot blank or invert throttle/brake.
     auto applyHidState = [this]() -> bool
     {
         HidDs4Device& hid = hidDs4();
@@ -848,6 +990,7 @@ void GamepadInput::poll()
         {
             mCalibratedDeviceId = mDeviceId;
             mCalibrationFrames = 0;
+            mStandardTriggerMode.clear();
             for (AxisCalibration& cal : mAxisCal)
                 cal = AxisCalibration{};
             mLoggedConnectionState = false;
@@ -922,6 +1065,7 @@ void GamepadInput::poll()
         // trusting any trigger value.
         mCalibratedDeviceId = device;
         mCalibrationFrames = 0;
+        mStandardTriggerMode.clear();
         for (AxisCalibration& cal : mAxisCal)
             cal = AxisCalibration{};
     }
@@ -947,6 +1091,7 @@ void GamepadInput::poll()
             if (mButtons[i])
                 standardActive = true;
         }
+        resolveStandardTriggerMode();
 
         // A Bluetooth "Wireless Controller" can be present with a standard
         // mapping while GLFW reports every axis as zero. Read the raw joystick
@@ -1076,7 +1221,7 @@ float GamepadInput::axisValue(int axis, bool trigger, bool invert,
 {
     if (axis < 0 || axis >= mAxisCount || axis >= 16)
         return 0.0f;
-    float value = mAxes[axis];
+    const float value = mAxes[axis];
     if (!std::isfinite(value))
         return 0.0f;
 
@@ -1086,14 +1231,35 @@ float GamepadInput::axisValue(int axis, bool trigger, bool invert,
         const float span = std::max(
             std::clamp(upperDeadzone, deadzone + 0.01f, 1.0f) - deadzone,
             0.01f);
-        return std::clamp((raw - deadzone) / span, 0.0f, 1.0f);
+        const float unit = std::clamp((raw - deadzone) / span, 0.0f, 1.0f);
+        // Release snap: at or below the configured snap the trigger is
+        // released. This stops a noisy wireless trigger from holding a small
+        // throttle.
+        return unit <= mTriggerReleaseSnap ? 0.0f : unit;
     };
 
-    // Calibrated triggers ("auto"): released is exactly where the axis rests,
-    // full travel is the observed extreme. This is what stops a pad whose
-    // triggers rest at 0 from reading as half pressed forever.
-    if (trigger && mode == "auto")
+    if (trigger)
     {
+        // The wire convention belongs to the backend, not to a guessed
+        // sample window. A released trigger must stay released even while
+        // the other trigger is held.
+        std::string resolved = mode;
+        if (resolved == "auto")
+        {
+            if (mDeviceId == -2)
+                resolved = "axis01";        // raw DS4 HID: 0.0 .. 1.0
+            else if (mStandardMapping)
+                resolved = mStandardTriggerMode;  // resolved once per device
+        }
+        if (resolved == "axis01")
+            return remap01(std::clamp(value, 0.0f, 1.0f));
+        if (resolved == "signed")
+            return remap01(std::clamp((value + 1.0f) * 0.5f, 0.0f, 1.0f));
+        if (resolved == "combined")
+            return remap01(std::clamp(value * sign, 0.0f, 1.0f));
+
+        // Unknown backend (raw, non-standard GLFW joystick). Use the
+        // latched released rest that updateTriggerCalibration maintains.
         const AxisCalibration& cal = mAxisCal[axis];
         if (!cal.valid)
             return 0.0f;
@@ -1103,29 +1269,8 @@ float GamepadInput::axisValue(int axis, bool trigger, bool invert,
         return remap01(std::clamp((value - cal.rest) / travel, 0.0f, 1.0f));
     }
 
-    if (invert)
-        value = -value;
-
-    // "axis01": the device already reports a 0..1 axis (a DS4 over Bluetooth
-    // does; treating that as -1..1 put both triggers at 0.5 at rest, which made
-    // drive = throttle - brake cancel out).
-    if (mode == "axis01")
-        return remap01(std::clamp(value, 0.0f, 1.0f));
-
-    // "combined": both triggers on one axis, one half each.
-    if (mode == "combined")
-    {
-        const float raw = std::clamp(value * sign, 0.0f, 1.0f);
-        return remap01(raw);
-    }
-
-    if (trigger)
-    {
-        // Legacy: signed axis where -1 is released.
-        const float raw = std::clamp((value + 1.0f) * 0.5f, 0.0f, 1.0f);
-        return remap01(raw);
-    }
-    return applyDeadzone(value, deadzone, upperDeadzone);
+    const float deadzoned = invert ? -value : value;
+    return applyDeadzone(deadzoned, deadzone, upperDeadzone);
 }
 
 void GamepadInput::logPoll()
@@ -1160,6 +1305,10 @@ void GamepadInput::logPoll()
          {"axes", axes},
          {"throttle", value("throttle")},
          {"brake", value("brake")}});
+    // The spec requires a trusted throttle/brake snapshot at least once per
+    // second even when the pad is idle, so a released pad can be distinguished
+    // from a pad whose trigger normalization collapsed.
+    logState("periodic gamepad state");
 }
 
 void GamepadInput::logAxes()

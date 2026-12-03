@@ -18,9 +18,11 @@ Entries: 2
 ## Entry 2 - Vehicle trigger calibration learned a pressed trigger as rest
 
 - Recorded: 2026-12-03
-- Status: OPEN - controller triggers decode to 0 while held.
+- Status: FIX IMPLEMENTED in source; visible runtime proof pending. No
+  `runtime_proven` claim yet.
 - Summary: Live R2/L2 raw axes reach 1.0 while normalized throttle/brake stay
   0.0. The trigger rest value is updated every poll, so a pressed value becomes
-  the rest value.
+  the rest value. Fix: explicit per-backend convention, released-rest latch,
+  source-valid keyboard/pad merge.
 - Detail:
   [vehicle-trigger-calibration-REG-2026-12-03.md](vehicle-trigger-calibration-REG-2026-12-03.md)

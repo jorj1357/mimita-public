@@ -276,16 +276,24 @@ milestone-1 schema remains readable for compatibility.
 ## Why v2
 
 One inline `disasters[]` array is fine for one prototype disaster and unusable
-for hundreds of disasters. v2 makes each disaster a file, keeps the mode pack as
-the mode identity, and lets a bad disaster fail alone without taking down the
+for hundreds of disasters. v2 makes each disaster a package, keeps the mode pack
+as the mode identity, and lets a bad disaster fail alone without taking down the
 mode.
 
 ## Catalog location
 
 ```text
-config/mode-packs/<pack-id>.json          mode identity + lifecycle
-config/disasters/<pack-id>/*.json         one disaster per file
+config/mode-packs/<pack-id>.json                       mode identity + lifecycle
+config/disasters/<pack-id>/<disaster-id>/config.json   disaster definition
+config/disasters/<pack-id>/<disaster-id>/manifest.json content identity/files
+config/disasters/<pack-id>/<disaster-id>/...           models/audio/textures/decals
+config/disasters/<pack-id>/<disaster-id>.json          simple JSON-only legacy form
 ```
+
+The folder form is canonical for disasters with assets. The single-file form is
+allowed for JSON-only disasters. The folder wins when both exist. Asset
+manifests, hashes, versions, backups, and client sync are owned by
+[`disaster-packages.md`](disaster-packages.md).
 
 The mode pack declares:
 
@@ -295,7 +303,7 @@ The mode pack declares:
 
 An empty `disaster_catalog` keeps the legacy inline `disasters[]` behavior.
 
-## Disaster file
+## Disaster package
 
 ```json
 {
@@ -307,20 +315,26 @@ An empty `disaster_catalog` keeps the legacy inline `disasters[]` behavior.
   "tags": ["fire", "falling", "physical"],
   "weight": 10,
   "cooldown_rounds": 8,
-  "hazards": [
+  "primitives": [
     {
-      "type": "falling_blocks",
+      "type": "spawn_physics_body",
+      "shape": "box",
       "count": 24,
       "start_seconds": 0.5,
       "interval_seconds": 0.4,
-      "size": [1.5, 1.5, 1.5],
+      "size_m": [1.5, 1.5, 1.5],
       "mass_kg": 800,
-      "contact_damage": 80,
       "lifetime_seconds": 8,
       "cleanup": "despawn"
+    },
+    {
+      "type": "contact_damage",
+      "source": "spawned_bodies",
+      "damage_scale": 0.01,
+      "effect": "impact_spark"
     }
   ],
-  "presentation": {
+  "environment": {
     "banner_audio": "ui/click",
     "music": "",
     "fog": false
@@ -336,45 +350,61 @@ An empty `disaster_catalog` keeps the legacy inline `disasters[]` behavior.
 }
 ```
 
-Required fields: `schema_version`, `id`, `name`, `duration_seconds`, `hazards`
-(non-empty), `reward.survive_points`.
+Required fields: `schema_version`, `id`, `name`, `duration_seconds`,
+`primitives` (non-empty), `reward.survive_points`.
+
+`hazards[]` is accepted as a legacy alias for `primitives[]` during migration,
+but new content uses `primitives[]`.
 
 `duration_seconds` is bounded (initially 5–120) and the mode may narrow it. A
 disaster without a `weapon_pool` is valid; the old non-empty `weapon_pool`
 requirement is removed for survival disasters.
 
-## Hazard descriptor
+## Primitive descriptor
 
-All hazards share:
+The primitive vocabulary and execution model are owned by
+[`disaster-primitives.md`](disaster-primitives.md). This section only defines the
+catalog-level wrapper.
+
+All primitives share:
 
 | Field | Meaning |
 |---|---|
-| `type` | compiled hazard id |
+| `type` | compiled primitive id |
 | `tags` | optional presentation/chat tags |
 | `count` | maximum simultaneous instances |
 | `start_seconds` | delay from GO |
 | `interval_seconds` | spawn/trigger cadence |
 | `duration_seconds` | lifetime or active window |
 | `region` | authored region id, or `arena` |
-| `budget` | per-hazard caps |
+| `budget` | per-primitive caps |
 | `cleanup` | `despawn`, `reset_group`, or `map_reset` |
 | `params` | type-specific values |
 
 Initial compiled types:
 
 ```text
-falling_blocks
-pursuer_npc
+spawn_model
+spawn_physics_body
+spawn_npc
+timed_fuse
+contact_damage
 area_damage
 projectile_volley
 infection
 moving_wall
 safe_zone
-celestial_impact
+fog
+beam
+decal
+shockwave
+sound
+cleanup
 ```
 
 Unknown types reject that disaster entry with a diagnostic. They do not fail the
-whole catalog.
+whole catalog. The full parameters, ordering, and evidence are owned by
+[`disaster-primitives.md`](disaster-primitives.md).
 
 ## Selection and repetition
 
@@ -401,28 +431,40 @@ reward.survive
 map.reset
 presentation.announce
 music.playlist
-hazard.falling_blocks
-hazard.pursuer_npc
-hazard.area_damage
-hazard.projectile_volley
-hazard.infection
-hazard.celestial_impact
+primitive.spawn_model
+primitive.spawn_physics_body
+primitive.spawn_npc
+primitive.timed_fuse
+primitive.contact_damage
+primitive.area_damage
+primitive.projectile_volley
+primitive.infection
+primitive.moving_wall
+primitive.safe_zone
+primitive.fog
+primitive.beam
+primitive.decal
+primitive.shockwave
+primitive.sound
+primitive.cleanup
 ```
 
 A manifest may declare only ids the compiled server can execute. Unknown ids
-fail the pack load. A disaster file may reference a hazard type only if the
+fail the pack load. A disaster file may reference a primitive type only if the
 compiled server has that handler.
 
 ## Validation and failure
 
-- Parse every disaster file in sorted order.
-- A malformed file is skipped and reported with path/id/reason.
+- Parse every disaster file/folder in sorted order.
+- A malformed package is skipped and reported with path/id/reason.
 - Duplicate disaster ids across a catalog are rejected.
-- Unknown hazard types, missing required fields, over-budget counts, and
-  unsupported schema versions reject that entry.
+- Unknown primitive types, missing required fields, over-budget counts, bad
+  manifests, and unsupported schema versions reject that entry.
 - The catalog and the mode pack are separate atomic units. A bad catalog keeps
   the last valid catalog; a bad pack keeps the last valid pack.
 - Hot reload applies at a safe boundary; do not swap a disaster mid-round.
+- Package hashes/versions/backups follow
+  [`disaster-packages.md`](disaster-packages.md).
 
 ## Evidence
 
@@ -449,26 +491,34 @@ Accuracy:
 
 ## Acceptance
 
-1. Add three valid disaster files; all load and can be selected.
-2. Add one malformed file; it is skipped, the rest load, and the loop continues.
-3. Add an unknown hazard type; only that disaster is rejected.
+1. Add three valid disaster files/packages; all load and can be selected.
+2. Add one malformed package; it is skipped, the rest load, and the loop
+   continues.
+3. Add an unknown primitive type; only that disaster is rejected.
 4. Same seed and number selects the same disaster.
 5. The previous disaster never repeats immediately.
 6. A disaster without `weapon_pool` loads and runs.
 7. Over-budget content is rejected with the exact budget.
 8. Hot reload does not mutate an active round.
-9. No mode-name branch exists in selection or hazard dispatch.
+9. No mode-name branch exists in selection or primitive dispatch.
+10. A package with a bad manifest/hash rejects only that version; the previous
+    valid version remains.
 
 ## Related specifications
 
 - [Survive the Disasters](survive-the-disasters.md)
 - [Survive arena](survive-arena.md)
+- [Disaster primitives](disaster-primitives.md)
+- [Disaster packages](disaster-packages.md)
 - [Celestial impact](disaster-celestial-impact.md)
+- [Decals and beams](../effects/decals-and-beams.md)
 - [Server notifications](../networking/server-notifications.md)
 
 ## Decision log
 
-- 2026-12-03 — New disasters are one file each under
-  `config/disasters/<pack-id>/`; inline `disasters[]` remains legacy; invalid
-  entries fail alone; selection is a deterministic no-repeat bag. Context
-  `ctx-6914372d2adf`.
+- 2026-12-03 — New disasters are package folders under
+  `config/disasters/<pack-id>/<disaster-id>/` with `config.json` and optional
+  `manifest.json`/assets; simple JSON-only disasters may use one file. Inline
+  `disasters[]` remains legacy. `primitives[]` replaces `hazards[]` as the
+  canonical list; invalid entries fail alone; selection is a deterministic
+  no-repeat bag. Context `ctx-6914372d2adf`.

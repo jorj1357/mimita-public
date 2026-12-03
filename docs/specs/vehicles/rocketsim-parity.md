@@ -316,6 +316,26 @@ an explicit validity flag: in its miss branch, the RL wheel update resets
 old `contactPoint`. The new trace must write `contact_point: null` (or an
 equivalent invalid marker) when `ray_hit` is false.
 
+### Truth-layer landing, rest, bounce, and ball events (2026-12-03)
+
+- `vehicle.landing` now carries the full `wheels` contact records,
+  `wheel_contact_z_spread_m`, `support_plane_ok`, `edge_contact`, and
+  `contact_parts` (`wheels`, `partial_wheels`, `chassis`).
+- `vehicle.landing.edge` is the bad event for a landing with partial wheel
+  support or a contact-height spread above 2 cm.
+- `vehicle.rest` now carries `rest_pose` (`wheels`, `roof`, `edge`), the
+  `wheels` records, the contact spread, and `support_plane_ok`.
+  `vehicle.rest.edge` is the bad event for any rest that is neither stable
+  wheels nor roof.
+- `vehicle.physics.bounce_detected` is the real wheel-ground rebound event:
+  `vz_before`, `vz_after`, `rebound_mps`, `contact_part`, and `apex_height_m`.
+  `vehicle.bounce` remains the periodic wheel sample and is not a bounce event.
+- `arena.ball.reset` with `reason=out_of_bounds` returns the authored ball to
+  its spawn when it leaves the arena bounds or crosses the kill plane. It
+  records the position and velocity before the reset.
+- The evidence is only valid when the client/server journals contain the event
+  for the pinned build and run; a source change alone is not proof.
+
 ### Opt-in per-tick trace
 
 **Toggle:** add a dedicated `vehicle_physics` structured-log category, default
@@ -1043,3 +1063,5 @@ decision log, is the creator-approved behavior.
 | 2026-12-02 | Resolve contradictions first and reorganize this spec; move older conflicting rules to history; creator driving judgment decides feel; creator drives before agent repeats the same route after repeated acceptance; review numeric limits with creator; avoid vehicle-specific rules; consider library integration only when evidence supports it; include 240 FPS / 60 Hz gates in every pass | Creator's answers to the ten-question spec interview | `ctx-db6aa4a7aa3e`; `issue-e5a086b0a441` |
 | 2026-12-02 | Vehicle input is device-agnostic with the creator's stated controller bindings; held jump raises initial jump; an air jump requires four-wheel surface contact then departure; no visible jitter from any supported view; two-wheel driving may occur in motion but side-rest is never accepted; continuous boost should produce smooth sustained surface transitions without special-case vehicle physics | Creator's control and handling clarification; exact air-jump surface scope and route inputs remain open | `issue-e5a086b0a441` |
 | 2026-12-02 | Two-wheel balance while moving is allowed; wheel-ground landings have zero wheel bounce; the only requested wheel-contact bounce exception is all-four-wheel ball contact; a temporary wheel-contact force holds on floor/wall/ceiling until gravity wins | Creator clarification; physical rebound versus aerial jump/flip reset meaning remains open | `issue-e5a086b0a441` |
+| 2026-12-03 | Add truth-layer landing/rest/bounce and ball out-of-bounds events before tuning behavior; `vehicle.bounce` is a periodic sample, `vehicle.physics.bounce_detected` is the real rebound event | Aggregated wheel counts and a periodic sample cannot prove whether a landing bounced or rested on an edge; the live ball fell to z=-60 with no reset | Run `20261203_170530_01`; `issue-e5a086b0a441` |
+| 2026-12-03 | Treat support-plane agreement from wheel contact normals, not contact-height spread alone, when classifying an edge | A car resting on a ramp has different wheel contact heights but one shared plane; height spread alone would falsely flag it | `vehicle.landing.edge`/`vehicle.rest.edge` implementation |

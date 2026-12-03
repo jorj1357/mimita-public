@@ -4,7 +4,8 @@
 platform.
 **Audience:** vehicle, animation, input, map-editor, NPC, networking, and
 Skatepark contributors.
-**Status:** deferred desired behavior; no first-playable BMX slice yet.
+**Status:** DRAFT — GTA-like direction and tool integration are specified;
+implementation and tuning are deferred. No first-playable BMX slice yet.
 **Does not:** require a BMX-specific physics engine, duplicate the skateboard
 input contract, or move BMX ahead of the online car.
 
@@ -93,10 +94,62 @@ BMX template's physical values.
 - BMX-specific damage and destruction,
 - procedurally generated skatepark content.
 
+## GTA-like direction — 2026-12-03
+
+The first BMX target is a **GTA-style arcade bike**, not a bicycle simulation.
+
+- easy to mount and ride
+- readable acceleration/braking
+- stable at speed
+- controllable lean and airborne rotation
+- forgiving landing
+- tweakable values so it can be made more fun with crazy numbers
+- the same tool/inventory/hotbar/pickup path as the skateboard
+
+### Controls
+
+| Input | Grounded | Airborne |
+|---|---|---|
+| `W` | accelerate | limited forward influence |
+| `S` | brake, then reverse | brake/air control |
+| `A` / `D` | steer and lean | rotate about Z |
+| `Space` | jump/hop | no extra action first pass |
+
+Tuning lives in the BMX template/config, not mode code. Values that must be
+tweakable include acceleration, top speed, brake, steering, lean, jump impulse,
+gravity scale, friction, air control, and land tolerance.
+
+### Tool integration
+
+- An unridden BMX is a physical entity.
+- Pickup by walk-over/interact/click adds a `bmx` tool to inventory/hotbar.
+- Using the tool spawns/enters the bike.
+- Dropping it exits/spawns the world entity.
+- Bots may use BMX from their actor preset.
+- The mode may spawn several BMX pickups; each is one idempotent world entity.
+
+### Evidence
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `bmx.spawn` / `.pickup` / `.enter` / `.ride` / `.drop` | lifecycle | `bike`, `player`, `speed`, `grounded`, `request_id` | shared tool/vehicle path |
+| `bmx.tuning.applied` | profile load | `template`, `values` | tweakable data |
+
+Acceptance adds: pickup/hotbar/drop, GTA-like ride feel, crazy tuning values
+without code changes, second-client agreement, bot use, and per-round reset.
+
+## Decision log
+
+- 2026-12-03 — BMX first target is GTA-like arcade bike, tweakable by template,
+  using the same tool/inventory/pickup and vehicle network path. Context
+  `ctx-6914372d2adf`.
+
 ## Related specifications
 
 - [Vehicles](vehicles.md)
 - [Skateboard and BMX controls](vehicles-skateboard.md)
 - [Skatepark](../gamemodes/skatepark.md)
+- [Inventory](../gui/inventory.md)
+- [Tools](../tools/tools.md)
 - [Moving physical objects](../moving-physical-objects/moving-physical-objects.md)
 - [Networking](../networking/networking.md)

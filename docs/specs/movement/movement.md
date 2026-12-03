@@ -47,6 +47,20 @@ Scope: Player-controlled movement, collision, touch resets, knockback interactio
   requirement. Acceptance is event-based: wall contact + repeated jump/dash/
   rocket events and net height gain, with no tunneling.
 
+## NPC technique numbers are not movement physics (2026-12-03)
+
+This file owns the physical movement rules and values. It does not own the
+numbers that decide when an NPC chooses a technique. NPC technique chances,
+cooldowns, hold ticks, enable flags, and weights live in
+`config/behavior-profiles.json` (`techniques.*`) and
+`config/npc-difficulty.json`; the decision logic lives in C++. The NPC layer
+must use these shared physics values rather than copying dash impulse, air
+acceleration, gravity, or speed caps into its own tuning file.
+
+Down-dash into a normal slope remains intentionally allowed to launch. Do not
+add NPC-specific safety logic that removes it; respect the resolved `flat`
+surface rule in `docs/specs/movement/surface-traversal.md`.
+
 ________________
 
 

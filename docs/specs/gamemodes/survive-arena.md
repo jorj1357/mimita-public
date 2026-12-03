@@ -52,6 +52,7 @@ It does not own:
 | Interaction activation | `src/interaction/interaction-system.*` |
 | Physical entity replication | `src/network/physical-entity-replication.cpp`, `multiplayer-physical-entities.cpp` |
 | Destructible reset | `docs/specs/destructible-world/destructible-world.md` |
+| Weldable block house | `docs/specs/destructible-world/weldable-block-structures.md` |
 | Per-round reset groups | none; this spec is the owner |
 
 ## Arena targets
@@ -178,6 +179,29 @@ The global destructible-world reset is not required for this. If destructible
 weld structures are enabled later, the reset group restores them through that
 owner.
 
+## House blocks and destruction modes
+
+The house is authored from engine blocks, not one monolithic GLB, once the
+destruction slice begins.
+
+- Destruction mode `0`: static blockout (first playable).
+- Destruction mode `1`: imported-map holes; opt-in later.
+- Destruction mode `2`: anchored blocks + welds; strong force detaches blocks.
+
+The mode selects `features.destruction_mode` in data. The block/weld/force rules
+are owned by
+[`weldable-block-structures.md`](../destructible-world/weldable-block-structures.md).
+This arena spec only owns placement, reset groups, and the per-round restore.
+
+A block can be:
+- static while anchored;
+- dynamic after its weld breaks;
+- thrown by a projectile/explosion/actor/vehicle/celestial impact;
+- picked up by a future gravity gun;
+- damageable to actors through the shared contact/damage path.
+
+The first playable uses mode `0`; do not block the loop on mode `2`.
+
 ## Good events
 
 | Event | When | Fields | Proves |
@@ -237,8 +261,10 @@ owner.
 - [Map entity editor](../entity-editor/entity-editor.md)
 - [Moving physical objects](../moving-physical-objects/moving-physical-objects.md)
 - [Destructible world](../destructible-world/destructible-world.md)
+- [Weldable block structures](../destructible-world/weldable-block-structures.md)
 - [Interaction system](../interact-system/interact-system.md)
 - [Mode points ledger](../data-saving/mode-points-ledger.md)
+- [Tools](../tools/tools.md)
 
 ## Decision log
 

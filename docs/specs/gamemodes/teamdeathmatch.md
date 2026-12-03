@@ -81,19 +81,25 @@ with living enemies has no target.
 
 ## TDM ultra-elite profile (2026-11-28)
 
-TDM selects the code-owned `ultra_elite` behavior tier through the `tdm_ultra`
-profile. This is deliberately stronger than Fun Counter Strike's elite agents:
-200 ms acquisition, tighter aim error, faster turn/fire/weapon switching, and the
-TDM-only knowledge/aggression flags. See
-`docs/specs/npc-behavior/npc-behavior.md` section 16.
+TDM selects the config-authored `ultra_elite` behavior tier through the
+`tdm_ultra` profile. The tier values live in
+`config/behavior-profiles.json` under `skill_tiers.ultra_elite`; `tdm_ultra` may
+override any field. This is deliberately stronger than Fun Counter Strike's
+elite agents: fast acquisition, tighter aim error, faster turn/fire/weapon
+switching, and the TDM-only knowledge/aggression flags. The starting defaults
+are documented in `docs/specs/npc-behavior/npc-behavior.md` section 16; the
+resolved profile values are authoritative.
 
 - A human shot at an NPC causes that NPC to retaliate immediately; teammates
   that see the attacker join.
-- Inside 50 m, a clear line of sight makes the NPC aware of the human regardless
-  of facing. Fire still requires the NPC's own legal line of sight.
+- Inside the configured `awareness_radius_m` (starting default 50 m), a clear
+  line of sight makes the NPC aware of the human regardless of facing. Fire
+  still requires the NPC's own legal line of sight.
 - The team shares exact enemy positions for target and route knowledge.
-- NPCs dash toward the focus/squad slot on a safe route and do not pace or orbit
-  while closing.
+- NPCs move toward the focus/squad slot on a safe route using the configured
+  optional technique mix (dash, bunny-hop, air strafe, slope launch, downhill
+  down-dash chain, rocket jump). Dash is one option, not the default action, and
+  the squad does not pace or orbit while closing.
 - The missile/rocket/melee rules are unchanged; only the decision layer is
   stronger. This is an NPC-only gameplay-cheat flag, default off outside TDM.
 

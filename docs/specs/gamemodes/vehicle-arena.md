@@ -559,24 +559,35 @@ guessed from live input.
 
 | Backend | Detection | Axes | Released | Pressed | Normalization |
 |---|---|---|---:|---:|---|
-| GLFW standard mapping | `standard_mapping=true`, device id >= 0 | 4/5 | -1.0 | +1.0 | `clamp((raw + 1) / 2, 0, 1)` |
+| GLFW standard mapping | `standard_mapping=true`, device id >= 0 | 4/5 | -1.0 or 0.0 | +1.0 | resolved once: signed `(raw + 1) / 2` or axis01 `raw` |
 | Raw DualShock 4 HID | device id -2, `hidDs4Parse` | 4/5 | 0.0 | 1.0 | `clamp(raw, 0, 1)` |
 
 - `rest` is the released value. Latch it only while the trigger is released;
   never update it from a live pressed sample.
-- Select the normalization explicitly from the active backend. Do not
-  auto-guess the convention from the first 30 frames.
+- Raw DS4 HID always uses `axis01`. A GLFW standard mapping may pass the
+  documented -1..1 trigger through, but some mappings (observed on a Bluetooth
+  DS4) pass the raw 0..1 axis. Resolve the standard convention once per
+  controller from the released extreme of axes 4/5 (the lower of the two is
+  released, so one held trigger cannot hide it) and never revise it from live
+  travel. If both triggers are pressed at selection, report 0 until one is
+  released rather than guessing.
 - Keep backend selection and calibration sticky for the same physical
   controller. A raw-HID/GLFW flip must not learn a new rest or blank throttle.
   Switch backends only after sustained read failure.
 - Use deadzone 0.02, upperDeadzone 0.85, and a release snap at <= 0.03.
+  `deadzone`, `upperDeadzone`, `triggerReleaseSnap`, and
+  `triggerCalibrationFrames` are loaded from `config/input/gamepad.json`; C++
+  holds only the backend-to-convention choice.
 - `input.gamepad.state` must log backend, raw axes 4/5, latched rest, hi/lo,
   and normalized throttle/brake at least once per second.
 - A released pad must log `throttle=0` and `brake=0`; a full R2/L2 press must
   log `1.0` for that channel.
 - Regression evidence: run `20261203_173022` raw HID axis 5 reached 1.0 while
   normalized throttle stayed 0.0; run `20261203_170530_01` logged raw axes 0.0
-  with throttle=brake=0.5783132314682007. The detail record is
+  with throttle=brake=0.5783132314682007. Run `20261203_194029` (generation
+  992) showed the same GLFW-standard 0.578 pair before the raw-HID backend
+  took over, which is why the standard convention is resolved from a released
+  sample instead of assumed signed. The detail record is
   `docs/regressions/vehicles/vehicle-trigger-calibration-REG-2026-12-03.md`.
 
 ### 11.3 Control ownership and coverage (2026-12-03)
@@ -593,15 +604,15 @@ owner was reached.
 | ball cam | vehicle profile + `gamepad.json` | `pollLocalBallCam` | `vehicle.ballcam` |
 | R3 look behind | `gamepad.json` | `src/engine/engine-tick-camera.cpp` | `vehicle.camera.applied` |
 | right-stick swivel | `gamepad.json` + `config/cameras/vehicle-camera.json` | `src/engine/engine-tick-camera.cpp` | `vehicle.camera.applied` |
-| D-pad left freeplay pass | `gamepad.json` (missing) | freeplay pass path (missing) | `arena.ball.pass` |
+| D-pad left freeplay pass | `gamepad.json` button 14 | `VehicleSystem::pollLocalPass` -> `requestArenaBallPass` | `vehicle.ballpass.request`, `arena.ball.pass` |
 
 - The generic coverage contract is
   `docs/specs/dev-loop/search-and-reference-coverage.md`.
 - Run `python devscripts/check-control-coverage.py` after changing a binding,
   action, or consumer. It must report every item as consumed or as a declared
   known gap with an issue id.
-- `passBall` is a declared known gap until the freeplay pass is implemented.
-  It must remain visible in the report; do not hide it with an ignore list.
+- The freeplay pass reuses the existing server predictive throw; the client
+  owns only the press edge and request.
 - Before saying a control is missing, follow the search record in the coverage
   spec: recursive search over `src`, `config`, and `docs`, plus a positive
   control. R3 is camera-owned; throttle is vehicle-owned.
@@ -609,7 +620,9 @@ owner was reached.
 ### 11.4 Focus and capture (2026-12-03)
 
 - Local visible freeplay uses `capture_mode="always"` so clicking another
-  window does not silently kill the car.
+  window does not silently kill the car. The shared config default stays
+  `"focused"`; launch mode 60 sets `MIMITA_INPUT_CAPTURE=always` for that run
+  only, so networked clients are unchanged.
 - Networked clients keep `capture_mode="focused"`, but must show a visible
   `INPUT MUTED - click the game window` state and log
   `input.gamepad.muted` / `input.gamepad.resumed`.
@@ -1450,3 +1463,29 @@ Rationale: the creator selected gravity/momentum support, throttle-driven roof
 recovery, no boost-only righting, and avoidance of vehicle-only rules; the older
 proposals conflict with those choices.
 Evidence/context: `ctx-db6aa4a7aa3e`; `issue-e5a086b0a441`.
+
+### 2026-12-03 - Controls freeze: explicit trigger convention and run-scoped capture
+
+Decision: trigger normalization is selected from the active backend (raw DS4
+HID 0..1, GLFW standard -1..1); no live "rest" is learned for either. The
+keyboard/pad merge drops pad channels when the pad is disconnected or muted.
+Local visible freeplay gets `MIMITA_INPUT_CAPTURE=always` from launch mode 60
+only; the shared `gamepad.json` default stays `"focused"` for networked
+clients.
+Rationale: live rest tracking learned a pressed R2 as rest and collapsed held
+throttle to 0; auto-convention guessing produced the inverse 0.578-at-rest bug.
+A run-scoped override keeps network capture rules intact.
+Evidence/context: `ctx-b733b693c201`; `ctx-dc1acbeeaece`;
+`issue-4b39c4193cd7`; `issue-e5a086b0a441`; run `20261203_173022`.
+
+### 2026-12-03 - Freeplay D-pad left reuses the predictive server pass
+
+Decision: D-pad left (button 14) is `passBall`; the client owns only the press
+edge and calls one shared `VehicleSystem::requestArenaBallPass`, which sends
+the existing `va_ball_pass` server command. The server keeps leading the car's
+velocity. A negative `vehicle_input` throttle is mapped to the brake channel so
+reverse is injectable through the existing drivetrain clamp.
+Rationale: one pass owner serves the terminal, pad, and tests; the predictive
+throw already existed server-side.
+Evidence/context: `ctx-b733b693c201`; `issue-e5a086b0a441`;
+`docs/specs/gamemodes/vehicle-arena.md` section 21.

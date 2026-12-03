@@ -35,6 +35,28 @@ glm::vec3 sProbeKickVelocity(0.0f);
 glm::vec3 sProbeKickSpin(0.0f);
 glm::vec3 sProbeKickPosition(0.0f);
 
+// The authored ball config is cached at spawn so the fixed tick can return an
+// out-of-bounds ball to its spawn without re-reading the map.
+MapObjectiveConfig sBallMapConfig;
+bool sBallMapConfigValid = false;
+struct ArenaBallBounds
+{
+    float maxAbsX = 60.0f;
+    float maxAbsY = 60.0f;
+    float killZ = -10.0f;
+};
+ArenaBallBounds sBallBounds;
+
+bool ballOutOfBounds(const PhysicalEntity& ball)
+{
+    if (!sBallMapConfigValid)
+        return false;
+    const glm::vec3 position(ball.transform[3]);
+    return std::fabs(position.x) > sBallBounds.maxAbsX ||
+           std::fabs(position.y) > sBallBounds.maxAbsY ||
+           position.z < sBallBounds.killZ;
+}
+
 // Convert the authored ball gravity into the per-entity scale the shared
 // object integrator uses. Keeps global object gravity untouched for crates.
 float ballGravityScale(float gravityMps2)
@@ -72,6 +94,23 @@ ArenaBallSpawn spawnFromMap(const MapObjectiveConfig& config, std::string* error
         if (error) *error = "arena ball radius is invalid";
         return 0;
     }
+
+    sBallMapConfig = config;
+    sBallMapConfigValid = true;
+    float maxAbsX = 60.0f;
+    float maxAbsY = 60.0f;
+    for (const ArenaGoalConfig& goal : config.arena.goals)
+    {
+        maxAbsX = std::max(maxAbsX,
+                           std::fabs(goal.center.x) + goal.halfExtents.x +
+                               8.0f);
+        maxAbsY = std::max(maxAbsY,
+                           std::fabs(goal.center.y) + goal.halfExtents.y +
+                               8.0f);
+    }
+    sBallBounds.maxAbsX = maxAbsX;
+    sBallBounds.maxAbsY = maxAbsY;
+    sBallBounds.killZ = std::min(-5.0f, ball.spawn.z - 10.0f);
 
     removeExistingBall();
 
@@ -278,10 +317,39 @@ void tick()
         }
         return;
     }
-    if (!sHasPendingSet)
-        return;
+
     PhysicalEntity* ball = find();
     if (!ball)
+        return;
+
+    if (ballOutOfBounds(*ball))
+    {
+        const glm::vec3 before(ball->transform[3]);
+        const glm::vec3 beforeVelocity = ball->velocity;
+        reset(*ball, sBallMapConfig);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.reset", std::to_string(ball->networkId),
+            "arena ball left the authored bounds and returned to spawn", 0,
+            nlohmann::json{
+                {"network_id", ball->networkId},
+                {"reason", "out_of_bounds"},
+                {"position_before",
+                 {before.x, before.y, before.z}},
+                {"velocity_before",
+                 {beforeVelocity.x, beforeVelocity.y, beforeVelocity.z}},
+                {"spawn",
+                 {sBallMapConfig.arena.ball.spawn.x,
+                  sBallMapConfig.arena.ball.spawn.y,
+                  sBallMapConfig.arena.ball.spawn.z}},
+                {"max_abs_x", sBallBounds.maxAbsX},
+                {"max_abs_y", sBallBounds.maxAbsY},
+                {"kill_z", sBallBounds.killZ}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+
+    if (!sHasPendingSet)
         return;
     sHasPendingSet = false;
     setState(*ball, sPendingPosition, sPendingVelocity, sPendingSpin);

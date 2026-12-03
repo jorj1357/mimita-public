@@ -17,6 +17,12 @@
   // Trigger travel: R2/L2 reach 100% at 85% physical travel so a squeeze is
   // full throttle, and remain linear from the lower deadzone up to that point.
   "upperDeadzone": 0.85,
+  // Normalized travel at or below this is a released trigger. Keeps a noisy
+  // wireless trigger from holding a small throttle.
+  "triggerReleaseSnap": 0.03,
+  // Measured rest/travel window used only for an unknown raw GLFW joystick;
+  // the raw DS4 HID and GLFW standard backends have an explicit convention.
+  "triggerCalibrationFrames": 30,
   "bindings": {
     "steer": { "axis": 0, "invert": false, "deadzone": 0.10 },
     "pitch": { "axis": 1, "invert": true, "deadzone": 0.10 },
@@ -29,6 +35,7 @@
     "airRollLeft": { "button": 2 },
     "airRollRight": { "button": 1 },
     "lookBehind": { "button": 10 },
+    "passBall": { "button": 14 },
     "swivelX": { "axis": 2, "invert": true, "deadzone": 0.12 },
     "swivelY": { "axis": 3, "invert": true, "deadzone": 0.12 }
   }

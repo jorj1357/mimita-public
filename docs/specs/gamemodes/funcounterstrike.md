@@ -393,21 +393,28 @@ Fun Counter Strike NPC rush:
 
 - NPCs use known navigation routes directly instead of searching or wandering.
 - The default `fun_cs_rush` profile keeps objective rush enabled at maximum
-  legal elite difficulty: `aim_error_deg: 0.06`, `turn_speed_deg_per_sec: 1800`,
-  `reaction_delay: 0.2`, `fire_interval_ticks: 3` (50 ms accepted-shot floor),
-  `dash_chance: 0.85`, squad focus/swarm, target-relative approach sectors, and
-  `information_mode: memory`. This is the hard starting point; tune difficulty
-  down only through an explicit lower profile. Force-hits, extra ammunition,
-  hidden health, and firing through blocked line of sight remain forbidden.
+  legal elite difficulty. The starting defaults are `aim_error_deg: 0.06`,
+  `turn_speed_deg_per_sec: 1800`, `reaction_delay: 0.2`,
+  `fire_interval_ticks: 3` (50 ms accepted-shot floor), `dash_chance: 0.85`,
+  squad focus/swarm, target-relative approach sectors, and
+  `information_mode: memory`. The authoritative values are the resolved fields
+  in `config/behavior-profiles.json`; this prose only documents the starting
+  point. Tune difficulty down only through an explicit lower profile.
+  Force-hits, extra ammunition, hidden health, and firing through blocked line
+  of sight remain forbidden.
 - To use the easier alternative, change the single `npc_behavior_profile`
   setting in `config/gamemodes/funcounterstrike.json` from `fun_cs_rush` to
   `fun_cs_rush_easy`; change it back to restore elite. The easy profile keeps
   objective rush enabled with 25-degree aim error, a 120-tick minimum gap
-  between shots, and a 0.12 optional route-dash chance. Dashes required to
-  traverse a gap or large step remain available to preserve valid navigation.
+  between shots, and a 0.12 optional route-dash chance. The starting values are
+  in `config/behavior-profiles.json`; the JSON is authoritative. Dashes
+  required to traverse a gap or large step remain available to preserve valid
+  navigation.
 - NPCs combine jump/bunny-hop, air-strafe, dash, down-dash, and freeze movement
-  to reduce travel time and survive fights. Elite objective travel holds the
-  shared jump input on a clear, unblocked route so the movement preset's
+  to reduce travel time and survive fights. The enable flags, chances,
+  cooldowns, hold ticks, and thresholds live under `techniques.*` in
+  `config/behavior-profiles.json` and hot-reload. Elite objective travel holds
+  the shared jump input on a clear, unblocked route so the movement preset's
   auto-bhop chains; a visible target, hazard, stuck episode, failed route, or
   local correction ends the hold. Easier profiles reduce optional technique use
   while retaining movement needed for legal navigation.

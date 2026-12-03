@@ -569,6 +569,18 @@ void handleAttackRequest(
         }
         Debug::log(Debug::Category::Weapons, "[ATTACK REQUEST RX] playerId=%u requestId=%u spawnGen=%u weaponDefNetId=%u slot=%d\n",
                    shooter.id, req->requestId, req->spawnGeneration, req->weaponDefNetworkId, req->equippedSlot);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "weapon.attack.received", std::to_string(shooter.id),
+            "attack-request-received", tick,
+            nlohmann::json{{"request_id", req->requestId},
+                           {"client_tick", req->header.tick},
+                           {"client_simulation_tick", req->clientSimulationTick},
+                           {"spawn_generation", req->spawnGeneration},
+                           {"server_spawn_generation", shooter.spawnGeneration},
+                           {"weapon_def_network_id", req->weaponDefNetworkId},
+                           {"slot", req->equippedSlot},
+                           {"spawn_state", (int)shooter.spawnState}});
     }
 
     // ── Spawn state check — not Active yet ────────────────────────────

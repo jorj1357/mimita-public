@@ -45,8 +45,11 @@ host sampler otherwise; the first native CPU sample may be warming up while RAM
 and job capacity are already available. There is no separate fixed status delay;
 an in-flight read is applied by the next GUI refresh. In the queue progress
 bar, show resolved source units and their percentage first, followed by actual
-compiled and reused counts. Capacity is shown as up to 10 compiler jobs,
-bounded by free memory and CPU headroom. Keep a `RESOURCE TIP` on the next
+compiled and reused counts. Show the most common worker job count in the recent
+generation history as the usual capacity, including its observed/total sample
+count. Show the current resource-supported job headroom separately in the
+`RESOURCE TIP`, bounded by free memory and CPU headroom and capped at 10. Keep a
+`RESOURCE TIP` on the next
 line in every state, including idle, CPU warm-up, pressure, critical low RAM,
 and sample failure. A stale progress age is displayed as `SLOW` or `NO PROGRESS`;
 it is not hidden behind an old daemon phase. The dashboard

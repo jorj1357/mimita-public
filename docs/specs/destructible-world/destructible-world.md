@@ -3094,3 +3094,43 @@ Before turning map destruction back on for a mode:
 4. Small-piece cleanup matches the desired threshold.
 5. The 240 FPS zero-dip reference scenario passes on the target machine.
 6. Human review confirms the mode is fun and the walkable world remains clear.
+
+## 73. Destruction modes 0 / 1 / 2 — 2026-12-03
+
+Survive the Disasters and future block-built maps need three explicit modes.
+The mode is selected by data, not by a mode-name branch.
+
+| Mode | Name | Meaning |
+|---|---|---|
+| `0` | static | no structural destruction; current default |
+| `1` | holes | imported-map cut/hole destruction from this spec; opt-in only |
+| `2` | welded blocks | authored block graph with anchors/welds; strong force detaches and throws blocks |
+
+Proposed data:
+
+```json
+"features": {
+  "destruction_mode": 0
+}
+```
+
+- Mode `0` is required for the first Survive playable.
+- Mode `1` remains disabled by default and must satisfy section 72.5 before use.
+- Mode `2` is a separate weldable-block system with its own spec:
+  [`weldable-block-structures.md`](weldable-block-structures.md).
+- Mode `2` uses the same physical bodies, constraints, contact, damage, and
+  reset owners; it must not create a second physics world.
+- Modes `1` and `2` may not silently enable each other.
+- A missing/unknown mode rejects the mode configuration and keeps the last valid
+  setting.
+
+The weldable mode's force, block impact, chain propagation, surface-area damage,
+and round reset are owned by the weldable spec. This section only records the
+mode switch and the boundary between cut destruction and welded blocks.
+
+## Decision log
+
+- 2026-12-03 — Destruction modes `0` static, `1` holes, `2` welded blocks are
+  selected by mode data. Mode `0` is the Survive first-playable default; mode
+  `2` is owned by `weldable-block-structures.md`. Context
+  `ctx-6914372d2adf`.

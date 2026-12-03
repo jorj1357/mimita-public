@@ -4,8 +4,9 @@
 - **Agent:** `animation-lead-leg`
 - **Issue:** `issue-c752fd0da291`
 - **User contexts:** `ctx-486257f1c16b`, `ctx-888e96f872bd`
-- **Build:** pending (host pressure; request `build-request-09c73c98e869`)
-- **Runtime proof:** pending
+- **Build:** generation 987 published (policy); correction fix build pending
+- **Runtime proof:** policy target proven in run `20261203_190213`; rendered
+  correction fix not yet re-proven
 
 ## What changed
 
@@ -59,7 +60,25 @@ Per-avatar `ProceduralGaitConfig`:
 
 ## Evidence so far
 
-- Source-only; no build or runtime proof yet.
+- Generation 987 compiled the animation TUs and linked successfully:
+  `animation-gait.cpp` 11.1 s, `animation-procedural.cpp` 12.7 s,
+  `animation-procedural-solver.cpp` 10.0 s, `animation-overrides.cpp` 17.1 s;
+  the other animation TUs were warm from the timed-out attempt.
+- Live gen-987 run `20261203_190213` (client pid 2488, avatar `abusiveboy`)
+  proved the policy but exposed the pre-existing correction fault:
+  - idle `anim.gait`: left target `+0.3236 m`, right target `-0.3236 m`,
+    `required_lead_m 0.3236`, `lead_satisfied true`.
+  - `anim.ik.foot`: `left_behind_m` +0.038..+0.145 m, `left_delta_deg`
+    12-27 deg, `left_blocked_m` 0..0.06 m.
+  - post-pose `anim.gait.lead`: `left_actual_lead_m` -0.97..+0.12 m,
+    `right_actual_lead_m` -0.44..-0.13 m, `contact_ok false`. The rendered
+    foot did not follow the requested hip rotation.
+  - Some moving samples also showed target leads of 130 m / 267 m after a
+    teleport-scale hip jump: stale world plants were not reset.
+- Fix applied after the sample: the correction rest frame now uses the
+  spring-smoothed `part.pose` that actually produced `part.worldTransform`,
+  not `part.perfectPose`; and the gait resets plants when the hip jumps more
+  than `max(2 m, 2*reach)` in one tick. This fix is not yet built or re-proven.
 - Baseline server evidence from run `20261203_172446`: `server.tick.rate`
   12.2-28.9 Hz with 97-99 NPCs; `npc.phase-window` animation 1.55 ms of
   515.9 ms total, collision 159.8 ms, physics 192.2 ms, sense 57.3 ms,
@@ -68,6 +87,11 @@ Per-avatar `ProceduralGaitConfig`:
 - Coverage checks: `check-control-coverage.py` and
   `check-reference-coverage.py --domain vehicle-controls --verbose` both
   report 28 items, 27 consumed, 1 known gap, 0 missing, 0 no proof.
+- TDM/TDM-horde test-run readiness failed in gen 987 with
+  `client did not observe active mode`; the server logged
+  `network.mode.start phase=waiting waiting_for=required_clients` while a
+  client was connected. That is a separate shared-mode/spawn defect, not the
+  animation path.
 
 ## Risks / open items
 
@@ -81,7 +105,12 @@ Per-avatar `ProceduralGaitConfig`:
 
 ## Next
 
-1. Approve and run `build-request-09c73c98e869` through the root dev-loop.
-2. Pin a client, run `anim_lead_probe`, exercise idle/walk/run/crouch-walk, and
-   persist `anim.gait.lead`/`anim.ik.foot` with `measure-events.py`.
+1. Build the rest-frame/stale-plant fix through the root dev-loop and pin a
+   client to that generation.
+2. Run `anim_lead_probe`, exercise idle/walk/run/crouch-walk, and persist
+   `anim.gait.lead`/`anim.ik.foot` with `measure-events.py`. Required change:
+   actual foot lead tracks the target and `contact_ok` is true.
 3. Human visual pass on the planted lead foot and the idle split stance.
+4. Resolve the separate gen-987 mode-start/spawn readiness failure with its
+   owner (`network.mode.start` waits for required clients while a client is
+   connected).

@@ -1,0 +1,21 @@
+{
+  "name": "combat-funnel",
+  "launch_mode": 5,
+  "launch_visibility": "visible",
+  "map": "dust2cyberiav4",
+  "map_selection": "configured",
+  "mode": "counterstrike",
+  "gamemode": "counterstrike",
+  "weapon_set": "auto",
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "Funnel Dev",
+  "server_name": "Combat Funnel",
+  "server_bind": "127.0.0.1:0",
+  "join_via_room_code": true,
+  "require_client_connection": true,
+  "require_mode_start": false,
+  "max_mimita_processes": 1
+}

@@ -263,3 +263,196 @@ refresh. No client-authoritative mutation at any step.
 - 2026-11-29 — v1 uses one action model for keyboard/mouse, gamepad, and touch,
   with a Drop action instead of drag-to-drop. Rationale: ship a usable screen
   before drag interactions.
+
+---
+
+# Inventory, hotbar, and world pickup v2 — 2026-12-03
+
+**Status:** DRAFT — desired behavior. This section supersedes the v1 “no
+drag-to-drop” decision for modes that opt into the tools/inventory path.
+**Owner:** inventory GUI + profile owner. Companions:
+[tools](../tools/tools.md) (tool behavior, pickup/drop world entities),
+[interact system](../interact-system/interact-system.md) (shared input),
+[binds](../binds/binds.md) (hotbar/drop binds),
+[Survive the Disasters](../gamemodes/survive-the-disasters.md) (mode use).
+
+## Scope / does not
+
+This section adds:
+
+- infinite logical inventory storage with paginated/scrollable presentation;
+- hotbar slots `1`–`0`;
+- drag/drop between inventory and hotbar;
+- search with matching-prefix highlight;
+- walk-over, interact-key, and mouse-click pickup;
+- `Backspace` drop of the held tool;
+- one held tool at a time;
+- server-authoritative pickup/drop and idempotent transactions.
+
+It does not own:
+
+- item quantity authority (profile owner);
+- tool behavior (tools spec);
+- world pickup entity ownership (tools/interaction owner);
+- shop prices (shop owner).
+
+## Data model
+
+```text
+Profile
+  items: item_id -> quantity          (unbounded logical storage)
+  hotbar[10]: item_id or empty
+  equipped_item_id: item_id or empty  (one held tool)
+```
+
+- The inventory is logically infinite; the screen pages/scrolls.
+- Hotbar has exactly 10 slots, bound to `1 2 3 4 5 6 7 8 9 0`.
+- A hotbar slot is a reference to an owned item, not a second quantity.
+- `equipped_item_id` is the one held item; changing hotbar selection changes it.
+- Dropping/removing an item clears its hotbar references.
+- A tool can appear in only one hotbar slot at a time (first assignment wins;
+  moving it removes the old reference).
+
+## Drag/drop and swap
+
+- Drag an item from inventory to a hotbar slot:
+  - empty slot: assign the item;
+  - occupied slot: swap the two items/slots.
+- Drag from inventory slot `565` to hotbar slot `3`:
+  - hotbar `3` receives that item;
+  - inventory slot `565` receives the item that was in hotbar `3` (or becomes
+    empty).
+- Drag from one hotbar slot to another: swap.
+- Drag from hotbar to inventory: remove from hotbar; inventory retains the item.
+- The UI never mutates quantity locally. It sends one owner command with a
+  request id and renders the returned revision.
+- A rejected drag snaps back and shows the reason.
+
+## Search
+
+- Case-insensitive prefix/substring search over display name and item id.
+- Matching prefix characters render green; the rest remains white.
+- Results sort by best match: exact prefix first, then prefix length, then
+  alphabetical, then stable item id.
+- Empty query shows all items in stable alphabetical order.
+- No results shows exactly: `search returned no results :(`.
+- Example: typing `m` may show `mace`, `molotov`, `money`; typing `ma` puts
+  `mace` first; the matched `m`/`ma` characters are green.
+- Hovering/selecting a world pickup shows the clickable cursor; clicking outside
+  range is rejected.
+- Search never mutates the profile.
+
+## Pickup methods
+
+A mode/config selects which methods are enabled:
+
+```json
+"inventory": {
+  "pickup_methods": ["walk_over", "interact", "click"],
+  "drop_bind": "backspace",
+  "hotbar_slots": 10,
+  "infinite_storage": true
+}
+```
+
+### 1. Walk over
+
+- Actor overlap with a world tool pickup.
+- Server validates range/ownership and adds one item.
+- If a hotbar slot is free, assign it to the next free slot and select it
+  (auto-equip) by default; the mode may disable auto-equip.
+- If no free slot, the item stays in inventory only.
+- One pickup per item entity; duplicate overlap does not duplicate.
+
+### 2. Interact key
+
+- Look at the tool pickup, within range, press the shared interact action
+  (default `F`).
+- Uses the existing interaction target/prompt path.
+- Keyboard, gamepad, and touch use the same action.
+
+### 3. Mouse click
+
+- Hovering a clickable world tool changes the cursor to the “clickable” cursor.
+- Clicking within the allowed range picks it up.
+- Clicking across the map does nothing; the server range-checks.
+- Touch taps use the same target/range rule.
+
+## Drop
+
+- `Backspace` while holding a tool drops it.
+- The server removes it from the hotbar/equipped state and inventory, then
+  creates one authoritative world pickup entity at the drop position.
+- The drop is one transaction with an event id; retry does not create duplicates.
+- The dropped item can be picked up again by any enabled method.
+- Dropping a non-droppable/unique item is rejected with a reason.
+
+## Authority and reliability
+
+- Server owns inventory quantities, hotbar assignment, equipped item, pickup
+  entity spawn/removal, and drop creation.
+- Client sends intent only; it never adds/removes items locally.
+- Every pickup/drop carries `request_id`, `profile_revision`, and `event_id`.
+- Duplicate requests are idempotent.
+- A stale revision is rejected; the client refreshes.
+- A reconnecting player receives the full profile/hotbar/equipped snapshot, not
+  a partial delta.
+
+## Evidence contract
+
+### Good events
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `inventory.hotbar.assign` | item assigned/moved | `player`, `item`, `slot`, `from`, `request_id` | hotbar changed |
+| `inventory.hotbar.swap` | two slots swapped | `player`, `a`, `b`, `request_id` | swap semantics |
+| `inventory.search` | query changes (sampled) | `player`, `query`, `results`, `first_match` | search behavior |
+| `inventory.pickup.walk` | walk-over pickup | `player`, `item`, `entity`, `slot` | method 1 |
+| `inventory.pickup.interact` | interact pickup | `player`, `item`, `entity`, `slot` | method 2 |
+| `inventory.pickup.click` | click pickup | `player`, `item`, `entity`, `slot` | method 3 |
+| `inventory.drop` | held tool dropped | `player`, `item`, `entity`, `request_id` | authoritative drop |
+| `inventory.snapshot` | reconnect/join | `player`, `revision`, `items`, `hotbar`, `equipped` | full state |
+
+### Bad events
+
+| Event | When | Fields | Means |
+|---|---|---|---|
+| `inventory.pickup.duplicate` | same entity picked twice | `player`, `entity`, `request_id` | idempotency |
+| `inventory.drop.duplicate` | same drop retried | `player`, `request_id` | idempotency |
+| `inventory.pickup.out_of_range` | click/interact too far | `player`, `entity`, `distance` | range check |
+| `inventory.hotbar.full` | no slot for walk-over | `player`, `item` | inventory-only fallback |
+| `inventory.search.empty` | no results | `query` | expected empty state |
+| `inventory.action.rejected` | owner rejects | `player`, `action`, `reason` | no local mutation |
+
+## Acceptance
+
+1. Walk over a skateboard tool: it enters inventory and the next free hotbar slot.
+2. If all 10 hotbar slots are full, it stays in inventory; drag/drop can assign it.
+3. Drag inventory slot 565 to hotbar 3: slot 3 swaps with 565.
+4. Search `m` shows `mace` first and highlights the `m` green.
+5. Search `zzzz` shows `search returned no results :(`.
+6. Look at a tool within range and press interact: pickup succeeds.
+7. Click a world tool within range: pickup succeeds; clicking far away fails.
+8. Backspace drops the held tool; a pickup entity appears; retry does not
+   duplicate it.
+9. Only one tool is held at a time.
+10. Reconnect restores inventory, hotbar, and equipped tool.
+11. All modes use one action model for keyboard, gamepad, and touch.
+
+## Open decisions
+
+- Whether the first Survive slice uses the full inventory or only a minimal
+  hotbar.
+- Exact hotbar assignment when an item is already in a slot.
+- Whether dropping a tool removes it from inventory entirely or moves it to the
+  world entity (the requested behavior is remove).
+- Item stack/quantity rules for tools vs consumables.
+- Cursor asset and clickable highlight.
+- Mobile layout for 10 hotbar slots.
+
+## Decision log
+
+- 2026-12-03 — v2 adds infinite storage, 10-slot hotbar, drag/drop swap,
+  green-prefix search, walk-over/interact/click pickup, backspace drop, one
+  held tool, and server-authoritative idempotent transactions. Context
+  `ctx-6914372d2adf`.

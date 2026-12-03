@@ -769,12 +769,21 @@ wall rocket jump
 ```
 
 - **Bhop:** elite and ultra_elite hold the shared jump input (ultra longer);
-  air strafe alternates the wish direction while airborne.
+  air strafe alternates the wish direction while airborne. The enable flag,
+  start chance, and hold ticks live under `techniques.bhop.*` in
+  `config/behavior-profiles.json`; the starting defaults are documented here,
+  the JSON is authoritative.
 - **Rocket jump:** a rise above jump + dash reach selects `RocketJump` when the
-  loadout has a rocket-family weapon with ammo and HP >= 45; the launcher is
-  equipped for the launch tick and the shared explosion applies the impulse.
-- **Slope launch:** surface-normal driven; any 5-85 degree ramp qualifies, and
-  the lip is where the launch happens.
+  loadout has a rocket-family weapon with ammo and HP meets
+  `techniques.rocket_jump.min_health` (starting default 45). The launcher is
+  equipped for the launch tick and the shared explosion applies the impulse. An
+  eligible profile may also use the configured optional rocket jump as a
+  first-class movement choice; do not gate the technique on the currently
+  equipped weapon.
+- **Slope launch:** surface-normal driven; the starting default accepts
+  5-85 degree ramps, owned by `techniques.slope_launch.*`, and the lip is where
+  the launch happens. Do not narrow the gate to a smaller range without a
+  measured map-specific reason.
 - **Wall traversal:** 90 degrees is a wall; contact restores abilities, so dash
   into/along the wall, jump, hold jump to chain, and rocket-jump off it.
 - **Shortcuts:** prefer the short line over the long walk. The navigator
@@ -783,7 +792,11 @@ wall rocket jump
 
 Acceptance for the movement goal is event-based: `npc.movement-metric` counts
 (bhop/dash/air-dash/down-dash), `npc.rocket-jump`, `npc.slope-launch`, and a
-path-efficiency improvement when a shortcut exists.
+path-efficiency improvement when a shortcut exists. Every number in this
+section is a starting default; the resolved values in
+`config/behavior-profiles.json` (`skill_tiers` and `techniques`) and
+`config/npc-difficulty.json` are authoritative and hot-reloaded. The decision
+logic remains in C++.
 
 Fill all unused combat slots with NPCs.
 
@@ -1408,6 +1421,12 @@ above.
 - **Spawn inside the cart / 34.5 m above the floor.** Reason: payload1 roster
   spawns free-fell about 1150 units; fixed by the safe-spawn ground snap
   (`npc.spawn.grounded`).
+
+These are historical constraints, not current tuning rules. New code must not
+repeat them: bhop applies to `ultra_elite`, rocket jump equips the launcher,
+the slope gate stays at the configured starting range, and the movement metric
+covers every profile. The numeric values behind those rules live in
+`config/behavior-profiles.json` and `config/npc-difficulty.json`.
 
 ### Currently working (with evidence)
 

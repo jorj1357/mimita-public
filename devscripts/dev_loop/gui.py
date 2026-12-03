@@ -767,8 +767,26 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     if jobs:
         queue_summary += f"  ·  {jobs} compile job(s)"
     available_jobs = resource.get("available_jobs")
-    if available_jobs is not None:
-        queue_summary += f"  ·  capacity {available_jobs} job(s)"
+    recent_job_counts = {}
+    generation_history = progress.get("generation_history")
+    if isinstance(generation_history, list):
+        for generation_summary in generation_history:
+            if not isinstance(generation_summary, dict):
+                continue
+            worker_metrics = generation_summary.get("worker_metrics")
+            recent_jobs = (worker_metrics.get("jobs")
+                           if isinstance(worker_metrics, dict) else None)
+            if isinstance(recent_jobs, int) and recent_jobs > 0:
+                recent_job_counts[recent_jobs] = recent_job_counts.get(recent_jobs, 0) + 1
+    usual_jobs = (max(recent_job_counts, key=recent_job_counts.get)
+                  if recent_job_counts else None)
+    if usual_jobs is not None:
+        usual_count = recent_job_counts[usual_jobs]
+        sample_size = sum(recent_job_counts.values())
+        queue_summary += (f"  ·  usual capacity {usual_jobs} job(s) "
+                          f"({usual_count}/{sample_size} recent builds)")
+    elif available_jobs is not None:
+        queue_summary += f"  ·  resource capacity {available_jobs} job(s)"
     if resource.get("cpu_percent") is not None and resource.get("available_ram_mb") is not None:
         queue_summary += (f"  ·  host CPU {float(resource['cpu_percent']):.0f}%"
                           f" / free {float(resource['available_ram_mb']):.0f} MB")
@@ -858,23 +876,26 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     scan_total = int(progress.get("scan_total") or 0)
     ratio = None
     if resource.get("sample_error"):
-        resource_tip = "RESOURCE TIP: host sample unavailable; job limit unknown"
+        resource_tip = "RESOURCE TIP: host sample unavailable; current job limit unknown"
     elif resource.get("low_ram_fallback"):
         resource_tip = "RESOURCE TIP: critically low RAM · continuing with 1 compile job"
     elif (available_jobs is not None
           and float(resource.get("available_ram_mb") or 0) < 1408.0):
         resource_tip = "RESOURCE TIP: low RAM · continuing with minimum 1 compile job"
     elif resource.get("over_limit"):
-        capacity = (f"up to {available_jobs} compile jobs (10 max)"
+        capacity = (f"current resource headroom up to {available_jobs} jobs (10 max)"
                     if available_jobs is not None else "job capacity unavailable")
-        resource_tip = f"RESOURCE TIP: host pressure may slow builds · {capacity}"
+        usual = f"usual build size {usual_jobs} job(s) · " if usual_jobs is not None else ""
+        resource_tip = f"RESOURCE TIP: host pressure may slow builds · {usual}{capacity}"
     elif available_jobs is not None and resource.get("cpu_percent") is None:
+        usual = f"usual build size {usual_jobs} · " if usual_jobs is not None else ""
         resource_tip = (f"RESOURCE TIP: CPU sample warming up · "
-                        f"up to {available_jobs} compile jobs (10 max)")
+                        f"{usual}current headroom up to {available_jobs} jobs (10 max)")
     elif available_jobs is not None:
         cpu_percent = float(resource["cpu_percent"])
         ram_mb = float(resource["available_ram_mb"])
-        resource_tip = (f"RESOURCE TIP: up to {available_jobs} compile jobs (10 max) · "
+        usual = f"usual {usual_jobs} job(s) · " if usual_jobs is not None else ""
+        resource_tip = (f"RESOURCE TIP: {usual}current headroom up to {available_jobs} jobs (10 max) · "
                         f"CPU {cpu_percent:.0f}% · {ram_mb / 1024.0:.1f} GB free")
     else:
         resource_tip = "RESOURCE TIP: compile capacity is unavailable"

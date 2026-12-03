@@ -105,8 +105,6 @@ float groundedWheelZSpread(const VehicleState& state)
     int count = 0;
     for (const VehicleWheelState& wheel : state.wheels)
     {
-        if (!wheel.grounded && !wheel.rayHit)
-            continue;
         if (!wheel.grounded)
             continue;
         minZ = std::min(minZ, wheel.contactPoint.z);
@@ -141,6 +139,32 @@ nlohmann::json wheelContactRecords(const VehicleState& state)
         });
     }
     return wheels;
+}
+
+bool groundedWheelSupportPlaneOk(const VehicleState& state)
+{
+    const int wheelCount = static_cast<int>(state.wheels.size());
+    if (wheelCount <= 0)
+        return false;
+    glm::vec3 normalSum(0.0f);
+    int grounded = 0;
+    for (const VehicleWheelState& wheel : state.wheels)
+    {
+        if (!wheel.grounded)
+            continue;
+        normalSum += wheel.contactNormal;
+        ++grounded;
+    }
+    if (grounded != wheelCount)
+        return false;
+    const float length = glm::length(normalSum);
+    if (length < 1.0e-5f)
+        return false;
+    const glm::vec3 average = normalSum / length;
+    for (const VehicleWheelState& wheel : state.wheels)
+        if (glm::dot(wheel.contactNormal, average) < 0.985f)
+            return false;
+    return true;
 }
 
 const char* contactPartsLabel(int grounded, int wheelCount)
@@ -1583,11 +1607,22 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
         return profileBindingHeld(profile.get(), logical);
     };
 
-    input.throttle =
-        std::max(boundHeld("throttle") ? 1.0f : 0.0f, pad.throttle());
-    input.brake = std::max(boundHeld("brake") ? 1.0f : 0.0f, pad.brake());
+    // Merge keyboard and pad by source. A disconnected, muted, or
+    // uninitialized pad must not contribute a stale value that fights the
+    // keyboard. Keep one value per positive channel; the physics step still
+    // owns the signed drive (throttle - brake).
+    const bool padValid = pad.connected() && !pad.muted();
+    const auto padAxis = [&](float value) { return padValid ? value : 0.0f; };
+    const auto padButton = [&](bool heldValue) {
+        return padValid && heldValue;
+    };
 
-    float steer = pad.steer();
+    const float keyThrottle = boundHeld("throttle") ? 1.0f : 0.0f;
+    const float keyBrake = boundHeld("brake") ? 1.0f : 0.0f;
+    input.throttle = std::max(keyThrottle, padAxis(pad.throttle()));
+    input.brake = std::max(keyBrake, padAxis(pad.brake()));
+
+    float steer = padAxis(pad.steer());
     if (boundHeld("steerLeft"))
         steer = -1.0f;
     if (boundHeld("steerRight"))
@@ -1599,11 +1634,12 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
                        ? (clutchKey ? 1.0f : 0.0f)
                        : 0.0f;
 
-    input.boost = std::max(pad.boost() ? 1.0f : 0.0f,
+    input.boost = std::max(padButton(pad.boost()) ? 1.0f : 0.0f,
                            boundHeld("boost") ? 1.0f : 0.0f);
 
-    input.jumpHeld = pad.jump() || boundHeld("jump");
-    input.powerslide = pad.powerslide() || boundHeld("powerslideAirRoll");
+    input.jumpHeld = padButton(pad.jump()) || boundHeld("jump");
+    input.powerslide = padButton(pad.powerslide()) ||
+                       boundHeld("powerslideAirRoll");
     input.handbrake = input.powerslide ? 1.0f : 0.0f;
 
     // ── Rotational intent (air) ─────────────────────────────────────────
@@ -1615,14 +1651,11 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
     // exactly like Rocket League does.
     const float stickX = std::clamp(input.steer, -1.0f, 1.0f);
     input.pitch = std::clamp(
-        pad.pitch() +
-            (boundHeld("throttle") ? 1.0f : 0.0f) -
-            (boundHeld("brake") ? 1.0f : 0.0f),
-        -1.0f, 1.0f);
+        padAxis(pad.pitch()) + keyThrottle - keyBrake, -1.0f, 1.0f);
     float directionalRoll = 0.0f;
-    if (pad.airRollLeft() || boundHeld("airRollLeft"))
+    if (padButton(pad.airRollLeft()) || boundHeld("airRollLeft"))
         directionalRoll -= 1.0f;
-    if (pad.airRollRight() || boundHeld("airRollRight"))
+    if (padButton(pad.airRollRight()) || boundHeld("airRollRight"))
         directionalRoll += 1.0f;
     input.airRollModifier = input.powerslide;
     if (input.airRollModifier)
@@ -1705,6 +1738,45 @@ bool VehicleSystem::pollLocalBallCam(const VehicleState& state, uint32_t tick)
                                                        : "profile"}},
         __FILE__, __LINE__, __func__);
     return true;
+}
+
+bool VehicleSystem::requestArenaBallPass(uint32_t vehicleId,
+                                         const char* source, uint32_t tick)
+{
+    bool sent = false;
+    if (::mimita::game::mpContextPtr() &&
+        ::mimita::game::mpContextPtr()->active)
+    {
+        MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                       "va_ball_pass");
+        sent = true;
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Physics, StructuredLevel::Important,
+        "vehicle.ballpass.request", std::to_string(vehicleId),
+        sent ? "client requested a server ball pass"
+             : "ball pass requested without an active server",
+        tick,
+        {{"vehicle_id", vehicleId},
+         {"source", source ? source : ""},
+         {"server_active", sent}},
+        __FILE__, __LINE__, __func__);
+    return sent;
+}
+
+void VehicleSystem::pollLocalPass(const VehicleState& state, uint32_t tick)
+{
+    // D-pad left is the freeplay predictive pass. It is an edge, not a hold:
+    // one request per press, same server path as va_ball_pass. Guard the local
+    // driver before latching so a non-local vehicle cannot eat the edge.
+    if (!state.localDriver || state.inputOverride)
+        return;
+    const bool held = GamepadInput::instance().passBall();
+    const bool pressed = held && !mPrevPassHeld;
+    mPrevPassHeld = held;
+    if (!pressed)
+        return;
+    requestArenaBallPass(state.id, "pad", tick);
 }
 
 void VehicleSystem::updateDrivetrain(VehicleState& state,
@@ -4189,8 +4261,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     {
         state.wasSleeping = true;
         const float restSpread = groundedWheelZSpread(state);
-        const bool restPlaneOk =
-            grounded == wheelCount && restSpread <= 0.02f;
+        const bool restPlaneOk = groundedWheelSupportPlaneOk(state);
         const bool roofRest = state.upDotWorldUp <= -0.90f;
         const bool wheelRest = state.upDotWorldUp > 0.95f &&
                                grounded == wheelCount && restPlaneOk;
@@ -4370,7 +4441,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"wheels_contact", grounded},
                  {"wheel_contact_z_spread_m", spread},
                  {"support_plane_ok",
-                  grounded == wheelCount && spread <= 0.02f},
+                  groundedWheelSupportPlaneOk(state)},
                  {"tilt_deg", glm::degrees(std::acos(std::clamp(
                                   up.z, -1.0f, 1.0f)))},
                  {"wheels", wheelContactRecords(state)}},
@@ -4414,7 +4485,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                         std::max(0.0f, -wheel.suspensionLength));
             const float landingSpread = groundedWheelZSpread(state);
             const bool landingPlaneOk =
-                grounded == wheelCount && landingSpread <= 0.02f;
+                groundedWheelSupportPlaneOk(state);
             const bool edgeLanding = grounded > 0 && !landingPlaneOk;
             const char* landingParts =
                 contactPartsLabel(grounded, wheelCount);
@@ -5022,6 +5093,7 @@ void VehicleSystem::update(float dt, const World& world)
         // here, outside the simulation branch, because a networked client owns
         // its car as a server mirror and returns before the input path.
         pollLocalBallCam(state, static_cast<uint32_t>(simulationTick));
+        pollLocalPass(state, static_cast<uint32_t>(simulationTick));
         pollLocalExitKey(state);
 
         if (state.serverMirror && !state.clientPredicted)
@@ -6043,8 +6115,15 @@ void VehicleSystem::update(float dt, const World& world)
 
         // Truth-layer transition state for the next fixed tick. Keep this at
         // the end so it reflects the final contact/velocity after all forces.
-        state.previousTickVelocityZ = entity.velocity.z;
-        state.previousTickWheelGrounded = grounded > 0;
+        bool anyWheelGrounded = false;
+        for (const VehicleWheelState& wheel : state.wheels)
+            if (wheel.grounded)
+            {
+                anyWheelGrounded = true;
+                break;
+            }
+        state.previousTickVelocityZ = entity->velocity.z;
+        state.previousTickWheelGrounded = anyWheelGrounded;
     }
 
     static uint64_t sLastPerfTick = 0;

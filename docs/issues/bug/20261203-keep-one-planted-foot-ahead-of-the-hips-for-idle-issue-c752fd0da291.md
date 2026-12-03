@@ -125,3 +125,9 @@ Expected seconds: 240
 Why: Retry after the shared gen-986 attempt timed out at 1080s under host saturation; animation TUs are cached. User report: grounded actors look floating without a planted lead foot; add the lead-foot gait invariant and named authored/sim tick 
 
 Reply with `agent-coord.py build approve build-request-aa04cd23e05b` or `agent-coord.py build reject build-request-aa04cd23e05b --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-03T19:08:48.535Z — animation-lead-leg
+
+Live gen-987 run 20261203_190213 proved the policy target and isolated the real blocker. Idle anim.gait: left target +0.3236 m, right target -0.3236 m, required 0.3236, lead_satisfied true. But anim.ik.foot reported left_behind_m +0.038..+0.145 m with left_delta_deg 12-27 deg, and post-pose anim.gait.lead reported actual left lead -0.97..+0.12 m and right -0.44..-0.13 m, contact_ok false. The rendered foot did not follow the correction. Moving samples also produced target leads of 130 m / 267 m after a teleport-scale hip jump, so stale plants were not reset. Fix applied: the correction rest frame now uses the spring-smoothed part.pose that produced part.worldTransform (not part.perfectPose), and animation-gait resets plants when the hip jumps more than max(2 m, 2*reach) in one tick. Build note cffebc059c2a; request build-request-196258ff4015 is proposed behind the active gen-988 build. Runtime proof after the fix is still pending. Separate defect: gen-987 TDM/horde readiness failed with network.mode.start phase=waiting waiting_for=required_clients while a client was connected.

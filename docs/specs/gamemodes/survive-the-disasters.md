@@ -5,9 +5,13 @@ milestone-1 prototype (random weapon, one life, last actor alive), not the mode
 described here.
 **Owner:** gamemode + mode-pack runtime. Companions:
 [mode packs](mode-packs.md), [arena](survive-arena.md),
+[disaster primitives](disaster-primitives.md),
+[disaster packages](disaster-packages.md),
+[celestial impact](disaster-celestial-impact.md),
+[decals/beams](../effects/decals-and-beams.md),
+[weldable blocks](../destructible-world/weldable-block-structures.md),
 [mode points](../data-saving/mode-points-ledger.md),
 [actor chat/emotion](../npc-behavior/actor-chat-and-emotion.md),
-[celestial impact](disaster-celestial-impact.md),
 [server notifications](../networking/server-notifications.md).
 **Does not:** require Luau in the first version, enable the global destructible
 world, or make survival points spendable.
@@ -23,6 +27,37 @@ join -> intermission -> random disaster -> survive -> result -> intermission
 A server keeps running. Actors are humans and NPCs. A disaster is a short,
 bounded, data-defined event. The mode is easy to expand by adding disaster
 files, not by adding mode-name branches.
+
+### Social tone
+
+This is a casual social hangout mode, not a competitive PvP mode.
+
+- Player-vs-player damage is off by default.
+- Hazards and hostile disaster NPCs are the threat.
+- Human and NPC actors survive together.
+- Chat, emotes, music, and future voice are social features.
+- A disaster can be silly, scary, or spectacular without turning the server into
+  a deathmatch.
+
+### First playable
+
+The first real version is deliberately small:
+
+- one 100 m arena blockout
+- 10 actors: one human plus nine bots when alone
+- 10-second intermission
+- two disasters:
+  - **Avalanche** — physical spheres with mass/speed/contact damage/knockback
+  - **Jason + fog** — Jason hunts the nearest actor; black fog limits vision
+- 45-second round
+- zero actors → early end
+- survivor message + survival points
+- one simple shop pad that unlocks an existing weapon by lifetime points
+- repeat forever with no immediate disaster repeat
+
+Not in the first playable: BMX, skateboard, car, full inventory, duck fuse,
+laser, custom decals, destructible house, live asset download, NPC chat, voice,
+moon. Those are separate slices listed below.
 
 ## Scope / does not
 
@@ -182,32 +217,43 @@ Target: 10 actors.
 
 ### Disaster catalog
 
-Disasters are data files, one per disaster, under a catalog directory owned by
-the mode-pack runtime. The exact schema is in
-[mode packs](mode-packs.md) §Disaster catalog v2.
+Disasters are packages, one per disaster, under a catalog directory owned by
+the mode-pack runtime. A package is either a folder with
+`config.json` + `manifest.json` + assets, or a single JSON file when it has no
+assets. The exact schema is in [mode packs](mode-packs.md) §Disaster catalog v2;
+asset identity/versioning is in
+[disaster packages](disaster-packages.md).
 
 A disaster declares:
 
 - stable `id`, `name`, `description`;
 - `duration_seconds` (30–60 for this mode);
 - `tags` (for selection, chat, music, and presentation);
-- `hazards[]` (falling blocks, pursuer NPC, area damage, infection, celestial
-  impact, etc.);
-- `presentation` (banner, music, effects);
+- `primitives[]` (spawn body/NPC, timed fuse, contact, area damage, fog, beam,
+  decal, etc.; `hazards[]` is a legacy alias);
+- `environment`/`presentation` (banner, music, fog, sky, effects);
 - `reward` (survival points per human survivor, default 100);
-- `budget` (max hazards, NPCs, physical bodies, particles);
+- `budget` (max primitives, NPCs, physical bodies, particles);
 - `cleanup` (despawn, reset group, map reset).
 
-The server executes only compiled hazard types. Unknown types reject the
-disaster, not the whole catalog. A bad file is skipped with a diagnostic.
+The server executes only compiled primitive types. Unknown types reject the
+disaster, not the whole catalog. A bad package is skipped with a diagnostic.
+Primitive parameters and execution are owned by
+[`disaster-primitives.md`](disaster-primitives.md); package identity/assets are
+owned by [`disaster-packages.md`](disaster-packages.md).
 
 ### Hazards
 
-Initial hazard types:
+Initial hazard/primitive examples:
 
 | Type | Behavior |
 |---|---|
 | `falling_blocks` | spawn dynamic physical boxes above the arena; contact damage; lifetime; cleanup |
+| `spawn_model + timed_fuse` | GLB falls/rolls, ticks faster near zero, explodes |
+| `beam` | laser/beam from an authored face; damage/knockback; decals/shockwaves |
+| `fog` | per-disaster black/foggy environment for all clients |
+| `decal` | surface mark at an impact/beam point |
+| `shockwave` | reusable shockwave model at impact points |
 | `pursuer_npc` | spawn a hostile NPC with a role/behavior; target nearest actor; despawn |
 | `area_damage` | periodic damage in a radius/volume (fire, acid, lightning) |
 | `projectile_volley` | spawn/throw projectiles from an emitter/NPC |
@@ -218,6 +264,32 @@ Initial hazard types:
 
 Hazards must declare a budget and cleanup. A hazard that cannot clean up is a
 failure, not an acceptable leftover.
+
+The full primitive vocabulary is
+[`disaster-primitives.md`](disaster-primitives.md). A disaster is a list of
+primitives, not a new C++ class.
+
+### First two disasters
+
+**Avalanche**
+
+- spawn physical spheres above the arena
+- each has mass, density, friction, restitution
+- contact damage is based on mass × relative speed × contact factor
+- flat face gives less damage/knockback; edge/corner gives more
+- visible impact effect on every accepted contact
+- despawn at round end
+
+**Jason + fog**
+
+- spawn `vs_jason_jason` with `vs_jason_chase`
+- target the nearest actor, human or NPC
+- black fog: roughly 2 m start, 10 m end, all clients
+- players can hear Jason's attacks
+- despawn Jason and restore fog at round end
+
+These two prove the physical-contact primitive, NPC spawn/targeting, per-disaster
+environment, damage/knockback, and cleanup.
 
 ### Survival points
 
@@ -237,8 +309,12 @@ failure, not an acceptable leftover.
 - No point subtraction.
 - No Lua required.
 - Bots do not use shop pads.
-- The first version may expose a simple "unlocked" message and the tool; the
-  final shop UI is later.
+- The first version may expose a simple "unlocked" message and grant an
+  **existing weapon** through the normal hotbar; the full inventory/shop UI is
+  later.
+- Tool behavior and pickup/drop are owned by
+  [`tools.md`](../tools/tools.md); the shop pad only performs the unlock check.
+- The first shop pad is a proof of points → tool, not the final catalog.
 
 ### Result message
 
@@ -290,8 +366,9 @@ Rules:
 The long-term house is built from authored blocks with welds/anchors. A strong
 impulse breaks a weld, converts the block to a dynamic body, and throws it in the
 force direction. Material profiles own density, bounce, friction, and break
-threshold. This is deferred; it must not block the shop, points, or infinite
-disaster loop. A dedicated spec is required before implementation.
+threshold. This is deferred; it must not block the shop, points, or infinite disaster
+loop. The contract is
+[`weldable-block-structures.md`](../destructible-world/weldable-block-structures.md).
 
 ### Existing owners (use these, do not duplicate)
 
@@ -338,6 +415,10 @@ survivors, points, unlocks, hazard damage, or round end.
 - One actor alive: continue to timer.
 - No active humans: no round start; wait in intermission.
 - Shop pad spam: edge trigger + cooldown.
+- Disaster package hash mismatch: keep the previous valid version; use fallback
+  assets; never block the round.
+- Pickup/drop duplicate or stale revision: reject, keep authority; do not create
+  a second item.
 - Result list too long: headline + chat/result fallback.
 
 ## Performance budgets
@@ -347,17 +428,80 @@ survivors, points, unlocks, hazard damage, or round end.
 - Hazard budget per disaster: physical bodies, NPCs, particles, damage events
   capped by data and validated at load.
 - No full collision mesh for a celestial body; use an analytic representation.
+- Beams use bounded ray/sphere/box queries; no per-frame allocation.
+- Disaster package transfer/hash validation runs off the fixed tick.
+- Inventory/tool actions are edge transactions, not per-frame payloads.
 - Map reset is bounded and must not stall the tick; measure duration.
 - Result/announcement is edge-driven, not per frame.
 - NPC chat is rate-limited and opt-in.
+
+## Requirement traceability
+
+Every requested feature maps to one owner spec. If a feature is missing here, it
+is missing from the plan.
+
+| Request | Owner spec |
+|---|---|
+| Open game, host server, join Survive | this spec, acceptance 1 |
+| Non-hostile social mode / friendly fire off | this spec, social tone |
+| 10-second intermission | this spec, endless loop |
+| Disaster name on screen | this spec + HUD tokens + `server-notifications.md` |
+| 10 actors, bots fill, human == NPC | this spec, roster |
+| Infinite rounds | this spec, endless loop |
+| No immediate disaster repeat | this spec + `mode-packs.md` selection |
+| Per-server disaster number | this spec |
+| Zero actors ends early; one actor continues | this spec |
+| Survivor list / `Nobody survived!` | this spec + `server-notifications.md` |
+| 100 non-spendable survival points | `mode-points-ledger.md` |
+| Server tracked + local mirror | `mode-points-ledger.md` |
+| Shop pads unlock by points | `survive-arena.md` + `tools.md` |
+| Easy JSON disaster expansion | `mode-packs.md` + `disaster-packages.md` |
+| Disaster folder + config + assets | `disaster-packages.md` |
+| Simple GLB visual/mesh editing for disasters | `creators/model-and-texture-editor.md` + `entity-editor.md` |
+| Manifest/SHA-256/version/backup | `disaster-packages.md` |
+| Live add a disaster | `mode-packs.md` + `disaster-packages.md` |
+| Primitive composition | `disaster-primitives.md` |
+| Giant exploding ducks + accelerating tick | `disaster-primitives.md` (`spawn_model`, `timed_fuse`) |
+| Jason + fog | `disaster-primitives.md` + this spec |
+| Avalanche spheres, mass/speed/bounce | `disaster-primitives.md` |
+| Visible shared touch event | `disaster-primitives.md` (`contact_damage`) |
+| Edge/corner vs flat-face damage | `disaster-primitives.md` + `weldable-block-structures.md` |
+| Giant laser | `disaster-primitives.md` + `decals-and-beams.md` |
+| Laser client alpha/color/rotation/size jitter | `decals-and-beams.md` |
+| Custom decals / face texture | `decals-and-beams.md` + `disaster-packages.md` |
+| Custom data on join | `disaster-packages.md` |
+| Free skateboards dropped in map | `vehicles-skateboard.md` + `tools.md` |
+| Skateboard physical when unridden | `vehicles-skateboard.md` |
+| Inventory infinite storage | `inventory.md` v2 |
+| Hotbar 1–0 | `inventory.md` v2 |
+| Drag/drop + swap | `inventory.md` v2 |
+| Search + green prefix + no-results text | `inventory.md` v2 |
+| Walk-over / interact / click pickup | `tools.md` + `inventory.md` v2 |
+| Backspace drop, one held tool | `tools.md` + `inventory.md` v2 |
+| Per-mode interaction methods | `tools.md` |
+| Skateboard controls/physics | `vehicles-skateboard.md` |
+| BMX GTA-like controls/physics | `vehicles-bmx.md` |
+| Food/toy tools | `tools.md` |
+| House made of blocks | `survive-arena.md` + `weldable-block-structures.md` |
+| Destruction modes 0/1/2 | `destructible-world.md` + `weldable-block-structures.md` |
+| Weld break, force direction, chain propagation | `weldable-block-structures.md` |
+| Block damage/knockback by surface area | `weldable-block-structures.md` + `disaster-primitives.md` |
+| Gravity-gun reuse of unanchored blocks | `weldable-block-structures.md` |
+| Strong physical entity dependency | `weldable-block-structures.md` + `disaster-primitives.md` |
+| Bots chat/emotion | `actor-chat-and-emotion.md` |
+| Voice/social later | this spec, social tone |
+| Skip-to-results optional | this spec |
+| Luau later | `luau-scripting.md` |
 
 ## Acceptance
 
 1. Join a server: 10 actors, 10-second intermission.
 2. Run 10+ disasters without restart: no immediate repeat, counter increases,
    loop returns to intermission every time.
-3. Falling lava blocks spawn, damage on contact, and are gone after reset.
-4. Jason spawns, attacks the nearest actor, and is gone after reset.
+3. Avalanche spheres spawn with mass/speed/bounce, damage/knockback on contact,
+   show a visible touch effect, and are gone after reset.
+4. Jason spawns, attacks the nearest actor, fog applies to every client, and
+   both are gone/restored after reset.
 5. Zero actors alive: round ends early with `Nobody survived!`.
 6. One bot alive and all humans dead: round continues to the timer.
 7. Human survivors get exactly 100 points once; dead humans and bots get none.
@@ -370,6 +514,13 @@ survivors, points, unlocks, hazard damage, or round end.
     through the normal damage path (later milestone).
 14. Actor chat, tools, music, ladders, swimming, and weldable destruction are
     opt-in/later and do not block 1–12.
+15. A GLB duck with a timed fuse ticks faster and explodes once; a laser beam
+    fires with decals/shockwaves and bounded client jitter.
+16. A disaster package with manifest/hash/version loads live and a client missing
+    an asset uses a fallback or verified fetch.
+17. Inventory/hotbar/drag/drop/search/pickup/drop work as specified.
+18. Skateboard/BMX/RL vehicle tools use the shared tool/vehicle path.
+19. Destruction mode `2` breaks welds, propagates force, and resets blocks.
 
 ## Open decisions
 
@@ -386,34 +537,69 @@ survivors, points, unlocks, hazard damage, or round end.
 
 ## Review checklist
 
-- [ ] Read mode packs, arena, points ledger, actor chat, celestial impact, server
-      notifications.
+- [ ] Read mode packs, disaster primitives, disaster packages, arena, points
+      ledger, actor chat, celestial impact, decals/beams, server notifications.
 - [ ] Confirm the existing broadcast/chat paths are reused.
 - [ ] Confirm no Lua is required for shop pads or core disasters.
 - [ ] Confirm points never become spendable and never touch RPG gold.
 - [ ] Confirm the actor rule (human == NPC) and zero-actor end.
 - [ ] Confirm per-round reset and no orphan entities.
 - [ ] Confirm result messages work for 0, 1, and 10 survivors.
+- [ ] Confirm every requested feature has a traceability row and owner.
+- [ ] Confirm disaster packages validate manifest/hash/version and never stall.
+- [ ] Confirm inventory/tool pickup/drop is server-authoritative and idempotent.
+- [ ] Confirm weldable destruction is opt-in and does not block first playable.
 - [ ] Confirm no mode-name branch.
 - [ ] Confirm invalid content never stalls the loop.
+- [ ] Confirm the first playable excludes vehicles/inventory/destruction.
+
+## Implementation split (non-normative)
+
+For the first playable, use two agents:
+
+| Agent | Owns |
+|---|---|
+| Core mode agent | loop, roster, selection, counter, result, points, minimal shop pad, mode data |
+| Disaster primitives agent | contact event, spawn body/NPC, fuse, damage/force, fog, effects, cleanup, Avalanche + Jason |
+
+Do not assign BMX/skateboard as the second agent for the first playable. Vehicles
+are a separate workstream and would put unrelated physics on the critical path.
+
+Later/parallel:
+
+| Workstream | Owner |
+|---|---|
+| Skateboard/BMX/RL vehicles | vehicle physics agent |
+| Inventory/hotbar/tools | inventory/tool agent |
+| NPC chat/emotion | NPC/chat agent (`issue-216e509afae2`) |
+| Map/reset/weldable destruction | map/destruction agent |
+| Disaster packages/asset sync | distribution/world-project agent |
+| Celestial impact | physics/disaster agent |
+| Luau | scripting agent after sandbox approval |
 
 ## Migration phases
 
 1. **M0 — specs and decisions.** This document and companions.
 2. **M1 — core loop.** 10 actors, 10s intermission, no-repeat disaster,
-   counter, zero-actor end, result message, points, shop-pad skeleton.
-3. **M2 — real arena and two disasters.** Arena reset, falling blocks, Jason.
-4. **M3 — shop and tools.** Touch pads, unlock thresholds, bot tools, food/toy
-   actions.
-5. **M4 — disaster catalog and composition.** One file per disaster, tags,
-   weights, 20–50 handcrafted, then generator.
-6. **M5 — actor chat/emotion.** NPC owner.
-7. **M6 — celestial impact.** Generic high-energy body; moon instance.
-8. **M7 — movement surfaces and ladders.**
-9. **M8 — swimming.**
-10. **M9 — weldable block house.**
-11. **M10 — vehicles.**
-12. **M11 — Luau, only after the sandbox gate.**
+   counter, zero-actor end, result message, points, shop-pad skeleton, dummy
+   disaster. Prove the loop before hazards.
+3. **M2 — arena + first two disasters.** Arena reset, avalanche spheres,
+   Jason + fog, contact effect, cleanup. This is the first fun playable.
+4. **M3 — minimal shop + points proof.** Shop pad unlocks an existing weapon by
+   lifetime points; no spending; no full inventory.
+5. **M4 — disaster packages + catalog.** Folder layout, manifest/hash/version,
+   live addition, hot reload, 20–50 handcrafted disasters.
+6. **M5 — duck fuse + laser/decals.** Timed fuse, area damage, beam, decals,
+   shockwaves, client jitter.
+7. **M6 — inventory/hotbar/tools.** Infinite storage, drag/drop, search,
+   pickup/drop, food/toys.
+8. **M7 — actor chat/emotion.** NPC owner.
+9. **M8 — celestial impact.** Generic high-energy body; moon instance.
+10. **M9 — movement surfaces and ladders.**
+11. **M10 — swimming.**
+12. **M11 — skateboard/BMX/RL vehicles.** Separate vehicle agent.
+13. **M12 — weldable block house.** Destruction mode 2.
+14. **M13 — Luau, only after the sandbox gate.**
 
 ## Decision log
 
@@ -424,5 +610,18 @@ survivors, points, unlocks, hazard damage, or round end.
   later. Context `ctx-6914372d2adf`.
 - 2026-12-03 — The moon is a generic high-energy impact body, not a special
   wipe rule. Context `ctx-6914372d2adf`.
+- 2026-12-03 — First playable is the core loop + Avalanche + Jason/fog + points
+  + minimal shop pad. Vehicles, inventory, destruction, custom assets, duck/laser
+  are later slices. Context `ctx-6914372d2adf`.
+- 2026-12-03 — Disaster content uses per-disaster packages with manifest/hash/
+  version and compiled primitives; no Lua required for core content. Context
+  `ctx-6914372d2adf`.
+- 2026-12-03 — Tools use the shared inventory/hotbar/pickup/drop path; one held
+  tool at a time; three pickup methods; no second item system. Context
+  `ctx-6914372d2adf`.
+- 2026-12-03 — Destruction modes are 0 static, 1 holes, 2 welded blocks. Mode 2
+  uses anchors/welds, force thresholds, chain propagation, and surface-area
+  block damage. Context `ctx-6914372d2adf`.
 - Related existing issues: `issue-b80abf025211` (emergent physically grounded
-  disasters), `issue-4df5f174932e` (composable disaster ingredients).
+  disasters), `issue-4df5f174932e` (composable disaster ingredients),
+  `issue-216e509afae2` (NPC dialogue/emotions per actor preset).

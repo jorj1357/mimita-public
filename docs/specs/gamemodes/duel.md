@@ -108,8 +108,11 @@ The Duel-specific actor preset assignment for both competitor roles is
 `duel_standard`. Apply it through the shared role and spawn-resolution owners.
 The preset provides the agreed third-person view and references the standard
 movement identity. Use the existing actor-preset and movement systems; do not
-put movement values in `behavior-profiles.json` or create a Duel-only physics
-path.
+put physical movement values (speed, dash impulse, air acceleration, gravity,
+friction) in `behavior-profiles.json` or create a Duel-only physics path. NPC
+technique decision numbers such as chances, cooldowns, hold ticks, and enable
+flags do belong in `behavior-profiles.json` under `techniques.*`, per
+`docs/specs/npc-behavior/npc-behavior.md`.
 
 The standard preset is `duel_standard`, shared by the RED and BLUE player roles
 and the RED and BLUE NPC roles. Those roles are `duel_monster_test_red`,

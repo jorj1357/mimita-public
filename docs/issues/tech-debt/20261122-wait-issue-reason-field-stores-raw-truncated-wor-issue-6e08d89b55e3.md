@@ -449,3 +449,9 @@ Evidence: {"build_attempt_id": "game-dll-20261203T172715280209Z-4fbaac", "genera
 ### 2026-12-03T18:44:44.346Z — build-wait-reviewer
 
 Occurrence 2026-12-03T18:21:04.795Z (review of issue-ff0e24e8793a, wake-37eb211dfa2c, run 20261203_181844). Unlike most prior occurrences, evidence.reason is readable this time ('[GAME BUILD] revision=... sources=659 jobs=1 ... cpu=100.0 ram_mb=621.0'), so the reason-slice half did not recur. The stale-identity half did recur: evidence.build_id=2026-12-02T11:50:21.385428Z (prior/test EXE artifact via dev-loop self.latest_build, ~1 day old) and evidence.generation=null, while the in-flight attempt was game-dll-20261203T182105050079Z-c71afb / generation 985 (succeeded 18:26:22.637Z in 316.249s). Source unchanged: dev-loop.check_wait_budget records build_id=self.latest_build and generation=self.game_build_generation. No duplicate issue filed; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-03T19:44:50.029Z — build-wait-reviewer
+
+Occurrence on wait game-dll-build:2026-12-03T19:25:01.943Z (issue-0acae181fa06): evidence.reason is again a mid-JSON tail, '890.908,"build_attempt_id":"game-dll-20261203T192501978510Z-581dc4",...,"record_overhead_ms":27.106}', not a readable stage summary. Same root: dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] (dev-loop.py:3130/3160) copied by check_wait_budget reason=self.game_build_detail (dev-loop.py:3915). The attempt was a real compile that failed at 358.2s in src/vehicles/vehicle-system.cpp, not a no-op. Reviewer build-wait-reviewer; review on issue-0acae181fa06.

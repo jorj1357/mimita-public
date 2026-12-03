@@ -36,6 +36,8 @@ struct State {
     float rigGapM = 0.0f;
     float reachM = 0.0f;
     float rootOffsetZ = 0.0f;
+    glm::vec3 lastHip{0.0f};
+    bool hasLastHip = false;
     char avatar[64] = {0};
     LegState legs[2];
 };
@@ -128,6 +130,23 @@ Output update(const Player& player, const glm::vec3& forward,
     const float reachFraction =
         std::clamp(config.maxReachFraction, 0.35f, 0.80f);
     out.maxHorizontalReachM = reach * reachFraction;
+
+    // A teleport, respawn, or scene jump must not keep a world-space plant from
+    // the old location: it would report a hundred-metre lead and pull the leg
+    // across the map. Reset the gait when the hip jumps farther than any real
+    // single-tick movement.
+    if (state.hasLastHip) {
+        const float hipJump = glm::length(hip - state.lastHip);
+        const float resetDistance = std::max(2.0f, reach * 2.0f);
+        if (hipJump > resetDistance) {
+            state.distanceM = 0.0f;
+            state.phase = 0.0f;
+            state.legs[0] = LegState{};
+            state.legs[1] = LegState{};
+        }
+    }
+    state.lastHip = hip;
+    state.hasLastHip = true;
 
     // Exactly one foot in stance at a time while moving: a rigid 1-bone leg
     // can only hold one foot on the floor for a given hip height.

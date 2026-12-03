@@ -3,8 +3,8 @@
 **Date:** 2026-12-03
 **Issue:** `issue-4b39c4193cd7`, `issue-e5a086b0a441`
 **Spec:** `docs/specs/gamemodes/vehicle-arena.md` section 11.2
-**Status:** OPEN - controller triggers decode to 0 while held. Keyboard and
-controller buttons/sticks work. No runtime fix is claimed yet.
+**Status:** FIX IMPLEMENTED in source; visible runtime proof pending. No
+`runtime_proven` or human acceptance is claimed yet.
 
 ## Symptom
 
@@ -84,7 +84,28 @@ specified in `vehicle-arena.md` section 11.2.
 
 ## Fix
 
-Not yet applied. Required behavior:
+Applied 2026-12-03 (build note `f2553f29988c`; no runtime proof yet):
+
+- `src/input/gamepad-input.cpp` resolves the trigger convention from the
+  active backend: raw DS4 HID (`device_id=-2`) uses `axis01` (0..1). A GLFW
+  standard mapping may be signed (-1..1) or pass the raw 0..1 axis through;
+  the convention is resolved once per controller from the released extreme of
+  axes 4/5 and never revised. Run `20261203_194029` (generation 992) showed
+  the GLFW-standard mapping reporting raw 0.0 and throttle=brake=0.578 before
+  the raw-HID backend took over, so a fixed "signed" assumption was wrong.
+- The measured-rest path is now only for an unknown raw GLFW joystick, and it
+  latches the minimum released sample as rest. A held trigger can no longer
+  become its own rest value.
+- A release snap at <= 0.03 travel, deadzone 0.02, upperDeadzone 0.85. These
+  numbers (plus `triggerCalibrationFrames`) are live-editable in
+  `config/input/gamepad.json`; C++ holds only the convention choice.
+- `input.gamepad.state` is emitted at least once per second with backend, raw
+  axes 4/5, rest/lo/hi, convention, and normalized throttle/brake.
+- `VehicleSystem::readLocalInput` merges keyboard and pad by source and drops
+  pad channels when the pad is disconnected or muted. The signed drive,
+  R1 powerslide, and Q/E air roll are unchanged.
+
+Previously required behavior (now implemented):
 
 - explicit per-backend trigger convention (GLFW standard signed -1..1, raw
   DS4 HID axis01 0..1);

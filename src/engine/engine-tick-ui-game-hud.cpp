@@ -343,8 +343,8 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 for (const auto& pending : mpContext.pendingAttackRequests)
                     oldestTick = std::min(oldestTick,
                                           pending.second.clientSimulationTick);
-                const uint32_t waited = mpContext.tick > oldestTick
-                    ? mpContext.tick - oldestTick : 0u;
+                const uint32_t waited = mpContext.clientSimulationTick > oldestTick
+                    ? mpContext.clientSimulationTick - oldestTick : 0u;
                 const std::string queuedText =
                     "QUEUED: " + std::to_string(waited);
                 uiDrawText(queuedText.c_str(),

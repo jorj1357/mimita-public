@@ -1546,3 +1546,32 @@ The mode reads these ids; it must not hardcode world coordinates.
 Acceptance: save/reload preserves every surface value, reset group, shop pad
 link, and region; a malformed value is rejected with the exact block/face and is
 not silently converted.
+
+### Weld and anchored block authoring
+
+For destruction mode `2`, the editor must expose:
+
+- `anchored` (default true);
+- `weld_group`;
+- `break_threshold_n`;
+- `mass_kg`;
+- `block_damage`;
+- weld creation between two selected blocks;
+- weld break threshold and reset flag;
+- a visible graph/overlay of welds;
+- a warning when a block is in a reset group but not in the weld graph.
+
+The runtime semantics are owned by
+`docs/specs/destructible-world/weldable-block-structures.md`. The editor only
+authors the graph and values.
+
+### Events for welds
+
+| Event | Required fields | Proves |
+|---|---|---|
+| `map-editor.weld.created` | map_id, weld, a, b, threshold, revision, result | weld saved |
+| `map-editor.weld.removed` | map_id, weld, revision, result | weld removed |
+| `map-editor.anchored.applied` | map_id, block, anchored, revision, result | anchor state saved |
+
+Acceptance: a saved weld graph reloads with the same endpoints/thresholds, and a
+malformed weld is rejected with both block ids.

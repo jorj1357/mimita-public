@@ -24,9 +24,7 @@
       ],
       "required_items": [
         {
-          "name": "passBall",
-          "known_gap": "Freeplay D-pad left predictive pass is specified but has no binding or consumer yet.",
-          "issue": "issue-e5a086b0a441"
+          "name": "passBall"
         }
       ],
       "ignore": ["comment"]

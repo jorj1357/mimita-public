@@ -7589,3 +7589,13 @@ NEXT DISCRIMINATING CHECKS
 4. snapshot trash: measure retained bytes and the handle/owner behind WinError 5 before any prune change (issue-916633ab3313); do not delete a possibly in-use snapshot.
 
 No build, code edit, fix, close, or proof approval is claimed by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-03T19:44:49.446Z — build-wait-reviewer
+
+gap_key build-resource-sampling:game-dll-20261203T192501978510Z-581dc4 (reported once by build-wait-reviewer; related wait issue-0acae181fa06)
+
+Attempt game-dll-20261203T192501978510Z-581dc4 completed 2026-12-03T19:31:00.209Z, total 358.231s, and FAILED in `compile` ("compile failed: 1 file(s) in 345.811s", src/vehicles/vehicle-system.cpp:6115). Sidecar .dev/build-timings/game-dll-20261203T192501978510Z-581dc4.resource.json is status=captured with 348 samples @1s, mean host CPU 76.423%, peak 98.244%, minimum available memory 400,642,048 B, but reports unavailable_fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics (runtime_alignment unverified/not matched). These are unknown, not zero; I do not attribute the 358s or the 345.8s compile to host pressure.
+
+Smallest useful next check: capture the same matched pre-build baseline and host commit charge/limit already requested for earlier gap_keys in the existing sampler, and state explicitly when no aligned live session exists. No code edit or build claimed.
