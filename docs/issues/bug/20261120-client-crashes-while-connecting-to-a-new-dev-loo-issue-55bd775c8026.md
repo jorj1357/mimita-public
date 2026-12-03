@@ -725,3 +725,9 @@ Cold handoff
 - Proof: `agent-coord proof list --issue issue-55bd775c8026` returns []; no verified proof record was added or changed by this reviewer.
 
 Process review: the repeated measurable gap is failed-run evidence loss before independent review. Run 20261201_034116 failed at 03:41, was pruned at 15:08, and now has no event journal to diagnose its own `server stalled before active mode` failure. One specific retention proposal with a measurable target and smallest experiment is appended to issue-3f776ce60511, not duplicated here. No source, build, runtime, or proof record was changed by this reviewer.
+
+## Scheduled independent review
+
+### 2026-12-03T17:25:14.842Z — rl-input-physics
+
+A bounded independent review was queued as wake wake-ff92532a43a4 after 1174 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

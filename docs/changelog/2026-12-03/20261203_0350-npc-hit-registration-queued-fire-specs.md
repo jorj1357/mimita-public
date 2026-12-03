@@ -73,3 +73,24 @@ the host is quiet.
    weapons spec (request ids, wall-clock cadence, depth 4).
 3. Add `player.combat.window` and correction-reason fields.
 4. Reapply the climb A/B, then the 999-actor stress target.
+
+
+## Verified on gen 983 (hot reload, same live pair)
+
+The mirror fallback was upgraded from an AABB to an exact beam-vs-capsule test
+(segment-segment closest approach, capsule inflated by beam thickness) in
+src/combat/weapon-fire-raycast.cpp.
+
+Live horde run 20261203_172446 (gen 983, dust2, 99 NPCs, client+server alive):
+
+- before: 22,565 
+pc.shot, 0 hit_entity;
+- after: 1,786 
+pc.shot, **735 hit_entity** (41 %), 0
+  weapon.trace.no-target-hitbox (the template was available after the reload,
+  so the fallback was not even needed in this process);
+- server.damage.applied from NPCs: **11** (health 100 -> 99 -> 98 -> 56), plus
+  8 player->NPC hits.
+- Attack gates still show 
+o_visible_target 3,405 vs ligible 32, so the
+  remaining horde problem is engagement/LOS, not hit registration.

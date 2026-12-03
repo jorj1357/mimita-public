@@ -667,8 +667,11 @@ void GamepadInput::updateTriggerCalibration()
         }
         else
         {
-            // The rest value is captured on the first frame and never moves;
-            // travel keeps learning so a later full press reaches exactly 1.
+            // Do not freeze the rest value on the first frame. Some pads
+            // report -1 for a trigger on their first poll and settle to 0 on
+            // the next one; freezing -1 made a released trigger read 0.578
+            // forever. Use the latest sample as rest and keep learning travel.
+            cal.rest = observed;
             cal.lo = std::min(cal.lo, observed);
             cal.hi = std::max(cal.hi, observed);
         }

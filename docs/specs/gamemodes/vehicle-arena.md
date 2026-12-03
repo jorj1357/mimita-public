@@ -456,6 +456,27 @@ input and physics owners; it does not add an arena-only car solver or an
 | `Right Mouse` | jump; after leaving a surface, next press is double jump/flip | same |
 | `Space` | ball cam / car cam toggle | same |
 
+ps4 contrller jorj 2026 12 03 1234 
+
+r2 = throttle
+l2 = brake/reverse
+
+r1 = air roll + powerslide
+l1 = boost
+
+square = air roll left
+circle = air roll right
+
+left stick = steer and rotate car in air
+right stick = look around camera
+
+R3 stick in = look behind u 
+
+triangle = ball cam/car cam switch 
+
+free play mode:
+left on d-pad = pass ball to me, further from ball = faster pass, closer = slower pass, predict my movement, pass to where i am gonna be, not where i am right now 
+
 - Controls are car-relative, never camera-relative.
 - The keyboard mapping in this table is data: each profile's `bindings` block in
   `config/vehicle-profiles/` maps the logical action to the key or mouse button,

@@ -87,6 +87,10 @@ bool profileBindingHeld(const VehicleProfile* profile, const char* logical)
         return InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
     if (binding == "key_left_shift")
         return commands.isKeyHeld(GLFW_KEY_LEFT_SHIFT);
+    if (binding == "key_q")
+        return commands.isKeyHeld(GLFW_KEY_Q);
+    if (binding == "key_e")
+        return commands.isKeyHeld(GLFW_KEY_E);
     if (binding == "key_space")
         return commands.isKeyHeld(GLFW_KEY_SPACE);
     if (binding == "key_left_control")
@@ -1564,9 +1568,9 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
             (boundHeld("brake") ? 1.0f : 0.0f),
         -1.0f, 1.0f);
     float directionalRoll = 0.0f;
-    if (pad.airRollLeft())
+    if (pad.airRollLeft() || boundHeld("airRollLeft"))
         directionalRoll -= 1.0f;
-    if (pad.airRollRight())
+    if (pad.airRollRight() || boundHeld("airRollRight"))
         directionalRoll += 1.0f;
     input.airRollModifier = input.powerslide;
     if (input.airRollModifier)
@@ -2279,8 +2283,12 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
 
     const bool boosting =
         state.boostInput > 0.05f && state.boostCharge > 0.0f;
+    // Rocket League uses signed throttle: L2 is brake while moving forward,
+    // then reverse once the forward speed is gone. The old path used only
+    // positive throttle and treated brake as a pure decel, so reverse never
+    // moved the car.
     const float realThrottle =
-        std::clamp(boosting ? 1.0f : state.throttle, -1.0f, 1.0f);
+        boosting ? 1.0f : std::clamp(state.throttle - state.brake, -1.0f, 1.0f);
     const float driveScale = mimita::rl::curve(
         mimita::rl::kDriveSpeedTorque,
         std::fabs(glm::dot(entity->velocity, forward)));
@@ -2392,6 +2400,10 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         if (std::fabs(realThrottle) <= 0.05f)
             lateral *= mimita::rl::curve(
                 mimita::rl::kNonStickyFriction, c.normal.z);
+        // R1/powerslide is a lateral-grip modifier, not a brake. The old
+        // handbrake term applied braking decel and made a held R1 stop the car.
+        if (state.handbrake > 0.5f || state.powerslide)
+            lateral *= std::max(profile.powerslide.gripScale, 0.0f);
 
         // Apply at the contact point projected to the COM height. This is the
         // RL trick that removes the rolling torque, so no attitude lock is
@@ -2429,9 +2441,6 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 std::fabs(along) / std::max(dt, 1e-5f));
             accel = -std::copysign(coast, along);
         }
-        if (std::fabs(state.brake) > 0.01f || state.handbrake > 0.5f)
-            accel -= std::copysign(
-                profile.ground.brakingDecelMps2 * 0.25f, along);
         entity->velocity += driveDir * (accel * dt);
 
         // Visual wheel spin follows the contact speed.

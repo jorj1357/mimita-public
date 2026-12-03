@@ -269,6 +269,61 @@ static bool sweptSphereAabb(
 // Shared hitscan collision (used by all hitscan paths)
 // =====================================================
 
+// Swept-sphere (beam) versus capped cylinder: the closest approach between the
+// beam segment and the capsule axis decides a hit, with the capsule inflated by
+// the beam radius. Exact for a ray; conservative for a sphere cast.
+static bool capsuleBeamHit(const glm::vec3& origin, const glm::vec3& dir,
+                           float maxDistance, float extraRadius,
+                           const Capsule& cap, float& outDistance,
+                           glm::vec3& outNormal)
+{
+    const glm::vec3 p1 = origin;
+    const glm::vec3 q1 = origin + dir * maxDistance;
+    const glm::vec3 p2 = cap.a;
+    const glm::vec3 q2 = cap.b;
+    const glm::vec3 d1 = q1 - p1;
+    const glm::vec3 d2 = q2 - p2;
+    const glm::vec3 r = p1 - p2;
+    const float a = glm::dot(d1, d1);
+    const float e = glm::dot(d2, d2);
+    const float f = glm::dot(d2, r);
+    float s = 0.0f;
+    float t = 0.0f;
+    if (a <= 1e-8f && e <= 1e-8f) {
+        s = t = 0.0f;
+    } else if (a <= 1e-8f) {
+        t = std::clamp(f / e, 0.0f, 1.0f);
+    } else {
+        const float c = glm::dot(d1, r);
+        if (e <= 1e-8f) {
+            s = std::clamp(-c / a, 0.0f, 1.0f);
+        } else {
+            const float b = glm::dot(d1, d2);
+            const float denom = a * e - b * b;
+            s = denom != 0.0f
+                ? std::clamp((b * f - c * e) / denom, 0.0f, 1.0f) : 0.0f;
+            t = (b * s + f) / e;
+            if (t < 0.0f) {
+                t = 0.0f;
+                s = std::clamp(-c / a, 0.0f, 1.0f);
+            } else if (t > 1.0f) {
+                t = 1.0f;
+                s = std::clamp((b - c) / a, 0.0f, 1.0f);
+            }
+        }
+    }
+    const glm::vec3 closestBeam = p1 + d1 * s;
+    const glm::vec3 closestAxis = p2 + d2 * t;
+    const glm::vec3 delta = closestBeam - closestAxis;
+    const float radius = cap.r + std::max(0.0f, extraRadius);
+    if (glm::dot(delta, delta) > radius * radius)
+        return false;
+    outDistance = s * maxDistance;
+    const float len = glm::length(delta);
+    outNormal = len > 1e-4f ? delta / len : glm::vec3(0.0f, 0.0f, 1.0f);
+    return true;
+}
+
 BeamCollisionResult collideBeam(
     const glm::vec3& origin,
     const glm::vec3& direction,
@@ -511,23 +566,15 @@ BeamCollisionResult collideBeam(
             }
             else
             {
-                // Server mirror with no body model and no template: test a
-                // conservative box around the mirror capsule. Without this the
-                // beam silently becomes world-only (measured gen 976: 22,565
-                // NPC shots, 0 entity hits, 0 damage).
+                // Server mirror with no body model and no template: test the
+                // mirror capsule directly. Without this the beam silently
+                // becomes world-only (measured gen 976: 22,565 NPC shots,
+                // 0 entity hits, 0 damage).
                 const Capsule cap = targetPlayer->getCapsule();
-                const glm::vec3 center = (cap.a + cap.b) * 0.5f;
-                const float r = std::max(0.2f, cap.r);
-                const glm::vec3 half(r, r,
-                    glm::length(cap.b - cap.a) * 0.5f + r);
                 float d = 0.0f;
                 glm::vec3 nml(0.0f);
-                const bool h = useSphereCast
-                    ? sweptSphereAabb(origin, direction, beamThickness,
-                                      center - half, center + half,
-                                      result.nearest, d, nml)
-                    : rayAabb(origin, direction, center - half, center + half,
-                              d, nml);
+                const bool h = capsuleBeamHit(origin, direction, maxDistance,
+                                              beamThickness, cap, d, nml);
                 if (h && d < result.nearest) {
                     result.nearest = d;
                     result.hitWorld = false;

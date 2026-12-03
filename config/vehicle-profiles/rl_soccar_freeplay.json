@@ -213,6 +213,8 @@
     "boost": "mouse_left",
     "jump": "mouse_right",
     "powerslideAirRoll": "key_left_shift",
+    "airRollLeft": "key_q",
+    "airRollRight": "key_e",
     "ballCam": "key_space"
   }
 }
