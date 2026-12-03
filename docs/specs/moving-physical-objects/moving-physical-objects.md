@@ -32,6 +32,12 @@ todo 9 8 2026 1039 est jorj - do we need map editor fo rthis?
 
 # Physical Moving Objects
 
+**Future feature spec:** the gravity gun, object material presets
+(glass/wood/stone/obsidian/steel/anchored/indestructible), mass- and
+edge-derived impact damage, and the camera hit-flinch are specified in
+[`gravity-gun-and-materials.md`](gravity-gun-and-materials.md). That document is
+DRAFT and separate from the current Rocket League physics proof.
+
 ## Vehicles and arena balls use this owner (2026-11-03)
 
 Vehicles and the Vehicle Arena ball are assemblies of the same shared

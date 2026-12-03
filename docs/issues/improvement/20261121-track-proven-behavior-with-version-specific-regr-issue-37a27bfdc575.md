@@ -85,3 +85,17 @@ SMALLEST EXPERIMENT (tooling only; no gameplay or runtime change)
 - Implement the already-proposed proof_verify fallback: resolve each predicate key against `fields` first, then top-level event keys; support `;`-separated clauses; report the specific missing key. Add the one unit test using a top-level `reason` and a compound predicate. Add the read-only "unlinked proof run" line to `next --mode waiting`. Then use run 20261202_142407 or its successor to record one proof with a persisted aggregate report. Do not auto-proof, auto-close, or self-approve.
 
 Cross-ref: issue-73dd62d8fcae (2026-12-02 review), issue-37a27bfdc575 prior 2026-11-29 proof-capture proposal.
+
+## Agent suggestion
+
+### 2026-12-03T03:06:11.965Z — issue-review-sweeper
+
+Process proposal from the issue-5d82fc58a875 review sweep (wake-b85bd9610d91, 2026-12-03T03:0xZ), evidence-grounded.
+
+Observed: that issue has 3 open behavior tasks (latejoin-team-capacity-spawn, latejoin-team-identity-server, latejoin-team-outlines) but `proof list --issue issue-5d82fc58a875` now returns [] and its five historical task proof rows (proof-39dbdfdf1222, proof-c63791220bc7, proof-8ee0e191b3dd, proof-e54f24bee063, proof-72fdb2cb02ab) no longer appear in `proof list`. The rows were pruned/archived while the tasks stayed open, so the issue silently lost its proof linkage and every review sweep must re-derive the state from scratch. This directly undercuts this issue's goal (preserve version-specific proof so a later change can be detected as a regression): a proof row that can vanish while its task is open cannot serve as a regression anchor.
+
+Proposal: add a read-only coordinator report/guard that, for every open or in_review task of kind bug/behavior, requires either a live proof row (verified or exempt) or an explicit stale/never-proven counter, and never prunes the only proof row for an open task. Surface it as `proof status --open-tasks` (task id, state, proof-row count, last verified, source-staleness) and include it in the board.
+
+Measurable target: on the current DB, count(open behavior tasks with zero proof rows and zero exemption) = 0 (currently at least these 3 latejoin tasks are in that state), and count(proof rows pruned while their task is still open) = 0.
+
+Smallest experiment: implement only the read-only `proof status --open-tasks` report (no build, no source change to gameplay), run it once against the current DB, and record the baseline count plus the affected task ids in this issue. If the baseline confirms the 3 latejoin tasks, that is sufficient evidence to justify a follow-up prune-guard.

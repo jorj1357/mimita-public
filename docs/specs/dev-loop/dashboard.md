@@ -100,6 +100,26 @@ python devscripts/dev-loop.py --ensure-dashboard
   window where it is. It must not fall back to primary-display bounds.
 - The keepalive may recover a truly off-screen window, but a window intersecting
   any connected monitor must remain where the user placed it.
+- On Windows, the dashboard is a normal top-level window eligible for native
+  shell keyboard management: Win+Up maximizes, Win+Down minimizes/restores, and
+  Win+Left/Right snaps it to the corresponding side. The dashboard's maximize
+  and minimize buttons use the same native window states.
+- At startup, if a saved window rectangle intersects no connected monitor
+  (for example, its secondary display was disconnected), move it into the
+  primary display's work area while preserving a usable size. Do not move it
+  when any connected monitor still intersects it.
+- Acceptance: verify all four Win+Arrow actions on a live Windows dashboard;
+  then reopen with only the laptop display connected after saving the dashboard
+  on a disconnected display, and verify its visible bounds intersect the
+  primary work area.
+
+### Decision log
+
+- 2026-12-03 — Use standard Windows window framing so the shell owns Win+Arrow
+  snap/maximize/minimize behavior; recover saved geometry only when it intersects
+  no connected monitor. Rationale: the frameless Tk window opts out of native
+  snap behavior, and the user needs to retrieve it on a laptop after unplugging
+  a monitor. Context: `issue-bff3e8f6ed6d` / `ctx-a5873f602bc6`.
 
 ## Python dashboard boundary
 

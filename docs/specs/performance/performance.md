@@ -416,6 +416,29 @@ Bad events:
   payload limit, is truncated by `host-log-bridge-module.cpp`, and lands in the
   journal as an unparsable `{"raw": ...}` field.
 
+## Capacity target: 999 actors at 60 Hz / 240 FPS (2026-12-03)
+
+Design target for jugger_horde: **999 total actors** (players + NPCs) at 60 Hz
+server and a 240 FPS client, including when every actor dashes, shoots and runs
+in the same second. This is a worst-case budget, not an average.
+
+- Server: 60 Hz = 16.667 ms/tick, 99.99 % of ticks at or below it, zero ticks
+  over 100 ms. At 999 actors the per-actor tick budget is ~16 µs; today NPC AI
+  is ~120 µs/actor on a quiet host, so the owner must be ~7.5x cheaper.
+- Client: 4.167 ms/frame at 240 FPS; the empty base frame must stay under
+  ~2 ms and the per-drawn-actor cost under ~0.018 ms.
+
+Required engineering (ordered): no per-actor allocations on the tick path
+(scratch arenas), batched broadphase/contact with cached world trees, bounded
+per-phase budgets with explicit deferral for presentation only, presentation
+LOD that never touches authority, and instanced/batched remote rendering with a
+reduced base frame.
+
+Stress evidence: a scenario where all 999 actors dash/shoot/run at once, 10
+minutes, must produce the same gate records (`performance.server-tick-window`,
+`server.tick.rate`, `performance.fps`, `performance.report`) and pass the 60 Hz /
+240 FPS gates or record the measured ceiling and the largest scope achieved.
+
 ### Decision log
 
 - 2026-12-01 — `maxFrames = 0` is "no cap"; finite values are exact engine

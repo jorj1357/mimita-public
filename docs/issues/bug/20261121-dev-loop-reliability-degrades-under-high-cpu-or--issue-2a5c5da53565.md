@@ -655,3 +655,9 @@ Build-resource gap evidence from the 2026-11-29 issue-87d8c9c7ffb1 review sweep 
 - gap_key build-resource-sampling:game-dll-20261129T190028543562Z-329e54 (build game-dll-20261129T190028543562Z-329e54, total 27.259 s, completed 2026-11-29T19:00:55.802Z). Summary: .dev\build-timings\game-dll-20261129T190028543562Z-329e54.json. status=captured; unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: client_mode_independent_confirmation.
 
 DIRECT: all three attempts captured a timed summary but none captured a matched pre-build resource baseline, host memory-commit charge/limit, or a journal-aligned live mode/workload/frame-tick sample. INFERENCE: these gaps are unknown, not zero; do not attribute these short totals to host pressure. Next check: populate the matched pre-build baseline and the host commit charge/limit fields in the sampler, then re-run one of these short attempts and confirm all three fields are present. No code or build change made in this sweep; no duplicate gap_keys were found in docs/issues before appending.
+
+## Agent suggestion
+
+### 2026-12-03T03:52:21.682Z — build-wait-reviewer
+
+Occurrence 2026-12-03T03:01:16.066Z (issue-f02437faed17, build game-dll-20261203T030116176580Z-b59406 / gen 977): over-budget wait was a true positive. Build total 94.651s, compile 71.814s; physical-entity.cpp 36.39s then vehicle-system.cpp 30.04s (queue_wait 36.409s). Worker capacity flapped 2->1->2->1 with reason `host_saturated_aggressive_jobs`; mean host CPU 67.91%, peak 93.28%, minimum free memory 652.3 MB. The 60s budget was crossed while compiling; build published 03:02:52. Root cause is host resource pressure / serialized slow TUs, not the detector. No new issue filed.

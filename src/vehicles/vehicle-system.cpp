@@ -602,6 +602,24 @@ void applyVehicleEntitySpec(PhysicalEntity& entity, const VehicleSpec& spec)
 {
     entity.shape = PhysicalEntityShape::Box;
     entity.halfExtents = spec.halfExtents;
+
+    // A replicated vehicle mirror can be created by the generic physical
+    // entity path first, with a centered box. Rebuild the authored chassis
+    // here so server spawn, client mirror, and local prediction all use the
+    // same collision center. Without this the client rests on a box centered
+    // at the origin while the server uses the RocketSim hitbox offset.
+    const glm::vec3 collisionHalf =
+        glm::dot(spec.collisionHalfExtents, spec.collisionHalfExtents) > 1e-6f
+            ? spec.collisionHalfExtents
+            : spec.halfExtents;
+    std::vector<CollisionTriangle> collisionTriangles;
+    buildBoxCollisionTriangles(collisionTriangles, spec.collisionCenter,
+                               collisionHalf);
+    for (const VehicleWheelSpec& wheel : spec.wheels)
+        if (wheel.collisionRadius > 0.0f)
+            buildSphereCollisionTriangles(collisionTriangles, wheel.hub,
+                                          wheel.collisionRadius, 6, 10);
+    entity.localTriangles = std::move(collisionTriangles);
     entity.mass = spec.massKg;
     entity.density = spec.density;
     entity.friction = spec.bodyFriction;
@@ -2194,6 +2212,58 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 std::clamp(rest - suspension, 0.0f, travel);
             wheel.contactPoint = c.point;
             wheel.contactNormal = normal;
+
+            // RocketSim/Bullet pushback. When the ray is shorter than the
+            // suspension's free length, the wheel envelope is already inside
+            // the surface. Bullet resolves that collision and stores
+            // m_extraPushback; without it the chassis shell can stay caught in
+            // the floor even while the ray reports a contact. Apply a bounded
+            // normal impulse at the contact point, shared across four wheels.
+            const float pushbackThreshold =
+                rest + radius - mimita::rl::kSuspensionSubtractionM;
+            if (distance < pushbackThreshold)
+            {
+                const float overlap = pushbackThreshold - distance;
+                const glm::vec3 velocityAtContact =
+                    physicalEntityPointVelocity(*entity, c.point);
+                const float intoSurface =
+                    -glm::dot(velocityAtContact, normal);
+                const float desiredDeltaV = std::min(
+                    overlap / std::max(dt, 1e-5f),
+                    mimita::rl::kSuspensionPushbackMaxSpeedMps);
+                const float deltaV =
+                    std::max(0.0f, desiredDeltaV - intoSurface);
+                const float impulse = deltaV * mass *
+                    mimita::rl::kSuspensionPushbackWheelShare;
+                if (impulse > 0.0f)
+                {
+                    applyPhysicalEntityImpulse(*entity, normal * impulse,
+                                               c.point);
+                    const uint64_t tick =
+                        PhysicalEntitySystem::instance().simulationTick();
+                    static thread_local uint64_t sLastPushbackLogTick = 0;
+                    if (tick > sLastPushbackLogTick + 30u)
+                    {
+                        sLastPushbackLogTick = tick;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Physics,
+                            StructuredLevel::Important,
+                            "physics.wheel.pushback", std::to_string(state.id),
+                            "suspension ray over-compressed; chassis pushed out",
+                            static_cast<uint32_t>(tick),
+                            nlohmann::json{
+                                {"vehicle_id", state.id},
+                                {"wheel", i},
+                                {"ray_distance_m", distance},
+                                {"threshold_m", pushbackThreshold},
+                                {"overlap_m", overlap},
+                                {"delta_v_mps", deltaV},
+                                {"impulse", impulse},
+                                {"normal", {normal.x, normal.y, normal.z}}},
+                            __FILE__, __LINE__, __func__);
+                    }
+                }
+            }
             ++contactCount;
         }
         else
@@ -2244,12 +2314,14 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // the critical damping of the same spring per wheel; otherwise a landing
         // stores the impact and ejects the chassis.
         const float wheelMass = mass / std::max(contactCount, 1);
-        const float critical =
-            2.0f * std::sqrt(springK * std::max(wheelMass, 1.0f));
-        // Over-damped on purpose: the direct-impulse port has no Bullet solver
-        // underneath, and a critically damped spring still stores the landing
-        // for a tick. The impulse clamp above prevents this from launching.
-        const float damping = critical * 2.5f;
+        // RocketSim/Bullet damping: compression 25, relaxation 40, multiplied
+        // by the same front/rear force scale as the spring. The old 2.5x
+        // critical damping held the chassis at full suspension extension, so
+        // the spring never carried the car and it settled at a visible tilt.
+        const float dampingRate = relVel < 0.0f
+            ? mimita::rl::kSuspensionDampingCompression
+            : mimita::rl::kSuspensionDampingRelaxation;
+        const float damping = dampingRate * forceScale;
 
         float spring = std::max(
             0.0f, (rest - wheel.suspensionLength) * springK * clipInv);
@@ -5020,6 +5092,66 @@ void VehicleSystem::update(float dt, const World& world)
         }
 
         const auto parityProfile = profileFor(state);
+
+        // One bounded resolution record per vehicle. The client can resolve a
+        // different profile or chassis shape than the server even though both
+        // run the same wheel code; this names the first differing value.
+        {
+            static std::unordered_map<uint32_t, std::string>
+                sLastResolvedProfile;
+            const std::string resolvedProfile =
+                parityProfile ? parityProfile->id : std::string();
+            if (sLastResolvedProfile[state.id] != resolvedProfile)
+            {
+                sLastResolvedProfile[state.id] = resolvedProfile;
+                glm::vec3 boxMinimum(std::numeric_limits<float>::max());
+                glm::vec3 boxMaximum(-std::numeric_limits<float>::max());
+                if (!entity->localTriangles.empty())
+                {
+                    for (const CollisionTriangle& triangle :
+                         entity->localTriangles)
+                    {
+                        for (const glm::vec3& vertex :
+                             {triangle.a, triangle.b, triangle.c})
+                        {
+                            boxMinimum = glm::min(boxMinimum, vertex);
+                            boxMaximum = glm::max(boxMaximum, vertex);
+                        }
+                    }
+                }
+                else
+                {
+                    boxMinimum = -entity->halfExtents;
+                    boxMaximum = entity->halfExtents;
+                }
+                const glm::vec3 boxCenter =
+                    0.5f * (boxMinimum + boxMaximum);
+                const glm::vec3 boxHalf =
+                    0.5f * (boxMaximum - boxMinimum);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.profile.resolved", std::to_string(state.id),
+                    "vehicle resolved profile and chassis shape", simulationTick,
+                    {{"vehicle_id", state.id},
+                     {"state_profile", state.profileId},
+                     {"active_profile", mActiveProfileId},
+                     {"resolved_profile", resolvedProfile},
+                     {"rocketsim_model",
+                      parityProfile && parityProfile->rocketsimModel},
+                     {"client_predicted", state.clientPredicted},
+                     {"server_mirror", state.serverMirror},
+                     {"mass_kg", entity->mass},
+                     {"center_of_mass",
+                      {entity->centerOfMass.x, entity->centerOfMass.y,
+                       entity->centerOfMass.z}},
+                     {"box_center",
+                      {boxCenter.x, boxCenter.y, boxCenter.z}},
+                     {"box_half", {boxHalf.x, boxHalf.y, boxHalf.z}},
+                     {"local_triangles", entity->localTriangles.size()}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
+
         if (parityProfile && parityProfile->rocketsimModel)
         {
             // 120 Hz vehicle substep (two evaluations per 60 Hz world tick).

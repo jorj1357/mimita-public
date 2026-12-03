@@ -2308,3 +2308,35 @@ AI workflow:
 
 Enabling a category only filters records the feature already emits; it does not
 create new diagnostics.
+
+## Watching a human play: combat traceability (2026-12-03)
+
+The journal must answer, for one human session, what happened to every shot and
+every correction without reading code.
+
+Every combat event carries: `player`/`actor` id, `tick`, `wall_time`,
+`generation`, `mode`, `map`, `weapon`, and a `request_id` that joins client
+request -> server queue -> fire -> hit -> damage.
+
+Required records:
+
+- `weapon.attack.local_request` (client): `request_id`, `client_tick`,
+  `predicted_fire_tick`, `queue_depth`, aim/origin.
+- `weapon.attack.queued` / `weapon.attack.fired` / `weapon.attack.rejected`
+  (server): queue position, `requested_tick`, `fired_tick`, `waited_ticks`,
+  reject reason, `next_allowed_fire_tick`.
+- `weapon.shot.hit`: `hit_entity`, `hit_world`, `target_id`, `hit_part`,
+  `damage`, `request_id`.
+- `npc.shot`: add `target_box_count` and `hit_entity` (already present for the
+  latter) so a world-only NPC shot is visible as `target_box_count=0`.
+- `movement.server-position-corrected`: add `reason`, `contact_actor_id`,
+  `error_m`, and `geometry_id`.
+- `player.combat.window` (1 Hz): requested/accepted/queued/fired/rejected,
+  damage dealt/taken, queue depth, oldest wait, correction count, worst error.
+
+Rule: a summary event is emitted at most once per second and a state-change
+event is emitted once per change, with before/after values. A new diagnostic
+must name its owner and be bounded; never per-tick per-actor spam.
+
+Acceptance: from one human run, the journal alone explains every eaten shot,
+every queued shot, and every correction larger than 0.5 m.

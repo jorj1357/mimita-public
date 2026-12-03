@@ -13,6 +13,7 @@
 #include "camera.h"
 #include "config/gameplay-config.h"
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 #include "entities/player.h"
 #include "world/world.h"
 #include "npc/npc.h"
@@ -468,7 +469,8 @@ BeamCollisionResult collideBeam(
         if (targetPlayer->physicalBody.parts.empty() &&
             targetPlayer->physicalBody.extraParts.empty())
         {
-            if (const auto* tpl = MimitaNet::standardPlayerBodyTemplate())
+            const auto* tpl = MimitaNet::standardPlayerBodyTemplate();
+            if (tpl && !tpl->empty())
             {
                 const float yaw = targetPlayer->yaw;
                 const float c = std::cos(yaw);
@@ -505,6 +507,56 @@ BeamCollisionResult collideBeam(
                         result.localHeight = std::clamp(
                             (sweepCenter.z - (center.z - half.z)) / (half.z * 2.0f), 0.0f, 1.0f);
                     }
+                }
+            }
+            else
+            {
+                // Server mirror with no body model and no template: test a
+                // conservative box around the mirror capsule. Without this the
+                // beam silently becomes world-only (measured gen 976: 22,565
+                // NPC shots, 0 entity hits, 0 damage).
+                const Capsule cap = targetPlayer->getCapsule();
+                const glm::vec3 center = (cap.a + cap.b) * 0.5f;
+                const float r = std::max(0.2f, cap.r);
+                const glm::vec3 half(r, r,
+                    glm::length(cap.b - cap.a) * 0.5f + r);
+                float d = 0.0f;
+                glm::vec3 nml(0.0f);
+                const bool h = useSphereCast
+                    ? sweptSphereAabb(origin, direction, beamThickness,
+                                      center - half, center + half,
+                                      result.nearest, d, nml)
+                    : rayAabb(origin, direction, center - half, center + half,
+                              d, nml);
+                if (h && d < result.nearest) {
+                    result.nearest = d;
+                    result.hitWorld = false;
+                    result.victim = nullptr;
+                    result.remoteVictim = nullptr;
+                    result.hitPart = "torso";
+                    result.hitNormal = nml;
+                    const glm::vec3 sweepCenter = origin + direction * d;
+                    result.sweepCenterPosition = sweepCenter;
+                    result.hitPosition = useSphereCast
+                        ? sweepCenter - nml * beamThickness : sweepCenter;
+                    result.localHeight = 0.5f;
+                }
+                static bool sLoggedMissingTargetTemplate = false;
+                if (!sLoggedMissingTargetTemplate) {
+                    sLoggedMissingTargetTemplate = true;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Weapons, StructuredLevel::Important,
+                        "weapon.trace.no-target-hitbox", "server",
+                        "mirror target had no body parts and the body template "
+                        "is empty; capsule fallback used",
+                        0,
+                        nlohmann::json{
+                            {"target_pos", {targetPlayer->pos.x,
+                                            targetPlayer->pos.y,
+                                            targetPlayer->pos.z}},
+                            {"template_parts", tpl ? (int)tpl->size() : -1},
+                            {"hit", h}},
+                        __FILE__, __LINE__, __FUNCTION__);
                 }
             }
             return result;

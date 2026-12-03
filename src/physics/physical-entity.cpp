@@ -393,6 +393,351 @@ void updateSettling(PhysicalEntity& e,
     }
 }
 
+// ── Real box vs world triangle ─────────────────────────────────────────
+// A Box physical entity used to be a hollow 12-triangle shell tested
+// triangle-vs-triangle. Its side triangles could report a side normal as
+// floor support, which is what makes a wheel look caught in the floor. This
+// tests the authored oriented box instead: SAT finds the minimum-penetration
+// axis, then the triangle is clipped to the box face to produce a real
+// multi-point manifold.
+struct BoxContactShape
+{
+    glm::vec3 center{0.0f};
+    glm::vec3 axis[3]{glm::vec3(1.0f, 0.0f, 0.0f),
+                      glm::vec3(0.0f, 1.0f, 0.0f),
+                      glm::vec3(0.0f, 0.0f, 1.0f)};
+    glm::vec3 half{0.5f};
+};
+
+bool entityBoxContactShape(const PhysicalEntity& e, BoxContactShape& out)
+{
+    if (e.shape != PhysicalEntityShape::Box)
+        return false;
+    // Only the authored 12-triangle box is a pure box. A Box with extra
+    // triangles may include wheel spheres or a destructible surface; keep
+    // that on the existing actor-triangle path.
+    if (!e.localTriangles.empty() && e.localTriangles.size() != 12)
+        return false;
+
+    glm::vec3 minimum(std::numeric_limits<float>::max());
+    glm::vec3 maximum(-std::numeric_limits<float>::max());
+    if (e.localTriangles.empty())
+    {
+        minimum = -e.halfExtents;
+        maximum = e.halfExtents;
+    }
+    else
+    {
+        for (const CollisionTriangle& triangle : e.localTriangles)
+        {
+            for (const glm::vec3& vertex :
+                 {triangle.a, triangle.b, triangle.c})
+            {
+                minimum = glm::min(minimum, vertex);
+                maximum = glm::max(maximum, vertex);
+            }
+        }
+    }
+
+    const glm::vec3 extent = maximum - minimum;
+    if (extent.x <= 1e-5f || extent.y <= 1e-5f || extent.z <= 1e-5f)
+        return false;
+
+    const glm::quat orientation = glm::normalize(e.orientation);
+    out.center = glm::vec3(
+        e.transform * glm::vec4((minimum + maximum) * 0.5f, 1.0f));
+    out.axis[0] = orientation * glm::vec3(1.0f, 0.0f, 0.0f);
+    out.axis[1] = orientation * glm::vec3(0.0f, 1.0f, 0.0f);
+    out.axis[2] = orientation * glm::vec3(0.0f, 0.0f, 1.0f);
+    out.half = extent * 0.5f;
+    return true;
+}
+
+struct BoxTriangleSat
+{
+    bool hit = false;
+    float depth = 0.0f;
+    glm::vec3 normal{0.0f, 0.0f, 1.0f};
+    // 0..2 = box face axis, 3 = triangle normal, 4+ = edge cross axis.
+    int axisKind = -1;
+};
+
+int boxTriangleAxisPriority(int index)
+{
+    if (index < 3)
+        return 0; // box face
+    if (index == 3)
+        return 1; // triangle face
+    return 2;     // edge cross
+}
+
+bool boxTriangleSat(const BoxContactShape& box,
+                    const CollisionTriangle& triangle,
+                    BoxTriangleSat& out)
+{
+    const glm::vec3 tri[3] = {triangle.a, triangle.b, triangle.c};
+    const glm::vec3 edge0 = tri[1] - tri[0];
+    const glm::vec3 edge1 = tri[2] - tri[1];
+    const glm::vec3 edge2 = tri[0] - tri[2];
+    const glm::vec3 triangleNormal = glm::cross(edge0, tri[2] - tri[0]);
+    const float triangleNormalLength = glm::length(triangleNormal);
+    if (triangleNormalLength <= 1e-6f)
+        return false;
+
+    glm::vec3 axes[13];
+    int axisCount = 0;
+    for (int i = 0; i < 3; ++i)
+        axes[axisCount++] = box.axis[i];
+    axes[axisCount++] = triangleNormal / triangleNormalLength;
+    for (const glm::vec3& edge : {edge0, edge1, edge2})
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            const glm::vec3 candidate = glm::cross(edge, box.axis[i]);
+            const float length = glm::length(candidate);
+            if (length > 1e-6f)
+                axes[axisCount++] = candidate / length;
+        }
+    }
+
+    float minimumOverlap = std::numeric_limits<float>::max();
+    int bestAxis = -1;
+    for (int i = 0; i < axisCount; ++i)
+    {
+        const glm::vec3 axis = axes[i];
+        const float boxCenterProjection = glm::dot(axis, box.center);
+        float boxRadius = 0.0f;
+        for (int axisIndex = 0; axisIndex < 3; ++axisIndex)
+            boxRadius += box.half[axisIndex] *
+                std::fabs(glm::dot(axis, box.axis[axisIndex]));
+        const float boxMin = boxCenterProjection - boxRadius;
+        const float boxMax = boxCenterProjection + boxRadius;
+
+        float triangleMin = glm::dot(axis, tri[0]);
+        float triangleMax = triangleMin;
+        for (int vertex = 1; vertex < 3; ++vertex)
+        {
+            const float projection = glm::dot(axis, tri[vertex]);
+            triangleMin = std::min(triangleMin, projection);
+            triangleMax = std::max(triangleMax, projection);
+        }
+
+        constexpr float kSeparatingTolerance = 1e-5f;
+        if (boxMax < triangleMin - kSeparatingTolerance ||
+            triangleMax < boxMin - kSeparatingTolerance)
+            return false;
+
+        const float overlap =
+            std::min(boxMax, triangleMax) - std::max(boxMin, triangleMin);
+        if (bestAxis < 0 ||
+            overlap < minimumOverlap - 1e-6f ||
+            (std::fabs(overlap - minimumOverlap) <= 1e-6f &&
+             boxTriangleAxisPriority(i) <
+                 boxTriangleAxisPriority(bestAxis)))
+        {
+            minimumOverlap = overlap;
+            bestAxis = i;
+        }
+    }
+
+    if (bestAxis < 0)
+        return false;
+
+    const glm::vec3 triangleCenter = (tri[0] + tri[1] + tri[2]) / 3.0f;
+    glm::vec3 normal = axes[bestAxis];
+    if (glm::dot(normal, box.center - triangleCenter) < 0.0f)
+        normal = -normal;
+
+    out.hit = true;
+    out.depth = std::max(0.0f, minimumOverlap);
+    out.normal = normal;
+    out.axisKind = bestAxis;
+    return true;
+}
+
+void clipPolygonToHalfPlane(std::vector<glm::vec2>& polygon,
+                            const glm::vec2& normal, float limit)
+{
+    if (polygon.empty())
+        return;
+    std::vector<glm::vec2> clipped;
+    clipped.reserve(polygon.size() + 1);
+    for (size_t i = 0; i < polygon.size(); ++i)
+    {
+        const glm::vec2& a = polygon[i];
+        const glm::vec2& b = polygon[(i + 1) % polygon.size()];
+        const float distanceA = glm::dot(normal, a) - limit;
+        const float distanceB = glm::dot(normal, b) - limit;
+        const bool insideA = distanceA <= 0.0f;
+        const bool insideB = distanceB <= 0.0f;
+        if (insideA)
+            clipped.push_back(a);
+        if (insideA != insideB)
+        {
+            const float denominator = distanceA - distanceB;
+            if (std::fabs(denominator) > 1e-8f)
+            {
+                const float t = distanceA / denominator;
+                clipped.push_back(a + (b - a) * t);
+            }
+        }
+    }
+    polygon.swap(clipped);
+}
+
+void appendBoxTriangleContact(std::vector<RecoveryContact>& contacts,
+                              const glm::vec3& point,
+                              const glm::vec3& normal,
+                              float penetration,
+                              const CollisionTriangle& triangle,
+                              int triangleIndex,
+                              size_t maxContacts)
+{
+    if (contacts.size() >= maxContacts)
+        return;
+    for (const RecoveryContact& existing : contacts)
+    {
+        if (existing.triangleIndex != triangleIndex)
+            continue;
+        const glm::vec3 delta = existing.point - point;
+        if (glm::dot(delta, delta) < 1e-4f)
+            return;
+    }
+
+    RecoveryContact contact;
+    contact.point = point;
+    contact.normal = normal;
+    contact.responseNormal = normal;
+    contact.surfaceNormal = triangle.normal;
+    if (glm::dot(contact.surfaceNormal, normal) < 0.0f)
+        contact.surfaceNormal = -contact.surfaceNormal;
+    contact.penetration = std::max(0.0f, penetration);
+    contact.triangleIndex = triangleIndex;
+    contact.label = "boxTriangle";
+    contacts.push_back(contact);
+}
+
+void appendBoxTriangleManifold(const BoxContactShape& box,
+                               const CollisionTriangle& triangle,
+                               int triangleIndex,
+                               const BoxTriangleSat& sat,
+                               std::vector<RecoveryContact>& contacts,
+                               size_t maxContacts)
+{
+    const glm::vec3 tri[3] = {triangle.a, triangle.b, triangle.c};
+
+    // Edge-axis contacts have no natural face polygon; one support point is
+    // enough and avoids inventing a wide manifold for a corner.
+    if (sat.axisKind > 3)
+    {
+        const glm::vec3 triangleSupport =
+            glm::dot(sat.normal, tri[0]) <= glm::dot(sat.normal, tri[1])
+                ? (glm::dot(sat.normal, tri[0]) <= glm::dot(sat.normal, tri[2])
+                       ? tri[0] : tri[2])
+                : (glm::dot(sat.normal, tri[1]) <= glm::dot(sat.normal, tri[2])
+                       ? tri[1] : tri[2]);
+        glm::vec3 boxSupport = box.center;
+        for (int i = 0; i < 3; ++i)
+            boxSupport += box.axis[i] * box.half[i] *
+                (glm::dot(sat.normal, box.axis[i]) >= 0.0f ? 1.0f : -1.0f);
+        appendBoxTriangleContact(contacts, 0.5f * (triangleSupport + boxSupport),
+                                 sat.normal, sat.depth, triangle, triangleIndex,
+                                 maxContacts);
+        return;
+    }
+
+    int faceAxis = sat.axisKind;
+    if (faceAxis < 0 || faceAxis > 2)
+    {
+        float bestAlignment = -1.0f;
+        for (int i = 0; i < 3; ++i)
+        {
+            const float alignment =
+                std::fabs(glm::dot(sat.normal, box.axis[i]));
+            if (alignment > bestAlignment)
+            {
+                bestAlignment = alignment;
+                faceAxis = i;
+            }
+        }
+    }
+    if (faceAxis < 0)
+        return;
+
+    const float faceSign =
+        glm::dot(sat.normal, box.axis[faceAxis]) >= 0.0f ? -1.0f : 1.0f;
+    const glm::vec3 faceCenter = box.center +
+        box.axis[faceAxis] * (faceSign * box.half[faceAxis]);
+    const int uIndex = (faceAxis + 1) % 3;
+    const int vIndex = (faceAxis + 2) % 3;
+    const glm::vec3 u = box.axis[uIndex];
+    const glm::vec3 v = box.axis[vIndex];
+    const float halfU = box.half[uIndex];
+    const float halfV = box.half[vIndex];
+
+    std::vector<glm::vec2> polygon;
+    polygon.reserve(4);
+    for (const glm::vec3& vertex : tri)
+    {
+        const glm::vec3 local = vertex - faceCenter;
+        polygon.push_back(glm::vec2(glm::dot(local, u), glm::dot(local, v)));
+    }
+
+    clipPolygonToHalfPlane(polygon, glm::vec2(1.0f, 0.0f), halfU);
+    clipPolygonToHalfPlane(polygon, glm::vec2(-1.0f, 0.0f), halfU);
+    clipPolygonToHalfPlane(polygon, glm::vec2(0.0f, 1.0f), halfV);
+    clipPolygonToHalfPlane(polygon, glm::vec2(0.0f, -1.0f), halfV);
+
+    for (const glm::vec2& point : polygon)
+    {
+        if (contacts.size() >= maxContacts)
+            break;
+        const glm::vec3 worldPoint = faceCenter + u * point.x + v * point.y;
+        appendBoxTriangleContact(contacts, worldPoint, sat.normal, sat.depth,
+                                 triangle, triangleIndex, maxContacts);
+    }
+
+    if (!polygon.empty() || contacts.size() >= maxContacts)
+        return;
+
+    const glm::vec3 triangleSupport =
+        glm::dot(sat.normal, tri[0]) <= glm::dot(sat.normal, tri[1])
+            ? (glm::dot(sat.normal, tri[0]) <= glm::dot(sat.normal, tri[2])
+                   ? tri[0] : tri[2])
+            : (glm::dot(sat.normal, tri[1]) <= glm::dot(sat.normal, tri[2])
+                   ? tri[1] : tri[2]);
+    appendBoxTriangleContact(contacts, triangleSupport, sat.normal, sat.depth,
+                             triangle, triangleIndex, maxContacts);
+}
+
+void collectBoxTriangleContacts(const PhysicalEntity& e,
+                                const World& world,
+                                const std::vector<int>& candidates,
+                                std::vector<RecoveryContact>& contacts)
+{
+    contacts.clear();
+    BoxContactShape box;
+    if (!entityBoxContactShape(e, box))
+        return;
+
+    constexpr size_t kMaxBoxContacts = 16;
+    for (int index : candidates)
+    {
+        if (contacts.size() >= kMaxBoxContacts)
+            break;
+        if (index < 0 ||
+            index >= static_cast<int>(world.collisionMesh.triangles.size()))
+            continue;
+        const CollisionTriangle& triangle =
+            world.collisionMesh.triangles[index];
+        BoxTriangleSat sat;
+        if (!boxTriangleSat(box, triangle, sat))
+            continue;
+        appendBoxTriangleManifold(box, triangle, index, sat, contacts,
+                                  kMaxBoxContacts);
+    }
+}
+
 } // namespace
 
 PhysicalEntityBallHitParams gBallHitParams;
@@ -936,6 +1281,16 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         recovery.label = "sphereWorld";
                         s_objectContacts.push_back(recovery);
                     }
+                }
+                else if (e.shape == PhysicalEntityShape::Box &&
+                         (e.localTriangles.empty() ||
+                          e.localTriangles.size() == 12))
+                {
+                    // A Box is a solid oriented box, not a hollow triangle
+                    // shell. This keeps the support normal on the world face
+                    // and produces a real floor manifold.
+                    collectBoxTriangleContacts(e, world, s_objectCandidates,
+                                               s_objectContacts);
                 }
                 else
                 {

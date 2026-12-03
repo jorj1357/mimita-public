@@ -86,7 +86,6 @@ struct BehaviorProfileDefinition
     int radarMemoryTicks = 1800;
     int rememberedPathPoints = 12;
     bool continuePredictedPath = false;
-
     // ── Movement replanning + commitment (owned here, consumed by the shared
     // NpcNavigator). -1 on the two timers = "no override" so old profiles keep
     // the compiled compatibility defaults (0.9 s / 2.5 m). The commitment
@@ -201,7 +200,6 @@ struct NpcBehaviorTuning
     int radarMemoryTicks = 1800;
     int rememberedPathPoints = 12;
     bool continuePredictedPath = false;
-
     // Movement replanning + commitment, resolved to concrete values. Older
     // profiles resolve to the compatibility defaults (0.9 s / 2.5 m).
     float repathIntervalSeconds = 0.9f;

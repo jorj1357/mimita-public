@@ -532,3 +532,46 @@ NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-m4-rpg with anim-socke
 - Pinned run on gen 952 (or next animation build), weapon equipped, visible armed target/NPC, hold `agent.input mouse_button right down` for the capture window, and record the arms_mode actually in effect (default vs hybrid).
 - Require >=100 anim.pose.aim AND >=100 AIMBODY_LIVE_SAMPLE rows over >=100 ticks with normal_movement_arm_aim_active=true and has_normal_arm_aim_target=true. Report per-tick rightArm pose vs aim target (angular error) and single-tick angular discontinuity/rate, plus head, requiring no >1 deg single-tick discontinuity and bounded error.
 - If hybrid suppresses or overrides the aim layer, name that as the blocker (it matches the config TODO) and switch arms_mode to default for the measurement run rather than substituting hybrid samples.
+
+## Scheduled independent review
+
+### 2026-12-03T03:52:57.032Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-3f5002775b86 after 1171 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-aim-active-local-player-not-npc-gen957)
+
+### 2026-12-03T03:59:31.247Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), read-only. No source edit, build, issue close, or fix claim. Fresh pass after the 2026-12-02T01:39 review; it re-checked source history, the aim config, and the newest journals, including the first post-review run that activates the aim path.
+
+OBSERVED FACTS
+- Issue state at review: state=in_review, readiness ready=true score=8 missing=[], tasks=0, proof_expectation=runtime_proven. The issue `evidence` pointer is still evidence-d908d7fc1536 (gen 880 weapon-pose reload/save/preview), which is not aim proof.
+- New aim-path evidence exists since the prior review. Changelog `docs/changelog/2026-12-02/20261202_0705-arm-aim-damping-and-cache-repair.md` (agent arm-aim-stability, issue-1510df0047db) adds a hot-reloadable `armAimFollowResponseSeconds` (shipped 0.08) and damps the normal-movement arm correction in `Player::updateProceduralAnimation` (`src/entities/player-animation.cpp:1782-1836`). Runtime run `20261202_070215_arm-aim-proof`, launch mode 7 (counter_strike v4 + NPC), dust2cyberiav4, generation 957, DLL sha256 cbcfb757de51a6601bafabce553297eb7da34d084b51e3dc404f89f2e6d963c3; client journal `logs/2026-12-02/20261202_070215_arm-aim-proof/client-01/events.jsonl`.
+- That run's client journal contains 67 `anim.pose.aim` rows, 66 `anim.ik.skip` rows (all reason=2, on_ground=false), exactly 1 `anim.ik.foot`, 1 `anim.gait`, 67 `anim.tether.verdict`, and 0 `AIMBODY_LIVE_SAMPLE`. I re-counted these directly; the earlier blanket claim that no aim-path events exist after 2026-11-30 is now superseded by this run.
+- `anim.pose.aim` fields: `arm_aim_follow_response_s`=0.08 on all 67 rows; `follow_blend`=0.188 (consistent with 1-exp(-(1/60)/0.08) at a fixed 60 Hz tick); left `step_deg` max 10.69, right `step_deg` max 11.25; left `target_error_deg` max 46.16, right 48.58; clips captainfalcon_walk/fall/jump; reason "normal-movement aim layer applied".
+- `step_deg` is a SINGLE-FIXED-TICK correction, not a per-second summary. `src/entities/player-animation.cpp:1826` sets `stepDeg = quatAngleDeg(previous, qApplied)` where `qApplied = slerp(previous, qAim, 1-exp(-dt/response))`, so the observed 11.25 deg is one tick's arm move. That exceeds the prior review's proposed "no >1 deg single-tick discontinuity" bar. The rows are sampled at 1 Hz (`src/entities/player-animation.cpp:1996-2004`), so only 67 snapshots of the run's ticks are visible and between-sample behaviour is unknown, not zero.
+- IMPORTANT IDENTITY CORRECTION: actor "NPC Dev" in these rows is the LOCAL HOST PLAYER, not an NPC. `anim_tether_probe` sets the diagnostic actor to `THE_PLAYER.username` (`src/entities/aim-commands.cpp:196-198`); the run's server args are `--host-player "NPC Dev"` and the client args are `--name "NPC Dev"`. So this run proves the damped aim path on a player, not the NPC acceptance.
+- Config is still unresolved for the configured hybrid mode: `config/aimbody.json` has `arms_mode:"hybrid"` and the explicit TODO at line 77, "for hybrid mode todo just make the logic actually aim it wher i want it to look no json tricks".
+- Current published generation is 979 (build/game/current.json, revision 114a845c59ab19398a94052021818c2d646c6c754cd3bc7342fdd6d2efc85a04, status ok). Its change report changed only `src/combat/weapon-fire-raycast.cpp`, `src/npc/npc-behavior.cpp`, `src/npc/npc-navigator.cpp`; no aim/animation-pose source. The latest aim-path commit is `1ab088e5` (2026-12-02 10:27 -0500, +105 lines in player-animation.cpp), i.e. the damping change itself committed after the 07:02 run (the run used the working tree); no later aim-pose commit exists.
+- Foot IK: the single grounded `anim.ik.foot` row (t=117.14, walk) reports `left_slip_m`=848.57, `left_blocked_m`=846.79, `left_delta_deg`=40.77, `left_reach_limited`=true with `left_ground_z`=2339.31 and `left_foot_z`=2339.00. Those world-scale slip/blocked values are implausible and about 3 orders larger than the gen-880 measured 1.24 m slip, so the foot diagnostic itself looks suspect. The 66 skips are all reason=2/on_ground=false (airborne fall/jump), which names the foot boundary only for those airborne samples.
+- Newest reported-mode run: `20261203_031017`, gen 976, juggernaut horde dust2cyberiav4, client-01. It has `AIMBODY_LIVE_SAMPLE`, but each event is truncated (fields only `event`, `original_bytes`=18340, `truncated`=true; total line ~579 bytes), so `normal_movement_arm_aim_active` / `has_normal_arm_aim_target` are NOT readable from this journal. It has 0 `anim.pose.aim` rows. The gen-957 DLL is no longer present (`build/game/generation-957/game-g957.dll` missing), so the aim proof survives only as the journal plus `evidence-61a80ead04f9` (attached to issue-1510df0047db, not this issue).
+
+INFERENCE / UNCERTAINTY
+- Positive: the normal-movement aim layer is now demonstrably active and damped on the local player in a pinned gen-957 run, with the shipped 0.08 response and the new step/error/follow fields. This is real progress the prior review did not have.
+- Negative: it is not the NPC acceptance, and on the observed ticks the damped correction still moves up to ~11 deg in one fixed tick with target error up to ~49 deg at target changes. At 1 Hz sampling and with an intentional >60 deg snap rule, this is not proof of failure and not proof of smoothness; it is a bounded observation that the prior "no >1 deg single-tick" bar is not met at the samples captured.
+- The absence of `anim.pose.aim` in the gen-976 horde run is UNKNOWN, not zero: the aim layer may simply not have been diagnostic-active, and the AIMBODY raw that would carry the flags is truncated.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- The 67 aim rows are the host player "NPC Dev", not an NPC.
+- `evidence-d908d7fc1536` (weapon pose) and `anim.melee.pose_probe` are not arm-aim proof.
+- `anim.npc.ticklocked` tick advance is a different item.
+- Do not read the truncated AIMBODY as aim inactive; it is unreadable, not false.
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-m4-rpg with arm-aim-stability)
+- Add/allow a diagnostic-actor override so the aim probe can target a named NPC instead of always `THE_PLAYER.username` (the current blocker for NPC-actor proof).
+- Run one pinned gen-979-or-later horde scenario, set the diagnostic actor to an armed NPC, capture >=100 `anim.pose.aim` rows whose `actor` is that NPC over >=100 ticks, and report per-tick right/left `step_deg` max/p95 plus the count of >1 deg single-tick steps, and `target_error_deg` max/p95.
+- In the same run capture >=60 `anim.ik.foot`/`anim.ik.skip` for the NPC and verify the slip/blocked scale before trusting foot metrics; name the first boundary if the NPC is airborne.
+- If the override cannot be added within the run's scope, record that exact missing command as the blocker rather than substituting host-player samples.

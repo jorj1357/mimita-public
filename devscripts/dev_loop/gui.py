@@ -12,6 +12,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
+import tkinter as tk
 from tkinter import simpledialog
 from typing import Callable
 
@@ -88,6 +89,70 @@ def _monitor_work_area(hwnd: int) -> tuple[int, int, int, int] | None:
                 work.right - work.left, work.bottom - work.top)
     except (AttributeError, OSError, ValueError):
         return None
+
+
+def _primary_work_area() -> tuple[int, int, int, int] | None:
+    """Return the primary monitor work area for disconnected-display recovery."""
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetDesktopWindow.restype = wintypes.HWND
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = ctypes.c_void_p
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p,
+                                           ctypes.POINTER(MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+        monitor = user32.MonitorFromWindow(user32.GetDesktopWindow(), 1)
+        if not monitor:
+            return None
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            return None
+        work = info.rcWork
+        return (work.left, work.top,
+                work.right - work.left, work.bottom - work.top)
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _recover_disconnected_monitor_position(root) -> bool:
+    """Move only a wholly off-screen window onto the primary work area."""
+    if os.name != "nt":
+        return False
+    try:
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = ctypes.c_void_p
+        # MONITOR_DEFAULTTONULL: do not treat a nearby display as an intersection.
+        hwnd = int(root.winfo_id())
+        if user32.MonitorFromWindow(hwnd, 0):
+            return False
+        bounds = _window_bounds(hwnd)
+        work = _primary_work_area()
+        if not bounds or not work:
+            return False
+        _x, _y, width, height = bounds
+        left, top, work_width, work_height = work
+        width = min(max(MIN_WIDTH, width), work_width)
+        height = min(max(MIN_HEIGHT, height), work_height)
+        root.geometry(_tk_geometry(width, height, left + 20, top + 20))
+        return True
+    except (AttributeError, OSError, ValueError, tk.TclError):
+        return False
 
 
 def _window_bounds(hwnd: int) -> tuple[int, int, int, int] | None:
@@ -837,11 +902,14 @@ def run(status_provider: Callable[[], dict],
         saved_geometry = "880x760"
     root = tk.Tk()
     root.title(title)
-    root.overrideredirect(True)
+    # Keep a normal Windows top-level frame so Win+Arrow and shell snapping work.
+    root.overrideredirect(False)
     root.resizable(True, True)
     root.minsize(MIN_WIDTH, MIN_HEIGHT)
     root.geometry(saved_geometry)
     root.configure(background=BLACK)
+    if os.name == "nt":
+        root.after(250, lambda: _recover_disconnected_monitor_position(root))
 
     state = {
         "frozen": False,
@@ -1068,7 +1136,7 @@ def run(status_provider: Callable[[], dict],
 
     def persist_window_geometry() -> None:
         state["geometry_save_after"] = None
-        if state["maximized"]:
+        if state["maximized"] or root.state() == "zoomed":
             return
         bounds = _window_bounds(root.winfo_id())
         if bounds:
@@ -1089,7 +1157,14 @@ def run(status_provider: Callable[[], dict],
                         "window_bounds": saved_bounds})
 
     def queue_geometry_save(event) -> None:
-        if event.widget is not root or state["maximized"]:
+        if event.widget is not root:
+            return
+        native_maximized = root.state() == "zoomed"
+        state["maximized"] = native_maximized
+        maximize_control = state.get("maximize_button")
+        if maximize_control is not None:
+            maximize_control.configure(text="❐" if native_maximized else "□")
+        if native_maximized:
             return
         pending = state.get("geometry_save_after")
         if pending:
@@ -1264,40 +1339,15 @@ def run(status_provider: Callable[[], dict],
     caption_buttons.grid(row=0, column=1, sticky="e", padx=(0, 4))
 
     def minimize():
-        if os.name == "nt":
-            try:
-                user32 = ctypes.WinDLL("user32")
-                user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
-                user32.ShowWindow(root.winfo_id(), 6)
-                state["minimized"] = True
-                return
-            except (AttributeError, OSError):
-                pass
         root.iconify()
 
     def toggle_maximize():
-        if state["maximized"]:
-            geometry = state["restore_geometry"] or f"{MIN_WIDTH}x{MIN_HEIGHT}"
-            root.geometry(geometry)
+        if state["maximized"] or root.state() == "zoomed":
+            root.state("normal")
             state["maximized"] = False
             maximize_button.configure(text="□")
             return
-        bounds = _window_bounds(root.winfo_id())
-        state["restore_geometry"] = (
-            _tk_geometry(bounds[2], bounds[3], bounds[0], bounds[1])
-            if bounds else root.geometry())
-        if os.name == "nt":
-            work_area = _monitor_work_area(root.winfo_id())
-            if work_area is None:
-                # A global screen-size fallback would jump windows on secondary
-                # monitors to the primary display. Leave position unchanged if
-                # Windows cannot identify this window's monitor.
-                state["restore_geometry"] = None
-                return
-            left, top, width, height = work_area
-            root.geometry(_tk_geometry(width, height, left, top))
-        else:
-            root.geometry(f"{root.winfo_screenwidth()}x{root.winfo_screenheight()}+0+0")
+        root.state("zoomed")
         state["maximized"] = True
         maximize_button.configure(text="❐")
 
@@ -1329,6 +1379,7 @@ def run(status_provider: Callable[[], dict],
     button(caption_buttons, "_", minimize, width=2).pack(side="left", padx=1)
     maximize_button = button(caption_buttons, "□", toggle_maximize, width=2)
     maximize_button.pack(side="left", padx=1)
+    state["maximize_button"] = maximize_button
     button(caption_buttons, "X", close_view, width=2).pack(side="left", padx=1)
 
     def start_move(event):

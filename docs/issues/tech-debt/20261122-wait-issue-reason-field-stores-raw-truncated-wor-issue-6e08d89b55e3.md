@@ -421,3 +421,17 @@ Occurrence 2026-12-02T06:55:44.146Z (per-wait issue issue-63ee521eafcd, attempt 
 Fresh occurrence on wait game-dll-build:2026-12-02T14:15:07.964Z (issue-eba1d7c8a2b3): evidence.reason is again a mid-JSON tail, '"reason": "021.17,\"build_attempt_id\":\"game-dll-20261202T141507994604Z-5d0011\",..."' (head lost), not a readable stage summary. The 60.94s wait fired during a SUCCESSFUL incremental build (gen 972, total 148.203s). Root: dev-loop.py _record_game_build_output stores line[-240:] in game_build_detail; check_wait_budget copies it verbatim at :3915.
 
 Evidence: {"build_attempt_id": "game-dll-20261202T141507994604Z-5d0011", "generation": 972, "issue": "issue-eba1d7c8a2b3", "reason_prefix_retained": "021.17", "source": "devscripts/dev-loop.py _record_game_build_output / check_wait_budget :3915", "wait_id": "game-dll-build:2026-12-02T14:15:07.964Z"}
+
+## Agent suggestion
+
+### 2026-12-03T03:52:20.490Z — build-wait-reviewer
+
+Occurrence 2026-12-03T03:01:16.066Z (issue-f02437faed17): the game-dll-build/game_build wait `reason` was the trailing 240 chars of the last [GAME_FILE] JSON — `...tree CFG construction ... ggc...,"progress_write_ms":32.753,"record_overhead_ms":34.505}` — not a human label. Confirms `devscripts/dev-loop.py:3129-3161` `detail = line.rstrip()[-240:]` feeding `reason` at `devscripts/dev-loop.py:3915`. Same corruption in sibling waits issue-36529f2e6f53 and issue-9e1ea8eac698. No new issue filed.
+
+## Occurrence
+
+### 2026-12-03T03:58:31.964Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-12-03T03:19:12.187Z (issue-36529f2e6f53): evidence.reason is again a mid-JSON tail, '019.637,"build_attempt_id":"game-dll-20261203T031912248483Z-c8b3c2",..."record_overhead_ms":40.523}', not a readable stage summary. Same root: dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] copied by check_wait_budget reason=self.game_build_detail. Journal logs/2026-12-03/20261203_024203_01/dev-loop/events.jsonl dev-loop.wait.over_budget wall_time 2026-12-03T03:20:31.201Z. The attempt was a real 1082.798s timeout (jobs=1, memory pressure), so this was not a no-op. Reviewer: build-wait-reviewer.
+
+Evidence: {"build_attempt_id": "game-dll-20261203T031912248483Z-c8b3c2", "build_total_seconds": 1082.798, "generation": 977, "issue": "issue-36529f2e6f53", "journal": "logs/2026-12-03/20261203_024203_01/dev-loop/events.jsonl", "over_budget_wall_time": "2026-12-03T03:20:31.201Z", "reason_tail": "019.637,\"build_attempt_id\":\"game-dll-20261203T031912248483Z-c8b3c2\",...\"record_overhead_ms\":40.523}", "source": "devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:]; check_wait_budget reason", "source_generation": 4, "wait_id": "game-dll-build:2026-12-03T03:19:12.187Z"}

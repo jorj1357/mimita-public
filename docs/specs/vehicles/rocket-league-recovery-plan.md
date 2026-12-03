@@ -209,6 +209,9 @@ A behavior slice is complete only when all are true:
 ## Review checklist
 
 - `docs/specs/vehicles/rocketsim-parity.md` — behavior, event fields, numeric targets, human case table.
+- `docs/specs/vehicles/rocket-league-physics-and-glb.md` — pass log, exact
+  code map, proof gates, and the arbitrary-GLB shape policy referenced by this
+  playbook.
 - `docs/specs/gamemodes/vehicle-arena.md` — mode-level vehicle and contact ownership.
 - `docs/specs/vehicles/vehicles.md` — shared vehicle behavior and non-RL profiles.
 - `docs/architecture/collision/collision.md` and the moving physical-object owner — generic contact/settling responsibility.

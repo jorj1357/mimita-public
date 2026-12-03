@@ -152,6 +152,12 @@ constexpr float kSuspensionMaxTravelM = 0.12f;
 constexpr float kSuspensionSubtractionM = 0.05f;
 constexpr float kSuspensionForceScaleFront = 35.75f;
 constexpr float kSuspensionForceScaleBack = 54.265f;
+// [Vehicle] btVehicleRL::rayCast: when the ray is shorter than
+// rest + radius - SUSPENSION_SUBTRACTION, resolveSingleCollision pushes the
+// chassis out and stores m_extraPushback. The port applies that as a bounded
+// normal impulse shared across the four wheels.
+constexpr float kSuspensionPushbackMaxSpeedMps = 4.0f;
+constexpr float kSuspensionPushbackWheelShare = 0.25f;
 
 // ── Curves (piecewise linear, input/output as noted) ────────────────────
 struct LinearPoint { float in; float out; };

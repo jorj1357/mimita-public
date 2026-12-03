@@ -505,3 +505,20 @@ Evidence: {"build_attempt_id": "game-dll-20261202T111605834393Z-d29cd3", "eviden
 Occurrence for game-dll-build:2026-12-02T14:15:07.964Z (issue-eba1d7c8a2b3): identity stale/wrong. evidence.build_id=2026-12-02T11:50:21.385428Z is the PREVIOUS EXE artifact (state.json latest_successful_build_id), not the in-flight DLL attempt; evidence.generation=971 is the last COMPLETED generation while the attempt was 972; no run_id. Real attempt game-dll-20261202T141507994604Z-5d0011 succeeded in 148.203s, revision 0600d318f3689ab074a0d930d285331430ee5e2e40e4ce42b3cceb166b657250, generation 972. Cause: dev-loop.py:3919-3920 game-dll branch build_id=self.latest_build / generation=self.game_build_generation (only set on completion at :3277).
 
 Evidence: {"evidence_build_id": "2026-12-02T11:50:21.385428Z", "evidence_generation": 971, "issue": "issue-eba1d7c8a2b3", "real_attempt_id": "game-dll-20261202T141507994604Z-5d0011", "real_build_total_seconds": 148.203, "real_generation": 972, "source": "devscripts/dev-loop.py check_wait_budget game-dll branch :3919-3920", "wait_id": "game-dll-build:2026-12-02T14:15:07.964Z"}
+
+## Agent suggestion
+
+### 2026-12-03T03:52:22.265Z — build-wait-reviewer
+
+Occurrence 2026-12-03T03:01:16.066Z (issue-f02437faed17): stage timings from run 20261203_024226 — manifest_snapshot 3.734s, manifest_validation 0.010s, source_snapshot 0.447s, codegen(resident_state, cache hit) ~0s, codegen(packet_registry) 0.995s, compile 71.814s, link 6.262s, object_scan 3.283s, publish 0.9s, total 94.651s; queue_wait_max 36.409s, mean 12.137s. Identity gap for this wait: issue evidence had `generation=null` and `build_id=2026-12-02T11:50:21.385428Z` (EXE artifact), not the active DLL attempt `game-dll-20261203T030116176580Z-b59406` / gen 977; `game_build_generation` is only set on completion (`devscripts/dev-loop.py:3277`). I filled related_build/related_run on the wait issue to correct it. No new issue filed.
+
+## Agent suggestion
+
+### 2026-12-03T03:57:53.641Z — build-wait-reviewer
+
+Recurrence evidence (review of issue-9e1ea8eac698, run 20261203_024203_01, journal logs/2026-12-03/20261203_024203_01/dev-loop/events.jsonl):
+- Wait game-dll-build:2026-12-03T03:43:13.510Z fired once at elapsed 60.974s / budget 60.0s; one reviewer wake, queued=true.
+- In-flight attempt game-dll-20261203T034313557380Z-926bbe (generation 979) was healthy and completed status=ok, no_op=false, compiled=95, total_seconds=405.994. Cause was a src/npc/npc-behavior.h fanout rebuild (fanout 91); the build note declared expected_seconds=180, so the flat 60s wait is far below the declared budget.
+- Same stale identity as prior occurrences: this issue's evidence has generation=null and build_id=2026-12-02T11:50:21.385428Z (previous EXE/artifact build), with the real attempt/generation only inside the truncated mid-JSON reason tail.
+
+Stance: the wait is noisy rather than a stuck build. Smallest useful next check/fix, in order: (1) populate evidence.generation and build_id from the in-flight attempt (game_build_detail / active attempt id) instead of latest_build/None; (2) compare elapsed against the consumed build note expected_seconds for game-dll waits instead of a flat 60s, and only fire when a build is past its declared budget or has stopped making compile progress (per-TU completion cadence). Both need a short spec update under docs/specs/dev-loop before code, because they change shared build-friction behavior. Leaving the fix unowned here; no duplicate per-wait issue created.

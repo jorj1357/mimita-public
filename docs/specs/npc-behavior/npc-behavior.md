@@ -245,6 +245,32 @@ Use ordinary dash where it advances over an uphill or neutral slope. Ability
 resets and contact eligibility come from shared movement rules; the NPC must
 never fabricate a reset or assume every wall touch restores an ability.
 
+### Rocket jump and vertical gain
+
+An eligible profile may gain height it cannot reach with a jump or dash-jump by
+rocket-jumping. The launch is the shared self-impulse path: the actor fires its
+own rocket-family weapon at the ground, and the normal projectile, explosion,
+self-damage, and knockback owners apply the result. The NPC never teleports and
+never receives free vertical velocity.
+
+Required behavior:
+
+- Only when the goal needs more rise than a standing jump plus dash-jump can
+  reach, or when an authored route explicitly needs a rocket launch.
+- Health floor and cooldown are mandatory (the current implementation uses a
+  45 HP floor and a 3 s cooldown); the actor must not trade a likely death for a
+  traversal.
+- The launch may cancel that tick's normal attack, but only that tick. The actor
+  re-selects its combat weapon and resumes fire as soon as the cooldown allows.
+- A failed clearance or a blocked route cancels the move and returns the actor
+  to navigation or combat.
+
+Events and acceptance:
+
+- `npc.rocket-jump` per launch with actor, team, weapon, aim, origin, hp, ammo.
+- Acceptance: a profile that needs a high route reaches it without a stall, and
+  a profile that does not need height never rocket-jumps in the same scenario.
+
 ### Anticipatory wall avoidance
 
 NPCs must use their existing route corridor and bounded look-ahead geometry to
@@ -1158,4 +1184,33 @@ Verified activation: run `20261128_222552` (gen 838, mimita-pipes, mode payload,
 launch mode 15) logged `npc.nav.result` and `npc.target-sense` with
 `profile=payload_ultra` and 103 `npc.payload-role` assignments (push 491, attack
 cover 411, contest 82, defend 913 samples).
+
+## NPC shot hit registration (2026-12-03)
+
+An NPC shot must always test a real hitbox for its target. Measured failure on
+gen 976 (live run `20261203_031017`): 22,565 `npc.shot` records, **zero** with
+`hit_entity=true`, zero mirror damage, zero `npc.damage-sync`. NPC fire was
+world-only because the server's target mirror has no body parts and the
+`standardPlayerBodyTemplate()` fallback was empty, so the beam had no actor
+boxes to test.
+
+Rules:
+
+- The shot trace must have a target hitbox owner that works on the server. If
+  the loaded body template is empty, reconstruct the standard template in the
+  module that traces, or fall back to a server-only capsule at the mirror's
+  `pos`/`yaw`; a shot must never silently become world-only.
+- A one-shot diagnostic `weapon.trace.no-target-hitbox` records
+  `template_parts`, `target_pos`, and whether the fallback hit, the first time a
+  mirror target has no body parts. `npc.shot` already carries `hit_entity`, and
+  it must be true whenever the beam hits the fallback.
+- NPC damage remains server-authoritative through the mirror: mirror HP
+  decrease is routed to the real actor (`npc.damage-sync`), never applied to
+  the mirror permanently.
+- A queued or deferred shot (weapons spec) does not change the hit path; the
+  same trace must run when it finally fires.
+
+Acceptance: an NPC shooting a visible player or hostile NPC produces
+`npc.shot.hit_entity=true`, `npc.damage-sync`, and `server.damage.applied` with
+`attacker_type="npc"`; `npc.shot.hitboxes` is absent after the fix.
 

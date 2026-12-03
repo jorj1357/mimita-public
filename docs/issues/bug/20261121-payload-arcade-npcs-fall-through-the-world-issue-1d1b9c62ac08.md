@@ -947,3 +947,54 @@ CONFIDENCE
 - Gather/broadphase miss as first divergence: low-medium after the exact-aabb correction (small minority of candidate=0 samples, none tied to a below-map event).
 - Unauthored void / off-edge for the two traced below-map actors: medium-high; needs authored-mesh column confirmation.
 - Exact issue scenario funworld3+payload: still unproven.
+
+## Scheduled independent review
+
+### 2026-12-03T02:23:06.435Z — plan-physics-rl
+
+A bounded independent review was queued as wake wake-9bbea20d2b20 after 1165 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unverified)
+
+### 2026-12-03T02:28:51.307Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-9bbea20d2b20, 2026-12-03). Read-only for this agent: no source edit, no build/test started by me, no fix claim, no close, no proof-state change. Prior review text is preserved.
+
+OBSERVED FACTS
+- Readiness: `issue readiness issue-1d1b9c62ac08` -> ready=true, score 8/8, missing=[], state in_review; one open task payload-arcade-npc-grounding (owner payload-arcade-collision-fix). `proof list --issue issue-1d1b9c62ac08` returns [] (no accepted runtime proof).
+- Published generation advanced 949 -> 976. build/game/current.json: generation=976, dll=build\game\generation-976\game-g976.dll, code_hash de582050cf558b7e..., generated 2026-12-02T15:41:06.331Z, source_root .dev/build-snapshots/game-dll-20261202T154041365737Z-1a6ed6/source. That build's change_report lists only src/network/server-npcs.cpp and src/npc/npc-nav-graph.cpp.
+- Collision-source delta since the last review (gen 949): physics-collision-glb-main.cpp is byte-identical (91b8d4ee2ec44b40...) in the gen-976 snapshot and the current worktree, so the fall-sample/below-map production path is unchanged. Two adjacent inputs changed:
+  (a) server-npcs.cpp a73291512acb4762 -> bd860b1c816f9d30. A snapshot diff (game-dll-20261202T070026686200Z-28187a -> gen-976) shows +79 lines: per-tick roster-adoption amortization (kMaxAdoptionsPerTick=8, kAdoptionBudgetMs=6.0; server.tick.spawn-amortized / server.spawn.roster-ready) and a new npcClampMs/ground_clamp_ms timer around the existing NpcNavigation::groundHeightAt rest clamp (src/network/server-npcs.cpp:3005-3012). The below-map guard logic is unchanged; it now sits at src/network/server-npcs.cpp:3236-3267 (fires when pos.z < collisionMesh.boundsMin.z - 2.0), moved only by the inserted lines.
+  (b) physics-collision-glb-sweep-slide.cpp a6a1c27c32acd192 -> 4195cb241d72be09. Diff is instrumentation only: the capsule-world.solve sample now fires every 100 ms whether or not there was a hit and adds initial_candidates, body_samples, broadphase_ms, body_extra_ms, sweep_ms (src/physics/movement/physics-collision-glb-sweep-slide.cpp:971-1005).
+- So no source change since gen 949 alters grounding logic; the gen-976 changes are performance + diagnostics.
+- NEW current-generation evidence that the failure class persists: logs/2026-12-02/20261202_154124 (pinned game_generation=976, game_dll_sha256=de582050..., launch mode 44 "juggernaut horde", map dust2cyberiav4, --npcs 5 --mode jugger_horde, status stopped, ~180 s). server-01/events.jsonl has 91 npc.spawn.resolved, 27 npc.below-map.respawned across 25 actor ids (200000-200092), 2984 npc.collision.fall-sample, 23 npc.trace, and 447 collision.capsule-world.solve with arcade_mode=true (the same static arcade-collision path payload uses). mesh_bounds_min_z=2295.311767578125. Examples: NPC-200026 below-map from z=2267.58 (27.7 m below boundsMin) at t=141.99; NPC-200000 below-map twice from z=2267.06 (t=153.13) and z=2290.87 (t=159.80).
+- The new sweep-slide diagnostics are present and usable in this gen-976 journal: e.g. collision.capsule-world.solve for NPC-200043 records initial_candidates=2, candidate_triangles=2, broadphase_ms=0.0016, sweep_ms=0.0020, body_samples=0; another for NPC-200040 records initial_candidates=0 with broadphase_ms=0.0012. This makes the gather (broadphase/initial_candidates) vs sweep stage separable per sampled solve without a new harness.
+- The exact issue scenario is STILL unrun. A scan of every retained run.json under logs/ (all dates) finds: map=funworld3 only once (20261202_063837, mode "funworld3nothing", gen 953, status failed), gamemode/mode payload only on mimita-pipes (2026-11-30, gen 919-935), and zero run.json with launch_mode 57. So launch mode 57 "Payload - funworld3 NPC behavior" (map funworld3, --mode payload --gamemode payload --npcs 19) has never produced a retained journal, and there is no current-generation (>=949) payload journal at all.
+
+INFERENCE / UNCERTAINTY
+- The reported failure class (an NPC ending below the entire collision mesh) still occurs on the exact collision source compiled into current gen 976, on a large static arcade world (dust2Cyberia: 27 below-map / ~3 min). It is not fixed by the gen 949->976 changes, which are perf/instrumentation only. The issue stays open/unverified.
+- Because glb-main.cpp (fall-sample/below-map production) is byte-identical to the last review, the gen-976 dust2/juggernaut run strengthens the "persists" conclusion but does not add a new first-divergence explanation.
+- On traced NPC-200000, the final pre-guard fall-samples show candidate_count oscillating 0/2/7 with exact_aabb_count matching it (0/2/7), column_count 0-21, below_count 4-25, sweep_hits=0, world_contact mostly false while feet_z ~2342-2353 (above boundsMin). So the raw gather is inconsistently returning candidates for an actor that then crosses below the floor; this is consistent with off-edge/void descent plus some empty-column samples, not a clean gather miss.
+- The exact funworld3+payload outcome remains unknown until mode 57 is run on a current generation.
+- The new initial_candidates/broadphase_ms fields are sampled (100 ms) and only for the root capsule solve; they are a useful discriminator but have not yet been applied to a payload/funworld3 failing actor.
+
+CONTRARY EVIDENCE
+- Many NPCs are grounded on the same gen-976 run: 23 npc.trace exist, and traced NPC-200000 has samples with candidate_count>0 and world_contact=true (t=180.8, cand=2, wc=true). The failure is episodic/actor-specific, not all-NPC.
+- dust2/juggernaut is not the issue map; payload runs are stale (last at gen 935) and the exact funworld3+payload scenario has never been retained. Neither half is issue-scenario proof.
+- The funworld3 run at gen 953 is "funworld3nothing"/failed with no payload gamemode, so it is not the issue scenario either.
+- No proof record exists; nothing proves the candidate fix and nothing proves funworld3 fails.
+
+NEXT DISCRIMINATING CHECK (pinned; this reviewer stays read-only)
+1. Owner runs the exact scenario on published gen 976 (or newer): `python devscripts/dev-loop.py --start-test-run --test-profile npc-navigation --test-launch-mode 57 --test-game-generation 976`. Require a real mode start (no "did not observe active mode"/"stalled before active mode"). Record run_id, exe sha256, run.json game_generation and game_dll_sha256, journal path.
+2. In that exact journal require run.json game_generation=976 and game_dll_sha256=de582050...; npc.phase-window.module_generation=976 (not game.hotness.summary.generation); npc.spawn.resolved after start; npc.collision-world.summary; positive npc.trace grounded/world_contact.
+3. For each npc.below-map.respawned actor, classify using BOTH the existing fall-sample fields and the new solve diagnostics: if initial_candidates/candidate_count=0 while column_count/below_count>0 AND exact_aabb_count>0 in the same region -> gather/broadphase gap; if candidate=exact=column=below=0 through the final 100 m+ -> unauthored void/off-edge (route to map/placement, not gather); if initial_candidates>0 but sweep_hits=0 with normal broadphase_ms/sweep_ms -> sweep/TOI stage.
+4. Fail the issue acceptance if any fresh spawn descends monotonically below collisionMesh.boundsMin.z with triangles present at the floor, or npc.below-map.respawned fires. Pass only if fresh spawns stabilize on the authored funworld3 floor with grounded/world_contact true and no sustained negative-z series.
+5. Do not reuse dust2/juggernaut/payload1/mimita-pipes numbers as funworld3 proof.
+
+CONFIDENCE
+- Facts (readiness, empty proof list, gen-976 identity, collision hash equality for glb-main, server-npcs/sweep-slide diffs, run identities, 27 below-map/25 actors, mode-57 still unrun, new diag fields present): high.
+- Failure class persists on current gen 976 (dust2/juggernaut, same static arcade path): high for that run; not the issue map.
+- Exact issue scenario funworld3+payload: still unproven.
+- Gather-miss vs off-edge for the traced gen-976 actor: low-medium (field counts conflict; final samples show some candidates and some empty columns).

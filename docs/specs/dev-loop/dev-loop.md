@@ -3332,4 +3332,29 @@ Remaining gaps for full AI proof:
 
 Builds are event-driven. The daemon emits `dev-loop.build.completed` or `dev-loop.build.failed` with build ID, source generation, artifact, duration, and reason. Whole-game builds emit `dev-loop.game-generation.ready` or `dev-loop.game-build.failed` with attempt ID, source generation, revision, success, generation/DLL/hash when available, duration, request IDs, every attached change note, changed paths, and the per-attempt timing/summary paths. Agents queue `build-note.py --changes ...` before the first DLL compiler-input edit; if edits from multiple agents coalesce into one attempt, all their notes remain attached. Clients emit `game.generation.activated` on same-PID activation. Agents read these events later; they do not poll or wait for a build.
 
-Command delivery uses the client queue plus a journaled lifecycle: `dev-loop.command.request` (queued), `dev-loop.command.host-read`, `dev-loop.command.delivered`, and `dev-loop.command.completed`. A queued command with no host-read within the control timeout must produce `dev-loop.command.timed-out` with the queue path, client PID, last known frame time, and a bounded retry attempt. A missing host-read means the client frame/host loop did not return, not that the command was accepted as gameplay.
+Command delivery uses the client queue plus a journaled lifecycle: `dev-loop.command.request` (queued), `dev-loop.command.host-read`, `dev-loop.command.delivered`, and `dev-loop.command.completed`. A queued command with no host-read within the control timeout must produce `dev-loop.command.timed-out` with the queue path, client PID, last known frame time, and a bounded retry attempt. A missing host-read means the client frame/host loop did not return, not that the client accepted as gameplay.
+
+## Live hot-reload testing is the default (2026-12-03)
+
+The preferred way to test a gameplay/perf change is a **live pair**, not a fresh
+launch per edit:
+
+1. An agent ensures at least one visible client + server pair is running from
+   the root dev-loop, pinned to the current published build.
+2. The agent edits, builds a new game generation, and the running pair activates
+   it through the existing hot-module path (`game.generation.activated`) without
+   restarting the processes.
+3. The agent compares the before/after windows in the same run journal, using
+   the wall-time and generation fields of `performance.*` and the feature's own
+   events.
+4. Only when a change touches the resident EXE does the pair need a restart;
+   record that explicitly.
+
+Rules: one pair per task is enough; do not kill another agent's pair; keep the
+pair visible and focused for client measurements; stop only the pair the agent
+started, at the end of the task. A hot-reload comparison is not valid if the
+client loses focus or the host is saturated; label it contended.
+
+Acceptance: one run journal contains a baseline window and a post-reload window
+with different `generation` values for the same client/server PIDs, and the
+metric delta is recorded in the issue.
