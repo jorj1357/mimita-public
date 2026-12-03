@@ -66,6 +66,53 @@ A journal result is not human feel acceptance. A human must drive the visible ca
 - Those decisions define desired behavior. They do not prove the current implementation meets it.
 - `rocketsim-parity.md` contains older, conflicting proposals as well as the newer creator-approved contract. Section §1a says it takes precedence, but review must reconcile the remaining contradictory acceptance text before that specification is marked agreed.
 
+## Source comparison: RocketSim and MiMITA
+
+This is a source-level comparison, not evidence that either current runtime is
+accepted. The local RocketSim checkout was at commit
+`c2baacb8f4b441dd8505e63c2aeb5a1679b60b02` on 2026-12-02.
+
+- **RocketSim:** `Car::_PreTickUpdate` gathers wheel ray contacts, runs wheel
+  drive/friction and the sticky-force calculation, updates jump/flip and air
+  controls, then completes the custom `btVehicleRL` wheel update and boost.
+  `btVehicleRL` calculates raycast suspension and applies it through Bullet's
+  rigid-body/contact solver. The public `Car.cpp` path classifies three or more
+  wheel contacts as grounded.
+- **RocketSim temporary stickiness:** `Car::_UpdateWheels` applies a central
+  force only while at least one wheel has arena contact. Its magnitude depends
+  on whether throttle/boost or forward speed indicates active driving and on
+  the average contact orientation. This is temporary contact support; it does
+  not pin the car after wheel contact is lost. `RLConst.h` distinguishes
+  car-ball restitution (0.0) from car-world restitution (0.3).
+- **MiMITA:** `VehicleSystem::rlParityWheels` also raycasts four wheels and uses
+  suspension/friction/drive impulses. The RL path runs two 120 Hz wheel passes
+  within the fixed 60 Hz world tick. `PhysicalEntity` handles chassis/world
+  contacts in the shared clustered impulse solver, rather than Bullet owning
+  the whole car/ball/world step.
+- **Important correction:** MiMITA already implements a RocketSim-style sticky
+  force in `VehicleSystem::update` (current source around lines 2867-2908).
+  It averages grounded wheel normals, applies force into the surface only while
+  wheels are in contact, and raises the force under throttle/speed/boost. The RL
+  model bypasses its legacy speed fade. Do not add another adhesion force before
+  tracing this existing force's direction, magnitude, contact mask, and timing.
+- **Concrete differences to investigate, not assumed causes:** MiMITA adapts
+  RocketSim/Bullet suspension constants to a direct-impulse implementation,
+  including its own damping and impulse cap; it also smooths nearby triangle
+  normals and has a swept chassis speed clamp. These choices can change seam,
+  landing, and corner response even when the high-level formulas look similar.
+  The real diagnostic is the first incorrect state on the creator's route.
+- **Ball reset candidate:** MiMITA currently restores the aerial flip when all
+  four wheel centers fall within the ball radius plus a 0.30 m margin. That is
+  a proximity test, so the trace must determine whether all four wheels truly
+  touch the ball before `vehicle.flip.reset` fires. The user-described “slight
+  bounce” still needs a decision: physical car rebound or the restored aerial
+  jump/flip. RocketSim's 0.0 car-ball restitution makes those separate concepts.
+- **Ground-jump candidate:** MiMITA's RocketSim profile currently treats three
+  wheel contacts as grounded and resets jump availability there. The creator's
+  earlier requirement says all four wheels must touch a surface before leaving
+  to get an air jump. Confirm whether that means ordinary ground jump reset,
+  ball flip reset, or both before changing the three-wheel rule.
+
 ## Terms
 
 - **Report:** a user-described symptom, not yet reproduced in a pinned run.
@@ -97,7 +144,7 @@ Record the exact action and expected result in the behavior table of `rocketsim-
 
 ### Phase 2 — Diagnose one owner and register a falsifiable fix
 
-For the selected failing slice, identify the first incorrect state and owning function/path. Use a bounded trace from the real simulation path. Check the existing shared physical-object/contact owner before proposing a vehicle-only correction. Compare collision shapes and render geometry before changing car/wheel scale.
+For the selected failing slice, first map the matching RocketSim step to its MiMITA counterpart using the source comparison above. Record which details are already shared, which differ because of solver ownership, and which remain unknown. Then identify the first incorrect state and owning function/path from a bounded trace of the real simulation. Check the existing shared physical-object/contact owner before proposing a one-off correction. Compare collision shapes and render geometry before changing car/wheel scale.
 
 Before implementation, write one hypothesis with:
 
@@ -107,7 +154,7 @@ Before implementation, write one hypothesis with:
 - possible effects on other modes or generic physical objects;
 - a rollback condition.
 
-If the cause or shared owner remains uncertain, stop at a diagnostic proposal and update the issue/spec. Do not add a vehicle-specific adhesion, anti-flip, auto-righting, penetration-push, or second-solver rule. Prefer the shared physical-object owner. Any proposed numeric physics limit or exception must be reviewed with the creator before it becomes a requirement.
+If the cause or shared owner remains uncertain, stop at a diagnostic proposal and update the issue/spec. Do not add a second adhesion force, anti-flip, automatic righting, penetration push, or second solver. The existing RocketSim-style temporary contact force is part of the requested RL model; compare it to the reference and inspect its shared physical-entity application before tuning. Any proposed numeric physics limit or exception must be reviewed with the creator before it becomes a requirement.
 
 ### Phase 3 — Implement the agreed smallest slice
 

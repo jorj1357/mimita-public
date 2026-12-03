@@ -669,3 +669,22 @@ Build-resource sampling gap report (issue-review-sweeper, read-only, 2026-12-01T
 - build-resource-sampling:game-dll-20261201T035056661669Z-3cd663 (failed changed_source_preflight in 5.37s): status captured, 15 samples/13.684s, mean 75.968%, peak 82.16%, min available 1,883,770,880 B. Same three unavailable fields; runtime_alignment unavailable.
 
 Smallest next check (unchanged from this issue): record a matched pre-build host baseline and host commit-charge/limit at attempt start, and emit an explicit unknown when client-independent mode confirmation is absent, reusing devscripts/dev_loop/build_resource_sampler.py. Artifacts: .dev/build-timings/<attempt>.json and <attempt>.resource.json. Read-only; no source/build/process change and no CPU causality claim.
+
+## Agent suggestion
+
+### 2026-12-03T01:41:58.010Z — issue-review-sweeper
+
+Build-resource sampling gap report + one process proposal (issue-review-sweeper, read-only, 2026-12-03T01:4xZ). Three new gap_keys from root game-DLL attempts are not yet recorded here. A missing sample is unknown, never zero; no host-pressure cause is inferred.
+
+- build-resource-sampling:game-dll-20261202T154041365737Z-1a6ed6 (gen976 success, 25.158s): 26 samples, 12 logical CPUs, mean host CPU 57.472%, peak 89.54%, min available 2,767,024,128 B. unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics. runtime_alignment unavailable (fresh server/client journal not matched).
+- build-resource-sampling:game-dll-20261202T153307186632Z-26bf95 (gen975 success, 55.363s): 55 samples, mean CPU 83.413%, peak 99.88%, min available 691,568,640 B. Same three unavailable fields.
+- build-resource-sampling:game-dll-20261202T145833771222Z-4b032c (gen974 success, 775.542s): 727 samples, mean CPU 99.332%, peak 100%, min available 16,756,736 B (~16.0 MiB). A mid-sample (15:04:59Z, 12 logical CPUs) shows available 1,016,606,720 B, memory_used 93%, pagefile_used 34,590,298,112 / 36,857,733,120 (~93.8%), with top_processes RobloxPlayerBeta pid27696 (20.901% host, private 3.768 GB) and FL64.exe pid14720 (9.962% host, private 5.111 GB) plus msedgewebview2/Taskmgr/GoogleDriveFS/Code/ChatGPT. Same three unavailable fields; runtime_alignment unavailable.
+
+OBSERVATION THAT CHANGES THE NEXT CHECK: the sampler already captures host top_processes, per-process private/pagefile bytes, and pagefile totals inside the .resource.jsonl, but the attempt summary exposes only mean/peak CPU and minimum free memory and still marks matched_prebuild_resource_baseline and host_commit_charge_and_limit unavailable. The resource-gate decision at admission is not persisted at all. So a cold-handoff agent cannot answer, from the attempt JSON alone, why a build was admitted at ~99% host CPU with ~16 MiB free while weaker-pressure builds of similar TU count completed in 25-55s.
+
+PROPOSAL (measurement-only; no gating/behavior change in the experiment)
+- Target: at attempt admission, persist a bounded `admission` record in .dev/build-timings/<attempt>.json containing host CPU %, available RAM, commit/pagefile used+total, top 5 processes (name, pid, % of whole host, private bytes), and the resource-gate decision + reason (or explicit `not_evaluated`).
+- Measurable acceptance: 100% of the next 10 game-DLL attempts contain the record; for any attempt admitted at >=95% host CPU or <512 MiB available, the record names the top 2 host consumers; a cold-handoff agent can state from the attempt JSON alone whether the build was admitted under pressure and why.
+- Smallest experiment: next 3 root game-DLL attempts (one-source or 2-4-TU changes), add only the admission record and compare each attempt's compile sum and max per-TU queue wait against the observed low-pressure baseline (gen976 16.9s preflight at 57% mean CPU; gen975 38.1s at 83%). No deferral, priority, or job-count change. Reject if the record is missing for any attempt or omits the top process; do not infer that pressure caused the duration.
+
+Artifacts: .dev/build-timings/<attempt>.json, <attempt>.resource.json, <attempt>.resource.jsonl. Read-only; no source/build/process change and no CPU causality claim.

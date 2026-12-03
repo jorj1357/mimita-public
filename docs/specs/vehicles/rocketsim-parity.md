@@ -85,18 +85,26 @@ made a hard requirement.
 - **Ground drive:** holding throttle or reverse on flat ground must produce
   continuous forward or backward motion without boost.
 - **Wheel-first landing:** a landing supported by the wheels settles onto the
-  ground with no upward bounce. Ball contacts, including a future wheel flip
-  reset, are a distinct contact case and may bounce. The creator has not yet
-  achieved a wheel flip reset in MiMITA; that behavior is unverified.
+  ground with no upward wheel-ground bounce.
+- **Four-wheel ball contact:** the creator describes a slight bounce when all
+  four wheels touch the ball as the sole wheel-contact bounce exception. Keep
+  this distinct from ordinary wheel-ground landing. Clarify whether “bounce”
+  means physical rebound or the jump/flip reset becoming available; do not
+  assign a restitution number until that meaning is agreed.
 - **Roof-first landing and recovery:** the car remains overturned from physical
   contact. Holding throttle (R2) applies the intended recovery input and rolls
   the car back over in roughly 0.5-0.75 seconds. Boost alone does not right it.
   Do not add automatic righting unrelated to player input or contact.
-- **Wall and ceiling contact:** releasing throttle while climbing a wall lets
-  gravity carry the car backward/down; a sideways car slides down. A stopped
-  car begins to fall when it has no supporting drive/momentum. Ceiling contact
-  is brief unless continued momentum (for example, boost carried up the wall)
-  supports it. Do not enforce permanent adhesion with a glue force.
+- **Temporary surface stickiness:** the creator wants a RocketSim-like force
+  tied to wheel contact to help the car stay on the floor, wall, or ceiling for
+  a short time; gravity eventually wins and the car releases. The force must
+  end when wheel support ends and must not act as a permanent surface lock.
+  RocketSim's reference formula is an implementation clue, not an approved
+  MiMITA numeric limit; review its strength and thresholds with the creator.
+- **Wall and ceiling contact:** gravity, wheel support, throttle, boost, and
+  carried momentum govern climbing, sliding, and falling. Release from a wall
+  or ceiling must follow the creator-approved surface-force behavior. Do not
+  add a second or permanent adhesion force to mask a contact defect.
 - **Collision truth and inspection:** the debug view must show the exact
   collision shapes used by the solver, not render-mesh approximations, along
   with suspension rays/contact points, normals, center of mass, linear/angular
@@ -111,10 +119,11 @@ made a hard requirement.
   it feels right, expand to the next slice; if not, pause expansion and trace
   the first incorrect physical state. Automated math checks may diagnose
   mechanisms, but only creator playtesting establishes handling acceptance.
-- **No vehicle-only physics rules:** prefer the shared physical-object/contact
-  owner. Do not add a vehicle-specific force or special-case solver to mask an
-  unidentified shared contact defect. Any proposed exception requires creator
-  review.
+- **No one-off vehicle physics patches:** prefer the shared physical-object/
+  contact owner for common defects. The reference-backed, wheel-contact
+  stickiness force is part of the desired Rocket League vehicle behavior; keep
+  it centralized, inspectable, bounded to contact, and creator-reviewed rather
+  than duplicating it as surface-specific hacks.
 - **Reference and implementation:** RocketSim is a guide and comparison model,
   not the authority over feel. Consider integrating its library only when a
   matched comparison shows a material benefit and the creator reviews the
@@ -816,14 +825,17 @@ Still open:
    throttle and steering are also held for each human-recorded route; do not
    assume hidden inputs or turn this into a fixed automated route before
    repeated acceptance.
-5. **Surface support mechanism:** “stickiness” means stable wheel support while
-   driving on walls, but the force/contact mechanism must be evidenced against
-   the reference and exposed for review. Do not assume either an unmeasured
-   glue force or that ordinary gravity alone is sufficient.
-6. **Numeric limits:** review each proposed physics threshold (including impact
+5. **Surface force fit:** temporary wheel-contact stickiness is required. Compare
+   MiMITA's current force direction, active-contact window, normal averaging,
+   throttle/boost/speed conditions, and release behavior with RocketSim and the
+   creator's drive. Review every numeric threshold before treating it as a gate.
+6. **Ball-contact meaning:** the creator's “slight bounce” on four-wheel ball
+   contact may mean the physical car rebounds or that its aerial jump/flip is
+   restored. Separate those behaviors in the contract and evidence.
+7. **Numeric limits:** review each proposed physics threshold (including impact
    restitution, penetration/correction distance, settle timing, speed, and
    jitter tolerances) with the creator before making it a requirement.
-7. **Reference comparison:** compare RocketSim and MiMITA only on matched
+8. **Reference comparison:** compare RocketSim and MiMITA only on matched
    inputs/conditions; consider library integration only if evidence supports a
    material benefit. The creator decides whether the resulting behavior feels
    right.
@@ -1030,3 +1042,4 @@ decision log, is the creator-approved behavior.
 | 2026-12-01 | Target Rocket League as closely as practical; RocketSim/Bullet are comparison references; wheel-first landings do not rebound; throttle recovers a roof-first car in about 0.5–0.75 s; boost alone does not right it; gravity and momentum govern wall/ceiling support; show exact solver shapes/forces; improve shared object physics when the defect is shared | Creator-approved handling decisions; numeric claims remain unproven | §1a; creator interview, 2026-12-01 |
 | 2026-12-02 | Resolve contradictions first and reorganize this spec; move older conflicting rules to history; creator driving judgment decides feel; creator drives before agent repeats the same route after repeated acceptance; review numeric limits with creator; avoid vehicle-specific rules; consider library integration only when evidence supports it; include 240 FPS / 60 Hz gates in every pass | Creator's answers to the ten-question spec interview | `ctx-db6aa4a7aa3e`; `issue-e5a086b0a441` |
 | 2026-12-02 | Vehicle input is device-agnostic with the creator's stated controller bindings; held jump raises initial jump; an air jump requires four-wheel surface contact then departure; no visible jitter from any supported view; two-wheel driving may occur in motion but side-rest is never accepted; continuous boost should produce smooth sustained surface transitions without special-case vehicle physics | Creator's control and handling clarification; exact air-jump surface scope and route inputs remain open | `issue-e5a086b0a441` |
+| 2026-12-02 | Two-wheel balance while moving is allowed; wheel-ground landings have zero wheel bounce; the only requested wheel-contact bounce exception is all-four-wheel ball contact; a temporary wheel-contact force holds on floor/wall/ceiling until gravity wins | Creator clarification; physical rebound versus aerial jump/flip reset meaning remains open | `issue-e5a086b0a441` |

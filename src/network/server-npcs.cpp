@@ -677,7 +677,7 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
     // deferred actor is simply not inserted into npcIdsAlive; the same pass
     // picks it up next tick.
     constexpr size_t kMaxAdoptionsPerTick = 8;
-    constexpr double kAdoptionBudgetMs = 4.0;
+    constexpr double kAdoptionBudgetMs = 6.0;
     const auto adoptionElapsedMs = [&adoptionStart]() {
         return std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - adoptionStart).count();
@@ -873,9 +873,12 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
     // not lose an actor. roster-ready is a one-shot when the last deferred
     // actor is adopted.
     const uint32_t adoptionTick = serverGamemodeState().currentServerTick;
+    // Only a real roster batch arms roster-ready; a single deferred map NPC was
+    // firing a false "roster complete" at npc_system_size 1.
+    const bool rosterBatch = newlySimulated + deferredAdoptions >= 8;
     if (deferredAdoptions > 0)
     {
-        if (!sRosterAdoptionDeferred)
+        if (rosterBatch && !sRosterAdoptionDeferred)
         {
             sRosterAdoptionDeferred = true;
             sRosterDeferStart = std::chrono::steady_clock::now();

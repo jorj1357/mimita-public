@@ -63,6 +63,37 @@ time, 99 actors, `jugger_horde`, `dust2cyberiav4`:
   resource pressure: mean host CPU 99.3 %, minimum free physical memory 16 MB;
   the TUs were paging. Header fanout was 4 as measured.
 
+## Measured results (3 min pinned runs, contended host 40–69 % CPU)
+
+gen 975 run `20261202_153532`:
+- server tick p50 21.6 ms, 42–49 Hz, last window 0/43 over 100 ms; 12 stalls.
+- adoption amortized (`server.tick.spawn-amortized`, `roster-ready` fill 1235 ms —
+  over the 1 s bound), graph chunk builds capped at 1–2/query (29.9 ms for 2
+  chunks vs 669.7 ms for 41).
+- But 651/314/295 ms roster-wave stalls. Root cause: the graph budget reset on
+  the caller's `movementSimulationTick`, which the server never advances per
+  NPC, so all 96 actors spent 7 ms in the same tick.
+
+gen 976 run `20261202_154124` (wall-clock 16.667 ms budget window, adoption
+budget 6 ms, guarded roster-ready):
+- server tick **p50 17.37 ms**, p95 26.5, max 39.8; **52.9–58.6 Hz**;
+  `over_100ms_count` 0 in the final window; 5 stalls in ~3 min (374/161/122/120/
+  105 ms), all all-actor contention outliers (tick 388: AI 92.8 ms with worst
+  actor only 17.8 ms = 0.94 ms/actor vs 0.12 ms quiet baseline).
+- roster fill 638 ms (within 1 s); no roster-wave multi-hundred-ms tick;
+  navigator max 37 ms (was 73).
+- So 48–49 Hz / 19.72 ms on the gen-971 quiet host became 53–59 Hz / 17.37 ms
+  under a 40–69 % loaded host: ~2.35 ms/tick, and the 100 ms tail went from 19
+  stalls/170 s to 5 stalls/3 min.
+
+Client (same run, focused=1 in every window; AttachThreadInput focus works),
+136 windows, 77 drawn (near 0, mid 11, far 65), focused p50 ~21.4 ms loaded.
+ms/frame: PlayerBody 2.47, NetworkEntities 2.36, RemoteEntities 1.91,
+PlayerAnimation 1.45, EffectParts 1.17, Cosmetics 1.09, RemoteWeapon 0.90,
+Swap 0.86, Audio::StartSound 0.85, EffectSystem::Update 0.69,
+RemoteWeaponUpdate 0.64, Viewmodel 0.52, HitBursts 0.51, Shadows 0.44; top-20
+17.65 ms/frame, omitted_self_ms 0.
+
 ## Not yet done / blocked
 
 - No runtime evidence yet. A 10-minute acceptance run needs a quiet host; this

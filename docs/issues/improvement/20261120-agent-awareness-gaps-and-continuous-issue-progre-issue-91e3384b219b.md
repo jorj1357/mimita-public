@@ -1566,3 +1566,31 @@ Sharpened proposal: route the active experiment to the issue owner as a claimabl
 Measurable target: over the next 3 sweeps of issue-0cdac76fb006, 0 end with the same next-check and no named owner/active attempt; at least 1 bracketed restart transition (a TkTopLevel sample + attach pid at the saved geometry) is recorded. Baseline: 11 reviews, 0 bracketed transitions, 0 keepalive samples since 2026-11-26.
 
 Smallest experiment: dashboard-position-proof (or a claimed implementation agent), under ctx-2d62389bbf7f, makes the sampler class-exact, runs `dashboard-keepalive.py --interval 5` and one close/reopen cycle, and records the per-cycle TkTopLevel hwnd/rect, saved geometry, one-PID check, and attach pid; expand to 3 cycles if one retains. If the class check needs a source edit, record that edit as the blocker instead of re-reviewing. No authority change, no auto-close, no self-approved proof.
+
+## Agent suggestion
+
+### 2026-12-02T15:36:49.442Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (wake-9f4caacf4c78, 2026-12-02), produced during the bounded review of issue-565c90a0d817.
+
+EVIDENCE (observed, this sweep)
+- Brain currently holds 410 build-friction issues; 377 are titled 'Wait over budget' (nearly all 'game-dll-build at game_build'); 396 are unowned; states are in_review=361, new=42, assigned=6, deferred=1.
+- A fresh same-class occurrence today (issue-63ee521eafcd) still carried the identity gap, so the flood is ongoing, not historical.
+- Per-exact-wait_id issue creation is by design (build_friction.py:144-201; dev-loop.py:3926). The defect is not the dedupe key; it is that identical titles plus no triage leave a near-unscannable backlog that no agent naturally claims.
+- This is an awareness/triage gap, not a missing code owner: the latency/identity work already lives in issue-7d3dcfd7433b, issue-6e08d89b55e3, and issue-136d4553ff92.
+
+MEASURABLE TARGET
+- Within 7 days: 0 new 'Wait over budget' issues remain unlinked/unowned 30 minutes after creation.
+- Open unowned 'Wait over budget' count drops from 396 to <100, with every per-wait occurrence record preserved (no occurrence deleted).
+
+SMALLEST EXPERIMENT (read-only, no behavior or shared-authority change)
+- One rollup pass: group the 377 wait issues by (kind, stage), pick the canonical umbrella (issue-7d3dcfd7433b for dev-loop wait latency/identity), append one grouped rollup summary there, and cross-link the children. Measure time-to-link and the unowned count before/after. If useful, then propose an automatic occurrence-append variant for review.
+- Do not change the 60s budget or the per-wait_id dedupe key without human approval.
+
+Success is observable as: fewer unowned wait issues with the same information retained, and no new duplicate reports. Failure is a rollup that hides or merges distinct wait occurrences.
+
+## Agent suggestion
+
+### 2026-12-02T15:38:33.604Z — issue-review-sweeper
+
+Reconciliation for the 2026-12-02 entry above: it is not a second proposal. It extends the existing 2026-11-28 and 2026-11-29 coalescing proposals on this issue (which target future per-occurrence creation) by adding the measured state of the accumulated backlog and a read-only triage experiment for it. Evidence the earlier target was not met: open/queued same-class wait issues grew from 32 (2026-11-28 entry) to 377 today, with 396 build-friction issues unowned. Same owner and authority constraints apply; no code change proposed here.

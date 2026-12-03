@@ -173,16 +173,41 @@ NpcNavGraph::GraphChunk* NpcNavGraph::buildChunk(const World& world,
     const float fromZ = gMeshMaxZ + kUpProbe;
     const float depth = (gMeshMaxZ - gMeshMinZ) + kUpProbe + 4.0f;
 
+    // Bucket the chunk's triangles by XY cell. A vertical probe at a cell
+    // centre can only hit a triangle whose XY bounds cover that cell, so each
+    // column scans a few triangles instead of every triangle gathered for the
+    // chunk. Conservative: a triangle is added to every cell its XY bounds
+    // overlap, so a large floor slab still reaches every column it supports.
+    // Intra-chunk and chunk-link clearance keeps the full chunk list.
+    const std::vector<CollisionTriangle>& worldTris = world.collisionMesh.triangles;
+    std::vector<std::vector<int>> cellTris((size_t)(N * N));
+    const auto cellIndexFor = [&](float v, float origin, int n) {
+        const int i = (int)std::floor((v - origin) / cs);
+        return std::clamp(i, 0, n - 1);
+    };
+    for (int ti : chunk.triangles) {
+        if (ti < 0 || ti >= (int)worldTris.size()) continue;
+        const CollisionTriangle& tri = worldTris[(size_t)ti];
+        const int cx0 = cellIndexFor(std::min({tri.a.x, tri.b.x, tri.c.x}), ox, N);
+        const int cx1 = cellIndexFor(std::max({tri.a.x, tri.b.x, tri.c.x}), ox, N);
+        const int cy0 = cellIndexFor(std::min({tri.a.y, tri.b.y, tri.c.y}), oy, N);
+        const int cy1 = cellIndexFor(std::max({tri.a.y, tri.b.y, tri.c.y}), oy, N);
+        for (int cy = cy0; cy <= cy1; ++cy)
+            for (int cx = cx0; cx <= cx1; ++cx)
+                cellTris[(size_t)(cy * N + cx)].push_back(ti);
+    }
+
     for (int cy = 0; cy < N; ++cy) {
         for (int cx = 0; cx < N; ++cx) {
             const float x = ox + (cx + 0.5f) * cs;
             const float y = oy + (cy + 0.5f) * cs;
             const glm::vec3 origin(x, y, fromZ);
             const glm::vec3 down(0.0f, 0.0f, -1.0f);
+            const std::vector<int>& cellTriangles = cellTris[(size_t)(cy * N + cx)];
             column.clear();
-            for (int ti : chunk.triangles) {
-                if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-                const CollisionTriangle& tri = world.collisionMesh.triangles[(size_t)ti];
+            for (int ti : cellTriangles) {
+                if (ti < 0 || ti >= (int)worldTris.size()) continue;
+                const CollisionTriangle& tri = worldTris[(size_t)ti];
                 const glm::vec3 surfaceNormal = tri.normal.z < 0.0f ? -tri.normal : tri.normal;
                 if (surfaceNormal.z < walkableDot) continue;
                 float t = 0.0f;
@@ -216,7 +241,7 @@ NpcNavGraph::GraphChunk* NpcNavGraph::buildChunk(const World& world,
                 const glm::vec3 ho = surf.position + glm::vec3(0.0f, 0.0f, 0.1f);
                 float ht = 0.0f;
                 if (anyHit(ho, up, std::max(1.0f, s.actorHeight),
-                           chunk.triangles, world, &ht))
+                           cellTriangles, world, &ht))
                     continue;
                 GraphNode node;
                 node.pos = surf.position;
@@ -384,11 +409,22 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
     // consume the whole 16.67 ms budget. Actors that miss the budget simply
     // keep their previous route or fall back to the local planner this tick.
     constexpr double kPerTickNavGraphBudgetMs = 8.0;
-    static thread_local uint32_t sBudgetTick = std::numeric_limits<uint32_t>::max();
+    // Budget window: one fixed 60 Hz tick of wall time. The caller's
+    // movementSimulationTick is not advanced per server NPC (it is 0 or actor
+    // specific), so resetting on it let every actor believe it had a fresh
+    // budget: a 99-actor roster wave spent ~96 x 7 ms in one tick (measured
+    // 651 ms and 314 ms ticks on gen 975). A wall-clock window is shared by
+    // every actor in the same tick and is never looser than a 16.667 ms tick.
+    constexpr double kBudgetWindowMs = 1000.0 / 60.0;
+    static thread_local std::chrono::steady_clock::time_point sBudgetWindowStart;
     static thread_local double sBudgetUsedMs = 0.0;
-    if (simulationTick != sBudgetTick) {
-        sBudgetTick = simulationTick;
-        sBudgetUsedMs = 0.0;
+    {
+        const auto budgetNow = std::chrono::steady_clock::now();
+        if (std::chrono::duration<double, std::milli>(
+                budgetNow - sBudgetWindowStart).count() >= kBudgetWindowMs) {
+            sBudgetWindowStart = budgetNow;
+            sBudgetUsedMs = 0.0;
+        }
     }
     if (sBudgetUsedMs >= kPerTickNavGraphBudgetMs) {
         mLastQueryDeferred = true;

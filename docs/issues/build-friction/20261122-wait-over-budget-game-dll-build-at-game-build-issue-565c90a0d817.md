@@ -53,3 +53,47 @@ Confidence: high (pinned attempt JSON/current.json, journal over_budget and revi
 ### 2026-11-30T16:38:59.293Z — rocket-league-redesign
 
 A bounded independent review was queued as wake wake-419c6311133b after 1087 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-02T15:31:14.074Z — rocket-league-physics-comparison
+
+A bounded independent review was queued as wake wake-9f4caacf4c78 after 1159 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-real-wait-identity-gap-persists-artifacts-pruned)
+
+### 2026-12-02T15:36:41.708Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bound independent review by issue-review-sweeper (wake-9f4caacf4c78), 2026-12-02. Read-only: no source edit, no build/test/process started, no fix, close, or proof-state change claimed. Prior review text (review id 95) is preserved unchanged.
+
+CONCLUSION
+Confirmed: this 2026-11-22 wait was real work, not a hang. The specific occurrence is now cold: its journal and pinned attempt JSON are pruned, so I can only re-verify the persisted prior review, not the raw artifacts. The underlying attribution defects the prior review named are still present in current code and reproduced by a fresh same-class occurrence on 2026-12-02. Keep in_review.
+
+ISSUE STATE / PROOF
+- issue-565c90a0d817: readiness ready=true, missing=[], state in_review, tasks=0, one prior review (id 95, verdict confirmed-wait-policy-noise), occurrences=[]; no new evidence attached to this issue since 2026-11-22T02:36Z.
+- Proof: no proof task/record for this issue; acceptance is an observability record, not runtime behavior. Strict acceptance ('build/run IDs') is only partly met: build_id is present but stale, run_id is absent.
+
+OBSERVED FACTS (this review)
+1. Linked artifacts are gone. logs/2026-11-22 does not exist, and there is no .dev/build-timings/game-dll-20261122* file. Journals are pruned by policy, so the prior review's raw journal/attempt JSON cannot be re-derived today; the durable record is its issue text.
+2. Current code still mislabels a game-dll-build wait: dev-loop.py:3919-3921 sets evidence build_id=self.latest_build (the prior published EXE artifact) and generation=self.game_build_generation, which is assigned only after success (dev-loop.py:3277), so it is null during the wait. source_generation is now set at build start (dev-loop.py:3185-3187), an improvement over the original issue's source_generation=0.
+3. Fresh same-class occurrence proves the gap is current. issue-63ee521eafcd (wait game-dll-build:2026-12-02T06:55:44.146Z, run 20261202_061614_01, journal logs/2026-12-02/20261202_061614_01/dev-loop/events.jsonl lines 100-101) records generation=null, build_id=2026-12-02T06:31:40.956610Z (prior EXE artifact), no run_id, and the true attempt id game-dll-20261202T065544476753Z-a5baaa surviving only inside a truncated reason tail. That issue's reviewer already cross-links umbrella issue-7d3dcfd7433b (identity) and issue-6e08d89b55e3 (reason truncation).
+4. Reviewer-wake attribution is still wrong. In the same journal, the game-dll wait's dev-loop.wait.reviewer-wake launch_result contains a different issue's prompt (issue-e5a086b0a441) than the wake's own issue-63ee521eafcd. Root: build_friction.py:266-268 runs `agent-wake.py run --once`, whose stdout describes whichever queued wake it served, not necessarily this wait's wake.
+5. Flat-budget recurrence is expected. Current .dev/build-timings corpus: n=424 with total_seconds; p50 39.2s, p75 122.1s, p90 326.8s; 165/424 (38.9%) exceed 60s. The 60s flat budget remains below p75 for whole-game DLL builds.
+6. Backlog is large: 410 build-friction issues, 377 titled 'Wait over budget', 396 unowned, states in_review=361 / new=42 / assigned=6 / deferred=1. Dedupe is per exact wait_id (build_friction.py:144-201; dev-loop.py:3926), so each new occurrence intentionally adds an issue.
+
+INFERENCE / UNCERTAINTY
+- The original wait's stage timings (296.731s no-op, generation 440, packet_registry_codegen 74.4s, manifest_snapshot 197.5s) are taken from the persisted prior review; I could not independently re-measure them because the artifacts are pruned. Confidence in that part is prior-record, not this-review measurement.
+- The pervasive identical titles make the brain hard to scan, but I have not proven unowned backlog causes missed work; it is an awareness/triage risk, not a measured behavior loss.
+
+CONTRARY EVIDENCE
+- Exactly-once issue + reviewer wake per occurrence still works (the fresh occurrence clearly shows one over_budget and one reviewer-wake).
+- The fresh wait was a true positive on real progress and the build later failed at link, i.e. the wait signal itself is not spurious.
+- source_generation is now populated, and the attempt id/generation are partially recoverable from reason, so identity is not wholly lost.
+
+NEXT DISCRIMINATING CHECK
+- Wait for the identity umbrella fix (issue-7d3dcfd7433b) and reason fix (issue-6e08d89b55e3), then inspect one new game-dll-build wait event and require: build_attempt_id and target generation in first-class evidence fields (not only inside a truncated reason), a non-null generation during the wait, a run_id, and the terminal build result appended as an occurrence. As of generation 974 the code is unchanged, so this check cannot pass yet.
+- Do not lower/raise the 60s budget here; a measured per-class budget needs human approval.
+
+Confidence: high for current-code attribution gaps (direct source + fresh journal), medium for any causal claim about budget policy. No source/build/runtime behavior changed by this review.

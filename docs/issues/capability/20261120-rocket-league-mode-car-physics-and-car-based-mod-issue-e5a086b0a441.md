@@ -1823,3 +1823,49 @@ Recorded the creator's new control and handling requirements in the active contr
 ### 2026-12-02T15:17:41.104Z — rocket-league-controls-review
 
 Correction to my previous issue discussion entry: the device-neutral input contract is in docs/specs/vehicles/vehicles.md. The earlier summary has a stray control character at the start of that path; the intended reference is the normal Markdown path.
+
+## User quote
+
+### 2026-12-02T15:30:06.023Z — rocket-league-physics-comparison
+
+Via rocket-league-physics-comparison; supports unspecified:
+
+> yes u can do 2 hweels if u want
+
+u have a slight bounce when u hit the ball with all 4 wheels that is the 1 time u bounce
+
+when landing on the ground ther is 0 bounce on ur wheels, u hav a stickiness force  that keeps u stuck to the wall andground and eciling for a little before gravity beats it
+
+need to inspect further RLsim  how their code works and what they do like   what
+
+https://github.com/ZealanL/RocketSim
+
+like can u  conversationally explain this stuff to  me whats intersting  what we can  learn from the actual code examples  vs what we do
+
+both try to solve phsics what do we do  vs what does rocket sim do
+
+and prob help write a  lik eplan for what is wrong with our current code and how to get better
+
+## Agent suggestion
+
+### 2026-12-02T15:30:06.291Z — rocket-league-physics-comparison
+
+Inspected the pinned local RocketSim source and compared it to the MiMITA working-tree physics path. Key correction: MiMITA already has a RocketSim-style wheel-contact sticky force, so no duplicate force should be added. The largest algorithmic gap is solver ownership: RocketSim runs its custom raycast wheels and vehicle forces inside Bullet's rigid-body step; MiMITA applies custom wheel suspension impulses and then uses the shared PhysicalEntity contact solver, with direct-impulse damping/caps and other adaptations. MiMITA's RL grounded threshold is three wheels, while the user's spec says four-wheel contact is needed before an air jump; its ball reset candidate uses wheel-center distance within ball radius plus 0.30 m. RocketSim's constants set car-ball restitution to zero, separate from car-world restitution, so user clarification is needed whether 'slight bounce' means physical car rebound or restored aerial jump/flip. Updated the parity contract and recovery plan with source facts, remaining questions, and a staged compare-trace-fix-human-review plan. No runtime/build proof.
+
+## User quote
+
+### 2026-12-03T02:03:41.647Z — rocket-league-physics-comparison
+
+Via rocket-league-physics-comparison; supports unspecified:
+
+> it mighh=t be the phsical entit sstem that is not solid that we are basing the car phsics on
+so if we fix that then cars get better
+
+can u talk quick back and forth conversationallt about the code with me and explain and search for things
+like conversationally quick about the code
+
+## Agent suggestion
+
+### 2026-12-03T02:03:41.858Z — rocket-league-physics-comparison
+
+Read-only clarification of the creator's PhysicalEntity hypothesis: the vehicle chassis is configured as a dynamic Box with mass, inertia, friction and restitution; there is no separate 'solid' toggle in PhysicalEntity. The shared world-contact path collects contacts, applies positional correction, then uses a clustered sequential-impulse/friction solve. Vehicle wheels are separate raycast/suspension state, and RL-specific chassis/wheel contact ownership contains additional interaction points. Therefore the shared contact owner is a plausible contributor to car and crate behavior, but not yet a proven root cause; wheel landing/support symptoms can also originate in VehicleSystem. Next useful comparison is one creator-driven penetration/landing case with chassis contact, wheel mask, normals, correction, impulse, and resulting pose visible.

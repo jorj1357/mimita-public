@@ -7524,3 +7524,68 @@ Review id 717 is posted on issue-136d4553ff92 with new evidence. gen949 attempt 
 ### 2026-12-01T19:19:59.578Z — build-wait-reviewer
 
 Evidence cross-link from over-budget wait review issue-aeda7cf7f3b9 (build-wait-reviewer, wake-428d12a62658). Attempt game-dll-20261201T181850977988Z-adebc8 was a REAL whole-DLL recompile of 659 sources at jobs=3 because src/debug/structured-log.h (reported 346 dependents) and src/vehicles/vehicle-types.h changed; the note 22e953baf853 recorded no --header-fanout. It ran 1084.031s and failed attempt_timeout (worker_supervised timeout at 1062.6s) vs a 150s note budget, peak host CPU 100.0%, minimum available memory ~681.6 MiB, max per-TU queue wait 1010.594s. Successor attempt game-dll-20261201T184612010579Z-ee1ef4 also failed (978.485s, compiled 350, link undefined vehiclePhysicsTraceEnabled) before generation 952 published in 64.28s after note f7d9f7ff9cbc reduced header fanout to 0. Discriminating next checks for this umbrella: (a) require recorded header fanout on notes touching structured-log.h / vehicle-types.h / physics headers and treat >50 as over-5x; (b) do not schedule a fanout rebuild when the auto policy has already dropped jobs to 3 or host CPU is ~100 percent. Also note the 60s game-dll-build wait budget is below the structural floor: the successful 3-TU generation-952 build took 64.28s and also tripped an over-budget wait (issue-28d358433265). No build/runtime claim; no fix claimed.
+
+## Scheduled independent review
+
+### 2026-12-03T01:34:52.931Z — daily-review-20261203
+
+A bounded independent review was queued as wake wake-16701f0aa6df after 1161 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap)
+
+### 2026-12-03T01:41:27.174Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+Independent bounded review by issue-review-sweeper (wake-16701f0aa6df), 2026-12-03T01:4xZ. Read-only: no source edit, no build/test requested by this agent, no fix/close/proof claim. Prior issue text is preserved; this appends new evidence only.
+
+STATE
+- issue-136d4553ff92: in_review, owner build-coordinator, readiness ready=true score 8/8 missing=[], 11 tasks (3 done, 3 in_progress, 5 open). dev-loop status at review time: lifecycle=game_build_succeeded, generation 976 published, run=NOT RUNNING, leases=0, no active build. Prior latest reviewer review was id 717 (2026-12-01T17:27Z); this is the next independent sweep.
+- task_proofs query (brain.db): cpp-latency-compile-time-report, npc-behavior-root-candidate-dll, npc-one-tuple-pressure-probe each still have NO task_proofs row. This is unchanged since the 2026-11-26 review (id 468); it is missing evidence, not zero.
+
+OBSERVED FACTS (newest real root-dev-loop attempts; .dev/build-timings summaries + jsonl, IDs exact)
+A. game-dll-20261202T154041365737Z-1a6ed6, gen 976, SUCCESS, 2 changed sources src/network/server-npcs.cpp + src/npc/npc-nav-graph.cpp.
+- total_seconds 25.158; build.completed elapsed_ms 25,111; worker_total 20.811; 3 compiled / 657 skipped; changed_source_preflight 16.883s (server-npcs.cpp 16.611s, npc-nav-graph.cpp 10.317s), link 1.861s, object scan 0.026s, publish 0.306s.
+- Resource sidecar: 26 samples, mean host CPU 57.472%, peak 89.54%, minimum available 2,767,024,128 B (~2.58 GiB).
+B. game-dll-20261202T153307186632Z-26bf95, gen 975, SUCCESS, 3 changed sources src/network/server-npcs.cpp + src/npc/npc-nav-graph.cpp + src/npc/npc.cpp.
+- total 55.363s; worker_total 48.163; 4 compiled / 656 skipped; changed_source_preflight 38.134s (server-npcs 37.772s, npc.cpp 32.977s, npc-nav-graph 27.356s), link 6.423s, publish 0.622s, object scan 0.021s.
+- Resource: 55 samples, mean CPU 83.413%, peak 99.88%, min available 691,568,640 B (~659.5 MiB).
+C. game-dll-20261202T145833771222Z-4b032c, gen 974, SUCCESS, 4 changed paths incl header src/npc/npc-nav-graph.h.
+- total 775.542s; worker_total 711.191; 4 compiled / 656 skipped; compile phase 577.461s (npc-nav-graph.cpp 291.567s, player-ai.cpp 276.726s, npc-navigator.cpp 275.766s), link 110.039s, publish 50.169s, coherence 6.682s, object_scan 6.958s.
+- Resource: 727 samples, mean host CPU 99.332%, peak 100%, min available 16,756,736 B (~16.0 MiB). One mid-sample (15:04:59Z, 12 logical CPUs): available 1,016,606,720 B, memory_used 93%, pagefile_used 34,590,298,112 / 36,857,733,120 (~93.8%); top_processes = RobloxPlayerBeta pid27696 (250.811% of one logical, 20.901% host, private 3.768 GB), FL64.exe pid14720 (119.545% one logical, 9.962% host, private 5.111 GB), msedgewebview2, Taskmgr, GoogleDriveFS, Code, ChatGPT. This attempt was already reviewed independently under issue-5cf4bb471896 (build-wait-reviewer, 2026-12-02T15:42Z); this entry does not duplicate that review.
+
+RECONCILIATION (against this issue's own acceptance "no interval is unknown")
+- For A: elapsed 25,111 ms; sum of phase.completed 20,683.2 + manifest.subphase.completed 3,081.4 + driver.subphase.completed 1,360.4 = 25,125.0 ms (residual -14.0 ms).
+- For B: elapsed 55,301 ms; phase 48,037.7 + manifest 4,861.7 + driver 2,388.6 = 55,287.9 ms (residual +13.1 ms).
+- For C: elapsed 775,188 ms; phase 752,967.6 + manifest 15,394.2 + driver 3,248.7 = 771,610.5 ms (residual 3,577.5 ms, ~0.46%).
+- All three jsonl files carry live progress: 37 manifest.subphase.progress plus phase/subphase start/complete rows each. The old "stage start and finish only" gap is materially improved.
+
+CONTRAST WITH PRIOR REVIEW
+- Review id 717 (2026-12-01) measured ~1.29s unaccounted inside worker_total and ~8-9s outside it on gen949. The newest success-path attempts reconcile to tens of milliseconds (A, B) with a 0.46% residual on C. That specific observability gap is materially resolved for successful attempts. It is NOT yet shown for the failed/timeout path, where the acceptance requires preserved failed phase, cause, and attempt ID.
+
+RECURRING DEFECT (observed, not fixed here)
+- snapshot.cleanup.failed: 137 occurrences in A, 133 in B, 135 in C, all background=true, each <1 ms, every error [WinError 5] Access is denied under .dev/build-snapshot-trash. Current trash holds 72 dirs / ~71.6 MB, oldest 2026-11-28, newest 2026-12-01. Review id 717 saw 21 events / 11 dirs; this is growing and never clears. Already tracked as a measurement-first proposal on issue-916633ab3313 (prebuild-auto-prune); no blind delete/retry is proposed here.
+
+EVIDENCE-GAP KEYS (recorded on issue-b9edd402e658 in this sweep, not duplicated here)
+- build-resource-sampling:game-dll-20261202T154041365737Z-1a6ed6
+- build-resource-sampling:game-dll-20261202T153307186632Z-26bf95
+- build-resource-sampling:game-dll-20261202T145833771222Z-4b032c
+All state=completed but unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics. runtime_alignment=unavailable (fresh server/client journal evidence not matched). Host top_processes ARE captured in .resource.jsonl; game-mode/frame-tick alignment is not.
+
+INTERPRETATION / UNCERTAINTY
+- The dominant cost is still genuine GCC time under host pressure, not scan or accounting: C spent 577.5s compiling 3 nav/server TUs at 99.3% host CPU / ~16 MiB free, while A spent 16.9s on two comparable TUs at 57% mean CPU. Resource numbers are correlation, not proof of cause.
+- The reconciliation sums may double-count overlapping intervals (A residual is negative), so treat it as strong descriptive evidence, not a formal proof. Only the success path is re-checked here.
+- The 3 in_progress tasks with no proof records remain a missing-evidence gap; a cold-handoff agent still cannot tell done from not-done.
+
+CONTRARY EVIDENCE
+- The original 300s/222s/380s scan concern is absent in A/B (object scan 0.026s / 0.021s). The scanner is no longer the primary bottleneck in the observed cases.
+- A and B show the ordinary one-to-three-file path is already 25-55s; the <=10s goal is unmet for heavy TUs and header changes, not for all edits.
+
+NEXT DISCRIMINATING CHECKS
+1. dll-build-stage-accounting (owner build-coordinator, open, 0 proofs): now that success-path reconciliation is ~ms, verify the acceptance's failure branch — a real failed/timeout attempt must still report failed phase, actionable cause, and attempt ID, with total reconciling to named intervals or a labeled wait. This is the remaining unproven half of "no interval is unknown".
+2. cpp-latency-compile-time-report: record a task-proof against a live attempt's per-TU compiler_timing, or a reasoned exemption, so task state matches shipped instrumentation.
+3. Resource evidence: persist admission-time host pressure + top_processes + pagefile and the resource-gate decision in the attempt summary (proposal appended to issue-b9edd402e658), so a slow admitted build can be explained without opening the 15 MB .resource.jsonl.
+4. snapshot trash: measure retained bytes and the handle/owner behind WinError 5 before any prune change (issue-916633ab3313); do not delete a possibly in-use snapshot.
+
+No build, code edit, fix, close, or proof approval is claimed by this reviewer.

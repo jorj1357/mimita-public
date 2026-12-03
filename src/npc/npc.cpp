@@ -1776,6 +1776,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     double npcTailMs = 0.0;
     double npcDecisionNavMs = 0.0; // decision block before the state/cover divide
     double npcDecisionDashMs = 0.0; // decision block up to the cover/state divide
+    double npcEarlyDecisionMs = 0.0; // weapon cycle + state pick before gather
     double npcDashPolicyMs = 0.0;   // npcPolicyAllowsDash
     double npcDashShouldMs = 0.0;   // shouldDash calls
     uint64_t npcSenseRuns = 0;
@@ -1861,6 +1862,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             npc.stateMachine.nextDecisionTime = 0.0f;
     }
 
+    const auto npcEarlyDecisionStart = std::chrono::steady_clock::now();
     // ── Elite weapon visit cycle ───────────────────────────────────
     // While a target exists, elite profiles rotate through every usable
     // attack-capable weapon in their resolved loadout. A visit ends after the
@@ -2521,6 +2523,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 std::chrono::steady_clock::now() - npcPickStart).count();
         }
     }
+
+    npcEarlyDecisionMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - npcEarlyDecisionStart).count();
 
     const auto& npcDifficulty = NpcDifficultyConfig::instance().settings();
     // Pre-gather collision triangles once for local navigation checks.
@@ -4749,6 +4754,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                                {"decision_ms", npcDecisionMs},
                                {"decision_nav_ms", npcDecisionNavMs},
                                {"decision_dash_ms", npcDecisionDashMs},
+                               {"early_decision_ms", npcEarlyDecisionMs},
                                {"dash_policy_ms", npcDashPolicyMs},
                                {"dash_should_ms", npcDashShouldMs},
                                {"pick_ms", npcPickMs},
