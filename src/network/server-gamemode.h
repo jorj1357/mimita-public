@@ -468,6 +468,7 @@ struct ServerGamemodeState
     // Survive-the-disasters per-server loop state. The disaster number is the
     // 1-based round index; the counter store persists it across restarts.
     uint32_t surviveDisasterNumber = 0;
+    uint32_t surviveSelectedNumber = 0;           // last number announced
     std::string lastDisasterId;                   // no-immediate-repeat guard
     bool surviveRoundResolved = false;            // one result edge per round
     std::unordered_map<std::string, uint32_t> surviveShopPadNextTick;

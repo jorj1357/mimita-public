@@ -3294,6 +3294,23 @@ static bool surviveActorInPlay(const ServerGamemodeState& d, uint32_t actorId)
            it->second.state == ActorState::Respawning;
 }
 
+// A human that disconnected is not a survivor even though the host-resident
+// matchActors entry may still say Alive (updateActorStates skips missing
+// players). Bots are unaffected.
+static bool surviveParticipantInPlay(
+    const ServerGamemodeState& d,
+    const std::unordered_map<uint32_t, ServerPlayer>& players, uint32_t actorId)
+{
+    if (!surviveActorInPlay(d, actorId))
+        return false;
+    const auto it = d.matchActors.find(actorId);
+    if (it != d.matchActors.end() &&
+        it->second.controller == ActorController::Human &&
+        players.find(actorId) == players.end())
+        return false;
+    return true;
+}
+
 static void surviveRosterCounts(
     const ServerGamemodeState& d,
     const std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -3306,7 +3323,7 @@ static void surviveRosterCounts(
         const bool human = players.find(id) != players.end() ||
             (actor != d.matchActors.end() &&
              actor->second.controller == ActorController::Human);
-        const bool inPlay = surviveActorInPlay(d, id);
+        const bool inPlay = surviveParticipantInPlay(d, players, id);
         if (human) {
             ++totalHumans;
             if (inPlay) ++aliveHumans; else ++deadHumans;
@@ -3342,14 +3359,15 @@ static void prepareSurviveRound(ServerGamemodeState& d, uint32_t tick)
 {
     if (!surviveDurationMode(d))
         return;
-    const MimitaGamemode::ModePack* pack =
-        MimitaGamemode::ModePackRegistry::instance().get(d.matchMode);
-    if (!pack || pack->disasters.empty())
-        return;
 
+    // Hot-reload resilience: the counter/ledger/catalog singletons live in the
+    // replaceable DLL and are empty after a generation swap. Re-bind them on
+    // every round boundary before selection or persistence.
+    const std::string modeId = !d.matchMode.empty() ? d.matchMode
+        : (!d.communityMode.empty() ? d.communityMode : "survive_disasters");
     MimitaGamemode::SurviveCounterStore& counter =
         MimitaGamemode::SurviveCounterStore::instance();
-    const MimitaGamemode::SurviveCounterLoad load = counter.configure(pack->id);
+    const MimitaGamemode::SurviveCounterLoad load = counter.configure(modeId);
     if (load.corrupt) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Duel, StructuredLevel::Errors,
@@ -3359,13 +3377,33 @@ static void prepareSurviveRound(ServerGamemodeState& d, uint32_t tick)
                            {"path", counter.path()},
                            {"error", load.error}});
     }
+    std::string ledgerError;
+    MimitaGamemode::ModePointsLedger::instance().configure(
+        modeId, counter.serverId(), ledgerError);
+
+    MimitaGamemode::ModePackRegistry& registry =
+        MimitaGamemode::ModePackRegistry::instance();
+    const MimitaGamemode::ModePack* pack = registry.get(modeId);
+    if (!pack) {
+        // A hot-swapped DLL starts with an empty static registry. Reload the
+        // catalog (which also re-appends the disaster packages) once.
+        registry.loadDirectory("config/mode-packs");
+        pack = registry.get(modeId);
+    }
+    if (!pack || pack->disasters.empty()) {
+        // Keep the counter/ledger alive even when the catalog is unavailable;
+        // the caller's round-duration fallback still prevents a stall.
+        d.surviveDisasterNumber = counter.disasterNumber() + 1;
+        return;
+    }
 
     const uint32_t nextNumber = counter.disasterNumber() + 1;
     const uint32_t seed =
         MimitaGamemode::disasterRoundSeed(counter.serverId(), nextNumber);
-    if (!d.disaster.configured ||
+    const bool selectionChanged = !d.disaster.configured ||
         d.disaster.disasterNumber != nextNumber ||
-        d.disaster.disasterId.empty()) {
+        d.disaster.disasterId.empty();
+    if (selectionChanged) {
         d.surviveDisasterNumber = nextNumber;
         d.matchSeed = seed;
         MimitaGamemode::disasterConfigure(d.disaster, *pack, seed, nextNumber,
@@ -3375,7 +3413,7 @@ static void prepareSurviveRound(ServerGamemodeState& d, uint32_t tick)
 
     // The primitive lane validates the selected package (the catalog already
     // skipped invalid packages). A legacy inline disaster is always valid.
-    const DisasterDefinition* definition = nullptr;
+    const MimitaGamemode::DisasterDefinition* definition = nullptr;
     for (const auto& candidate : pack->disasters) {
         if (candidate.id == d.disaster.disasterId) {
             definition = &candidate;
@@ -3396,20 +3434,23 @@ static void prepareSurviveRound(ServerGamemodeState& d, uint32_t tick)
     }
 
     std::vector<std::string> tags = d.disaster.tags;
-    StructuredLogger::instance().writeEvent(
-        StructuredCategory::Duel, StructuredLevel::Important,
-        "survive.disaster.selected", d.disaster.disasterId,
-        "next disaster selected", tick,
-        nlohmann::json{{"number", nextNumber},
-                       {"disaster_id", d.disaster.disasterId},
-                       {"seed", seed},
-                       {"duration_seconds", (float)d.disaster.durationTicks / 60.0f},
-                       {"tags", tags},
-                       {"previous", d.lastDisasterId},
-                       {"reason", d.lastDisasterId.empty()
-                           ? "first_round"
-                           : (d.disaster.disasterId == d.lastDisasterId
-                               ? "only_valid_entry" : "no_repeat")}});
+    if (d.surviveSelectedNumber != nextNumber) {
+        d.surviveSelectedNumber = nextNumber;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "survive.disaster.selected", d.disaster.disasterId,
+            "next disaster selected", tick,
+            nlohmann::json{{"number", nextNumber},
+                           {"disaster_id", d.disaster.disasterId},
+                           {"seed", seed},
+                           {"duration_seconds", (float)d.disaster.durationTicks / 60.0f},
+                           {"tags", tags},
+                           {"previous", d.lastDisasterId},
+                           {"reason", d.lastDisasterId.empty()
+                               ? "first_round"
+                               : (d.disaster.disasterId == d.lastDisasterId
+                                   ? "only_valid_entry" : "no_repeat")}});
+    }
     if (!d.lastDisasterId.empty() && d.disaster.disasterId == d.lastDisasterId &&
         pack->disasters.size() > 1) {
         StructuredLogger::instance().writeEvent(
@@ -3450,8 +3491,7 @@ static void announceSurviveCountdown(ServerGamemodeState& d, uint32_t tick)
 {
     if (!surviveDurationMode(d))
         return;
-    if (!d.disaster.configured)
-        prepareSurviveRound(d, tick);
+    prepareSurviveRound(d, tick);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Duel, StructuredLevel::Important,
         "survive.countdown.begin", std::to_string(d.surviveDisasterNumber),
@@ -7668,6 +7708,18 @@ static void resolveSurviveRound(ServerGamemodeState& d, SOCKET sock,
         return;
     d.surviveRoundResolved = true;
 
+    // A hot-swapped DLL has empty static counter/ledger singletons. Re-bind
+    // them before the award so a round is never lost to a generation swap.
+    const std::string modeId = !d.matchMode.empty() ? d.matchMode
+        : (!d.communityMode.empty() ? d.communityMode : "survive_disasters");
+    MimitaGamemode::SurviveCounterStore& counter =
+        MimitaGamemode::SurviveCounterStore::instance();
+    counter.configure(modeId);
+    std::string ledgerError;
+    MimitaGamemode::ModePointsLedger& ledger =
+        MimitaGamemode::ModePointsLedger::instance();
+    ledger.configure(modeId, counter.serverId(), ledgerError);
+
     int aliveHumans = 0, aliveBots = 0, deadHumans = 0, deadBots = 0;
     int totalHumans = 0, totalBots = 0;
     surviveRosterCounts(d, players, aliveHumans, aliveBots, deadHumans, deadBots,
@@ -7682,7 +7734,7 @@ static void resolveSurviveRound(ServerGamemodeState& d, SOCKET sock,
     int humanSurvivors = 0;
     int botSurvivors = 0;
     for (uint32_t id : d.participants) {
-        if (!surviveActorInPlay(d, id))
+        if (!surviveParticipantInPlay(d, players, id))
             continue;
         const auto nameIt = d.participantNames.find(id);
         const std::string name = nameIt != d.participantNames.end()
@@ -10947,6 +10999,10 @@ void serverGamemodeTick(SOCKET sock,
                     d.phaseTimer = d.intermissionSeconds;
                     d.surviveRoundResolved = false;
                     d.surviveShopPadNextTick.clear();
+                    // Fill/reset the roster at the intermission edge so the HUD
+                    // shows the full 10 actors before the countdown.
+                    reconcileTeamRosterNpc(d, players, npcs, npcSystem, npcIdsAlive);
+                    assignMatchParticipants(d, players, &npcs);
                     prepareSurviveRound(d, tick);
                     announceSurviveIntermission(d, players, npcs, tick);
                     ++d.stateVersion;
@@ -11094,6 +11150,12 @@ void serverGamemodeTick(SOCKET sock,
                 // actors are placed at their spawns, so the spawn reset applies
                 // the assignment. Pure capability lookup, no mode name.
                 if (d.disaster.configured) {
+                    // After a DLL generation swap the static disaster catalog is
+                    // empty; reload the packs (which re-appends the packages)
+                    // before the primitive begin resolves the package id.
+                    if (MimitaGamemode::DisasterCatalog::instance().size() == 0)
+                        MimitaGamemode::ModePackRegistry::instance().loadDirectory(
+                            "config/mode-packs");
                     MimitaGamemode::disasterBegin(d.disaster, d.participants, tick);
                     MimitaGamemode::disasterPrimitivesBegin(d, tick);
                     d.disasterPhaseStartTick = tick;
@@ -11102,6 +11164,8 @@ void serverGamemodeTick(SOCKET sock,
                         int ah = 0, ab = 0, dh = 0, db = 0, th = 0, tb = 0;
                         surviveRosterCounts(d, players, ah, ab, dh, db, th, tb);
                         (void)ah; (void)ab; (void)dh; (void)db;
+                        const MimitaGamemode::DisasterPrimitiveReport primitiveReport =
+                            MimitaGamemode::disasterPrimitivesReport(d);
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Duel, StructuredLevel::Important,
                             "survive.disaster.begin", d.disaster.disasterId,
@@ -11111,13 +11175,15 @@ void serverGamemodeTick(SOCKET sock,
                                            {"actors", th + tb},
                                            {"humans", th},
                                            {"bots", tb},
-                                           {"hazard_count", 0}});
+                                           {"hazard_count", primitiveReport.bodies + primitiveReport.npcs}});
                         // Persist the started number so a restart mid-round
                         // continues at the next disaster instead of replaying
                         // the same one.
                         std::string saveError;
                         MimitaGamemode::SurviveCounterStore& counter =
                             MimitaGamemode::SurviveCounterStore::instance();
+                        counter.configure(!d.matchMode.empty() ? d.matchMode
+                            : "survive_disasters");
                         if (counter.advance(d.surviveDisasterNumber,
                                             d.disaster.disasterId, saveError)) {
                             StructuredLogger::instance().writeEvent(
@@ -11383,6 +11449,8 @@ void serverGamemodeTick(SOCKET sock,
                 d.disaster.resolved = false;
                 d.surviveRoundResolved = false;
                 d.surviveShopPadNextTick.clear();
+                reconcileTeamRosterNpc(d, players, npcs, npcSystem, npcIdsAlive);
+                assignMatchParticipants(d, players, &npcs);
                 prepareSurviveRound(d, tick);
                 announceSurviveIntermission(d, players, npcs, tick);
                 ++d.stateVersion;

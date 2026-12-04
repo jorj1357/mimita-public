@@ -4,12 +4,12 @@ Date: 2026-12-03.
 Lane: **survive-core**.
 Parallel lane: **survive-disaster-primitives**
 (`docs/handoffs/2026-12-03-survive-disaster-primitives-handoff.md`).
-Status: **core implementation in progress (2026-12-03).** The mode-pack v2
-loader, per-round selection/counter, generic `survive_duration` rule, roster,
-result, points ledger, and touch-pad unlock are written. The primitive lane's
-`disaster-primitives.*` and `config/disasters/survive/{avalanche,jason_fog}` are
-integrated through the five hooks. Build and runtime proof are the remaining
-gate; see `issue-397c6c6d0e90`.
+Status: **core proof complete on game DLL generation 1012.** See
+`docs/handoffs/2026-12-03-survive-core-runtime-proof-handoff.md` and the
+changelog for the exact runs, evidence, and residual primitive-lane notes. The
+mode-pack v2 loader, per-round selection/counter, generic `survive_duration`
+rule, roster, result, points ledger, touch-pad unlock, and primitive hooks are
+verified end to end.
 
 Implementation decisions (durable copy in the spec decision logs):
 

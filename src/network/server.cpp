@@ -574,7 +574,7 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
                  avgMs(timing.projectileUs, timing.tickCount) -
                  avgMs(timing.contactWeaponUs, timing.tickCount) -
                  avgMs(timing.playersUs, timing.tickCount) -
-                 avgMs(timing.iceUs, timing.tickCount)))},
+                 avgMs(timing.iceUs, timing.tickCount))}},
         __FILE__, __LINE__, __FUNCTION__);
     timing = ServerTickTiming{};
 }
