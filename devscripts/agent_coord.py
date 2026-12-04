@@ -170,6 +170,47 @@ class FileLock:
             self.handle = None
 
 
+# One contract for issue creation, readiness, and the agent brief. Keep these
+# in sync; the 2026-11-22 review found readiness/brief/add disagreeing.
+ISSUE_REQUIRED_FIELDS = (
+    "title",
+    "human_quote",
+    "summary",
+    "reproduction",
+    "expected_behavior",
+    "acceptance",
+    "paths",
+    "evidence",
+    "proof_expectation",
+    "risk",
+)
+
+# Free-text fields must not contain C0 control characters or DEL. A legacy
+# issue carried 0x07 inside its reproduction and no validator noticed.
+ISSUE_TEXT_FIELDS = (
+    "title",
+    "human_quote",
+    "summary",
+    "reproduction",
+    "expected_behavior",
+    "acceptance",
+    "risk",
+    "proof_expectation",
+)
+
+
+def has_control_chars(value: object) -> bool:
+    return any(
+        (ord(char) < 32 and char not in "\n\t\r") or ord(char) == 127
+        for char in str(value or ""))
+
+
+def clean_control_chars(value: object) -> str:
+    return "".join(
+        char for char in str(value or "")
+        if (ord(char) >= 32 or char in "\n\t\r") and ord(char) != 127)
+
+
 class CoordStore:
     def __init__(self, root: Path | None = None, *, publish_docs: bool = True,
                  docs_root: Path | None = None,
@@ -493,6 +534,24 @@ class CoordStore:
                 created_utc TEXT NOT NULL,
                 verified_utc TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS issue_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                issue_id TEXT NOT NULL,
+                agent TEXT NOT NULL,
+                hypothesis TEXT NOT NULL DEFAULT '',
+                files TEXT NOT NULL DEFAULT '[]',
+                build_id TEXT NOT NULL DEFAULT '',
+                game_generation INTEGER NOT NULL DEFAULT 0,
+                run_id TEXT NOT NULL DEFAULT '',
+                result TEXT NOT NULL DEFAULT 'unknown',
+                first_error TEXT NOT NULL DEFAULT '',
+                evidence_path TEXT NOT NULL DEFAULT '',
+                next_step TEXT NOT NULL DEFAULT '',
+                lesson TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT 'manual',
+                ref TEXT NOT NULL DEFAULT '',
+                created_utc TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS activity (
                 agent TEXT PRIMARY KEY,
                 task_id TEXT NOT NULL DEFAULT '',
@@ -602,6 +661,8 @@ class CoordStore:
         self._ensure_task_columns()
         self._ensure_agent_columns()
         self._ensure_work_columns()
+        self._ensure_issue_columns()
+        self._ensure_issue_attempt_columns()
         self._ensure_build_columns()
         self._ensure_message_receipts()
         self._ensure_issue_review_scheduler_columns()
@@ -722,6 +783,33 @@ class CoordStore:
                 self.conn.execute(
                     "ALTER TABLE work_sessions ADD COLUMN resume_phase "
                     "TEXT NOT NULL DEFAULT ''")
+
+    def _ensure_issue_columns(self) -> None:
+        existing = {str(row[1]) for row in self.conn.execute(
+            "PRAGMA table_info(issues)")}
+        additions = {
+            "plan_path": "TEXT NOT NULL DEFAULT ''",
+            "estimate_hours": "REAL NOT NULL DEFAULT 0",
+            "plan_ready_utc": "TEXT NOT NULL DEFAULT ''",
+        }
+        with self.conn:
+            for name, definition in additions.items():
+                if name not in existing:
+                    self.conn.execute(
+                        f"ALTER TABLE issues ADD COLUMN {name} {definition}")
+
+    def _ensure_issue_attempt_columns(self) -> None:
+        existing = {str(row[1]) for row in self.conn.execute(
+            "PRAGMA table_info(issue_attempts)")}
+        additions = {
+            "source": "TEXT NOT NULL DEFAULT 'manual'",
+            "ref": "TEXT NOT NULL DEFAULT ''",
+        }
+        with self.conn:
+            for name, definition in additions.items():
+                if name not in existing:
+                    self.conn.execute(
+                        f"ALTER TABLE issue_attempts ADD COLUMN {name} {definition}")
 
     def _ensure_build_columns(self) -> None:
         existing = {str(row[1]) for row in self.conn.execute(
@@ -867,8 +955,9 @@ class CoordStore:
                 (utc_now(), agent))
         return {"agent": agent, "existing": True}
 
-    def begin(self, agent: str, task: str, *, parent: str = "",
-              cohort: str = "", capabilities: list[str] | None = None) -> dict:
+    def begin(self, agent: str, task: str, *, issue_id: str = "",
+              parent: str = "", cohort: str = "",
+              capabilities: list[str] | None = None) -> dict:
         if not agent.strip():
             raise CoordError("agent name is required", 2)
         now = utc_now()
@@ -894,7 +983,14 @@ class CoordStore:
         self.event("coord.agent.registered", agent, task=task, session=session)
         work = self._active_work_session(agent)
         if work is None:
-            work = self.work_start(agent, notes=f"activation: {task}")
+            work = self.work_start(agent, issue_id=issue_id,
+                                   notes=f"activation: {task}")
+        elif issue_id and not str(work["issue_id"] or "").strip():
+            # Attach the activation to its issue so time reports can see it.
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE work_sessions SET issue_id=? WHERE session_id=?",
+                    (issue_id, work["session_id"]))
         return {"agent": agent, "task": task, "session": session,
                 "work_session": str(work["session_id"])}
 
@@ -1758,6 +1854,20 @@ class CoordStore:
         self.event("coord.task-proof.verified", agent, proof=proof_id,
                    task=row["task_id"], result=result,
                    reason="; ".join(reasons), session=agent)
+        task = self.conn.execute(
+            "SELECT issue_id FROM tasks WHERE id=?", (row["task_id"],)).fetchone()
+        if task is not None and task["issue_id"]:
+            self.issue_attempt_hook(
+                agent, str(task["issue_id"]), source="proof", ref=proof_id,
+                hypothesis=f"verify proof {proof_id} for {row['task_id']}",
+                result="pass" if result == "proven" else "fail",
+                build_id=str(row["build_id"] or ""),
+                game_generation=int(row["game_generation"] or 0),
+                run_id=str(row["run_id"] or ""),
+                first_error="; ".join(reasons),
+                evidence_path=str(row["journal_path"] or ""),
+                next_step=("close the task with this proof" if result == "proven"
+                           else "run the missing event and re-verify"))
         return {"id": proof_id, "task": row["task_id"], "result": result,
                 "reason": "; ".join(reasons)}
 
@@ -2033,6 +2143,19 @@ class CoordStore:
         paths = [str(item) for item in (paths or []) if str(item)]
         dependencies = [str(item) for item in (dependencies or []) if str(item)]
         evidence_value = evidence if isinstance(evidence, dict) else {}
+        text_fields = {
+            "title": title, "human_quote": quote, "summary": summary,
+            "reproduction": reproduction,
+            "expected_behavior": expected_behavior, "acceptance": acceptance,
+            "risk": risk, "proof_expectation": proof_expectation,
+        }
+        bad_text = [name for name, value in text_fields.items()
+                    if has_control_chars(value)]
+        if bad_text:
+            raise CoordError(
+                "issue fields contain control characters: " +
+                ", ".join(bad_text) +
+                "; remove them or use 'issue repair' on a legacy issue", 2)
         required = {
             "title": bool(title),
             "quote": bool(str(quote or "").strip()),
@@ -2043,6 +2166,7 @@ class CoordStore:
             "paths": bool(paths),
             "evidence": bool(evidence_value),
             "proof_expectation": bool(str(proof_expectation or "").strip()),
+            "risk": bool(str(risk or "").strip()),
         }
         missing = [name for name, present in required.items() if not present]
         if missing:
@@ -2114,9 +2238,91 @@ class CoordStore:
             })
         row["occurrences"] = list(reversed(occurrences))
         row["user_context"] = self.user_context_for_issue(issue_id)
+        row["attempts"] = self.issue_attempt_list(issue_id, limit=20)
         return row
 
-    def issue_brief(self, issue_id: str) -> dict:
+    def issue_attempt_add(self, agent: str, issue_id: str, *,
+                          hypothesis: str = "", files: list[str] | None = None,
+                          build_id: str = "", game_generation: int = 0,
+                          run_id: str = "", result: str = "unknown",
+                          first_error: str = "", evidence_path: str = "",
+                          next_step: str = "", lesson: str = "",
+                          source: str = "manual", ref: str = "") -> dict:
+        self.require_agent(agent)
+        self._issue_row(issue_id)
+        file_list = [str(item) for item in (files or []) if str(item)]
+        ref = str(ref or "").strip()
+        if source != "manual" and ref:
+            existing = self.conn.execute(
+                "SELECT id FROM issue_attempts WHERE issue_id=? AND source=? "
+                "AND ref=?", (issue_id, source, ref)).fetchone()
+            if existing is not None:
+                return {"id": int(existing["id"]), "issue_id": issue_id,
+                        "source": source, "ref": ref, "deduplicated": True}
+        now = utc_now()
+        with self.conn:
+            cursor = self.conn.execute(
+                "INSERT INTO issue_attempts(issue_id,agent,hypothesis,files,"
+                "build_id,game_generation,run_id,result,first_error,"
+                "evidence_path,next_step,lesson,source,ref,created_utc) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (issue_id, agent, hypothesis, json.dumps(file_list),
+                 build_id, int(game_generation or 0), run_id, result,
+                 first_error, evidence_path, next_step, lesson, source, ref,
+                 now))
+            attempt_id = int(cursor.lastrowid)
+        body = "\n".join(line for line in (
+            f"Source: {source}" + (f" ({ref})" if ref else "")
+            if source != "manual" else "",
+            f"Hypothesis: {hypothesis}" if hypothesis else "",
+            f"Result: {result}",
+            f"Files: {', '.join(file_list)}" if file_list else "",
+            f"Build: {build_id} generation={int(game_generation or 0)}",
+            f"Run: {run_id}",
+            f"First error: {first_error}" if first_error else "",
+            f"Evidence: {evidence_path}" if evidence_path else "",
+            f"Next: {next_step}" if next_step else "",
+            f"Lesson: {lesson}" if lesson else "",
+        ) if line)
+        self._issue_append(agent, issue_id, "Attempt", body)
+        self.event("coord.issue.attempt", agent, issue=issue_id,
+                   attempt_id=attempt_id, result=result, build_id=build_id,
+                   generation=int(game_generation or 0), run_id=run_id,
+                   files=file_list, source=source, ref=ref)
+        row = self.conn.execute(
+            "SELECT * FROM issue_attempts WHERE id=?", (attempt_id,)).fetchone()
+        return dict(row) if row else {"id": attempt_id, "issue_id": issue_id}
+
+    def issue_attempt_hook(self, agent: str, issue_id: str, *, source: str,
+                           ref: str, hypothesis: str = "",
+                           result: str = "unknown", build_id: str = "",
+                           game_generation: int = 0, run_id: str = "",
+                           first_error: str = "", evidence_path: str = "",
+                           next_step: str = "", lesson: str = "",
+                           files: list[str] | None = None) -> dict | None:
+        """Record an automatic outcome without letting it break the caller."""
+        if not str(issue_id or "").strip():
+            return None
+        try:
+            self._issue_row(issue_id)
+        except CoordError:
+            return None
+        try:
+            return self.issue_attempt_add(
+                agent, issue_id, hypothesis=hypothesis, files=files,
+                build_id=build_id, game_generation=game_generation,
+                run_id=run_id, result=result, first_error=first_error,
+                evidence_path=evidence_path, next_step=next_step,
+                lesson=lesson, source=source, ref=ref)
+        except (CoordError, sqlite3.Error):
+            return None
+
+    def issue_attempt_list(self, issue_id: str, limit: int = 20) -> list[dict]:
+        return [dict(row) for row in self.conn.execute(
+            "SELECT * FROM issue_attempts WHERE issue_id=? "
+            "ORDER BY id DESC LIMIT ?", (issue_id, max(1, int(limit))))]
+
+    def issue_brief(self, issue_id: str, *, cold: bool = False) -> dict:
         issue = self.issue_show(issue_id)
         try:
             paths = [str(item) for item in json.loads(issue.get("paths") or "[]")]
@@ -2171,9 +2377,17 @@ class CoordStore:
                                   "created_utc": item["created_utc"]})
             if len(causality) >= 20:
                 break
-        missing = [name for name in ("title", "summary", "source")
-                   if not issue.get(name)]
-        return {
+        missing = self._issue_missing_fields(issue)
+        readiness = issue.get("readiness") or self.issue_readiness(issue_id)
+        attempts = issue.get("attempts") or []
+        next_action = ({"action": "claim_task", "task": next_task["id"]}
+                       if next_task else
+                       {"action": "claim_issue" if issue.get("state") == "new"
+                        else "wait", "reason": issue.get("deferred_reason") or ""})
+        prompt = self._issue_prompt_text(
+            issue, readiness, tasks, attempts, next_action, leases, paths)
+        time_summary = self._issue_time_summary(issue_id)
+        result = {
             "issue": issue,
             "paths": paths,
             "tasks": tasks,
@@ -2182,12 +2396,389 @@ class CoordStore:
             "runs": runtimes,
             "decisions": decisions,
             "blockers": blockers,
-            "next": ({"action": "claim_task", "task": next_task["id"]}
-                     if next_task else
-                     {"action": "claim_issue" if issue.get("state") == "new"
-                      else "wait", "reason": issue.get("deferred_reason") or ""}),
+            "attempts": attempts,
+            "readiness": readiness,
+            "prompt": prompt,
+            "time": time_summary,
+            "age": {
+                "age_seconds": time_summary["age_seconds"],
+                "age_bucket": time_summary["age_bucket"],
+                "idle_seconds": time_summary["idle_seconds"],
+                "state_age_seconds": time_summary["state_age_seconds"],
+                "last_activity_utc": time_summary["last_activity_utc"],
+            },
+            "next": next_action,
             "causality": list(reversed(causality)),
             "missing": missing,
+        }
+        if cold:
+            result["timeline"] = self.issue_timeline(issue_id, limit=25)
+            result["reviews"] = [
+                dict(item) for item in self.conn.execute(
+                    "SELECT * FROM issue_reviews WHERE issue_id=? ORDER BY id",
+                    (issue_id,))]
+            result["evidence"] = [
+                dict(item) for item in self.conn.execute(
+                    "SELECT * FROM issue_evidence WHERE issue_id=? ORDER BY id",
+                    (issue_id,))]
+        return result
+
+    def _issue_prompt_text(self, issue: dict, readiness: dict,
+                           tasks: list[dict], attempts: list[dict],
+                           next_action: dict, leases: list[dict],
+                           paths: list[str]) -> str:
+        """The 'do issue <id>' payload: self-contained enough to start cold."""
+        def block(label: str, value: object) -> list[str]:
+            text = str(value or "").strip()
+            return [f"{label}:", text, ""] if text else []
+
+        try:
+            evidence = json.loads(issue.get("evidence") or "{}")
+        except json.JSONDecodeError:
+            evidence = {}
+        lines = [
+            f"DO ISSUE {issue.get('id')}: {issue.get('title')}",
+            f"STATE: {issue.get('state')}  owner={issue.get('owner') or '(unowned)'}  "
+            f"priority={issue.get('priority')}  severity={issue.get('severity')}",
+            "READINESS: " + ("ready" if readiness.get("ready") else
+                             "NOT READY; missing=" +
+                             ",".join(readiness.get("missing") or [])),
+            *([f"INVALID FIELDS (control characters): {', '.join(readiness['invalid'])}"]
+              if readiness.get("invalid") else []),
+            "",
+        ]
+        lines += block("HUMAN QUOTE", issue.get("human_quote"))
+        lines += block("DESIRED BEHAVIOR", issue.get("expected_behavior"))
+        lines += block("REPRODUCTION", issue.get("reproduction"))
+        lines += block("ACCEPTANCE", issue.get("acceptance"))
+        lines += block("PROOF", issue.get("proof_expectation"))
+        lines += block("RISK", issue.get("risk"))
+        if evidence.get("good_events"):
+            lines += block("GOOD EVENTS", evidence["good_events"])
+        if evidence.get("bad_events"):
+            lines += block("BAD EVENTS", evidence["bad_events"])
+        lines += block("EVIDENCE", json.dumps(evidence, indent=2, sort_keys=True)
+                       if evidence else "")
+        if paths:
+            lines += block("PATHS", "\n".join(paths))
+        if leases:
+            lines += block("ACTIVE LEASES", "\n".join(
+                f"{lease.get('path')} by {lease.get('holder')}" for lease in leases))
+        if tasks:
+            lines += ["TASKS:"]
+            for task in tasks:
+                proof = task.get("latest_proof") or {}
+                lines.append(
+                    f"- {task.get('id')} [{task.get('state')}] {task.get('title')} "
+                    f"owner={task.get('owner') or '-'} "
+                    f"proof={proof.get('result') or 'none'}")
+            lines.append("")
+        if attempts:
+            lines += ["LAST ATTEMPTS (newest first; do not repeat a failed path blindly):"]
+            for attempt in attempts[:5]:
+                lines.append(
+                    f"- {attempt.get('created_utc')} {attempt.get('agent')} "
+                    f"result={attempt.get('result')} "
+                    f"source={attempt.get('source') or 'manual'} "
+                    f"build={attempt.get('build_id') or '-'} "
+                    f"gen={attempt.get('game_generation') or 0} "
+                    f"run={attempt.get('run_id') or '-'}")
+                for key in ("hypothesis", "first_error", "next_step", "lesson"):
+                    if attempt.get(key):
+                        lines.append(f"    {key}: {attempt[key]}")
+            lines.append("")
+        lines += block("NEXT ACTION", json.dumps(next_action, sort_keys=True))
+        lines += [
+            "RULES:",
+            "- Claim only when ready; otherwise fill the brief or mark needs_clarification.",
+            "- Use agent-coord edit begin/commit for shared files.",
+            "- Queue a build note, then an approved build request; never start a second build.",
+            "- Record an attempt with build/run/result and the invariant report.",
+            "- A behavior is done only with a pinned runtime proof or a reasoned exemption.",
+            "",
+        ]
+        return "\n".join(lines).strip() + "\n"
+
+    # ── Time, age, and timeline ─────────────────────────────────────
+    @staticmethod
+    def _age_bucket(seconds: float) -> str:
+        if seconds < 3600:
+            return "<1h"
+        if seconds < 86400:
+            return "<1d"
+        if seconds < 7 * 86400:
+            return "<1w"
+        if seconds < 30 * 86400:
+            return "<1m"
+        if seconds < 365 * 86400:
+            return "<1y"
+        return ">1y"
+
+    @staticmethod
+    def _iso(value: datetime.datetime | None) -> str:
+        if value is None:
+            return ""
+        return value.astimezone(datetime.timezone.utc).isoformat().replace(
+            "+00:00", "Z")
+
+    def _issue_time_summary(self, issue_id: str) -> dict:
+        row = self.conn.execute("SELECT * FROM issues WHERE id=?",
+                                (issue_id,)).fetchone()
+        if row is None:
+            raise CoordError(f"unknown issue {issue_id!r}", 2)
+        issue = dict(row)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        created = parse_utc(issue.get("created_utc", ""))
+        sessions = [dict(item) for item in self.conn.execute(
+            "SELECT * FROM work_sessions WHERE issue_id=? ORDER BY started_utc",
+            (issue_id,))]
+        phases: list[dict] = []
+        by_agent: dict[str, dict] = {}
+        for session in sessions:
+            agent = str(session.get("agent") or "")
+            bucket = by_agent.setdefault(agent, {
+                "agent": agent, "active_ms": 0, "wait_ms": 0, "sessions": 0})
+            bucket["sessions"] += 1
+            phase_rows = [dict(item) for item in self.conn.execute(
+                "SELECT * FROM work_phases WHERE session_id=? ORDER BY id",
+                (session["session_id"],))]
+            if not phase_rows:
+                phase_rows = [{
+                    "name": session.get("phase", ""),
+                    "elapsed_ms": session.get("elapsed_ms", 0),
+                    "wait_reason": "",
+                    "started_utc": session.get("started_utc", ""),
+                    "ended_utc": session.get("ended_utc", ""),
+                }]
+            for phase in phase_rows:
+                phase["agent"] = agent
+                phases.append(phase)
+                elapsed = int(phase.get("elapsed_ms") or 0)
+                if elapsed <= 0 and phase.get("started_utc") and not phase.get("ended_utc"):
+                    started = parse_utc(phase["started_utc"])
+                    if started is not None:
+                        elapsed = int((now - started).total_seconds() * 1000)
+                wait = bool(str(phase.get("wait_reason") or "").strip()) or \
+                    str(phase.get("name") or "") in (
+                        "build_wait", "test_wait", "blocked", "waiting")
+                if wait:
+                    bucket["wait_ms"] += elapsed
+                else:
+                    bucket["active_ms"] += elapsed
+        active_ms = sum(item["active_ms"] for item in by_agent.values())
+        wait_ms = sum(item["wait_ms"] for item in by_agent.values())
+        task_ids = [task["id"] for task in self.issue_show(issue_id).get("tasks", [])]
+        evidence = [dict(item) for item in self.conn.execute(
+            "SELECT * FROM issue_evidence WHERE issue_id=? ORDER BY id",
+            (issue_id,))]
+        reviews = [dict(item) for item in self.conn.execute(
+            "SELECT * FROM issue_reviews WHERE issue_id=? ORDER BY id",
+            (issue_id,))]
+        builds = [dict(item) for item in self.conn.execute(
+            "SELECT * FROM build_requests WHERE issue_id=? ORDER BY id",
+            (issue_id,))]
+        proofs: list[dict] = []
+        if task_ids:
+            placeholders = ",".join("?" for _ in task_ids)
+            proofs = [dict(item) for item in self.conn.execute(
+                "SELECT * FROM task_proofs WHERE task_id IN (" + placeholders +
+                ") ORDER BY id", task_ids)]
+        stamps = [issue.get("created_utc", "")]
+        for session in sessions:
+            stamps.append(session.get("started_utc", ""))
+            stamps.append(session.get("ended_utc", ""))
+        for item in evidence:
+            stamps.append(item.get("created_utc", ""))
+        for item in reviews:
+            stamps.append(item.get("created_utc", ""))
+        for item in builds:
+            stamps.append(item.get("created_utc", ""))
+            stamps.append(item.get("updated_utc", ""))
+        for item in proofs:
+            stamps.append(item.get("created_utc", ""))
+        parsed = [stamp for stamp in (parse_utc(item) for item in stamps) if stamp]
+        first_activity = min(parsed) if parsed else created
+        last_activity = max(parsed) if parsed else created
+        age_seconds = (now - created).total_seconds() if created else 0.0
+        idle_seconds = (now - last_activity).total_seconds() if last_activity else 0.0
+        state_age_seconds = age_seconds
+        updated = parse_utc(issue.get("updated_utc", ""))
+        if updated is not None:
+            state_age_seconds = (now - updated).total_seconds()
+        run_ids = {str(item.get("run_id") or "") for item in evidence}
+        run_ids.discard("")
+        estimate_hours = float(issue.get("estimate_hours") or 0)
+        actual_hours = (active_ms + wait_ms) / 3600000.0
+        return {
+            "issue_id": issue_id,
+            "title": issue.get("title", ""),
+            "state": issue.get("state", ""),
+            "kind": issue.get("kind", ""),
+            "owner": issue.get("owner", ""),
+            "priority": issue.get("priority", ""),
+            "created_utc": issue.get("created_utc", ""),
+            "updated_utc": issue.get("updated_utc", ""),
+            "age_seconds": round(age_seconds, 3),
+            "age_bucket": self._age_bucket(age_seconds),
+            "idle_seconds": round(idle_seconds, 3),
+            "state_age_seconds": round(state_age_seconds, 3),
+            "first_activity_utc": self._iso(first_activity),
+            "last_activity_utc": self._iso(last_activity),
+            "active_ms": active_ms,
+            "wait_ms": wait_ms,
+            "total_ms": active_ms + wait_ms,
+            "activation_count": len(sessions),
+            "build_count": len(builds),
+            "evidence_count": len(evidence),
+            "proof_count": len(proofs),
+            "review_count": len(reviews),
+            "run_count": len(run_ids),
+            "plan_path": issue.get("plan_path", ""),
+            "plan_ready_utc": issue.get("plan_ready_utc", ""),
+            "estimate_hours": round(estimate_hours, 3),
+            "actual_hours": round(actual_hours, 3),
+            "estimate_variance_hours": (
+                round(actual_hours - estimate_hours, 3)
+                if estimate_hours else 0.0),
+            "by_agent": sorted(by_agent.values(), key=lambda item: item["agent"]),
+        }
+
+    def issue_time(self, issue_id: str) -> dict:
+        return self._issue_time_summary(issue_id)
+
+    def issue_age(self, issue_id: str) -> dict:
+        summary = self._issue_time_summary(issue_id)
+        summary["stale"] = summary["idle_seconds"] >= 7 * 86400
+        return summary
+
+    def issue_timeline(self, issue_id: str, limit: int = 50) -> list[dict]:
+        issue = self.issue_show(issue_id)
+        task_ids = [task["id"] for task in issue.get("tasks", [])]
+        rows: list[dict] = []
+
+        def add(stamp: str, kind: str, agent: str, summary: str) -> None:
+            if not stamp:
+                return
+            rows.append({"utc": stamp, "kind": kind, "agent": agent,
+                         "summary": summary})
+
+        add(issue.get("created_utc", ""), "issue.created",
+            issue.get("reporter", "") or issue.get("via_agent", ""),
+            issue.get("title", ""))
+        add(issue.get("plan_ready_utc", ""), "issue.plan_ready",
+            issue.get("owner", ""), str(issue.get("plan_path", "")))
+        for quote in self.conn.execute(
+                "SELECT * FROM issue_quotes WHERE issue_id=? ORDER BY id",
+                (issue_id,)):
+            item = dict(quote)
+            add(item.get("created_utc", ""), "issue.quote", item.get("agent", ""),
+                str(item.get("quote", ""))[:200])
+        for review in self.conn.execute(
+                "SELECT * FROM issue_reviews WHERE issue_id=? ORDER BY id",
+                (issue_id,)):
+            item = dict(review)
+            add(item.get("created_utc", ""), "issue.review", item.get("agent", ""),
+                str(item.get("verdict", "")) + ": " + str(item.get("body", ""))[:200])
+        for evidence in self.conn.execute(
+                "SELECT * FROM issue_evidence WHERE issue_id=? ORDER BY id",
+                (issue_id,)):
+            item = dict(evidence)
+            add(item.get("created_utc", ""), "issue.evidence",
+                item.get("captured_by", ""),
+                f"{item.get('proof_kind','')} {item.get('result','')} "
+                f"run={item.get('run_id','')}")
+        for build in self.conn.execute(
+                "SELECT * FROM build_requests WHERE issue_id=? ORDER BY id",
+                (issue_id,)):
+            item = dict(build)
+            add(item.get("created_utc", ""), "build.request",
+                item.get("agent", ""),
+                f"{item.get('kind','')} {item.get('status','')} "
+                f"gen={item.get('generation',0)}")
+        for session in self.conn.execute(
+                "SELECT * FROM work_sessions WHERE issue_id=? ORDER BY started_utc",
+                (issue_id,)):
+            item = dict(session)
+            add(item.get("started_utc", ""), "work.start", item.get("agent", ""),
+                f"session={item.get('session_id','')} phase={item.get('phase','')}")
+            if item.get("ended_utc"):
+                add(item["ended_utc"], "work.end", item.get("agent", ""),
+                    f"session={item.get('session_id','')} state={item.get('state','')}")
+        if task_ids:
+            placeholders = ",".join("?" for _ in task_ids)
+            for proof in self.conn.execute(
+                    "SELECT * FROM task_proofs WHERE task_id IN (" +
+                    placeholders + ") ORDER BY id", task_ids):
+                item = dict(proof)
+                add(item.get("created_utc", ""), "task.proof",
+                    item.get("agent", ""),
+                    f"{item.get('task_id','')} {item.get('result','')} "
+                    f"event={item.get('event','')}")
+        rows.sort(key=lambda item: parse_utc(item["utc"]) or
+                  datetime.datetime.min.replace(tzinfo=datetime.timezone.utc))
+        return rows[-max(1, int(limit)):]
+
+    def issue_report(self, *, aged: bool = False, limit: int = 50) -> list[dict]:
+        rows: list[dict] = []
+        for issue in self.issue_list(limit=1000):
+            if issue.get("state") in ("done", "cancelled", "closed"):
+                continue
+            try:
+                summary = self._issue_time_summary(issue["id"])
+            except CoordError:
+                continue
+            summary["stale"] = summary["idle_seconds"] >= 7 * 86400
+            rows.append(summary)
+        if aged:
+            rows.sort(key=lambda item: item["age_seconds"], reverse=True)
+        else:
+            rows.sort(key=lambda item: item["active_ms"] + item["wait_ms"],
+                      reverse=True)
+        return rows[:max(1, int(limit))]
+
+    def time_report(self, *, by_issue: bool = True, by_agent: bool = True,
+                    limit: int = 50) -> dict:
+        issues = []
+        agents: dict[str, dict] = {}
+        for issue in self.issue_list(limit=500):
+            try:
+                summary = self._issue_time_summary(issue["id"])
+            except CoordError:
+                continue
+            issues.append({
+                "issue_id": summary["issue_id"],
+                "title": summary["title"],
+                "state": summary["state"],
+                "owner": summary["owner"],
+                "age_bucket": summary["age_bucket"],
+                "active_ms": summary["active_ms"],
+                "wait_ms": summary["wait_ms"],
+                "total_ms": summary["total_ms"],
+                "activation_count": summary["activation_count"],
+                "build_count": summary["build_count"],
+                "evidence_count": summary["evidence_count"],
+            })
+            for item in summary["by_agent"]:
+                agent = agents.setdefault(item["agent"], {
+                    "agent": item["agent"], "active_ms": 0, "wait_ms": 0,
+                    "sessions": 0, "issues": 0})
+                agent["active_ms"] += item["active_ms"]
+                agent["wait_ms"] += item["wait_ms"]
+                agent["sessions"] += item["sessions"]
+                agent["issues"] += 1
+        issues.sort(key=lambda item: item["total_ms"], reverse=True)
+        agent_rows = sorted(agents.values(),
+                            key=lambda item: item["active_ms"] + item["wait_ms"],
+                            reverse=True)
+        return {
+            "totals": {
+                "issues": len(issues),
+                "active_ms": sum(item["active_ms"] for item in issues),
+                "wait_ms": sum(item["wait_ms"] for item in issues),
+                "total_ms": sum(item["total_ms"] for item in issues),
+            },
+            "by_issue": issues[:max(1, int(limit))] if by_issue else [],
+            "by_agent": agent_rows[:max(1, int(limit))] if by_agent else [],
         }
 
     def issue_list(self, *, state: str = "", kind: str = "",
@@ -2240,6 +2831,36 @@ class CoordStore:
             f"Summary: {summary or '(unchanged)'}\n"
             f"Owner: {owner or '(unchanged)'}\n"
             f"Priority: {priority or '(unchanged)'}")
+
+    def issue_plan_ready(self, agent: str, issue_id: str, *, packet: str,
+                         estimate_hours: float = 0.0,
+                         next_check: str = "") -> dict:
+        """Mark a planned issue claimable from a cold start."""
+        self.require_agent(agent)
+        ready = self.issue_readiness(issue_id)
+        if not ready["ready"]:
+            raise CoordError(
+                "issue is not planning-ready; missing: " +
+                ", ".join(ready["missing"]), 2)
+        if not str(packet or "").strip():
+            raise CoordError("planning packet path is required", 2)
+        if not (Path(ROOT) / packet).is_file() and not Path(packet).is_file():
+            raise CoordError(f"planning packet not found: {packet}", 2)
+        if not str(next_check or "").strip():
+            raise CoordError("--next-check is required to orient a cold agent", 2)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE issues SET state='plan_ready', plan_path=?, "
+                "estimate_hours=?, plan_ready_utc=?, updated_utc=? WHERE id=?",
+                (packet, max(0.0, float(estimate_hours or 0)), utc_now(),
+                 utc_now(), issue_id))
+        self.event("coord.issue.plan_ready", agent, issue=issue_id,
+                   packet=packet, estimate_hours=float(estimate_hours or 0))
+        return self._issue_append(
+            agent, issue_id, "Plan ready",
+            f"Packet: {packet}\n"
+            f"Estimate hours: {float(estimate_hours or 0):.2f}\n"
+            f"Next check: {next_check}")
 
     def issue_assign(self, agent: str, issue_id: str, owner: str) -> dict:
         self.require_agent(agent)
@@ -2674,7 +3295,21 @@ class CoordStore:
             return {"agent": agent, "issue": None,
                     "blocked": blocked, "next_step": ""}
         issue = actionable[0]
+        readiness = self.issue_readiness(issue["id"])
         if claim and not issue.get("owner"):
+            if not readiness.get("ready"):
+                return {
+                    "agent": agent,
+                    "issue": issue,
+                    "task": None,
+                    "readiness": readiness,
+                    "not_ready": True,
+                    "next_step": (
+                        "Issue is not agent-ready; fill missing fields or mark "
+                        "needs_clarification: " +
+                        ", ".join(readiness.get("missing") or [])),
+                    "blocked": blocked,
+                }
             self.issue_assign(agent, issue["id"], agent)
             issue["owner"] = agent
         tasks = [dict(row) for row in self.conn.execute(
@@ -2693,6 +3328,7 @@ class CoordStore:
             "agent": agent,
             "issue": issue,
             "task": task,
+            "readiness": readiness,
             "next_step": next_step,
             "blocked": blocked,
         }
@@ -2997,6 +3633,20 @@ class CoordStore:
                       context_id: str | None = None) -> dict:
         self.require_agent(agent)
         self._issue_row(issue_id)
+        text_fields = {
+            "reproduction": reproduction,
+            "expected_behavior": expected_behavior,
+            "acceptance": acceptance,
+            "risk": risk,
+            "proof_expectation": proof_expectation,
+        }
+        bad_text = [name for name, value in text_fields.items()
+                    if value is not None and has_control_chars(value)]
+        if bad_text:
+            raise CoordError(
+                "issue context fields contain control characters: " +
+                ", ".join(bad_text) +
+                "; use 'issue repair' for legacy text", 2)
         updates: dict[str, object] = {}
         fields: dict[str, object] = {}
         if reproduction is not None:
@@ -3060,6 +3710,147 @@ class CoordStore:
                 })
         return result
 
+    def _issue_missing_fields(self, row, quotes: int = 0) -> list[str]:
+        """Single readiness contract for add, readiness, and brief."""
+        data = dict(row)
+        try:
+            paths = json.loads(data.get("paths") or "[]")
+        except json.JSONDecodeError:
+            paths = []
+        try:
+            evidence = json.loads(data.get("evidence") or "{}")
+        except json.JSONDecodeError:
+            evidence = {}
+        values = {
+            "title": bool(str(data.get("title") or "").strip()),
+            "human_quote": bool(str(data.get("human_quote") or "").strip()) or quotes > 0,
+            "summary": bool(str(data.get("summary") or "").strip()),
+            "reproduction": bool(str(data.get("reproduction") or "").strip()),
+            "expected_behavior": bool(str(data.get("expected_behavior") or "").strip()),
+            "acceptance": bool(str(data.get("acceptance") or "").strip()),
+            "paths": bool(paths),
+            "evidence": bool(evidence) or bool(data.get("related_build")) or
+                        bool(data.get("related_run")),
+            "proof_expectation": bool(str(data.get("proof_expectation") or "").strip()),
+            "risk": bool(str(data.get("risk") or "").strip()),
+        }
+        for name in ISSUE_TEXT_FIELDS:
+            if values.get(name) and has_control_chars(data.get(name)):
+                values[name] = False
+        return [name for name in ISSUE_REQUIRED_FIELDS if not values.get(name)]
+
+    def issue_invalid_fields(self, row) -> list[str]:
+        data = dict(row)
+        return [name for name in ISSUE_TEXT_FIELDS
+                if has_control_chars(data.get(name))]
+
+    def issue_repair(self, agent: str, issue_id: str) -> dict:
+        """Strip control characters from legacy issue text, append-only."""
+        self.require_agent(agent)
+        row = self._issue_row(issue_id)
+        repaired = []
+        updates: dict[str, str] = {}
+        for name in ISSUE_TEXT_FIELDS:
+            value = str(row[name] or "")
+            cleaned = clean_control_chars(value)
+            if cleaned != value:
+                updates[name] = cleaned
+                repaired.append(name)
+        if not updates:
+            return {"issue": issue_id, "repaired": [], "changed": False}
+        with self.conn:
+            assignments = ", ".join(f"{name}=?" for name in updates)
+            self.conn.execute(
+                f"UPDATE issues SET {assignments}, updated_utc=? WHERE id=?",
+                [*updates.values(), utc_now(), issue_id])
+        self._issue_append(
+            agent, issue_id, "Repair",
+            "Removed control characters from: " + ", ".join(repaired))
+        return {"issue": issue_id, "repaired": repaired, "changed": True}
+
+    def issue_metrics(self, limit: int = 200) -> dict:
+        """First-attempt success, attempts per issue, reopen rate, time to green."""
+        issues = [dict(row) for row in self.conn.execute(
+            "SELECT id,title,state,created_utc,updated_utc FROM issues "
+            "ORDER BY updated_utc DESC LIMIT ?", (max(1, int(limit)),))]
+        seen = {issue["id"] for issue in issues}
+        attempt_issue_ids = [str(row["issue_id"]) for row in self.conn.execute(
+            "SELECT DISTINCT issue_id FROM issue_attempts")]
+        extra_ids = [issue_id for issue_id in attempt_issue_ids
+                     if issue_id not in seen]
+        if extra_ids:
+            placeholders = ",".join("?" for _ in extra_ids)
+            issues.extend(dict(row) for row in self.conn.execute(
+                "SELECT id,title,state,created_utc,updated_utc FROM issues "
+                "WHERE id IN (" + placeholders + ") ORDER BY updated_utc DESC",
+                extra_ids))
+        attempts = [dict(row) for row in self.conn.execute(
+            "SELECT * FROM issue_attempts ORDER BY id")]
+        by_issue: dict[str, list[dict]] = {}
+        for attempt in attempts:
+            by_issue.setdefault(str(attempt["issue_id"]), []).append(attempt)
+        reopened: set[str] = set()
+        for row in self.conn.execute(
+                "SELECT fields FROM events WHERE event='coord.issue.occurrence'"):
+            try:
+                fields = json.loads(row["fields"] or "{}")
+            except json.JSONDecodeError:
+                continue
+            if fields.get("issue"):
+                reopened.add(str(fields["issue"]))
+        rows = []
+        with_attempts = 0
+        first_success = 0
+        total_attempts = 0
+        green_seconds: list[float] = []
+        for issue in issues:
+            items = by_issue.get(issue["id"], [])
+            first = items[0] if items else None
+            first_pass = next(
+                (item for item in items if item.get("result") == "pass"), None)
+            seconds = None
+            if first_pass:
+                created = parse_utc(issue["created_utc"])
+                finished = parse_utc(first_pass["created_utc"])
+                if created and finished:
+                    seconds = round((finished - created).total_seconds(), 3)
+                    green_seconds.append(seconds)
+            if items:
+                with_attempts += 1
+                total_attempts += len(items)
+                if first and first.get("result") == "pass":
+                    first_success += 1
+            rows.append({
+                "issue": issue["id"],
+                "title": issue["title"],
+                "state": issue["state"],
+                "attempts": len(items),
+                "first_result": (first or {}).get("result") or "",
+                "first_attempt_success": bool(
+                    first and first.get("result") == "pass"),
+                "reopened": issue["id"] in reopened,
+                "time_to_green_seconds": seconds,
+            })
+        return {
+            "issues": len(issues),
+            "issues_with_attempts": with_attempts,
+            "first_attempt_success": first_success,
+            "first_attempt_success_rate": (
+                round(first_success / with_attempts, 4) if with_attempts else 0.0),
+            "attempts_total": total_attempts,
+            "attempts_per_issue": (
+                round(total_attempts / with_attempts, 3) if with_attempts else 0.0),
+            "reopened_issues": len(reopened),
+            "reopen_rate": (
+                round(len(reopened) / len(issues), 4) if issues else 0.0),
+            "time_to_green_seconds_avg": (
+                round(sum(green_seconds) / len(green_seconds), 3)
+                if green_seconds else 0.0),
+            "time_to_green_seconds_max": (
+                max(green_seconds) if green_seconds else 0.0),
+            "rows": rows,
+        }
+
     def issue_readiness(self, issue_id: str) -> dict:
         row = self._issue_row(issue_id)
         quotes = self.conn.execute(
@@ -3069,24 +3860,16 @@ class CoordStore:
             "SELECT COUNT(*) FROM issue_tasks WHERE issue_id=?",
             (issue_id,)).fetchone()[0]
         paths = json.loads(row["paths"] or "[]")
-        evidence = json.loads(row["evidence"] or "{}")
-        required = {
-            "human_quote": bool(str(row["human_quote"] or "").strip() or quotes),
-            "reproduction": bool(str(row["reproduction"] or "").strip()),
-            "expected_behavior": bool(str(row["expected_behavior"] or "").strip()),
-            "acceptance": bool(str(row["acceptance"] or "").strip()),
-            "paths": bool(paths),
-            "evidence": bool(evidence) or bool(row["related_build"]) or bool(row["related_run"]),
-            "proof_expectation": bool(str(row["proof_expectation"] or "").strip()),
-            "risk": bool(str(row["risk"] or "").strip()),
-        }
-        missing = [name for name, present in required.items() if not present]
+        missing = self._issue_missing_fields(row, int(quotes))
+        invalid = self.issue_invalid_fields(row)
+        required_count = len(ISSUE_REQUIRED_FIELDS)
         return {
             "issue": issue_id,
-            "ready": not missing,
-            "score": len(required) - len(missing),
-            "possible": len(required),
+            "ready": not missing and not invalid,
+            "score": required_count - len(missing),
+            "possible": required_count,
             "missing": missing,
+            "invalid": invalid,
             "tasks": int(tasks),
             "state": row["state"],
         }
@@ -3391,6 +4174,12 @@ class CoordStore:
                    kind=kind, issue=issue_id, base_generation=base_generation,
                    priority=priority, why=why, expected_seconds=expected_seconds,
                    session=agent)
+        self.issue_attempt_hook(
+            agent, issue_id, source="build", ref=f"{request_id}:requested",
+            hypothesis=why or f"{kind} build requested",
+            build_id=request_id, game_generation=int(base_generation or 0),
+            result="unknown", files=[str(item) for item in (paths or [])],
+            next_step="wait for build approval and publish")
         return {"request": request_id, "agent": agent, "kind": kind,
                 "status": "proposed"}
 
@@ -3438,6 +4227,24 @@ class CoordStore:
             self.event("coord.build.finished", agent, request=request_id,
                        status=status, generation=generation,
                        wait_reason=wait_reason, session=agent)
+        row = self.conn.execute(
+            "SELECT issue_id, generation FROM build_requests WHERE request_id=?",
+            (request_id,)).fetchone()
+        if row is not None and row["issue_id"]:
+            result = {"published": "pass", "failed": "fail",
+                      "rejected": "fail", "superseded": "blocked",
+                      "excluded": "blocked", "building": "unknown"}.get(
+                          status, "unknown")
+            self.issue_attempt_hook(
+                agent, str(row["issue_id"]), source="build",
+                ref=f"{request_id}:{status}",
+                hypothesis=f"build {request_id} reached {status}",
+                result=result, build_id=request_id,
+                game_generation=int(row["generation"] or generation or 0),
+                first_error=wait_reason if status == "failed" else "",
+                evidence_path=dll_path,
+                next_step=("run the pinned runtime proof" if status == "published"
+                           else "read the build postmortem and fix the first cause"))
         return {"request": request_id, "status": status}
 
     def build_wait(self, agent: str, request_id: str, reason: str,
@@ -3885,6 +4692,12 @@ class CoordStore:
                  json.dumps(client_journals or []), state, now, now))
         self.event("coord.runtime.registered", agent, runtime=runtime_id,
                    generation=generation, run=run_id, state=state, session=agent)
+        self.issue_attempt_hook(
+            agent, issue_id, source="run", ref=f"{runtime_id}:registered",
+            hypothesis=f"runtime {runtime_id} registered in state {state}",
+            result="unknown", game_generation=int(generation or 0),
+            run_id=run_id, evidence_path=server_journal,
+            next_step="exercise the behavior and run invariant-watch")
         return {"runtime": runtime_id, "state": state}
 
     def runtime_list(self, *, agent: str = "", state: str = "") -> list[dict]:
@@ -3912,6 +4725,22 @@ class CoordStore:
                 "WHERE runtime_id=?", (state, utc_now(), runtime_id))
         self.event("coord.runtime.updated", agent, runtime=runtime_id,
                    state=state, session=agent)
+        row = self.conn.execute(
+            "SELECT issue_id, generation, run_id, server_journal "
+            "FROM runtime_registry WHERE runtime_id=?", (runtime_id,)).fetchone()
+        if row is not None and row["issue_id"]:
+            result = ("pass" if state == "running" else
+                      "fail" if state == "failed" else "unknown")
+            self.issue_attempt_hook(
+                agent, str(row["issue_id"]), source="run",
+                ref=f"{runtime_id}:{state}",
+                hypothesis=f"runtime {runtime_id} reached {state}",
+                result=result, game_generation=int(row["generation"] or 0),
+                run_id=str(row["run_id"] or ""),
+                evidence_path=str(row["server_journal"] or ""),
+                first_error=("runtime failed" if state == "failed" else ""),
+                next_step=("run invariant-watch and capture the behavior"
+                           if state == "running" else "read the runtime journal"))
         return {"runtime": runtime_id, "state": state}
 
     def board(self, *, agent: str = "") -> dict:
@@ -3945,6 +4774,35 @@ class CoordStore:
                 "SELECT * FROM leases WHERE state='active' ORDER BY path")],
             "unread": self._unread_count(agent) if agent else 0,
         }
+
+    def _latest_invariant_alerts(self, limit: int = 50) -> list[dict]:
+        """Latest deduplicated red invariants from the newest run alerts."""
+        log_root = ROOT / "logs"
+        if not log_root.is_dir():
+            return []
+        files = [path for path in log_root.glob("*/dev-loop/alerts.jsonl")]
+        files.extend(log_root.glob("*/*/dev-loop/alerts.jsonl"))
+        if not files:
+            return []
+        newest = max(files, key=lambda path: path.stat().st_mtime)
+        latest: dict[str, dict] = {}
+        try:
+            lines = newest.read_text(
+                encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            return []
+        for line in lines:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            inv_id = str(row.get("id") or "")
+            if inv_id:
+                latest[inv_id] = row
+        rows = sorted(
+            latest.values(),
+            key=lambda row: str(row.get("generation") or ""), reverse=True)
+        return rows[:max(1, int(limit))]
 
     def coordination_snapshot(self, agent: str = "", *,
                               limit_agents: int = 50,
@@ -3997,6 +4855,11 @@ class CoordStore:
         decisions.reverse()
         leases = [dict(row) for row in self.conn.execute(
             "SELECT * FROM leases WHERE state='active' ORDER BY path")]
+        attempts = [dict(row) for row in self.conn.execute(
+            "SELECT a.*, i.title AS issue_title FROM issue_attempts a "
+            "LEFT JOIN issues i ON i.id=a.issue_id ORDER BY a.id DESC LIMIT 50")]
+        attempts.reverse()
+        invariants = self._latest_invariant_alerts()
         unread = sum(self._unread_count(str(row["agent"])) for row in
                      self.conn.execute("SELECT agent FROM agents"))
         focus = issues[0] if issues else {}
@@ -4010,6 +4873,8 @@ class CoordStore:
             "notes": notes,
             "decisions": decisions,
             "leases": leases,
+            "attempts": attempts,
+            "invariants": invariants,
             "build_requests": self.build_list(),
             "build_owner": self.build_owner(),
             "runtimes": self.runtime_list(),
@@ -4730,6 +5595,7 @@ def create_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("begin")
     p.add_argument("--task", default="")
+    p.add_argument("--issue", default="")
     p.add_argument("--parent", default="")
     p.add_argument("--cohort", default="")
     p.add_argument("--capability", action="append", default=[])
@@ -4879,6 +5745,46 @@ def create_parser() -> argparse.ArgumentParser:
     i.add_argument("issue_id")
     i = isub.add_parser("brief")
     i.add_argument("issue_id")
+    i.add_argument("--prompt", action="store_true",
+                   help="print the self-contained do-issue prompt")
+    i.add_argument("--cold", action="store_true",
+                   help="include the append-only timeline and evidence list")
+    i = isub.add_parser("time")
+    i.add_argument("issue_id")
+    i = isub.add_parser("age")
+    i.add_argument("issue_id")
+    i = isub.add_parser("timeline")
+    i.add_argument("issue_id")
+    i.add_argument("--limit", type=int, default=50)
+    i = isub.add_parser("report")
+    i.add_argument("--aged", action="store_true")
+    i.add_argument("--limit", type=int, default=50)
+    i = isub.add_parser("attempt")
+    asub = i.add_subparsers(dest="attempt_command", required=True)
+    a = asub.add_parser("add")
+    a.add_argument("issue_id")
+    a.add_argument("--hypothesis", default="")
+    a.add_argument("--files", nargs="*", default=[])
+    a.add_argument("--build-id", default="")
+    a.add_argument("--game-generation", type=int, default=0)
+    a.add_argument("--run-id", default="")
+    a.add_argument("--result", default="unknown",
+                   choices=["pass", "fail", "blocked", "unknown"])
+    a.add_argument("--first-error", default="")
+    a.add_argument("--evidence-path", default="")
+    a.add_argument("--next-step", default="")
+    a.add_argument("--lesson", default="")
+    a.add_argument("--source", default="manual",
+                   help="manual, build, run, proof, invariant")
+    a.add_argument("--ref", default="",
+                   help="dedupe key for automatic sources")
+    a = asub.add_parser("list")
+    a.add_argument("issue_id")
+    a.add_argument("--limit", type=int, default=20)
+    i = isub.add_parser("repair")
+    i.add_argument("issue_id")
+    i = isub.add_parser("metrics")
+    i.add_argument("--limit", type=int, default=200)
     i = isub.add_parser("triage")
     i.add_argument("issue_id")
     i.add_argument("--summary", default="")
@@ -4887,6 +5793,11 @@ def create_parser() -> argparse.ArgumentParser:
     i = isub.add_parser("assign")
     i.add_argument("issue_id")
     i.add_argument("owner")
+    i = isub.add_parser("plan-ready")
+    i.add_argument("issue_id")
+    i.add_argument("--packet", required=True)
+    i.add_argument("--estimate-hours", type=float, default=0.0)
+    i.add_argument("--next-check", required=True)
     i = isub.add_parser("defer")
     i.add_argument("issue_id")
     i.add_argument("--reason", required=True)
@@ -5005,6 +5916,12 @@ def create_parser() -> argparse.ArgumentParser:
     w = wsub.add_parser("summary")
     w.add_argument("--issue", default="")
 
+    p = sub.add_parser("time")
+    tsub = p.add_subparsers(dest="time_command", required=True)
+    t = tsub.add_parser("report")
+    t.add_argument("--by-issue", action="store_true", default=False)
+    t.add_argument("--by-agent", action="store_true", default=False)
+    t.add_argument("--limit", type=int, default=50)
     p = sub.add_parser("activity")
     asub = p.add_subparsers(dest="activity_command", required=True)
     a = asub.add_parser("set")
@@ -5230,8 +6147,11 @@ def run(args: argparse.Namespace) -> object:
         needs_agent = False
     if args.command == "proof" and args.proof_command in {"list", "status"}:
         needs_agent = False
-    if args.command == "issue" and args.issue_command in {
-            "list", "show", "readiness", "needs-info", "brief", "lint"}:
+    if args.command == "issue" and (
+            args.issue_command in {"list", "show", "readiness", "needs-info",
+                                   "brief", "lint", "metrics"} or
+            (args.issue_command == "attempt" and
+             getattr(args, "attempt_command", "") == "list")):
         needs_agent = False
     if args.command == "context" and args.context_command in {"list", "lint"}:
         needs_agent = False
@@ -5249,7 +6169,8 @@ def run(args: argparse.Namespace) -> object:
     try:
         command = args.command
         if command == "begin":
-            return store.begin(agent, args.task, parent=args.parent,
+            return store.begin(agent, args.task, issue_id=args.issue,
+                               parent=args.parent,
                                cohort=args.cohort,
                                capabilities=args.capability)
         if command == "end":
@@ -5360,13 +6281,44 @@ def run(args: argparse.Namespace) -> object:
             if args.issue_command == "show":
                 return store.issue_show(args.issue_id)
             if args.issue_command == "brief":
-                return store.issue_brief(args.issue_id)
+                return store.issue_brief(args.issue_id, cold=args.cold)
+            if args.issue_command == "time":
+                return store.issue_time(args.issue_id)
+            if args.issue_command == "age":
+                return store.issue_age(args.issue_id)
+            if args.issue_command == "timeline":
+                return store.issue_timeline(args.issue_id, limit=args.limit)
+            if args.issue_command == "report":
+                return store.issue_report(aged=args.aged, limit=args.limit)
+            if args.issue_command == "attempt":
+                if args.attempt_command == "add":
+                    return store.issue_attempt_add(
+                        agent, args.issue_id, hypothesis=args.hypothesis,
+                        files=args.files, build_id=args.build_id,
+                        game_generation=args.game_generation,
+                        run_id=args.run_id, result=args.result,
+                        first_error=args.first_error,
+                        evidence_path=args.evidence_path,
+                        next_step=args.next_step, lesson=args.lesson,
+                        source=args.source, ref=args.ref)
+                if args.attempt_command == "list":
+                    return store.issue_attempt_list(
+                        args.issue_id, limit=args.limit)
+            if args.issue_command == "repair":
+                return store.issue_repair(agent, args.issue_id)
+            if args.issue_command == "metrics":
+                return store.issue_metrics(limit=args.limit)
             if args.issue_command == "triage":
                 return store.issue_triage(
                     agent, args.issue_id, summary=args.summary,
                     owner=args.owner, priority=args.priority)
             if args.issue_command == "assign":
                 return store.issue_assign(agent, args.issue_id, args.owner)
+            if args.issue_command == "plan-ready":
+                return store.issue_plan_ready(
+                    agent, args.issue_id, packet=args.packet,
+                    estimate_hours=args.estimate_hours,
+                    next_check=args.next_check)
             if args.issue_command == "defer":
                 return store.issue_defer(
                     agent, args.issue_id, args.reason, args.until)
@@ -5445,6 +6397,12 @@ def run(args: argparse.Namespace) -> object:
                 game_generation=args.game_generation, run_id=args.run_id,
                 blocker=args.blocker, next_step=args.next_step,
                 wait_reason=args.wait_reason)
+        if command == "time":
+            if args.time_command == "report":
+                by_issue = args.by_issue or not args.by_agent
+                by_agent = args.by_agent or not args.by_issue
+                return store.time_report(
+                    by_issue=by_issue, by_agent=by_agent, limit=args.limit)
         if command == "work":
             if args.work_command == "start":
                 return store.work_start(
@@ -5635,6 +6593,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(arguments)
     try:
         result = run(args)
+        if (args.command == "issue" and
+                getattr(args, "issue_command", "") == "brief" and
+                getattr(args, "prompt", False) and isinstance(result, dict)):
+            print(result.get("prompt", ""))
+            return 0
         _print(result, args.json)
         if args.command == "wake-check" and isinstance(result, dict):
             return int(result.get("exit_code") or 0)

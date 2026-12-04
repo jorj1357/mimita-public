@@ -1,0 +1,96 @@
+# Agent issue contract and attempt ledger
+
+Status: proposed 2026-12-04. Owner: work-metrics. Consumers: every agent,
+build-runtime-subagents, issue-review-sweeper, verification/invariants,
+dashboard-coordination.
+
+## Purpose
+
+A cold agent must be able to receive only `do issue <id>` and have the best
+possible chance to solve it on the first attempt. Today `issue brief` checks
+fewer fields than `issue readiness`, there is no per-issue attempt history, and
+build/run/proof outcomes do not update the issue.
+
+## Definition of Ready
+
+One field contract is shared by `issue add`, `issue readiness`, and
+`issue brief`:
+
+1. `title`, `summary`, verbatim `human_quote` (or linked quote rows).
+2. `expected_behavior`: observable player behavior, not only code intent.
+3. `reproduction`: pinned build/generation/run/journal, steps, expected vs
+   actual, and the first missing/incorrect step in the input-to-output chain.
+4. `evidence`: counts, journal paths, screenshots; each claim labelled
+   observed/inferred/hypothesized/disproved/unknown. `good_events` and
+   `bad_events` are recorded here.
+5. `paths`: affected owners/files and invariant ids.
+6. `acceptance`: machine-checkable predicates.
+7. `proof_expectation`: exact command/run and the expected invariant report.
+8. `risk`: rollback/authority risk and dependencies.
+9. One next discriminating check and a do-not-retry list (attempt ledger).
+
+`issue add` rejects a missing required field. `issue readiness` and
+`issue brief` use the same list. `issue brief` reports the missing fields.
+
+## Attempt ledger
+
+Append-only table `issue_attempts`:
+
+`id, issue_id, agent, hypothesis, files, build_id, game_generation, run_id,
+result, first_error, evidence_path, next_step, lesson, created_utc`.
+
+- Manual: `agent-coord.py issue attempt add <issue> --hypothesis ... --result
+  pass|fail|blocked|unknown --build-id ... --game-generation ... --run-id ...
+  --first-error ... --next-step ... --lesson ...`.
+- List: `agent-coord.py issue attempt list <issue> [--limit N]`.
+- Automatic hooks (owner: build-runtime-subagents): append one attempt when an
+  issue-linked build starts/publishes/fails, a test run starts/stops, a proof
+  verifies, or an invariant fails/passes. Deduplicate by
+  `(issue, build/run/event)`.
+- Corrections are new rows; history is never rewritten.
+
+## The `do issue <id>` prompt
+
+`agent-coord.py issue brief <issue> --prompt` prints one self-contained text
+prompt:
+
+- state, owner, priority, readiness and missing fields;
+- human quote, desired behavior, reproduction, evidence (including good/bad
+  events), acceptance, proof, risk, paths;
+- tasks and latest proof;
+- last five attempts with hypothesis/result/build/run/first error/next/lesson;
+- active leases and the one next action;
+- the rules: claim only when ready, edit leases, build note/request, record the
+  attempt and invariant report, no completion without runtime proof or a
+  reasoned exemption.
+
+## Claim gate
+
+`next --claim` does not claim an issue whose readiness is false. It returns the
+issue with `not_ready=true`, the missing fields, and the instruction to complete
+the brief or mark `needs_clarification` with a question. Read-only discovery
+(`next` without `--claim`) is unchanged.
+
+## Auto-update
+
+- Invariant failure opens or updates one issue, deduplicated by
+  `(invariant, generation)`, with owner, paths, blame, dirty files, active
+  leases, and dump paths.
+- Invariant recovery appends a resolved attempt; the failure record stays.
+- A build/run hook appends an attempt even when it fails before proof.
+
+## Metrics
+
+Report first-attempt success, attempts per issue, reopen rate, and time-to-green.
+"99.99% first-time" is a target, not a claim; the ledger is how the template is
+improved.
+
+## Acceptance
+
+- `add`, `readiness`, and `brief` agree on the same issue at the same instant.
+- A cold agent receives only `issue brief --prompt` and can reproduce the
+  failure and run the next check without rediscovery.
+- Every build/run/proof for the issue appears exactly once in the ledger.
+- A forced build failure and a forced invariant failure each append one attempt
+  and one issue update.
+- `next --claim` refuses an unready issue and leaves the owner empty.

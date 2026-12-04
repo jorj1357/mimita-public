@@ -34,11 +34,77 @@ document contains a TODO that needs clarification.
   discriminating check. Missing evidence stays explicitly missing; never infer
   it from a prior agent's private memory. See
   `docs/specs/dev-loop/agent-context-contract.md` for the complete field set.
+- The cold-handoff payload is `agent-coord issue brief <id> --prompt`. It
+  renders the Definition of Ready, good/bad events, evidence, tasks, leases,
+  and the last attempts. The contract and the append-only `issue_attempts`
+  ledger are in `docs/specs/dev-loop/agent-issue-contract.md`. Claim only when
+  `issue readiness` is true; otherwise fill the brief or mark
+  `needs_clarification` with a question.
 - Continue improving an open issue over time. Append new evidence, failed and
   successful reproductions, test plans/results, alternative explanations,
   proposed fixes, metric comparisons, and dissent. Preserve earlier claims and
   quotes; mark claims superseded or disproven with new evidence instead of
   rewriting history.
+
+## Staleness labels and sweep
+
+An open issue is not automatically a current issue. Every audit note must carry
+the current generation, run ID, journal path, and date, plus one label:
+
+| Label | Meaning |
+|---|---|
+| `REPRODUCED` | Current generation and a fresh run show the same bad event. |
+| `HARNESS-ONLY` | The scripted test path fails but a human/manual path works. |
+| `LIKELY-FIXED` | The code changed and the current generation lacks the bad event; one confirm run remains. |
+| `STALE` | The last evidence is from an older generation and the path changed. |
+| `DEFERRED` | Real, but explicitly later scope with a spec or decision link. |
+| `DONE` | Closed with a resolution and evidence. |
+
+Bounded sweep:
+
+1. List open issues touched in the last 7 days.
+2. For each, find the newest matching run journal and its generation.
+3. Search for the exact bad event or its expected replacement.
+4. Mark `NEEDS-RETEST` if no current-generation evidence exists.
+5. Close only with a resolution plus evidence; otherwise re-scope or defer.
+6. Append the label and evidence to the issue; never rewrite the original quote.
+
+Use one canonical vocabulary from
+`docs/architecture/naming/canonical-names.md` in issue titles and audit notes.
+
+## Planning ultra mode
+
+A new or reopened issue may be worked as a plan activation before any code
+edit. The shape is `recon` → `evidence` → `plan`; the full contract is
+`docs/specs/dev-loop/planning-ultra-mode.md`.
+
+- A plan activation may read specs, code, prior issues, live processes, and run
+  isolated tests on an already published generation or EXE through the root
+  dev-loop. It records the run ID and journal path.
+- It may not edit source or config, start a build, approve a build, or start a
+  second dev-loop. If the next check needs a new build, the activation writes a
+  build-friction note and hands off.
+- The output is one planning packet appended to the issue, then:
+
+  ```text
+  python devscripts/agent-coord.py issue plan-ready <issue-id> \
+    --packet docs/handoffs/<packet>.md --estimate-hours <n> \
+    --next-check "<one discriminating check>"
+  ```
+
+  The command refuses an issue that is not readiness-true, a packet path that
+  does not exist, or a missing next check. It does not assign an owner.
+- A builder claims a `plan_ready` issue, re-reads `issue brief <id> --cold`, and
+  begins at the packet's smallest next check. Do not redo the packet's observed
+  work; extend it with dated evidence if reality changed.
+
+## Aging and time review
+
+`issue report --aged` lists open issues oldest first and marks an issue `stale`
+after seven days without recorded activity. `issue time` shows active, wait,
+estimate, and actual hours; `time report` groups them by issue and agent. Use
+these in triage to choose between continuing, re-scoping, or deferring with a
+reason. Never close an issue to improve a time number; close on proof.
 
 ## Steps
 
@@ -163,5 +229,6 @@ document contains a TODO that needs clarification.
 
 Run `python devscripts/agent-coord.py board` to see every agent's current
 phase, task, issue, paths, build, game generation, run, blocker, and next step.
-Use `--json` for tooling.
+Use `--json` for tooling. `board` shows live work; `issue report --aged` and
+`time report` show the accumulated time and age per issue.
 

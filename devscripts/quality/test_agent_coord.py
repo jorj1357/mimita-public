@@ -557,6 +557,94 @@ class AgentCoordTests(unittest.TestCase):
         self.assertEqual(brief["next"]["action"], "claim_task")
         self.assertEqual(brief["missing"], [])
 
+    def test_issue_attempt_ledger_and_prompt(self) -> None:
+        self.begin("attempt-agent")
+        issue = self.add_issue(
+            "attempt-agent", "Attempt ledger", quote="track attempts")
+        attempt = self.store.issue_attempt_add(
+            "attempt-agent", issue["id"], hypothesis="raise the retry",
+            build_id="build-1", game_generation=7, run_id="run-1",
+            result="fail", first_error="link error", next_step="recompile",
+            lesson="cache object was stale")
+        self.assertEqual(attempt["result"], "fail")
+        listed = self.store.issue_attempt_list(issue["id"])
+        self.assertEqual(len(listed), 1)
+        brief = self.store.issue_brief(issue["id"])
+        self.assertEqual(brief["missing"], [])
+        self.assertIn("LAST ATTEMPTS", brief["prompt"])
+        self.assertIn("hypothesis: raise the retry", brief["prompt"])
+        self.assertIn("build-1", brief["prompt"])
+
+    def test_claim_refuses_unready_issue(self) -> None:
+        self.begin("gate-agent")
+        issue = self.add_issue("gate-agent", "Gate me", quote="fill the brief")
+        with self.store.conn:
+            self.store.conn.execute(
+                "UPDATE issues SET risk='' WHERE id=?", (issue["id"],))
+        result = self.store.next_work("gate-agent", claim=True)
+        self.assertTrue(result.get("not_ready"))
+        self.assertIn("risk", result["readiness"]["missing"])
+        self.assertEqual(self.store.issue_show(issue["id"])["owner"], "")
+
+    def test_issue_attempt_hooks_from_build_run_and_proof(self) -> None:
+        self.begin("hook-agent")
+        issue = self.add_issue("hook-agent", "Hooked", quote="track outcomes")
+        request = self.store.build_request(
+            "hook-agent", issue_id=issue["id"], why="hook test",
+            paths=["AGENTS.md"])
+        self.store.build_update(
+            "hook-agent", request["request"], "published", generation=7,
+            dll_path="build/game/current.dll")
+        self.store.build_update(
+            "hook-agent", request["request"], "published", generation=7,
+            dll_path="build/game/current.dll")
+        self.store.runtime_register(
+            "hook-agent", "runtime-1", issue_id=issue["id"], generation=7,
+            run_id="run-1", server_journal="logs/run-1/server-01")
+        self.store.runtime_update("hook-agent", "runtime-1", "running")
+        self.store.task_add(
+            "hook-agent", "T-hook", "Hook task", owner="hook-agent",
+            issue_id=issue["id"], acceptance="proof exists")
+        proof = self.store.proof_add(
+            "hook-agent", "T-hook", build_id=request["request"],
+            game_generation=7, run_id="run-1")
+        self.store.proof_verify("hook-agent", proof["id"])
+        attempts = self.store.issue_attempt_list(issue["id"], limit=50)
+        published = [row for row in attempts
+                     if row["source"] == "build" and
+                     row["ref"].endswith(":published")]
+        self.assertEqual(len(published), 1, attempts)
+        self.assertEqual(published[0]["result"], "pass")
+        self.assertTrue(any(row["source"] == "run" and row["result"] == "pass"
+                            for row in attempts), attempts)
+        self.assertTrue(any(row["source"] == "proof" and row["result"] == "pass"
+                            for row in attempts), attempts)
+        metrics = self.store.issue_metrics()
+        self.assertEqual(metrics["issues_with_attempts"], 1)
+        self.assertEqual(metrics["attempts_total"], len(attempts))
+        self.assertGreaterEqual(metrics["first_attempt_success"], 0)
+
+    def test_control_characters_are_rejected_and_repairable(self) -> None:
+        self.begin("clean-agent")
+        with self.assertRaises(CoordError):
+            self.store.issue_add(
+                "clean-agent", "Bad bytes", quote="fix", summary="s",
+                reproduction="Run \x07gent-coord issue lint",
+                expected_behavior="clean", acceptance="clean",
+                paths=["AGENTS.md"], evidence={"test": True},
+                proof_expectation="lint", risk="none")
+        issue = self.add_issue("clean-agent", "Legacy bytes", quote="repair")
+        with self.store.conn:
+            self.store.conn.execute(
+                "UPDATE issues SET reproduction=? WHERE id=?",
+                ("Run \x07gent-coord issue lint", issue["id"]))
+        readiness = self.store.issue_readiness(issue["id"])
+        self.assertFalse(readiness["ready"])
+        self.assertIn("reproduction", readiness["invalid"])
+        repaired = self.store.issue_repair("clean-agent", issue["id"])
+        self.assertEqual(repaired["repaired"], ["reproduction"])
+        self.assertTrue(self.store.issue_readiness(issue["id"])["ready"])
+
     def test_issue_occurrence_records_recurrence(self) -> None:
         self.store.ensure_agent("launch-doctor", "diagnosis")
         self.store.ensure_agent("launch-doctor", "diagnosis")
@@ -687,6 +775,55 @@ class AgentCoordTests(unittest.TestCase):
         self.assertEqual(summary["active"], 0)
         self.assertIn("planning", summary["phases_ms"])
         self.assertGreaterEqual(summary["phases_ms"]["planning"], 0)
+
+    def test_issue_time_age_timeline_and_report(self) -> None:
+        self.begin("time-agent")
+        issue = self.add_issue("time-agent", "Time me")
+        started = self.store.work_start(
+            "time-agent", issue_id=issue["id"], notes="activation")
+        session = started["session_id"]
+        time.sleep(0.01)
+        self.store.work_phase("time-agent", session, "editing")
+        time.sleep(0.01)
+        self.store.work_phase("time-agent", session, "build_wait",
+                              wait_reason="queue")
+        self.store.work_end("time-agent", session, state="done")
+        summary = self.store.issue_time(issue["id"])
+        self.assertEqual(summary["activation_count"], 1)
+        self.assertGreater(summary["active_ms"], 0)
+        self.assertGreater(summary["wait_ms"], 0)
+        self.assertIn(summary["age_bucket"],
+                      {"<1h", "<1d", "<1w", "<1m", "<1y", ">1y"})
+        age = self.store.issue_age(issue["id"])
+        self.assertFalse(age["stale"])
+        timeline = self.store.issue_timeline(issue["id"])
+        kinds = {row["kind"] for row in timeline}
+        self.assertIn("issue.created", kinds)
+        self.assertIn("work.start", kinds)
+        self.assertIn("work.end", kinds)
+        report = self.store.time_report(limit=5)
+        self.assertTrue(any(row["issue_id"] == issue["id"]
+                            for row in report["by_issue"]))
+        self.assertEqual(report["by_agent"][0]["agent"], "time-agent")
+
+    def test_plan_ready_requires_ready_issue_packet_and_next_check(self) -> None:
+        self.begin("plan-agent")
+        issue = self.add_issue("plan-agent", "Plan me")
+        packet = self.root / "packet.md"
+        packet.write_text("# packet\n", encoding="utf-8")
+        with self.assertRaises(CoordError):
+            self.store.issue_plan_ready(
+                "plan-agent", issue["id"], packet=str(self.root / "missing.md"),
+                next_check="run the isolated profile")
+        result = self.store.issue_plan_ready(
+            "plan-agent", issue["id"], packet=str(packet),
+            estimate_hours=2.5, next_check="run the isolated profile")
+        self.assertEqual(result["state"], "plan_ready")
+        summary = self.store.issue_time(issue["id"])
+        self.assertEqual(summary["estimate_hours"], 2.5)
+        self.assertEqual(summary["plan_path"], str(packet))
+        timeline = self.store.issue_timeline(issue["id"])
+        self.assertIn("issue.plan_ready", {row["kind"] for row in timeline})
 
     def test_build_auto_approves_when_alone(self) -> None:
         self.begin("solo")

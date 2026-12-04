@@ -105,8 +105,15 @@ Task completion checks the verified task proof or task exemption. Issue closure
 checks proven issue evidence (`integration` or `unit`), or an explicit issue
 exemption with a reason.
 
-Administrative issue states (`deferred`, `needs_clarification`, `in_review`)
-are not completion. `done`/`cancelled` are.
+Administrative issue states (`deferred`, `needs_clarification`, `in_review`,
+`plan_ready`) are not completion. `done`/`cancelled` are.
+
+A cold agent starts from `agent-coord issue brief <id> --cold` (timeline,
+reviews, evidence) or `--prompt` (one self-contained `do issue` payload). The
+brief states the readiness fields, what was already tried, the one next
+discriminating check, and the proof still owed. Planning does not weaken the
+gate: a `plan_ready` issue still closes only with proven evidence or a reasoned
+exemption.
 
 ## Proof record fields
 
@@ -290,10 +297,15 @@ intent -> edit saved -> build requested -> queue wait -> worker start
        -> compiled/linked -> published/activated -> event observed -> stopped
 ```
 
-Record per class, agent, build, game generation, and run. Report median, p95,
+record per class, agent, build, game generation, and run. Report median, p95,
 and outliers. Use measured per-class budgets. Tighten budgets as baselines
 improve. No zero-second promise. A stale or unproven change is a first-class
 metric and issue.
+
+Planning adds a second clock: time from issue creation to first pinned evidence,
+and first evidence to verified proof. `issue time`, `issue age`, and
+`time report` expose both with the same session and evidence rows. Report them
+alongside build latency; do not use them to close an issue.
 
 ## Acceptance
 
@@ -308,6 +320,9 @@ metric and issue.
 - A proof names the exact artifact, SHA-256, game generation, run ID, journal,
   event, and time.
 - A build-only result cannot masquerade as runtime proof.
+- A `plan_ready` issue without a packet path, estimate, or next check is a bad
+  state and is visible in `issue brief`.
+- A cold agent can reach the next check from `issue brief --cold` without chat.
 - Two agents can build and test independently; one EXE build serializes and
   candidate builds remain isolated and bounded.
 - A pinned run can start while another agent's build is pending.

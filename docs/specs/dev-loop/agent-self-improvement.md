@@ -130,6 +130,24 @@ when the reviewed artifacts support one. Cadence counts completed work
 sessions/activations, never hidden model thoughts. If no agent activation or
 wake adapter is available, the due review remains visible and pending.
 
+### Agent-time metrics
+
+Total agent time is a first-class improvement metric, measured from
+coordination rows rather than estimated from memory:
+
+- `issue time <id>`: active and wait milliseconds, activations, builds, runs,
+  estimate versus actual;
+- `issue age <id>` and `issue report --aged`: age bucket, state age, idle time,
+  and the stale flag;
+- `time report --by-issue --by-agent`: where time went across open work;
+- time to first pinned evidence, and time from first evidence to verified proof.
+
+The lever is evidence before implementation: a plan activation that pins the
+failure and writes the next check removes wrong build cycles and rediscovery.
+Every time improvement proposal names the current median, the proposed change,
+the expected reduction, the measurement window, and what would disprove it.
+Never improve a time number by closing an issue without proof.
+
 For tests and claims, append both positive and negative live evidence over
 time. Name the exact build/revision, run, journal, event or measurement, and
 test conditions. Compare before and after under matching conditions, preserve
@@ -367,10 +385,12 @@ The target is to reduce queue waits, DLL build time, EXE requirements, and
 
 ## Acceptance
 
-- Any agent can open, triage, review, defer, and close a proposal.
+- Any agent can open, triage, review, defer, plan, and close a proposal.
 - A proposal can include evidence from isolated runs and other agents' reviews.
 - The board shows proposed, under-review, deferred, approved, and rejected
   improvements.
+- Time and age reports expose where agent time went; a time improvement names
+  its baseline and target and never replaces the proof gate.
 - A human can see the proposed solution, evidence for and against, tradeoffs,
   and the exact metric target.
 - No proposal changes authority or production without human approval.

@@ -99,7 +99,9 @@ sessions so a wait is visible, not hidden inside one long total.
 
 `begin` opens one active work session for the agent, and `end` closes it. The
 session is agent-owned and model-independent; agents do not need a
-model-specific instruction to create it.
+model-specific instruction to create it. `begin --issue <id>` attaches the
+session to the issue so the activation appears in `issue time`; an unattached
+session still counts in the global report but not on the issue.
 
 Build waiting is automatic on the shared dev-loop path. When an agent runs
 `dev-loop.py --request build|game-dll --wait-for-build`, the dev-loop records
@@ -112,6 +114,38 @@ Manual `work wait` and `work resume` are fallbacks for a wait outside that path.
 The measurement is observational, not a performance target by itself. A phase
 that is consistently large becomes an efficiency or build-friction issue with
 the measured evidence and a proposed reduction.
+
+### Issue time, age, and timeline
+
+The brain is the authoritative time ledger. Read-only reports derive from
+`work_sessions`, `work_phases`, `issue_evidence`, `issue_attempts`, and
+`task_proofs`; they never rewrite an issue.
+
+```text
+agent-coord issue time <id>            # active_ms, wait_ms, actual vs estimate
+agent-coord issue age <id>             # age bucket, state age, idle, stale flag
+agent-coord issue timeline <id>        # append-only what-we-did stream
+agent-coord issue report --aged        # open issues ordered by age
+agent-coord time report --by-issue --by-agent
+agent-coord issue brief <id> --cold    # brief + timeline + evidence
+```
+
+Active time is phase time outside `build_wait`, `test_wait`, `waiting`, and
+`blocked`; wait time is the rest. Age buckets are `<1h`, `<1d`, `<1w`, `<1m`,
+`<1y`, `>1y`. `issue report` marks an issue `stale` when it has had no recorded
+activity for seven days. Estimate versus actual is reported as a diagnostic and
+never closes an issue.
+
+A planned issue becomes claimable cold with:
+
+```text
+agent-coord issue plan-ready <id> --packet docs/handoffs/<packet>.md \
+  --estimate-hours <n> --next-check "<one discriminating check>"
+```
+
+The command refuses an issue that is not readiness-true, a packet that does not
+exist, or a missing next check. The activation shape and packet template are in
+`planning-ultra-mode.md`.
 
 ## Next work and observation
 
@@ -488,10 +522,10 @@ agent-coord issue close <id> --resolution "..." --evidence "..."
 ```
 
 Issues have `kind` (`bug`, `todo`, `docs`, `build-friction`, `improvement`,
-`capability`), state (`new`, `triaged`, `assigned`, `active`, `in_progress`,
-`blocked`, `deferred`, `needs_clarification`, `in_review`, `done`,
-`cancelled`), owner, reviewers, priority, severity, evidence, deferral, and
-resolution.
+`capability`), state (`new`, `triaged`, `assigned`, `plan_ready`, `active`,
+`in_progress`, `blocked`, `deferred`, `needs_clarification`, `in_review`,
+`done`, `cancelled`), owner, reviewers, priority, severity, evidence, deferral,
+resolution, plan packet, and estimate hours.
 
 Detail files live under `docs/issues/<kind>/` and are append-only. The original
 human quote is immutable; interpretations, evidence, triage, reviews,
@@ -842,7 +876,12 @@ activity; an agent’s build/test request still goes through the root dev-loop.
 - A user report is preserved verbatim; interpretation and evidence are appended
   to an issue document.
 - An issue can be triaged, linked to ordered tasks, assigned, deferred,
-  clarified, reviewed, and closed with evidence.
+  clarified, reviewed, planned, and closed with evidence.
+- `issue time`, `issue age`, `issue timeline`, `issue report`, and `time report`
+  show per-issue active/wait time, age bucket, and append-only history without
+  modifying the issue.
+- `issue plan-ready` refuses an unready issue, a missing packet, or a missing
+  next check, and sets `plan_ready` with the packet path and estimate.
 - A build/test wait is recorded and an avoidable or over-budget wait is a
   triageable build-friction issue.
 - An active agent can request an isolated build/test through the root dev-loop

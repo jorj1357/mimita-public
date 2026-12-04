@@ -86,6 +86,7 @@ systems first. Use this default order:
 | Task type | Read first |
 |---|---|
 | Documentation | the relevant docs folder, `docs/skills/documentation-checker-v1.md` |
+| Names, IDs, event/packet/file names, agent lanes, or deprecated vocabulary | `docs/architecture/naming/canonical-names.md` |
 | Current product priority, feature order, or roadmap | `ROADMAP.md` |
 | Time, dates, filenames, or generated artifacts | `docs/architecture/time-and-formatting/time-and-formatting.md` |
 | In-game UI, HUD, menus, text | `docs/specs/gui/guiv2.md`, `docs/skills/documentation-checker-v1.md` |
@@ -126,6 +127,7 @@ systems first. Use this default order:
 | Animation, rigs, monster/NPC clips, arbitrary body parts, flying/crawling actors | `docs/specs/animations/animations.md`, `docs/specs/animations/animation-and-weapon-pose-editor.md`, `docs/specs/avatar/avatar-editor.md`, `docs/skills/spec-behavior-review-v1.md` |
 | Multiplayer or server behavior | `docs/specs/networking/networking.md`, `docs/specs/gamemodes/gamemodes.md`, `docs/specs/networking/npc-damage-batching.md`, `docs/specs/networking/presentation-authority-boundary.md` |
 | Spec-first planning for multi-pass, networked, batched, or cross-owner work | `AGENTS.md` gate 0e, `docs/specs/README.md`, `docs/workflows/spec-first.md`, `docs/specs/networking/npc-damage-batching.md` (worked example) |
+| Planning before code, cold issue handoff, issue age/time/estimate, or "planning ultra mode" | `docs/specs/dev-loop/planning-ultra-mode.md`, `docs/specs/dev-loop/agent-issue-contract.md`, `docs/workflows/issue-intake-and-triage.md`, `docs/specs/dev-loop/agent-coordination.md` |
 | Logging or diagnostics | `docs/specs/debug-logging/debug-logging.md`, `docs/specs/debug-logging/actor-motion-diagnostics.md`, `docs/skills/logging-checker-v1.md` |
 | Performance | `docs/specs/performance/performance.md`, `docs/specs/performance/perf-report-overlay.md`, `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/server-tick-budget.md`, `docs/specs/performance/magic-wand-computational-architecture.md`, `docs/specs/hotreload/hot-layer-latency-and-language.md`, `docs/skills/efficiency-checker-v1.md` |
 | Visibility culling, LOD, offscreen work, or efficiency backlog | `docs/specs/performance/culling-and-work-avoidance.md`, `docs/specs/performance/performance.md`, `docs/specs/gui/guiv2.md`, `docs/architecture/collision/collision.md` |
