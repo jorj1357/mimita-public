@@ -32,3 +32,9 @@ RECOMMENDATION (human approval needed; no source edited here): give game-dll-bui
 ### 2026-11-22T04:03:58.680Z — build-wait-reviewer
 
 related_build: game-dll-20261122T032247328342Z-79f775
+
+## Scheduled independent review
+
+### 2026-12-04T00:42:09.714Z — survive-disasters-intake
+
+A bounded independent review was queued as wake wake-691f3c33aaaa after 1255 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

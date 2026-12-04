@@ -25,7 +25,7 @@ def _number(value, default=0.0) -> float:
         return default
 
 
-def _first_number(*values, default=0.0) -> float:
+def _first_number(*values, default=None) -> float | None:
     for value in values:
         if value is None or value == "":
             continue
@@ -35,16 +35,19 @@ def _first_number(*values, default=0.0) -> float:
     return default
 
 
-def _read_timeline_queue(summary: dict) -> tuple[float, float]:
-    """Return (max, mean) file queue-wait seconds from the attempt timeline."""
+def _read_timeline_queue(summary: dict) -> tuple[float | None, float | None]:
+    """Return (max, mean) file queue-wait seconds, or unknown if absent."""
     timeline = str(summary.get("timeline_jsonl") or "")
     if not timeline:
-        return 0.0, 0.0
+        return None, None
+    attempt_id = str(summary.get("build_attempt_id") or "")
+    if not attempt_id:
+        return None, None
     path = (ROOT / timeline).resolve()
     try:
         path.relative_to(ROOT)
     except ValueError:
-        return 0.0, 0.0
+        return None, None
     waits: list[float] = []
     try:
         with path.open("r", encoding="utf-8") as handle:
@@ -55,13 +58,15 @@ def _read_timeline_queue(summary: dict) -> tuple[float, float]:
                     continue
                 if row.get("event") != "translation_unit.completed":
                     continue
+                if row.get("build_attempt_id") != attempt_id:
+                    continue
                 wait = _number(row.get("queue_wait_ms"), None)
                 if wait is not None:
                     waits.append(wait / 1000.0)
     except OSError:
-        return 0.0, 0.0
+        return None, None
     if not waits:
-        return 0.0, 0.0
+        return None, None
     return max(waits), sum(waits) / len(waits)
 
 
@@ -91,28 +96,45 @@ def build_postmortem(summary: dict) -> dict:
                      "build_note_estimate" if note_fanout is not None else
                      "missing")
     total = _first_number(summary.get("total_seconds"),
-                          wm.get("total_seconds"))
+                          wm.get("total_seconds"), default=0.0)
     worker_total = _first_number(summary.get("worker_total_seconds"),
                                  wm.get("worker_total_seconds"))
-    compile_s = _first_number(wm.get("compile_seconds"),
-                              _number(summary.get("compile_sum_ms")) / 1000.0)
-    link_s = _first_number(wm.get("link_seconds"))
-    publish_s = _first_number(wm.get("publish_seconds"))
+    phase_durations_ms = summary.get("phase_durations_ms")
+    phase_durations_ms = (phase_durations_ms
+                          if isinstance(phase_durations_ms, dict) else {})
+
+    def phase_seconds(phase: str, metric: str) -> float | None:
+        measured = _first_number(wm.get(metric))
+        if measured is not None:
+            return measured
+        phase_ms = _number(phase_durations_ms.get(phase), None)
+        return phase_ms / 1000.0 if phase_ms is not None else None
+
+    compile_s = phase_seconds("compile", "compile_seconds")
+    link_s = phase_seconds("link", "link_seconds")
+    validation_s = phase_seconds("coherence_validation", "validation_seconds")
+    publish_s = phase_seconds("publish", "publish_seconds")
     scan_s = _first_number(summary.get("object_scan_seconds"),
                            wm.get("object_scan_seconds"))
+    if scan_s is None:
+        scan_ms = _number(phase_durations_ms.get("object_cache_scan"), None)
+        scan_s = scan_ms / 1000.0 if scan_ms is not None else None
     queue_max_s, queue_mean_s = _read_timeline_queue(summary)
-    compiled = int(_number(wm.get("compiled"), 0))
-    skipped = int(_number(wm.get("skipped"), 0))
+    compiled_value = _number(wm.get("compiled"), None)
+    skipped_value = _number(wm.get("skipped"), None)
+    compiled = int(compiled_value) if compiled_value is not None else None
+    skipped = int(skipped_value) if skipped_value is not None else None
     invalidations = summary.get("cache_invalidations") or []
     slowest = wm.get("slowest_compiles") or []
     if isinstance(slowest, list):
         slowest = slowest[:5]
 
     res = summary.get("resource_sampling") or {}
-    mean_cpu = _number(res.get("mean_host_cpu_percent"), 0.0)
-    peak_cpu = _number(res.get("peak_host_cpu_percent"), 0.0)
-    min_mem_mb = _number(res.get("minimum_available_memory_bytes"), 0.0) / (
-        1024.0 * 1024.0)
+    mean_cpu = _number(res.get("mean_host_cpu_percent"), None)
+    peak_cpu = _number(res.get("peak_host_cpu_percent"), None)
+    min_mem_bytes = _number(res.get("minimum_available_memory_bytes"), None)
+    min_mem_mb = (min_mem_bytes / (1024.0 * 1024.0)
+                  if min_mem_bytes is not None else None)
 
     suggestions: list[str] = []
     if why_missing:
@@ -130,39 +152,52 @@ def build_postmortem(summary: dict) -> dict:
             "sources. Split the header, move "
             "implementation-only types out of it, or batch the dependent "
             "changes in one build.")
-    if compile_s > 60.0:
+    if compile_s is not None and compile_s > 60.0:
         top = slowest[0]["path"] if slowest and isinstance(slowest[0], dict) \
             else "the slowest TU"
         suggestions.append(
             f"Compile dominates ({compile_s:.1f}s). Inspect {top} and the "
             "top 5 slowest TUs; reduce includes/PCH fanout or split the TU.")
-    if link_s > 20.0:
+    if link_s is not None and link_s > 20.0:
         suggestions.append(
             f"Link is {link_s:.1f}s. Check link_input_count and consider "
             "fewer/lighter object inputs or a targeted link path.")
-    if total > 0.0 and scan_s > max(5.0, total * 0.10):
+    if (total > 0.0 and scan_s is not None
+            and scan_s > max(5.0, total * 0.10)):
         suggestions.append(
             f"Object scan is {scan_s:.1f}s of {total:.1f}s. Check object-cache "
             "freshness, index load, and stat prewarm; quarantine only per the "
             "build self-repair runbook.")
-    if compiled > 500:
+    if compiled is not None and compiled > 500:
         suggestions.append(
             f"{compiled} TUs compiled. This is effectively a full rebuild; "
             "batch related changes and check cache invalidations.")
-    if peak_cpu >= 90.0 or (min_mem_mb and min_mem_mb < 256.0):
+    if ((peak_cpu is not None and peak_cpu >= 90.0)
+            or (min_mem_mb is not None and min_mem_mb < 256.0)):
+        pressure = []
+        if peak_cpu is not None:
+            pressure.append(f"peak host CPU {peak_cpu:.1f}%")
+        if min_mem_mb is not None:
+            pressure.append(f"minimum free memory {min_mem_mb:.0f} MB")
         suggestions.append(
-            f"Resource pressure: peak host CPU {peak_cpu:.1f}%, minimum free "
-            f"memory {min_mem_mb:.0f} MB. Move concurrent builds/tests off the "
-            "critical path or schedule off-peak.")
-    if queue_max_s > 30.0:
+            "Resource pressure: " + ", ".join(pressure)
+            + ". Move concurrent builds/tests off the critical path or schedule off-peak.")
+    if queue_max_s is not None and queue_max_s > 30.0:
         suggestions.append(
             f"Max per-TU queue wait is {queue_max_s:.1f}s. The worker pool is "
             "starved or the build slot is contended; check jobs and concurrent "
             "runs.")
     if not suggestions:
-        suggestions.append(
-            "No dominant phase: keep watching slowest TUs, queue wait, header "
-            "fanout, cache invalidations, and CPU/memory.")
+        if any(value is not None for value in (
+                worker_total, compile_s, link_s, validation_s, publish_s,
+                scan_s, queue_max_s, mean_cpu, peak_cpu, min_mem_mb)):
+            suggestions.append(
+                "No dominant phase: keep watching slowest TUs, queue wait, header "
+                "fanout, cache invalidations, and CPU/memory.")
+        else:
+            suggestions.append(
+                "No postmortem recommendation: phase, queue, and resource "
+                "measurements are unavailable for this attempt.")
 
     # Failure classification for the cross-attempt ledger. The exact phase and
     # first error line decide the class; unknown classes stay "unclassified"
@@ -235,26 +270,33 @@ def build_postmortem(summary: dict) -> dict:
         "header_fanout_per_header": measured_header_fanout,
         "header_fanout_top": wm.get("header_fanout_top") or [],
         "header_fanout_note_estimate": note_fanout,
+        "metrics_source": wm.get("metrics_source", "unavailable"),
+        "pending_compile_tasks_source": wm.get(
+            "pending_compile_tasks_source", "unavailable"),
         "seconds": {
             "total": round(total, 3),
-            "worker_total": round(worker_total, 3),
-            "compile": round(compile_s, 3),
-            "link": round(link_s, 3),
-            "publish": round(publish_s, 3),
-            "object_scan": round(scan_s, 3),
-            "queue_wait_max": round(queue_max_s, 3),
-            "queue_wait_mean": round(queue_mean_s, 3),
+            "worker_total": round(worker_total, 3) if worker_total is not None else None,
+            "compile": round(compile_s, 3) if compile_s is not None else None,
+            "link": round(link_s, 3) if link_s is not None else None,
+            "validation": round(validation_s, 3) if validation_s is not None else None,
+            "publish": round(publish_s, 3) if publish_s is not None else None,
+            "object_scan": round(scan_s, 3) if scan_s is not None else None,
+            "queue_wait_max": round(queue_max_s, 3) if queue_max_s is not None else None,
+            "queue_wait_mean": round(queue_mean_s, 3) if queue_mean_s is not None else None,
         },
         "cache": {
             "compiled": compiled,
             "skipped": skipped,
+            "pending_compile_tasks": wm.get("pending_compile_tasks"),
+            "pending_compile_tasks_source": wm.get(
+                "pending_compile_tasks_source", "unavailable"),
             "invalidations": invalidations,
         },
         "slowest_compiles": slowest,
         "resource": {
-            "mean_host_cpu_percent": round(mean_cpu, 2),
-            "peak_host_cpu_percent": round(peak_cpu, 2),
-            "minimum_available_memory_mb": round(min_mem_mb, 1),
+            "mean_host_cpu_percent": round(mean_cpu, 2) if mean_cpu is not None else None,
+            "peak_host_cpu_percent": round(peak_cpu, 2) if peak_cpu is not None else None,
+            "minimum_available_memory_mb": round(min_mem_mb, 1) if min_mem_mb is not None else None,
         },
         "suggestions": suggestions,
         "metrics_to_watch": [

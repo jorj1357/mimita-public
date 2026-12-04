@@ -2235,3 +2235,47 @@ Expected seconds: 180
 Why: Force rebuild vehicle-system.cpp after object cache skipped the four-wheel rest gate; attempt de96d1 compiled it but died before publish
 
 Reply with `agent-coord.py build approve build-request-7a1ce9708e00` or `agent-coord.py build reject build-request-7a1ce9708e00 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-04T00:54:17.005Z — rl-input-physics
+
+LIVE RL PLAYTEST 2026-12-03 (visible client-02, run 20261203_230348; controls accepted by user).
+
+User: "controls were good", "Airroll does work". Still open, in the user's words:
+- "Power slide on the ground doesn't work."
+- "The wheels friction is much too high."
+- "if you land sideways on your wheels then you'll bounce... if you land on your edge... your velocity will be like almost totally killed."
+- "Dodge cancels the movement much too... if you dodge forward then cancel it by going back... you shouldn't be able to rotate backward at all. Like you can only slow down the forward rotation."
+- "We also need to control a dead zone... if you hold the stick a little bit too far up or down while holding it left or right, it still counts as like a left or right hold."
+- "Landing on the walls, landing at all generally is an issue... the car might be too big... the wheels might be too small."
+- "I can't just drive smoothly up the goal."
+- "We shouldn't, when you hit the world with your wheels, you shouldn't bounce at all... in Rocket League mode."
+- "We need the sticky force too... when I'm driving on the wall, I'm not stuck to the wall."
+- "I got stuck in geometry on my side of the car."
+- "hitting... on the wall... the hitbox hit some invisible thing on the wall and then I got hit off the wall. So we can't have any... snagging... non-smooth edges."
+- "I do think the wheels might benefit from being bigger."
+- "the walls are just invisible totally right now. We need to be able to see the walls."
+- "The ball also has an issue where I hit it, but the server doesn't count it. So we need networking for that."
+- "You should not lose speed by jumping from the ground onto the wall."
+- "If I land on just my front wheels and then go forward... landing on two wheels... tilted and not going the direction I intended."
+- "Compare what Bullet physics have versus our physics and what our physics are doing wrong."
+
+PROPOSED PRIORITY
+P0 - input to ground physics truth: verify R1/powerslide reaches state.powerslide/handbrakeVal; lateral grip scale; radial stick deadzone so left/right hold does not leak pitch. Add bounded vehicle.powerslide event with input, handbrakeVal, lateral velocity, yaw rate, grip scale.
+P1 - landing/contact: zero wheel-ground bounce, no chassis bounce, edge landing must not kill velocity, no side/edge rest, smooth wheel-to-wall/floor transition, no geometry snag. Compare suspension/contact torque with RocketSim.
+P2 - dodge cancel: reduce flip-axis angular velocity gradually, never reverse rotation; preserve linear momentum; emit vehicle.dodge.cancel with velocity before/after.
+P3 - sticky wall/ceiling: use the existing RocketSim sticky force; verify contact mask, average normal, scale, and wall/floor fillet smoothness; no permanent glue, no invisible snag.
+P4 - hitbox/wheel geometry: compare Octane dimensions, wheel radius/ride height, collisionCenter; verify chassis does not bottom before wheels.
+P5 - ball authority: server must count the authoritative car-ball contact; client-only hit must not disappear; add/link arena.ball.contact server evidence.
+P6 - visible arena walls: render the RL arena GLB shell/walls; collision-only walls are not acceptable presentation.
+P7 - solver parity audit: compare our physical-entity contact solver with Bullet (manifold, friction/restitution, iterations, box/triangle, internal edges) and fix the first divergent owner.
+
+GOLD BASELINE PROPOSAL
+Pin a visible run + build/generation and freeze only accepted behavior: controls, flat landing, four-wheel rest, no penetration, ball reset. Do not freeze the defects above. Use the gold run as the regression reference while each P0-P7 slice lands.
+
+## Agent suggestion
+
+### 2026-12-04T00:54:59.635Z — rl-mode-intake-20261204
+
+Update: this issue is now linked by new reports issue-52c98d955e08 (pin current good behavior as gold baseline + protect working air roll), issue-9fcd3d35c0bc (handling/contact/landing/wall grip), issue-326334491b04 (powerslide/dodge/dead-zone), issue-2beb0d13af90 (server-missed ball hits), and issue-d5b0387a6b1c (car NPC navigation/RLBot investigation). User reports the mode has improved and is currently driving; evidence-watch returned no process at intake, so exact active run/build could not be captured. Prioritize a pinned gold capture before further physics changes, then address one measured failure slice at a time.

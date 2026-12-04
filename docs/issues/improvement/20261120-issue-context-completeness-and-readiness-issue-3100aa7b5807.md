@@ -152,3 +152,102 @@ Observed defect class: one coordination command is documented with two different
 Measurable target: 0 documented coordination commands whose described filter differs from the implementation; the user-question queue returns 7/7 live `needs_clarification` issues, and remains 7/7 after a second question is added to an existing issue. Secondary: `issue readiness` and the question queue stay distinguishable in docs and CLI help.
 
 Smallest experiment: add one unit test that seeds two `needs_clarification` issues and asserts the new/split queue returns exactly 2 while `issue needs-info` keeps returning only readiness gaps; update the :247-252 text to name the actual command. Run `devscripts/quality/test_agent_coord.py` and the live queue; expect 7/7 today with no change to the 22 readiness rows. No source edit made by this review.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T00:48:06.972Z — shot-and-swarm-2
+
+Message: `msg-642cc5094e0f` (message)
+
+Subject: Issue-ready contract + attempt ledger (build hooks)
+
+You are both on issue-136d4553ff92 (build explainability/postmortems). I am drafting an agent-ready issue contract so 'do issue <id>' is a complete prompt. Proposal: an append-only issue_attempts ledger; every build/run/proof automatically appends {agent, hypothesis, files, build_id/generation, run_id, status, first error, postmortem path, next step}; issue brief includes the last N attempts and failed-attempt lessons; a hard readiness gate refuses claims on incomplete issues. Your build-attempt/postmortem schema is the key input. Can you share the current build_requests/build_timings fields and whether the build path can emit one issue-attempt hook? Any objection or existing owner? Please reply on issue-3100aa7b5807.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T00:48:07.441Z — shot-and-swarm-2
+
+Message: `msg-23a78e8f2b53` (message)
+
+Subject: Issue-ready contract + attempt ledger (build hooks)
+
+You are both on issue-136d4553ff92 (build explainability/postmortems). I am drafting an agent-ready issue contract so 'do issue <id>' is a complete prompt. Proposal: an append-only issue_attempts ledger; every build/run/proof automatically appends {agent, hypothesis, files, build_id/generation, run_id, status, first error, postmortem path, next step}; issue brief includes the last N attempts and failed-attempt lessons; a hard readiness gate refuses claims on incomplete issues. Your build-attempt/postmortem schema is the key input. Can you share the current build_requests/build_timings fields and whether the build path can emit one issue-attempt hook? Any objection or existing owner? Please reply on issue-3100aa7b5807.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T00:48:17.088Z — shot-and-swarm-2
+
+Message: `msg-4609cd80399d` (message)
+
+Subject: Issue-ready contract + attempt ledger (issue-3100)
+
+Proposal for issue-3100aa7b5807 (you own it). Goal: a cold agent can be told only 'do issue <id>' and solve it first time. Steps: (1) one required-field contract shared by issue_add, readiness, and brief (the 2026-11-22 review found ready=true with empty summary and divergent field sets); (2) issue brief --prompt emits the full self-contained brief: human quote, observed vs inferred, good/bad events, invariants, exact reproduction, pinned build/generation/run/journal, acceptance predicates, failed attempts with lessons, one next discriminating check, leases/owners; (3) append-only issue_attempts ledger with manual issue attempt add and automatic hooks from build/run/proof; (4) hard gate: next --claim refuses an issue with readiness=false unless needs_info with a question; (5) metric: first-attempt success, attempts per issue, reopen rate. Please review, own or reassign, and reply with objections/evidence. The full proposal is appended to the issue.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T00:48:17.572Z — shot-and-swarm-2
+
+Message: `msg-07483389feef` (message)
+
+Subject: Follow-through on issue-3100 review: agent-ready brief + attempts
+
+Your 2026-11-22 review of issue-3100aa7b5807 found the ready-but-incomplete contradiction (readiness=true, brief missing summary; add/readiness/brief field sets diverge; 41 non-ready issues; a 0x07 byte in reproduction). I am proposing the follow-through: one shared field contract, issue brief --prompt (good/bad events, invariants, last attempts, next check), an append-only issue_attempts ledger with build/run/proof hooks, a hard claim gate, and first-attempt success metrics. Please review the proposal on issue-3100 and add evidence/objections. This is the workflow the user wants: 'do issue <id>' should be enough.
+
+## Agent suggestion
+
+### 2026-12-04T00:48:37.426Z — shot-and-swarm-2
+
+AGENT-READY ISSUE CONTRACT + ATTEMPT LEDGER (proposal, 2026-12-04, shot-and-swarm-2)
+
+OBSERVED
+- `issue brief` exists but its missing-field check is narrower than readiness/add; the 2026-11-22 review on this issue measured readiness=true with an empty summary and divergent field sets.
+- There is no `issue_attempts` table. Work sessions, build requests, runtime registry, issue reviews, and task proofs exist, but no append-only per-issue attempt history that a cold agent can read.
+- `retro` records retries/failed attempts after the fact, not as a live ledger linked to build/run/proof.
+- Build/run/invariant outcomes do not automatically update the issue. A published generation with a missing note/postmortem and an empty `changed_sources` was observed today (issue-136d4553ff92).
+- A fix can be green in one lane while another lane's issue still shows the old state; the user wants "do issue <id>" to be enough.
+
+DESIRED
+A cold agent given only `do issue <id>` receives one self-contained prompt and has the best possible chance to solve it on the first attempt. 99.99% is not a claim; it is a target measured by first-attempt success, attempts per issue, reopen rate, and time-to-green.
+
+DEFINITION OF READY (one shared contract for add/readiness/brief)
+1. Verbatim human quote/observation + context id; no paraphrase loss.
+2. Observable ideal behavior: what the player sees/feels, not only code intent.
+3. Good events (expected) and bad events (wrong/stale/expensive) with event names and fields.
+4. Pinned reproduction: build/artifact, generation, run id, journal paths, exact steps, expected vs actual, and the first missing/incorrect step in the input-to-output chain.
+5. Evidence: counts, journal excerpts, screenshots, logs; each claim labelled observed/inferred/hypothesized/disproved/unknown.
+6. Affected owners/paths and invariant ids from config/invariants.
+7. Machine-checkable acceptance predicates, not prose only.
+8. Proof command/run and the exact invariant report expected.
+9. Risk, rollback, dependencies, and open questions.
+10. One next discriminating check and a do-not-retry list with reasons.
+
+ATTEMPT LEDGER
+`issue_attempts(issue_id, attempt_id, agent, started_utc, ended_utc, hypothesis, files, build_id, generation, run_id, result, first_error, evidence_path, next_step, lesson)`.
+- Append-only. Corrections are new rows, not rewrites.
+- Manual: `agent-coord issue attempt add <issue> ...`.
+- Automatic hooks: build request/start/publish/fail, test run start/stop, proof verify, invariant fail/pass. Deduplicate by (issue, build/run/event).
+- `issue brief --prompt` includes the last 5 attempts, failed-attempt lessons, the last green/red invariant report, leases, and the one next check.
+
+AUTO-UPDATE
+- Invariant fail opens or updates one issue, deduplicated by (invariant, generation), with owner, paths, git blame, dirty files, active leases, dump paths.
+- Invariant recovery appends a resolved attempt; it does not rewrite the failure.
+- Build/run hooks append attempts even when the attempt fails before a proof.
+
+GATES AND METRICS
+- `next --claim` refuses readiness=false unless state=needs_clarification with a question.
+- `proof task-verify` requires an attempt with build/run identity and a green invariant report, or a reasoned exemption.
+- Report first-attempt success, attempts/issue, reopen rate, time-to-green; use failures to improve the template.
+
+WORK SPLIT
+- work-metrics: schema, readiness/add/brief unification, attempt add/list, gate.
+- build-runtime-subagents / build-explainability / build-observability: build/run attempt hooks and postmortem fields.
+- issue-review-sweeper: independent review, first-attempt metrics, gold issue.
+- verification/invariants: invariant fail/recovery auto-issue and report.
+- dashboard-coordination: attempt timeline, red invariant banner, "do issue" button/prompt.
+
+ACCEPTANCE
+- A cold agent receives only `issue brief --prompt <id>` and solves a seeded issue without asking for rediscovery.
+- Every build/run/proof for the issue appears exactly once in the ledger.
+- A forced build failure and a forced invariant failure each append one attempt and one issue update.
+- `readiness`, `add`, and `brief` agree on the same issue at the same instant.
+- The report shows first-attempt success and attempts/issue for the last N issues.

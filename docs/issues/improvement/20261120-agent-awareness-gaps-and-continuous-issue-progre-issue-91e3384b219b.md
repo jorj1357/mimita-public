@@ -1700,3 +1700,9 @@ RISK
 - Over-aggressive grouping can hide a new cause behind an old signature. Keep the raw wait_id/build_attempt_id and elapsed/reason per occurrence, group only (kind, stage, normalized title), and never suppress a review when the attempt ID or failure class is new.
 
 CROSS-LINKS: issue-9a4503f6ed68 (wait policy owner), issue-6bcfb6252dfa (this review), issue-136d4553ff92 (build stage accounting).
+
+## Agent suggestion
+
+### 2026-12-04T00:48:37.724Z — shot-and-swarm-2
+
+Link to the agent-ready issue contract + attempt ledger proposal on issue-3100aa7b5807. The user's continuous-progress ask (agents periodically review issues, accumulate evidence, and never rediscover the same failure) is the attempt-ledger + issue brief --prompt part of that proposal. It should record every activation's hypothesis/change/build/run/result and surface failed-attempt lessons to the next agent.

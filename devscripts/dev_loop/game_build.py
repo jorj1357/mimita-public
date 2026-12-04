@@ -1060,7 +1060,9 @@ def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
         "scan_parse_ms": scan.get("parse_ms"),
         "scan_stat_ms": scan.get("stat_ms"),
         "scan_unique_dependencies": scan.get("unique_dependencies"),
-        "compile_seconds": phase_durations.get("compile"),
+        "compile_seconds": (
+            float(phase_durations["compile"]) / 1000.0
+            if "compile" in phase_durations else None),
         "phase_durations_ms": phase_durations,
         "compile_sum_ms": compile_sum_ms,
         "compile_min_ms": min((float(row.get("compile_ms") or
