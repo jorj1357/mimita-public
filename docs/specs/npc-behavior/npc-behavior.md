@@ -350,8 +350,13 @@ Required behavior:
   a first-class movement choice; it is not only a recovery fallback.
 - Health floor and cooldown are mandatory. They are configured in
   `techniques.rocket_jump.min_health` and
-  `techniques.rocket_jump.cooldown_seconds`; the starting defaults are 45 HP and
-  3 s. The actor must not trade a likely death for a traversal.
+  `techniques.rocket_jump.cooldown_seconds`; the starting default is 45 HP and
+  3 s. `ultra_elite` raises the floor to 65 HP so an optional launch does not
+  trade a likely death for a traversal.
+- A profile with a non-zero optional chance must have a rocket-family weapon in
+  its role loadout with ammo. The elite TDM role uses
+  `config/weaponsets.json` `elite_arsenal`; an empty or non-rocket loadout makes
+  the move unreachable by design, not a silent code fallback.
 - The launcher is equipped for the launch tick even when the actor's combat
   weapon is different; the shared projectile/explosion/self-damage path applies
   the result. Do not gate the technique on the currently equipped weapon.
@@ -1426,7 +1431,7 @@ The file gains a top-level `skill_tiers` object and a per-profile
     "dash_cooldown_ticks": 300,
     "techniques": {
       "bhop": { "enabled": true, "start_chance_per_tick": 0.03 },
-      "rocket_jump": { "optional_chance": 0.02 }
+      "rocket_jump": { "optional_chance": 0.02, "min_health": 65 }
     }
   }
 },
@@ -1511,8 +1516,11 @@ The comment-preserving writer is `devscripts/npc-tune.py`:
 
 - `npc-tune.py show [profile]` prints the global value, resolved value, and
   source layer.
-- `npc-tune.py set <profile|global> <path> <value>` replaces only the scalar
-  token for an existing key or inserts a new key inside the target object.
+- `npc-tune.py set <profile|tier:name|global> <path> <value>` replaces the
+  scalar token for an existing key, inserts a new key inside the target object,
+  or creates the missing parent object blocks for a nested path.
+- It handles profile entries that are followed by a comma in the `profiles`
+  array and one-line empty `{}` blocks without rewriting the surrounding file.
 - It validates the patched text with `devscripts/jsonc.py` before writing.
 - It writes atomically and refuses on an ambiguous target, parse failure, or
   unsupported value.
@@ -1603,7 +1611,7 @@ Evidence contract:
 | `npc.nav.level-mismatch` | horizontal arrival with remaining vertical error, 1 Hz per actor | actor, goal, waypoint, plan endpoint, nearest surface, delta, direction, chosen step | the vertical error and the chosen correction |
 | `npc.nav.goal-reached` | goal reached | actor, goal, planar distance, vertical delta, tolerance | arrival required both axes |
 | `npc.movement-decision` | 1 Hz per actor | goal, nav height delta, position, velocity, path state | the actor actually moved toward the goal level |
-| `npc.climb-step` / `npc.rocket-jump` | on a vertical step/launch | rise, jump reach, origin, goal | the vertical traversal path used |
+| `npc.climb-step` / `npc.drop-step` / `npc.rocket-jump` | on a vertical step/launch | rise/level delta, jump reach, origin, goal | the vertical traversal path used |
 
 Bad/inaccuracy indicators:
 
@@ -1645,4 +1653,8 @@ Acceptance:
   comment-bearing JSONC, the comment-preserving writer is
   `devscripts/npc-tune.py`, and the in-game terminal is read-only for that file.
   Context `ctx-3580499d7481`; issue `issue-efeaa9effcc3`.
+- 2026-12-03 — An elite profile with a non-zero optional rocket-jump chance
+  must carry a rocket-family weapon in its role loadout. `elite_npc` uses
+  `elite_arsenal`; the optional move is unreachable without that authored
+  weapon, and no code path invents one. Issue `issue-efeaa9effcc3`.
 

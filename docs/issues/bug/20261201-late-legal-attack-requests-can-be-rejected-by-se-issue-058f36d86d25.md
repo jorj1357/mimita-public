@@ -112,3 +112,9 @@ Expected seconds: 120
 Why: Retry shot funnel received record + queued HUD after unrelated gamepad-input compile failure
 
 Reply with `agent-coord.py build approve build-request-368233f593cf` or `agent-coord.py build reject build-request-368233f593cf --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-03T22:41:25.296Z — shot-and-swarm-2
+
+Shot-queue proof on gen1009, run 20261203_223415 (TDM/atdm, server+client): 25 shoot commands -> 25 weapon.attack.local_request -> 25 weapon.attack.received/result -> 24 weapon.attack.fired, 1 rejected aim_invalid, 0 cooldown/spawn_invalid/weapon_not_equipped. 5 of the fired shots were rocket_launcher (weapon_def_network_id 8) and produced 5 server.projectile.spawn records. 18 lives activated on both sides; 712 blood effects. The invariant report is green for spawn.activates, attack.first_accepted, respawn.activates_and_equips, reliable.spawn_acked, damage.presentation, server_alive, server_bind, server.tick_alive. The queue/cadence is now simulation-time based; no early rejection was observed. Remaining reds are launch.mode_started/room_code_visible (dev-loop, leased) and reliable.session_adopted (high; 3 rotation mismatches, spawn adoption still worked).

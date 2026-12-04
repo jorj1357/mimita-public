@@ -95,8 +95,10 @@ RegionBox regionFor(const MimitaNet::HeadlessWorld& world, const std::string& id
         return box;
     }
     if (id == "hazard_bounds") {
+        // The arena spec targets a 100 m square, but falling hazards use the
+        // central play area so a 45 s round actually threatens the actors.
         box.center = center + glm::vec3(0.0f, 0.0f, 60.0f);
-        box.half = glm::vec3(50.0f, 50.0f, 20.0f);
+        box.half = glm::vec3(30.0f, 30.0f, 15.0f);
         box.valid = true;
         return box;
     }
@@ -191,7 +193,7 @@ void sendWorldEffect(const DisasterPrimitiveContext& context,
 
 void sendEnvironment(const DisasterPrimitiveContext& context,
                      DisasterPrimitiveState& state, bool active,
-                     const DisasterEnvironment& environment)
+                     const DisasterEnvironment& environment, bool logEvent = true)
 {
     if (!context.players || !context.packetsOut)
         return;
@@ -209,8 +211,11 @@ void sendEnvironment(const DisasterPrimitiveContext& context,
     packet.fadeOutSeconds = environment.fadeOutSeconds;
     broadcastReliable(context, &packet, sizeof(packet));
     state.appliedFog = environment;
+    state.lastEnvironmentTick = context.tick;
     state.fogSent = active;
     state.fogApplied = active;
+    if (!logEvent)
+        return;
     logDisasterEvent("disaster.environment.apply", state.disasterId,
                      context.tick,
                      json{{"disaster_id", state.disasterId},
@@ -759,8 +764,23 @@ bool disasterPrimitivesValidate(const DisasterDefinition& disaster,
 {
     error.clear();
     const DisasterPackage* package = disasterPrimitivesPackage(disaster.id);
-    if (!package)
-        return true; // legacy inline disaster: no primitive requirements
+    if (!package) {
+        // Legacy inline disaster: it may still declare the wrapper-level
+        // primitive list. Reject a type this build cannot execute instead of
+        // silently doing nothing.
+        for (const DisasterPrimitive& primitive : disaster.primitives) {
+            if (primitive.type != "spawn_physics_body" &&
+                primitive.type != "spawn_npc" &&
+                primitive.type != "contact_damage" &&
+                primitive.type != "fog" &&
+                primitive.type != "cleanup") {
+                error = "unsupported primitive type \"" + primitive.type +
+                        "\" in inline disaster \"" + disaster.id + "\"";
+                return false;
+            }
+        }
+        return true;
+    }
     DisasterPackage copy = *package;
     return disasterPackageValidate(copy, error);
 }
@@ -825,18 +845,25 @@ void disasterPrimitivesTick(MimitaNet::ServerGamemodeState& state,
     }
     const uint32_t expectedStart = state.disaster.startTick != 0
         ? state.disaster.startTick : context.tick;
-    if (!runtime.active || runtime.startTick != expectedStart ||
+    if (!runtime.initialized || runtime.startTick != expectedStart ||
         runtime.disasterId != state.disaster.disasterId) {
         disasterPrimitivesBegin(state, expectedStart);
     }
     if (!runtime.active)
         return;
 
+    const auto tickStart = std::chrono::steady_clock::now();
+
     // Environment block (fog) applies once at GO. A scheduled fog primitive can
     // also apply it later in the round.
     if (runtime.package.environment.hasFog && !runtime.fogSent) {
         sendEnvironment(context, runtime, true, runtime.package.environment);
         runtime.fogStartTick = context.tick;
+    } else if (runtime.fogSent &&
+               (runtime.lastEnvironmentTick == 0 ||
+                context.tick - runtime.lastEnvironmentTick >= 60)) {
+        // Late joiners and lost reliable deliveries converge within a second.
+        sendEnvironment(context, runtime, true, runtime.appliedFog, false);
     }
 
     for (size_t i = 0; i < runtime.package.primitives.size(); ++i) {
@@ -884,6 +911,23 @@ void disasterPrimitivesTick(MimitaNet::ServerGamemodeState& state,
 
     expireBodies(runtime, context);
     tickContacts(runtime, context);
+
+    const double expectedMs = 8.0;
+    const double elapsedMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - tickStart).count();
+    static uint32_t sLastOverrunTick = 0;
+    if (elapsedMs > expectedMs &&
+        (sLastOverrunTick == 0 || context.tick - sLastOverrunTick >= 60)) {
+        sLastOverrunTick = context.tick;
+        logDisasterEvent("disaster.tick_overrun", runtime.disasterId, context.tick,
+                         json{{"disaster_id", runtime.disasterId},
+                              {"ms", elapsedMs},
+                              {"budget_ms", expectedMs},
+                              {"bodies", runtime.bodies.size()},
+                              {"npcs", runtime.npcs.size()},
+                              {"contacts", runtime.contacts.size()}},
+                         StructuredLevel::Errors);
+    }
 }
 
 void disasterPrimitivesEnd(MimitaNet::ServerGamemodeState& state,
@@ -959,12 +1003,14 @@ void disasterPrimitivesEnd(MimitaNet::ServerGamemodeState& state,
         std::chrono::steady_clock::now() - start).count();
     logDisasterEvent("disaster.cleanup.done", runtime.disasterId, context.tick,
                      json{{"disaster_id", runtime.disasterId},
+                          {"removed", runtime.bodiesRemoved + runtime.npcsRemoved},
                           {"removed_bodies", runtime.bodiesRemoved},
                           {"removed_npcs", runtime.npcsRemoved},
                           {"orphans", runtime.orphans},
                           {"ms", ms}});
 
     runtime.active = false;
+    runtime.initialized = false;
     runtime.bodies.clear();
     runtime.npcs.clear();
     runtime.contacts.clear();

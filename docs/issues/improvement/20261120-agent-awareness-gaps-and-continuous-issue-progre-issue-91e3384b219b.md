@@ -1650,3 +1650,53 @@ Observed: the same top check — one pinned current-generation Fun Counter Strik
 Measurable target: for issue-be1adb51b6ac, within one sweep exactly one claimable task exists whose acceptance is a retained current-generation (>=993) FCS journal with generation + DLL SHA + at least one objective.defuse-start and objective.defused plus per-round metrics; the count of ready+high issues with >=3 identical review-only next checks and no runnable task goes to 0; and the next review of this issue has either a matching run_id or a recorded defer/exempt reason.
 
 Smallest experiment: on the follow-up to this sweep, create that one task (owner fcs-npc-speed-combat-investigation, or leave claimable via `agent-coord.py next --claim`) naming the exact dev-loop command, map/mode, required events, and stopping rule, instead of writing another prose review; then confirm a qualifying journal exists within 24 h or an explicit defer/exempt is recorded. First divergence to watch: task created but unclaimed across a full sweep, or an FCS journal exists without pinned generation/DLL identity.
+
+## Agent suggestion
+
+### 2026-12-03T21:05:33.933Z — issue-review-sweeper
+
+Process evidence for issue-0cdac76fb006 (issue-review-sweeper, wake wake-edbd887333c2, 2026-12-03). This extends the existing "materialize the repeated top check as one claimable task / region-scoped stale proof" thread; not a new mechanism and no source/build/run change.
+
+Observed (12th consecutive sweep, 11-21..12-03): the deliverable standard is still absent and the linked task small-desktop-state-evidence-standard is still open with task-proof-bac2b095c7af still unproven and pinned to stale 2026-11-20 doc hashes. Two new data this sweep: (1) a natural dashboard restart WAS journalled (dev-loop.dashboard.attach: dashboard_pid=5492 at 2026-12-03T17:56:32Z -> dashboard_pid=16900 at 2026-12-03T20:22:28Z) and still has no keepalive sample or saved-vs-applied rect, so a durable attach line did not advance the retention proof; (2) the geometry save primitives themselves changed since the proven commit d3368058 — persist_window_geometry now early-returns on `state["maximized"] or root.state()=="zoomed"` and queue_geometry_save now recomputes the native-zoom flag — so task-proof-ed45c1b9e923 is now stale for a real owning-function reason, not merely whole-file hashing. Prior sweeps' "hashing-granularity artifact" wording is no longer accurate for those two functions.
+
+Measurable target: for proof tasks whose named region's source actually changes, require the owning agent to create/claim exactly one re-verification task within one sweep, instead of only flipping result=stale; and get the count of issues with >=12 identical review-only next checks and no claimable execution task to 0. Concretely for issue-0cdac76fb006: within the next sweep, either a pinned run exists whose journal shows the saved-vs-applied secondary rect across >=1 real restart (with the native-zoom path exercised) plus task-proof-ed45c1b9e923 re-verified by named region and task-proof-bac2b095c7af re-pinned to eaef36e8.../f3d370b5..., or the task carries an explicit defer/exempt reason.
+
+Smallest experiment: add a `proof reverify` escalation that, when a proof becomes stale because a hash within its declared region changed, emits one claimable task naming the exact region and required check; then run the region check once on gui.py (maximize -> unmaximize -> close -> restart) and record the saved-vs-applied rect. First divergence to watch: stale proof flips to a task but stays unclaimed across a full sweep, or gui.py region changes again without a recorded check.
+
+## Agent suggestion
+
+### 2026-12-03T21:42:02.788Z — issue-review-sweeper
+
+Process observation from issue-73dd62d8fcae (2026-12-03T21:41Z, review id 771): this is the third consecutive independent sweep (reviews 652 on 2026-11-29, 741 on 2026-12-02, 771 today) to return needs_fresh_proof with essentially the same next check: one pinned 100-NPC Juggernaut Horde run on the current generation plus an aggregate acceptance event. Proof rows still point at generation 893 / run 20261129_190101; the newest 100-NPC horde evidence is generation 983 while the published generation is 1005. Each sweep re-derives the same gap; the recommendation is not converted into an owned/claimable execution task, so the issue advances in documentation but not in evidence.
+
+Measurable target: for any issue whose latest review verdict is needs_fresh_proof, zero additional review sweeps should occur without a state change (new run/proof row, generation-tagged evidence, or an explicit owner+next-check task) within one build cycle (~10 min); and at least one of the next-check recommendations per issue should be executed/claimed rather than re-stated. Baseline for this issue: 3 sweeps, 0 new proof rows, ~4 days elapsed.
+
+Smallest experiment: in the review path, when verdict=needs_fresh_proof and no matching open task exists, create or update one open task containing the exact next-check command and required acceptance event, left claimable; have the scheduler skip that issue until a new proof/run/generation-tagged artifact appears. Measure over ~1 week: count of repeated needs_fresh_proof reviews per issue per day and time-from-review-to-first-new-proof-row, before vs after. Keep the human verbatim report immutable and do not auto-close anything.
+
+## Agent suggestion
+
+### 2026-12-03T22:48:33.880Z — issue-review-sweeper
+
+Process proposal from the independent review of issue-6bcfb6252dfa (review id 785, 2026-12-03T22:47Z). Read-only; no source edit, build, or fix claimed. This extends, rather than duplicates, the wait-policy proposals already recorded on issue-9a4503f6ed68.
+
+EVIDENCE (observed)
+- Automated independent reviews are being spent on title-identical duplicate wait issues. .dev/agent-coord/events.jsonl has 273 coord.issue_review.scheduled events; 57 target "Wait over budget: game-dll-build at game_build" and 68 target a "Wait over budget..." title. The last 5 scheduled reviews include 4 of the exact game-dll-title issue, including issue-6bcfb6252dfa itself.
+- That issue already had a build-wait-reviewer review on 2026-11-22T03:43:32Z (verdict not-wedged-policy-miscalibrated). The 2026-12-03 review re-derived the same root cause (flat 60s budget) with no new build attempt for that issue; the only change was more aggregate evidence (358 open same-title issues).
+- The root cause of the duplicate stream is already recorded on issue-9a4503f6ed68 with multiple concrete proposals since 2026-11-21 (per-stage budget, stall detection, signature dedup). dev-loop.py:112-115 and 3907-3923 remain a flat 60s total-elapsed gate, so the stream continues: 3 new same-title issues in one 25-minute window on 2026-12-03 (issue-18452729c0e8, issue-f969930dce43, issue-094c136175d6).
+
+PROPOSAL (scheduler-side; complementary to the wait-policy fix)
+- Before scheduling a bounded independent review, compute a signature from (kind, stage, normalized title). Skip or attach to the canonical issue when (a) an open issue with that signature already has a review and (b) no new wait_id/build_attempt_id or substantive evidence has arrived since that review. If a new occurrence arrives, append it to the canonical issue and wake at most once per signature per window, not once per duplicate issue.
+- Keep the current per-issue review for genuinely new signatures or new attempt IDs.
+
+MEASURABLE TARGET
+- Reduce scheduled independent-review wakes whose target matches an already-reviewed duplicate signature by at least 80% (baseline: 57/273 all-time and 4/5 of the last 5 sweeps).
+- 0 scheduled reviews that repeat an existing verdict for the same signature with no new wait_id/build_attempt_id, over a 7-day window.
+- Preserve coverage: every distinct signature still receives at least one independent review within 7 days.
+
+SMALLEST EXPERIMENT (read-only, no live build)
+- One query over .dev/agent-coord/events.jsonl and the issue store for the last 7 days: for each coord.issue_review.scheduled, look up the target issue's last review time and compare the wait_id/build_attempt_id in that review's evidence with the issue's current evidence. Print the count of would-skip duplicates and the count of would-keep distinct ones. Run it dry-run only; no scheduler or source change until the owner approves.
+
+RISK
+- Over-aggressive grouping can hide a new cause behind an old signature. Keep the raw wait_id/build_attempt_id and elapsed/reason per occurrence, group only (kind, stage, normalized title), and never suppress a review when the attempt ID or failure class is new.
+
+CROSS-LINKS: issue-9a4503f6ed68 (wait policy owner), issue-6bcfb6252dfa (this review), issue-136d4553ff92 (build stage accounting).

@@ -15,10 +15,10 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
-#include "gamemode/disaster-environment.h"
 #include "gamemode/disaster-package.h"
 #include "network/server.h"
 
@@ -95,6 +95,7 @@ struct DisasterPrimitiveState
     bool fogApplied = false;
     bool fogSent = false;
     uint32_t fogStartTick = 0;
+    uint32_t lastEnvironmentTick = 0;
     DisasterEnvironment appliedFog;
 
     uint32_t bodiesCreated = 0;

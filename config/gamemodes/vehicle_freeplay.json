@@ -10,7 +10,7 @@
     "ORANGE"
   ],
   "goal_value": 999999,
-  "weapon_set_id": 1,
+  "weapon_set_id": 2,
   "force_weapon_set_for_all_actors": false,
   "time_limit_seconds": 999999,
   "time_limit_winner_team": "",

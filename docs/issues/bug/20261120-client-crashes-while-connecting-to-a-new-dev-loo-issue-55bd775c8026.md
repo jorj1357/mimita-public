@@ -848,3 +848,16 @@ Paths: devscripts/dev-loop.py
 Run: 20261203_170530_01
 
 This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-03T23:13:05.577Z — npc-tuning-proof
+
+Additional evidence 2026-12-03 23:12Z: the isolated TDM client AV at `mimita.exe+0xf4be4` recurred today on gen-1009 and gen-1011 runs, independent of the game DLL generation.
+
+- run 20261203_223054 client died at 17:31:52 (crash: mimita.exe+0xf4be4)
+- run 20261203_223110 client died at 17:51:16 (same offset); the server stayed online and produced NPC evidence
+- run 20261203_225103 (gen 1011) client died at 17:51:16/readiness with the same offset
+- run 20261203_230730 (gen 1011 pinned, EXE build 23:03:43Z) did not AV but missed the 2409-tick readiness gate because map load/spawn took ~63 s under host load; client did reach `client.actor.spawn_activated.received` at server tick 3424.
+
+The client AV is pre-existing and not caused by the NPC tuning changes. This issue is the closest match; keep it as the shared owner. No source change was made for it.

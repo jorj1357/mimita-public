@@ -46,3 +46,47 @@ RECOMMENDATION (not claimed here)
 - Keep in_review until attribution/occurrence evidence is fixed and verified in a journal.
 
 Confidence: high (pinned attempt JSON, build current.json/ready.json, journal over_budget + reviewer-wake events, wake queue/claim/launch events, 172-sample timing corpus). No source, build, or runtime behavior changed.
+
+## Scheduled independent review
+
+### 2026-12-03T21:50:52.492Z — build-explainability
+
+A bounded independent review was queued as wake wake-365eeadb1414 after 1213 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-still-open-attribution-not-fixed)
+
+### 2026-12-03T21:57:43.235Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (wake-365eeadb1414), 2026-12-03. Read-only: no source edit, no build/compiler/worker/dev-loop/test/runtime started, no fix or closure claimed. All prior text preserved.
+
+CONCLUSION
+Prior verdict stands. This occurrence was a genuine over-budget but healthy game-DLL build, not a hang; the defect class is (a) the flat 60s budget and (b) incomplete wait evidence, not a runtime fault. New this sweep: the exact attempt artifact behind the original wait is no longer on disk, three of the four attribution gaps still exist in current code, and the duplicate flood grew; the over-budget share in the current timing corpus is lower but not directly comparable.
+
+OBSERVED FACTS
+- Issue state unchanged: readiness ready=true missing=[], state=in_review, score 8, tasks 0, occurrences=0, reviews=1 (only the 2026-11-22 build-wait-reviewer review). `proof list --issue issue-ee4dac126d29` = [] (no proof record on this issue).
+- Original wait row unchanged since 2026-11-22: wait_id game-dll-build:2026-11-22T02:29:36.695Z, elapsed 60.01s, budget 60.0s, stage game_build, build_id 2026-11-21T02:26:50.306117Z, generation null, source_generation 1, request_ids [auto-1], reason = mid-JSON fragment ending ...progress_write_ms:2.358...
+- Artifact durability: the pinned file .dev/build-timings/game-dll-20261122T022936769355Z-e0de53.json cited by the prior review is GONE (oldest retained game-dll timing is 2026-11-24T230934...). The attempt's facts survive only as text in this issue's prior review and in docs/issues/improvement/20261121-account-for-every-dll-build-stage-...issue-136d4553ff92.md:634 (attempt game-dll-20261122T022936769355Z-e0de53, generation 441, total 131.911s). The prior numeric claims are durable prose but no longer re-verifiable from raw JSON.
+- Current code still carries the identity/reason defects (not fixed 11 days later):
+  - dev-loop.py:3919 build_id = self.latest_build (previous artifact); :3920 generation = self.game_build_generation, which is assigned only on publish at :3277, so it is still null in flight.
+  - dev-loop.py:3130 detail = line.rstrip()[-240:] and :3159-3160 game_build_detail = detail for every [GAME_FILE]/[GAME_STAGE] line, so reason can still be a truncated JSON tail.
+  - Partial improvement: :3185 game_build_source_generation is set at build start and :3921 now records it, unlike the original row's source_generation=1.
+  - occurrences still empty: dev-loop.py:3924-3932 skips any wait_id already in reported_wait_ids and calls record_wait_incident only once; the terminal result is never attached.
+- Independent same-day corroboration (different issue): the 2026-12-03T21:39 review of issue-347a8267e201 shows the same defects on in-flight generation 999 (recorded build_id = last published 2026-12-02..., generation=null, reason unreadable mid-JSON), plus no dev-loop.wait.over_budget/reviewer-wake rows for that wait (journal loss).
+- Duplicate flood grew: docs/issues/build-friction now has 398 files matching *wait-over-budget*; the 2026-12-03T21:39 review counted 367 nonterminal Wait over budget issues, 324 game-dll-build. build_friction.py keys uniqueness on wait_id which embeds per-attempt start time, so each >60s full build mints a new issue+wake.
+- Timing corpus now: 457 parsed game-dll-*.json samples, p50 43.093s, p75 133.995s, p90 364.032s, 184 (40.3%) >=60s. Prior review cited 172 samples p50 136.1s p75 377.5s p90 1005.1s, 61% over 60s.
+
+INFERENCE / UNCERTAINTY
+- With p50 43.1s but p75 134.0s, the flat 60s budget now sits between p50 and p75: most builds no longer cross it, but the slow quartile still floods issues. The drop from 61% to 40.3% is not directly comparable because the corpus grew 172->457 and likely now includes small/no-op builds; treat the direction as suggestive, not a measured improvement.
+- Acceptance (reviewer wake queued exactly once for this wait occurrence) is structurally satisfied (one issue per wait_id) but not journal-verifiable for recent occurrences because of the known journal-loss class (issue-6e2d7b91e7d9); occurrences remain unpopulated, so the terminal success is not attached to this issue.
+
+CONTRARY EVIDENCE
+- The original waited-on build was productive and succeeded ~71.9s after the alarm, so this is not evidence of a stall.
+- source_generation is now captured at start, so at least one of the four original attribution gaps has closed; the defect is narrowing, not static.
+
+NEXT DISCRIMINATING CHECK
+- On the next game-dll over-budget occurrence, compare the new issue's evidence generation/build_id/reason against that run's dev-loop.game-build.started build_attempt_id and dev-loop.game-build.result generation. Expected after fix: generation non-null and equal to the in-flight attempt, build_id = in-flight attempt id, reason a human-readable phase line; and confirm dev-loop.wait.over_budget + reviewer-wake rows exist in the run journal. This is the same check the prior review proposed; it remains unmet, so it escalates to owners of issue-9a4503f6ed68 (identity/reason/dedupe), issue-6e2d7b91e7d9 (journal loss), and issue-136d4553ff92 (stage/budget accounting).
+- Do not change the 60s budget or close this issue from a review; owner wake-proof-wait decides dedupe (issue-9a4503f6ed68) and any per-class budget.
+
+Confidence: high for the code/field facts and the artifact-pruning fact (direct file/line reads); medium for the corpus trend because sample composition changed. No source, build, or runtime behavior changed.

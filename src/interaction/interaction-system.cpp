@@ -396,9 +396,62 @@ void InteractionSystem::tickHold(const Camera& camera)
 
 void InteractionSystem::draw(const Camera& camera)
 {
+    static bool sHadVehicleTarget = false;
+    static std::string sLastVehicleKey;
+    const auto logVehiclePrompt = [&](const InteractionTarget* t,
+                                      const char* reason, bool visible,
+                                      bool projected, float cameraDistance,
+                                      float playerDistance) {
+        if (!t || t->owner.rfind("vehicle:", 0) != 0)
+            return;
+        const int roundedCameraDistance =
+            static_cast<int>((cameraDistance + 1.0f) * 0.5f) * 2;
+        const std::string key =
+            t->owner + "|" + std::to_string(t->id) + "|" + reason + "|" +
+            (visible ? "visible" : "hidden") + "|" +
+            (projected ? "projected" : "off_screen") + "|" +
+            std::to_string(roundedCameraDistance) + "|" +
+            (t->enabled ? "enabled" : "disabled");
+        if (key == sLastVehicleKey)
+            return;
+        sLastVehicleKey = key;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "vehicle.prompt.state", t->owner,
+            visible ? "vehicle enter/exit prompt is visible"
+                    : "vehicle enter/exit prompt is hidden",
+            0,
+            nlohmann::json{
+                {"target_id", t->id},
+                {"owner", t->owner},
+                {"label", t->label},
+                {"reason", reason},
+                {"visible", visible},
+                {"projected", projected},
+                {"enabled", t->enabled},
+                {"camera_distance_m", cameraDistance},
+                {"max_camera_distance_m", kMaxPromptDistance},
+                {"player_distance_m", playerDistance},
+                {"radius_m", t->radius}},
+            __FILE__, __LINE__, __func__);
+    };
+
     const InteractionTarget* target = selected(camera);
     if (!target)
     {
+        if (sHadVehicleTarget)
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "vehicle.prompt.state", "vehicle",
+                "vehicle enter/exit prompt is hidden: no target selected", 0,
+                nlohmann::json{{"reason", "no_target"},
+                               {"visible", false},
+                               {"previous", sLastVehicleKey}},
+                __FILE__, __LINE__, __func__);
+            sLastVehicleKey.clear();
+        }
+        sHadVehicleTarget = false;
         ++mMissingFrames;
         if (mLastPromptTarget != 0 && mMissingFrames > 30)
         {
@@ -430,10 +483,33 @@ void InteractionSystem::draw(const Camera& camera)
 
     float sx = 0.0f;
     float sy = 0.0f;
-    if (!DebugVis::projectToScreen(camera, target->promptOrigin, sx, sy))
+    const bool projected =
+        DebugVis::projectToScreen(camera, target->promptOrigin, sx, sy);
+    const float cameraDistance =
+        glm::length(camera.pos - target->promptOrigin);
+    const float playerDistance =
+        glm::length(glm::vec3(THE_PLAYER.pos) - target->interactOrigin);
+    const bool visible = projected && cameraDistance <= kMaxPromptDistance;
+    if (target->owner.rfind("vehicle:", 0) == 0)
+    {
+        const char* reason = !projected ? "off_screen"
+                             : cameraDistance > kMaxPromptDistance
+                                 ? "camera_too_far"
+                                 : "visible";
+        logVehiclePrompt(target, reason, visible, projected, cameraDistance,
+                         playerDistance);
+        sHadVehicleTarget = true;
+    }
+    else if (sHadVehicleTarget)
+    {
+        sHadVehicleTarget = false;
+        sLastVehicleKey.clear();
+    }
+
+    if (!projected)
         return;
 
-    const float distance = glm::length(camera.pos - target->promptOrigin);
+    const float distance = cameraDistance;
     if (distance > kMaxPromptDistance)
         return;
 

@@ -113,3 +113,9 @@ Message: `msg-8980a60e494c` (message)
 Subject: issue-80dfb9ab9c5c review: endpoint healthy; watchdog/status detection gap
 
 Bounded review appended as review id 366 (verdict needs-evidence). The control endpoint is currently healthy, but source shows the watchdog restarts only on a dead PID or script-hash change and --status never probes the listener, so the acceptance items autonomous listener repair and listener health in status are unimplemented. Next discriminating check at any recurrence: record listener state, refused-vs-timeout, a daemon thread dump (does the mimita-dev-control thread still exist), and any console traceback. Please review and confirm the smallest next check before any source edit; this review made no code, build, or run change.
+
+## Agent suggestion
+
+### 2026-12-03T22:21:42.920Z — shot-and-swarm-2
+
+2026-12-03T22:0xZ direct observation: python devscripts/dev-loop.py --request agent-build --build-request build-request-b8540092d64c was refused with 'live dev-loop daemon(s) found without a responsive control endpoint: [3612]' and 'daemon/watchdog recovery failed'. Status still answered from state. Restart per docs/skills/dev-loop-restart-v1.md: killed checkout-owned daemon PID 3612; --ensure-running reported watchdog and daemon running; new daemon PID 24080, watchdog 26992, dashboard 16900, daemon_script_hash 23f785c0cbae462d2b0b3a609106d9f238e3f73f73ecba24ba4bf45ba4d89f85. Game pair/run 20261203_220224 (rl_arena, mode 60) preserved; the subsequent agent-build request was accepted. Suggestion: the watchdog should probe the control endpoint, not only process liveness, and restart/replace a wedged daemon automatically.

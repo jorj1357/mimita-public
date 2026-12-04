@@ -628,6 +628,11 @@ void VehicleSystem::setActiveProfile(const std::string& profileId)
     mActiveProfileId = profileId;
     for (VehicleState& state : mVehicles)
         state.profileId = profileId;
+    // The profile owns the default for the enter/exit prompt; the console
+    // vehicle_exit_prompt command still overrides it for the session.
+    if (VehicleProfileRegistry::ProfilePtr profile =
+            VehicleProfileRegistry::instance().find(profileId))
+        mExitPrompt = profile->exitPrompt;
 }
 
 VehicleProfileRegistry::ProfilePtr VehicleSystem::profileFor(
@@ -1365,10 +1370,30 @@ void VehicleSystem::requestSeat(uint32_t vehicleId, int seat, bool exit)
     mSeatRequestVehicleId = vehicleId;
     mSeatRequestSeat = seat;
     mSeatRequestExit = exit;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "vehicle.seat.request.queued", std::to_string(vehicleId),
+        exit ? "queued a vehicle seat exit request"
+             : "queued a vehicle seat enter request",
+        0,
+        {{"vehicle_id", vehicleId},
+         {"seat", seat},
+         {"exit", exit},
+         {"serial", mSeatRequestSerial},
+         {"networked", MP_CONTEXT.active}});
 }
 
 void VehicleSystem::clearSeatRequest()
 {
+    if (mSeatRequestPending)
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "vehicle.seat.request.clear", std::to_string(mSeatRequestVehicleId),
+            "seat request resolved or cleared", 0,
+            {{"vehicle_id", mSeatRequestVehicleId},
+             {"seat", mSeatRequestSeat},
+             {"exit", mSeatRequestExit},
+             {"serial", mSeatRequestSerial}});
     mSeatRequestPending = false;
     mSeatRequestVehicleId = 0;
     mSeatRequestSeat = -1;
@@ -1387,7 +1412,14 @@ bool VehicleSystem::activateVehicleInteraction(uint32_t vehicleId,
     (void)camera;
     VehicleState* state = find(vehicleId);
     if (!state)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "vehicle.interaction.enter", std::to_string(vehicleId),
+            "vehicle interaction failed: vehicle not found", 0,
+            {{"vehicle_id", vehicleId}, {"result", "no_vehicle"}});
         return false;
+    }
 
     // F should put the local actor in the car. Prefer the driver seat; only
     // fall through to another seat when the driver seat is occupied by another
@@ -1425,8 +1457,31 @@ bool VehicleSystem::activateVehicleInteraction(uint32_t vehicleId,
         const PhysicalEntity* entity =
             PhysicalEntitySystem::instance().find(state->entityId);
         if (!spec || !entity)
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "vehicle.interaction.enter", std::to_string(vehicleId),
+                "vehicle interaction failed: missing spec or entity", 0,
+                {{"vehicle_id", vehicleId},
+                 {"result", "no_spec_or_entity"},
+                 {"template", state->templateId}});
             return false;
-        requestSeat(vehicleId, chooseSeat(), false);
+        }
+        const int chosenSeat = chooseSeat();
+        const glm::vec3 playerPos(THE_PLAYER.pos);
+        const glm::vec3 vehiclePos(entity->transform[3]);
+        requestSeat(vehicleId, chosenSeat, false);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "vehicle.interaction.enter", std::to_string(vehicleId),
+            "vehicle enter requested through the authoritative seat bridge", 0,
+            {{"vehicle_id", vehicleId},
+             {"result", "seat_request"},
+             {"path", "network"},
+             {"seat", chosenSeat},
+             {"distance_m", glm::length(playerPos - vehiclePos)},
+             {"interaction_radius_m", spec->interactionRadius},
+             {"local_player", MP_CONTEXT.localPlayerId}});
         return true;
     }
 
@@ -1444,6 +1499,13 @@ bool VehicleSystem::activateVehicleInteraction(uint32_t vehicleId,
             THE_PLAYER.externalImpulse = glm::vec3(0.0f);
         }
         exitLocalDriver();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "vehicle.interaction.enter", std::to_string(vehicleId),
+            "local driver exited through the interaction", 0,
+            {{"vehicle_id", vehicleId},
+             {"result", "exit_local"},
+             {"path", "local"}});
         return true;
     }
 
@@ -1452,9 +1514,32 @@ bool VehicleSystem::activateVehicleInteraction(uint32_t vehicleId,
     const PhysicalEntity* entity =
         PhysicalEntitySystem::instance().find(state->entityId);
     if (!spec || !entity)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "vehicle.interaction.enter", std::to_string(vehicleId),
+            "local vehicle interaction failed: missing spec or entity", 0,
+            {{"vehicle_id", vehicleId},
+             {"result", "no_spec_or_entity"},
+             {"template", state->templateId}});
         return false;
+    }
 
-    return enterLocalDriver(vehicleId, chooseSeat());
+    const int chosenSeat = chooseSeat();
+    const bool entered = enterLocalDriver(vehicleId, chosenSeat);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "vehicle.interaction.enter", std::to_string(vehicleId),
+        entered ? "local driver entered the vehicle"
+                : "local driver enter failed", 0,
+        {{"vehicle_id", vehicleId},
+         {"result", entered ? "entered_local" : "enter_failed"},
+         {"path", "local"},
+         {"seat", chosenSeat},
+         {"distance_m", glm::length(glm::vec3(THE_PLAYER.pos) -
+                                    glm::vec3(entity->transform[3]))},
+         {"interaction_radius_m", spec->interactionRadius}});
+    return entered;
 }
 
 void VehicleSystem::checkVoidDeath(Player& player, float killZ)
@@ -1741,9 +1826,15 @@ void VehicleSystem::pollLocalVehicleKey(uint32_t tick)
     }
 
     // On foot: F enters the nearest car inside that car's configured
-    // interaction radius.
+    // interaction radius. Log the candidate even when it is out of range so a
+    // silent F press is diagnosable.
+    const glm::vec3 playerPos(THE_PLAYER.pos);
     uint32_t bestId = 0;
+    uint32_t nearestId = 0;
     float bestDistance = std::numeric_limits<float>::max();
+    float bestRadius = 0.0f;
+    float nearestDistance = std::numeric_limits<float>::max();
+    float nearestRadius = 0.0f;
     for (const VehicleState& state : mVehicles)
     {
         const VehicleSpec* spec =
@@ -1753,25 +1844,67 @@ void VehicleSystem::pollLocalVehicleKey(uint32_t tick)
         if (!spec || !entity)
             continue;
         const float distance = glm::distance(
-            glm::vec3(THE_PLAYER.pos), glm::vec3(entity->transform[3]));
-        if (distance > std::max(1.0f, spec->interactionRadius))
-            continue;
-        if (distance < bestDistance)
+            playerPos, glm::vec3(entity->transform[3]));
+        const float radius = std::max(1.0f, spec->interactionRadius);
+        if (distance < nearestDistance)
+        {
+            nearestDistance = distance;
+            nearestId = state.id;
+            nearestRadius = radius;
+        }
+        if (distance <= radius && distance < bestDistance)
         {
             bestDistance = distance;
+            bestRadius = radius;
             bestId = state.id;
         }
     }
-    if (bestId == 0)
-        return;
-    activateVehicleInteraction(bestId, nullptr);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Physics, StructuredLevel::Important,
         "vehicle.seat.key", std::to_string(bestId),
-        "local pilot pressed F to enter the nearest car", tick,
-        {{"vehicle_id", bestId},
-         {"action", "enter"},
-         {"distance_m", bestDistance}},
+        "local pilot pressed F with no car; resolving the nearest vehicle",
+        tick,
+        {{"action", "enter_begin"},
+         {"vehicle_id", bestId},
+         {"nearest_vehicle_id", nearestId},
+         {"nearest_distance_m", nearestDistance},
+         {"nearest_radius_m", nearestRadius},
+         {"player_pos", {playerPos.x, playerPos.y, playerPos.z}},
+         {"prompt_enabled", mExitPrompt},
+         {"networked", MP_CONTEXT.active}},
+        __FILE__, __LINE__, __func__);
+    if (bestId == 0)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.seat.key", std::to_string(nearestId),
+            nearestId == 0
+                ? "F enter rejected: no vehicle exists"
+                : "F enter rejected: nearest vehicle is out of range",
+            tick,
+            {{"action", "enter_rejected"},
+             {"reason", nearestId == 0 ? "no_vehicle" : "out_of_range"},
+             {"nearest_vehicle_id", nearestId},
+             {"nearest_distance_m", nearestDistance},
+             {"nearest_radius_m", nearestRadius},
+             {"player_pos", {playerPos.x, playerPos.y, playerPos.z}}},
+            __FILE__, __LINE__, __func__);
+        return;
+    }
+    const bool activated = activateVehicleInteraction(bestId, nullptr);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Physics, StructuredLevel::Important,
+        "vehicle.seat.key", std::to_string(bestId),
+        activated ? "local pilot requested entry into the nearest car"
+                  : "local pilot F enter failed",
+        tick,
+        {{"action", activated ? "enter_requested" : "enter_failed"},
+         {"vehicle_id", bestId},
+         {"distance_m", bestDistance},
+         {"interaction_radius_m", bestRadius},
+         {"player_pos", {playerPos.x, playerPos.y, playerPos.z}},
+         {"prompt_enabled", mExitPrompt},
+         {"pending_seat_request", hasPendingSeatRequest()}},
         __FILE__, __LINE__, __func__);
 }
 
@@ -4288,10 +4421,16 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
 
     // Settled rest latch. The suspension can leave a few cm/s of vertical
     // creep that keeps the body awake forever; the car then never reports rest
-    // even though it is visually still. When the body is settled on its wheels
-    // (or lying flat on its roof, the only other accepted rest) and nearly
-    // still for 0.5 s, zero the residual velocity and sleep it.
-    const bool settledOnWheels = onGround && up.z > 0.95f;
+    // even though it is visually still. A wheel rest requires all four wheels
+    // on one common contact plane; a partial-wheel or edge pose keeps
+    // simulating. The only other accepted rest is a flat roof.
+    //
+    // Cache note (2026-12-03): this TU was skipped by the object cache after
+    // the rest gate changed. Keep this content edit so the next build
+    // recompiles the source instead of reusing the older object.
+    const bool settledOnWheels =
+        onGround && up.z > 0.95f && grounded == wheelCount &&
+        groundedWheelSupportPlaneOk(state);
     const bool settledOnRoof =
         up.z < -0.90f && grounded == 0 && entity.lastContactedWorld;
     if (settledOnWheels || settledOnRoof)
@@ -4548,7 +4687,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             const float landingSpread = groundedWheelZSpread(state);
             const bool landingPlaneOk =
                 groundedWheelSupportPlaneOk(state);
-            const bool edgeLanding = grounded > 0 && !landingPlaneOk;
+            const bool roofLanding = grounded == 0 && up.z < -0.90f;
+            const bool edgeLanding = !roofLanding && !landingPlaneOk;
             const char* landingParts =
                 contactPartsLabel(grounded, wheelCount);
             const nlohmann::json landingWheels =
@@ -4575,6 +4715,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"contact_parts", landingParts},
                  {"wheel_contact_z_spread_m", landingSpread},
                  {"support_plane_ok", landingPlaneOk},
+                 {"roof_landing", roofLanding},
                  {"edge_contact", edgeLanding},
                  {"wheels", landingWheels},
                  {"angular_speed", glm::length(entity.angularVelocity)},

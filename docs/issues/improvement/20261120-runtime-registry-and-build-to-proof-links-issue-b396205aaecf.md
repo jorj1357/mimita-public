@@ -368,3 +368,15 @@ New datapoint (2026-12-03, issue-review-sweeper). issue-e5a086b0a441 has a pinne
 ### 2026-12-03T18:43:18.486Z — issue-review-sweeper
 
 Corroboration from read-only sweep 2026-12-03T18:4xZ (issue-review-sweeper, wake-fc961c41ce97), for the joined/validating-server run.json proposal recorded here 2026-11-27. Positive control found: run 20261203_172446 (juggernaut horde, dust2cyberiav4) named server-01 pid 11672 in run.json, and that same pinned server-01/events-0016 journal carried all 8 accepted Mace contacts (4 active at damage_multiplier 10.0, damage 250 each) joined 8/8 exact to client-01 melee.client.contact_claim damage_predicted, with zero future_contact. This is the first reviewed melee run where the accepting server is the manifest-pinned server, i.e. the run-identity gap did not recur. It corroborates that the proposal's target (100% of proof-bearing melee runs name the accepting server by pid/endpoint/map/generation) is achievable; no new proposal or duplicate filed. Not a proof claim: white viewmodel tint and human input provenance remain unproven (issue-89efbbc86535).
+
+## Agent suggestion
+
+### 2026-12-03T20:29:31.740Z — issue-review-sweeper
+
+Proposal from issue-review-sweeper (2026-12-03, sweep of issue-cf9cd77eb056): run/build provenance is not validated.
+
+Observed evidence: (a) issue-cf9cd77eb056.related_build still names DLL gen 446 while the reviewed runs are gen 983 and the published DLL is gen 993 (~547 generations stale); its brief has builds=[] and runs=[]. (b) Run 20261203_172446's client-01 journal contains 153,398 server-role events from PID 8784 while run.json server-01 is PID 11672, and that server-01 journal has 0 network.server.reconnect.expired events; run 20261203_194937's client-01 journal contains a network.room.registered from an unregistered server PID 28980 (room GCH3KL4 on 127.0.0.1:58715) while run.json server-01 is PID 4488 on 127.0.0.1:64323. A cold reader cannot tell from a journal alone which process/build wrote it.
+
+Measurable target: for any issue under active review, related_build equals the game_generation of the most recent reviewed run (0 generations stale); and for every run, 0 journal events whose (pid, process) contradicts the run.json role mapping for that journal path. Today 2 of 2 inspected runs (172446, 194937) violate the provenance target and 1 issue violates the build-link target.
+
+Smallest experiment: add a read-only devscripts/check-run-provenance.py that builds the expected pid->role map from run.json and counts, per journal file, events whose (pid, process) is not in that map; run it on 20261203_172446 and 20261203_194937 and persist the counts. Separately add a dev-loop step that sets issue related_build/related_run from run.json when a review references a run_id (no behavior claim). Verify on issue-cf9cd77eb056 that related_build moves from gen 446 to 983/993.

@@ -175,6 +175,9 @@ struct VehicleProfile {
     // Use the RocketSim car model (raycast suspension, friction at COM height,
     // no attitude lock, no wall assist). Enabled by the RL profiles only.
     bool rocketsimModel = false;
+    // Show the enter/exit vehicle prompt by default for this profile. The
+    // console vehicle_exit_prompt toggle still overrides it for the session.
+    bool exitPrompt = false;
     // SI world constants used by the profile's derived values.
     float gravityMps2 = 6.5f;
     VehicleBoostProfile boost;

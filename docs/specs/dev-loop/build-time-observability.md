@@ -90,6 +90,12 @@ during the attempt. Whole-game DLL attempts additionally report `build_cause`
 (`no_op`, `changed_sources`, `header_fanout`, `identity`, `mixed`, or `rebuild`),
 `changed_sources`, `changed_headers`, `changed_header_fanout`,
 `header_fanout_top` (bounded top dependents), and `identity_wrapper_count`.
+Their immutable worker metrics also include the integer
+`pending_compile_tasks` from the matching attempt's latest progress snapshot.
+It counts queued and in-flight compile tasks, is zero for a completed no-op or
+drained successful build, and is null when progress cannot be matched to the
+attempt. This complements the live dashboard count and makes the terminal
+attempt record auditable.
 Whole-game attempts also report `source_snapshot`, the per-attempt immutable
 source tree used by the worker; `source_root` in the worker record identifies
 the same tree. Snapshot creation time is separate from manifest, compile, and

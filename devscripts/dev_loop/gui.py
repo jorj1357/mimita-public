@@ -29,6 +29,7 @@ APP_USER_MODEL_ID = "MiMITA.DevLoop.Dashboard"
 UI_STATE_PATH = Path(__file__).resolve().parents[2] / ".dev" / "dashboard-ui.json"
 _LIVE_ACTIVATION_CACHE: dict[str, dict] = {}
 _RECENT_GAME_GENERATIONS_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_FAILED_BUILD_METRICS_CACHE: dict[str, dict] = {}
 _HOST_RESOURCE_PROBE = None
 _CONFIGURED_LAUNCH_MODES_STAMP: tuple[int, int] | None = None
 _CONFIGURED_LAUNCH_MODES_CACHE: list[dict[str, str]] | None = None
@@ -486,12 +487,50 @@ def _recent_game_generations(root: Path) -> list[dict]:
     except OSError:
         return []
     recent = []
+    root_resolved = root.resolve()
     for path in paths:
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if isinstance(item, dict) and item.get("generation") is not None:
+        if not isinstance(item, dict):
+            continue
+        if item.get("success") is False:
+            worker_metrics = item.get("worker_metrics")
+            worker_metrics = worker_metrics if isinstance(worker_metrics, dict) else {}
+            if worker_metrics.get("metrics_source") not in (
+                    "worker_progress", "attempt_timeline"):
+                attempt_id = str(item.get("build_attempt_id") or "")
+                cache_id = f"{root_resolved}|{attempt_id}"
+                recovered = _FAILED_BUILD_METRICS_CACHE.get(cache_id)
+                if recovered is None and attempt_id and item.get("timeline_jsonl"):
+                    timeline_path = (root_resolved / str(item["timeline_jsonl"])).resolve()
+                    try:
+                        timeline_path.relative_to(root_resolved)
+                    except ValueError:
+                        timeline_path = None
+                    if timeline_path is not None:
+                        try:
+                            try:
+                                from .game_build import _attempt_timeline_metrics
+                            except ImportError:
+                                from game_build import _attempt_timeline_metrics
+                            recovered = _attempt_timeline_metrics(
+                                timeline_path, attempt_id)
+                        except (ImportError, OSError, ValueError):
+                            recovered = None
+                        if recovered:
+                            _FAILED_BUILD_METRICS_CACHE[cache_id] = recovered
+                            while len(_FAILED_BUILD_METRICS_CACHE) > 32:
+                                _FAILED_BUILD_METRICS_CACHE.pop(
+                                    next(iter(_FAILED_BUILD_METRICS_CACHE)))
+                if recovered:
+                    item["worker_metrics"] = {**worker_metrics, **recovered}
+                    if recovered.get("phase_durations_ms"):
+                        item["phase_durations_ms"] = recovered["phase_durations_ms"]
+                    if recovered.get("cache_invalidations"):
+                        item["cache_invalidations"] = recovered["cache_invalidations"]
+        if item.get("generation") is not None or item.get("success") is False:
             recent.append(item)
     result = recent[:5]
     _RECENT_GAME_GENERATIONS_CACHE[cache_key] = (
@@ -855,12 +894,17 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
             progress.get("subphase_elapsed_ms"), (int, float)):
         subphase_elapsed = float(progress["subphase_elapsed_ms"]) / 1000.0
     compiled = int(progress.get("compiled") or 0)
-    show_compile_count = active and phase == "COMPILE" and source_total > 0
-    attempt_display = (f"COMPILED {compiled}/{source_total}"
-                       if show_compile_count else f"ATTEMPT {total_text}")
+    pending_compile_count = progress.get("pending")
+    pending_compile_count = (int(pending_compile_count)
+                             if isinstance(pending_compile_count, int)
+                             and pending_compile_count >= 0 else None)
+    show_compile_count = (active and phase == "COMPILE"
+                          and pending_compile_count is not None)
+    attempt_display = f"ATTEMPT {total_text}"
     timer = (f"G{generation}  ·  {attempt_display}  ·  {'RUNNING' if active else 'TOTAL'}"
              if generation else f"DLL build  ·  {attempt_display}  ·  {'RUNNING' if active else 'TOTAL'}")
-    timer += (f"\nPHASE {phase}" if show_compile_count
+    timer += (f"\nPHASE {phase} {phase_text} · COMPILED {compiled} / "
+              f"{pending_compile_count} LEFT TO COMPILE" if show_compile_count
               else f"\nPHASE {phase} {phase_text}")
     if subphase:
         subphase_text = (_format_duration(subphase_elapsed)
@@ -3186,19 +3230,58 @@ def run(status_provider: Callable[[], dict],
                 metrics = item.get("worker_metrics") if isinstance(item.get("worker_metrics"), dict) else {}
                 phases = item.get("phase_durations_ms") if isinstance(item.get("phase_durations_ms"), dict) else {}
                 total_seconds = float(item.get("total_seconds") or 0)
-                phase_value = lambda key: float(phases.get(key) or 0) / 1000.0
-                publish_seconds = phase_value("publish") or float(metrics.get("publish_seconds") or 0)
+                partial = metrics.get("metrics_source") == "attempt_timeline"
+
+                def phase_text(key, metric_key):
+                    value = phases.get(key)
+                    if value is None:
+                        value = metrics.get(metric_key)
+                        if value is not None:
+                            return f"{float(value):.1f}"
+                    return (f"{float(value) / 1000.0:.1f}"
+                            if value is not None else "?" if partial else "0.0")
+
+                result_label = (
+                    (f"FAILED attempt (last published G{item.get('generation')}): "
+                     if item.get("generation") is not None
+                     else "FAILED attempt (no published DLL): ")
+                    if item.get("success") is False
+                    else f"G{item.get('generation')}: ")
                 lines.append(
-                    f"  G{item.get('generation')}: {total_seconds:.1f}s · "
-                    f"{float(metrics.get('changed_source_preflight_seconds') or 0):.1f} · "
-                    f"{float(metrics.get('object_scan_seconds') or 0):.1f} · "
-                    f"{float(metrics.get('compile_seconds') or 0):.1f} · "
-                    f"{float(metrics.get('link_seconds') or 0):.1f} · {publish_seconds:.1f}s")
+                    f"  {result_label}{total_seconds:.1f}s · "
+                    f"{phase_text('changed_source_preflight', 'changed_source_preflight_seconds')} · "
+                    f"{phase_text('object_cache_scan', 'object_scan_seconds')} · "
+                    f"{phase_text('compile', 'compile_seconds')} · "
+                    f"{phase_text('link', 'link_seconds')} · "
+                    f"{phase_text('publish', 'publish_seconds')}s")
                 changed = item.get("changed_paths") or []
+                pending_compile_tasks = metrics.get("pending_compile_tasks")
+                pending_text = (
+                    f" / pending {pending_compile_tasks}"
+                    if isinstance(pending_compile_tasks, int)
+                    and pending_compile_tasks >= 0 else "")
                 lines.append(
                     f"    changed {', '.join(map(str, changed[:2])) or 'unknown'} · "
-                    f"compiled {metrics.get('compiled', '?')} / skipped {metrics.get('skipped', '?')} · "
+                    f"compiled {metrics.get('compiled', '?')} / reused {metrics.get('skipped', '?')}"
+                    f"{pending_text} · "
                     f"{item.get('build_attempt_id', '')}")
+                if metrics.get("metrics_source") == "attempt_timeline":
+                    lines.append("    partial metrics reconstructed from this attempt's timeline")
+                header_fanout = metrics.get("changed_header_fanout")
+                if isinstance(header_fanout, dict) and header_fanout:
+                    entries = [f"{path} ({count})" for path, count in
+                               list(header_fanout.items())[:5]]
+                    if len(header_fanout) > 5:
+                        entries.append(f"+{len(header_fanout) - 5} headers")
+                    lines.append("    measured header fanout: " + " · ".join(entries))
+                else:
+                    notes = item.get("notes") if isinstance(item.get("notes"), list) else []
+                    estimate = next((note.get("header_fanout") for note in notes
+                                     if isinstance(note, dict)
+                                     and isinstance(note.get("header_fanout"), int)), None)
+                    if estimate is not None:
+                        lines.append(
+                            f"    header fanout estimate (build note): {estimate}")
                 subphases = item.get("subphase_durations_ms")
                 if isinstance(subphases, dict) and subphases:
                     nested = [f"{str(name).replace('_', ' ')} {float(duration) / 1000:.2f}s"

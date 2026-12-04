@@ -648,6 +648,18 @@ owner was reached.
   new car. The runtime spawn is replicated by the existing vehicle spawn event.
 - The isolated mode-60 test path must reach an Active, seated car that emits
   `vehicle.input.local`; a run that only connects is not a playable test.
+- Mode 60 sets `MIMITA_NPC_NAV_PREWARM=0` as a test-scoped workaround for the
+  startup stall tracked by `issue-285dfe0720b5`. The default prewarm behavior is
+  unchanged in every other mode; remove the override when the root cause is
+  fixed.
+- The enter/exit prompt default is profile data: `exitPrompt` in the vehicle
+  profile (`true` for `rl_soccar_freeplay`). The console
+  `vehicle_exit_prompt on|off` still overrides it for the session. F works
+  whether or not the prompt is visible.
+- `vehicle.prompt.state` logs why the prompt is visible or hidden (no target,
+  off screen, camera too far) and `vehicle.seat.key` / `vehicle.interaction.enter`
+  / `vehicle.seat.request.*` / `vehicle.seat.server_enter` trace every F
+  enter/exit attempt so a silent popup or failed entry is attributable.
 
 ## 12. Arena authoring (2026-11-05)
 
@@ -873,7 +885,7 @@ broken.
 |---|---|---|---|
 | Speed / rpm readout | `hud_speed on\|off` (no argument toggles) | off | Draws `43 km/h   1234 rpm` |
 | Engine / gear / diff readout | `hud_car_assist on\|off` (no argument toggles) | off | Draws `ENGINE ON/OFF  AUTO/MANUAL  GEAR n  DIFF x` above the speed line |
-| Enter/exit vehicle prompt | `vehicle_exit_prompt on\|off` (no argument toggles) | off | Shows the `enter seat` / `exit vehicle` prompt |
+| Enter/exit vehicle prompt | `vehicle_exit_prompt on\|off` (no argument toggles) | profile `exitPrompt` (freeplay `true`) | Shows the `enter seat` / `exit vehicle` prompt |
 
 - **F enters the nearest car when on foot and exits when seated**, independently
   of the prompt. It logs `vehicle.seat.key` with the action, distance, and
@@ -1373,9 +1385,13 @@ novel handling on their own.
 
 ## 21. Free play and command surface (2026-11-27)
 
-- Mode 60 is free play on arena2. D-pad left throws the ball at the local car:
+- Mode 60 is free play on the launch mode's arena map (`rl_arena` for the
+  dev-loop freeplay mode). D-pad left throws the ball at the local car:
   `speed = clamp(12 + 0.35 * distance, 12, 50)`, aimed at the car's nose. It logs
   `arena.freeplay.throw` with the distance, speed, and tick.
+- `va_car_spawn` spawns one driverless, teamless arena car at the nearest free
+  kickoff so a carless pilot can press F and drive. It logs
+  `vehicle.server.spawned` with `authored_id="va_car_spawn"`.
 - `ball_set <x> <y> <z> [vx vy vz [wx wy wz]]` is server-authoritative. A
   client-side placement is overwritten; the command belongs on the server.
 - `ball_status` logs one `arena.ball.status` sample on request.
@@ -1524,3 +1540,16 @@ isolated client never sent `SpawnAck`, so auto-seat was gated out. The user
 requires rl_arena, F in/out, and an agent-testable mode.
 Evidence/context: `ctx-b733b693c201`; `issue-e5a086b0a441`;
 `issue-5874787922c2`; runs `20261203_194527`, `20261203_194937`.
+
+### 2026-12-03 - Controls frozen after runtime acceptance
+
+Decision: freeze keyboard/controller controls as working on generation 1007
+(run `20261203_220633`). Drive, reverse, steer, air axes, seat in/out, R3 and
+right-stick swivel are accepted by the user. The freeplay enter/exit prompt is
+on by default through the profile's `exitPrompt: true`, with the console toggle
+as override; F works even when the prompt is hidden. Add prompt/seat tracing and
+stop control changes here.
+Rationale: the user confirmed driving and reverse and asked to keep this state.
+Remaining ball position divergence is a physics/replica issue, not controls.
+Evidence/context: `ctx-b733b693c201`; `issue-4b39c4193cd7`;
+`issue-e5a086b0a441`; run `20261203_220633`.

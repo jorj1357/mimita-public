@@ -21,6 +21,8 @@ struct NpcTechniqueTuning
         bool enabled = true;
         float optionalChance = 0.15f;
         float optionalCooldownSeconds = 6.0f;
+        float abilityCooldownMaxSeconds = 0.80f;
+        float abilityCooldownMinSeconds = 0.18f;
         float minDistanceM = 10.0f;
         float closeRangeM = 8.0f;
         float lowHealthFraction = 0.35f;

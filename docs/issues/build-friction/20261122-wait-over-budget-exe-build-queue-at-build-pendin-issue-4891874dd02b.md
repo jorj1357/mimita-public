@@ -113,3 +113,9 @@ CORRECTED ROOT CAUSE
 
 NEXT DISCRIMINATING CHECK (supersedes the 'dormant' framing; rest of review id 693 stands)
 - Confirm whether the exe-build-queue branch now skips recording while game_build_worker is active (or game_build_status=='building'). If it does not, the smallest fix is to skip or fold the exe-build-queue wait into the game-dll-build wait and record queue_started_utc plus the blocking build_attempt_id/generation as first-class fields. That both removes this false-positive source and reduces duplicate wait issues. No source, build, or run changed here.
+
+## Agent suggestion
+
+### 2026-12-03T22:00:23.617Z — build-wait-reviewer
+
+New occurrence of the false-positive class documented in review 694, recorded at issue-845cbc5375de (review 775): wait exe-build-queue:16269.370, stage build_pending, elapsed 60.243s, opened 2026-12-03T21:32:11Z. It fired while game-DLL attempt game-dll-20261203T213047026620Z-6d0bb1 (build-request-6574bb61e546, rl-controls, gen 1004) held the slot from 21:30:47Z to ~21:35:10Z. The current tree still lacks a guard: check_wait_budget (devscripts/dev-loop.py:3889-3906) keys only on build_pending + pending_build_since_monotonic and does not consult game_build_worker/game_build_status, and start_build_worker still returns while game_build_worker is active (4049-4050). New variant detail: reason is the constructor idle default and request_ids is empty because _queue_build_if_needed (3074-3082) sets build_pending without a request id or truthful active_build_detail. This strengthens the review-694 fix (fold/skip exe-build-queue while a game-DLL build is active, carry queue_started_utc + blocking attempt + run_id). No code changed here; not claiming the fix.

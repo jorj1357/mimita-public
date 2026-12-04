@@ -576,7 +576,7 @@
       "name": "Vehicle Arena - Rocket League Free Play",
       "server_args": ["--mode", "vehicle_freeplay", "--gamemode", "vehicle_freeplay", "--no-npcs"],
       "client_args": ["--map", "rl_arena"],
-      "env": {"MIMITA_INPUT_CAPTURE": "always"},
+      "env": {"MIMITA_INPUT_CAPTURE": "always", "MIMITA_NPC_NAV_PREWARM": "0"},
       "map": "rl_arena",
       "expect_map": "rl_arena",
       "expect_mode": "vehicle_freeplay",

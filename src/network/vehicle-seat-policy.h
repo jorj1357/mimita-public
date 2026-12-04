@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <string>
 
+namespace MimitaNet {
+
 // Vehicle Arena and Vehicle Freeplay share the arena car rules.
 bool isVehicleArenaMode(const std::string& modeId);
 
@@ -21,3 +23,5 @@ void serverRequestPlayerCarSpawn(uint32_t playerId);
 void serverResetSeatPolicyForPlayer(uint32_t playerId);
 void serverConsumeSeatPolicyForPlayer(uint32_t playerId);
 bool serverSeatPolicyConsumed(uint32_t playerId);
+
+} // namespace MimitaNet

@@ -2483,8 +2483,10 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             // A map change replaces the authoritative world. Drop every remote
             // actor/projectile from the previous map before the new snapshots
             // arrive; otherwise ghosts render against the new map.
-            if (ctx.requiredMapId != mc->mapId)
+            if (ctx.requiredMapId != mc->mapId) {
                 mpClearRemoteWorldState(ctx, "map-change");
+                DisasterEnvironment::instance().reset();
+            }
             // Re-arm the existing map-sync (engine-tick-net) so it loads the
             // new map and re-sends CLIENT_MAP_READY with the fresh id.
             ctx.requiredMapId = mc->mapId;

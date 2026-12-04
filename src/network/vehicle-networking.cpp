@@ -1922,10 +1922,35 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
     {
         for (auto& [playerId, player] : players)
         {
-            if (player.dead || player.seatedVehicleId != 0 ||
-                player.spawnState != ServerPlayer::Active ||
-                serverSeatPolicyConsumed(player.id))
+            const bool blockedDead = player.dead;
+            const bool blockedSeated = player.seatedVehicleId != 0;
+            const bool blockedInactive =
+                player.spawnState != ServerPlayer::Active;
+            const bool blockedPolicy =
+                serverSeatPolicyConsumed(player.id);
+            if (blockedDead || blockedSeated || blockedInactive ||
+                blockedPolicy)
+            {
+                // Bounded gate trace so an unseated freeplay player is
+                // attributable without per-tick spam.
+                static uint32_t sLastAutoSeatGateTick = 0;
+                if (tick - sLastAutoSeatGateTick >= 300u)
+                {
+                    sLastAutoSeatGateTick = tick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Network, StructuredLevel::Important,
+                        "vehicle.auto_seat.gate", std::to_string(player.id),
+                        "freeplay auto-seat gate blocked", tick,
+                        {{"player_id", player.id},
+                         {"dead", blockedDead},
+                         {"seated", blockedSeated},
+                         {"seated_vehicle_id", player.seatedVehicleId},
+                         {"spawn_state", static_cast<int>(player.spawnState)},
+                         {"policy_consumed", blockedPolicy},
+                         {"mode", serverGamemodeState().matchMode}});
+                }
                 continue;
+            }
             VehicleState* best = nullptr;
             float bestDistance = std::numeric_limits<float>::max();
             for (VehicleState& vehicle : VehicleSystem::instance().vehiclesMutable())
@@ -2613,6 +2638,8 @@ void handleVehicleSeatRequest(SOCKET sock, const char* buffer, int bytes,
         {{"vehicle_id", pkt->vehicleId},
          {"actor_id", player.id},
          {"seat", pkt->seat},
+         {"request_serial", pkt->requestSerial},
+         {"template", vehicle->templateId},
          {"position", {player.pos.x, player.pos.y, player.pos.z}}});
 }
 

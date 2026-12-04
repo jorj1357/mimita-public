@@ -177,6 +177,7 @@ void mpProcessPhysicalEntitySpawnEventPacket(
             existing->orientation = glm::normalize(orientation);
             existing->renderModel = (event->reserved & 1u) != 0;
             existing->collisionBox = (event->reserved & 2u) != 0;
+            existing->collidesWithActors = (event->reserved & 8u) == 0;
             if (existing->collisionBox)
                 existing->shape = PhysicalEntityShape::Box;
         }
@@ -189,6 +190,7 @@ void mpProcessPhysicalEntitySpawnEventPacket(
     e->halfExtents = halfExtents;
     e->renderModel = (event->reserved & 1u) != 0;
     e->collisionBox = (event->reserved & 2u) != 0;
+    e->collidesWithActors = (event->reserved & 8u) == 0;
     // The arena ball keeps its gameplay identity on the client. The camera and
     // arena rules look it up by persistenceId; a replicated sphere would
     // otherwise be just "runtime-physical-N" and ball cam would freeze.

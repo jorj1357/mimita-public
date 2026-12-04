@@ -502,3 +502,51 @@ NEXT DISCRIMINATING CHECK (smallest)
 - Once the in-flight build/edits settle, start ONE pinned Horde run on the exact current generation (generation 974 or newer) with the same profile and record ONE proof for task intake-73dd62d8fcae. Attach a persisted aggregate report (for example a measure-events.py preset) because the current proof predicate is single-field. Required pass: 100 living NPCs plus a recorded human count; 0 npc.below-map.respawned; 0 npc.movement-progress-failed below 0.5 m per 10 s; no >1 s weapon-cycle cluster above a stated threshold (or a stated per-actor first-fire spread); client frame p50 <=4.17 ms or an explicit human-accepted lower target; server tick p95 within budget. Do not self-approve.
 
 TASK/PROOF STATE: leave task intake-73dd62d8fcae open. No valid proof exists for the current source. No source, build, or runtime-control edits were made in this review.
+
+## Scheduled independent review
+
+### 2026-12-03T21:30:22.575Z — npc-tuning-build
+
+A bounded independent review was queued as wake wake-c21ef372e421 after 1208 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_fresh_proof)
+
+### 2026-12-03T21:41:24.121Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review (read-only; no source, build, close, or runtime-control changes; no fix claimed). Wake wake-c21ef372e421, 2026-12-03T21:3xZ.
+
+EVIDENCE READ
+- Issue readiness: ready=true, missing=[], state=in_review, task intake-73dd62d8fcae open and unassigned.
+- proof status for intake-73dd62d8fcae: 3 rows, all generation 893 / run 20261129_190101. task-proof-9e825d66e7a9 result=stale ("source changed: src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp"); task-proof-b52b938306c6 and task-proof-37c80541eb95 result=unproven ("journal event predicate not found"). No proof row references any generation >= 983 or any 2026-12-03 run.
+- Current published game generation at review: 1005 (build/game/current.json, generated 2026-12-03T21:38:07Z; changed src/game/server-policy-module.cpp, src/network/server-npcs.cpp). Working tree HEAD 5803d2b7; src/npc/npc.cpp, npc-behavior.cpp, npc-combat.cpp, npc-navigator.cpp, npc-traversal.cpp and src/npc/npc-technique-tuning.h are modified with mtimes 2026-12-03T20:26-20:35Z, later than every horde run cited below. A scan of logs/**/run.json for horde/juggernaut modes with game_generation >= 1000 returned 0 rows, so no horde run exists on the current generation.
+- Newest 100-NPC horde evidence: generation 983 runs 20261203_181925 (stopped) and 20261203_172446 (manifest still "online"; dev-loop run=NOT RUNNING, so stale). The newer gen 987 horde-labeled launch 20261203_190040 is a 5-NPC networking-validation run (--npcs 5, launch_mode 44) that failed early with "client did not observe active mode after 20040 server ticks (max_tick_stall_ms=414.0)" and server/client exit_code 1; it is not a 100-NPC acceptance run.
+
+OBSERVED FACTS (gen 983; run 20261203_181925 steady-state journal segment t=1820-1906 s, 36,269 server events; run 20261203_172446 t=2930-3134 s, 51,717 server events)
+1. NPCs are moving, not frozen: last npc.movement-metric per actor in 181925 (97 actors): freeze_count min 0 / p50 0 / p90 0 / max 1 (0 of 97 at p90; 1 actor with any freeze); life_average_planar_speed_mps min 6.44 / p50 14.18 / p90 16.81 / max 24.80. In 172446 (95 actors): freeze_count max 0; life_average_planar_speed_mps p50 11.76.
+2. Goal progress is not demonstrated and local loitering/circling persists: objective_known=false for 97/97 (181925) and 95/95 (172446), objective_distance_m=-1 for all. 181925 max_local_dwell_seconds p50 7.30 / p90 17.22 / max 37.92 and life_path_efficiency p50 0.128 / min 0.023. 172446 max_local_dwell_seconds p50 13.70 / p90 28.06 / max 62.97 and life_path_efficiency p50 0.047 / min 0.004.
+3. Wall/floor trapping persists: 181925 npc.below-map.respawned=12 across 11 actors, from_z 2271-2286 vs map_floor_z 2295.31; 172446=5 across 5 actors. npc.stuck-episode=648 across 96/97 metric actors (181925) and 1122 across 95 actors (172446).
+4. Movement-progress failures persist: 181925 npc.movement-progress-failed=22 across 15 actors, commit_seconds=10.0, progress_distance min 0.025 / p50 0.377 / max 0.499 m. 172446=96 across 37 actors, progress_distance min 0.007 / p50 0.376 / max 0.494 m.
+5. Navigation backend is healthy: 181925 npc.nav.result 1564/1564 success, backend_authoritative=recast_detour; npc.nav.no-route-progress=0; npc.nav-plan-failed=12; npc.nav.budget-exhausted=1. 172446 3541/3541 success, no-route-progress=0.
+6. Spawn/first-fire clustering persists but smaller than the 98-actor 1 s cluster recorded on generation 973: 181925 first npc.weapon-cycle at t=1820.19 with 16 distinct actors in the first second and 47 within 10 s; largest same-second distinct-actor bucket = 22. npc.projectile-created=242, max same tick=3, max same second=13. 172446 npc.projectile-created=7 in the window (0 npc.weapon-cycle rows).
+7. Server tick health is mixed: 181925 last window p50 8.12 / p95 40.39 / max 107.47 ms at npcs=99, over_100ms_count=1 in that window but 128 over-100 ms ticks summed across 82 windows, max total 581.91 ms. 172446 last window p50 55.74 / p95 101.33 ms, 257 over-100 ms ticks summed across 182 windows, max total 15,079.8 ms.
+8. Client performance on 181925: performance.frame-slice=118 slices / 1,467 frames, all 1,467 frames over budget; slice frame_p50_ms min 6.92 / median 17.21 / max 93.94 (last slice p50 7.43). This does not demonstrate a 240 FPS target; the median slice is ~58 FPS.
+9. Jitter/outline symptoms are not measured in these runs: 181925 client has only 8 actor.replica.trace and 8 player_visuals.outline_pose_verdict events; the 172446 client journal segment has 0. Neither server journal contains npc.horde.acceptance or an equivalent aggregate acceptance event.
+
+INFERENCE / UNCERTAINTY
+- The stale/unproven proof rows predate the current source and cannot support completion. The gen 983 runs are newer evidence but also predate current generation 1005 and the uncommitted 20:26-20:35Z NPC edits, so they prove neither fixed nor regressed on current source.
+- freeze_count ~0 is contrary evidence for literal "sitting still", but low life_path_efficiency plus high max_local_dwell and near-universal stuck episodes are consistent with the user's "running around in circles / blocked for long intervals" report. Without per-tick objective-relative ground truth they do not prove goal progress or its absence.
+- The 22-actor 1 s fire cluster may be an initial re-arm/visit cadence rather than a spawn volley; per-actor first-fire reason/timing is needed to distinguish. Same-tick projectiles are bounded at 3.
+
+CONTRARY EVIDENCE (do not overstate failure)
+- Recast navigation is healthy (100% route success, 0 no-route-progress in both runs) and most NPCs move at ~12-14 m/s.
+- Spawn volley appears reduced vs the prior 98-actor 1 s cluster.
+- Server p95 is often under 50 ms; only occasional >100 ms ticks and a few multi-second spikes.
+
+NEXT DISCRIMINATING CHECK (smallest)
+- One pinned Juggernaut Horde 100-NPC run on the exact current generation (1005 or newer) once the in-flight builds/edits settle, using the same horde profile, and ONE recorded proof for task intake-73dd62d8fcae. Because the proof predicate is single-field, add/confirm one aggregate acceptance event (e.g. npc.horde.acceptance) with fields active_npcs, human_count, objective_known_ratio, progress_failed_actors, below_map_respawns, stuck_actor_count, max_local_dwell_p90_s, first_fire_spread_s, path_efficiency_p50, client_frame_p50_ms, server_tick_p95_ms, pass. Pass requires: 100 living NPCs plus recorded human count; objective_known_ratio=1 (or an explicit instrumentation exemption); 0 below-map respawns; 0 progress failures below 0.5 m per 10 s; a stated bound on stuck actors and dwell; no >1 s weapon cluster above a stated threshold (or a stated first-fire spread); client frame p50 <=4.17 ms or a human-accepted lower target; server p95 within budget; and the client journal actually emitting actor.replica.trace/outline and frame-slice in the same run. Do not self-approve.
+
+TASK/PROOF STATE: leave task intake-73dd62d8fcae open and unassigned; no valid proof exists on current source. No source, build, or runtime-control edits were made in this review.

@@ -4,7 +4,12 @@ Date: 2026-12-03.
 Lane: **survive-disaster-primitives**.
 Parallel lane: **survive-core**
 (`docs/handoffs/2026-12-03-survive-core-handoff.md`).
-Status: **spec complete, no primitive runtime code has been written.**
+Status: **implementation in progress (2026-12-03 20:50 UTC).** Runtime, packages,
+packets, client presentation, and the single tick hook exist. Compile/proof is
+pending; see issue `issue-18d36b1868bd` for build evidence. The core lane is
+active in the same tree and owns the loop/roster/selection; this lane's single
+call site is `simulateSharedNpcs`, which self-arms from the replicated disaster
+active flag.
 
 Read first:
 
@@ -19,6 +24,25 @@ Read first:
 - `docs/specs/effects/effects.md`
 - `docs/specs/destructible-world/weldable-block-structures.md` (later)
 - `docs/specs/vehicles/vehicles.md` (physics dependency only)
+
+## Implementation state (2026-12-03 21:00 UTC)
+
+- `src/gamemode/disaster-primitives.{h,cpp}` exists with the five hooks and the
+  first compiled primitive set (`spawn_physics_body`, `spawn_npc`,
+  `contact_damage`, `fog`, `cleanup`).
+- `src/gamemode/disaster-package.{h,cpp}` loads and validates
+  `config/disasters/<catalog>/<id>/config.json`; bad packages are skipped.
+- `config/disasters/survive/avalanche/config.json` and
+  `config/disasters/survive/jason_fog/config.json` are authored.
+- Packets 84/85 (`PACKET_DISASTER_WORLD_EFFECT`,
+  `PACKET_DISASTER_ENVIRONMENT`) and the client handlers exist.
+- The client fog override lives in `gamemode/disaster-environment.*` and is
+  applied by `render-world-mesh.cpp`.
+- Core owns the `server-gamemode.cpp` call sites (Begin at GO, Tick in ACTIVE,
+  one RESULTS cleanup tick, Validate in `prepareSurviveRound`). The runtime is
+  also self-arming and idempotent.
+- Compile/proof is pending. See `issue-18d36b1868bd` and
+  `docs/changelog/2026-12-03/20261203_2100-survive-disaster-primitives-runtime.md`.
 
 ## Task
 

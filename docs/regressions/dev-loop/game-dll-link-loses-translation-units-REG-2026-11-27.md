@@ -179,3 +179,21 @@ Remediation used: the object cache `b10e3a31b3ae8637` was quarantined
 (`b10e3a31b3ae8637.bak-20261128T235723Z`, preserve as evidence) and a clean
 rebuild requested. No source change was required; the defensive iterator
 restructure in `adoptNewServerNpcs` is harmless hygiene, not the fix.
+
+## Occurrence 2026-12-03 — changed source skipped, then the build daemon died
+
+- Attempt `game-dll-20261203T220707575424Z-de96d1` (request
+  `build-request-b8540092d64c`) compiled `src/vehicles/vehicle-system.cpp`
+  successfully (266.6 s), but the dev-loop daemon exited `0xFFFFFFFF`
+  mid-attempt. No link, no publish, no postmortem.
+- The next build (request `build-request-a05f76e11f9a`, generation 1009)
+  skipped `vehicle-system.cpp`. `changed_paths` contained only
+  `src/game/server-runtime-module.cpp`; the cached object mtime was
+  `2026-12-02 23:03:50`, while the source edit was `2026-12-03 22:06:23Z`.
+- Generation 1009 therefore does not contain the four-wheel rest gate, even
+  though the source and the earlier compile both did.
+- Remediation in progress: a comment-only content edit in
+  `vehicle-system.cpp` forces a recompile; build note `9bc9d08d38f5`,
+  request `build-request-7a1ce9708e00`. If the next attempt still skips the
+  source, quarantine object cache `b10e3a31b3ae8637` rather than chasing the
+  code.

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <string>
@@ -260,7 +261,25 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
     // shares the default capsule, so one bake serves all of them.
     double recastPrepareMs = 0.0;
     bool recastPrepared = false;
-    {
+    // P0 2026-12-03: the synchronous recast bake corrupts the startup heap and
+    // can leave the server hung before the gameplay port is published. Skip it
+    // by default; the async prewarm in the NPC module (or the navigator's
+    // first-query fallback) owns the bake. An explicit opt-in remains for a
+    // controlled experiment.
+    const char* recastSyncEnv = std::getenv("MIMITA_NPC_NAV_SYNC_BAKE");
+    const bool recastSyncBakeEnabled =
+        recastSyncEnv && (std::string(recastSyncEnv) == "1" ||
+                          std::string(recastSyncEnv) == "true");
+    if (!recastSyncBakeEnabled) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "server.policy.recast.prepare-skipped", mapName,
+            "synchronous recast startup bake skipped; async prewarm owns the bake", 0,
+            nlohmann::json{{"map", mapName},
+                           {"triangles", npcWorld.collisionMesh.triangles.size()},
+                           {"opt_in_env", "MIMITA_NPC_NAV_SYNC_BAKE"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    } else {
         Npc probe(0u, 1.0f, glm::vec3(0.0f));
         const Capsule probeCapsule = probe.body.getCapsule();
         NavigationAgentProfile recastProfile;

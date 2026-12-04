@@ -2378,6 +2378,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         npc.utilityContext.downDashOpportunity)
         wantDownDash = random01(npc.rngState) <
             npc.utilityContext.downDashChance;
+    bool bhopChosen = false;
+    bool slopeChosen = false;
 
     // Panic/freeze on hit: gated by hitReactionEnabled config
     if (npc.hitReactionTimer > 0.0f)
@@ -3684,6 +3686,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             --npc.eliteBhopTicks;
             jump = true;
             jumpReason = NpcJumpReason::Navigation;
+            bhopChosen = true;
         }
     } else if (bhopTuning.enabled && npc.behavior.active &&
                (npc.behavior.objectiveRush || npc.behavior.dashToTarget ||
@@ -3708,6 +3711,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             random01(npc.rngState) * static_cast<float>(bhopSpan));
         jump = true;
         jumpReason = NpcJumpReason::Navigation;
+        bhopChosen = true;
     }
 
     // Bound recovery hopping (live-tunable). Without this an actor pinned
@@ -3932,6 +3936,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             }
             if (climbing && speed > slopeTuning.minSpeed)
             {
+                slopeChosen = true;
                 if (slopeTuning.dashOnRamp && npc.body.dash.dashAvailable &&
                     npc.slopeDashCooldown <= 0.0f) {
                     dash = true;
@@ -3971,6 +3976,33 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
     }
 
+    // Optional tactical rocket jump. Required route launches remain owned by
+    // the traversal layer; this is the configured player-like choice to spend
+    // health and ammo for mobility. Health, ammo, cooldown, and hazard gates
+    // stay authoritative.
+    {
+        const auto& rocketTuning = npc.behavior.techniques.rocketJump;
+        if (!npc.rocketJumpRequested && rocketTuning.enabled &&
+            rocketTuning.optionalChance > 0.0f && npc.sensors.touchFloor &&
+            npc.rocketJumpCooldown <= 0.0f &&
+            static_cast<float>(npc.body.currentHp) >=
+                rocketTuning.minHealth &&
+            !npc.utilityContext.hazardActive &&
+            !npc.movementStuckEpisodeActive &&
+            random01(npc.rngState) < rocketTuning.optionalChance)
+        {
+            std::string rocketId;
+            if (npcFindRocketJumpWeapon(npc, rocketId)) {
+                if (npc.body.equippedWeaponId != rocketId)
+                    npcSwitchWeapon(npc, rocketId);
+                auto rt = npc.body.weaponRuntimes.find(rocketId);
+                if (rt != npc.body.weaponRuntimes.end())
+                    rt->second.isReloading = false;
+                npc.rocketJumpRequested = true;
+            }
+        }
+    }
+
     // Source-style air strafe: alternate a lateral wish component while
     // airborne so air acceleration adds speed toward the goal. Aim/facing is
     // unchanged, so this is a legal shared input.
@@ -3987,6 +4019,66 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 npc.sensors.time * airTuning.frequencyRadPerSec);
             moveDir = glm::normalize(
                 planar + lateral * (airTuning.strength * phase));
+        }
+    }
+
+    // One bounded technique record per actor. This is the evidence surface for
+    // the profile numbers; it reports the action this tick actually chose.
+    {
+        const char* chosen = "walk";
+        if (npc.rocketJumpRequested)
+            chosen = "rocket_jump";
+        else if (wantDownDash)
+            chosen = "down_dash";
+        else if (bhopChosen)
+            chosen = "bhop";
+        else if (slopeChosen)
+            chosen = "slope_launch";
+        else if (dash)
+            chosen = "dash";
+        else if (!npc.sensors.touchFloor && airTuning.enabled)
+            chosen = "air_strafe";
+        else if (jump)
+            chosen = "jump";
+
+        static thread_local std::unordered_map<uint32_t, std::string>
+            sLastTechnique;
+        static thread_local std::unordered_map<uint32_t, float>
+            sLastTechniqueLog;
+        const float now = npc.sensors.time;
+        const auto last = sLastTechnique.find(npc.id);
+        const auto lastLog = sLastTechniqueLog.find(npc.id);
+        const bool changed =
+            last == sLastTechnique.end() || last->second != chosen;
+        const bool due = lastLog == sLastTechniqueLog.end() ||
+                         now - lastLog->second >= 1.0f;
+        if (changed || due) {
+            sLastTechnique[npc.id] = chosen;
+            sLastTechniqueLog[npc.id] = now;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.technique", std::to_string(npc.id), chosen,
+                static_cast<uint32_t>(now * 60.0f),
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"team", npc.body.matchTeam},
+                    {"profile", npc.behaviorProfileId},
+                    {"technique", chosen},
+                    {"changed", changed},
+                    {"config_revision",
+                     BehaviorProfileRegistry::instance().revision()},
+                    {"dash_chance",
+                     npc.behavior.techniques.dash.optionalChance},
+                    {"dash_cooldown_s",
+                     npc.behavior.techniques.dash.optionalCooldownSeconds},
+                    {"bhop_chance",
+                     npc.behavior.techniques.bhop.startChancePerTick},
+                    {"rocket_chance",
+                     npc.behavior.techniques.rocketJump.optionalChance},
+                    {"on_ground", npc.sensors.touchFloor},
+                    {"position", {npc.body.pos.x, npc.body.pos.y,
+                                  npc.body.pos.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
         }
     }
 
@@ -4505,9 +4597,14 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 
     if (input.dashPressed && npc.body.dash.didDash)
     {
-        npc.dashCooldown = (npc.behavior.active && npc.behavior.dashCooldownTicks >= 0)
-            ? static_cast<float>(npc.behavior.dashCooldownTicks) / 60.0f
-            : (0.80f - difficulty01(npc.difficulty) * 0.62f);
+        const auto& dashTuning = npc.behavior.techniques.dash;
+        const float d01 = difficulty01(npc.difficulty);
+        npc.dashCooldown =
+            (npc.behavior.active && npc.behavior.dashCooldownTicks >= 0)
+                ? static_cast<float>(npc.behavior.dashCooldownTicks) / 60.0f
+                : (dashTuning.abilityCooldownMaxSeconds -
+                   d01 * (dashTuning.abilityCooldownMaxSeconds -
+                          dashTuning.abilityCooldownMinSeconds));
         EffectPartSystem::instance().spawnDash(npc.body.pos);
         if (StructuredLogger::instance().shouldLog(
                 StructuredCategory::NpcMovement, StructuredLevel::Verbose)) {
@@ -4536,7 +4633,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 
     if (wantDownDash && downDashAvailableBefore && !npc.body.dash.downDashAvailable)
     {
-        npc.downDashCooldown = 0.80f - difficulty01(npc.difficulty) * 0.50f;
+        npc.downDashCooldown =
+            npc.behavior.techniques.downDash.cooldownSeconds;
     }
 
     // Early-use grenade policy: when a safe opportunity exists, switch to a
@@ -5013,3 +5111,7 @@ std::vector<DebugVis::NpcDebugInfo> NpcSystem::debugInfo() const
         info.onFloor = npc.sensors.touchFloor;
         info.hasTarget = npc.sensors.hasTarget;
         out.push_back(info);
+    }
+
+    return out;
+}

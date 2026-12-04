@@ -1,0 +1,24 @@
+## measurement identity
+
+- run: `20261203_235253`
+- game generation: `1014` (dll `5bdfa7b77cd6`)
+- mode/map/profile: `tdm npc elite` / `mimita-pipes` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-03\20261203_235253`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-03\20261203_235253\server-01\events-0024.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `performance.server-tick-window` | 421 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `performance.server-tick-window` | `over_100ms_count` | - | 421 | 0.000 | 0.135 | 0.000 | 1.000 | 3.000 | 57.000 |
+| `performance.server-tick-window` | `total_max_ms` | ms | 421 | 17.042 | 53.626 | 35.984 | 137.031 | 477.384 | 22576.685 |
+| `performance.server-tick-window` | `total_p50_ms` | ms | 421 | 5.839 | 10.749 | 9.225 | 19.485 | 54.135 | 4525.421 |
+| `performance.server-tick-window` | `total_p95_ms` | ms | 421 | 11.825 | 34.137 | 25.239 | 88.796 | 251.089 | 14371.509 |
+

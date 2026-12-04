@@ -120,7 +120,10 @@ Destination: `techniques.*` in the active profile, with
 | `dash.enabled` | bool | implied by movement config | true | migrate |
 | `dash.optional_chance` | chance | `shouldDash` branch values + `dash_chance` | 0.15 | migrate |
 | `dash.optional_cooldown_seconds` | seconds | `dashCooldown` formula | 6.0 | migrate |
+| `dash.ability_cooldown_max_seconds` | seconds | `0.80f` | 0.80 | migrate |
+| `dash.ability_cooldown_min_seconds` | seconds | difficulty formula | 0.18 | migrate |
 | `dash.min_distance_m` | metres | `distance > 10.0f` | 10.0 | migrate |
+| `dash.close_range_m` | metres | `distance < 8.0f` | 8.0 | migrate |
 | `dash.low_health_fraction` | 0–1 | `healthFraction < 0.35f` | 0.35 | migrate |
 | `dash.low_health_chance` | chance | `0.7f` | 0.7 | migrate |
 | `dash.close_range_chance` | chance | `0.6f` | 0.6 | migrate |
@@ -170,6 +173,7 @@ Destination: `techniques.*` in the active profile, with
 | `down_dash.enabled` | bool | `downDashEnabled` | true | migrate |
 | `down_dash.chance` | chance | `0.8f * downDashChance` | 0.8 | migrate |
 | `down_dash.cooldown_seconds` | seconds | `0.80 - difficulty * 0.50` | 0.3–0.8 | migrate |
+| `down_dash.min_target_height_m` | metres | `targetHeight > 3.0f` | 3.0 | migrate |
 | `down_dash.slope_only` | bool | new rule | true | migrate |
 | `down_dash.slope_chain` | bool | Drop traversal | true | migrate |
 
@@ -178,10 +182,14 @@ Destination: `techniques.*` in the active profile, with
 | Field | Units | Current source | Starting default | Status |
 |---|---|---|---|---|
 | `rocket_jump.enabled` | bool | `npcCanRocketJump` | true | migrate |
-| `rocket_jump.min_health` | HP | `45` | 45 | migrate |
+| `rocket_jump.min_health` | HP | `45` | 45 (ultra 65) | migrate |
 | `rocket_jump.cooldown_seconds` | seconds | `3.0f` | 3.0 | migrate |
-| `rocket_jump.optional_chance` | chance | new rule | 0.0 (ultra 0.02) | migrate |
+| `rocket_jump.optional_chance` | chance per eligible ground tick | new rule | 0.0 (ultra 0.02) | migrate |
 | `rocket_jump.required_rise_m` | metres | climb reach | 5.0 | migrate |
+
+The optional move also requires a rocket-family weapon with ammo in the role
+loadout. `elite_npc` uses `config/weaponsets.json` `elite_arsenal`; a
+non-rocket loadout makes the move unreachable by design.
 
 ### Traversal
 
@@ -197,6 +205,7 @@ Destination: `techniques.*` in the active profile, with
 | `traversal.dash_min_distance_m` | metres | `kDashMinDistance = 8.0f` | 8.0 | migrate |
 | `traversal.stuck_ticks` | 60 Hz ticks | `kTraversalStuckTicks = 75` | 75 | migrate |
 | `traversal.timeout_ticks` | 60 Hz ticks | `kTraversalTimeoutTicks = 360` | 360 | migrate |
+| `traversal.progress_epsilon_m` | metres | `0.02f` | 0.02 | migrate |
 | `traversal.fail_cooldown_seconds` | seconds | `kFailCooldown = 0.7f` | 0.7 | migrate |
 | `traversal.dash_ban_seconds` | seconds | `kDashBanSeconds = 1.5f` | 1.5 | migrate |
 | `traversal.dash_jump_extra_rise_m` | metres | `kDashJumpExtraRise = 2.5f` | 2.5 | migrate |

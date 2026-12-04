@@ -7,7 +7,7 @@
   "allowed_maps_file": "config/gamemode-good-maps.json",
   "mode": "vehicle_freeplay",
   "gamemode": "vehicle_freeplay",
-  "weapon_set": 1,
+  "weapon_set": 2,
   "npc_count": 0,
   "auto_map_rotation": false,
   "discord_notification": false,

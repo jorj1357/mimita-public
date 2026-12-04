@@ -23,14 +23,16 @@ not a cached daemon phase:
 - dependency-prepass parsed/total files and current file;
 - object-scan/compile completed/total and percentage;
 - while compilation is active, show the actual compiler completion count as
-  `compiled / total source units` in the prominent attempt line instead of the
-  wall-clock attempt duration;
+  `compiled / pending compile tasks` in the prominent attempt line instead of
+  the wall-clock attempt duration. Pending includes queued and in-flight tasks;
+  it is not the whole source count;
 - last progress timestamp/age;
 - health (`LIVE`, `SLOW`, `NO PROGRESS`, `FAILED`, `PUBLISHED`);
 - source generation, published generation, artifact identity, and pending notes.
 - a prominent large timer for the active attempt or most recently completed
   generation, plus a bounded recent-generation timing history with the changed
-  source, compiled/skipped counts, phase costs, and attempt ID;
+  source, compiled/reused counts, pending compile-task count when recorded,
+  phase costs, and attempt ID;
 - the latest `game.generation.activated` event from the current server's journal
   as runtime proof, clearly separated from the latest published generation.
 
@@ -45,7 +47,9 @@ host sampler otherwise; the first native CPU sample may be warming up while RAM
 and job capacity are already available. There is no separate fixed status delay;
 an in-flight read is applied by the next GUI refresh. In the queue progress
 bar, show resolved source units and their percentage first, followed by actual
-compiled and reused counts. Show the most common worker job count in the recent
+compiled and reused counts. During compilation, show the worker's completed
+compile count and outstanding pending compile tasks, rather than comparing the
+compiled count to every source unit. Show the most common worker job count in the recent
 generation history as the usual capacity, including its observed/total sample
 count. Show the current resource-supported job headroom separately in the
 `RESOURCE TIP`, bounded by free memory and CPU headroom and capped at 10. Keep a
@@ -142,6 +146,11 @@ python devscripts/dev-loop.py --ensure-dashboard
   no connected monitor. Rationale: the frameless Tk window opts out of native
   snap behavior, and the user needs to retrieve it on a laptop after unplugging
   a monitor. Context: `issue-bff3e8f6ed6d` / `ctx-a5873f602bc6`.
+- 2026-12-03 — Preserve each DLL attempt's pending compile-task count in its
+  immutable metrics and show it with compiled/reused counts in generation
+  history. Rationale: the live dashboard already exposes queued and in-flight
+  tasks, but the saved attempt record discarded that field, preventing review
+  of the terminal build state. Context: `issue-136d4553ff92`.
 
 ## Python dashboard boundary
 
@@ -303,8 +312,9 @@ launch path; discovery itself does not adopt or relabel an external process.
 - During dependency scanning and compilation, show resolved source units over
   the worker's source total, with a percentage derived only from that
   denominator, and currently compiling source paths. During compilation, the
-  prominent attempt line shows actual compiled source units over the worker's
-  source total; do not use elapsed seconds as the main progress value. Show link,
+  prominent attempt line shows actual compiled source units and pending compile
+  tasks; do not use elapsed seconds or the whole source count as the compile
+  denominator. Show link,
   validation, publication, and runtime activation as named phases without
   inventing percentages for them.
 - Explain `[CXX]` as compiled and `[SKIP]` as an existing dependency-clean

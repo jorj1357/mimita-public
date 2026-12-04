@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <unordered_set>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -344,6 +345,17 @@ void applyNpcTechniqueJson(const nlohmann::json& j, NpcTechniqueTuning& out)
         out.dash.optionalCooldownSeconds = techniqueFloat(
             *d, "optional_cooldown_seconds", out.dash.optionalCooldownSeconds,
             0.0f, 120.0f);
+        out.dash.abilityCooldownMaxSeconds = techniqueFloat(
+            *d, "ability_cooldown_max_seconds",
+            out.dash.abilityCooldownMaxSeconds, 0.0f, 60.0f);
+        out.dash.abilityCooldownMinSeconds = techniqueFloat(
+            *d, "ability_cooldown_min_seconds",
+            out.dash.abilityCooldownMinSeconds, 0.0f, 60.0f);
+        if (out.dash.abilityCooldownMinSeconds >
+            out.dash.abilityCooldownMaxSeconds) {
+            std::swap(out.dash.abilityCooldownMinSeconds,
+                      out.dash.abilityCooldownMaxSeconds);
+        }
         out.dash.minDistanceM = techniqueFloat(
             *d, "min_distance_m", out.dash.minDistanceM, 0.0f, 200.0f);
         out.dash.closeRangeM = techniqueFloat(

@@ -89,3 +89,83 @@ etwork.mode.active is emitted in community-match-client.cpp:570 only when the re
 ### 2026-12-03T19:19:26.524Z — shot-and-swarm
 
 Direct evidence from the combat-funnel proof attempt at gen987: runs 20261203_191244 and 20261203_191550, isolated counterstrike/dust2cyberiav4, EXE 2026-12-02T11:50:21Z. Client connected and received snapshots, but client.actor.spawn_activated.received was missing (191550) or only generation 1 arrived while the client reconciled generation 3 (191244). Server log: server.actor.spawn_activated gen1 at 19:13:00.434Z; every weapon.attack.rejected then reported spawn_invalid with req/server spawn_generation both 3; 42/42 player shots rejected. network.server.reliable-event.delivery-degraded attempts-exhausted appears repeatedly for packet types 43 (respawn), 47 (damage confirmed), 49 (chat), 55 (duel state), 68 (kill) with last_heard_ms ~8.0e6, and pending_reliable_events accumulating. Snapshot interarrival on the client stayed ~1000ms. The same readiness symptom appears with gen985, so it is not specific to gen987. The isolated test-run readiness gate then fails with 'client did not observe active mode' (issue-fa63aa4e218f tracks the gate). This blocks any live attack-queue proof until the reliable spawn/ack path is restored.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T20:36:15.282Z — shot-and-swarm-2
+
+Message: `msg-5dc9697d7549` (build-approval)
+
+Subject: Build approval requested: build-request-819138da3d51
+
+Build request build-request-819138da3d51 from shot-and-swarm-2 is waiting for a peer decision.
+
+Paths: src/network/multiplayer-projectiles.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/game/server-runtime-module.cpp, src/network/server-attack.cpp, src/network/server-projectiles.cpp, src/network/server-attack-clock.h, src/network/server-attack-clock.cpp
+Expected seconds: 240
+Why: Publish session lifecycle spawn/ack recovery + equip adoption + simulation-clock queue after host timeout
+
+Reply with `agent-coord.py build approve build-request-819138da3d51` or `agent-coord.py build reject build-request-819138da3d51 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T20:36:15.449Z — shot-and-swarm-2
+
+Message: `msg-92377eb90681` (build-approval)
+
+Subject: Build approval requested: build-request-819138da3d51
+
+Build request build-request-819138da3d51 from shot-and-swarm-2 is waiting for a peer decision.
+
+Paths: src/network/multiplayer-projectiles.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/game/server-runtime-module.cpp, src/network/server-attack.cpp, src/network/server-projectiles.cpp, src/network/server-attack-clock.h, src/network/server-attack-clock.cpp
+Expected seconds: 240
+Why: Publish session lifecycle spawn/ack recovery + equip adoption + simulation-clock queue after host timeout
+
+Reply with `agent-coord.py build approve build-request-819138da3d51` or `agent-coord.py build reject build-request-819138da3d51 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T20:36:15.588Z — shot-and-swarm-2
+
+Message: `msg-14f1c6e0dd19` (build-approval)
+
+Subject: Build approval requested: build-request-819138da3d51
+
+Build request build-request-819138da3d51 from shot-and-swarm-2 is waiting for a peer decision.
+
+Paths: src/network/multiplayer-projectiles.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/game/server-runtime-module.cpp, src/network/server-attack.cpp, src/network/server-projectiles.cpp, src/network/server-attack-clock.h, src/network/server-attack-clock.cpp
+Expected seconds: 240
+Why: Publish session lifecycle spawn/ack recovery + equip adoption + simulation-clock queue after host timeout
+
+Reply with `agent-coord.py build approve build-request-819138da3d51` or `agent-coord.py build reject build-request-819138da3d51 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T21:06:28.994Z — shot-and-swarm-2
+
+Message: `msg-83928cc97210` (build-approval)
+
+Subject: Build approval requested: build-request-819138da3d51
+
+Build request build-request-819138da3d51 from shot-and-swarm-2 is waiting for a peer decision.
+
+Paths: src/network/multiplayer-projectiles.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/game/server-runtime-module.cpp, src/network/server-attack.cpp, src/network/server-projectiles.cpp, src/network/server-attack-clock.h, src/network/server-attack-clock.cpp
+Expected seconds: 240
+Why: Publish session lifecycle spawn/ack recovery + equip adoption + simulation-clock queue after host timeout
+
+Reply with `agent-coord.py build approve build-request-819138da3d51` or `agent-coord.py build reject build-request-819138da3d51 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-03T21:06:29.211Z — shot-and-swarm-2
+
+Message: `msg-35fc5e199649` (build-approval)
+
+Subject: Build approval requested: build-request-819138da3d51
+
+Build request build-request-819138da3d51 from shot-and-swarm-2 is waiting for a peer decision.
+
+Paths: src/network/multiplayer-projectiles.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/game/server-runtime-module.cpp, src/network/server-attack.cpp, src/network/server-projectiles.cpp, src/network/server-attack-clock.h, src/network/server-attack-clock.cpp
+Expected seconds: 240
+Why: Publish session lifecycle spawn/ack recovery + equip adoption + simulation-clock queue after host timeout
+
+Reply with `agent-coord.py build approve build-request-819138da3d51` or `agent-coord.py build reject build-request-819138da3d51 --reason "..."`.

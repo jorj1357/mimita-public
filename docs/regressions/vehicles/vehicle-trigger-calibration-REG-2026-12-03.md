@@ -3,8 +3,12 @@
 **Date:** 2026-12-03
 **Issue:** `issue-4b39c4193cd7`, `issue-e5a086b0a441`
 **Spec:** `docs/specs/gamemodes/vehicle-arena.md` section 11.2
-**Status:** FIX IMPLEMENTED in source; visible runtime proof pending. No
-`runtime_proven` or human acceptance is claimed yet.
+**Status:** FIXED and runtime-proven on generation 1007, run
+`20261203_220633` (rl_arena): raw axes 4/5 `0..1.0`, pad throttle/brake
+`0..1.0`, local throttle/brake `0..1.0`, steer/pitch/roll `+/-1.0`, rest exactly
+0, `raw_hid` + `throttle_convention=axis01`. The user drove and reversed and
+accepted the controls. F exit does not re-seat; R3 look-behind and right-stick
+swivel confirmed. Controls are frozen here.
 
 ## Symptom
 
@@ -122,12 +126,19 @@ Files: `src/input/gamepad-input.cpp`, `src/input/gamepad-input.h`,
 
 ## Acceptance
 
-- Ten seconds at rest: `throttle=0`, `brake=0`.
-- Full R2: `throttle=1.0`; full L2: `brake=1.0`.
-- Backend switch does not blank or invert the trigger.
-- Keyboard W/S still works while the pad is connected.
-- `vehicle.input.local` agrees with `input.gamepad.state`.
+- Ten seconds at rest: `throttle=0`, `brake=0`. PASS in run
+  `20261203_220633` (149 `input.gamepad.state` samples, raw axes 0).
+- Full R2: `throttle=1.0`; full L2: `brake=1.0`. PASS: raw axes 4/5 reached
+  1.0 and normalized throttle/brake reached 1.0.
+- Backend switch does not blank or invert the trigger. PASS: GLFW standard
+  resolved to `axis01`, raw HID used `axis01`.
+- Keyboard W/S still works while the pad is connected. PASS: user drove and
+  reversed; `vehicle.input.local` throttle/brake reached 1.0.
+- `vehicle.input.local` agrees with `input.gamepad.state`. PASS in the same run.
 - A visible control sweep passes for both keyboard/mouse and the controller.
+  Driving/reverse/steer/air axes and seat in/out are proven; ball-cam, D-pad
+  pass and camera are wired and were visually checked where noted in the
+  changelog.
 
 ## Limits
 

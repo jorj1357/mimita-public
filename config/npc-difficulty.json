@@ -85,7 +85,10 @@
       "start_chance_per_tick": 0.02
     },
     "dash": {
+      "ability_cooldown_max_seconds": 0.8,
+      "ability_cooldown_min_seconds": 0.18,
       "close_range_chance": 0.6,
+      "close_range_m": 8.0,
       "default_base": 0.05,
       "default_scale": 0.15,
       "enabled": true,
@@ -101,6 +104,7 @@
       "chance": 0.8,
       "cooldown_seconds": 0.5,
       "enabled": true,
+      "min_target_height_m": 3.0,
       "slope_chain": true,
       "slope_only": true
     },
@@ -152,6 +156,7 @@
       "drop_threshold_m": 2.0,
       "fail_cooldown_seconds": 0.7,
       "jump_takeoff_distance_m": 3.0,
+      "progress_epsilon_m": 0.02,
       "retarget_distance_m": 1.6,
       "step_up_m": 0.25,
       "stuck_ticks": 75,

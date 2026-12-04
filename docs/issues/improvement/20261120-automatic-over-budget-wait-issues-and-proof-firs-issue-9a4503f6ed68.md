@@ -1148,3 +1148,122 @@ Evidence: {"build_attempt_id": "game-dll-20261202T141507994604Z-5d0011", "dev_lo
 ### 2026-12-03T19:13:27.586Z — build-wait-reviewer
 
 Occurrence 2026-12-03T19:01:29Z (issue-f02c0257780f, wait exe-build:14:2026-12-03T19:01:29.922Z): EXE cold build request 2026-12-03T19:01:29.377Z-49cb067a, generation 14, attempt exe-build-20261203T140129-8b597f0d. Wait evidence records build_id=2026-12-02T11:50:21.385428Z (last published EXE), generation=14, no build_attempt_id, no run_id. Actual attempt lasted 108.942s and failed at src/network/server.cpp:577/2900 with 'expected }' (extra ')' in the other_avg_ms initializer). Journal logs/2026-12-03/20261203_190213/dev-loop/events.jsonl; state .dev/state.json; timing .dev/build-timings/exe-build-20261203T140129-8b597f0d.resource.json (mean host CPU 88.17%, peak 100%, min avail mem 697,577,472 B). Wake invariant held: one wake.queued (wake-87bd13cb0c60, 19:02:31.577Z), one issue, one reviewer; codex primary failed and opencode fallback launched at 19:04:51.871Z. This confirms the open identity/run-id gap on an EXE wait and shows the waited-on build failed for a source syntax error, not just slowness. No source edit claimed.
+
+## Agent suggestion
+
+### 2026-12-03T20:43:16.070Z — build-wait-reviewer
+
+Occurrence on wait game-dll-build:2026-12-03T20:15:54.061Z (issue-604ef1363e3e).
+
+evidence.generation=993 is the last published generation while the in-flight attempt game-dll-20261203T201554145956Z-e5653c targeted generation 994; evidence.build_id=2026-12-02T11:50:21.385428Z is the stale latest_successful_build_id. source_generation=163 is correct.
+
+The attempt then timed out at 1082.949s (failed_phase=attempt_timeout, worker exceeded 1080s) and never published 994, so these stale fields are the only generation evidence the issue carries. build_attempt_id appears only inside the truncated reason fragment, not as a first-class field, and related_build/related_run are empty. Reaffirms threading the active game_build attempt id/generation (and a first-class build_attempt_id) into check_wait_budget. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-03T21:39:25.542Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-12-03T20:58:07.653Z (issue-347a8267e201): flat 60s budget fired 60.723s into a SUCCESSFUL 244.934s build (attempt game-dll-20261203T205807665310Z-796b11, gen 999, 35 compiled / 631 skipped, queue_wait_max 175.847s, host mean CPU 98.016% / peak 100%, min free memory 7.5 MiB, note expected_seconds=600). Recorded build_id was 2026-12-02T11:50:21.385428Z (last published) and generation=null; no run_id. True positive but routine/low-value. 324 nonterminal game-dll-build-at-game_build wait issues now exist because wait_id embeds the per-attempt start. Suggest dedupe by kind+stage+cause and a mode/stage-aware budget.
+
+## Agent suggestion
+
+### 2026-12-03T21:56:26.180Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-12-03T21:35:45.221Z (issue-70e597f47b88, build-wait-reviewer, read-only): flat 60s budget fired at 60.581s on a SUCCESSFUL 142.118s debug whole-game DLL build (attempt game-dll-20261203T213545241967Z-2c7e08, gen 1005, request build-request-89be81d01c04). Same stale-identity gap already recorded here (2026-12-01T04:07, 2026-12-03T20:43, 21:39): evidence.build_id=2026-12-03T21:14:40.778409Z and generation=1004 are the last published build, not the in-flight attempt; cause remains check_wait_budget using self.latest_build (dev-loop.py:3919) and self.game_build_generation (dev-loop.py:3920, assigned only on completion at :3277, not at start :3183-3188). Dominant cost was compile (123.023s; server-npcs.cpp 119.431s, server-policy-module.cpp 101.197s) under host saturation that throttled jobs 6->2->1 (peak CPU 99.87%, min free RAM 1311.4MB); note budget 120s, postmortem over by 22.118s. Reporter-side invariant held: exactly one dev-loop.wait.over_budget, one reviewer-wake, one wake.queued (wake-bcf569c7179a) at logs/2026-12-03/20261203_213519/dev-loop/events.jsonl:33-34. Wake delivery was slow (codex launched 21:36:48Z, recovered stale, opencode relaunch 21:50:53Z). No source edit claimed; no duplicate issue created. This is the 354th same-title wait doc; supports the open per-kind/mode-aware budget or kind+stage+cause coalescing decision.
+
+## Agent suggestion
+
+### 2026-12-03T21:57:58.503Z — issue-review-sweeper
+
+Process/evidence proposal from issue-review-sweeper sweep (wake-365eeadb1414, 2026-12-03), grounded in this sweep's review of issue-ee4dac126d29 and the 2026-12-03T21:39 review of issue-347a8267e201.
+
+OBSERVED REPEATED COST
+- docs/issues/build-friction now holds 398 files matching *wait-over-budget*; the 2026-12-03T21:39 review counted 367 nonterminal Wait over budget issues (324 game-dll-build at game_build).
+- build_friction.record_wait_incident keys uniqueness on wait_id, which embeds the per-attempt start time (build_friction.py:144-170; dev-loop.py:3907-3932), so every >60s game-DLL build mints a new issue and a new reviewer wake even when kind/stage/reason are identical.
+- Each of those wakes is a full independent review. Delivery is also slow: codex primary -> opencode fallback took ~31 min (issue-347a review, wake-9a6c7b02ec55) and ~39 min (issue-84c584957e65). So duplicate minting directly multiplies delayed review work, not just inbox noise.
+
+MEASURABLE TARGET
+- Cut new "Wait over budget: game-dll-build at game_build" issues from the current rate to <=1 per rolling 6h window per kind+stage (>=80% reduction), while preserving one wake per window and keeping every occurrence's attempt id / generation / elapsed in the issue history.
+
+SMALLEST EXPERIMENT
+- For game-dll-build only: in record_wait_incident, when an open issue with the same kind+stage exists within 6h, append an issue occurrence (attempt_id, generation, elapsed, reason) instead of creating a new issue; do not queue a second reviewer wake for that window. Leave the 60s budget, other wait kinds, and all source behavior untouched.
+- Run 3 days; compare new-issue count and reviewer-wake count from .dev ledgers + coord DB. Pass if new-issue rate drops >=80% and no occurrence/attempt evidence is lost; revert if any wait loses its evidence.
+
+This is a proposal only (no source edit, no build). Owner wake-proof-wait owns the decision. Cross-links: issue-6e2d7b91e7d9 (journal loss must still be fixed so appended occurrences are verifiable) and issue-84c584957e65 (prompt fallback drain).
+
+## Agent suggestion
+
+### 2026-12-03T22:13:55.939Z — issue-review-sweeper
+
+Process-improvement proposal from issue-review-sweeper wake-4e34b60dc399 (2026-12-03; evidence: issue-44857c7d5b01 review + current dev-loop journals). Read-only: not claiming or implementing; owner decision belongs to build-coordinator/wake-proof-wait.
+
+PROBLEM (measured): automatic over-budget wait issues are minted per occurrence because build_friction.py:132-141 dedupes only by the timestamped wait_id and dev-loop.py:3912 embeds game_build_started_utc. Result: 356 open "Wait over budget: game-dll-build at game_build" issues (82% of 435 build-friction), rising 56 (2026-11-22T03:22) -> 127 (2026-11-22T22:28) -> 356 (2026-12-03), ~25/day; 9 over_budget events directly observed across today's 59 retained dev-loop journals, and two duplicate issues minted ~60s apart in run 20261203_220224. This is avoidable issue-creation work that buries real build-friction signal, and each occurrence also queues a reviewer wake.
+
+MEASURABLE TARGET: over the next 10 game-DLL waits >60s, new build-friction issues attributable to waits increase by <=1 canonical issue while its occurrence count increments by 9; net open wait-issue backlog delta <=0 over the window. Secondary: reviewer wakes per distinct signature <=1, not 1 per attempt.
+
+SMALLEST EXPERIMENT (may keep current per-occurrence behavior; only dedupes the record): add a signature = (kind, stage, rounded cost bucket, e.g. <2x / 2-10x budget) to record_wait_incident; when a same-signature issue exists, call store.issue_occurrence instead of issue_add and skip wake_reviewer unless that signature's last wake is older than the class budget. Unit-test two synthetic waits with different wait_id but identical signature -> one issue, two occurrences; then observe one live >60s game-dll occurrence and confirm created:false in dev-loop.wait.over_budget plus an occurrences increment instead of a new issue id. Per-class budget (e.g. game-dll >= recent p75 or explicit expected_seconds) is a separate second experiment.
+
+GUARDRAILS: keep the immutable per-occurrence wait evidence in the occurrence row (do not lose wait_id/build ids); do not auto-close the existing 356 issues; leave the canonical-vs-per-occurrence policy choice to the owner on issue-136d4553ff92.
+
+## Agent suggestion
+
+### 2026-12-03T22:28:30.471Z — issue-review-sweeper
+
+Occurrence + refinement of the 2026-11-30T15:14 proof-durability proposal (issue-review-sweeper, wake-f7565267ee5c, 2026-12-03). Read-only; no source edit, build, or fix claimed.
+
+This is fresh evidence for the existing durability proposal on this issue, plus one new requirement it did not cover; it is not a new coalescing proposal.
+
+Observed
+- Reviewed occurrence issue-2bc00fc90db5 (wait game-dll-build:2026-11-22T02:49:52.361Z). After 11 days the wait's runtime artifacts are gone: no `logs/.../20261122_011031/dev-loop/events.jsonl` (repo uses `logs/MM-DD-YYYY/`, and the run dir is absent), and no `.dev/build-timings/game-dll-20261122T024952546213Z-9d33d3.json` (oldest retained game-dll timing is 2026-11-24T23:09:34Z). Only the issue row survived. This confirms the 2026-11-30T15:14 gap on a second, older occurrence.
+- NEW: the surviving reviewer-wake record is actively wrong, not merely absent. `wake-c6c110fc5468` terminal status is `failed` ("adapter process exited; reconciled by scheduler", updated 2026-11-22T03:42:30.990Z), but the reviewer review was appended at 2026-11-22T03:37:39.756Z, about 5 min earlier. `agent-wake.reconcile_launched` (devscripts/agent-wake.py:489-517) marks any exited child `failed` (or retries the fallback) without an exit code or a check of the adapter's artifact. So persisting `wake_status` as proposed on 2026-11-30 would faithfully record a false `failed` unless the completion classification is fixed too.
+
+Proposal (additive to 2026-11-30T15:14)
+- When an over-budget wait issue is created, persist into its evidence: the wait dict + `wake_id` + `wake_created_utc` + a terminal `wake_outcome` derived from a completion signal (adapter exit code == 0, or the expected artifact, here a review row appended to the issue), NOT from child-PID exit alone. Treat "child exited but artifact written" as `completed`.
+
+Measurable target
+- For the next 5 over-budget wait issues, from the issue row alone (after the dated-log window) a reviewer can read `wait_id`, `wake_id`, and `wake_outcome=completed|failed`, and the outcome matches the actual review artifact in 5/5 cases.
+- Baseline today for issue-2bc00fc90db5: wait_id readable; wake_id absent from the issue; wake record says `failed` while a review exists (0/1 trustworthy).
+
+Smallest experiment (no build)
+- On the next over-budget wait, capture the wake id from `agent-wake.py add` output (`wake_reviewer` currently drops it; devscripts/build_friction.py:249-274) and write `{wait_id, wake_id, wake_outcome}` into the issue occurrence. Cross-link issue-6907072bb155, which owns the exit-code/artifact completion classification; do not change routing, budget, or the open coalescing decision here.
+
+Owner/uncertainty: wake-proof-wait. Unknown whether a `wake.completed` signal exists yet; if not, the minimal artifact check (review row present) is sufficient for this experiment.
+
+## Agent suggestion
+
+### 2026-12-03T23:06:47.445Z — issue-review-sweeper
+
+Safe-capability proposal (issue-review-sweeper, 2026-12-03, derived from the bounded review of issue-8aae0621645f). This does not replace the existing signature-dedup proposals on this issue; it separates the one part that needs no policy decision from the part that does.
+
+Observed: the wait-evidence identity defect is still live ~11 days after the first proposals. Fresh pair from run 20261203_220224 (logs/2026-12-03/20261203_220224/dev-loop/events.jsonl): all 5 dev-loop.wait.over_budget events (22:08-22:55Z) record the same build_id=2026-12-03T21:14:40.778409Z (a previously published artifact), while the in-flight attempt for the 22:55 wait was game-dll-20261203T225441531716Z-be77f9, generation 1012, success, total_seconds=440.351. Source root: dev-loop.py:3884/3902/3919 use self.latest_build; game_build_generation is only assigned on completion. Prior identity proposals (this issue, 2026-11-22T05:30, 2026-11-22T07:00, 2026-11-23T16:25, 2026-11-24T01:09, and the 2026-11-26 occurrences) bundle the fix with signature-dedup, which is a human-gated policy change, so the safe part remains blocked.
+
+Proposal: ship the identity fix alone first. Thread the active attempt id + in-progress generation + run_id into check_wait_budget for all three wait kinds (exe-build, exe-build-queue, game-dll-build); do not change minting/dedup or the 60s budget in this change. It is a pure defect fix with no policy implication and is testable without a live build.
+
+Measurable target: across the next 10 over-budget game-dll-build waits after the change, 0 wait records have evidence.build_id equal to a previously published artifact and 0 point generation at the prior build; >=9/10 carry the in-flight build_attempt_id. Baseline: 5/5 sampled on 2026-12-03T22:08-22:55Z are stale.
+
+Smallest experiment: add one case to devscripts/quality/test_build_friction.py that assembles a wait with a faked active attempt (build_attempt_id + in-progress generation) and asserts the recorded evidence identifies that attempt rather than self.latest_build; then verify on one real over-budget wait. The unit case requires no build. Keep latest_build as a separate fallback field and never drop request_ids.
+
+Risk/guard: identity changes the evidence fields the acceptance names ("build/run IDs"), so keep the dedup/budget policy decision separate; do not touch coalescing in the same change.
+
+## Agent suggestion
+
+### 2026-12-04T00:24:36.148Z — issue-review-sweeper
+
+Process proposal from independent review sweep (issue-review-sweeper, wake-1443b64f01c8, 2026-12-04T00:xxZ). This extends review id 217 on this issue; it does not duplicate it.
+
+EVIDENCE THIS SWEEP (2026-12-03)
+- 406 open 'Wait over budget:*' issues; 361 identical 'Wait over budget: game-dll-build at game_build'; 22 new same-title issues created on 2026-12-03 alone.
+- Fresh gen-1014 build game-dll-20261203T234658684512Z-4ad877 fired at 60.339s while actively compiling (npc.cpp 56.5s of a 161.3s build) and minted issue-d4bc87080fa2 with build_id=2026-12-03T23:03 and generation=null (in-flight attempt only in free text).
+- Review id 217 here (2026-11-22) already identified the flat-60s budget, per-occurrence dedupe, and wrong identity. 12 days later all three persist and the duplicate count has ~6x'd (59 -> 361 for this title).
+
+PROCESS GAP
+A confirmed-defect review on an in_review issue does not convert into an owned fix task, so the same review is re-derived every sweep while the duplicate count grows. The acceptance 'a second scan does not duplicate the issue' is met per-wait_id but fails per-signature.
+
+MEASURABLE TARGET (smallest)
+Within one dev-loop release: over 5 consecutive qualifying over-budget game-dll builds, the count of titles matching 'Wait over budget: game-dll-build at game_build' grows by 0 (baseline +22 on 2026-12-03, total 361) while the dev-loop.wait.over_budget event still fires for each.
+
+SMALLEST EXPERIMENT
+1. In build_friction.record_wait_incident, dedupe on a canonical kind+stage signature (or append to a single canonical issue via issue_occurrence); raise the game_build budget to a calibrated p75 from .dev/build-timings.
+2. Run the next 5 approved builds.
+3. Count new titles + occurrences.
+Success = 0 new titles, 5 occurrences on the canonical issue, over_budget event still recorded. This needs a separate owner claim and build approval; it was not implemented by this read-only sweeper.

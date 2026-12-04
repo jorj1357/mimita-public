@@ -661,3 +661,17 @@ DIRECT: all three attempts captured a timed summary but none captured a matched 
 ### 2026-12-03T03:52:21.682Z — build-wait-reviewer
 
 Occurrence 2026-12-03T03:01:16.066Z (issue-f02437faed17, build game-dll-20261203T030116176580Z-b59406 / gen 977): over-budget wait was a true positive. Build total 94.651s, compile 71.814s; physical-entity.cpp 36.39s then vehicle-system.cpp 30.04s (queue_wait 36.409s). Worker capacity flapped 2->1->2->1 with reason `host_saturated_aggressive_jobs`; mean host CPU 67.91%, peak 93.28%, minimum free memory 652.3 MB. The 60s budget was crossed while compiling; build published 03:02:52. Root cause is host resource pressure / serialized slow TUs, not the detector. No new issue filed.
+
+## Occurrence
+
+### 2026-12-03T20:26:30.547Z — build-wait-reviewer
+
+Build-resource gap for wait issue-6c1160bd3491 (wait game-dll-build:2026-12-03T19:43:11.070Z). gap_key build-resource-sampling:game-dll-20261203T194311126174Z-4581dc - checked first: not previously recorded on this issue (it was noted but explicitly not appended in issue-be1adb51b6ac). Direct observation from .dev/build-timings/game-dll-20261203T194311126174Z-4581dc.resource.json: status=captured, 120 samples @1.0 s over 122.833 s, mean_host_cpu_percent=70.641, peak_host_cpu_percent=94.005, minimum_available_memory_bytes=842,190,848 (~803.2 MiB), no sampler errors. runtime_alignment unavailable (fresh_server_and_client_journal_evidence_not_matched); unavailable_fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. The build SUCCEEDED (generation 993, total 122.837 s, compile 104.91 s, 8 TUs from gamepad-input.h fanout 6). Do not infer host pressure caused the wait; the sample only shows concurrent load. The existing smallest next check (matched pre-build resource baseline + top competing process capture) still covers it. No duplicate proposal, no source edit.
+
+Evidence: {"build_attempt_id": "game-dll-20261203T194311126174Z-4581dc", "build_total_seconds": 122.837, "compile_seconds": 104.91, "gap_key": "build-resource-sampling:game-dll-20261203T194311126174Z-4581dc", "generation": 993, "mean_host_cpu_percent": 70.641, "minimum_available_memory_bytes": 842190848, "peak_host_cpu_percent": 94.005, "reviewer": "build-wait-reviewer", "runtime_alignment": "unavailable: fresh_server_and_client_journal_evidence_not_matched", "sample_count": 120, "sample_interval_seconds": 1.0, "sampled_duration_seconds": 122.833, "slowest_tu": "src/vehicles/vehicle-system.cpp", "slowest_tu_seconds": 98.71, "unavailable_fields": ["matched_prebuild_resource_baseline", "host_commit_charge_and_limit", "journal_aligned_live_mode_workload_and_frame_tick_metrics"], "wait_id": "game-dll-build:2026-12-03T19:43:11.070Z", "wait_issue": "issue-6c1160bd3491"}
+
+## Agent suggestion
+
+### 2026-12-03T22:55:19.023Z — build-wait-reviewer
+
+Resource gap for wait occurrence issue-094c136175d6 (attempt game-dll-20261203T223152013523Z-fff722, generation 1010, total 779.183 s): gap_key build-resource-sampling:game-dll-20261203T223152013523Z-fff722 status captured; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. During this build the host held mean CPU 99.7%/peak 100%, minimum free memory 133.8 MB, worker capacity oscillated 1..8, and queue_wait_max reached 577.7 s. A missing sample is unknown, not zero; this is not proof that host pressure caused the wait. Reviewer build-wait-reviewer.

@@ -755,7 +755,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                 f"test server did not run gameplay policy generation {expected_generation}"
             )
         ready = _wait_event(layout.server_journal, "network.server.local-gameplay-ready",
-                            server.pid, 60.0)
+                            server.pid, 180.0)
         port = int(((ready or {}).get("fields") or {}).get("port") or 0)
         if not port:
             raise RuntimeError(f"test server {server.pid} did not publish a local gameplay port")
@@ -830,7 +830,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             # and sampling local input. Fail loudly instead of reporting a
             # connected-but-unusable run that a later proof cannot trust.
             if _wait_event(layout.client_journal, "vehicle.input.local",
-                           client.pid, 45.0) is None:
+                           client.pid, 120.0) is None:
                 raise RuntimeError(
                     "test client never produced vehicle.input.local "
                     "(no seated local driver)")
@@ -889,13 +889,14 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             "error": str(error), "server_pid": server.pid if server else None,
             "client_pid": client.pid if client else None,
         }
-        if server is not None and not server_logger_started:
+        if server is not None:
             failure_fields.update({
                 "server_exit_code_before_cleanup": server_exit_code_before_cleanup,
                 "server_startup_elapsed_ms": round(
                     (time.monotonic() - server_start_monotonic) * 1000, 3)
                     if server_start_monotonic else 0.0,
                 "server_journal_exists": layout.server_journal.is_file(),
+                "server_logger_started": server_logger_started,
             })
             if server_output_capture is not None:
                 tail, tail_lock, _ = server_output_capture

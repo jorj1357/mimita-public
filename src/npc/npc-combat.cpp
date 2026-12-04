@@ -800,10 +800,11 @@ bool NpcCombat::trySelfLaunch(Npc& npc, const World& world, float dt)
     (void)world;
     (void)dt;
     if (npc.body.dead || npc.body.currentHp <= 0) return false;
-    if (npc.rocketJumpCooldown > 0.0f) return false;
+    const auto& tuning = npc.behavior.techniques.rocketJump;
+    if (!tuning.enabled || npc.rocketJumpCooldown > 0.0f) return false;
     // Do not trade a traversal for a likely death. The explosion applies normal
     // self-damage, so keep a health margin instead of a zero-damage rocket.
-    if (npc.body.currentHp < 45) return false;
+    if (static_cast<float>(npc.body.currentHp) < tuning.minHealth) return false;
     const WeaponDefinition* def =
         WeaponRegistry::instance().get(npc.body.equippedWeaponId);
     if (!def) return false;
@@ -830,7 +831,7 @@ bool NpcCombat::trySelfLaunch(Npc& npc, const World& world, float dt)
     if (def->magazineSize > 0)
         rt.currentAmmo = std::max(0, rt.currentAmmo - 1);
     npc.attackCooldown = std::max(npc.attackCooldown, 0.35f);
-    npc.rocketJumpCooldown = 3.0f;
+    npc.rocketJumpCooldown = tuning.cooldownSeconds;
     npc.lastShotOrigin = origin;
     npc.lastShotEnd = origin + aimDir * 3.0f;
     npc.lastShotNormal = glm::vec3(0.0f, 0.0f, 1.0f);

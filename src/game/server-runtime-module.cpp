@@ -245,11 +245,9 @@ std::unordered_map<uint32_t, SpawnAckWait> gSpawnAckWait;
 // Re-publish after the timeout, then force Active as the safety net so a
 // player can never be permanently locked out of a life.
 void tickSpawnAckRecovery(
-    SOCKET sock,
     std::unordered_map<uint32_t, MimitaNet::ServerPlayer>& players,
     uint32_t tick) {
     constexpr uint32_t kTimeoutTicks = 120;
-    constexpr uint8_t kMaxRetries = 2;
     for (auto& entry : players) {
         MimitaNet::ServerPlayer& player = entry.second;
         if (player.spawnState != MimitaNet::ServerPlayer::AwaitingSpawnAck ||
@@ -267,28 +265,19 @@ void tickSpawnAckRecovery(
         if (tick < wait.firstTick + kTimeoutTicks) {
             continue;
         }
-        if (wait.retries < kMaxRetries) {
-            ++wait.retries;
-            wait.firstTick = tick;
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Network, StructuredLevel::Important,
-                "server.spawn.ack_timeout", std::to_string(player.id),
-                "spawn activation not acknowledged; re-publishing", tick,
-                nlohmann::json{{"actor", player.id},
-                               {"spawn_generation", player.spawnGeneration},
-                               {"retry", wait.retries},
-                               {"timeout_ticks", kTimeoutTicks}});
-            MimitaNet::completeAuthoritativeSpawn(sock, player, false);
-            continue;
-        }
+        // Do not re-publish another spawn from the players phase: that path
+        // crashed the server after the ack was lost (access violation in the
+        // actor/policy lifecycle). The client already reconciles the new life
+        // from the snapshot, so activate it directly. This is the bounded
+        // safety net that prevents a permanent spawn lockout.
         player.spawnState = MimitaNet::ServerPlayer::Active;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Network, StructuredLevel::Important,
             "server.spawn.ack_timeout.forced", std::to_string(player.id),
-            "spawn retries exhausted; forcing Active to avoid a lockout", tick,
+            "spawn activation not acknowledged; forcing Active", tick,
             nlohmann::json{{"actor", player.id},
                            {"spawn_generation", player.spawnGeneration},
-                           {"retries", wait.retries},
+                           {"waited_ticks", tick - wait.firstTick},
                            {"timeout_ticks", kTimeoutTicks}});
         gSpawnAckWait.erase(player.id);
     }
@@ -325,7 +314,7 @@ int serverRuntimeSimulatePlayers(void* rawFrame) {
         }
     }
     MimitaNet::tickWeaponRuntimes(players, frame.tick);
-    tickSpawnAckRecovery(sock, players, frame.tick);
+    tickSpawnAckRecovery(players, frame.tick);
     MimitaNet::checkVoidDeath(players, npcs);
     validatePlayerDomains(players, npcs, frame.tick);
     frame.simulate_players_us = microsecondsSince(start);

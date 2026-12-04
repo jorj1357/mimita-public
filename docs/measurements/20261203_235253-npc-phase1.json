@@ -1,0 +1,31 @@
+## measurement identity
+
+- run: `20261203_235253`
+- game generation: `1014` (dll `5bdfa7b77cd6`)
+- mode/map/profile: `tdm npc elite` / `mimita-pipes` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-03\20261203_235253`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-03\20261203_235253\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-03\20261203_235253\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-03\20261203_235253\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `npc.technique` | 20258 |
+| `npc.rocket-jump` | 368 |
+| `performance.server-tick-window` | 268 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `npc.rocket-jump` | `ammo` | - | 368 | 968.000 | 995.269 | 998.000 | 998.000 | 998.000 | 366259.000 |
+| `npc.rocket-jump` | `hp` | - | 368 | 93.000 | 99.519 | 100.000 | 100.000 | 100.000 | 36623.000 |
+| `npc.technique` | `dash_chance` | - | 20258 | 0.100 | 0.100 | 0.100 | 0.100 | 0.100 | 2025.800 |
+| `performance.server-tick-window` | `over_100ms_count` | - | 268 | 0.000 | 0.075 | 0.000 | 1.000 | 2.000 | 20.000 |
+| `performance.server-tick-window` | `total_max_ms` | ms | 268 | 17.385 | 52.176 | 41.055 | 107.853 | 800.114 | 13983.065 |
+| `performance.server-tick-window` | `total_p50_ms` | ms | 268 | 6.046 | 10.490 | 10.050 | 14.481 | 22.178 | 2811.248 |
+| `performance.server-tick-window` | `total_p95_ms` | ms | 268 | 14.434 | 31.975 | 27.870 | 57.395 | 129.777 | 8569.215 |
+

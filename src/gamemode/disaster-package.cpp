@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -297,6 +298,14 @@ bool disasterPackageValidate(DisasterPackage& package, std::string& error)
         package.budget.maxNpcs = 16;
     if (package.budget.maxParticles <= 0)
         package.budget.maxParticles = 2000;
+
+    if (package.budget.maxPrimitives > 0 &&
+        (int)package.primitives.size() > package.budget.maxPrimitives) {
+        error = "primitive budget exceeded: " +
+                std::to_string(package.primitives.size()) + " > " +
+                std::to_string(package.budget.maxPrimitives);
+        return false;
+    }
 
     int bodyCount = 0;
     int npcCount = 0;

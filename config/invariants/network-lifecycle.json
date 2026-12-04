@@ -7,6 +7,35 @@
   },
   "invariants": [
     {
+      "id": "launch.server_alive",
+      "severity": "critical",
+      "owner": "server",
+      "kind": "forbid_event",
+      "forbid": ["process.crash"],
+      "window_s": 120,
+      "paths": [
+        "src/game/server-runtime-module.cpp",
+        "src/network/server-npcs.cpp",
+        "src/npc/npc-navigator.cpp"
+      ]
+    },
+    {
+      "id": "launch.server_bind",
+      "severity": "critical",
+      "owner": "npc-nav",
+      "kind": "field_nonempty",
+      "event": "server.startup.stage",
+      "field": "actual_bind",
+      "window_s": 60,
+      "grace_s": 30,
+      "paths": [
+        "src/npc/npc-navigator.cpp",
+        "src/npc/npc-nav-graph.cpp",
+        "src/network/server-npcs.cpp",
+        "src/game/server-runtime-module.cpp"
+      ]
+    },
+    {
       "id": "launch.mode_started",
       "severity": "critical",
       "owner": "dev-loop",

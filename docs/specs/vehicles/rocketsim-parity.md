@@ -319,10 +319,12 @@ equivalent invalid marker) when `ray_hit` is false.
 ### Truth-layer landing, rest, bounce, and ball events (2026-12-03)
 
 - `vehicle.landing` now carries the full `wheels` contact records,
-  `wheel_contact_z_spread_m`, `support_plane_ok`, `edge_contact`, and
-  `contact_parts` (`wheels`, `partial_wheels`, `chassis`).
-- `vehicle.landing.edge` is the bad event for a landing with partial wheel
-  support or a contact-height spread above 2 cm.
+  `wheel_contact_z_spread_m`, `support_plane_ok`, `roof_landing`,
+  `edge_contact`, and `contact_parts` (`wheels`, `partial_wheels`, `chassis`).
+- `vehicle.landing.edge` is the bad event for any landing that is not a roof
+  landing and does not have all four wheels on one common contact plane.
+  Contact-height spread is evidence, not the classifier; a ramp can have
+  different contact heights while still sharing one plane.
 - `vehicle.rest` now carries `rest_pose` (`wheels`, `roof`, `edge`), the
   `wheels` records, the contact spread, and `support_plane_ok`.
   `vehicle.rest.edge` is the bad event for any rest that is neither stable

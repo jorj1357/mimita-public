@@ -963,20 +963,146 @@ def _env_float(name: str, default: float) -> float:
         return float(default)
 
 
+def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
+    """Recover typed partial metrics from this attempt's append-only timeline."""
+    rows = []
+    try:
+        with timing_path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("build_attempt_id") == attempt_id:
+                    rows.append(row)
+    except OSError:
+        return {}
+    if not rows:
+        return {}
+
+    completed = [row for row in rows
+                 if row.get("event") == "translation_unit.completed"]
+    started = [row for row in rows
+               if row.get("event") == "translation_unit.started"]
+    terminal_units = [row for row in rows if row.get("event") in (
+        "translation_unit.failed", "translation_unit.cancelled")]
+    scans = [row for row in rows if row.get("event") == "scan.snapshot"]
+    scan = scans[-1] if scans else {}
+    phase_durations = {
+        str(row["phase"]): row.get("duration_ms")
+        for row in rows
+        if row.get("event") == "phase.completed"
+        and isinstance(row.get("phase"), str)
+        and isinstance(row.get("duration_ms"), (int, float))
+    }
+    phase_starts = {
+        str(row["phase"]): row.get("elapsed_ms")
+        for row in rows
+        if row.get("event") == "phase.started"
+        and isinstance(row.get("phase"), str)
+        and isinstance(row.get("elapsed_ms"), (int, float))
+    }
+    terminal = next((row for row in reversed(rows)
+                     if row.get("event") in ("build.failed", "build.completed")), {})
+    if ("compile" not in phase_durations
+            and isinstance(phase_starts.get("compile"), (int, float))
+            and isinstance(terminal.get("elapsed_ms"), (int, float))):
+        failure_boundary = next((row for row in reversed(rows)
+                                 if row.get("event") == "stage.failed"
+                                 and isinstance(row.get("elapsed_ms"), (int, float))),
+                                terminal)
+        phase_durations["compile"] = max(
+            0.0, failure_boundary["elapsed_ms"] - phase_starts["compile"])
+
+    source_count = next((row.get("source_count") for row in rows
+                         if row.get("event") == "phase.completed"
+                         and row.get("phase") == "worker_input_validation"
+                         and isinstance(row.get("source_count"), int)), None)
+    skipped = scan.get("skipped") if isinstance(scan.get("skipped"), int) else None
+    pending = None
+    pending_source = "unavailable"
+    scanned = scan.get("scanned") if isinstance(scan.get("scanned"), int) else None
+    stale = scan.get("stale") if isinstance(scan.get("stale"), int) else None
+    completed_paths = [row.get("path") for row in completed]
+    started_paths = [row.get("path") for row in started]
+    pending_candidate = (source_count - skipped - len(completed)
+                         if source_count is not None and skipped is not None
+                         else None)
+    if (source_count is not None and skipped is not None and scanned is not None
+            and stale == scanned - skipped and source_count >= scanned
+            and pending_candidate is not None and pending_candidate >= 0
+            and completed and not terminal_units
+            and len(completed_paths) == len(set(completed_paths))
+            and len(started_paths) == len(set(started_paths))
+            and set(completed_paths).issubset(set(started_paths))
+            and len(started) >= len(completed)
+            and terminal.get("event") == "build.failed"):
+        pending = pending_candidate
+        pending_source = "attempt_timeline_accounting"
+
+    slowest = sorted(({
+        "path": str(row.get("path") or ""),
+        "seconds": float(row.get("seconds") or 0.0),
+        "queue_wait_ms": row.get("queue_wait_ms"),
+    } for row in completed), key=lambda item: item["seconds"], reverse=True)[:10]
+    compile_sum_ms = sum(float(row.get("compile_ms") or
+                               float(row.get("seconds") or 0.0) * 1000.0)
+                         for row in completed)
+    metrics = {
+        "metrics_source": "attempt_timeline",
+        "pending_compile_tasks_source": pending_source,
+        "source_count": source_count,
+        "compiled": len(completed),
+        "skipped": skipped,
+        "pending_compile_tasks": pending,
+        "object_scan_seconds": scan.get("scan_seconds"),
+        "dependency_check_ms": scan.get("dependency_check_ms"),
+        "scan_parse_ms": scan.get("parse_ms"),
+        "scan_stat_ms": scan.get("stat_ms"),
+        "scan_unique_dependencies": scan.get("unique_dependencies"),
+        "compile_seconds": phase_durations.get("compile"),
+        "phase_durations_ms": phase_durations,
+        "compile_sum_ms": compile_sum_ms,
+        "compile_min_ms": min((float(row.get("compile_ms") or
+                                    float(row.get("seconds") or 0.0) * 1000.0)
+                                for row in completed), default=None),
+        "compile_max_ms": max((float(row.get("compile_ms") or
+                                    float(row.get("seconds") or 0.0) * 1000.0)
+                                for row in completed), default=None),
+        "slowest_compiles": slowest,
+        "cache_invalidations": [row for row in rows
+                                if row.get("event") == "cache.invalidation"],
+    }
+    for phase in ("link", "coherence_validation", "publish"):
+        metrics[f"{phase}_seconds"] = (
+            float(phase_durations[phase]) / 1000.0
+            if phase in phase_durations else None)
+    return metrics
+
+
 def _worker_metrics_summary(current: dict, worker_progress: dict,
                             last_attempt: dict, attempt_id: str,
-                            no_op: bool, success: bool) -> dict:
+                            no_op: bool, success: bool,
+                            timeline_metrics: dict | None = None) -> dict:
     """Summarize only metrics belonging to this attempt."""
     metric_keys = (
         "source_count", "compiled", "skipped", "jobs", "object_scan_seconds",
         "dependency_check_ms", "scan_parse_ms", "scan_stat_ms",
         "scan_unique_dependencies", "changed_source_preflight_seconds",
         "compile_seconds", "link_seconds", "publish_seconds", "total_seconds",
-        "worker_total_seconds", "slowest_compiles",
+        "worker_total_seconds", "slowest_compiles", "pending_compile_tasks",
+        "changed_headers",
+        "changed_header_fanout", "header_fanout_top",
     )
     if not success:
         if worker_progress.get("build_attempt_id") != attempt_id:
-            return {key: ([] if key == "slowest_compiles" else None)
+            if timeline_metrics:
+                return timeline_metrics
+            empty_values = {
+                "slowest_compiles": [], "changed_headers": [],
+                "changed_header_fanout": {}, "header_fanout_top": [],
+            }
+            return {key: (empty_values[key] if key in empty_values else None)
                     for key in metric_keys}
         progress_keys = {
             "source_count": ("scan_total", "source_count"),
@@ -996,15 +1122,31 @@ def _worker_metrics_summary(current: dict, worker_progress: dict,
             "total_seconds": ("total_s",),
             "worker_total_seconds": ("worker_total_s", "worker_elapsed_s"),
             "slowest_compiles": ("slowest",),
+            "pending_compile_tasks": ("pending", "pending_compile_count"),
+            "changed_headers": ("changed_headers",),
+            "changed_header_fanout": ("changed_header_fanout",),
+            "header_fanout_top": ("header_fanout_top",),
         }
-        return {
+        metrics = {
             key: next((worker_progress[name] for name in names
                        if name in worker_progress),
-                      [] if key == "slowest_compiles" else None)
+                      [] if key in ("slowest_compiles", "changed_headers",
+                                    "header_fanout_top") else
+                      {} if key == "changed_header_fanout" else None)
             for key, names in progress_keys.items()
         }
+        metrics["metrics_source"] = "worker_progress"
+        metrics["pending_compile_tasks_source"] = "worker_progress"
+        return metrics
 
     metrics = {key: current.get(key) for key in metric_keys}
+    metrics["metrics_source"] = "worker_progress"
+    metrics["pending_compile_tasks_source"] = "worker_progress"
+    if worker_progress.get("build_attempt_id") == attempt_id:
+        pending = worker_progress.get("pending", worker_progress.get(
+            "pending_compile_count"))
+        metrics["pending_compile_tasks"] = (
+            pending if isinstance(pending, int) and pending >= 0 else None)
     if not no_op or worker_progress.get("build_attempt_id") != attempt_id:
         return metrics
 
@@ -1030,6 +1172,10 @@ def _worker_metrics_summary(current: dict, worker_progress: dict,
         "total_seconds": worker_seconds,
         "worker_total_seconds": worker_seconds,
         "slowest_compiles": [],
+        "pending_compile_tasks": 0,
+        "changed_headers": [],
+        "changed_header_fanout": {},
+        "header_fanout_top": [],
     })
     return metrics
 
@@ -2010,8 +2156,17 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     })
     if worker_progress.get("build_attempt_id") == attempt_id:
         progress.update(worker_progress)
+    timeline_metrics = _attempt_timeline_metrics(timing_path, attempt_id)
     attempt_metrics = _worker_metrics_summary(
-        current, worker_progress, last_attempt, attempt_id, no_op, success)
+        current, worker_progress, last_attempt, attempt_id, no_op, success,
+        timeline_metrics)
+    timeline_fallback = attempt_metrics.get("metrics_source") == "attempt_timeline"
+
+    def progress_metric(name: str, default=None):
+        if timeline_fallback:
+            return attempt_metrics.get(name)
+        return worker_progress.get(name, default)
+
     summary = {
         "schema_version": 1, "build_attempt_id": attempt_id,
         "attempt_timeout_seconds": attempt_timeout,
@@ -2031,40 +2186,47 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         "generation": current.get("generation"), "dll": current.get("dll"),
         "code_hash": current.get("code_hash"),
         "timeline_jsonl": str(timing_path.relative_to(root)),
-        "phase_durations_ms": worker_progress.get("phase_durations_ms", {}),
+        "phase_durations_ms": attempt_metrics.get("phase_durations_ms")
+        or worker_progress.get("phase_durations_ms", {}),
         "subphase_durations_ms": worker_progress.get("subphase_durations_ms", {}),
-        "compile_sum_ms": worker_progress.get("compile_sum_ms", 0.0),
-        "compile_min_ms": worker_progress.get("compile_min_ms"),
-        "compile_max_ms": worker_progress.get("compile_max_ms", 0.0),
-        "cache_invalidations": worker_progress.get("cache_invalidations", []),
+        "compile_sum_ms": attempt_metrics.get("compile_sum_ms",
+                                              progress_metric("compile_sum_ms", 0.0)),
+        "compile_min_ms": attempt_metrics.get("compile_min_ms",
+                                              worker_progress.get("compile_min_ms")),
+        "compile_max_ms": attempt_metrics.get("compile_max_ms",
+                                              worker_progress.get("compile_max_ms", 0.0)),
+        "cache_invalidations": attempt_metrics.get("cache_invalidations")
+        or worker_progress.get("cache_invalidations", []),
         "dependency_check_stats": {
-            "count": worker_progress.get("dependency_check_count", 0),
-            "min_ms": worker_progress.get("dependency_check_min_ms", 0.0),
-            "max_ms": worker_progress.get("dependency_check_max_ms", 0.0),
-            "average_ms": worker_progress.get("dependency_check_avg_ms", 0.0),
-            "slowest": worker_progress.get("dependency_check_slowest", []),
+            "count": progress_metric("dependency_check_count", 0),
+            "min_ms": progress_metric("dependency_check_min_ms", 0.0),
+            "max_ms": progress_metric("dependency_check_max_ms", 0.0),
+            "average_ms": progress_metric("dependency_check_avg_ms", 0.0),
+            "slowest": progress_metric("dependency_check_slowest", []),
         },
         "worker_metrics": {
             **attempt_metrics,
-            "compile_sum_ms": worker_progress.get("compile_sum_ms", 0.0),
-            "compile_min_ms": worker_progress.get("compile_min_ms"),
-            "compile_max_ms": worker_progress.get("compile_max_ms", 0.0),
-            "dependency_prepass_ms": worker_progress.get("dependency_prepass_ms", 0.0),
-            "dependency_index_load_ms": worker_progress.get("dependency_index_load_ms", 0.0),
-            "dependency_index_save_ms": worker_progress.get("dependency_index_save_ms", 0.0),
-            "dependency_path_and_fanout_ms": worker_progress.get(
+            "compile_sum_ms": attempt_metrics.get("compile_sum_ms",
+                                                   worker_progress.get("compile_sum_ms")),
+            "compile_min_ms": attempt_metrics.get("compile_min_ms",
+                                                   worker_progress.get("compile_min_ms")),
+            "compile_max_ms": attempt_metrics.get("compile_max_ms",
+                                                   worker_progress.get("compile_max_ms")),
+            "dependency_prepass_ms": progress_metric("dependency_prepass_ms", 0.0),
+            "dependency_index_load_ms": progress_metric("dependency_index_load_ms", 0.0),
+            "dependency_index_save_ms": progress_metric("dependency_index_save_ms", 0.0),
+            "dependency_path_and_fanout_ms": progress_metric(
                 "dependency_path_and_fanout_ms", 0.0),
-            "dependency_path_normalization_ms": worker_progress.get(
+            "dependency_path_normalization_ms": progress_metric(
                 "dependency_path_normalization_ms", 0.0),
-            "external_dependency_classification_ms": worker_progress.get(
+            "external_dependency_classification_ms": progress_metric(
                 "external_dependency_classification_ms", 0.0),
-            "dependency_prepass_other_ms": worker_progress.get(
+            "dependency_prepass_other_ms": progress_metric(
                 "dependency_prepass_other_ms", 0.0),
-            "stat_prewarm_ms": worker_progress.get("stat_prewarm_ms", 0.0),
-            "object_check_wall_ms": worker_progress.get("object_check_wall_ms", 0.0),
-            "object_check_overhead_ms": worker_progress.get(
-                "object_check_overhead_ms", 0.0),
-            "unique_stat_targets": worker_progress.get("unique_stat_targets", 0),
+            "stat_prewarm_ms": progress_metric("stat_prewarm_ms", 0.0),
+            "object_check_wall_ms": progress_metric("object_check_wall_ms", 0.0),
+            "object_check_overhead_ms": progress_metric("object_check_overhead_ms", 0.0),
+            "unique_stat_targets": progress_metric("unique_stat_targets", 0),
             "dependency_check_stats": {
                 "count": worker_progress.get("dependency_check_count", 0),
                 "min_ms": worker_progress.get("dependency_check_min_ms", 0.0),
@@ -2072,9 +2234,9 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                 "average_ms": worker_progress.get("dependency_check_avg_ms", 0.0),
                 "slowest": worker_progress.get("dependency_check_slowest", []),
             },
-            "link_input_count": worker_progress.get("object_input_count", 0),
-            "link_argument_count": worker_progress.get("linker_argument_count", 0),
-            "link_object_input_bytes": worker_progress.get("object_input_bytes", 0),
+            "link_input_count": progress_metric("object_input_count", 0),
+            "link_argument_count": progress_metric("linker_argument_count", 0),
+            "link_object_input_bytes": progress_metric("object_input_bytes", 0),
         },
         "toolchain": worker_progress.get("compiler", ""),
         "flags_identity": worker_progress.get("flags_identity", ""),

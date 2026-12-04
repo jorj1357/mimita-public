@@ -492,25 +492,15 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
            npcWorld.collisionLargeTriangles.size(), npcWorld.collisionLargeChunks.size(),
            npcWorld.collisionTree.nodes.size());
 
-    const char* compare = std::getenv("MIMITA_NPC_NAV_COMPARE");
-    const char* backend = std::getenv("MIMITA_NPC_NAV_BACKEND");
-    const bool compareEnabled =
-        compare && (std::string(compare) == "1" || std::string(compare) == "true");
-    const bool recastBackendEnabled =
-        backend && (std::string(backend) == "recast" ||
-                     std::string(backend) == "compare");
-    // Also prewarm when any loaded behavior profile selects the external
-    // backend, so the first bake never lands inside a fixed gameplay tick.
-    bool profileWantsRecast = false;
-    for (const auto& profile : BehaviorProfileRegistry::instance().all()) {
-        if (profile.navigationBackend == "recast" ||
-            profile.navigationBackend == "compare") {
-            profileWantsRecast = true;
-            break;
-        }
-    }
-    if (allowRecastPrewarm &&
-        (compareEnabled || recastBackendEnabled || profileWantsRecast)) {
+    // Prewarm when the mode requests it (allowRecastPrewarm) and the test
+    // switch is not disabled. This runs off the startup path; the synchronous
+    // bake is skipped in the policy module, so there is no second full-map
+    // bake. Modes that do not request it do not pay for it.
+    const char* prewarmEnv = std::getenv("MIMITA_NPC_NAV_PREWARM");
+    const bool prewarmDisabled =
+        prewarmEnv && (std::string(prewarmEnv) == "0" ||
+                       std::string(prewarmEnv) == "false");
+    if (allowRecastPrewarm && !prewarmDisabled) {
         NavigationAgentProfile profile;
         if (!gNpcRecastPrewarm.valid()) {
             try {
@@ -543,12 +533,16 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
 
     runRecastIsolatedSelfTest(npcWorld, hw);
     StructuredLogger::instance().writeEvent(
-        StructuredCategory::NpcMovement, StructuredLevel::Verbose,
-        allowRecastPrewarm ? "npc.navmesh.prewarm" : "npc.navmesh.prewarm-skipped",
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        allowRecastPrewarm && !prewarmDisabled
+            ? "npc.navmesh.prewarm" : "npc.navmesh.prewarm-skipped",
         "server",
-        allowRecastPrewarm ? "navmesh prewarm allowed" :
-                             "no active NPC user; prewarm deferred",
-        0, nlohmann::json{{"allow_recast_prewarm", allowRecastPrewarm}},
+        allowRecastPrewarm && !prewarmDisabled
+            ? "navmesh prewarm allowed"
+            : (prewarmDisabled ? "prewarm disabled by MIMITA_NPC_NAV_PREWARM"
+                               : "no active NPC user; prewarm deferred"),
+        0, nlohmann::json{{"allow_recast_prewarm", allowRecastPrewarm},
+                          {"prewarm_disabled", prewarmDisabled}},
         __FILE__, __LINE__, __FUNCTION__);
 }
 
@@ -583,6 +577,26 @@ bool buildNpcWorldCollisionDetached(
     rebuildNpcSolidBounds(npcWorld);
     buildCollisionChunks(npcWorld, nullptr);
     if (buildRecast) {
+        // Test-scoped opt-out for issue-285dfe0720b5: the synchronous recast
+        // bake in the world-rebuild worker is pathologically slow on the
+        // current navigation code and blocks server startup. Freeplay has no
+        // NPCs, so a run may skip the bake with MIMITA_NPC_NAV_PREWARM=0.
+        const char* prewarmEnv = std::getenv("MIMITA_NPC_NAV_PREWARM");
+        const bool recastDisabled =
+            prewarmEnv && (std::string(prewarmEnv) == "0" ||
+                           std::string(prewarmEnv) == "false");
+        if (recastDisabled) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.navmesh.rebuild-skipped", "server",
+                "world-rebuild recast bake skipped by MIMITA_NPC_NAV_PREWARM",
+                0,
+                nlohmann::json{{"reason", "MIMITA_NPC_NAV_PREWARM"},
+                               {"triangle_count",
+                                npcWorld.collisionMesh.triangles.size()}},
+                __FILE__, __LINE__, __FUNCTION__);
+            return true;
+        }
         if (!navOut)
             return false;
         *navOut = RecastNavMeshCandidate::build(npcWorld, recastProfile);
@@ -2160,23 +2174,6 @@ void simulateSharedNpcs(SOCKET sock,
                         uint32_t tick,
                         uint64_t& totalPacketsOut)
 {
-    // Disaster primitives run once per authoritative fixed tick. This call site
-    // carries the exact player/NPC/world windows the runtime needs and does not
-    // fork the gamemode loop. The runtime self-arms from the replicated
-    // disaster active flag, so the core owns phase transitions.
-    {
-        MimitaGamemode::DisasterPrimitiveContext primitiveContext;
-        primitiveContext.players = &players;
-        primitiveContext.npcs = &npcs;
-        primitiveContext.world = &playerWorld;
-        primitiveContext.npcSystem = &npcSystem;
-        primitiveContext.npcIdsAlive = &npcIdsAlive;
-        primitiveContext.sock = sock;
-        primitiveContext.packetsOut = &totalPacketsOut;
-        primitiveContext.tick = tick;
-        MimitaGamemode::disasterPrimitivesTick(
-            serverGamemodeState(), primitiveContext);
-    }
     pollNpcRecastPrewarm(world);
     const auto simStart = std::chrono::steady_clock::now();
     const auto loggerIoBefore = StructuredLogger::instance().ioStats(false);

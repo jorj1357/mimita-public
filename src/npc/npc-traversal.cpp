@@ -119,8 +119,11 @@ TraversalType NpcTraversalExecutor::select(Npc& npc, const NpcNavResult& nav,
                 ? ModuleHost::instance().npcBehaviorDashChoice(
                       npc.id, tick, dashChance)
                 : random01(npc.rngState) < dashChance;
-            if (useDash)
+            if (useDash) {
+                npc.optionalDashCooldown =
+                    tuning.dash.optionalCooldownSeconds;
                 return TraversalType::Dash;
+            }
         }
         return TraversalType::Walk;
     }

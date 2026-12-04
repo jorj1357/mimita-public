@@ -67,3 +67,41 @@ Recurrence (build-wait-reviewer, wake-21757ebfb6a7, 2026-11-22T07:08:26.104Z): s
 - Attribution defect persists: evidence build_id 2026-11-22T02:37:06.972018Z is the previous published artifact, not this attempt; request_ids [].
 - Root dev-loop journal logs/2026-11-22/20261122_011031/dev-loop/events.jsonl is absent, so no on-disk dev-loop.wait.over_budget event for this wait_id (issue-0498cbef4ef3).
 - Counts after this occurrence: 6 open exe-build-at-setup wait issues, all 60.0-61.4s at the same stage/reason; 83 open game-dll-build wait issues. Dedupe is per wait_id, so each occurrence mints a new issue and wake.
+
+## Scheduled independent review
+
+### 2026-12-03T22:57:01.887Z — observe-next-build
+
+A bounded independent review was queued as wake wake-cba1763b8de1 after 1242 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-partial-fix-attribution-open)
+
+### 2026-12-03T23:03:47.635Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review by issue-review-sweeper (wake-cba1763b8de1), 2026-12-03T22:57-23:05Z. Read-only: no source edit, no build/test run, no fix or closure claimed.
+
+OBSERVED FACTS
+1. Readiness ready=true, missing=[]; state=in_review; `proof list --issue issue-8aae0621645f` returns [] (no proof task/record, no exemption). The issue still has exactly one prior review (id 104, build-wait-reviewer, 2026-11-22).
+2. The exact signature ("exe-build at setup", reason "preparing build") RECURRED after the 2026-11-22 presentation-DLL fix (below), in the issue store: issue-38dd439ad62c (2026-11-22T19:47Z), issue-79cec25b1b6a and issue-128ca34b21c6 (2026-11-24), issue-6e15970df117 (2026-11-27T17:27Z). Each is stage=setup, reason="preparing build", request_ids=[], and carries a stale/previous build_id. So the class was not eliminated by the 11-22 fix; unaccounted setup time remained.
+3. Root-cause remediation that DID ship: commit 70f3c051 (2026-11-22) now makes build.py write a distinct `setup` phase (build.py:779) then a labelled `presentation_dll` sub-stage (build.py:849-957) and a 30-min failure cache `.dev/presentation-dll-attempt.json` (build.py:797-810). This addresses the hidden ~77.76s failed child from the original review; it does not by itself explain later `setup` waits (ccache_stats/source scan/preflight are still inside `setup` with no sub-stage).
+4. Current dev-loop run 20261203_220224 (journal logs/2026-12-03/20261203_220224/dev-loop/events.jsonl) has 5 dev-loop.wait.over_budget events (22:08-22:55Z), ALL kind=game-dll-build stage=game_build, and NONE exe-build/setup. So the specific "at setup" signature is dormant in the latest ~1h sample (not proof of elimination).
+5. The attribution defect is confirmed LIVE on 2026-12-03: all 5 wait records carry the same `build_id=2026-12-03T21:14:40.778409Z` (a previously published artifact) while the in-flight attempts differ. For the 22:55:44Z wait: evidence generation=1011/source_generation=12, but the in-flight attempt was `game-dll-20261203T225441531716Z-be77f9`, generation=1012, success=true, total_seconds=440.351 (.dev/build-timings/game-dll-20261203T225441531716Z-be77f9.json). Source root: dev-loop.py:3884/3902/3919 set build_id=self.latest_build for all three wait kinds; game_build_generation is only assigned on completion. This is the same defect the prior review flagged for exe-build, now directly observed.
+6. Reason-field defect is also live: issue-b0bbb290e71f's wait `reason` begins `678.544,"build_attempt_id":...` (truncated raw worker JSON), matching issue-6e08d89b55e3.
+7. The 5 current waits each created a new issue (created=true) and a reviewer wake within 47 minutes, all the same kind+stage. Each flagged a healthy build (e.g., 440.351s success), i.e., flat-60s false positives, not stalls.
+
+INFERENCE / UNCERTAINTY
+- The issue's literal acceptance is met for the original 2026-11-22 occurrence (wait_id/stage/reason/elapsed/request_ids plus exactly one reviewer wake), but the "build/run IDs" are inaccurate: build_id points at the previous artifact, not the active attempt. That sub-criterion is still unmet.
+- The "setup" class likely persists from non-presentation-DLL setup work; I did not reproduce a live setup wait or run a build, so I cannot attribute the remaining >60s. Missing sample = unknown, not zero.
+- Do not raise/lower the 60s budget here; a per-class/adaptive budget is a separate human decision already recorded on issue-9a4503f6ed68.
+
+CONTRARY EVIDENCE
+- Real partial remediation exists: presentation_dll is now labelled and failure-cached, and the latest session shows no setup-stage wait. So this is not a broken hook; it is incomplete stage accounting plus stale identity.
+- Per-wait_id issue minting is intentional by design (build_friction.py docstring), so the 5 mints are policy consequence, not a same-wait duplicate bug.
+
+NEXT DISCRIMINATING CHECK
+- On the next `exe-build` wait at stage `setup`, capture build/progress.json phase_seconds/phase_details and build/build-metrics.jsonl for that attempt to name the substep consuming >60s (ccache_stats vs source scan vs preflight), and compare the wait evidence `build_id`/`generation` to that attempt's `build_attempt_id`/generation. If `build_id` equals the previous artifact again, the attribution fix is confirmed still needed; if no setup wait recurs over the next N exe builds, mark the class dormant but not proven.
+- Keep this issue in_review; do not close on the basis of the 11-22 presentation-DLL change alone.
+
+Confidence: high on the live 2026-12-03 attribution/reason defects and on post-fix "at setup" recurrences (direct journal/issue/timings evidence); medium on the remaining setup cost split (unmeasured). No source/build/runtime behavior changed by this review.

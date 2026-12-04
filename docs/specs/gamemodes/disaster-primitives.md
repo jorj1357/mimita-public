@@ -526,3 +526,18 @@ environment is restored at round end.
     explicit "unsupported primitive type" diagnostic rather than silently
     doing nothing. `timed_fuse`, `area_damage`, beam/decal/shockwave follow in
     the next slice.
+  - Test-startup workaround (2026-12-03): a shared server crash at tick 0
+    (`0xc0000374` heap corruption after `npc.collision-world.phase
+    collision_chunks complete`, all modes) blocks runtime proof. The
+    `MIMITA_NPC_NAV_PREWARM=0/false` test env now skips both the async prewarm
+    and the synchronous `RecastNavigationBackend::prepare` bake, and the skip
+    event is `Important` so it is observable. Default behavior is unchanged.
+    Tracked by `issue-0c119b52445f` and `issue-285dfe0720b5`; this is a
+    test-only unblock, not the fix.
+  - The core lane owns the hook call sites in `server-gamemode.cpp`: Begin at
+    GO, Tick once per ACTIVE tick, and one RESULTS tick that runs cleanup. The
+    runtime also self-arms from the replicated `disaster.active` flag as a
+    safety net (Begin when active, End when the flag clears), and both paths are
+    idempotent. The context carries players, NPCs, the world, `NpcSystem`,
+    `npcIdsAlive`, socket, packet counter, and tick, so the runtime needs no
+    second copy of match state.

@@ -189,13 +189,14 @@
       "fastest_kill_weapon": true,
       "techniques": {
         "dash": {
-          "optional_chance": 0.15,
+          "optional_chance": 0.1,
           "optional_cooldown_seconds": 8.0
         },
         "bhop": {
           "start_chance_per_tick": 0.03
         },
         "rocket_jump": {
+          "min_health": 65,
           "optional_chance": 0.02
         }
       }
@@ -347,7 +348,12 @@
       "pacing_penalty": true,
       "symmetric_awareness": true,
       "awareness_radius_m": 50.0,
-      "fastest_kill_weapon": true
+      "fastest_kill_weapon": true,
+      "techniques": {
+        "dash": {
+          "optional_chance": 0.1
+        }
+      }
     },
     {
       // Payload top tier. Same ultra_elite competence baseline as tdm_ultra;

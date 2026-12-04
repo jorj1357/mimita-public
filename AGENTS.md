@@ -53,6 +53,21 @@ Read these gates before doing anything else:
       approve/reject event; the no-response rule decides if none arrives. Do not
       sleep or poll on a clock. A human approval is recorded with the human as
       the approving actor.
+   5b. NEVER WAIT IN THE MAIN AGENT FOR A BUILD TO FINISH. A whole-game DLL
+      build can take many minutes. Blocking the main activation on
+      `Start-Sleep` plus `dev-loop.py --status` polling burns context, hides
+      progress, and makes the agent look stalled. Delegate the wait: start a
+      background subagent whose only job is to observe the specific build
+      attempt/request until it reaches a terminal state, then return the build
+      id, generation, status, first compile error, and postmortem path. (In
+      OpenCode, launch it with the `task` tool, e.g. `subagent_type: general`,
+      and rely on its completion notification to resume you.) The subagent's
+      idle/completion notification is the wake event.
+      Keep doing non-overlapping work in the main agent, or end the response and
+      let the notification resume it. Do not start a second build while one is
+      approved, queued, or building. This delegation is a temporary harness
+      workaround; the issue that tracks replacing it with a first-class
+      build-completion event is `issue-15e04a1c9d6e`.
    6. After every build, read `game-generation.ready.postmortem`, append the
       measured cause and suggestion to the issue, and act on the largest cause
       before requesting the next build.

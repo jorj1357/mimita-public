@@ -72,13 +72,24 @@ def build_postmortem(summary: dict) -> dict:
     why_missing = not why
     changed = [str(p) for p in (summary.get("changed_paths") or [])]
     headers = [p for p in changed if p.endswith((".h", ".hpp", ".inl"))]
-    fanout = note.get("header_fanout")
+    note_fanout = note.get("header_fanout")
     try:
-        fanout = int(fanout) if fanout is not None else None
+        note_fanout = int(note_fanout) if note_fanout is not None else None
     except (TypeError, ValueError):
-        fanout = None
+        note_fanout = None
 
     wm = summary.get("worker_metrics") or {}
+    raw_header_fanout = wm.get("changed_header_fanout")
+    measured_header_fanout = (
+        {str(path): int(count) for path, count in raw_header_fanout.items()
+         if isinstance(count, (int, float)) and count >= 0}
+        if isinstance(raw_header_fanout, dict) else {})
+    fanout = (max(measured_header_fanout.values())
+              if measured_header_fanout else note_fanout)
+    fanout_source = ("not_applicable" if not headers else
+                     "worker_measured" if measured_header_fanout else
+                     "build_note_estimate" if note_fanout is not None else
+                     "missing")
     total = _first_number(summary.get("total_seconds"),
                           wm.get("total_seconds"))
     worker_total = _first_number(summary.get("worker_total_seconds"),
@@ -108,14 +119,15 @@ def build_postmortem(summary: dict) -> dict:
         suggestions.append(
             "Add --why \"...\" to devscripts/build-note.py so this build's "
             "purpose is recorded in the note and game-build events.")
-    if headers and fanout is None:
+    if headers and not measured_header_fanout:
         suggestions.append(
-            "A header changed without a recorded fanout. Run "
+            "A header changed without worker-measured fanout. Run "
             "`python devscripts/dependency_graph.py --affected <header>` and "
-            "pass --header-fanout to the build note.")
-    if fanout is not None and fanout > 50:
+            "pass --header-fanout to the build note as a separate estimate.")
+    if measured_header_fanout and max(measured_header_fanout.values()) > 50:
         suggestions.append(
-            f"Header fanout is {fanout} sources. Split the header, move "
+            f"Measured header fanout is {max(measured_header_fanout.values())} "
+            "sources. Split the header, move "
             "implementation-only types out of it, or batch the dependent "
             "changes in one build.")
     if compile_s > 60.0:
@@ -219,6 +231,10 @@ def build_postmortem(summary: dict) -> dict:
         "changed_paths": changed,
         "headers": headers,
         "header_fanout": fanout,
+        "header_fanout_source": fanout_source,
+        "header_fanout_per_header": measured_header_fanout,
+        "header_fanout_top": wm.get("header_fanout_top") or [],
+        "header_fanout_note_estimate": note_fanout,
         "seconds": {
             "total": round(total, 3),
             "worker_total": round(worker_total, 3),

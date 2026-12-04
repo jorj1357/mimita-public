@@ -156,6 +156,8 @@ def _evidence(event: dict | None) -> dict:
         "server_spawn_generation", "spawn_state", "event_session_id",
         "reliable_event_id", "hud_room_code", "room_code", "actual_hz",
         "tick", "player_id", "actor_id", "generation",
+        "crash_report_path", "minidump_path", "exception_code",
+        "exception_address",
     )
     return {key: fields[key] for key in keep if key in fields}
 

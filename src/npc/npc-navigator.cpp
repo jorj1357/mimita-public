@@ -383,8 +383,9 @@ bool findDropStep(const Npc& npc, const glm::vec3& goal, const World& world,
                   glm::vec3& outStep)
 {
     const auto& nav = npc.behavior.techniques.navigation;
+    const auto& traversal = npc.behavior.techniques.traversal;
     const float drop = npc.body.pos.z - goal.z;
-    if (drop <= nav.traversal.dropThresholdM)
+    if (drop <= traversal.dropThresholdM)
         return false;
 
     const glm::vec3 origin = npc.body.pos;
@@ -1230,6 +1231,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     Perf::ScopedTimer navigationTimer("Npc::Navigation");
     NpcNavResult result;
     const auto& navTuning = npc.behavior.techniques.navigation;
+    const auto& traversalTuning = npc.behavior.techniques.traversal;
     // Plan-stage costs live at function scope so the update-cost probe below
     // can report them from any return path.
     double globalGraphMs = 0.0;
@@ -1688,7 +1690,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         const bool goalAboveReach = dest.z - npc.body.pos.z >
             npcMaxJumpHeight(cfg) + navTuning.maxClimbStepRiseM;
         const bool goalBelowReach = npc.body.pos.z - dest.z >
-            navTuning.traversal.dropThresholdM;
+            traversalTuning.dropThresholdM;
         const bool verticalMismatch =
             std::fabs(dest.z - npc.body.pos.z) > navTuning.levelMismatchM;
         const bool routeEndsAtGoalLevel = planned && !plan.empty() &&
