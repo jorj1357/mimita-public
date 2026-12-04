@@ -364,6 +364,40 @@ def evaluate(run_id: str, registry: dict, now: dt.datetime) -> dict:
     }
 
 
+def _record_attempts(report: dict, issue_id: str, agent: str) -> None:
+    """Append one pass/fail attempt per invariant to the shared issue ledger."""
+    if not issue_id:
+        return
+    try:
+        from agent_coord import CoordStore
+    except ImportError:
+        sys.path.insert(0, str(ROOT / "devscripts"))
+        from agent_coord import CoordStore
+    store = CoordStore(publish_docs=False)
+    try:
+        store.ensure_agent(agent, "invariant-watch")
+        generation = str(report.get("generation") or "")
+        generation_value = int(generation) if generation.isdigit() else 0
+        alerts = str(Path(report["run_dir"]) / "dev-loop" / "alerts.jsonl")
+        for result in report["results"]:
+            status = "pass" if result["ok"] else "fail"
+            store.issue_attempt_hook(
+                agent, issue_id, source="invariant",
+                ref=f"{result['id']}:{generation}:{status}",
+                hypothesis=(f"invariant {result['id']} on generation "
+                            f"{generation or '?'}"),
+                result=status,
+                game_generation=generation_value,
+                run_id=str(report.get("run_id") or ""),
+                first_error="" if result["ok"] else str(result.get("detail") or ""),
+                evidence_path=alerts,
+                next_step=("none" if result["ok"] else
+                           f"fix owner={result.get('owner') or '-'} "
+                           f"paths={', '.join(result.get('paths') or [])}"))
+    finally:
+        store.close()
+
+
 def _write_alerts(report: dict) -> None:
     """Append one deduplicated, machine-readable alert per failed invariant."""
     path = Path(report["run_dir"]) / "dev-loop" / "alerts.jsonl"
@@ -439,6 +473,10 @@ def main() -> int:
                         help="print the coordination/issue raise command")
     parser.add_argument("--no-alerts", action="store_true",
                         help="do not append invariant.fail rows to alerts.jsonl")
+    parser.add_argument("--issue", default="",
+                        help="append pass/fail attempts to this issue ledger")
+    parser.add_argument("--agent", default="invariant-watch",
+                        help="agent id recorded on issue attempts")
     args = parser.parse_args()
 
     registry = json.loads(Path(args.registry).read_text(encoding="utf-8"))
@@ -454,6 +492,8 @@ def main() -> int:
                 json.dumps(report, indent=2), encoding="utf-8")
         if not args.no_alerts:
             _write_alerts(report)
+        if args.issue:
+            _record_attempts(report, args.issue, args.agent)
         if args.raise_alert:
             for result in report["results"]:
                 if not result["ok"]:

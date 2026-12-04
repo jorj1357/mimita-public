@@ -14,3 +14,8 @@ void drawVehicleWheels(const Camera& camera);
 void drawArenaBoostPads(const Camera& camera);
 void setVehicleAxesEnabled(bool enabled);
 bool vehicleAxesEnabled();
+
+// Draw the physics envelope the wheels actually use: suspension ray, hub,
+// contact point, radius sphere, and chassis hitbox box.
+void setVehiclePhysicsDebugEnabled(bool enabled);
+bool vehiclePhysicsDebugEnabled();

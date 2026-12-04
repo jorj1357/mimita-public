@@ -137,6 +137,27 @@ Follow-up user rule, verbatim:
   first-tick crash. A watcher will launch and collect evidence when it
   publishes. Until then the primitives remain compiled but unproven.
 
+## Issue audit and canonical names (2026-12-04)
+
+- Manual-join evidence: run `20261203_230922` (gen 1012, server 11612, client
+  19284) played ~46 minutes and reached disaster 37; client was Connected with
+  `local_player_id=1` and 390k packets. Avalanche selected and began, with 14
+  `disaster.primitive.spawn` spheres (mass 1200, radius 2.5, velocity -60), no
+  crashes.
+- `issue-d073a0da3e34` re-scoped **HARNESS-ONLY** (manual join works; scripted
+  test client never sends hello) and priority lowered to normal.
+- `issue-0c119b52445f` marked **LIKELY-FIXED** (no crash on gen 1012; one fresh
+  NPC run still needed). `issue-285dfe0720b5` is already **DONE** via cache
+  repair. `issue-15e04a1c9d6e` remains **STILL-ACTUAL**.
+- New meta issue `issue-862af3eb9ad9`: stale issues require current-generation
+  repro identity (generation, run ID, journal, date) and a revalidation label.
+- New `docs/architecture/naming/canonical-names.md` fixes ids, display names,
+  events, packets, files, lanes, and deprecated aliases. Linked from
+  `docs/ROUTER.md`, `AGENTS.md`, and the disaster-primitives spec. Naming issue:
+  `issue-3df695f8994a`.
+- New `issue-b2f29f2f7bac`: invalid selected disaster is logged but still runs
+  (`server-gamemode.cpp:3423-3434`).
+
 ## Still needed (not claimed as done)
 
 - A shared build that publishes a generation containing the post-commit edits.

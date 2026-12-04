@@ -46,13 +46,55 @@ readiness). Spec: `docs/specs/dev-loop/agent-issue-contract.md`.
   - `issue brief issue-3100aa7b5807 --prompt` prints the full prompt.
   - `issue attempt list issue-3100aa7b5807` returns an empty ledger.
 
-## Not done
+## Not done in the first slice (implemented in the second slice below)
 
-- Automatic hooks from build/run/proof/invariant events into `issue_attempts`
-  (owner: build-runtime-subagents/build-explainability). The manual ledger and
-  brief are usable now.
-- Dashboard attempt timeline and red-invariant banner (dashboard-coordination).
-- First-attempt success metric report (issue-review-sweeper/work-metrics).
-- The existing `issue-3100` record still has a control character in
-  `reproduction` (`Run \x07gent-coord...`); readiness/brief do not reject
-  non-printable content yet.
+- Automatic hooks from build/run/proof/invariant events into `issue_attempts`.
+- Dashboard attempt timeline and red-invariant banner.
+- First-attempt success metric report.
+- Control-character validation for `reproduction` and other text fields.
+
+## Second slice: hooks, dashboard, metrics, control characters
+
+Implemented after the first slice:
+
+- **Automatic attempt hooks** in `devscripts/agent_coord.py`:
+  `build_request`, `build_update`, `runtime_register`, `runtime_update`, and
+  `proof_verify` append one attempt when an issue is linked. Deduplication is
+  `(issue_id, source, ref)`; a repeated publish or proof does not duplicate.
+- **Invariant hook**: `devscripts/invariant-watch.py --issue <id>` appends one
+  pass/fail attempt per invariant, deduplicated by
+  `invariant:generation:status`. `--no-alerts` still works.
+- **Control-character validation**: `issue add` and `issue context` reject C0
+  controls and DEL; readiness reports `invalid` fields; `issue repair <id>`
+  cleans legacy rows append-only. Repaired live `issue-3100aa7b5807`.
+- **Metrics**: `issue metrics` reports first-attempt success, attempts per
+  issue, reopen rate (over all issues), and time-to-green; it always includes
+  issues that have attempts even when older than the limit.
+- **Dashboard**: the coordination panel now has an `ATTEMPT TIMELINE` text area,
+  a red summary banner for current high/critical invariant failures, a stale
+  label for alerts that are not from the newest run, and first-try/attempts-per-
+  issue metrics in the summary line.
+
+## Evidence (second slice)
+
+- Focused tests: `test_issue_attempt_hooks_from_build_run_and_proof`,
+  `test_control_characters_are_rejected_and_repairable`, and the occurrence
+  metrics assertion in `test_issue_occurrence_records_recurrence` pass.
+- Full `devscripts/quality/test_agent_coord.py`: 57 tests, 1 failure —
+  `test_build_auto_approves_under_idle_host_pressure` (`no_peers` vs
+  `resource_pressure_idle`), a host-pressure test unrelated to this change.
+- Live CLI:
+  - `issue repair issue-3100aa7b5807` -> repaired `reproduction`;
+    readiness now `ready=true`, score 10/10.
+  - `issue attempt add` + `issue metrics --limit 30` -> 1 attempt, 1 issue with
+    attempts, first-attempt success rate 1.0.
+  - `coordination_snapshot` returns 1 attempt and 5 invariant alerts marked
+    `stale=true` because the newest runs have no alerts file.
+  - `invariant-watch.py --run 20261203_193622_01 --issue <temp>` against a
+    temporary coordination root appended 11 `source=invariant` rows (5 pass,
+    6 fail) with dedupe refs.
+  - Dashboard restarted alone to load `gui.py`: old PID 23380 -> 27912 -> 18504
+    (`--dev-loop-role=dashboard`); daemon 27932, watchdog 26992, and game run
+    `20261204_004708` were preserved. Dashboard log shows no error after
+    restart; `dashboard.status.stage` refreshes continue.
+

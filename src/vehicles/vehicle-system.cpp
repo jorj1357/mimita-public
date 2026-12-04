@@ -1708,7 +1708,24 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
     input.throttle = std::max(keyThrottle, padAxis(pad.throttle()));
     input.brake = std::max(keyBrake, padAxis(pad.brake()));
 
-    float steer = padAxis(pad.steer());
+    float padSteer = padAxis(pad.steer());
+    float padPitch = padAxis(pad.pitch());
+    // Cardinal stick gate: a mostly-left/right hold must not leak into
+    // pitch, and a mostly-up/down hold must not leak into steer. Radial
+    // deadzone prevents the same leak at rest.
+    const float stickLength =
+        std::sqrt(padSteer * padSteer + padPitch * padPitch);
+    if (stickLength < 0.15f)
+    {
+        padSteer = 0.0f;
+        padPitch = 0.0f;
+    }
+    else if (std::fabs(padSteer) > std::fabs(padPitch) * 1.6f)
+        padPitch = 0.0f;
+    else if (std::fabs(padPitch) > std::fabs(padSteer) * 1.6f)
+        padSteer = 0.0f;
+
+    float steer = padSteer;
     if (boundHeld("steerLeft"))
         steer = -1.0f;
     if (boundHeld("steerRight"))
@@ -1737,7 +1754,7 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
     // exactly like Rocket League does.
     const float stickX = std::clamp(input.steer, -1.0f, 1.0f);
     input.pitch = std::clamp(
-        padAxis(pad.pitch()) + keyThrottle - keyBrake, -1.0f, 1.0f);
+        padPitch + keyThrottle - keyBrake, -1.0f, 1.0f);
     float directionalRoll = 0.0f;
     if (padButton(pad.airRollLeft()) || boundHeld("airRollLeft"))
         directionalRoll -= 1.0f;
@@ -2551,14 +2568,20 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                     physicalEntityPointVelocity(*entity, c.point);
                 const float intoSurface =
                     -glm::dot(velocityAtContact, normal);
+                // Approach-only, and never reverse it: cancel at most the
+                // current approach speed. The old `desiredDeltaV - intoSurface`
+                // added the separation speed and launched the car on every
+                // rebound (run 20261204_013749: 64/80 firing wheel-ticks were
+                // separating, implied delta-v up to 26.5 m/s). Reaching a
+                // positive separation target here would also bounce a slow
+                // landing; the suspension owns the push-out.
                 const float desiredDeltaV = std::min(
                     overlap / std::max(dt, 1e-5f),
                     mimita::rl::kSuspensionPushbackMaxSpeedMps);
-                const float deltaV =
-                    std::max(0.0f, desiredDeltaV - intoSurface);
+                const float deltaV = std::min(intoSurface, desiredDeltaV);
                 const float impulse = deltaV * mass *
                     mimita::rl::kSuspensionPushbackWheelShare;
-                if (impulse > 0.0f)
+                if (intoSurface > 0.0f && impulse > 0.0f)
                 {
                     applyPhysicalEntityImpulse(*entity, normal * impulse,
                                                c.point);
@@ -2580,6 +2603,8 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                                 {"ray_distance_m", distance},
                                 {"threshold_m", pushbackThreshold},
                                 {"overlap_m", overlap},
+                                {"into_surface_mps", intoSurface},
+                                {"desired_delta_v_mps", desiredDeltaV},
                                 {"delta_v_mps", deltaV},
                                 {"impulse", impulse},
                                 {"normal", {normal.x, normal.y, normal.z}}},
@@ -2736,9 +2761,15 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             glm::dot(rn, physicalEntityInverseInertiaWorld(*entity, rn));
         const float effectiveMass =
             invEff > 1e-6f ? 1.0f / invEff : mass;
-        applyPhysicalEntityImpulse(
-            *entity, axle * (-side * effectiveMass * lateral),
-            pointAtCom);
+        // RocketSim resolveSingleBilateral applies 0.2 of the bilateral
+        // impulse, then btVehicleRL scales by the lateral curve, mass/3 and
+        // dt. Applying the full effective-mass impulse cancelled all sideways
+        // velocity in one tick; the creator felt that as stickiness.
+        const float frictionScale = mass / 3.0f;
+        const float sideImpulse =
+            -side * effectiveMass * lateral * spec.tire.mu * 0.2f *
+            frictionScale * dt;
+        applyPhysicalEntityImpulse(*entity, axle * sideImpulse, pointAtCom);
 
         // Drive along the surface tangent. RocketSim applies the engine force
         // to every wheel; 400 uu/s^2 per wheel is 4 m/s^2 in SI.
@@ -3285,7 +3316,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                                state.boostInput > 0.05f;
         float scale = profile.settle.stickyForceGravityScale;
         if (fullStick)
-            scale += 1.0f - std::fabs(groundUp.z);
+            scale += 1.25f * (1.0f - std::fabs(groundUp.z));
         // Speed-gated adhesion: wall/ceiling grip fades below ~10 m/s and is
         // gone below ~5 m/s, so a slow car peels off instead of sticking.
         // RocketSim has no speed fade: the sticky force is present while a
@@ -3614,18 +3645,20 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                 if (against < -profile.flip.directionCancelThreshold)
                 {
                     cancelScale = 0.0f;
-                    airControlAllowed = true;
+                    // Do not grant air control during the cancel: the opposing
+                    // stick is what slowed the flip, and enabling air control
+                    // here let that same stick rotate the car backward.
                     if (!state.flipCancelLogged)
                     {
                         state.flipCancelLogged = true;
-                        // Stopping the torque alone leaves the flip's angular
-                        // velocity, so the body coasted to a full 360 anyway
-                        // (run 20261126_185032: cancelled = true but 359.39
-                        // degrees). A flip cancel stops the rotation: remove
-                        // the flip-axis component and keep any other spin.
-                        const float flipSpin = glm::dot(
+                        const float flipSpinBefore = glm::dot(
                             entity.angularVelocity, state.flipAxisWorld);
-                        entity.angularVelocity -= state.flipAxisWorld * flipSpin;
+                        const float damp =
+                            std::min(1.0f, 10.0f * dt);
+                        entity.angularVelocity -=
+                            state.flipAxisWorld * (flipSpinBefore * damp);
+                        const float flipSpinAfter = glm::dot(
+                            entity.angularVelocity, state.flipAxisWorld);
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Physics,
                             StructuredLevel::Important,
@@ -3633,7 +3666,16 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                             "flip cancelled by opposing stick input", tick,
                             {{"vehicle_id", state.id},
                              {"against", against},
-                             {"flip_timer", state.flipTimer}},
+                             {"flip_timer", state.flipTimer},
+                             {"flip_spin_before", flipSpinBefore},
+                             {"flip_spin_after", flipSpinAfter},
+                             {"linear_velocity",
+                              {entity.velocity.x, entity.velocity.y,
+                               entity.velocity.z}},
+                             {"angular_velocity",
+                              {entity.angularVelocity.x,
+                               entity.angularVelocity.y,
+                               entity.angularVelocity.z}}},
                             __FILE__, __LINE__, __func__);
                     }
                 }
@@ -3646,7 +3688,16 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             // held, which let the flip resume on release; the requested Rocket
             // League rule is one-way (you cannot go back on the dodged axis).
             if (state.flipCancelLogged)
+            {
                 cancelScale = 0.0f;
+                // Slow the existing flip spin instead of zeroing it. The
+                // sign never reverses, so the cancel cannot rotate backward.
+                const float flipSpin = glm::dot(
+                    entity.angularVelocity, state.flipAxisWorld);
+                entity.angularVelocity -= state.flipAxisWorld *
+                    (flipSpin * std::min(1.0f, 10.0f * dt));
+                airControlAllowed = false;
+            }
             const float accel =
                 (profile.flip.angularAccelPitch * pitchWeight * pitchScale +
                  profile.flip.angularAccelRoll * rollWeight) * cancelScale;
@@ -4419,6 +4470,36 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         if (state.wheels[static_cast<size_t>(i)].grounded)
             state.wheelMask |= (1 << i);
 
+    // Bounded powerslide evidence: proves the ground input reached the
+    // wheel model and shows whether lateral grip actually dropped.
+    if (state.powerslide && grounded > 0 &&
+        tick - state.lastPowerslideLogTick >= 6u)
+    {
+        state.lastPowerslideLogTick = tick;
+        glm::vec3 contactNormalSum(0.0f);
+        for (const VehicleWheelState& wheel : state.wheels)
+            if (wheel.grounded)
+                contactNormalSum += wheel.contactNormal;
+        const float contactLength = glm::length(contactNormalSum);
+        const glm::vec3 supportNormal =
+            contactLength > 1e-5f ? contactNormalSum / contactLength
+                                  : glm::vec3(0.0f, 0.0f, 1.0f);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.powerslide", std::to_string(state.id),
+            "ground powerslide grip evidence", tick,
+            {{"vehicle_id", state.id},
+             {"wheel_mask", state.wheelMask},
+             {"wheels_contact", grounded},
+             {"handbrake", state.handbrakeVal},
+             {"grip_scale", profile.powerslide.gripScale},
+             {"lateral_speed_mps", glm::dot(entity.velocity, right)},
+             {"yaw_rate_rad_s", glm::dot(entity.angularVelocity, up)},
+             {"speed_mps", glm::length(entity.velocity)},
+             {"surface_normal_z", supportNormal.z}},
+            __FILE__, __LINE__, __func__);
+    }
+
     // Settled rest latch. The suspension can leave a few cm/s of vertical
     // creep that keeps the body awake forever; the car then never reports rest
     // even though it is visually still. A wheel rest requires all four wheels
@@ -4616,38 +4697,6 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
              {"jump_count", state.jumpCount},
              {"ballcam", state.ballCam}},
             __FILE__, __LINE__, __func__);
-
-        // Truth-layer bounce transition: first wheel contact after an airborne
-        // tick. A real bounce is upward velocity after contact, not the
-        // periodic `vehicle.bounce` sample. Chassis/roof contacts are separate.
-        const bool wheelSupportTransition =
-            !state.previousTickWheelGrounded && grounded > 0;
-        if (wheelSupportTransition && state.previousTickVelocityZ < -0.5f &&
-            entity.velocity.z > 0.05f)
-        {
-            const float spread = groundedWheelZSpread(state);
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Physics, StructuredLevel::Important,
-                "vehicle.physics.bounce_detected", std::to_string(state.id),
-                "wheel-supported touchdown produced upward velocity", tick,
-                {{"vehicle_id", state.id},
-                 {"contact_part", contactPartsLabel(grounded, wheelCount)},
-                 {"support_transition", "air_to_wheel"},
-                 {"vz_before", state.previousTickVelocityZ},
-                 {"vz_after", entity.velocity.z},
-                 {"rebound_mps", std::max(0.0f, entity.velocity.z)},
-                 {"impact_speed_mps", glm::length(entity.velocity)},
-                 {"apex_height_m", state.apexHeightM - state.takeoffHeightM},
-                 {"wheel_mask", state.wheelMask},
-                 {"wheels_contact", grounded},
-                 {"wheel_contact_z_spread_m", spread},
-                 {"support_plane_ok",
-                  groundedWheelSupportPlaneOk(state)},
-                 {"tilt_deg", glm::degrees(std::acos(std::clamp(
-                                  up.z, -1.0f, 1.0f)))},
-                 {"wheels", wheelContactRecords(state)}},
-                __FILE__, __LINE__, __func__);
-        }
 
         if (supported)
             ++state.groundedRunTicks;
@@ -6330,6 +6379,60 @@ void VehicleSystem::update(float dt, const World& world)
                 anyWheelGrounded = true;
                 break;
             }
+        // Bounce window: first wheel contact after an airborne tick opens a
+        // bounded window. The pushback/spring launch can arrive several ticks
+        // after the first contact (run 20261204_013749: contact tick 38050,
+        // launch tick 38058), so a single-transition check misses it.
+        const uint64_t contactTick = simulationTick;
+        if (!state.previousTickWheelGrounded && anyWheelGrounded)
+        {
+            state.wheelContactStartTick = contactTick;
+            state.wheelContactEntryVz = state.previousTickVelocityZ;
+            state.wheelContactBounceLogged = false;
+        }
+        const bool inBounceWindow =
+            anyWheelGrounded && state.wheelContactStartTick != 0 &&
+            contactTick <= state.wheelContactStartTick + 10u;
+        if (inBounceWindow && !state.wheelContactBounceLogged &&
+            state.wheelContactEntryVz < -0.5f &&
+            entity->velocity.z >
+                std::max(0.05f, state.wheelContactEntryVz + 0.75f))
+        {
+            state.wheelContactBounceLogged = true;
+            int groundedCount = 0;
+            for (const VehicleWheelState& wheel : state.wheels)
+                if (wheel.grounded)
+                    ++groundedCount;
+            const glm::vec3 bounceUp = glm::normalize(
+                state.orientation * glm::vec3(0.0f, 0.0f, 1.0f));
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.bounce_detected", std::to_string(state.id),
+                "wheel-supported contact window produced upward velocity",
+                contactTick,
+                {{"vehicle_id", state.id},
+                 {"contact_part",
+                  contactPartsLabel(groundedCount,
+                                    static_cast<int>(state.wheels.size()))},
+                 {"support_transition", "air_to_wheel"},
+                 {"vz_before", state.wheelContactEntryVz},
+                 {"vz_after", entity->velocity.z},
+                 {"rebound_mps", std::max(0.0f, entity->velocity.z)},
+                 {"ticks_since_contact",
+                  static_cast<uint64_t>(contactTick -
+                                        state.wheelContactStartTick)},
+                 {"impact_speed_mps", glm::length(entity->velocity)},
+                 {"apex_height_m", state.apexHeightM - state.takeoffHeightM},
+                 {"wheel_mask", state.wheelMask},
+                 {"wheels_contact", groundedCount},
+                 {"wheel_contact_z_spread_m", groundedWheelZSpread(state)},
+                 {"support_plane_ok", groundedWheelSupportPlaneOk(state)},
+                 {"tilt_deg", glm::degrees(std::acos(std::clamp(
+                                  bounceUp.z, -1.0f, 1.0f)))},
+                 {"wheels", wheelContactRecords(state)}},
+                __FILE__, __LINE__, __func__);
+        }
+
         state.previousTickVelocityZ = entity->velocity.z;
         state.previousTickWheelGrounded = anyWheelGrounded;
     }

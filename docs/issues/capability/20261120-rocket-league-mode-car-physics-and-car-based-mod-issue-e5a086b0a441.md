@@ -2279,3 +2279,9 @@ Pin a visible run + build/generation and freeze only accepted behavior: controls
 ### 2026-12-04T00:54:59.635Z — rl-mode-intake-20261204
 
 Update: this issue is now linked by new reports issue-52c98d955e08 (pin current good behavior as gold baseline + protect working air roll), issue-9fcd3d35c0bc (handling/contact/landing/wall grip), issue-326334491b04 (powerslide/dodge/dead-zone), issue-2beb0d13af90 (server-missed ball hits), and issue-d5b0387a6b1c (car NPC navigation/RLBot investigation). User reports the mode has improved and is currently driving; evidence-watch returned no process at intake, so exact active run/build could not be captured. Prioritize a pinned gold capture before further physics changes, then address one measured failure slice at a time.
+
+## Agent suggestion
+
+### 2026-12-04T01:36:17.669Z — rl-arena-visual
+
+2026-12-04 RL arena visual fix (P6). The 90-degree rotation came from replacing the tracked map asset assets/maps/rl_arena.glb with the raw RocketSim export assets/maps/rl/arena.glb. The two files have identical BIN data; only the 16 node rotation quaternions [0.5,0.5,0.5,0.5] differ. loadWorldFromGLB applies node rotations verbatim and does not convert glTF Y-up to Z-up, so the raw copy tipped the shell: run 20261204_010450 reported map.load-success z bounds +-59.99995 versus the pre-copy run 20261203_230348 bounds -1..21.75. Restored the tracked asset and baked one stadium_wall material (baseColorFactor [0.70,0.74,0.80,1], doubleSided) into all 16 primitives via devscripts/rl-arena-material.py so the shell does not fall back to the near-black wallv2 texture. The asset now validates: 16 nodes, Z-up bounds x +-60, y +-41.07, z -0.133..20.755. Asset-only, no DLL build; runtime visibility and feel still need the creator's live run.

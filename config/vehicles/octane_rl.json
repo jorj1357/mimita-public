@@ -31,10 +31,10 @@
   "downforce": 0.0,
   "bodyFriction": 0.30,
   "bodyWallFriction": 0.30,
-  // RocketSim car-world restitution is 0.3. The no-visible-bounce requirement
-  // is owned by the landing damping and the vehicle.bounce <= 0.05 m bound,
-  // not by lowering this value.
-  "bodyRestitution": 0.3,
+  // Creator decision (2026-12-04): RL car-world body restitution is 0.0 so a
+  // wheel/chassis landing cannot bounce; the suspension absorbs landings. This
+  // intentionally deviates from RocketSim's CARWORLD restitution 0.3.
+  "bodyRestitution": 0.0,
   "reboundScale": 1.0,
   "coastDeceleration": 0.0,
   "coastSpinDamping": 0.0,
@@ -69,13 +69,13 @@
   "wheels": [
     {
       "hub": [0.5125, 0.259, 0.20755],
-      "radius": 0.125,
+      "radius": 0.15,
       "collisionRadius": 0.0,
-      "width": 0.12,
+      "width": 0.22,
       "suspensionAxis": [0, 0, -1],
       "spinAxis": [0, 1, 0],
       "steerAxis": [0, 0, 1],
-      "restLength": 0.38755,
+      "restLength": 0.36255,
       "travel": 0.12,
       "springRate": 18000,
       "damperRate": 5000,
@@ -90,13 +90,13 @@
     },
     {
       "hub": [0.5125, -0.259, 0.20755],
-      "radius": 0.125,
+      "radius": 0.15,
       "collisionRadius": 0.0,
-      "width": 0.12,
+      "width": 0.22,
       "suspensionAxis": [0, 0, -1],
       "spinAxis": [0, 1, 0],
       "steerAxis": [0, 0, 1],
-      "restLength": 0.38755,
+      "restLength": 0.36255,
       "travel": 0.12,
       "springRate": 18000,
       "damperRate": 5000,
@@ -113,7 +113,7 @@
       "hub": [-0.3375, 0.295, 0.20755],
       "radius": 0.15,
       "collisionRadius": 0.0,
-      "width": 0.12,
+      "width": 0.22,
       "suspensionAxis": [0, 0, -1],
       "spinAxis": [0, 1, 0],
       "steerAxis": [0, 0, 1],
@@ -134,7 +134,7 @@
       "hub": [-0.3375, -0.295, 0.20755],
       "radius": 0.15,
       "collisionRadius": 0.0,
-      "width": 0.12,
+      "width": 0.22,
       "suspensionAxis": [0, 0, -1],
       "spinAxis": [0, 1, 0],
       "steerAxis": [0, 0, 1],
@@ -154,7 +154,7 @@
   ],
 
   "tire": {
-    "mu": 1.5,
+    "mu": 1.0,
     "loadSensitivity": 0.0002,
     "nominalLoad": 292.5,
     "peakSlipRatio": 0.12,

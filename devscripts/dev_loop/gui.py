@@ -22,6 +22,7 @@ RED = "#ff0000"
 GREEN = "#00ff00"
 ACCENT = "#00aaff"
 WHITE = "#ffffff"
+YELLOW = "#ffcc00"
 FONT_PATH = Path(r"C:\important\mingliu-font\mingliu.ttf")
 MIN_WIDTH = 500
 MIN_HEIGHT = 500
@@ -1890,11 +1891,25 @@ def run(status_provider: Callable[[], dict],
     coordination_issues_scroll.grid(row=6, column=1, sticky="ns")
     coordination_issues.configure(
         yscrollcommand=coordination_issues_scroll.set)
+    label(coordination_card, "ATTEMPT TIMELINE", size=9, bold=True).grid(
+        row=7, column=0, sticky="w", pady=(3, 1))
+    coordination_attempts = tk.Text(
+        coordination_card, height=5, wrap="word", bg=BLACK, fg=WHITE,
+        insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
+        font=(family, 9), state="disabled", padx=3, pady=2)
+    coordination_attempts.grid(row=8, column=0, sticky="ew")
+    coordination_attempts_scroll = tk.Scrollbar(
+        coordination_card, orient="vertical", command=coordination_attempts.yview,
+        bg=BLACK, troughcolor=BLACK, activebackground=RED,
+        highlightbackground=RED, bd=1)
+    coordination_attempts_scroll.grid(row=8, column=1, sticky="ns")
+    coordination_attempts.configure(
+        yscrollcommand=coordination_attempts_scroll.set)
     state["scroll_canvases"] = [
         body_canvas, checkout_canvas, process_canvas, agent_canvas]
 
     composer = tk.Frame(coordination_card, bg=BLACK)
-    composer.grid(row=7, column=0, sticky="ew", pady=(4, 0))
+    composer.grid(row=9, column=0, sticky="ew", pady=(4, 0))
     composer.grid_columnconfigure(1, weight=1)
     label(composer, "TO", size=9, bold=True).grid(row=0, column=0, sticky="w")
     recipient_var = tk.StringVar(value="all")
@@ -2053,7 +2068,29 @@ def run(status_provider: Callable[[], dict],
     def finish_coordination_issues(snapshot, agent_scroll_position):
         if state["closing"]:
             return
+        invariants = list(snapshot.get("invariants") or [])
+        red = [item for item in invariants
+               if str(item.get("severity") or "") in ("critical", "high")
+               and not item.get("stale")]
+        stale = [item for item in invariants
+                 if str(item.get("severity") or "") in ("critical", "high")
+                 and item.get("stale")]
         issue_lines = []
+        if red:
+            issue_lines.append(
+                "RED INVARIANTS: " + ", ".join(
+                    str(item.get("id")) for item in red[:6]))
+            for item in red[:4]:
+                issue_lines.append(
+                    f"  {item.get('id')} [{item.get('severity')}] "
+                    f"{item.get('detail') or ''} "
+                    f"owner={item.get('owner') or '-'} "
+                    f"gen={item.get('generation') or '?'} "
+                    f"run={item.get('run_id') or '-'}")
+        if stale:
+            issue_lines.append(
+                "STALE INVARIANT ALERTS (not the newest run): " + ", ".join(
+                    str(item.get("id")) for item in stale[:6]))
         for item in snapshot.get("issues") or []:
             issue_lines.extend((
                 f"{item.get('id')} {item.get('state')} {item.get('kind')} "
@@ -2063,6 +2100,23 @@ def run(status_provider: Callable[[], dict],
             "coordination_issues",
             lambda: set_text_content(coordination_issues, "\n".join(issue_lines),
                                      "coordination_issues_text"))
+        attempt_lines = []
+        for item in snapshot.get("attempts") or []:
+            stamp = str(item.get("created_utc") or "")
+            stamp = stamp[5:16].replace("T", " ") if len(stamp) >= 16 else stamp
+            attempt_lines.append(
+                f"{stamp} {item.get('issue_id')} "
+                f"[{item.get('source') or 'manual'}] "
+                f"{item.get('result') or '?'} {item.get('agent') or '?'}")
+            detail = (item.get("hypothesis") or item.get("lesson") or
+                      item.get("first_error") or "")
+            if detail:
+                attempt_lines.append("  " + _short_text(detail))
+        measure_ui_stage(
+            "coordination_attempts",
+            lambda: set_text_content(coordination_attempts,
+                                     "\n".join(attempt_lines),
+                                     "coordination_attempts_text"))
         state["coordination_render_after_id"] = None
         state["coordination_render_in_progress"] = False
         root.after_idle(lambda: agent_canvas.yview_moveto(agent_scroll_position))
@@ -2204,10 +2258,43 @@ def run(status_provider: Callable[[], dict],
             for item in (snapshot.get("work") or [])
             if item.get("agent")}
         active = [item for item in agents if item.get("status") == "active"]
-        coordination_summary.configure(
-            text=(f"{len(active)} active · {len(issues)} open issue(s) · "
-                  f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"),
-            fg=GREEN if active else RED)
+        invariants = list(snapshot.get("invariants") or [])
+        red_invariants = [
+            item for item in invariants
+            if str(item.get("severity") or "") in ("critical", "high")
+            and not item.get("stale")]
+        stale_invariants = [
+            item for item in invariants
+            if str(item.get("severity") or "") in ("critical", "high")
+            and item.get("stale")]
+        metrics = snapshot.get("metrics") or {}
+        metric_text = ""
+        if metrics.get("issues_with_attempts"):
+            metric_text = (f" · first-try "
+                           f"{metrics.get('first_attempt_success_rate', 0):.0%}"
+                           f" · {metrics.get('attempts_per_issue', 0):.1f} "
+                           f"attempt(s)/issue"
+                           f" · reopen {metrics.get('reopen_rate', 0):.0%}")
+        if red_invariants:
+            coordination_summary.configure(
+                text=(f"RED: {len(red_invariants)} invariant(s) failing · "
+                      f"{len(active)} active · {len(issues)} open issue(s) · "
+                      f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"
+                      f"{metric_text}"),
+                fg=RED)
+        elif stale_invariants:
+            coordination_summary.configure(
+                text=(f"STALE: {len(stale_invariants)} old invariant alert(s) · "
+                      f"{len(active)} active · {len(issues)} open issue(s) · "
+                      f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"
+                      f"{metric_text}"),
+                fg=YELLOW)
+        else:
+            coordination_summary.configure(
+                text=(f"{len(active)} active · {len(issues)} open issue(s) · "
+                      f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"
+                      f"{metric_text}"),
+                fg=GREEN if active else RED)
         focus = snapshot.get("focus") or {}
         if focus:
             coordination_focus.configure(

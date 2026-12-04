@@ -251,3 +251,89 @@ ACCEPTANCE
 - A forced build failure and a forced invariant failure each append one attempt and one issue update.
 - `readiness`, `add`, and `brief` agree on the same issue at the same instant.
 - The report shows first-attempt success and attempts/issue for the last N issues.
+
+## Agent suggestion
+
+### 2026-12-04T00:59:45.483Z — shot-and-swarm-2
+
+First implementation slice landed (2026-12-03, no game build needed). (1) One required-field contract now drives issue_add/readiness/brief; risk is required at add and summary/title are checked by readiness, fixing the ready=true-with-empty-summary contradiction. (2) New append-only issue_attempts table plus 'issue attempt add|list'; issue show/brief include the last attempts. (3) 'issue brief <id> --prompt' prints the self-contained DO ISSUE payload with readiness/missing, quote, behavior, reproduction, evidence (good_events/bad_events when present), acceptance, proof, risk, paths, leases, tasks, last five attempts, next action, and rules. (4) 'next --claim' refuses an unready issue and leaves the owner empty. Tests: the four focused issue tests pass; full suite 53 tests with one unrelated host-pressure test failure (no_peers vs resource_pressure_idle). Live: readiness issue-3100 now correctly reports missing=[summary]; prompt prints; attempt list is empty. Remaining: automatic build/run/proof/invariant hooks, dashboard timeline/banner, first-attempt metrics, and control-character validation in the field contract.
+
+## Repair
+
+### 2026-12-04T01:08:13.464Z — shot-and-swarm-2
+
+Removed control characters from: reproduction
+
+## Triage
+
+### 2026-12-04T01:08:20.723Z — shot-and-swarm-2
+
+Summary: Every issue must carry a shared Definition of Ready, an append-only attempt ledger, and a self-contained 'do issue <id>' prompt so a cold agent can solve it without rediscovery.
+Owner: (unchanged)
+Priority: (unchanged)
+
+## Attempt
+
+### 2026-12-04T01:08:28.416Z — shot-and-swarm-2
+
+Hypothesis: One field contract plus append-only attempt ledger, self-contained brief prompt, and claim gate
+Result: pass
+Files: devscripts/agent_coord.py, devscripts/quality/test_agent_coord.py, docs/specs/dev-loop/agent-issue-contract.md
+Build:  generation=0
+Run: 
+Next: verify automatic hooks on the next real build/run and refresh the dashboard panel
+Lesson: readiness, add, and brief must read one field list
+
+## Agent suggestion
+
+### 2026-12-04T01:11:28.368Z — shot-and-swarm-2
+
+Second slice landed (2026-12-03, no game build). (1) Automatic attempt hooks: build request/status, runtime register/state, and proof verify append deduplicated rows keyed by (issue, source, ref); invariant-watch.py --issue records one pass/fail per invariant keyed by invariant:generation:status. (2) Control-character contract: issue add/context reject C0/DEL, readiness reports invalid fields, and 'issue repair <id>' cleans legacy text append-only; issue-3100 reproduction is repaired and readiness is now ready=true 10/10. (3) 'issue metrics' reports first-attempt success, attempts/issue, reopen rate, and time-to-green, always including older issues that have attempts. (4) Dev-loop coordination panel now has an ATTEMPT TIMELINE, a red banner for current high/critical invariants, and a STALE label when the alerts file is not from the newest run. Tests: 57 total, one unrelated host-pressure failure. Live: metrics 1 attempt/1 issue; snapshot returns 1 attempt and 5 stale invariant alerts; invariant-watch against a temp root appended 11 source=invariant rows (5 pass, 6 fail).
+
+## Context
+
+### 2026-12-04T01:13:01.011Z — shot-and-swarm-2
+
+reproduction: Run agent-coord issue lint over the live brain and review every returned issue.
+
+## Agent suggestion
+
+### 2026-12-04T01:14:38.747Z — shot-and-swarm-2
+
+Dashboard restarted alone to load the new panel: old PID 23380 -> new PID 27912; daemon 27932, watchdog 26992, and game run 20261204_004708 preserved. Dashboard log shows successful status refreshes and no error. The coordination panel now has ATTEMPT TIMELINE, RED/STALE invariant banner, and first-try/attempts-per-issue metrics. Remaining owners: build-explainability/build-observability should confirm the hook fields match their postmortem schema; issue-review-sweeper/work-metrics can consume 'issue metrics' for the first-attempt report.
+
+## Agent suggestion
+
+### 2026-12-04T01:16:45.869Z — shot-and-swarm-2
+
+Dashboard PID correction: final dashboard after loading the metrics line is 18504 (intermediate 27912). Watchdog 26992, daemon 27932, server 13712, and run 20261204_004708 are preserved. Dashboard log shows healthy status refreshes for pid 18504.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T01:17:21.275Z — shot-and-swarm-2
+
+Message: `msg-f32b30633890` (message)
+
+Subject: Issue attempt hooks landed; review only
+
+Update: the automatic issue-attempt hooks are already implemented in devscripts/agent_coord.py (build_request, build_update, runtime_register, runtime_update, proof_verify) and devscripts/invariant-watch.py --issue. Dedupe is (issue_id, source, ref). No build-path change is needed from you; please review the fields against your postmortem schema and reply on issue-3100aa7b5807 only if a field is missing or wrong. Dashboard attempt timeline/red-invariant banner and issue metrics are also live.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T01:17:21.654Z — shot-and-swarm-2
+
+Message: `msg-9e3e4bf498fc` (message)
+
+Subject: Issue attempt hooks landed; review only
+
+Update: the automatic issue-attempt hooks are already implemented in devscripts/agent_coord.py (build_request, build_update, runtime_register, runtime_update, proof_verify) and devscripts/invariant-watch.py --issue. Dedupe is (issue_id, source, ref). No build-path change is needed from you; please review the fields against your postmortem schema and reply on issue-3100aa7b5807 only if a field is missing or wrong. Dashboard attempt timeline/red-invariant banner and issue metrics are also live.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T01:17:22.042Z — shot-and-swarm-2
+
+Message: `msg-e28377b0d3e0` (message)
+
+Subject: Issue metrics ready for review
+
+The 'issue metrics' command now reports first-attempt success, attempts/issue, reopen rate, and time-to-green from issue_attempts, and the dashboard summary shows the same. Please use it for your first-attempt report and reply on issue-3100aa7b5807 with any metric definition you want changed.

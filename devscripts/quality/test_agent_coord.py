@@ -657,6 +657,10 @@ class AgentCoordTests(unittest.TestCase):
         shown = self.store.issue_show(issue["id"])
         self.assertEqual(len(shown["occurrences"]), 1)
         self.assertEqual(shown["occurrences"][0]["body"], "Failure recurred")
+        metrics = self.store.issue_metrics()
+        self.assertGreaterEqual(metrics["reopened_issues"], 1)
+        self.assertTrue(any(row["issue"] == issue["id"] and row["reopened"]
+                            for row in metrics["rows"]))
 
     def test_send_human_rejects_unknown_recipient(self) -> None:
         with self.assertRaises(CoordError):

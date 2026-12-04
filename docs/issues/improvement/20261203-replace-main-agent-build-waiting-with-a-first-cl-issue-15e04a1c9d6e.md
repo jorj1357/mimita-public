@@ -18,3 +18,9 @@ Verified on 2026-12-03: AGENTS.md gate 5b already required never blocking the ma
 ### 2026-12-03T20:51:20.420Z — rl-box-contact
 
 Proposal to replace the subagent-watch hack with one durable event, reusing existing owners instead of adding a new poller: (1) The dev-loop emits one terminal build event on build.published/build.failed/timeout/cancel, keyed idempotently by build_attempt_id. (2) Fields: build_request_id, build_attempt_id, generation, status, failed_phase, first_error (truncated, no unbounded log text), postmortem_path, artifact_path, requesting_agent. (3) The requester is the agent recorded in build_approvals for the approved request, so no per-build subscription is needed. (4) Route the event kind through the existing agent-wake.py / coord wake path so an offline requester gets it on next activation; dedupe by attempt id to prevent wake storms and duplicate delivery. (5) Then AGENTS.md gate 5b becomes: end the response after an approved build and let the completion wake resume you; subagent polling stays only as a fallback for adapters with no wake path. (6) Proof: start one approved build, end the response, show exactly one wake with terminal id/status/first error/postmortem; repeat with a deliberately failed build; assert no duplicate for the same attempt. Note: the current dependency link to issue-18d36b1868bd should be re-checked; this improvement is generic and not logically blocked by the disaster-primitives runtime.
+
+## Agent suggestion
+
+### 2026-12-04T00:56:09.596Z — survive-disaster-primitives
+
+AUDIT 2026-12-03 23:55 UTC: STILL ACTUAL. AGENTS gate 5b still relies on a background subagent plus its idle notification; no first-class build-completion event exists, and several builds were still discovered by polling/watcher scripts. Keep open; no implementation has landed.

@@ -33,6 +33,46 @@ glm::vec3 safeNormalize(const glm::vec3& value, const glm::vec3& fallback)
     return lengthSq > 1e-8f ? value / std::sqrt(lengthSq) : fallback;
 }
 
+bool sVehiclePhysicsDebug = false;
+
+void drawDebugCircle(const Camera& camera, const glm::vec3& center,
+                     const glm::vec3& axisA, const glm::vec3& axisB,
+                     float radius, const glm::vec4& color, int segments = 16)
+{
+    glm::vec3 previous =
+        center + axisA * radius;
+    for (int i = 1; i <= segments; ++i)
+    {
+        const float angle =
+            6.2831853f * static_cast<float>(i) / static_cast<float>(segments);
+        const glm::vec3 point =
+            center + (axisA * std::cos(angle) + axisB * std::sin(angle)) * radius;
+        DebugVis::drawLine(camera, previous, point, color);
+        previous = point;
+    }
+}
+
+void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity)
+{
+    const glm::quat rotation = glm::normalize(entity.orientation);
+    const glm::vec3 center =
+        glm::vec3(entity.transform[3]) + rotation * entity.centerOfMass;
+    const glm::vec3 h = entity.halfExtents;
+    glm::vec3 corners[8];
+    int index = 0;
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+                corners[index++] =
+                    center + rotation * glm::vec3(h.x * sx, h.y * sy, h.z * sz);
+    static const int edges[12][2] = {
+        {0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3},
+        {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}};
+    const glm::vec4 color(1.0f, 0.55f, 0.1f, 0.95f);
+    for (const auto& edge : edges)
+        DebugVis::drawLine(camera, corners[edge[0]], corners[edge[1]], color);
+}
+
 // Bounded 1 Hz evidence for "the local car is invisible". The render path is
 // the only place that knows both the chassis entity state and the camera pose,
 // so this sample names the exact skip (disabled entity, missing triangles,
@@ -170,7 +210,53 @@ void drawVehicleWheels(const Camera& camera)
                 glm::mat4_cast(rotation);
             drawTexturedCylinder(camera, model, mesh, texture,
                                  glm::vec3(0.55f, 0.55f, 0.58f), 1.0f);
+
+            if (sVehiclePhysicsDebug)
+            {
+                const glm::vec4 rayColor(0.2f, 0.8f, 1.0f, 1.0f);
+                const glm::vec4 contactColor(1.0f, 0.3f, 0.1f, 1.0f);
+                const glm::vec4 radiusColor(0.9f, 0.95f, 0.2f, 0.9f);
+                const glm::vec3 rayEnd =
+                    hub + suspensionAxis *
+                              (wheelSpec.restLength + wheelSpec.travel +
+                               wheelSpec.radius);
+                DebugVis::drawLine(camera, hub, rayEnd, rayColor);
+                DebugVis::drawLine(camera, hub, center, rayColor);
+                if (wheel.rayHit)
+                {
+                    const glm::vec3 contact = wheel.contactPoint;
+                    const float marker = 0.08f;
+                    DebugVis::drawLine(camera, contact - glm::vec3(marker, 0, 0),
+                                       contact + glm::vec3(marker, 0, 0),
+                                       contactColor);
+                    DebugVis::drawLine(camera, contact - glm::vec3(0, marker, 0),
+                                       contact + glm::vec3(0, marker, 0),
+                                       contactColor);
+                    DebugVis::drawLine(camera, contact - glm::vec3(0, 0, marker),
+                                       contact + glm::vec3(0, 0, marker),
+                                       contactColor);
+                    DebugVis::drawLine(camera, contact, center, contactColor);
+                }
+                const glm::vec3 axisX =
+                    safeNormalize(chassisRotation * glm::vec3(1, 0, 0),
+                                  glm::vec3(1, 0, 0));
+                const glm::vec3 axisY =
+                    safeNormalize(chassisRotation * glm::vec3(0, 1, 0),
+                                  glm::vec3(0, 1, 0));
+                const glm::vec3 axisZ =
+                    safeNormalize(chassisRotation * glm::vec3(0, 0, 1),
+                                  glm::vec3(0, 0, 1));
+                drawDebugCircle(camera, center, axisX, axisY,
+                                wheelSpec.radius, radiusColor);
+                drawDebugCircle(camera, center, axisY, axisZ,
+                                wheelSpec.radius, radiusColor);
+                drawDebugCircle(camera, center, axisZ, axisX,
+                                wheelSpec.radius, radiusColor);
+            }
         }
+
+        if (sVehiclePhysicsDebug)
+            drawDebugChassisBox(camera, *entity);
     }
 }
 
@@ -180,6 +266,9 @@ bool sVehicleAxesEnabled = true;
 
 void setVehicleAxesEnabled(bool enabled) { sVehicleAxesEnabled = enabled; }
 bool vehicleAxesEnabled() { return sVehicleAxesEnabled; }
+
+void setVehiclePhysicsDebugEnabled(bool enabled) { sVehiclePhysicsDebug = enabled; }
+bool vehiclePhysicsDebugEnabled() { return sVehiclePhysicsDebug; }
 
 void drawArenaBoostPads(const Camera& camera)
 {

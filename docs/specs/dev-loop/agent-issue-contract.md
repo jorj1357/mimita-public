@@ -1,7 +1,7 @@
 # Agent issue contract and attempt ledger
 
-Status: proposed 2026-12-04. Owner: work-metrics. Consumers: every agent,
-build-runtime-subagents, issue-review-sweeper, verification/invariants,
+Status: active — implemented 2026-12-04. Owner: work-metrics. Consumers: every
+agent, build-runtime-subagents, issue-review-sweeper, verification/invariants,
 dashboard-coordination.
 
 ## Purpose
@@ -43,11 +43,25 @@ result, first_error, evidence_path, next_step, lesson, created_utc`.
   pass|fail|blocked|unknown --build-id ... --game-generation ... --run-id ...
   --first-error ... --next-step ... --lesson ...`.
 - List: `agent-coord.py issue attempt list <issue> [--limit N]`.
-- Automatic hooks (owner: build-runtime-subagents): append one attempt when an
-  issue-linked build starts/publishes/fails, a test run starts/stops, a proof
-  verifies, or an invariant fails/passes. Deduplicate by
-  `(issue, build/run/event)`.
+- Automatic hooks: append one attempt when an issue-linked build
+  starts/publishes/fails, a test run starts/stops, a proof verifies, or an
+  invariant fails/passes. Deduplicate by `(issue, source, ref)`.
+- Implemented hooks: `build_request` (requested), `build_update`
+  (building/published/failed/rejected/superseded/excluded), `runtime_register`,
+  `runtime_update`, `proof_verify`, and `invariant-watch --issue`.
 - Corrections are new rows; history is never rewritten.
+
+## Repair and metrics
+
+- `issue repair <id>` strips C0 control characters and DEL from legacy issue
+  text and appends a repair note. `issue add`/`issue context` reject new control
+  characters; readiness treats a field containing them as invalid.
+- `issue metrics [--limit N]` reports first-attempt success, attempts per issue,
+  reopen rate, and time-to-green from the ledger. It always includes issues
+  that have attempts even when they are older than the limit.
+- The dev-loop coordination panel shows a red banner for current failing
+  high/critical invariants, a stale label for old alerts from a run that is not
+  the newest run, and an attempt timeline from the ledger.
 
 ## The `do issue <id>` prompt
 

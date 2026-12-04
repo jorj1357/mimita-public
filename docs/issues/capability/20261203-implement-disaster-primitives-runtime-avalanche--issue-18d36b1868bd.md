@@ -336,3 +336,9 @@ Expected seconds: 300
 Why: Compile disaster primitives after fixing the server-gamemode.cpp DisasterDefinition qualification; restore shared tree.
 
 Reply with `agent-coord.py build approve build-request-02c59acb1a9b` or `agent-coord.py build reject build-request-02c59acb1a9b --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-04T00:55:54.101Z — survive-disaster-primitives
+
+AUDIT 2026-12-03 23:55 UTC: PARTIAL PROOF. Run 20261203_230922 (game gen 1012, server pid 11612, manual client pid 19284) ran ~46 minutes and reached disaster number 37. Evidence: survive.disaster.selected avalanche number=37 reason=no_repeat; survive.disaster.begin avalanche actors=10 bots=9 humans=1; 14 disaster.primitive.spawn entries for sphere, mass=1200, radius=2.5, velocity=[0,0,-60], ids 31..44. The run was stopped ~6 seconds after the Avalanche began, so there are no disaster.contact.* or disaster.cleanup.done entries yet. Manual client join works; the automated client path still fails (issue-d073a0da3e34). Remaining proof: keep one Avalanche round running through contact/knockback/effect and cleanup, and one jason_fog round through spawn/target/fog/cleanup.

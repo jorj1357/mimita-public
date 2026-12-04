@@ -315,6 +315,14 @@ struct VehicleState {
     // real wheel-ground rebound instead of guessing from a periodic sample.
     float previousTickVelocityZ = 0.0f;
     bool previousTickWheelGrounded = false;
+    // Wheel-contact bounce window. The launch can arrive several ticks after
+    // the first wheel contact, so check a bounded window instead of only the
+    // transition tick.
+    uint64_t wheelContactStartTick = 0;
+    float wheelContactEntryVz = 0.0f;
+    bool wheelContactBounceLogged = false;
+    // Bounded powerslide evidence while the driver is on the ground.
+    uint64_t lastPowerslideLogTick = 0;
     // Metric telemetry accumulators (meters / seconds / newtons).
     float distanceTravelled = 0.0f;
     float apexHeightM = 0.0f;

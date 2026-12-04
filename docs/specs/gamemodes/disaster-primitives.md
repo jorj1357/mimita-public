@@ -475,6 +475,18 @@ environment is restored at round end.
 - Whether environment overrides also change skybox/weather in the first slice.
 - The per-disaster primitive budget.
 
+## Canonical names
+
+The vocabulary is fixed by
+[`docs/architecture/naming/canonical-names.md`](../../architecture/naming/canonical-names.md).
+In particular: the mode is `survive_disasters`, the lanes are `survive-core`
+and `survive-disaster-primitives`, the catalog is `survive`, the first
+disasters are `avalanche` and `jason_fog`, the primitive types are
+`spawn_physics_body`, `spawn_npc`, `contact_damage`, `fog`, and `cleanup`, and
+the packets are `PACKET_DISASTER_WORLD_EFFECT` and
+`PACKET_DISASTER_ENVIRONMENT`. "Disaster ingredients" and bare `jason` are
+deprecated aliases.
+
 ## Related specifications
 
 - [Survive the Disasters](survive-the-disasters.md)
@@ -534,6 +546,12 @@ environment is restored at round end.
     event is `Important` so it is observable. Default behavior is unchanged.
     Tracked by `issue-0c119b52445f` and `issue-285dfe0720b5`; this is a
     test-only unblock, not the fix.
+- 2026-12-04 — Canonical vocabulary is fixed in
+  `docs/architecture/naming/canonical-names.md`: lowercase snake_case ids,
+  Title Case display names, dot-separated `survive.*` / `disaster.*` events,
+  `PACKET_DISASTER_*` packets, kebab-case source files, and hyphenated lane
+  ids. Deprecated aliases: disaster ingredients, bare `jason`, `snowball`.
+  Context `ctx-a80a35c0d0d4`, issue `issue-862af3eb9ad9`.
   - The core lane owns the hook call sites in `server-gamemode.cpp`: Begin at
     GO, Tick once per ACTIVE tick, and one RESULTS tick that runs cleanup. The
     runtime also self-arms from the replicated `disaster.active` flag as a

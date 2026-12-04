@@ -1198,6 +1198,19 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "vehicle_wheels",
+        "Toggle the wheel physics overlay: suspension ray, contact point, radius sphere, chassis hitbox",
+        "vehicle_wheels [on|off]",
+        [](const std::vector<std::string>& args) {
+            const bool on = args.empty() ? !vehiclePhysicsDebugEnabled()
+                                         : (args[0] == "on" || args[0] == "1");
+            setVehiclePhysicsDebugEnabled(on);
+            Terminal::instance().addLog(std::string("[VEHICLE] wheel physics overlay ") +
+                                        (on ? "on" : "off"));
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "vehicle_debug",
         "Toggle the vehicle debug overlay flag",
         "vehicle_debug [on|off]",

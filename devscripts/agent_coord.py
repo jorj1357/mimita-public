@@ -2314,7 +2314,7 @@ class CoordStore:
                 run_id=run_id, result=result, first_error=first_error,
                 evidence_path=evidence_path, next_step=next_step,
                 lesson=lesson, source=source, ref=ref)
-        except (CoordError, sqlite3.Error):
+        except (CoordError, sqlite3.Error, OSError):
             return None
 
     def issue_attempt_list(self, issue_id: str, limit: int = 20) -> list[dict]:
@@ -3786,9 +3786,10 @@ class CoordStore:
 
     def issue_metrics(self, limit: int = 200) -> dict:
         """First-attempt success, attempts per issue, reopen rate, time to green."""
-        issues = [dict(row) for row in self.conn.execute(
+        all_issues = [dict(row) for row in self.conn.execute(
             "SELECT id,title,state,created_utc,updated_utc FROM issues "
-            "ORDER BY updated_utc DESC LIMIT ?", (max(1, int(limit)),))]
+            "ORDER BY updated_utc DESC")]
+        issues = all_issues[:max(1, int(limit))]
         seen = {issue["id"] for issue in issues}
         attempt_issue_ids = [str(row["issue_id"]) for row in self.conn.execute(
             "SELECT DISTINCT issue_id FROM issue_attempts")]
@@ -3807,13 +3808,14 @@ class CoordStore:
             by_issue.setdefault(str(attempt["issue_id"]), []).append(attempt)
         reopened: set[str] = set()
         for row in self.conn.execute(
-                "SELECT fields FROM events WHERE event='coord.issue.occurrence'"):
+                "SELECT fields FROM events WHERE event='coord.issue.updated'"):
             try:
                 fields = json.loads(row["fields"] or "{}")
             except json.JSONDecodeError:
                 continue
-            if fields.get("issue"):
+            if fields.get("change") == "occurrence" and fields.get("issue"):
                 reopened.add(str(fields["issue"]))
+        reopened &= {issue["id"] for issue in all_issues}
         rows = []
         with_attempts = 0
         first_success = 0
@@ -3849,6 +3851,7 @@ class CoordStore:
             })
         return {
             "issues": len(issues),
+            "issues_total": len(all_issues),
             "issues_with_attempts": with_attempts,
             "first_attempt_success": first_success,
             "first_attempt_success_rate": (
@@ -3858,7 +3861,8 @@ class CoordStore:
                 round(total_attempts / with_attempts, 3) if with_attempts else 0.0),
             "reopened_issues": len(reopened),
             "reopen_rate": (
-                round(len(reopened) / len(issues), 4) if issues else 0.0),
+                round(len(reopened) / len(all_issues), 4)
+                if all_issues else 0.0),
             "time_to_green_seconds_avg": (
                 round(sum(green_seconds) / len(green_seconds), 3)
                 if green_seconds else 0.0),
@@ -4246,7 +4250,9 @@ class CoordStore:
         row = self.conn.execute(
             "SELECT issue_id, generation FROM build_requests WHERE request_id=?",
             (request_id,)).fetchone()
-        if row is not None and row["issue_id"]:
+        if row is not None and row["issue_id"] and status in (
+                "building", "published", "failed", "rejected", "superseded",
+                "excluded"):
             result = {"published": "pass", "failed": "fail",
                       "rejected": "fail", "superseded": "blocked",
                       "excluded": "blocked", "building": "unknown"}.get(
@@ -4898,6 +4904,7 @@ class CoordStore:
             "leases": leases,
             "attempts": attempts,
             "invariants": invariants,
+            "metrics": self.issue_metrics(limit=200),
             "build_requests": self.build_list(),
             "build_owner": self.build_owner(),
             "runtimes": self.runtime_list(),

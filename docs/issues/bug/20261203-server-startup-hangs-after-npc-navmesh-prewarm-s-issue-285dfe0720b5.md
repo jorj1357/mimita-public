@@ -178,3 +178,9 @@ Prewarm fix evidence 2026-12-03 22:10Z (generation 1007):
 Fixed by rebuilding the stale recast-navigation object pair; cache repair only, no source change
 
 Evidence: Run 20261203_223110 server-01 (mimita-pipes, gen 1009): npc.navmesh.prewarm started -> allow_recast_prewarm=true -> server.policy.recast.prepare-skipped, then network.server.local-gameplay-ready; server online 319 s, 0 process.crash. Integration proof evidence-8e27d14abc3d proven; task-proof-91ad314470cc proven. (integration, proven)
+
+## Agent suggestion
+
+### 2026-12-04T00:56:09.610Z — survive-disaster-primitives
+
+AUDIT 2026-12-03 23:55 UTC: WORKAROUND PROVEN, root cause still open. Run 20261203_230922 (gen 1012) started with async npc.navmesh.prewarm allowed, server.policy.recast.prepare-skipped, and ran ~46 minutes / 37 disasters with no startup stall. The sync recast bake remains skipped by default; the production heap-corruption cause in the synchronous bake is not fixed, just avoided for test/runtime until the real fix lands.

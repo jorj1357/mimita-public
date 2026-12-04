@@ -1,0 +1,138 @@
+# Canonical names
+
+**Status:** ACTIVE — set 2026-12-04. This document is the single vocabulary for
+names that agents, contributors, and the human use in code, config, packets,
+events, logs, docs, and chat. When a name here conflicts with an older doc or
+chat message, this document wins until it is deliberately amended.
+
+**Purpose:** stop the same concept having several names ("disaster primitives"
+vs "disaster ingredients", `jason` vs `jason_fog`, "catalog" vs "pack") and make
+reports searchable by one exact id.
+
+**Does not:** rename ids that already ship in config or on the wire without a
+migration. It does not own behavior; each feature spec still owns behavior.
+
+## Rules
+
+### Identifiers
+
+- Stable ids are lowercase `snake_case`: `survive_disasters`, `avalanche`,
+  `jason_fog`, `spawn_physics_body`, `contact_damage`.
+- Stable ids never contain a version, date, display phrase, or agent name.
+- Display names are human Title Case and are separate from the id:
+  `survive_disasters` → "Survive the Disasters"; `jason_fog` → "Jason + Fog".
+- Do not translate an id in prose. Write `avalanche`, not "the avalanche
+  disaster" when the id matters.
+
+### Events
+
+- Event names are dot-separated lowercase: `<domain>.<subject>.<verb>`.
+- `survive.*` belongs to the core mode loop (intermission, selection, begin,
+  round end, result, points, counter, reset).
+- `disaster.*` belongs to the primitive runtime (spawn, contact, environment,
+  fuse, beam, decal, cleanup, budget, overrun, orphan).
+- One event means one thing. Do not emit `survive.disaster.begin` and
+  `disaster.begin` for the same transition.
+
+### C++ and files
+
+- Source files are lowercase `kebab-case`: `disaster-primitives.cpp`,
+  `disaster-package.cpp`, `disaster-environment.cpp`.
+- Types are `PascalCase`; functions and variables are `camelCase`; compile-time
+  constants are `kPascalCase` or `UPPER_SNAKE` for wire/macro values.
+- Packet enums are `PACKET_<DOMAIN>_<THING>`; packet structs end in `Packet`
+  (`PACKET_DISASTER_WORLD_EFFECT`, `DisasterWorldEffectPacket`).
+- A file name and its primary type should share the concept, not the mode name.
+
+### Agents and lanes
+
+- Agent and lane ids are lowercase hyphenated and stable: `survive-core`,
+  `survive-disaster-primitives`.
+- Handoffs, activity, leases, issues, and commit messages use that exact lane
+  id. Do not invent `survive-hazards`, `disaster-guy`, etc.
+- A lane owns a concept, not a file name: `survive-core` owns the loop;
+  `survive-disaster-primitives` owns the primitives and content.
+
+### Launch modes and profiles
+
+- Dev profiles are `<lane>-<purpose>`: `survive-core` (core proof),
+  `survive-proof` (manual/alternate proof profile).
+- Launch modes keep the display "Survive the Disasters - core loop" for mode 78.
+- The mode id is always `survive_disasters`; the gamemode id is the same.
+
+## Canonical names for the Survive slice
+
+| Concept | Canonical id / name | Notes |
+|---|---|---|
+| Mode | `survive_disasters` / "Survive the Disasters" | never `survive`, `survivors`, `disaster mode` |
+| Core lane | `survive-core` | loop, roster, selection, results, points, counter, arena |
+| Primitives lane | `survive-disaster-primitives` | runtime, packages, Avalanche, Jason, fog |
+| Disaster catalog | `survive` | `config/disasters/survive/` |
+| One disaster package | `config/disasters/survive/<id>/config.json` | folder is canonical; `<id>.json` is the JSON-only form |
+| Disaster | `avalanche` / "Avalanche" | never `snowball`, `snow` |
+| Disaster | `jason_fog` / "Jason + Fog" | never `jason`, `fog`, `jason_and_fog` |
+| Primitive | `spawn_physics_body` | one body/mass/shape contract |
+| Primitive | `spawn_npc` | includes Jason; no `spawn_jason` |
+| Primitive | `contact_damage` | shared visible touch event |
+| Primitive | `fog` | environment override |
+| Primitive | `cleanup` | despawn/reset policy |
+| Primitive (deferred) | `timed_fuse`, `area_damage`, `beam`, `decal`, `shockwave`, `sound`, `spawn_model`, `projectile_volley`, `infection`, `moving_wall`, `safe_zone` | use these spellings when added |
+| Core event | `survive.disaster.begin` | not `survive.round.begin` |
+| Core event | `survive.disaster.selected` | includes number/seed/reason |
+| Core event | `survive.round.end` | not `survive.disaster.end` |
+| Primitive event | `disaster.primitive.spawn` | body or NPC |
+| Primitive event | `disaster.contact.begin` / `.damage` / `.end` | one episode |
+| Primitive event | `disaster.environment.apply` | fog/sky/music |
+| Primitive event | `disaster.cleanup.done` | removed/orphans/ms |
+| Bad event | `disaster.primitive.orphan` | runtime object survived cleanup |
+| Bad event | `disaster.contact.duplicate` | same episode re-applied |
+| Bad event | `disaster.budget.exceeded` | package over cap |
+| Bad event | `disaster.tick_overrun` | primitive phase over budget |
+| Packet | `PACKET_DISASTER_WORLD_EFFECT` / `DisasterWorldEffectPacket` | visible contact effect |
+| Packet | `PACKET_DISASTER_ENVIRONMENT` / `DisasterEnvironmentPacket` | fog override |
+| Source | `src/gamemode/disaster-primitives.*` | runtime |
+| Source | `src/gamemode/disaster-package.*` | catalog loader/validator |
+| Source | `src/gamemode/disaster-environment.*` | client render override |
+| Launch mode | `78` / "Survive the Disasters - core loop" | dev only |
+| Profile | `survive-core` | core proof |
+| Profile | `survive-proof` | alternate proof |
+
+## Canonical names for the agent issue workflow
+
+| Concept | Canonical id / name | Notes |
+|---|---|---|
+| Issue attempt ledger | `issue_attempts` | append-only table; one row per attempt |
+| CLI | `issue attempt add` / `issue attempt list` | not `issue log`, `issue try`, `attempts` |
+| CLI | `issue repair` / `issue metrics` | strip control characters / first-attempt report |
+| Event | `coord.issue.attempt` | domain `coord`, subject `issue`, verb `attempt` |
+| Prompt | `DO ISSUE <id>` / `issue brief --prompt` | display phrase; the stored id is the issue id |
+| Spec | `docs/specs/dev-loop/agent-issue-contract.md` | kebab-case |
+
+## Deprecated aliases (do not use in new work)
+
+| Alias | Use instead |
+|---|---|
+| disaster ingredients | disaster primitives |
+| hazard system / hazard runtime | disaster primitives (a "hazard" is one spawned object, not the system) |
+| jason | `jason_fog` when naming the disaster; `spawn_npc` when naming the primitive |
+| snowball / snow | `avalanche` |
+| disaster mode | `survive_disasters` |
+| pack catalog / catalog pack | disaster catalog (`survive`) or mode pack, whichever is meant |
+| primitive "touched" event | `disaster.contact.begin` |
+
+## Adding a name
+
+1. Choose the stable id (lowercase snake_case) and the display name.
+2. Add the event/packet/file names only if a new concept is needed.
+3. Add one row to the table above and, for a new feature, one row to the
+   feature spec's decision log.
+4. Search for the old alias before writing docs: `rg -i "<alias>" docs src config`.
+5. Never rename a shipped id without a config/wire migration and a spec entry.
+
+## Related
+
+- `docs/specs/gamemodes/disaster-primitives.md`
+- `docs/specs/gamemodes/mode-packs.md`
+- `docs/specs/gamemodes/disaster-packages.md`
+- `docs/specs/gamemodes/survive-the-disasters.md`
+- Issue `issue-862af3eb9ad9` (stale issues and naming pass)

@@ -39,7 +39,8 @@ document contains a TODO that needs clarification.
   and the last attempts. The contract and the append-only `issue_attempts`
   ledger are in `docs/specs/dev-loop/agent-issue-contract.md`. Claim only when
   `issue readiness` is true; otherwise fill the brief or mark
-  `needs_clarification` with a question.
+  `needs_clarification` with a question. `issue metrics` reports first-attempt
+  success, attempts per issue, reopen rate, and time-to-green from the ledger.
 - Continue improving an open issue over time. Append new evidence, failed and
   successful reproductions, test plans/results, alternative explanations,
   proposed fixes, metric comparisons, and dissent. Preserve earlier claims and

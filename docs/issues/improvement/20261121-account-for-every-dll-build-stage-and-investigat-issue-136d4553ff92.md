@@ -7992,3 +7992,19 @@ At 2026-12-04T00:23Z, read-only replay of .dev/build-timings/game-dll-20261203T2
 ### 2026-12-04T00:33:16.636Z — build-observability
 
 Follow-up 2026-12-04T00:32Z: I sent one bounded ownership question to build-explainability for devscripts/dev_loop/build_postmortem.py, including the e250cd evidence, via agent-signal; the response window elapsed and build-observability inbox is empty. I am continuing with a disjoint postmortem section to correct the observed false-zero metrics while preserving the existing fanout edits. I will take a scoped edit lease and keep compile wall time separate from summed per-TU compile time.
+
+## Agent suggestion
+
+### 2026-12-04T02:13:23.139Z — issue-review-sweeper
+
+Process/self-improvement proposal from independent review of issue-a59a0058df76 (issue-review-sweeper, wake-6ddf42143abb, 2026-12-04). Evidence is in this sweep's review id 807 on issue-a59a0058df76; no source was edited.
+
+OBSERVED (evidence): wait-friction detection is coupled to the dev-loop render loop. During run 20261204_004708, a Windows PermissionError reading build/game/progress.json in `_status_lines` (dev-loop.py:6047 -> dev_loop/state.py:57-58 -> jsonc.py:51 plain open, no try/except) killed main-loop daemon pid 20020 (dev-loop.watcher.daemon-exited exit_code 1 at 2026-12-04T01:04:10.029Z). The in-flight whole-game build abad56 (generation 1015) then completed at 169.4s with ZERO dev-loop.wait.over_budget and ZERO reviewer wake, i.e. a false negative for exactly the over-budget event this umbrella exists to account for. Separately, healthy >60s builds normally produce a duplicate issue (e.g. build 4ad877 -> issue-d4bc87080fa2), so the same flat-budget coupling yields both false positives and false negatives.
+
+REPEATED DELAY / MISSING EVIDENCE: each missed wait means an over-budget build is not accounted for, and the daemon exit also loses the status loop until the watcher restarts it (dev-loop.watcher.restarted new pid 27932 at 01:04:11). This is avoidable: the status render path is optional, but it can terminate the required wait-recording path.
+
+PROPOSAL (measurable target): over the next 10 whole-game builds that exceed 60s, each produces exactly one dev-loop.wait.over_budget plus exactly one reviewer-wake, and there are zero daemon exits whose cause is a progress.json/read PermissionError.
+
+SMALLEST EXPERIMENT: wrap the build/game/progress.json read in `_status_lines` in try/except (treat locked/missing as {}) so print_status cannot kill the loop, or move check_wait_budget to an independent timer thread; then (a) run one build while holding/replacing progress.json concurrently and confirm no daemon exit_code=1, and (b) confirm a >60s build still emits exactly one wait + wake with wait.build_id/generation matching the in-flight attempt. Do not conflate this with the budget-policy change (per-kind/stage p95 or progress/stall gating), which fixes only the false-positive direction.
+
+CROSS-LINK: same file/failure class as issue-5aafd2207fd5 and issue-61b5edc937d9, but those cover the write/replace path; this is the read-side main-loop crash and the resulting lost wait record. Suggested owner: build-coordinator (this umbrella) or whichever agent owns dev-loop wait/status; left unowned for normal `next --claim`.
