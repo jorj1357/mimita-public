@@ -2515,6 +2515,19 @@ class CoordStore:
         return ">1y"
 
     @staticmethod
+    def _age_text(seconds: float) -> str:
+        seconds = max(0.0, float(seconds))
+        if seconds < 60:
+            return f"{int(seconds)}s"
+        if seconds < 3600:
+            return f"{int(seconds // 60)}m"
+        if seconds < 86400:
+            return f"{int(seconds // 3600)}h {int((seconds % 3600) // 60)}m"
+        if seconds < 365 * 86400:
+            return f"{int(seconds // 86400)}d {int((seconds % 86400) // 3600)}h"
+        return f"{seconds / (365 * 86400):.1f}y"
+
+    @staticmethod
     def _iso(value: datetime.datetime | None) -> str:
         if value is None:
             return ""
@@ -2619,9 +2632,12 @@ class CoordStore:
             "created_utc": issue.get("created_utc", ""),
             "updated_utc": issue.get("updated_utc", ""),
             "age_seconds": round(age_seconds, 3),
+            "age_text": self._age_text(age_seconds),
             "age_bucket": self._age_bucket(age_seconds),
             "idle_seconds": round(idle_seconds, 3),
+            "idle_text": self._age_text(idle_seconds),
             "state_age_seconds": round(state_age_seconds, 3),
+            "state_age_text": self._age_text(state_age_seconds),
             "first_activity_utc": self._iso(first_activity),
             "last_activity_utc": self._iso(last_activity),
             "active_ms": active_ms,
@@ -4785,6 +4801,11 @@ class CoordStore:
         if not files:
             return []
         newest = max(files, key=lambda path: path.stat().st_mtime)
+        runs = [path for path in log_root.glob("*/*") if path.is_dir()]
+        newest_run = (max(runs, key=lambda path: path.stat().st_mtime)
+                      if runs else None)
+        stale = bool(newest_run is not None and
+                     newest.parent.parent.name != newest_run.name)
         latest: dict[str, dict] = {}
         try:
             lines = newest.read_text(
@@ -4798,6 +4819,8 @@ class CoordStore:
                 continue
             inv_id = str(row.get("id") or "")
             if inv_id:
+                row["stale"] = stale
+                row["alerts_run"] = newest.parent.parent.name
                 latest[inv_id] = row
         rows = sorted(
             latest.values(),

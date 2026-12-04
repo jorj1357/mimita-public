@@ -16,7 +16,7 @@ tried, and a plan activation can hand a cold agent a claimable packet.
   - `issue time <id>` reports active, wait, total, estimate, actual, variance,
     activations, builds, evidence, proofs, runs, and per-agent split.
   - `issue age <id>` reports age, `<1h`/`<1d`/`<1w`/`<1m`/`<1y`/`>1y` bucket,
-    state age, idle time, and the seven-day stale flag.
+    human age text (`4d 3h`), state age, idle time, and the seven-day stale flag.
   - `issue timeline <id>` merges created, quotes, reviews, evidence, build
     requests, work start/end, plan-ready, and task proofs in UTC order.
   - `issue report --aged` lists open issues oldest first with stale flags.
@@ -37,6 +37,10 @@ tried, and a plan activation can hand a cold agent a claimable packet.
 - `docs/workflows/issue-intake-and-triage.md`: planning ultra mode and aging
   review sections.
 - `docs/ROUTER.md`: planning route.
+- `AGENTS.md`: plan-mode coordination now allows an isolated test run on an
+  already published artifact and forbids source/config edits, builds, build
+  approval, and a second dev-loop; `begin --issue` attributes activation time.
+  This records the human decision behind the workflow.
 - `docs/planning/2026-12-04-time-to-first-evidence.md`: example packet for
   `issue-7e3fc63e695f`.
 - `devscripts/quality/test_agent_coord.py`: tests for the time/age/timeline/

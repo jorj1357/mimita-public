@@ -152,7 +152,7 @@ Read-only commands; none of them writes to an issue:
 | Command | Shows |
 |---|---|
 | `issue time <id>` | active, wait, total, estimate, actual, variance, runs, builds |
-| `issue age <id>` | age, age bucket, state age, idle, stale flag |
+| `issue age <id>` | age, age bucket, age text (`4d 3h`), state age, idle, stale flag |
 | `issue timeline <id>` | append-only stream: created, quote, review, evidence, build, work start/end, proof |
 | `issue report --aged` | open issues ordered by age, with stale flag |
 | `time report [--by-issue|--by-agent]` | where activation time went |

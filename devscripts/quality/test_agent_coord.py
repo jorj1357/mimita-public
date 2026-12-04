@@ -794,6 +794,7 @@ class AgentCoordTests(unittest.TestCase):
         self.assertGreater(summary["wait_ms"], 0)
         self.assertIn(summary["age_bucket"],
                       {"<1h", "<1d", "<1w", "<1m", "<1y", ">1y"})
+        self.assertTrue(summary["age_text"])
         age = self.store.issue_age(issue["id"])
         self.assertFalse(age["stale"])
         timeline = self.store.issue_timeline(issue["id"])
