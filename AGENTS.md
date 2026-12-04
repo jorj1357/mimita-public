@@ -218,12 +218,17 @@ Read these gates before doing anything else:
    delete or rewrite the original quote. High-priority context wakes active
    agents; normal context is delivered at the next activation.
 
-   PLAN-MODE COORDINATION: Plan mode remains read-only for repository files,
-   builds, tests, and runtime processes. Reading coordination state and, when
-   the host permits, sending/replying to coordination messages or appending
-   issue suggestions are allowed and encouraged as part of planning. Use them
-   to resolve ownership or design questions; do not edit code or start/stop
-   builds in plan mode.
+   PLAN-MODE COORDINATION: Plan mode is read-only for repository files, source
+   and config edits, builds, build approval, and shared runtime processes.
+   Reading coordination state and, when the host permits, sending/replying to
+   coordination messages or appending issue suggestions are allowed and
+   encouraged as part of planning. A plan activation MAY start an isolated test
+   run through the root dev-loop against an already published EXE artifact or
+   game-DLL generation, record its run ID and journal, and stop only its own
+   run; this is the evidence phase of `planning-ultra-mode.md`. It MUST NOT edit
+   code, start or approve a build, or start a second dev-loop. Use
+   `agent-coord.py begin --agent <name> --issue <id>` so activation time is
+   attributed to the issue.
 
 0c. ISSUES AND SELF-IMPROVEMENT: Preserve user reports verbatim in an
    append-only issue record. Every new issue must include title, exact quote or
@@ -392,6 +397,9 @@ Read these gates before doing anything else:
 
 ## Authority and scope
 
+- Names are canonical in `docs/architecture/naming/canonical-names.md`. Use its
+  ids, display names, event names, packet names, file names, and lane names.
+  Do not introduce a synonym; add one row to that document instead.
 - The specification describes desired behavior. Code implements it.
 - When code and specification disagree, quote the specification, explain the
   disagreement, and make the smallest safe alignment.
