@@ -1110,7 +1110,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 12479,
+      "client_line": 12774,
       "client_owner": "game",
       "client_source": "src/network/server-gamemode.cpp",
       "id": 67,
@@ -1118,7 +1118,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 12479,
+      "server_line": 12774,
       "server_owner": "game",
       "server_source": "src/network/server-gamemode.cpp"
     },
@@ -1414,5 +1414,5 @@
   ],
   "protocol_version": 53,
   "schema_version": 1,
-  "source_sha256": "1bb6b4311b1ae39edbbc23de5e2c25fd1f66008bd73cb7dda91a7c8c8338ef8c"
+  "source_sha256": "e6b008ec7c6089e7c1d2e07c47b533ae909123a46df0791d02b76a4020dddadb"
 }

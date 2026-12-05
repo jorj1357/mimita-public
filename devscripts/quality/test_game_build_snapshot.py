@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import sys
 import tempfile
@@ -36,6 +37,7 @@ from devscripts.game_build_worker import (  # noqa: E402
     identity_provider_text,
     identity_text,
     remember_dependency_tokens,
+    verify_live_sources,
     write_identity_if_changed,
 )
 
@@ -401,6 +403,42 @@ class BuildAttemptMetricsTests(unittest.TestCase):
         self.assertIsNone(metrics["total_seconds"])
         self.assertIsNone(metrics["worker_total_seconds"])
         self.assertEqual(metrics["slowest_compiles"], [])
+
+
+class LiveSourceCoherenceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+        self.temporary = tempfile.TemporaryDirectory(
+            prefix="live-source-", dir=TEMP_ROOT)
+        self.root = Path(self.temporary.name) / "root"
+        (self.root / "src").mkdir(parents=True)
+        self.path = self.root / "src" / "a.cpp"
+        self.path.write_bytes(b"one\n")
+        self.entry = {
+            "path": "src/a.cpp",
+            "sha256": hashlib.sha256(b"one\n").hexdigest(),
+        }
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def test_matching_live_source_is_coherent(self) -> None:
+        self.assertEqual(verify_live_sources(self.root, [self.entry]), [])
+
+    def test_changed_live_source_fails_with_both_hashes(self) -> None:
+        self.path.write_bytes(b"two\n")
+        errors = verify_live_sources(self.root, [self.entry])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("live source changed during build", errors[0])
+        self.assertIn("src/a.cpp", errors[0])
+        self.assertIn(self.entry["sha256"][:12], errors[0])
+        self.assertIn(hashlib.sha256(b"two\n").hexdigest()[:12], errors[0])
+
+    def test_missing_live_source_fails(self) -> None:
+        self.path.unlink()
+        errors = verify_live_sources(self.root, [self.entry])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("live source missing", errors[0])
 
 
 if __name__ == "__main__":

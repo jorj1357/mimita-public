@@ -421,6 +421,38 @@ cache and only changed translation units rebuild. `src/pch.h` and its precompile
 header remain the repository copy; all other headers come from the snapshot. A
 mid-build `pch.h` save is excluded from that generation and picked up next.
 
+### External dependency header completeness
+
+Game-owned source files under a vendored dependency compile from the same frozen
+snapshot as MiMITA sources. The source manifest therefore inventories and
+hashes the explicit header roots consumed by the game build, including public
+include roots and private headers beside selected external game sources. The
+build-source mirror copies each inventoried header; the attempt snapshot links
+those copies before the compiler starts. Compiler include paths stay relative to
+the frozen snapshot and may not fall back to the live checkout.
+
+The roots are deliberately enumerated rather than scanning every vendored tree.
+When a new external game source root or include directory is added, its headers
+must be added to `HEADER_ROOTS` in `devscripts/source_manifest.py` in the same
+change. Current roots cover libjuice, generated Manifold headers,
+Recast/Detour sources and includes, and the pinned Luau Common, Ast, Bytecode,
+Compiler, and VM trees.
+
+The existing bounded `stage.completed` event for `manifest_snapshot` and
+`source_snapshot` reports `source_count`, `header_count`, and
+`external_header_count`. Good evidence is a `translation_unit.completed`
+record for the external TU plus `stage.completed` for `source_snapshot`; the
+hash-verified external header count must match the manifest's selected headers.
+Any missing or changed header is a `build.failed` edge with
+`failed_phase=manifest_snapshot` or `source_snapshot`, the exact missing path,
+and no publication. Acceptance requires zero missing headers, include
+resolution from the frozen snapshot, and a successful compile after changing a
+header invalidates every dependent TU recorded by its dependency files.
+
+The scan cost is bounded by the declared roots. The open maintenance rule is
+that every new external game dependency must declare its header roots alongside
+its source ownership and compiler include roots.
+
 The build requires `MIMITA_GAME_BUILD_MIN_FREE_MB` (default 2048) free, keeps
 five newest generations plus `ready.json`/`current.json`, prunes dated logs
 beyond three days, acquires the machine-wide module build slot, and kills the
@@ -3376,3 +3408,14 @@ client loses focus or the host is saturated; label it contended.
 Acceptance: one run journal contains a baseline window and a post-reload window
 with different `generation` values for the same client/server PIDs, and the
 metric delta is recorded in the issue.
+
+## Decision log
+
+- 2026-12-04 — Treat declared external dependency headers as first-class frozen
+  build inputs, mirroring and hashing them before compile. Rationale: the Luau
+  P0 attempt included its `.cpp` source but omitted
+  `Ast/include/Luau/Allocator.h` from the build snapshot, producing a
+  deterministic compile failure; an existing regression also requires
+  external headers such as Recast to take part in freshness checks. Context
+  `ctx-5762bdd1075c`, issue `issue-136d4553ff92`; evidence attempt
+  `game-dll-20261204T165150140002Z-0448e7`.

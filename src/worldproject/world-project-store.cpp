@@ -8,6 +8,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <system_error>
 
@@ -189,6 +190,214 @@ WorldProjectDependency dependencyFromJson(const json& item)
     return dep;
 }
 
+json scriptToJson(const WorldProjectScriptDocument& script)
+{
+    return json{
+        {"script_id", script.scriptId}, {"path", script.path},
+        {"kind", script.kind}, {"context", script.context},
+        {"api_version", script.apiVersion},
+        {"capabilities", script.capabilities},
+        {"byte_length", script.byteLength},
+        {"source_sha256", script.sourceSha256},
+    };
+}
+
+WorldProjectScriptDocument scriptFromJson(const json& item)
+{
+    WorldProjectScriptDocument script;
+    if (!item.is_object()) return script;
+    script.scriptId = item.value("script_id", "");
+    script.path = item.value("path", "");
+    script.kind = item.value("kind", "world");
+    script.context = item.value("context", "server");
+    script.apiVersion = item.value("api_version", "1");
+    script.byteLength = item.value("byte_length", size_t(0));
+    script.sourceSha256 = item.value("source_sha256", "");
+    if (item.contains("capabilities") && item["capabilities"].is_array()) {
+        for (const auto& capability : item["capabilities"])
+            if (capability.is_string())
+                script.capabilities.push_back(capability.get<std::string>());
+    }
+    return script;
+}
+
+bool validAsciiId(const std::string& value)
+{
+    if (value.empty() || value.size() > 64) return false;
+    for (unsigned char c : value) {
+        if (c >= 0x80 || !(std::isalnum(c) || c == '.' || c == '_' || c == '-'))
+            return false;
+    }
+    return true;
+}
+
+bool validScriptPath(const std::string& value)
+{
+    if (value.empty() || value.front() == '/' || value.back() == '/' ||
+        value.find('\\') != std::string::npos || value.size() < 5 ||
+        value.substr(value.size() - 5) != ".luau")
+        return false;
+    size_t start = 0;
+    while (start < value.size()) {
+        const size_t end = value.find('/', start);
+        const std::string part = value.substr(start,
+            end == std::string::npos ? std::string::npos : end - start);
+        if (part.empty() || part == "." || part == "..") return false;
+        start = end == std::string::npos ? value.size() : end + 1;
+    }
+    const fs::path parsed(value);
+    return !parsed.is_absolute() && parsed.generic_string() == value;
+}
+
+bool normalizeScripts(std::vector<WorldProjectScriptDocument>& scripts,
+                      std::string* error)
+{
+    if (scripts.size() > kWorldProjectMaxScriptCount)
+        return fail(error, "script count exceeds project limit");
+    std::sort(scripts.begin(), scripts.end(), [](const auto& a, const auto& b) {
+        return a.scriptId < b.scriptId;
+    });
+    std::set<std::string> ids;
+    std::set<std::string> paths;
+    size_t total = 0;
+    for (auto& script : scripts) {
+        if (!validAsciiId(script.scriptId) || !validScriptPath(script.path))
+            return fail(error, "invalid script id or project-relative path");
+        if (!ids.insert(script.scriptId).second || !paths.insert(script.path).second)
+            return fail(error, "duplicate script id or path");
+        if ((script.kind != "world" && script.kind != "editor_automation") ||
+            (script.context != "server" && script.context != "client" &&
+             script.context != "editor") ||
+            (script.kind == "world" && script.context == "editor") ||
+            (script.kind == "editor_automation" && script.context != "editor"))
+            return fail(error, "invalid script kind/context pair");
+        if (script.apiVersion.empty() || script.apiVersion.size() > 32)
+            return fail(error, "invalid script API version");
+        if (script.source.size() > kWorldProjectMaxScriptBytes)
+            return fail(error, "script source exceeds 256 KiB");
+        if (script.source.find('\0') != std::string::npos)
+            return fail(error, "script source contains NUL");
+        try {
+            (void)json(script.source).dump();
+        } catch (const std::exception&) {
+            return fail(error, "script source is not valid UTF-8");
+        }
+        total += script.source.size();
+        if (total > kWorldProjectMaxScriptsBytes)
+            return fail(error, "aggregate script source exceeds 4 MiB");
+        std::sort(script.capabilities.begin(), script.capabilities.end());
+        script.capabilities.erase(std::unique(script.capabilities.begin(),
+            script.capabilities.end()), script.capabilities.end());
+        if (script.capabilities.size() > 64)
+            return fail(error, "script capability count exceeds limit");
+        for (const auto& capability : script.capabilities) {
+            if (!validAsciiId(capability))
+                return fail(error, "invalid script capability id");
+        }
+        script.byteLength = script.source.size();
+        script.sourceSha256 = sha256Hex(script.source);
+    }
+    return true;
+}
+
+bool storeScriptBlobs(const fs::path& root,
+                      const std::vector<WorldProjectScriptDocument>& scripts,
+                      std::string* error)
+{
+    for (const auto& script : scripts) {
+        const fs::path blob = root / kBlobsDir / script.sourceSha256;
+        std::error_code ec;
+        if (fs::exists(blob, ec)) {
+            std::string existing;
+            if (!readText(blob, existing, error)) return false;
+            if (existing.size() != script.byteLength ||
+                sha256Hex(existing) != script.sourceSha256)
+                return fail(error, "existing script blob failed integrity check");
+        } else if (!writeAtomic(blob, script.source, error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool loadScriptBlobs(const fs::path& root,
+                     std::vector<WorldProjectScriptDocument>& scripts,
+                     std::string* error)
+{
+    if (scripts.size() > kWorldProjectMaxScriptCount)
+        return fail(error, "script count exceeds project limit");
+    std::set<std::string> ids;
+    std::set<std::string> paths;
+    size_t total = 0;
+    for (auto& script : scripts) {
+        if (!validAsciiId(script.scriptId) || !validScriptPath(script.path) ||
+            !ids.insert(script.scriptId).second || !paths.insert(script.path).second)
+            return fail(error, "invalid or duplicate script manifest entry");
+        if (script.sourceSha256.size() != 64 ||
+            script.sourceSha256.find_first_not_of("0123456789abcdef") != std::string::npos)
+            return fail(error, "invalid script source hash");
+        if ((script.kind != "world" && script.kind != "editor_automation") ||
+            (script.context != "server" && script.context != "client" &&
+             script.context != "editor") ||
+            (script.kind == "world" && script.context == "editor") ||
+            (script.kind == "editor_automation" && script.context != "editor"))
+            return fail(error, "invalid script kind/context pair");
+        if (script.apiVersion.empty() || script.apiVersion.size() > 32)
+            return fail(error, "invalid script API version");
+        if (script.capabilities.size() > 64 ||
+            !std::is_sorted(script.capabilities.begin(), script.capabilities.end()) ||
+            std::adjacent_find(script.capabilities.begin(), script.capabilities.end()) !=
+                script.capabilities.end())
+            return fail(error, "script capabilities are not canonically normalized");
+        for (const auto& capability : script.capabilities)
+            if (!validAsciiId(capability))
+                return fail(error, "invalid script capability id");
+        const fs::path blob = root / kBlobsDir / script.sourceSha256;
+        if (!readText(blob, script.source, error)) return false;
+        if (script.source.size() != script.byteLength ||
+            script.source.size() > kWorldProjectMaxScriptBytes ||
+            sha256Hex(script.source) != script.sourceSha256)
+            return fail(error, "script source blob failed integrity check");
+        if (script.source.find('\0') != std::string::npos)
+            return fail(error, "script source contains NUL");
+        try {
+            (void)json(script.source).dump();
+        } catch (const std::exception&) {
+            return fail(error, "script source is not valid UTF-8");
+        }
+        total += script.source.size();
+        if (total > kWorldProjectMaxScriptsBytes)
+            return fail(error, "aggregate script source exceeds 4 MiB");
+    }
+    if (!std::is_sorted(scripts.begin(), scripts.end(), [](const auto& a, const auto& b) {
+            return a.scriptId < b.scriptId;
+        }))
+        return fail(error, "script manifest is not sorted by stable id");
+    return true;
+}
+
+json scriptManifestJson(const std::vector<WorldProjectScriptDocument>& scripts)
+{
+    json out = json::array();
+    for (const auto& script : scripts) out.push_back(scriptToJson(script));
+    return out;
+}
+
+std::string scriptTreeHash(const std::string& mapHash,
+                           const std::vector<WorldProjectDependency>& dependencies,
+                           const std::vector<WorldProjectScriptDocument>& scripts)
+{
+    json deps = json::array();
+    for (const auto& dependency : dependencies)
+        deps.push_back(dependencyToJson(dependency));
+    return sha256Hex(canonicalJson(json{
+        {"schema", kScriptWorldProjectVersionSchema},
+        {"map_sha256", mapHash},
+        {"dependencies", deps},
+        {"scripts", scriptManifestJson(scripts)},
+    }));
+}
+
 json manifestToJson(const WorldProjectManifest& manifest)
 {
     json parent = nullptr;
@@ -236,7 +445,7 @@ json versionToJson(const WorldProjectVersion& version)
     json deps = json::array();
     for (const auto& dep : version.dependencies)
         deps.push_back(dependencyToJson(dep));
-    return json{
+    json value = json{
         {"version", version.version},
         {"parent", version.parent},
         {"map_sha256", version.mapSha256},
@@ -247,11 +456,17 @@ json versionToJson(const WorldProjectVersion& version)
         {"generator_version", version.generatorVersion},
         {"dependencies", deps},
     };
+    if (version.versionSchema != kWorldProjectVersionSchema)
+        value["version_schema"] = version.versionSchema;
+    if (!version.scripts.empty())
+        value["scripts"] = scriptManifestJson(version.scripts);
+    return value;
 }
 
 WorldProjectVersion versionFromJson(const json& root)
 {
     WorldProjectVersion version;
+    version.versionSchema = root.value("version_schema", kWorldProjectVersionSchema);
     version.version = root.value("version", "");
     if (root.contains("parent") && root["parent"].is_string())
         version.parent = root["parent"].get<std::string>();
@@ -265,12 +480,16 @@ WorldProjectVersion versionFromJson(const json& root)
         for (const auto& item : root["dependencies"])
             version.dependencies.push_back(dependencyFromJson(item));
     }
+    if (root.contains("scripts") && root["scripts"].is_array()) {
+        for (const auto& item : root["scripts"])
+            version.scripts.push_back(scriptFromJson(item));
+    }
     return version;
 }
 
 json draftToJson(const WorldProjectDraft& draft)
 {
-    return json{
+    json value = json{
         {"draft_id", draft.draftId},
         {"project_id", draft.projectId},
         {"session_id", draft.sessionId},
@@ -280,6 +499,8 @@ json draftToJson(const WorldProjectDraft& draft)
         {"created_utc", draft.createdUtc},
         {"pending_operations", draft.pendingOperations},
     };
+    if (!draft.scripts.empty()) value["scripts"] = scriptManifestJson(draft.scripts);
+    return value;
 }
 
 WorldProjectDraft draftFromJson(const json& root)
@@ -296,6 +517,10 @@ WorldProjectDraft draftFromJson(const json& root)
         for (const auto& item : root["pending_operations"])
             if (item.is_string())
                 draft.pendingOperations.push_back(item.get<std::string>());
+    }
+    if (root.contains("scripts") && root["scripts"].is_array()) {
+        for (const auto& item : root["scripts"])
+            draft.scripts.push_back(scriptFromJson(item));
     }
     return draft;
 }
@@ -473,7 +698,15 @@ bool WorldProjectStore::saveVersion(const std::string& projectId,
     const json map = parseObject(mapJson, error);
     if (map.is_null()) return false;
     const std::string canonical = canonicalJson(map);
-    const std::string hash = sha256Hex(canonical);
+    const std::string mapHash = sha256Hex(canonical);
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!readWorkingScripts(projectId, scripts, error)) return false;
+    if (!normalizeScripts(scripts, error)) return false;
+    if (!storeScriptBlobs(root(), scripts, error)) return false;
+    const int versionSchema = scripts.empty()
+        ? kWorldProjectVersionSchema : kScriptWorldProjectVersionSchema;
+    const std::string hash = scripts.empty()
+        ? mapHash : scriptTreeHash(mapHash, {}, scripts);
     const fs::path directory = fs::path(root()) / projectId;
     const fs::path versionDir = directory / kVersionsDir / hash;
     const fs::path mapPath = versionDir / "map.json";
@@ -488,7 +721,7 @@ bool WorldProjectStore::saveVersion(const std::string& projectId,
         std::string existing;
         if (!readText(mapPath, existing, error))
             return false;
-        if (sha256Hex(existing) != hash)
+        if (sha256Hex(existing) != mapHash)
             return fail(error, "immutable version content hash mismatch");
     } else if (!writeAtomic(mapPath, canonical, error)) {
         return false;
@@ -496,19 +729,33 @@ bool WorldProjectStore::saveVersion(const std::string& projectId,
 
     if (!fs::exists(versionPath, ec)) {
         WorldProjectVersion version;
+        version.versionSchema = versionSchema;
         version.version = hash;
         version.parent = manifest.head;
-        version.mapSha256 = hash;
-        version.treeSha256 = sha256Hex(canonicalJson(json{
-            {"map_sha256", hash},
-            {"dependencies", json::array()},
-        }));
+        version.mapSha256 = mapHash;
+        version.treeSha256 = scripts.empty()
+            ? sha256Hex(canonicalJson(json{
+                {"map_sha256", mapHash},
+                {"dependencies", json::array()},
+            }))
+            : hash;
         version.createdUtc = utcNow();
         version.authorAccountId = authorAccountId;
         version.mapFormat = kWorldProjectFormat;
+        version.scripts = scripts;
         if (!writeAtomic(versionPath, canonicalJson(versionToJson(version)), error))
             return false;
     }
+
+    std::string verifiedMap;
+    std::vector<WorldProjectScriptDocument> verifiedScripts;
+    WorldProjectVersion verifiedVersion;
+    if (!readVersion(projectId, hash, verifiedMap, &verifiedVersion, error,
+                     &verifiedScripts))
+        return false;
+    if (verifiedMap != canonical || verifiedVersion.versionSchema != versionSchema ||
+        verifiedScripts.size() != scripts.size())
+        return fail(error, "staged version failed content verification");
 
     if (!title.empty()) manifest.title = title;
     manifest.format = kWorldProjectFormat;
@@ -525,7 +772,8 @@ bool WorldProjectStore::readVersion(const std::string& projectId,
                                     const std::string& version,
                                     std::string& outMapJson,
                                     WorldProjectVersion* outVersion,
-                                    std::string* error)
+                                    std::string* error,
+                                    std::vector<WorldProjectScriptDocument>* outScripts)
 {
     if (!validProjectId(projectId))
         return fail(error, "invalid project id");
@@ -538,8 +786,6 @@ bool WorldProjectStore::readVersion(const std::string& projectId,
     if (!readText(versionDir / "map.json", mapText, error))
         return false;
     const std::string actual = sha256Hex(mapText);
-    if (actual != version)
-        return fail(error, "version content hash mismatch");
 
     WorldProjectVersion parsed;
     parsed.version = version;
@@ -559,15 +805,39 @@ bool WorldProjectStore::readVersion(const std::string& projectId,
             return fail(error, "version metadata map hash mismatch");
         parsed.version = version;
         parsed.mapSha256 = actual;
+        if (parsed.versionSchema == kWorldProjectVersionSchema) {
+            if (actual != version)
+                return fail(error, "schema-2 version id does not match map hash");
+            if (!parsed.scripts.empty())
+                return fail(error, "schema-2 version cannot contain scripts");
+            if (parsed.treeSha256.empty())
+                parsed.treeSha256 = sha256Hex(canonicalJson(json{
+                    {"map_sha256", actual},
+                    {"dependencies", json::array()},
+                }));
+        } else if (parsed.versionSchema == kScriptWorldProjectVersionSchema) {
+            if (parsed.scripts.empty())
+                return fail(error, "schema-3 version has no script documents");
+            if (!loadScriptBlobs(root(), parsed.scripts, error)) return false;
+            const std::string expectedTree = scriptTreeHash(
+                actual, parsed.dependencies, parsed.scripts);
+            if (version != expectedTree || parsed.treeSha256 != expectedTree)
+                return fail(error, "schema-3 tree hash mismatch");
+        } else {
+            return fail(error, "unsupported project version schema");
+        }
         if (parsed.treeSha256.empty())
             parsed.treeSha256 = sha256Hex(canonicalJson(json{
                 {"map_sha256", actual},
                 {"dependencies", json::array()},
             }));
+    } else if (actual != version) {
+        return fail(error, "version content hash mismatch");
     }
 
     outMapJson = mapText;
     if (outVersion) *outVersion = parsed;
+    if (outScripts) *outScripts = parsed.scripts;
     return true;
 }
 
@@ -576,9 +846,12 @@ bool WorldProjectStore::checkout(const std::string& projectId,
                                  std::string* error)
 {
     std::string mapJson;
-    if (!readVersion(projectId, version, mapJson, nullptr, error))
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!readVersion(projectId, version, mapJson, nullptr, error, &scripts))
         return false;
     if (!writeWorking(projectId, mapJson, error))
+        return false;
+    if (!writeWorkingScripts(projectId, scripts, error))
         return false;
     WorldProjectManifest manifest;
     if (!ensureFormat2Impl(projectId, manifest, error))
@@ -608,6 +881,63 @@ bool WorldProjectStore::writeWorking(const std::string& projectId,
     if (map.is_null()) return false;
     return writeAtomic(fs::path(root()) / projectId / kWorkingDir / "map.json",
                        canonicalJson(map), error);
+}
+
+bool WorldProjectStore::readWorkingScripts(
+    const std::string& projectId,
+    std::vector<WorldProjectScriptDocument>& out,
+    std::string* error)
+{
+    out.clear();
+    if (!validProjectId(projectId))
+        return fail(error, "invalid project id");
+    const fs::path path = fs::path(root()) / projectId / kWorkingDir / "scripts.json";
+    std::error_code ec;
+    if (!fs::exists(path, ec)) return true;
+    std::string text;
+    if (!readText(path, text, error)) return false;
+    const json manifest = parseObject(text, error);
+    if (manifest.is_null()) return false;
+    if (manifest.value("format", 0) != 1 || !manifest.contains("scripts") ||
+        !manifest["scripts"].is_array())
+        return fail(error, "unsupported working script manifest");
+    for (const auto& item : manifest["scripts"])
+        out.push_back(scriptFromJson(item));
+    if (!loadScriptBlobs(root(), out, error)) {
+        out.clear();
+        return false;
+    }
+    return true;
+}
+
+bool WorldProjectStore::writeWorkingScripts(
+    const std::string& projectId,
+    const std::vector<WorldProjectScriptDocument>& scripts,
+    std::string* error)
+{
+    if (!validProjectId(projectId))
+        return fail(error, "invalid project id");
+    std::vector<WorldProjectScriptDocument> normalized = scripts;
+    if (!normalizeScripts(normalized, error)) return false;
+    const fs::path projectRoot = fs::path(root());
+    if (!storeScriptBlobs(projectRoot, normalized, error)) return false;
+    const json manifest = {
+        {"format", 1},
+        {"scripts", scriptManifestJson(normalized)},
+    };
+    return writeAtomic(projectRoot / projectId / kWorkingDir / "scripts.json",
+                       canonicalJson(manifest), error);
+}
+
+std::string WorldProjectStore::workingTreeHash(const std::string& projectId,
+                                               std::string* error)
+{
+    std::string mapText;
+    if (!readWorking(projectId, mapText, error)) return {};
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!readWorkingScripts(projectId, scripts, error)) return {};
+    const std::string mapHash = sha256Hex(mapText);
+    return scripts.empty() ? mapHash : scriptTreeHash(mapHash, {}, scripts);
 }
 
 bool WorldProjectStore::listProjects(std::vector<WorldProjectSummary>& out,
@@ -694,7 +1024,9 @@ bool WorldProjectStore::fork(const std::string& sourceProjectId,
 
     std::string mapJson;
     WorldProjectVersion sourceVersionData;
-    if (!readVersion(sourceProjectId, version, mapJson, &sourceVersionData, error))
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!readVersion(sourceProjectId, version, mapJson, &sourceVersionData, error,
+                     &scripts))
         return false;
 
     const fs::path sourceDir = fs::path(root()) / sourceProjectId / kVersionsDir / version;
@@ -722,6 +1054,8 @@ bool WorldProjectStore::fork(const std::string& sourceProjectId,
     manifest.updatedUtc = manifest.createdUtc;
 
     if (!writeWorking(newProjectId, mapJson, error))
+        return false;
+    if (!writeWorkingScripts(newProjectId, scripts, error))
         return false;
     return writeManifest(manifest, error);
 }
@@ -761,6 +1095,7 @@ bool WorldProjectStore::exportPackage(const std::string& projectId,
 
     json dependencies = json::array();
     size_t blobCount = 0;
+    std::set<std::string> includedBlobs;
     for (const auto& dep : versionData.dependencies) {
         json dependency = dependencyToJson(dep);
         bool included = false;
@@ -774,6 +1109,7 @@ bool WorldProjectStore::exportPackage(const std::string& projectId,
                                   fs::copy_options::overwrite_existing, ec);
                     if (!ec) {
                         included = true;
+                        includedBlobs.insert(dep.blobSha256);
                         ++blobCount;
                         files.push_back({
                             {"path", (fs::path(kBlobsDir) / dep.blobSha256).generic_string()},
@@ -785,6 +1121,25 @@ bool WorldProjectStore::exportPackage(const std::string& projectId,
         }
         dependency["included"] = included;
         dependencies.push_back(std::move(dependency));
+    }
+
+    for (const auto& script : versionData.scripts) {
+        if (!includedBlobs.insert(script.sourceSha256).second) continue;
+        const fs::path blobSource = fs::path(root()) / kBlobsDir /
+                                    script.sourceSha256;
+        const fs::path blobTarget = target / kBlobsDir / script.sourceSha256;
+        fs::create_directories(blobTarget.parent_path(), ec);
+        if (ec) return fail(error, "cannot create script blob export directory: " + ec.message());
+        fs::copy_file(blobSource, blobTarget,
+                      fs::copy_options::overwrite_existing, ec);
+        if (ec) return fail(error, "cannot export script source blob: " + ec.message());
+        if (sha256File(blobTarget.string()) != script.sourceSha256)
+            return fail(error, "exported script source blob failed integrity check");
+        ++blobCount;
+        files.push_back({
+            {"path", (fs::path(kBlobsDir) / script.sourceSha256).generic_string()},
+            {"sha256", script.sourceSha256},
+        });
     }
 
     const json package = json{
@@ -866,12 +1221,14 @@ bool WorldProjectStore::importPackage(const std::string& sourceDirectory,
 
     const fs::path sourceBlobs = source / kBlobsDir;
     if (fs::is_directory(sourceBlobs, ec)) {
-        const fs::path targetBlobs = target / kBlobsDir;
+        const fs::path targetBlobs = fs::path(root()) / kBlobsDir;
         fs::create_directories(targetBlobs, ec);
-        if (!ec) {
-            fs::copy(sourceBlobs, targetBlobs,
-                     fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-        }
+        if (ec)
+            return fail(error, "cannot create shared blob directory: " + ec.message());
+        fs::copy(sourceBlobs, targetBlobs,
+                 fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        if (ec)
+            return fail(error, "cannot import script blobs: " + ec.message());
     }
 
     manifest.format = kWorldProjectFormat;
@@ -883,9 +1240,11 @@ bool WorldProjectStore::importPackage(const std::string& sourceDirectory,
         return false;
 
     std::string mapJson;
-    if (!readVersion(projectId, version, mapJson, nullptr, error))
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!readVersion(projectId, version, mapJson, nullptr, error, &scripts))
         return false;
-    if (!writeWorking(projectId, mapJson, error))
+    if (!writeWorking(projectId, mapJson, error) ||
+        !writeWorkingScripts(projectId, scripts, error))
         return false;
 
     if (result) {
@@ -905,6 +1264,9 @@ bool WorldProjectStore::writeDraft(const WorldProjectDraft& draft,
         return fail(error, "invalid draft id");
     WorldProjectDraft copy = draft;
     if (copy.createdUtc.empty()) copy.createdUtc = utcNow();
+    if (!normalizeScripts(copy.scripts, error) ||
+        !storeScriptBlobs(fs::path(root()), copy.scripts, error))
+        return false;
     const fs::path path = fs::path(root()) / draft.projectId / kDraftsDir /
                           (draft.draftId + ".json");
     return writeAtomic(path, canonicalJson(draftToJson(copy)), error);
@@ -925,6 +1287,10 @@ bool WorldProjectStore::readDraft(const std::string& projectId,
     const json rootJson = parseObject(text, error);
     if (rootJson.is_null()) return false;
     out = draftFromJson(rootJson);
+    if (!loadScriptBlobs(root(), out.scripts, error)) {
+        out = {};
+        return false;
+    }
     return true;
 }
 
@@ -963,7 +1329,8 @@ bool WorldProjectStore::promoteDraft(const std::string& projectId,
     WorldProjectDraft draft;
     if (!readDraft(projectId, draftId, draft, error))
         return false;
-    if (!writeWorking(projectId, draft.stateJson, error))
+    if (!writeWorking(projectId, draft.stateJson, error) ||
+        !writeWorkingScripts(projectId, draft.scripts, error))
         return false;
     return saveVersion(projectId, authorAccountId, draft.stateJson, "",
                        outVersion, error);

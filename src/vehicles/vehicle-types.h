@@ -205,6 +205,11 @@ struct VehicleWheelState {
     bool rayHit = false;
     float rayDistance = 0.0f;
     float rayMaxDistance = 0.0f;
+    // The exact ray used for this wheel's last suspension query. Kept for the
+    // bounded wall-stick diagnostic so a seam loss can be attributed to a ray
+    // origin/direction/reach rather than guessed.
+    glm::vec3 rayOrigin{0.0f};
+    glm::vec3 rayDirection{0.0f, 0.0f, -1.0f};
     float suspensionLength = 0.0f;
     glm::vec3 contactPoint{0.0f};
     glm::vec3 contactNormal{0.0f, 0.0f, 1.0f};
@@ -301,6 +306,7 @@ struct VehicleState {
     float handbrakeVal = 0.0f;
     glm::vec3 flipTorqueLocal{0.0f};
     glm::vec3 flipAxisWorld{0.0f};
+    glm::vec3 flipAxisLocal{0.0f};
     glm::vec3 dodgeWorldDir{0.0f};
     int flipResetCount = 0;
     bool wheelOnBall = false;
@@ -321,8 +327,16 @@ struct VehicleState {
     uint64_t wheelContactStartTick = 0;
     float wheelContactEntryVz = 0.0f;
     bool wheelContactBounceLogged = false;
+    // Wall-landing evidence: did the chassis touch on the previous tick?
+    bool previousTickChassisContact = false;
     // Bounded powerslide evidence while the driver is on the ground.
     uint64_t lastPowerslideLogTick = 0;
+    // Bounded wall/ceiling adhesion evidence.
+    uint64_t lastStickyLogTick = 0;
+    // Last wheel-supported wall/ceiling normal and tick, for the brief
+    // contact-loss grace while driving across seams.
+    glm::vec3 lastWheelContactNormal{0.0f, 0.0f, 1.0f};
+    uint64_t lastWheelContactTick = 0;
     // Metric telemetry accumulators (meters / seconds / newtons).
     float distanceTravelled = 0.0f;
     float apexHeightM = 0.0f;
@@ -335,6 +349,8 @@ struct VehicleState {
     // Consecutive ticks resting on the chassis (not wheels, hips, roof).
     uint32_t sideRestTicks = 0;
     bool sideRecoveryLogged = false;
+    // Earliest tick at which the edge/corner righting assist may fire again.
+    uint64_t sideRecoveryCooldownUntilTick = 0;
     // RocketSim-style auto-flip: a timed forward-axis torque after a jump press
     // while inverted on a floor-like contact.
     bool isAutoFlipping = false;
@@ -411,6 +427,10 @@ struct VehicleState {
     bool flipCancelLogged = false;
     // Total rotation this dodge has accumulated, radians. Proves a full 360.
     float flipRotationRad = 0.0f;
+    // Actual orientation change measured from the quaternion delta, not
+    // |angularVelocity| * dt before the clamp.
+    glm::quat flipPreviousOrientation{1.0f, 0.0f, 0.0f, 0.0f};
+    float flipActualRotationRad = 0.0f;
     // Stick direction at dodge start in the car's own input axes (pitch,
     // yaw+roll). Flip cancel compares against this, so car rotation cannot make
     // the check fire by itself.

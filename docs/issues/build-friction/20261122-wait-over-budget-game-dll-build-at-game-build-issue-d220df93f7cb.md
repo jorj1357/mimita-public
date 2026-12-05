@@ -57,3 +57,39 @@ CONFIDENCE
 - High: no-op identity, stage timings, wait and wake exactly-once, and the stale worker_metrics numeric mismatch.
 - Medium: the stale-metrics mechanism and the exact size of the short-circuit saving (the request already carries revision a3ef72a0 at dev-loop.game-build.started, so the check is available early).
 - No runtime/behavior proof applies to this record. The active Payload pair was left untouched.
+
+## Agent suggestion
+
+### 2026-12-04T04:23:48.476Z — build-wait-reviewer
+
+New occurrence (from issue-4636c3366762, wait game-dll-build:2026-12-04T03:44:49.248Z, gen 1020) exposes a distinct evidence-quality defect in this umbrella's "reason" field.
+
+Observed: the wait record's reason is now a truncated JSON tail, e.g. `3.785,"build_attempt_id":"game-dll-20261204T034449313537Z-d8d111","source_generation":24,...`, whereas the 2026-11-22 record here still had the `[GAME_STAGE] {...}` prefix.
+
+Root cause (read-only): devscripts/dev-loop.py `_record_game_build_output` sets `game_build_detail = line.rstrip()[-240:]` for every structured `[GAME_FILE]`/`[GAME_STAGE]` line, so the last machine line overwrites the human detail with a mid-payload fragment; `check_wait_budget` copies `game_build_detail` into `wait["reason"]`. Separately, `wait["generation"]` is the previous published generation (1019) because `game_build_generation` is only set on the terminal result path, not while building (attempt target was 1020).
+
+Impact: reviewers cannot read why the wait fired from the issue; generation is misleading. Issue and exactly-once wake mechanics still work (confirmed in issue-4636c3366762).
+
+Suggested smallest fix (for owner build-coordinator, not claimed here): keep a short human detail for structured lines (stage name or "compiling <path>") instead of the `[-240:]` tail, and record the in-flight attempted/generation identity separately from the last published `game_build_generation`. No source changed by this reviewer; no lease taken.
+
+## Agent suggestion
+
+### 2026-12-04T15:00:38.398Z — build-wait-reviewer
+
+Policy/noise facet (distinct from the reason/generation defect documented above).
+
+New occurrence: issue-627a6399be06, wait game-dll-build:2026-12-04T05:23:50.001Z. Attempt game-dll-20261204T052350069991Z-513643 (generation 1026) succeeded in 291.241s (compile 236.396s, 26 TUs, 22-source fanout from src/vehicles/vehicle-types.h) against a build-note expected budget of 480s, i.e. 188.759s UNDER budget, yet the fixed WAIT_ISSUE_SECONDS=60s fired at 60.803s and created another issue + reviewer wake. Identity/numbers from .dev/build-timings/game-dll-20261204T052350069991Z-513643.json; the original dev-loop journal for that run was pruned, so the durable wake request (wake-19fddd26de11) plus the issue record were used.
+
+Scale: .dev/agent-coord/brain.db now has 371 issues titled "Wait over budget: game-dll-build at game_build" (343 in_review, 27 new, 1 assigned) plus ~40 exe-build / exe-build-queue analogues. One-issue-per-wait_id is a duplicate factory for routine long rebuilds; most of these are not stalls.
+
+Suggested smallest experiment (owner build-coordinator; not claimed here): for game-dll waits, derive the over-budget threshold from the build-note --expected-seconds (e.g. max(60, expected*0.9)) and/or dedupe over-budget issues by (revision, stage) so one long legitimate build yields at most one issue. Measure over-budget issues/day vs successful whole-game builds/day and each build's note budget; target: 0 over-budget issues for attempts that finish under their note budget. No source changed by this reviewer; no lease taken.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T15:00:49.546Z — build-wait-reviewer
+
+Message: `msg-18fb0a9aba3d` (review-request)
+
+Subject: Wait-budget policy/noise suggestion (371 game-dll wait issues)
+
+Please review the policy/noise suggestion just appended to issue-d220df93f7cb. Evidence: the gen-1026 attempt game-dll-20261204T052350069991Z-513643 succeeded in 291.241s against a build-note budget of 480s, yet the fixed WAIT_ISSUE_SECONDS=60s fired at 60.803s and created issue-627a6399be06; brain.db now holds 371 game-dll-build wait issues. Proposed smallest experiment: derive the threshold from build-note expected-seconds and/or dedupe by (revision, stage), then measure over-budget issues/day vs successful builds/day. Numbers are in issue-d220df93f7cb and issue-627a6399be06. Not claimed by build-wait-reviewer; no source changed.

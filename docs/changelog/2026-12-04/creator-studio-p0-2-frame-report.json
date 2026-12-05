@@ -1,0 +1,64 @@
+{
+  "counts": {
+    "PERFORMANCE_FRAME": 281,
+    "performance.frame-slice": 1392
+  },
+  "identity": [
+    "- run: `20261204_234000`",
+    "- game generation: `1044` (dll `a9cbb7b7368f`)",
+    "- mode/map/profile: `Vehicle Arena - Rocket League Free Play` / `rl_arena` / `vehicle-freeplay`",
+    "- run dir: `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000`",
+    "- journals:",
+    "  - `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000\\client-01\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000\\dev-loop\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000\\server-01\\events.jsonl`"
+  ],
+  "latency": null,
+  "values": {
+    "PERFORMANCE_FRAME:p95_frame_ms": {
+      "max": 11.540900230407715,
+      "mean": 4.257432757747555,
+      "min": 3.052000045776367,
+      "n": 281,
+      "p50": 4.108699798583984,
+      "p95": 5.644499778747559,
+      "sum": 1196.338604927063
+    },
+    "PERFORMANCE_FRAME:p99_frame_ms": {
+      "max": 124.41569519042969,
+      "mean": 5.795236998181326,
+      "min": 3.6322999000549316,
+      "n": 281,
+      "p50": 4.892899990081787,
+      "p95": 9.021499633789062,
+      "sum": 1628.4615964889526
+    },
+    "performance.frame-slice:frame_max_ms": {
+      "max": 1629.7413330078125,
+      "mean": 7.982920779236432,
+      "min": 3.034600019454956,
+      "n": 1392,
+      "p50": 4.8005499839782715,
+      "p95": 9.247335147857667,
+      "sum": 11112.225724697113
+    },
+    "performance.frame-slice:frame_p95_ms": {
+      "max": 1629.7413330078125,
+      "mean": 5.864141666854935,
+      "min": 2.773200035095215,
+      "n": 1392,
+      "p50": 3.9783499240875244,
+      "p95": 6.362674903869632,
+      "sum": 8162.88520026207
+    },
+    "performance.frame-slice:frame_p99_ms": {
+      "max": 1629.7413330078125,
+      "mean": 7.982920779236432,
+      "min": 3.034600019454956,
+      "n": 1392,
+      "p50": 4.8005499839782715,
+      "p95": 9.247335147857667,
+      "sum": 11112.225724697113
+    }
+  }
+}

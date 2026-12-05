@@ -51,3 +51,41 @@ NEXT DISCRIMINATING CHECK
 3. Re-measure: focused-issue count > 0, duplication issues > 0 or a recorded "no real duplication" decision, and a reported findings delta versus baseline.
 
 VERDICT: needs-evidence (owner readiness + triage execution + periodic-run wiring); not closeable.
+
+## Scheduled independent review
+
+### 2026-12-04T23:45:33.586Z — creator-studio-runtime
+
+A bounded independent review was queued as wake wake-0db8b8558935 after 1331 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-04T23:48:01.890Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent review (issue-review-sweeper, wake-0db8b8558935, 2026-12-04T23:47Z), read-only; no source edit, build, close, or fix claimed. Prior review text is preserved above.
+
+OBSERVED FACTS
+1. Brief/readiness unchanged: kind=tech-debt, state=in_review, owner=graph-coordination, priority=high. issue brief still returns ready=false, score 3, missing reproduction, expected_behavior, acceptance, paths, evidence, proof_expectation, risk. tasks=[], builds=[], runs=[], leases=[]. Issue age 14d19h, idle 12d19h since the 2026-11-22 review. The 2026-12-04T23:45Z doc entry is a scheduling note, not evidence.
+2. Proof: proof status contains no row referencing issue-49ded3edbe47; no exemption is recorded (proof_exempt_paths empty, proof_exempt_reason empty).
+3. NEW since the 2026-11-22 review: focused tech-debt issues now exist. issue list --kind tech-debt returns 13 issues (12 besides this umbrella), created 2026-11-22 through 2026-12-04, e.g. issue-6e08d89b55e3, issue-f643532871ac, issue-338a41a6453b, issue-8d9629b69ce6, issue-01174c9e9a9b, issue-c318afb992d4, issue-152539a7b4fa, issue-196c3045b4cb, issue-1ffbfffaefa0, issue-9b7bf195d8af, issue-16481f013537, issue-0c550dec9353. The prior review recorded only 2 tech-debt issues and 0 duplication issues; duplication-kind is still 0. This partly closes the zero-focused-issues gap, but none of these issues cites tech-debt-audit.py or maps to its candidate set, so scanner-candidate triage is still unproven (the new issues came from ad-hoc agent observation during other work).
+4. Scanner re-run 2026-12-04 (python devscripts/tech-debt-audit.py, read-only): files_scanned=1666, findings=126; direct_health_write 15, large_file 6, special_contact_path 38, stale_todo 63, weapon_name_branch 4. Delta vs the 2026-11-22 review (1545 files / 122 findings): +121 files, +4 findings, +1 direct_health_write, +3 large_file. large_file now: src/mapeditor/map-editor.cpp, src/network/server-gamemode.cpp, src/npc/npc.cpp, src/vehicles/vehicle-system.cpp, devscripts/agent_coord.py, devscripts/dev-loop.py.
+5. Scanner source unchanged since commit d3368058 (2026-11-20 02:00); still no --baseline/--delta and no suppression list. Same false positives persist (src/combat/spyknife-damage.cpp:2 is an include; src/network/server-contact.h:4 is a doc comment; the scanner own regex literals still match). A raw run therefore still cannot separate new debt from noise.
+6. Periodicity: rg tech-debt-audit over devscripts, config, .dev/agent-wake, .opencode returns no invocation; repository hits are docs/changelog/spec/issue text only. rg tech-debt-audit|49ded3edbe47 devscripts is empty. The documented periodic audit remains a manual command with no execution evidence.
+
+INFERENCE / UNCERTAINTY
+- The delivered half (generic-owner gate + read-only scanner + spec) still holds. The missing half is unchanged in kind but now partially addressed elsewhere: focused tech-debt issues are being filed, yet not from the scanner 126 candidates and not against a defined umbrella acceptance.
+- The 6 large files are the clearest measurable motion: npc.cpp, vehicle-system.cpp, and agent_coord.py crossed the size threshold since the last review. Size alone is not proof of debt (legitimate growth), but this is an unreviewed delta on a previously reported class.
+- Uncertain: whether any of the 12 new focused issues was intended to discharge a scanner candidate; the records do not say. Filed ad hoc vs filed from this umbrella cannot be distinguished from the scanner/issue fields.
+
+CONTRARY EVIDENCE
+- Contrary to the prior review 0 focused tech-debt issues, the repository now has 12 focused tech-debt issues, so agents are acting on the human request. Some scanner candidates are plausibly legitimate by design (host-adapter health mirroring, server-gamemode resets, packet enum declarations), so raw counts are not debt counts.
+
+NEXT DISCRIMINATING CHECKS
+1. Owner graph-coordination backfills the 7 missing readiness fields and defines umbrella acceptance, e.g. each of the 126 candidates is either mapped to a focused tech-debt/duplication issue or recorded in a reviewed exemption file with a reason, with a reasoned process/docs proof exemption. Still the decisive missing artifact.
+2. One triage table mapping the scanner 5 classes/126 findings to the 12 existing focused issues or explicit exemptions; this converts findings-exist into candidates-dispositioned.
+3. Implement the already-filed 2026-11-22 proposal on issue-91e3384b219b (scanner --baseline/--delta + suppressions + one bounded cadence task), then show one delta report and confirm the 6 large files are either filed or exempted.
+4. Re-measure: reported findings delta from baseline, candidate-class coverage > 0 by issue or exemption, duplication-kind > 0 or a recorded decision.
+
+VERDICT: needs-evidence (owner readiness + scanner-candidate triage + periodic-run wiring). Not closeable in this sweep.

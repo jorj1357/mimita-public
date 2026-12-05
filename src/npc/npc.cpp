@@ -663,8 +663,11 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
     // combat utility scores, so they did not arrive or clear the box as a unit.
     const bool payloadAttacker = npc.utilityContext.payloadObjective &&
         npc.body.matchTeam == 0;
-    const bool objectiveRushTeam =
-        npc.body.matchTeam == 1 || payloadAttacker;
+    // In payload, team 1 is the defender, not an FCS terrorist. The hard
+    // MoveToObjective lock must not override the payload DefendSite goal.
+    const bool objectiveRushTeam = npc.utilityContext.payloadObjective
+        ? payloadAttacker
+        : (npc.body.matchTeam == 1);
     const bool terroristObjectiveRush = npc.behavior.active &&
         npc.behavior.objectiveRush && objectiveRushTeam &&
         npc.utilityContext.objectiveKnown && !npc.utilityContext.planted &&
@@ -677,6 +680,23 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
             UtilityGoalKind::MoveToObjective, npc.utilityContext);
         npc.utility.currentAction = actionForGoal(
             UtilityGoalKind::MoveToObjective, npc.utilityContext);
+        npc.utility.goalTimer = 0.0f;
+    }
+    // Payload defenders hold their derived guard anchor (or cart contest ring).
+    // Without this the MoveToObjective tie wins and they walk past their guard
+    // position. A real combat target still releases the hold.
+    const bool payloadDefenderGuard =
+        npc.utilityContext.payloadObjective &&
+        npc.utilityContext.onDefense &&
+        npc.utilityContext.travelSlotKnown &&
+        !npc.sensors.hasTarget;
+    if (payloadDefenderGuard &&
+        npc.utility.currentGoal != UtilityGoalKind::DefendSite) {
+        npc.utility.currentGoal = UtilityGoalKind::DefendSite;
+        npc.utility.currentScore = scoreUtilityGoal(
+            UtilityGoalKind::DefendSite, npc.utilityContext);
+        npc.utility.currentAction = actionForGoal(
+            UtilityGoalKind::DefendSite, npc.utilityContext);
         npc.utility.goalTimer = 0.0f;
     }
     // Objective interaction lock. A carrier already inside a site and the
@@ -873,9 +893,13 @@ NpcGoal makeNavGoal(const Npc& npc)
                 const glm::vec3 travelTarget = npc.utilityContext.travelSlotKnown
                     ? npc.utilityContext.travelSlot
                     : npc.utilityContext.objectivePos;
-                const float distToObjective = glm::length(glm::vec2(
-                    travelTarget.x - npc.body.pos.x,
-                    travelTarget.y - npc.body.pos.y));
+                // Payload arrival is 3D: an actor directly below the cart is not
+                // at its travel slot and must keep climbing.
+                const float distToObjective = npc.utilityContext.payloadObjective
+                    ? glm::length(travelTarget - npc.body.pos)
+                    : glm::length(glm::vec2(
+                          travelTarget.x - npc.body.pos.x,
+                          travelTarget.y - npc.body.pos.y));
                 // Hold at the objective instead of running through it: return a
                 // zero-length goal so the actor stops within its tolerance.
                 const float stopDistance = npc.utilityContext.payloadObjective
@@ -1330,6 +1354,10 @@ static void emitNavPlanEvents(Npc& npc, const NpcNavResult& nav,
 {
     auto& log = StructuredLogger::instance();
     const uint32_t tick = (uint32_t)(npc.sensors.time * 60.0f);
+    const bool recastPartial = !nav.recastCompareSuccess &&
+        nav.recastFailure == "partial_route";
+    const float straightDistance =
+        glm::length(nav.destination - npc.body.pos);
 
     if (nav.recastCompareAttempted) {
         const bool importantSample = (npc.id % 8u) == 0u;
@@ -1356,6 +1384,9 @@ static void emitNavPlanEvents(Npc& npc, const NpcNavResult& nav,
                 {"navmesh_version", nav.recastNavmeshVersion},
                 {"polygon_count", nav.recastPolygonCount},
                 {"path_length", nav.recastPathLength},
+                {"straight_distance", straightDistance},
+                {"complete", nav.recastCompareSuccess},
+                {"partial", recastPartial},
                 {"query_ms", nav.recastQueryMilliseconds},
                 {"start_poly_found", nav.recastStartPolyFound},
                 {"dest_poly_found", nav.recastDestPolyFound},
@@ -1373,6 +1404,36 @@ static void emitNavPlanEvents(Npc& npc, const NpcNavResult& nav,
                 {"important_sample", importantSample},
                 {"failure", nav.recastFailure}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+
+    // A Detour partial corridor is a bad event, not a route. Rate limited to
+    // 1 Hz per actor so a fragmented mesh cannot flood the journal. The map is
+    // process-local diagnostics only; it is not gameplay state.
+    if (recastPartial) {
+        static std::unordered_map<uint32_t, uint32_t> lastPartialRouteTick;
+        if (lastPartialRouteTick.size() > 256)
+            lastPartialRouteTick.clear();
+        uint32_t& lastTick = lastPartialRouteTick[npc.id];
+        if (lastTick == 0 || tick - lastTick >= 60u) {
+            lastTick = tick;
+            log.writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.nav.partial-route", std::to_string(npc.id),
+                "partial_route", tick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"team", npc.body.matchTeam},
+                    {"profile", npc.behaviorProfileId},
+                    {"pos", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}},
+                    {"destination", {nav.destination.x, nav.destination.y,
+                                      nav.destination.z}},
+                    {"path_length", nav.recastPathLength},
+                    {"straight_distance", straightDistance},
+                    {"polygon_count", nav.recastPolygonCount},
+                    {"navmesh_version", nav.recastNavmeshVersion},
+                    {"failure", nav.recastFailure}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
     }
 
     // Persistent travel goal changed (Explore retarget). Change-edge only.

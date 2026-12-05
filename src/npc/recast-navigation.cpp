@@ -517,37 +517,6 @@ bool buildTileNavData(const World& world, const NavigationAgentProfile& profile,
     const float agentRadius = std::max(0.05f, profile.radius);
     const float stepHeight = std::max(0.01f, profile.stepHeight);
 
-    std::vector<float> verts;
-    std::vector<int> tris;
-    const AABB tileBox{tileMin, tileMax};
-    for (size_t i = 0; i < sourceTriangleCount; ++i) {
-        const CollisionTriangle& rawTri = world.collisionMesh.triangles[i];
-        CollisionTriangle tri;
-        tri.a = toRecast(rawTri.a);
-        tri.b = toRecast(rawTri.b);
-        tri.c = toRecast(rawTri.c);
-        tri.normal = toRecast(rawTri.normal);
-        const AABB triBox{
-            glm::min(tri.a, glm::min(tri.b, tri.c)),
-            glm::max(tri.a, glm::max(tri.b, tri.c))};
-        if (triBox.max.x < tileMin.x - 1.0f ||
-            triBox.min.x > tileMax.x + 1.0f ||
-            triBox.max.z < tileMin.z - 1.0f ||
-            triBox.min.z > tileMax.z + 1.0f)
-            continue;
-        const int base = static_cast<int>(verts.size() / 3);
-        for (const glm::vec3& v : {tri.a, tri.b, tri.c}) {
-            verts.push_back(v.x);
-            verts.push_back(v.y);
-            verts.push_back(v.z);
-        }
-        tris.push_back(base);
-        tris.push_back(base + 1);
-        tris.push_back(base + 2);
-    }
-    if (tris.empty())
-        return false;
-
     rcConfig cfg{};
     cfg.cs = cellSize;
     cfg.ch = cellHeight;
@@ -562,8 +531,51 @@ bool buildTileNavData(const World& world, const NavigationAgentProfile& profile,
     cfg.maxVertsPerPoly = 6;
     cfg.detailSampleDist = cellSize * 6.0f;
     cfg.detailSampleMaxError = cellHeight * 1.0f;
-    rcVcopy(cfg.bmin, &tileMin.x);
-    rcVcopy(cfg.bmax, &tileMax.x);
+    // Tiled Recast needs an overlap border. Without it every tile erodes its
+    // own edge, so neighbouring tiles never share a polygon edge and Detour
+    // can only answer local stubs (measured max 32*sqrt(2) m on dust2). The
+    // reference tiled build uses walkableRadius + 3 cells: expand the build
+    // box, rasterize the overlap, and let contour building strip the pad.
+    cfg.borderSize = cfg.walkableRadius + 3;
+    const float borderPad = static_cast<float>(cfg.borderSize) * cfg.cs;
+    const glm::vec3 buildMin(tileMin.x - borderPad, tileMin.y,
+                             tileMin.z - borderPad);
+    const glm::vec3 buildMax(tileMax.x + borderPad, tileMax.y,
+                             tileMax.z + borderPad);
+
+    std::vector<float> verts;
+    std::vector<int> tris;
+    const AABB tileBox{buildMin, buildMax};
+    for (size_t i = 0; i < sourceTriangleCount; ++i) {
+        const CollisionTriangle& rawTri = world.collisionMesh.triangles[i];
+        CollisionTriangle tri;
+        tri.a = toRecast(rawTri.a);
+        tri.b = toRecast(rawTri.b);
+        tri.c = toRecast(rawTri.c);
+        tri.normal = toRecast(rawTri.normal);
+        const AABB triBox{
+            glm::min(tri.a, glm::min(tri.b, tri.c)),
+            glm::max(tri.a, glm::max(tri.b, tri.c))};
+        if (triBox.max.x < buildMin.x - 1.0f ||
+            triBox.min.x > buildMax.x + 1.0f ||
+            triBox.max.z < buildMin.z - 1.0f ||
+            triBox.min.z > buildMax.z + 1.0f)
+            continue;
+        const int base = static_cast<int>(verts.size() / 3);
+        for (const glm::vec3& v : {tri.a, tri.b, tri.c}) {
+            verts.push_back(v.x);
+            verts.push_back(v.y);
+            verts.push_back(v.z);
+        }
+        tris.push_back(base);
+        tris.push_back(base + 1);
+        tris.push_back(base + 2);
+    }
+    if (tris.empty())
+        return false;
+
+    rcVcopy(cfg.bmin, &buildMin.x);
+    rcVcopy(cfg.bmax, &buildMax.x);
     rcCalcGridSize(cfg.bmin, cfg.bmax, cfg.cs, &cfg.width, &cfg.height);
     if (cfg.width <= 0 || cfg.height <= 0 || cfg.width > 8192 ||
         cfg.height > 8192) {
@@ -611,8 +623,8 @@ bool buildTileNavData(const World& world, const NavigationAgentProfile& profile,
                                    *data.compact) ||
         !rcErodeWalkableArea(&context, cfg.walkableRadius, *data.compact) ||
         !rcBuildDistanceField(&context, *data.compact) ||
-        !rcBuildRegions(&context, *data.compact, 0, cfg.minRegionArea,
-                        cfg.mergeRegionArea)) {
+        !rcBuildRegions(&context, *data.compact, cfg.borderSize,
+                        cfg.minRegionArea, cfg.mergeRegionArea)) {
         error = "compact_build_failed";
         return false;
     }
@@ -756,6 +768,62 @@ bool buildTiledNavMesh(const World& world, const NavigationAgentProfile& profile
         dtFreeNavMesh(mesh);
         error = "detour_tiled_mesh_empty";
         return false;
+    }
+
+    // Tile connectivity diagnostics. A static map must be one component; a
+    // multi-component mesh produced the 8 m "successful" routes that stalled
+    // every long objective route.
+    diag.tileCount = 0;
+    diag.linkedTileCount = 0;
+    diag.connectedComponents = 0;
+    {
+        std::unordered_map<uint64_t, std::pair<int, int>> coords;
+        std::vector<std::pair<int, int>> tiles;
+        // dtNavMesh::getTile(index) is private in this Detour version; the
+        // public grid lookup is the supported iteration path.
+        for (int ty = 0; ty < tileCountY; ++ty) {
+            for (int tx = 0; tx < tileCountX; ++tx) {
+                const dtMeshTile* tile = mesh->getTileAt(tx, ty, 0);
+                if (!tile || !tile->header) continue;
+                coords.emplace(navTileKey(tx, ty), std::make_pair(tx, ty));
+                tiles.emplace_back(tx, ty);
+            }
+        }
+        diag.tileCount = static_cast<int>(tiles.size());
+        for (const auto& xy : tiles) {
+            const dtMeshTile* tile = mesh->getTileAt(xy.first, xy.second, 0);
+            if (!tile || !tile->header) continue;
+            bool linked = false;
+            for (int p = 0; p < tile->header->polyCount && !linked; ++p) {
+                for (int e = 0; e < tile->polys[p].vertCount; ++e) {
+                    if (tile->polys[p].neis[e] & DT_EXT_LINK) {
+                        linked = true;
+                        break;
+                    }
+                }
+            }
+            if (linked) ++diag.linkedTileCount;
+        }
+        std::unordered_set<uint64_t> visited;
+        std::vector<std::pair<int, int>> stack;
+        for (const auto& start : tiles) {
+            if (!visited.insert(navTileKey(start.first, start.second)).second)
+                continue;
+            ++diag.connectedComponents;
+            stack.clear();
+            stack.push_back(start);
+            while (!stack.empty()) {
+                const auto [cx, cy] = stack.back();
+                stack.pop_back();
+                const int neighbours[4][2] = {
+                    {cx - 1, cy}, {cx + 1, cy}, {cx, cy - 1}, {cx, cy + 1}};
+                for (const auto& n : neighbours) {
+                    if (!coords.count(navTileKey(n[0], n[1]))) continue;
+                    if (visited.insert(navTileKey(n[0], n[1])).second)
+                        stack.emplace_back(n[0], n[1]);
+                }
+            }
+        }
     }
     outMesh = mesh;
     return true;
@@ -1589,6 +1657,7 @@ RecastNavigationResult RecastNavigationBackend::query(
     result.navMeshVertCount = mState->navMeshVertCount;
     result.recastBoundsMin = mState->recastBoundsMin;
     result.recastBoundsMax = mState->recastBoundsMax;
+    result.straightLineDistance = glm::length(destination - start);
     if (!mState->query) {
         result.failure = "detour_query_unavailable";
     } else {
@@ -1636,12 +1705,15 @@ RecastNavigationResult RecastNavigationBackend::query(
         } else if (!result.destPolyFound) {
             result.failure = "nearest_polygon_failed_dest";
         } else {
-            dtPolyRef polys[256]{};
+            // A whole-map route can need more than 256 polygons once tiles are
+            // actually stitched. 256 silently truncated long routes.
+            constexpr int kMaxPathPolys = 1024;
+            std::vector<dtPolyRef> polys(kMaxPathPolys, 0);
             int polyCount = 0;
             stageBegin = std::chrono::steady_clock::now();
             const dtStatus pathStatus = mState->query->findPath(
-                startRef, destRef, nearestStart, nearestDest, &filter, polys,
-                &polyCount, 256);
+                startRef, destRef, nearestStart, nearestDest, &filter,
+                polys.data(), &polyCount, kMaxPathPolys);
             findPathMs = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - stageBegin).count();
             if (dtStatusFailed(pathStatus)) {
@@ -1650,20 +1722,20 @@ RecastNavigationResult RecastNavigationBackend::query(
                 result.failure = "path_not_found";
             } else {
                 result.polygonCount = polyCount;
-                float straight[256 * 3]{};
-                unsigned char flags[256]{};
-                dtPolyRef refs[256]{};
+                std::vector<float> straight(kMaxPathPolys * 3, 0.0f);
+                std::vector<unsigned char> flags(kMaxPathPolys, 0);
+                std::vector<dtPolyRef> refs(kMaxPathPolys, 0);
                 int pointCount = 0;
                 stageBegin = std::chrono::steady_clock::now();
                 const dtStatus straightStatus = mState->query->findStraightPath(
-                    nearestStart, nearestDest, polys, polyCount, straight,
-                    flags, refs, &pointCount, 256);
+                    nearestStart, nearestDest, polys.data(), polyCount,
+                    straight.data(), flags.data(), refs.data(), &pointCount,
+                    kMaxPathPolys);
                 straightPathMs = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - stageBegin).count();
                 if (dtStatusFailed(straightStatus) || pointCount <= 0) {
                     result.failure = "straight_path_failed";
                 } else {
-                    result.success = true;
                     result.points.reserve(pointCount);
                     for (int i = 0; i < pointCount; ++i) {
                         result.points.push_back(fromRecast(glm::vec3(
@@ -1673,6 +1745,16 @@ RecastNavigationResult RecastNavigationBackend::query(
                     for (std::size_t i = 1; i < result.points.size(); ++i) {
                         result.pathLength += horizontalLength(result.points[i - 1],
                                                               result.points[i]);
+                    }
+                    // Detour returns DT_PARTIAL_RESULT with a short corridor
+                    // when the destination polygon is disconnected. Only a
+                    // corridor whose last polygon IS the goal is a route.
+                    result.reachedDestination = polys[polyCount - 1] == destRef;
+                    if (result.reachedDestination) {
+                        result.success = true;
+                    } else {
+                        result.partial = true;
+                        result.failure = "partial_route";
                     }
                 }
             }

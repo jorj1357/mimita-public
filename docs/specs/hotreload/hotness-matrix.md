@@ -32,6 +32,10 @@ belongs in `events.jsonl` and generated reports.
 | NPC containment/stuck recovery | NPC and collision game code; `src/network/server-npcs.cpp`, physics movement files | resident server pump only | Yes | `npc.collision.stuck`, `npc.pose.reset`, `npc.pose.penetration`, final position; human visual check | Existing regression evidence open; human/runtime fix pending |
 | Surface/corner snag | `src/physics/movement/actor-triangle-solver.cpp` and related collision game code | none in the solver path | Yes | speed-collapse/rollback/progress-stall before/after; no snag on connected walkable surfaces | Open regression; no accepted fix |
 | Map editor gizmos | `src/mapeditor/*`, game editor services | window/input primitives only | Yes | gizmo hover/axis/drag events, map edit/save/reload, human visual check | Historical gizmo implementation; fresh visual proof pending |
+| Replay-based video composition and export | `src/replay/replay-editor.*`, `src/replay/replay-export-*`, future timeline/compositor owner in the game generation | resident window/device/swap and OS media primitives only | Yes; project data reloads directly, C++ edits activate through the same-PID game DLL generation | `video_editor.project.saved`, `video_editor.export.validated`, replay IDs and decoded output, `path=dll`, same client PID/session, human visual review | Replay editing/export code exists; multi-replay composition and its live-edit proof are absent |
+| In-game DAW and audio editing | existing `src/audio/audio.cpp`, `src/audio/music-manager.cpp`, future arrangement/editor owner in the game generation | resident audio device/OS backend only | Yes; project/media data reloads directly, C++ edits activate through the same-PID game DLL generation | `audio_editor.project.saved`, `audio_editor.export.validated`, `path=dll`, same client PID/session, decoded WAV/MP3 and human listening review | Audio playback/decode owners exist; DAW behavior and its live-edit proof are absent |
+| Actor text-to-speech and editable voice presets | shared audio playback owner plus future voice-generation owner in the game generation | resident audio device/OS backend only; voice model data has an explicit version/hash | Yes; preset/model data hot reloads, C++ edits activate through the same-PID game DLL generation | `voice.preset.saved`, `voice.line.played`, `path=dll`, same actor/session identity, replay timing and human listening review | No TTS runtime or preset library found in source search; no live-edit proof |
+| Luau code/place editor and world scripts | `src/luau/luau-runtime.cpp` provides the generation-owned P0 terminal harness; `src/mapeditor/*` and `src/worldproject/world-project-store.cpp` remain map/project owners; editor/API owner remains to be implemented | resident window/OS primitives and stable host/module ABI only | P0 command code is in the game DLL; project script revisions and editor C++ changes must use the same-PID generation path once those owners exist | `luau.runtime.*` proves P0 compile/execute/failure only; `luau.script.reloaded`, `code_editor.live_reload.applied`, same client/server PID and world session, last-good rollback, human playtest remain required | Pinned Luau 0.748 is in generation 1030; no workspace UI, project scripts, engine API, or live script-revision proof |
 | Outline config and rendering | game render policy + JSON config | resident renderer/device/swap only | Yes | room/gamemode config change, render policy activation, visual result | Config toggle exists; live render-edit proof pending |
 | Input/action mapping | `src/input/*`, game bindings/actions | OS event pump and window focus | Yes | normalized input/action event, changed binding behavior, `path=dll` | Existing input evidence; representative edit proof pending |
 | State migration | game migration + resident state storage | state-storage layout changes require host review | Code yes; ABI/storage no | `state.migration.prepare/commit/reject`, old/new size/version, retained state | `player_core` v1→v2→v3 and reject proven |
@@ -75,6 +79,14 @@ Changes in these mechanisms require an EXE rebuild/restart:
 - `src/renderer/renderer.cpp`, window/GL device/swap;
 - `src/host/abi/**` ABI headers;
 - resident loader/barrier/state storage.
+
+Creator Studio code, editor behavior, media processing policy, voice presets,
+and Luau host behavior belong in the replaceable game generation. Project,
+timeline, voice-preset, and script revisions are data and may reload at their
+specified transaction/tick boundary without rebuilding either the game DLL or
+EXE. New window/device/OS adapter or resident ABI/state-storage work is cold;
+it must be isolated to the narrow host boundary and still preserve the running
+client/server process and session when the game DLL changes.
 
 Changing `send`, `recv`, `socket`, libjuice, or ICE primitives is cold. Fixing
 ICE negotiation/listener policy, the game-side "Connecting → Connected" policy,

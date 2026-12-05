@@ -16,6 +16,7 @@
 #include "network/server-infinite-collision.h"
 #include "gamemode/gamemode.h"
 #include "gamemode/match-roles.h"
+#include "gamemode/map-config.h"
 #include "void-death/void-death.h"
 
 #include "npc/npc.h"
@@ -315,6 +316,118 @@ static void runRecastIsolatedSelfTest(const World& npcWorld,
                        hw.boundsMax + glm::vec3(5000.0f), profile));
 }
 
+// Startup canary: prove the adopted whole-map mesh can answer every objective
+// route. One pair per tick keeps the probe off the bake path and bounds the
+// per-tick cost; a disconnected static map produces loud bad events instead of
+// NPCs silently walking 8 m stubs.
+static void validateRecastConnectivity(const World& world,
+                                       const HeadlessWorld& hw)
+{
+    static uint64_t builtVersion = 0;
+    static uint64_t validatedVersion = 0;
+    static std::size_t pairCursor = 0;
+    static std::vector<std::pair<std::string, glm::vec3>> sources;
+    static std::vector<std::pair<std::string, glm::vec3>> destinations;
+
+    const uint64_t version =
+        RecastNavigationBackend::instance().navmeshVersion();
+    if (version == 0 || version == validatedVersion)
+        return;
+
+    if (version != builtVersion) {
+        const MapObjectiveConfig& cfg =
+            MapConfigRegistry::instance().current();
+        if (!cfg.loaded)
+            return;
+        sources.clear();
+        destinations.clear();
+        for (const ServerSpawnPoint& spawn : hw.spawnPoints) {
+            if (spawn.tag.empty()) continue;
+            bool duplicate = false;
+            for (const auto& existing : sources) {
+                if (glm::length(existing.second - spawn.position) < 1.0f) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate)
+                sources.emplace_back(spawn.tag, spawn.position);
+            if (sources.size() >= 4) break;
+        }
+        for (const BombSite& site : cfg.bombSites) {
+            if (site.hasPosition)
+                destinations.emplace_back(
+                    "bomb_site:" + site.id, site.position);
+        }
+        if (cfg.payload.present) {
+            if (cfg.payload.hasCartOrigin)
+                destinations.emplace_back("payload_cart",
+                                          cfg.payload.cartOrigin);
+            const std::size_t routeStep = std::max<std::size_t>(
+                1, cfg.payload.route.size() / 4);
+            for (std::size_t i = 0; i < cfg.payload.route.size();
+                 i += routeStep) {
+                if (cfg.payload.route[i].enabled)
+                    destinations.emplace_back(
+                        "payload_route:" + cfg.payload.route[i].id,
+                        cfg.payload.route[i].position);
+            }
+        }
+        if (sources.empty() || destinations.empty()) {
+            // Not an objective map (or no authored spawn tags). Mark complete
+            // so a non-objective mode does not rebuild this list every tick.
+            builtVersion = version;
+            validatedVersion = version;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.navmesh.connectivity", "server", "no_objectives", 0,
+                nlohmann::json{{"sources", sources.size()},
+                               {"destinations", destinations.size()},
+                               {"navmesh_version", version}},
+                __FILE__, __LINE__, __FUNCTION__);
+            return;
+        }
+        pairCursor = 0;
+        builtVersion = version;
+    }
+
+    const std::size_t total = sources.size() * destinations.size();
+    if (pairCursor >= total) {
+        validatedVersion = version;
+        return;
+    }
+    const std::size_t sourceIndex = pairCursor / destinations.size();
+    const std::size_t destIndex = pairCursor % destinations.size();
+    ++pairCursor;
+    const NavigationAgentProfile profile;
+    const RecastNavigationResult route =
+        RecastNavigationBackend::instance().query(
+            world, sources[sourceIndex].second,
+            destinations[destIndex].second, profile);
+    const bool reachable = route.success && !route.partial;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.navmesh.connectivity", "server",
+        reachable ? "objective_reachable" : "objective_unreachable", 0,
+        nlohmann::json{
+            {"from_tag", sources[sourceIndex].first},
+            {"to_id", destinations[destIndex].first},
+            {"from", {sources[sourceIndex].second.x,
+                      sources[sourceIndex].second.y,
+                      sources[sourceIndex].second.z}},
+            {"to", {destinations[destIndex].second.x,
+                    destinations[destIndex].second.y,
+                    destinations[destIndex].second.z}},
+            {"reachable", reachable},
+            {"path_length", route.pathLength},
+            {"straight_distance", route.straightLineDistance},
+            {"polygon_count", route.polygonCount},
+            {"navmesh_version", version},
+            {"pair_index", pairCursor},
+            {"pair_total", total}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
 static void pollNpcRecastPrewarm(const World& world)
 {
     if (!gNpcRecastPrewarm.valid() ||
@@ -344,6 +457,9 @@ static void pollNpcRecastPrewarm(const World& world)
                            {"failure", nav.failure},
                            {"navmesh_polys", nav.navMeshPolyCount},
                            {"navmesh_verts", nav.navMeshVertCount},
+                           {"tile_count", nav.tileCount},
+                           {"linked_tiles", nav.linkedTileCount},
+                           {"connected_components", nav.connectedComponents},
                            {"triangle_count", nav.sourceTriangleCount},
                            {"walkable_triangles", nav.walkableTriangleCount}},
             __FILE__, __LINE__, __FUNCTION__);
@@ -2161,6 +2277,41 @@ static bool npcRootInsideWorld(const World& world, const glm::vec3& pos)
     return false;
 }
 
+// ── NPC think budget and deferred decide queue ─────────────────────────
+// Movement/damage/position stay 60 Hz. Decision work is credit-budgeted; when
+// the pool is spent the actor keeps its last decision and thinks next tick.
+namespace {
+
+constexpr float kNpcTickTargetMs = 10.0f;
+constexpr float kNpcCoreReserveMs = 4.0f;
+constexpr float kNpcThinkPoolMs = kNpcTickTargetMs - kNpcCoreReserveMs;
+constexpr float kNpcMinThinkMs = 0.1f;
+
+struct NpcThinkBudget
+{
+    float credit = 0.0f;
+    bool pending = false;
+    uint32_t lastThinkTick = 0;
+};
+
+std::unordered_map<uint32_t, NpcThinkBudget> gNpcThinkBudget;
+float gNpcThinkSpentMs = 0.0f;
+uint32_t gNpcThinks = 0;
+uint32_t gNpcSkipped = 0;
+uint32_t gNpcDeferred = 0;
+float gNpcMaxThinkMs = 0.0f;
+uint32_t gNpcThinkQueueEventTick = 0;
+
+uint32_t gNpcBudgetWindowTick = 0;
+uint32_t gNpcWindowThinks = 0;
+uint32_t gNpcWindowSkipped = 0;
+uint32_t gNpcWindowDeferred = 0;
+uint32_t gNpcWindowTicks = 0;
+float gNpcWindowSpentMs = 0.0f;
+float gNpcWindowMaxThinkMs = 0.0f;
+
+} // namespace
+
 void simulateSharedNpcs(SOCKET sock,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
                         std::unordered_map<uint32_t, ServerNpc>& npcs,
@@ -2175,6 +2326,41 @@ void simulateSharedNpcs(SOCKET sock,
                         uint64_t& totalPacketsOut)
 {
     pollNpcRecastPrewarm(world);
+    validateRecastConnectivity(world, playerWorld);
+    // NPC think budget: movement/damage/position stay 60 Hz; decision work is
+    // credit-budgeted and deferred when the pool is spent.
+    gNpcThinkSpentMs = 0.0f;
+    gNpcThinks = 0;
+    gNpcSkipped = 0;
+    gNpcDeferred = 0;
+    gNpcMaxThinkMs = 0.0f;
+    int livingNpcCount = 0;
+    for (const Npc& nc : npcSystem.all())
+        if (nc.body.currentHp > 0) ++livingNpcCount;
+    const float npcPerCredit = livingNpcCount > 0
+        ? std::clamp(kNpcThinkPoolMs / static_cast<float>(livingNpcCount),
+                     0.02f, 1.0f)
+        : 0.0f;
+    for (Npc& nc : npcSystem.all()) {
+        auto& budget = gNpcThinkBudget[nc.id];
+        if (nc.body.currentHp > 0)
+            budget.credit = std::min(
+                budget.credit + npcPerCredit, npcPerCredit * 2.0f);
+        else
+            budget.pending = false;
+    }
+    if (tick % 600u == 0u && gNpcThinkBudget.size() > 128u) {
+        for (auto it = gNpcThinkBudget.begin(); it != gNpcThinkBudget.end();) {
+            bool alive = false;
+            for (const Npc& nc : npcSystem.all())
+                if (nc.id == it->first && nc.body.currentHp > 0) {
+                    alive = true;
+                    break;
+                }
+            if (!alive) it = gNpcThinkBudget.erase(it);
+            else ++it;
+        }
+    }
     const auto simStart = std::chrono::steady_clock::now();
     const auto loggerIoBefore = StructuredLogger::instance().ioStats(false);
     double recoveryMs = 0.0;
@@ -2537,11 +2723,36 @@ void simulateSharedNpcs(SOCKET sock,
                                           playerTeamOf(cachedPlayer->second));
             }
         }
-        const bool thinkingDue = !staggerNpcThinking ||
-            ((tick + n.id) % 4u == 0u) || !n.hasTargetScanSnapshot ||
-            (n.hasCachedServerTarget && !cachedTargetValid);
         const bool targetWasInvalidated =
             n.hasCachedServerTarget && !cachedTargetValid;
+        auto& thinkBudget = gNpcThinkBudget[n.id];
+        const bool forcedThink = !staggerNpcThinking ||
+            targetWasInvalidated || !n.hasTargetScanSnapshot;
+        const bool scheduledThink = ((tick + n.id) % 4u == 0u) ||
+            thinkBudget.pending;
+        bool thinkingDue = forcedThink ||
+            (scheduledThink && thinkBudget.credit >= kNpcMinThinkMs);
+        if (thinkingDue && !forcedThink &&
+            gNpcThinkSpentMs >= kNpcThinkPoolMs) {
+            thinkingDue = false;
+            thinkBudget.pending = true;
+            ++gNpcDeferred;
+            if (gNpcThinkQueueEventTick == 0 ||
+                tick >= gNpcThinkQueueEventTick + 60u) {
+                gNpcThinkQueueEventTick = tick;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement, StructuredLevel::Important,
+                    "npc.think-queue", std::to_string(n.id),
+                    "budget_deferred", tick,
+                    nlohmann::json{{"actor", n.id},
+                                   {"reason", "think_pool_spent"},
+                                   {"credit_ms", thinkBudget.credit},
+                                   {"spent_ms", gNpcThinkSpentMs},
+                                   {"pool_ms", kNpcThinkPoolMs},
+                                   {"pending", true}});
+            }
+        }
+        if (thinkingDue) thinkBudget.pending = false;
 
         // Resolve a concrete hostile actor into the selection slots. Shared by
         // personal retaliation, proximity awareness, and squad focus.
@@ -3003,6 +3214,17 @@ void simulateSharedNpcs(SOCKET sock,
         const double oneAiMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - aiUpdateStart).count();
         aiUpdateMs += oneAiMs;
+        if (thinkingDue) {
+            gNpcThinkSpentMs += static_cast<float>(oneAiMs);
+            thinkBudget.credit = std::max(
+                0.0f, thinkBudget.credit - static_cast<float>(oneAiMs));
+            ++gNpcThinks;
+            gNpcMaxThinkMs = std::max(gNpcMaxThinkMs,
+                                      static_cast<float>(oneAiMs));
+            thinkBudget.lastThinkTick = tick;
+        } else {
+            ++gNpcSkipped;
+        }
         if (oneAiMs > worstAiMs) {
             worstAiMs = oneAiMs;
             worstAiActor = n.id;
@@ -3705,6 +3927,46 @@ void simulateSharedNpcs(SOCKET sock,
                            {"living_npcs", living},
                            {"max_hp", serverMaxHp()}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+    // 1 Hz NPC think-budget window. Per-tick counters are aggregated so the
+    // event shows the pool, the deferrals, and the worst think in the window.
+    gNpcWindowThinks += gNpcThinks;
+    gNpcWindowSkipped += gNpcSkipped;
+    gNpcWindowDeferred += gNpcDeferred;
+    gNpcWindowSpentMs += gNpcThinkSpentMs;
+    gNpcWindowMaxThinkMs = std::max(gNpcWindowMaxThinkMs, gNpcMaxThinkMs);
+    ++gNpcWindowTicks;
+    if (tick - gNpcBudgetWindowTick >= 60u) {
+        gNpcBudgetWindowTick = tick;
+        uint32_t pending = 0;
+        for (const auto& kv : gNpcThinkBudget)
+            if (kv.second.pending) ++pending;
+        const float windowTicks =
+            static_cast<float>(std::max(1u, gNpcWindowTicks));
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::NpcMovement, StructuredLevel::Important,
+            "npc.budget.window", "server", "think_pool", tick,
+            nlohmann::json{
+                {"living_npcs", livingNpcCount},
+                {"think_pool_ms", kNpcThinkPoolMs},
+                {"core_reserve_ms", kNpcCoreReserveMs},
+                {"target_tick_ms", kNpcTickTargetMs},
+                {"per_npc_ms", npcPerCredit},
+                {"think_count", gNpcWindowThinks},
+                {"skipped_think", gNpcWindowSkipped},
+                {"deferred", gNpcWindowDeferred},
+                {"spent_ms_avg", gNpcWindowSpentMs / windowTicks},
+                {"spent_ms_last", gNpcThinkSpentMs},
+                {"max_think_ms", gNpcWindowMaxThinkMs},
+                {"queue_depth", pending},
+                {"ticks", gNpcWindowTicks}},
+            __FILE__, __LINE__, __FUNCTION__);
+        gNpcWindowThinks = 0;
+        gNpcWindowSkipped = 0;
+        gNpcWindowDeferred = 0;
+        gNpcWindowSpentMs = 0.0f;
+        gNpcWindowMaxThinkMs = 0.0f;
+        gNpcWindowTicks = 0;
     }
 }
 

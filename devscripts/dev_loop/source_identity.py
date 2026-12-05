@@ -29,7 +29,7 @@ def source_identity(root: Path) -> dict[str, Any]:
     revision = git("rev-parse", "HEAD").decode("ascii", errors="replace").strip()
     status = git("status", "--porcelain", "--untracked-files=all")
     hasher = hashlib.sha256(git("diff", "--binary", "HEAD"))
-    for submodule in ("external/libjuice", "external/manifold", "external/recastnavigation"):
+    for submodule in ("external/libjuice", "external/manifold", "external/recastnavigation", "external/luau"):
         tree_entry = git("ls-tree", "HEAD", "--", submodule).decode(
             "utf-8", errors="replace").strip()
         hasher.update(tree_entry.encode("utf-8", errors="replace"))

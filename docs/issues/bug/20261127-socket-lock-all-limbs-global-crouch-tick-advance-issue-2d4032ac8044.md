@@ -575,3 +575,45 @@ NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-m4-rpg with arm-aim-st
 - Run one pinned gen-979-or-later horde scenario, set the diagnostic actor to an armed NPC, capture >=100 `anim.pose.aim` rows whose `actor` is that NPC over >=100 ticks, and report per-tick right/left `step_deg` max/p95 plus the count of >1 deg single-tick steps, and `target_error_deg` max/p95.
 - In the same run capture >=60 `anim.ik.foot`/`anim.ik.skip` for the NPC and verify the slip/blocked scale before trusting foot metrics; name the first boundary if the NPC is airborne.
 - If the override cannot be added within the run's scope, record that exact missing command as the blocker rather than substituting host-player samples.
+
+## Scheduled independent review
+
+### 2026-12-04T04:28:22.467Z — rl-freeplay-plan
+
+A bounded independent review was queued as wake wake-86cfa5a95055 after 1273 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-lead-foot-new-evidence-aim-still-player-only)
+
+### 2026-12-04T04:38:31.855Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), read-only. No source edit, build, issue close, or fix claim. Fresh pass after the 2026-12-03T03:59 review; it re-checked source history, the aim/foot diagnostics, and all 2026-12-03/04 journals.
+
+OBSERVED FACTS
+- Issue state at review: in_review, readiness ready=true score=10 missing=[], tasks=0, proof_expectation=runtime_proven. The `evidence` pointer is still evidence-d908d7fc1536 (gen-880 weapon-pose reload/save/preview), which is not aim or foot proof.
+- Animation source changed after the prior review. Commit 43226345 (2026-12-03 13:59 -0500) and 41b6b4e0 (2026-12-03 14:50 -0500) touch src/entities/animation-gait.{h,cpp}, animation-procedural.{h,cpp}, animation-procedural-solver.{h,cpp}, player-animation.cpp, aim-commands.cpp, and add src/entities/animation-tick-rate.h. Changelog docs/changelog/2026-12-03/20261203_1835-animation-lead-foot-and-tick-rate.md and handoff docs/handoffs/2026-12-03-animation-lead-foot-handoff.md describe the grounded lead-foot policy, post-pose `anim.gait.lead`/`lead_violation` diagnostic, `anim_lead_probe [actor]`, and named authored/sim tick-rate constants.
+- That handoff states a rest-frame + stale-plant correction was applied AFTER the gen-987 sample and is "not built/proven yet." It is committed in 41b6b4e0. Current published generation is 1021 (build/game/current.json, revision 13688a88...c621ca, status ok); its change report changed only src/network/server-gamemode.cpp, so it contains no new animation change of its own, but it does include the committed correction. No animation commit exists after 41b6b4e0.
+- Only two journals in logs ever emit `anim.pose.aim`: 20261202_070215_arm-aim-proof (gen 957) and 20261203_190213. The newest is 20261203_190213 (run.json: client-01 pid 2488, avatar abusiveboy; changelog attributes it to gen 987). Its command file `.dev/agent-command-20261203_190213-client-01.jsonl` contains only `anim_lead_probe` and `walkforward_ticks 180`. `src/entities/aim-commands.cpp:197` and `:226` default the diagnostic actor to `THE_PLAYER.username`, and all 26 `anim.pose.aim` rows carry actor Guest7000, the client-controlled player. So this is again player aim, not NPC aim.
+- Run 20261203_190213 event counts: 26 anim.pose.aim (1 Hz), 23 anim.ik.foot, 26 anim.gait.lead_violation, 0 anim.gait.lead, 0 AIMBODY_LIVE_SAMPLE, 133 anim.npc.ticklocked.
+  * Aim: arm_aim_follow_response_s=0.08; left step_deg median 0.321 p95 3.047 max 6.053; right median 0.478 p95 3.559 max 7.130; 12/26 left and 11/26 right single-fixed-tick steps exceed 1 deg. Left target_error_deg max 26.13 (median 1.37), right max 30.78 (median 2.09).
+  * Lead-foot: required_m constant 0.324; forward_most_m min -0.626 median -0.033 max 0.291; left_actual_lead_m min -1.224 median -0.059 max 0.234; right min -1.295 median -0.180 max 0.291; contact_ok true only 5/26; lead_satisfied false in all 26. The requested lead target was correct, but the rendered foot did not follow it.
+  * anim.ik.foot: all 23 grounded; behind p95/max left 0.727/1.099 m, right 0.489/1.287 m; slip max 284.8/284.6 m, a world-scale value about 3 orders above the gen-880 1.24 m slip, so the slip metric remains suspect.
+- No 2026-12-03T20:00Z-onward or 2026-12-04 journal emits `anim.gait.lead`, `anim.gait.lead_violation`, or `anim.pose.aim`. The last lead-foot evidence (20261203_190213) predates the committed correction, so the correction is unexercised.
+- AIMBODY_LIVE_SAMPLE rows in 20261204_023526 (866 rows) and 20261204_033354 (267 rows) are still truncated to `fields={event,original_bytes,truncated}` (17-18 KB originals), so normal_movement_arm_aim_active / has_normal_arm_aim_target are unreadable there. Across 2026-12-03/04 the only readable flag string is one `normal_movement_arm_aim_active":false` in 20261203_181925 events-0006; no true.
+
+INFERENCE / UNCERTAINTY
+- Positive: the new lead-foot policy is a real behavior change and its idle target math is validated at the target layer (lead_satisfied true, required 0.324 m); the aim layer on the local player is damped with max sampled single-tick step 6-7 deg, lower than the gen-957 11 deg.
+- Negative: the rendered lead-foot correction is not proven. In the only post-change run every post-pose sample is `lead_violation`, contact_ok is 5/26, and actual lead is often negative while required is +0.324 m. The committed rest-frame/stale-plant fix is present in gen 1021 but no run exercises it.
+- Aim is still not the NPC acceptance. The only emitter is `Player::updateProceduralAnimation` (`src/entities/player-animation.cpp:2088`, actor=this player's username), so `anim_tether_probe`'s current `THE_PLAYER.username` default cannot produce NPC-actor rows even with an actor argument. `anim_lead_probe [actor]` can name an NPC for foot sampling, but the aim emitter remains player-only.
+- The 1 Hz aim sampling and the 5/26 lead samples make these bounded observations: not smoothness/foot proof, not proof of failure.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- The 26 aim rows are the client player (Guest7000), not an NPC.
+- anim.npc.ticklocked (133 rows) and truncated AIMBODY are not aim proof; do not read the truncated AIMBODY as aim inactive.
+- evidence-d908d7fc1536 (weapon pose) and 20261202_070215_arm-aim-proof (gen-957 player aim) are not NPC aim proof.
+- The ~284 m slip values are implausible; do not use them as a foot-quality metric without scale verification.
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-lead-leg with animation-m4-rpg)
+- Re-prove the committed correction on the current published gen 1021 (or next animation build): pin one client run and inject `anim_lead_probe` + `walkforward_ticks 180` exactly as 20261203_190213, then require >=20 `anim.gait.lead` (not lead_violation) at idle and walking, `forward_most_m >= required_m - 0.02`, `contact_ok true`, and no target lead above the reach bound. Persist with measure-events.py and record the run id.
+- This does not close the NPC-aim acceptance. That remains blocked on a bounded NPC-actor aim sample, because `anim.pose.aim` is emitted only for the local player. Record that exact missing emitter as the blocker rather than substituting player rows.

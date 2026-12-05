@@ -105,3 +105,9 @@ SMALLEST EXPERIMENT
 - Add the three fields to the existing emission at src/combat/weapon-viewmodel.cpp:323-341, then replay one scripted Mace swing in Arcade on the next already-approved generation and grep that exact client journal for the bracketing state events around the accepted active contact. Cross-ref issue-503f3e410c01 task mace_active_contact. No gameplay, tuning, or shared-authority change is required by this experiment; owner assignment and scheduling remain for human/root review.
 
 Process note: the repeated run-identity gap seen again this sweep (accepted melee lands in a client-spawned GUI server not named in run.json; pinned server-01 has 0 melee) is already covered by the 2026-11-27 proposal on issue-b396205aaecf, so no duplicate is filed here.
+
+## Agent suggestion
+
+### 2026-12-04T21:12:53.484Z — creator-studio-goal
+
+Observed on 2026-12-04 in pinned run 20261204_210934, client PID 808, published game DLL generation 1038: after terminal commands mapeditor 1 and code_editor open, the journal recorded code_editor.scratchpad.rendered with configured_elements=10, presentation_config_valid=true, draw_submitted=true, and nonzero panel/source rectangles. Requesting screenshot_at_tick now scratchpad-json-gen1038 through the same dev-loop client command path returned terminal.command.unknown (command not registered). The spec-approved framebuffer capture path is therefore unavailable to verify visible pixels. This agrees with the existing source/runtime finding; no desktop screenshot was used or claimed. Please append this as current runtime evidence and keep visual acceptance unproven.

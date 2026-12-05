@@ -60,6 +60,7 @@
 #include "input/input-router.h"
 #include "game/window-bridge-module.h"
 #include "modules/api/map-editor-api.h"
+#include "luau/luau-code-editor.h"
 #include "map/map-authored-geometry.h"
 #include "map/map-loader-collision.h"
 #include "network/multiplayer-context.h"
@@ -2217,6 +2218,7 @@ int MapEditor::outlinerRowAt(double screenX, double screenY) const
 bool MapEditor::wantsTextInput() const
 {
     if (!mActive) return false;
+    if (LuauCodeEditor::wantsTextInput()) return true;
     if (mOutlinerSearchFocused) return true;
     if (mPropertyName.focused) return true;
     for (const UITextInputState& field : mPropertyPosition)
@@ -3011,6 +3013,8 @@ bool MapEditor::setGenerationZoneRepeatAxes(const std::string& zoneId,
 bool MapEditor::handleChar(unsigned int codepoint)
 {
     if (!mActive) return false;
+    if (LuauCodeEditor::isOpen())
+        return LuauCodeEditor::handleChar(codepoint);
     if (mOutlinerSearchFocused) {
         UITextInputOptions options;
         options.maxLength = 80;
@@ -3086,6 +3090,8 @@ bool MapEditor::handleChar(unsigned int codepoint)
 bool MapEditor::handleTextKey(int key, int mods, int action)
 {
     if (!mActive) return false;
+    if (LuauCodeEditor::isOpen())
+        return LuauCodeEditor::handleKey(key, mods, action);
     const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
     const bool positionFocused = std::any_of(
         std::begin(mPropertyPosition), std::end(mPropertyPosition),
@@ -5985,6 +5991,16 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         return;
     }
 
+    if (LuauCodeEditor::isOpen()) {
+        if (mLooking) {
+            mLooking = false;
+            InputRouter::setPointerLock(false);
+            mimita::game::hostSetCursorMode(0);
+            THE_CAMERA.firstMouse = true;
+        }
+        return;
+    }
+
     const bool blocked = Terminal::instance().isOpen() || PauseMenu::isOpen() || isChatOpen();
     if (blocked) {
         if (mLooking) {
@@ -8530,7 +8546,22 @@ void MapEditor::renderWorld(Camera& camera)
 
 void MapEditor::renderUI(GLFWwindow* window)
 {
-    if (!mActive) return;
+    static bool scratchpadBlockReported = false;
+    if (!mActive) {
+        if (LuauCodeEditor::isOpen() && !scratchpadBlockReported) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Important,
+                "code_editor.scratchpad.render_blocked", "code-editor",
+                "open scratchpad skipped because the map editor is inactive", 0,
+                {{"map_id", mapId()}, {"map_editor_active", false},
+                 {"reason", "map-editor-inactive"}},
+                __FILE__, __LINE__, __func__);
+            scratchpadBlockReported = true;
+        }
+        if (!LuauCodeEditor::isOpen()) scratchpadBlockReported = false;
+        return;
+    }
+    scratchpadBlockReported = false;
     const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
     const float w = uiScreenW();
     const float h = uiScreenH();
@@ -9187,5 +9218,6 @@ void MapEditor::renderUI(GLFWwindow* window)
         helpCommands.y > 0.0f ? helpCommands.y : h - 22.0f,
         fontOf("map-editor.help-commands", cfg.helpScale),
         textOf("map-editor.help-commands", dim));
+    LuauCodeEditor::render(window, mapId());
 }
 // map-authored-parity: saved for batch build 2026-11-27T01:45Z

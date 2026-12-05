@@ -41,3 +41,39 @@ RECOMMENDATION (human approval needed; no source edited or claimed)
 - Optional separate perf item: src/network/multiplayer-tick.cpp is a 55.4s single-TU compile and dominates the preflight; worth a distinct cold-change/compile-time tech-debt issue with profiles, not part of the wait-policy fix.
 
 Confidence: high (pinned attempt JSON/JSONL, journal over_budget + reviewer-wake + wake events, phase durations, single-issue check). No source, build, or runtime behavior changed by this review.
+
+## Scheduled independent review
+
+### 2026-12-04T23:09:19.845Z — creator-studio-runtime
+
+A bounded independent review was queued as wake wake-d71016f0fae1 after 1326 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (policy-miscalibrated-persists-evidence-pruned)
+
+### 2026-12-04T23:11:53.301Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (wake-d71016f0fae1), read-only, 2026-12-04. No source edit, build, test, fix claim, or closure.
+
+BRIEF / READINESS / PROOF
+- Readiness ready, score 10/10, no missing fields; state in_review, unowned, priority high. One prior review (id 116, 2026-11-22T04:24:54Z). proof_count for this issue is 0; no proof record references it.
+- The proof expectation (dev-loop wait event + issue record + reviewer wake) can no longer be re-derived from the cited primary artifacts: `logs/2026-11-22/20261122_011031/dev-loop/events.jsonl` and `.dev/build-timings/game-dll-20261122T041048501387Z-47e1f2.json/.jsonl` both return Test-Path False today, and `.dev/build-timings` now begins at 2026-11-24. The prior review's attempt-timing claims are therefore historical text, not independently re-verifiable from source.
+
+OBSERVED FACTS (independently checked today)
+1. Wake record survives in `.dev/agent-wake/events.jsonl`: wake-dfa7421507d6 queued 04:11:50.232Z, claimed codex 04:11:51.825Z, launched pid 20920 04:11:51.868Z; wake.retry to opencode 04:15:46.257Z; claimed/launched pid 24020 04:15:49.128Z; then wake.failed 04:30:11.233Z "adapter process exited". One wake request; the second launch is a retry of the same wake. Acceptance "reviewer wake queued exactly once" = PASS at queue time; delivery for this occurrence ultimately ended failed.
+2. Code unchanged since the prior review: `devscripts/dev-loop.py:114-115` still sets `WAIT_ISSUE_SECONDS = max(10.0, env MIMITA_WAIT_ISSUE_SECONDS or 60)`, and `dev-loop.py:3907-3923` still compares `_utc_age_seconds(self.game_build_started_utc)` against that flat budget, with `build_id=self.latest_build` and `generation=self.game_build_generation`. The prior recommendation (start the clock at worker start / progress-gate / measured per-class p95 budget) is not implemented, so the structural false-positive risk persists.
+3. Same class recurred 2026-12-04: issue-a7e9bc6e4cc0 (created 2026-12-04T17:16:10Z), wait_id `game-dll-build:2026-12-04T17:15:09.375Z`, elapsed 60.995s vs budget 60. Its same-day review found exactly one over_budget + one reviewer-wake this time, and that the waited-on attempt `game-dll-20261204T171509408454Z-8065d3` genuinely ran 421.1s and FAILED at compile (cold cache, min ~274 MB free). The trip class is alive 13 days later and was a true positive in that case.
+4. Duplication aggregate: 377 issue docs under `docs/issues/build-friction` carry the title "Wait over budget: game-dll-build at game_build". The risk this issue names ("a noisy wait policy could create duplicate friction issues") has materialized; wait-incident dedupe remains per-attempt wait_id.
+
+INFERENCE / UNCERTAINTY
+- This 2026-11-22 occurrence was most likely a healthy ~157s build flagged at 61s (prior review), consistent with the unchanged flat budget, but I cannot re-confirm the 55.4s heavy-TU preflight or the ~35s pre-worker stages from source now (artifacts pruned). Treat the "not-wedged" verdict as prior-agent evidence, not today's source-verified fact.
+- "Wakes one reviewer automatically" is satisfied up to launch, not delivery: the single wake for this occurrence ended in wake.failed, so end-to-end delivery is unproven here.
+
+CONTRARY EVIDENCE
+- The later issue-a7e9 trip was a genuinely slow/failing build, so the 60s alert is not uniformly noise. A blanket threshold increase would hide real failures; progress/stage-aware budgeting is the safer fix.
+
+NEXT DISCRIMINATING CHECK
+- On the next real `dev-loop.wait.over_budget`, classify the waited-on attempt from its still-retained `.dev/build-timings/game-dll-<ts>-<id>.json` within retention: (a) did the attempt succeed or fail, and what were its phase durations, and (b) does the wait dict now carry the in-flight attempt id/generation (see issue-6e08d89b55e3 and issue-9a4503f6ed68)? A healthy >60s success that still carries stale identity proves policy+identity persist; only failing/slow trips would show the false-positive resolved.
+
+No source, build, close, or fix claimed. Confidence: high for facts 1-4 (files/code/issue records), medium for the historical classification (pruned artifacts).

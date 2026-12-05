@@ -79,8 +79,8 @@ function GameCardDecorator({ children, gameId }) {
 const GAMES = [
     {
         id: "aim-test-v1",
-        title: "aim-test-v1",
-        subtitle: "How good is your aim...../?????? MOBILE AND PC WORKS",
+        title: "MiMITA Aim Trainer",
+        subtitle: "Hit 30 targets as fast as you can. Free browser aim practice for mouse and touch.",
         path: "/games/aim-test-v1",
     },
     {
@@ -119,6 +119,14 @@ export default function Games() {
                         <p className="gamesSubtitle">Freaky slenderman: Collect my pagesssssahhhhh👅👅👅
                             Freaky  mimita: Play my gamesssssahhhhhhh 👅👅👅👅👅</p>
                     </ChaosBox>
+
+                    <p className="gamesSubtitle">
+                        MiMITA Aim Trainer is free to play right here in your browser. We can submit it
+                        to <a href="https://randomwebgame.com/submit-your-game/">Random Web Game&apos;s free listing</a>
+                        so more people can discover it. They review each game, link visitors back to MiMITA,
+                        and email a weekly play count when a game is listed. The listing asks us to keep a
+                        link to Random Web Game on our own site.
+                    </p>
 
                     <div className="gamesGrid">
                         {GAMES.map((game) => (

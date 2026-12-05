@@ -465,3 +465,47 @@ NEXT DISCRIMINATING CHECK (smallest; executable now)
 - Do not close on existing records; the purged gen565/gen569 journals and the dirty 2026-12-02 TDM build cannot be used as current proof. Owner remains latejoin-team-identity.
 
 VERDICT: needs-evidence (major advance: first retained TDM-mode late join shows team=1, [5,5], capacity replacement. Still missing: opposing-NPC damage to the joiner, joining-client identity/outlines, current-generation currency, the required gamemode.spawn-new-actor event or an owner reconciliation, and recorded proof rows. This is the eighth consecutive independent sweep recording the same unexecuted client-side check.)
+
+## Scheduled independent review
+
+### 2026-12-04T04:03:53.824Z — payload-defense-nav
+
+A bounded independent review was queued as wake wake-b1ad15c58866 after 1268 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-04T04:17:07.658Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper; wake wake-b1ad15c58866; read-only: no source edit, build, run, lease, close, or fix claim; 2026-12-04T04:0xZ).
+
+OBSERVED FACTS
+- Readiness: ready=true, score 10/10, state=in_review, owner latejoin-team-identity; the 3 tasks (latejoin-team-capacity-spawn, latejoin-team-identity-server, latejoin-team-outlines) remain state=open with empty evidence/method fields; issue age 10d11h, review_count=9, run_count=0.
+- Proof rows (task_proofs): 5 rows, all created 2026-11-23. capacity-spawn id78 proof-72fdb2cb02ab (gen569); identity-server id74 proof-39dbdfdf1222 unproven + id76 proof-8ee0e191b3dd proven (gen565); outlines id75 proof-c63791220bc7 unproven + id77 proof-e54f24bee063 proven (gen565). All reference source hashes server-gamemode.cpp adf0ae64.../server-gamemode.h 00eeddc1.../render-player.cpp e49a16f7..., and all five journal_paths now return Test-Path False (e.g. logs/2026-11-23/20261123_165703/server-01/events-0001.jsonl). `proof list --issue issue-5d82fc58a875` returns [].
+- PROOF-DISPLAY CAVEAT: task_proofs keeps result="proven"/status="runtime_proven" from verification time, so observe/prompt tasks[].latest_proof shows proof=proven for all three tasks, while `proof status` recomputes those same ids as result="stale" (source changed) and the journals are deleted. Treat the "proof=proven" label in this wake prompt as NOT current evidence.
+- Current working-tree hashes: server-gamemode.cpp 431BABC7..., server-gamemode.h A642C472..., server-npcs.cpp EF51594F... (uncommitted; git status M), render-player.cpp 9DCB199C..., community-match-client.cpp 87998479.... These differ from the 2026-12-03 review (26BE4B28 / 20DCC176 / BD860B1C) for gamemode.cpp, gamemode.h, and server-npcs.cpp; render-player.cpp and community-match-client.cpp are unchanged.
+- Published game DLL generation 1020 (build/game/current.json status=ok, generated 2026-12-04T03:50:24Z, changed_sources vehicles/physics/network-multiplayer). Its snapshot .dev/build-snapshots/game-dll-20261204T034449313537Z-d8d111/source contains EXACTLY the five current target-path hashes above, so gen1020 exercises the current late-join/outline bytes.
+- Late-join code unchanged: git blame src/network/server-gamemode.cpp:2905-2955 attributes the match.actor.late-join-assigned/spawn block to 5e08e105 (2026-11-23); gamemode.spawn-new-actor still at :3010, roster emit :5913/:5985. Recent commits 5803d2b7 (2026-12-03 15:26), b68175a2 (19:30), 40340383 (19:33) touched server-gamemode.cpp, but `git show <c> -- server-gamemode.cpp | rg late-join|spawn-new-actor|team-roster` returns no hits. render-player.cpp outline gate intact: teamIdentityKnown :653, modeForcesTeamOutline/Wireframe :657/:660, outlineEnabled :672, player_visuals.outline :1016.
+- NEW EVIDENCE SINCE LAST SWEEP: none. `rg -l "match.actor.late-join-assigned" logs` returns exactly one file: logs/2026-12-02/20261202_061614_01/client-01/events-0004.jsonl, which the 2026-12-03 sweep already reviewed. That file has 1 late-join-assigned, 1 late-join-spawn, 1 team-roster.resolved, 1 team-roster-npc.replaced, 0 gamemode.spawn-new-actor; its roster event reports source line 5594 vs current 5985, and run.json records build 2026-12-02T05:43:34Z source_generation 4 (dirty), so it is not current-generation proof. The 2026-12-03 juggernaut run cited by review id 746 is purged. Recent 2026-12-04 runs are vehicle-freeplay/npc-navigation/payload-elite, not TDM two-client late joins.
+- `rg -l "gamemode.spawn-new-actor" logs` returns zero files; the acceptance-required event has still never been observed in any retained journal.
+- The only working-tree change to the issue doc is the scheduler's "Scheduled independent review" line appended by payload-defense-nav; no owner evidence was added.
+- ACTIVE LEASE: src/network/server-gamemode.cpp leased by payload-defense-nav to ~04:19Z; I did not touch it.
+
+INFERENCE / UNCERTAINTY
+- The late-join block is byte-identical (same blame revision 5e08e105) to the 2026-11-23 proven revision, so nothing observed indicates a code regression; the most likely state is "implemented, no current-generation retained proof".
+- The stale rows are whole-file-hash staleness from unrelated edits in the same files; the "proven" display is not current proof because the journals are deleted.
+- Missing samples are unknown, not zero.
+
+CONTRARY EVIDENCE
+- Review id 290 (owner, 2026-11-23, gen565/gen569) recorded full server+client proof (team=1, roster [5,5], npc.target-changed, server.damage.applied, client identity found=true, teammate/enemy outlines); purged journals and now-missing rows mean it cannot be independently re-verified.
+- 2026-11-29/30 goblin_test runs reproduced joining-client identity/outlines and first-client-sees-joiner at then-current bytes, but team=0. The 2026-12-02 tdm run reached team=1 [5,5] but had no joining-client journal and no opposing-team-NPC damage (its 6 damage rows were self rocket_explosion).
+
+NEXT DISCRIMINATING CHECK (smallest; executable now)
+- On current generation 1020 (snapshot already equals current target bytes; no new game-DLL build required), run one deliberate tdm-validation or tdm two-client late join where client B connects only after network.mode.start stage=active. Retain and SHA-256 server-01 and BOTH client journals into a proof artifact before rotation.
+- Verify: match.actor.late-join-assigned team=1; match.actor.late-join-spawn; gamemode.team-roster-npc.replaced; gamemode.team-roster.resolved [5,5]; npc.target-changed target=<joiner>; server.damage.applied target=<joiner> with attacker_team != joiner team AND attacker_type=npc (the sub-claim no retained run has shown); joining client client.gamemode.local-actor-identity found=true team=1; joining client player_visuals.outline team_identity_known=true for a teammate and an enemy; client-01 sees the joiner. Then run one FFA/teamless late join to confirm no assignment.
+- Reconcile gamemode.spawn-new-actor: the live-join branch appears to emit match.actor.late-join-spawn instead of gamemode.spawn-new-actor on every observed run; owner either states why that is intentional and amends the acceptance, or the connect path emits it. Do not silently drop the required event.
+- Record fresh proof rows against server-gamemode.cpp 431BABC7, server-gamemode.h A642C472, server-npcs.cpp EF51594F, render-player.cpp 9DCB199C, community-match-client.cpp 87998479. Human outline/visual confirmation remains separate.
+- Do not close on existing records; do not reuse the purged gen565/gen569 journals or the dirty 2026-12-02 TDM build. Owner remains latejoin-team-identity. This is the ninth consecutive independent sweep recording the same unexecuted client-side check.
+
+VERDICT: needs-evidence.

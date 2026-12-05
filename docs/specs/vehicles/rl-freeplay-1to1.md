@@ -2,6 +2,9 @@
 
 **Status:** ACTIVE for the single-car freeplay slice. This is the implementation
 contract; `rocketsim-parity.md` remains the creator-facing behaviour authority.
+**Revision 2026-12-04:** corrected after live playtest — the 120 Hz island
+already exists; the car double-steps forces at 240 Hz; the client ball currently
+collides with the zero-velocity server-mirror car. See §12a/§12b.
 **Issue:** [`issue-9a83c12db29a`](../../issues/capability/20261204-rl-freeplay-car-ball-1-1-physics-contract-rocket-issue-9a83c12db29a.md).
 **Owners:** vehicle physics, shared contact solver, ball, networking, scoring.
 **Scope:** one car vs the ball on `rl_arena`, freeplay, including scoring.
@@ -35,8 +38,25 @@ move; the function/symbol name is authoritative.
 - 1 Rocket League unit (uu) = 0.01 m. Car hitbox 118 × 84 × 36 uu =
   1.18 × 0.84 × 0.36 m. Ball radius 91.25 uu = 0.9125 m.
 - World is Z-up. Forward is car local +X, right is +Y, up is +Z.
-- Physics is a **fixed 120 Hz step** (`1/120 s`), not a 60 Hz step with two
-  force evaluations. Network is 60 Hz. Inputs are sampled once per 120 Hz tick.
+- Physics target is a **fixed 120 Hz step** (`1/120 s`). Network is 60 Hz.
+  Inputs are sampled once per 120 Hz tick.
+- **Current status (2026-12-04): 120 Hz already exists.** The shared
+  `PhysicalEntitySystem::advanceKinematics` runs a `1/120 s` accumulator and
+  increments `mSimulationTick` twice per 60 Hz world tick
+  (`physical-entity.cpp:1142-1149`). `VehicleSystem::registerFixedTick`
+  registers `vehicleFixedTick` inside that loop (`vehicle-system.cpp:758-760`),
+  so `VehicleSystem::update` is called at 120 Hz. The arena ball is in the same
+  island and is already 120 Hz. Live proof: `simulationTick` advances ~119.5
+  ticks/s (run `20261204_030120`).
+- **Wheel force pass status (corrected 2026-12-04):** the old double
+  `rlParityWheels` call at `dt/2` is gone. The current tree calls it **once**
+  with `dt = 1/120` (`vehicle-system.cpp:5782`). The remaining structural item
+  is to split that single call into RocketSim's explicit first/second passes
+  (§12b); this is not a 120 Hz migration.
+- **60 Hz math audit:** the car's per-tick math is already 120-aware.
+  `air_time_seconds` divides by 120 (`vehicle-system.cpp:4893`, `:4964`) and
+  boost drain uses `tickScale = dt * 60` (`:2892`, `:3591`), which is correct at
+  120 Hz. New timers must use `dt` or per-second values, not a hard-coded 60.
 - All force, impulse, and integration math runs in the same fixed order every
   tick (§3). No render-frame physics.
 
@@ -63,9 +83,12 @@ The car step must be:
 8. Solve persistent world contacts and car-ball contacts.
 9. Update sleep state from linear **and** angular velocity.
 
-Our current `rlParityWheels` is called twice inside one 60 Hz tick
-(`vehicle-system.cpp:5643-5645`). That is a different order and is replaced by
-this sequence at 120 Hz.
+The chassis integration, world contacts, sleep, and ball already run once per
+120 Hz tick in `advanceKinematics`. `rlParityWheels` is called once with
+`dt = 1/120` (`vehicle-system.cpp:5782`). The open item is to split that call
+into RocketSim's explicit two passes: first raycast + friction-impulse
+calculation, then suspension + friction apply. The first wheel's impulse must
+not change the state the next wheel uses. §12b records the tick audit.
 
 ## 4. Reference and owner map
 
@@ -90,6 +113,7 @@ this sequence at 120 Hz.
 | Car-ball | `RLConst.h:34-35` | `physical-entity.cpp:2109-2116` | friction 2.0, restitution 0 |
 | Arena | `RLConst.h:25-26` | map GLB + `physical-entity.cpp` | friction 0.6, restitution 0.3 |
 | Goal | RL goal 1786 × 642.775 uu | goal detection + server | server `arena.goal.detected`, reset |
+| Containment | arena shell + physical goal recess | `vehicle-system.cpp` `containArenaVehicle` | clamp to the nearest valid region; never snap across the field; log region + before/after |
 
 Deviation already decided by the creator: car-vs-world body restitution is
 **0.0** (not RocketSim's 0.3) so a wheel/chassis landing cannot bounce; the
@@ -178,6 +202,12 @@ applyCentralForce(up * scale * 6.5 * mass)
 Only while wheel contact exists; no permanent glue. This is vertical adhesion,
 not lateral grip.
 
+Creator override (2026-12-04 playtest): the base scale starts at **1.0** and
+the full-stick term is **1.5 × (1 − |up.z|)** — wall `2.5 g`, ceiling `1.0 g`.
+It is live-tunable with `vehicle_sticky <scale>` (or profile hot reload) and
+`vehicle.stick` records `up_z`, `scale`, `accel_mps2`, wheel contacts, throttle,
+and speed at most every 30 ticks.
+
 ## 10. Drive, boost, jump, dodge
 
 - Drive force is applied through the friction-limited wheel model, not by
@@ -186,9 +216,65 @@ not lateral grip.
 - Jump/dodge/dodge-cancel/air control: the creator accepted the current
   controls; this spec freezes them and only changes the contact/friction layer
   underneath.
+- **Dodge rotation is time-based, not a 360° counter.** The reference applies
+  torque for `FLIP_TORQUE_TIME = 0.65 s` and lets the residual angular velocity
+  continue (`Car.cpp:600-795`). MiMITA's `rotationComplete` check
+  (`vehicle-system.cpp:3643-3645`) and its post-flip damping stop the car at
+  ~229° (run `20261204_030120`: 109 flips, rotations 228.6/229.9/142.2°).
+  Remove the 360° termination and the flip-axis damping; terminate only on
+  `flipTimer > torqueSeconds`.
+- **Dodge cap:** RocketSim caps at `CAR_MAX_ANG_SPEED = 5.5`, but `5.5 × 0.65
+  = 3.575 rad = 204.8°`. A full 360° in 0.65 s requires **9.67 rad/s**. Creator
+  override: default `9.5 rad/s` so the flip completes; live
+  `vehicle_dodge <radps>`. `6` is the slow reference-like end, `9.5` the full
+  flip, `12` the old too-fast end. `vehicle.flip` records `applied_limit`.
+- **Dodge torque axis is car-local.** Store the dodge torque in the car's local
+  basis at start and apply `orientation * localTorque` each tick
+  (`Car.cpp:600-679`); the current fixed world axis diverges on diagonal
+  dodges. `angularAccelPitch/Roll` are live-tunable; start near RocketSim's
+  224/260 rather than 70/80.
+- **Dodge cancel is proportional, not a latch.** RocketSim scales pitch torque
+  by `1 - |input|` while the opposing stick is held and keeps the residual
+  spin (`Car.cpp:646-679`). Remove `cancelScale = 0`, the `10 × dt` spin
+  removal, and the one-way latch. Log `cancel_scale` and spin before/after.
+- **Cancel residual spin damping (2026-12-04).** While the opposing stick
+  scales the dodge torque, damp the spin about the flip axis exponentially:
+  `spin = dot(ω, axis); ω += axis * spin * (exp(-cancelDamping·dt) - 1)`.
+  Default `cancelDamping = 20/s`; live `vehicle_cancel <rate>` (0 disables).
+  This is a residual-spin kill, not a latch: the torque stays proportional,
+  linear velocity is untouched, and the car does not stop instantly. Acceptance:
+  90–95% of the dodge spin removed within 150–200 ms; `vehicle.state` (10 Hz),
+  `vehicle.flip.cancel`, and `vehicle.flip` show the decay.
+- **Air control/righting gate.** Air control applies when **no wheel is in
+  contact**, not whenever the car is "not supported". A car resting on its roof
+  or chassis can use stick pitch/yaw/roll to get back onto its wheels; wheel
+  contact (floor/wall/ceiling driving) keeps the suspension/auto-roll path.
+  `airControl.rollAccel` remains profile-hot-reloadable for feel tuning.
+- **Actual rotation measurement:** accumulate the quaternion delta of the
+  chassis, not `|ω|·dt` before the clamp; log `actual_rotation_deg_total` next
+  to `reported_rotation_deg_total`.
+- **Auto-roll trigger:** throttle and (`0 < wheels < 4` or world chassis
+  contact), using the wheel-contact normal or last chassis normal
+  (`Car.cpp:135`, `834-867`). The old roof-only trigger left 1-3 wheel edge
+  poses stuck.
+- **Edge recovery:** a supported car that is still rocking (speed < 2.5 m/s,
+  angular speed < 3.0 rad/s) and is not on a common four-wheel plane or flat on
+  its roof gets the bounded `vehicle.side.recovery` torque + small hop after 24
+  ticks, with a 240-tick cooldown between assists. The target is the **nearest
+  stable face** on the contact plane: wheels (`up` toward the contact normal) or
+  roof (`up` toward the opposite normal), whichever dot product is larger. It
+  never snaps the pose and may not leave the car resting on an edge or corner.
+- **Wall adhesion continuity:** adhesion requires a wheel contact; if the last
+  ray contact is lost, a bounded **7-tick** grace (58 ms at 120 Hz) uses the
+  last contact normal so a seam does not drop the car instantly. Every
+  `vehicle.stick` sample and grace sample carries a `wheels` array with ray
+  origin, ray direction, ray distance/max distance, contact point, normal,
+  hit triangle, suspension length/force, and the chassis-contact flag.
+  Wheel/suspension force changes use one computed force set per 120 Hz tick
+  (§12b).
 - Wall/ceiling driving emerges from suspension + sticky force; remove the
-  wall-drive `solverLoss` compensation (`vehicle-system.cpp:3914`) once the
-  solver is warm-started and measured.
+  wall-drive `solverLoss` compensation (`vehicle-system.cpp:3914`) after the
+  120 Hz/solver measurement.
 
 ## 11. Ball
 
@@ -209,6 +295,137 @@ not lateral grip.
   logged as `arena.goal.detected`, and resets the ball/kickoff. The client never
   authors a score.
 
+## 12a. Authority and prediction (freeplay now, multiplayer later)
+
+The server remains authoritative and both sides simulate. "Client predicts the
+whole time" does **not** mean client-owned state; it means the client runs the
+same simulation every tick and the server is the arbiter.
+
+| State | Server | Client | Rule |
+|---|---|---|---|
+| Local car | predicts/adopts | predicts | Freeplay: server accepts the trusted client pose. With others: server simulates all cars and reconciles/rolls back; client still predicts its own car. |
+| Ball | simulates | predicts at 120 Hz | Server snapshots at 60 Hz. The client ball uses its dedicated `persistenceId == "arena-ball"` block, not the car branch. It must collide with the **local predicted car**, never the server mirror car. |
+| Car-ball contact | authoritative | predicted for FX only | Server emits `arena.ball.contact`; client contact is not a score. |
+| Goals/score | authoritative | predicted HUD | Client never authors a score. |
+
+- **Ball collision ownership is the first bug.** The client ball must collide
+  with the local predicted car entity only. The replicated server-mirror car is
+  visual and must be excluded from car-ball collision
+  (`collidesWithActors=false` or a pair-solve skip for serverDriven local-car
+  mirrors). Evidence from `030120`: **90/90 client `arena.ball.contact` rows
+  have `car_velocity_before = [0,0,0]`; 29/29 server rows are nonzero.** The
+  client ball is hitting a zero-velocity mirror, so its impulses diverge from
+  the server.
+- Reconciliation uses the dedicated `arena-ball` block. The current
+  velocity-preserving correction adds a bounded position-error velocity
+  (`desired = serverVelocity + errorVector * 2.5/s`, capped at 10 m/s) and
+  blends the live velocity/angular velocity by 0.20; it never moves the pose.
+  Hard snap only for a detected server reset pose (near centre with server
+  speed < 1 m/s) or a >25 m safety divergence, and logs `reason`. Run `030120`
+  shows repeated ~4.3 m `arena.ball.hard_resync` and one **50.34 m** resync at
+  `t=483.49`; the 52 m client/server delta at `t=483.57` (client spawn, server
+  `(-50.2, 13.7, 1.33)` at `-6.5 m/s`) is that failure.
+- Every `arena.ball.contact` row now records the local `tick`, `network_tick`,
+  ball/car position, car orientation, ball angular velocity before/after, and
+  whether the ball is `server_simulated`/`client_predicted`. This is the
+  per-contact diagnostic for comparing the two simulations; it does not replace
+  the server-authoritative contact.
+- Single client on localhost should be effectively exact: there is no network
+  delay, so the client and server use the same 120 Hz car and ball. Once the
+  ball hits the local car and resets are server-only, a visible divergence is a
+  bug, not an accepted freeplay cost.
+- With N players, the same contract holds: server simulates all cars and the
+  ball; each client predicts its own car and the ball, interpolates remote cars,
+  and reconciles at the snapshot boundary. Rollback is optional; input delay is
+  not a substitute for deterministic agreement.
+
+## 12b. 120 Hz full car+ball step
+
+**Current: 120 Hz is already running.** `advanceKinematics` uses a `1/120 s`
+accumulator and increments `mSimulationTick` twice per 60 Hz world tick
+(`physical-entity.cpp:1142-1149`). The vehicle callback is inside that loop
+(`vehicle-system.cpp:758-760`), and the ball is a `PhysicalEntity` in the same
+island. Live `simulationTick` slope is ~119.5/s. `rlParityWheels` now runs one
+call with explicit compute/apply phases: every wheel's raycast, suspension,
+friction and drive impulse is computed from the same pre-force chassis state,
+then the set is applied. No per-tick heap allocation. The old double `dt/2`
+call and the 60 Hz airtime/boost math are already fixed.
+
+**Target:** one full car step and one ball step per 120 Hz tick. Network
+snapshots stay 60 Hz (every second tick). No new substep architecture is
+needed; this is a unification/cleanup of the existing 120 loop.
+
+Design:
+- One `simulationTick` at 120 Hz; `networkTick = simulationTick / 2`. Events
+  carry the 120 tick and, where relevant, `network_tick`. Render interpolates
+  between 120 Hz states.
+- Per 120 tick: latch input → wheel raycasts and friction calculation (first
+  pass) → suspension (second pass) → friction apply → drive/boost/jump/dodge/air
+  torque → integrate chassis and ball → solve world/car-ball contacts → sleep.
+- One `rlParityWheels` call at `dt = 1/120`, compute-then-apply: first every
+  raycast/friction/suspension/drive impulse, then one apply phase. Do not call
+  it twice and do not apply one wheel's impulse before the next wheel is
+  computed.
+- The static world collision mesh and broadphase are unchanged. Contact cache
+  is keyed by 120 tick and warm-starts across ticks.
+- Server and client run the same 120 sequence with the same constants; snapshots
+  are taken on even ticks and applied at the same boundary. The client predicts
+  the next 120 tick from the snapshot.
+
+Migration:
+1. `rlParityWheels` is compute-then-apply (2026-12-04): all wheel state is read
+   before any wheel impulse is written. The old double call is gone.
+2. Audit every per-60 constant/tick. Audited 2026-12-04: `air_time_seconds`
+   divides by 120 and boost drain `tickScale = dt * 60` is correct; keep new
+   timers 120-aware.
+3. Keep `networkTick = simulationTick / 2`; update events/analytics that divide
+   by 60.
+4. Fix the client ball collision owner and dedicated reconciliation path
+   (§12a); the ball is already in the 120 island.
+5. Prove determinism with the RocketSim differential harness at 120 Hz.
+6. Measure the 240 FPS client / 60 Hz network budgets; the car/ball island is
+   already 120, so the marginal cost is removing the extra 240 Hz force pass.
+
+**Do we need 120?** It is already there. The old spec framed this as a
+migration, which was wrong. The remaining work is to keep the car's per-tick
+math 120-aware and the network at 60; the wheel force is one computed set per
+120 tick. For "fun but not exact" the current 120 island is enough; for 1:1 it
+must be consistent, one pass, and deterministic.
+
+## 12c. Camera
+
+- The chase camera must stay inside the arena collision shell while the car is
+  on the floor, walls, curved transitions, or ceiling.
+- `Camera::smoothCollision` samples the desired camera point and four offset
+  probes (≈0.28 m radius), takes the nearest hit, and records it.
+- The vehicle minimum-distance floor (1.4 m) must be clamped by the probe hit
+  distance. The old order pulled the camera in and then pushed it back through
+  the wall, which is why the camera left the ring.
+- `vehicle.camera.follow` records `collision_hit`, `collision_distance_m`, and
+  `camera_distance_m`. The accepted camera controls and responsiveness do not
+  change.
+
+## 12d. Arena containment and the goal recess
+
+`containArenaVehicle` is a safety net, not a collision solver. It must clamp to
+the **nearest valid region** (field or goal recess), never snap the car 7–9 m
+across the field because it is a few centimetres outside the goal mouth.
+
+- Field: `|x| <= 50.83`, `|y| <= 40.54`, `0 <= z <= 20.6`.
+- Goal recess valid centre: `|x| <= 60 - carHalf + slop`,
+  `|y| <= goalHalf - carHalf + slop`, `0 <= z <= goalHeight + 0.2`. The recess
+  is behind the goal line. The goal *detection* volume in
+  `config/maps/rl_arena.json` (`halfExtents.x = 1.0`) is a separate thing.
+- Region selection may consider `|y| <= goalHalf + carHalf + slop` so a car
+  just outside the post is pushed into the mouth instead of across the field.
+  The clamp target remains the valid-centre bound above.
+- Choose the region whose clamped point is closest to the unclamped point.
+  Push a car that is behind the goal line but just outside the mouth into the
+  mouth (small `y` correction), not across the field.
+- Log `vehicle.out_of_world` with `region` (`field`/`goal_recess`), `was`,
+  `now`, `correction_m`, `last_contact_normal`, and `goal_half`/`goal_height`.
+  Gate the log at a real correction (>0.05 m), rate-limited.
+
 ## 13. Contact solver contract
 
 Port the Bullet properties into `PhysicalEntity`:
@@ -221,7 +438,15 @@ Port the Bullet properties into `PhysicalEntity`:
 5. restitution only above the configured minimum bounce speed;
 6. positional slop/correction with a maximum correction per tick;
 7. sleep only if both linear and angular velocity are below thresholds;
-8. 8–10 solver iterations, deterministic order.
+8. 8–10 solver iterations, deterministic order;
+9. bounded `vehicle.contact.torque` evidence every 30 ticks: per-cluster `r`,
+   impulse `J`, `r × J`, the resulting angular-velocity delta, and triangle id,
+   so an edge/goal contact's torque is auditable rather than inferred.
+
+Slice status (2026-12-04): items 1, 3, 7, 9 are implemented — a persistent
+per-body/triangle/local-point impulse cache with warm start, lever-arm/effective-
+mass recompute after clustering, a linear + angular sleep check, and the torque
+evidence event. The full persistent manifold set remains.
 
 ## 14. Evidence and acceptance
 
@@ -229,20 +454,97 @@ Good events:
 
 - `vehicle.landing`: 4 wheels, `tilt_deg <= 1`, `max_penetration_m = 0`,
   `support_plane_ok = true`, no `vehicle.physics.bounce_detected` within 10
-  ticks.
-- `physics.wheel.pushback`: only `into_surface > 0`; `delta_v_mps <= 0.5`.
-- `vehicle.powerslide`: `lateral_speed_mps` grows and yaw rate responds while
-  speed is retained.
-- `arena.ball.contact`: exactly one server row per visible hit.
+  ticks. Also `flip_actual_rotation_deg_total` (quaternion delta accumulated
+  from flip start through touchdown), `flip_reported_rotation_deg_total`, and
+  `flip_cancelled`; actual is truth.
+- `physics.wheel.pushback`: only `into_surface > 0` and
+  `delta_v_mps <= into_surface_mps`; no separating row.
+- `vehicle.flip`: `applied_limit` equals the live/profile cap (default 9.5);
+  `actual_rotation_deg_total >= 350` for a completed forward/side dodge and no
+  post-flip damping that stops the residual spin.
+- `vehicle.flip.cancel`: `cancel_scale` decreases smoothly as the opposing
+  stick is held; no instant zero and no `10 × dt` spin removal. The event
+  records `damping_rate`, `spin_before`, and `spin_after`, and `vehicle.state`
+  shows 90–95% of the flip spin gone within 150–200 ms.
+- `vehicle.airroll`/`vehicle.state`: a roof- or chassis-supported car with stick
+  input changes angular velocity and returns to wheels; no wheel contact is
+  required for the stick righting path.
+- `vehicle.out_of_world`: `region` is `goal_recess` or `field`; a near-post
+  recovery is a small `goal_recess` clamp or no event, never a 7–9 m snap.
+- `vehicle.stick`: `scale` matches the live override/profile and
+  `accel_mps2 = scale × 6.5`; the `wheels` array carries each ray origin,
+  direction, distance/max distance, contact point/normal, triangle, suspension
+  length/force, and `chassis_contact`; a wall/ceiling run does not drop to zero
+  wheel contacts inside the 7-tick grace.
+- `vehicle.side.recovery`: `target_roof`/`wheels_dot`/`roof_dot` show the nearest
+  stable face, `rest_ticks = 24`, and `cooldown_until_tick` is 240 ticks later;
+  the car ends on wheels or roof.
+- `vehicle.camera.follow`: `collision_hit` true near a wall/ceiling and
+  `camera_distance_m <= collision_distance_m - 0.3`.
+- `vehicle.landing`: `first_contact` records chassis vs wheels.
+- `vehicle.powerslide`: `lateral_speed_mps` grows, yaw rate responds, and the
+  powerslide steering curve is blended by `handbrakeVal`; a medium-speed
+  180° turn is tighter than normal steering.
+- `arena.ball.contact`: exactly one authoritative server row per visible hit.
+  Client rows record the **local predicted car** velocity, not the zero-velocity
+  mirror. Rows carry `network_tick`, ball/car position, car orientation, ball
+  angular before/after, and `server_simulated`/`client_predicted`.
+- `arena.ball.soft_correct`: `error_vector`, `correction_velocity`, and the
+  local/server positions; a >0.25 m error is reduced over time without moving
+  the pose.
+- `vehicle.contact.torque`: every 30 ticks, per-cluster `r`, `J`, `r × J`, and
+  the resulting angular-velocity delta for chassis contacts.
+- Client ball prediction: in single-client freeplay, client/server ball
+  position delta < 1 cm and velocity delta < 0.05 m/s during normal play; no
+  silent > 0.25 m correction without a reset/goal reason.
+- Tick math: `simulationTick` 120, `network_tick` 60; `air_time_seconds`,
+  phase timers, boost drain, and pad display use 120 or per-second values and
+  match wall time.
 - `arena.goal.detected`: server row, score delta 1, ball reset.
 
 Bad events:
 
-- pushback with `into_surface < 0`;
+- pushback with `into_surface < 0` or `delta_v_mps > into_surface_mps`;
+- `vehicle.flip` angular speed above the live cap, or a completed dodge under
+  ~350° when no cancel was requested;
+- `vehicle.rest.edge` (an edge/corner is not an accepted rest);
+- containment correction that moves a car from the goal recess to `|x| < 51.2`
+  without a server reset/goal;
+- a no-input full dodge whose actual landing rotation is outside 340–370°;
+- `vehicle.side.recovery` that fires before `cooldown_until_tick`, does not
+  choose the nearest face, or does not end on wheels/roof within 0.5 s;
+- `vehicle.stick` with zero wheel contacts before the 7-tick grace or a grace
+  row with `grace_ticks > 7`;
 - `vehicle.physics.bounce_detected` with `rebound_mps > 0.05`;
 - lateral slip that cancels all sideways velocity in one tick without load;
 - client-only score or ball teleport;
+- client ball contact with `car_velocity_before = [0,0,0]` (the mirror car);
+- `arena.ball.hard_resync` without a `reason`, or at < 0.25 m without a server
+  reset/goal;
+- client/server ball divergence > 0.25 m without a reset/goal reason;
+- car event airtime/phase timers that are 2× wall time (60 Hz math on a 120 tick);
 - ball out of bounds without `arena.ball.reset`.
+
+Baseline run `20261204_030120` (gen 1017, visible, client+server):
+
+- 109 `vehicle.flip`; completed rotations 228.6°, 229.9°, 142.2° at cap 5.5 —
+  no full flip.
+- 47 dodges; 9 `vehicle.landing.edge`; 9 rests (all on wheels); 7
+  `vehicle.side.recovery` (up 0.36 → 0.96 → 0.99), so edge assist fires but the
+  target is world up, not the contact normal.
+- 151 `vehicle.stick` samples at scale 2.5; wheel contacts fall 4 → 1, then
+  adhesion is zero.
+- 90 client `arena.ball.contact` vs 29 server. **All 90 client rows have
+  `car_velocity_before = [0,0,0]`; all 29 server rows are nonzero** — the client
+  ball is hitting the server-mirror car.
+- Repeated `arena.ball.hard_resync` at ~4.3 m, one at **50.34 m** (`t=483.49`);
+  52 m client/server ball position divergence at `t=483.57` (client at spawn,
+  server at `(-50.2, 13.7, 1.33)`); client ball acceleration spikes
+  50.4/50.3 m/s² at `t=483.5`.
+- `simulationTick` slope ~119.5/s, confirming the physics island is already
+  120 Hz.
+- 16 `vehicle.camera.follow` samples with `collision_hit` (the camera probe is
+  working).
 
 Deterministic scenarios (RocketSim differential, same 120 Hz inputs):
 
@@ -251,7 +553,11 @@ Deterministic scenarios (RocketSim differential, same 120 Hz inputs):
 | flat throttle 0→5 s | car pos/vel/orientation | 1 cm, 0.01 m/s, 0.1° |
 | powerslide turn | yaw, lateral slip, speed | 0.1 rad/s, 0.05 m/s |
 | boost straight to supersonic | speed, distance | 0.05 m/s, 0.05 m |
-| jump + dodge + cancel | pose, angular velocity, linear velocity | 0.1°, 0.05 rad/s, 0.01 m/s |
+| jump + dodge (no cancel) | actual rotation, cap, linear velocity | >=350°, cap ±0.1, 0.01 m/s |
+| jump + dodge + cancel | `cancel_scale` trace, spin, orientation, linear velocity | smooth, no instant zero, 0.1°/0.05 rad/s |
+| powerslide 180° at 10/15/20 m/s | time, radius, yaw | tighter than normal, 0.1 rad/s |
+| wall/ceiling run | wheel contacts, grace, stick scale | no zero-contact drop inside grace |
+| freeplay ball hit/dribble | client/server position/velocity delta | 1 cm, 0.01 m/s |
 | flat/edge/one-wheel landing | rebound, wheel mask, penetration | rebound 0, mask correct, 0 |
 | wall climb, ceiling traverse | contact mask, speed | 0.1 m/s |
 | ball rest hit, wall bounce, goal | ball pos/vel, contact count | 1 cm, 0.01 m/s, 1 contact |
@@ -261,18 +567,55 @@ the differential harness alone is not acceptance.
 
 ## 15. Remaining gaps (implementation order)
 
-1. Pushback fix (approach-only / RocketSim form) and bounce evidence.
-2. Wheel friction scale/circle and `tire.mu` wiring.
-3. Wheel width + ray/sphere/chassis debug view.
-4. 120 Hz car+ball step and §3 ordering.
-5. Persistent contacts, warm start, per-point `r`, angular sleep.
-6. Ball spin/contact and server authority evidence.
-7. Goal detection and reset proof.
-8. Remove wall-drive `solverLoss` after measurement.
-9. Differential harness and gold baseline.
+1. **Dodge rotation and cancel (P0).** Time-based torque, car-local axis,
+   proportional cancel, actual rotation evidence, and residual-spin damping are
+   in. Remaining: tune the 9.5 cap and `vehicle_cancel` rate against the
+   creator's full-flip feel and prove actual landing rotation.
+2. **Ball authority and prediction (P0).** Server authority, local-predicted
+   ball, mirror-car exclusion, per-contact pose diagnostics, and the
+   velocity-preserving correction are in. Hard snap is limited to a detected
+   server reset pose or a >25 m safety divergence and records `reason`.
+   Remaining: prove client/server convergence in single-client freeplay and
+   decide whether replay is still needed. Baseline: 90/90 client contacts with
+   zero car velocity, 29/29 server nonzero, 52 m divergence.
+3. **120 Hz unification (P0).** The 120 island, vehicle callback, and ball
+   already run at 120; the old double `rlParityWheels` call is gone and the
+   remaining call is compute-then-apply. The 60 Hz math audit is done
+   (`air_time_seconds`/120, boost `tickScale = dt*60`). Remaining: the
+   differential proof.
+4. **Edge recovery (P1).** Rocking threshold, 24-tick debounce, 240-tick
+   cooldown, and nearest-face target are in; no `vehicle.rest.edge`.
+   Remaining: prove the car ends on wheels or roof.
+5. **Powerslide steering curve (P1).** Blend RocketSim's
+   `POWERSLIDE_STEER_ANGLE_FROM_SPEED_CURVE` by `handbrakeVal`; add the
+   handbrake long/lat friction factors. Baseline: only the normal curve is used.
+6. **Wall adhesion continuity (P1).** Bounded 2–4 tick grace from the last
+   contact normal; per-wheel ray/normal/suspension logging. Baseline: contacts
+   fall 4 → 1 → zero.
+7. **Friction circle cap (P2).** Bullet's `maximp = load × dt × frictionSlip`
+   on the shared solver path.
+8. **Goal detection and reset proof (P2).** Server-only score; harness proof.
+9. **Remove wall-drive `solverLoss`** after 3/6 measurement.
+10. **Differential harness and gold baseline (P2).**
 
-Items 6–7 may land in the same build as 4–5 if the solver is stable; otherwise
-they are separate slices.
+Completed (2026-12-04 batch A gen 1024; batch B gen 1026, runtime proof
+pending): air-control cap is 5.5 in both profiles (dodge stays 9.5);
+`vehicle.landing` carries actual rotation through touchdown; cancel has
+exponential residual-spin damping with `vehicle_cancel`; roof/chassis stick
+righting is allowed without wheel contact; `containArenaVehicle` clamps to the
+nearest valid region; `vehicle.stick` carries per-wheel ray data with a 7-tick
+grace; edge recovery runs while rocking with a 240-tick cooldown and a
+nearest-face target; `vehicle.contact.torque` logs `r`/`J`/`r × J`;
+`arena.ball.contact` carries the per-contact poses/ticks and the ball uses a
+velocity-preserving position correction; `rlParityWheels` is compute-then-apply;
+and the build worker fails closed on live-source drift. Remaining: creator feel
+proof, the controlled save-during-build failure-path proof, the persistent
+manifold set, and the differential harness.
+
+Completed earlier: pushback `min(into_surface, …)`, RocketSim lateral friction scale,
+wheel width/debug view, persistent warm-started contacts, per-point lever arms,
+linear+angular sleep. These already run inside the 120 Hz island; the
+"60 Hz" wording in the earlier draft was wrong.
 
 ## 16. Decisions and non-goals
 
@@ -280,6 +623,61 @@ they are separate slices.
   properties first; a Bullet car/ball island remains the documented fallback
   (`bullet-vs-mimita-parity-audit.md`) if the differential harness cannot match.
 - Do not add cylinder colliders for wheels; RL uses rays.
-- Do not add scripted righting, stickiness, or speed compensation to hide a
-  contact defect.
+- Bounded edge recovery is an explicit creator decision, not a substitute for
+  contact physics: it applies only while rocking (speed < 2.5 m/s, angular
+  < 3.0 rad/s) on a supported pose that is not a common four-wheel plane and not
+  flat on the roof, after 24 ticks, with a 240-tick cooldown, and applies a
+  torque + small hop toward the nearest stable face — never a pose snap. The
+  trigger lives in the profile (`manualRightingEnabled`) and every application
+  logs
+  `vehicle.side.recovery`.
+- Do not use speed compensation or pose snapping to hide a contact defect.
 - Keep the creator-accepted controls and the current no-wheel-bounce decision.
+
+## 17. Path to accepted 1:1
+
+**Phase 1 — dodge (P0).** Remove the 360° termination, make torque time-based,
+apply it in the car-local frame, remove post-flip damping, make cancel
+proportional, default cap 9.5 and live-tunable. Acceptance: `vehicle.flip`
+actual rotation ≥350° for a full dodge, cap matches the live value, cancel
+`cancel_scale` is smooth, linear dodge speed unchanged. This is independent of
+networking and can land first.
+
+**Phase 2 — ball prediction (P0).** Keep the server authoritative and the
+client predicting. Make the client ball collide with the local predicted car,
+not the server mirror. Replace the 0.15 position mix and 4 m hard snap with a
+replay or velocity-preserving correction; snap only on a server reset/goal.
+Acceptance: single-client freeplay client/server ball delta <1 cm / 0.05 m/s
+during normal play; no >0.25 m correction without a reset/goal; one server
+contact per hit; roof dribble is stable. This is not client-owned state; it is
+a deterministic prediction of the same 120 Hz ball.
+
+**Phase 3 — 120 Hz unification (P0).** The island, vehicle callback, and ball
+already run at 120. Remove the 240 Hz double `rlParityWheels` call, split the
+remaining call into RocketSim's two passes, and audit the 60 Hz math. Acceptance:
+one car step per 120 tick, `simulationTick` 120/network 60, deterministic
+differential against RocketSim, flat throttle/dodge/landing/wall/ball within
+§14 tolerances, tick budget measured.
+
+**Phase 4 — edge, wall, powerslide (P1).** Contact-normal edge recovery
+(no `vehicle.rest.edge`), 2–4 tick adhesion grace with per-wheel evidence, and
+the powerslide steering curve. Acceptance: no stuck corner; wall/ceiling drive
+keeps contact; medium-speed powerslide U-turn is tighter than normal steering.
+
+**Phase 5 — N players and goals (P1/P2).** The same authority table with remote
+cars; server-only score; goal reset proof. Freeplay is the single-client case of
+the same contract, not a special architecture.
+
+**Definition of done.** Every §14 scenario is green at 120 Hz, the client/server
+ball delta is within tolerance in freeplay, no bad event fires outside a
+documented failure path, the creator drives freeplay (including a roof dribble
+and a goal) and accepts the feel, and the gold run is pinned.
+
+**Why single-client freeplay should be exact.** With one client there is no
+network latency: the server and client both run the same 120 Hz car and ball,
+the server adopts the client car pose, and the client predicts from the same
+constants. Any visible difference is a bug (ownership/reconciliation/order),
+not an inherent cost of server authority. The 90/90 client ball contacts with
+`car_velocity_before = [0,0,0]` (vs 29/29 nonzero on the server), the 52 m
+divergence, and the repeated 4.3 m resyncs are exactly such bugs, not a reason
+to make the client authoritative.

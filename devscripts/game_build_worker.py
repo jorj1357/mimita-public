@@ -150,6 +150,11 @@ INCLUDE_DIRS = [
     "external/recastnavigation/Recast/Include",
     "external/recastnavigation/Detour/Include",
     "external/recastnavigation/DetourTileCache/Include",
+    "external/luau/Common/include",
+    "external/luau/Ast/include",
+    "external/luau/Bytecode/include",
+    "external/luau/Compiler/include",
+    "external/luau/VM/include",
 ]
 
 DEFINE_FLAGS = [
@@ -1055,6 +1060,53 @@ def verify_coherent(root: Path, sources: list[dict]) -> list[str]:
                 continue
         if sha256_file(path) != item["sha256"]:
             errors.append(f"changed during build: {item['path']}")
+    return errors
+
+
+def verify_live_sources(root: Path, sources: list[dict],
+                        headers: list[dict] | None = None,
+                        limit: int = 20) -> list[str]:
+    """Fail closed when a live save postdates the snapshot the build compiled.
+
+    The snapshot is intentionally frozen, so a save after the manifest scan is
+    not in the compiled DLL. Publishing that generation would silently omit the
+    edit and its change report. Compare the live tree to the manifest instead;
+    the caller reports `source_changed_during_build` and the agent retries.
+    """
+    errors: list[str] = []
+    for item in [*sources, *(headers or [])]:
+        rel = str(item.get("path") or "")
+        expected = str(item.get("sha256") or "")
+        if not rel or not expected:
+            continue
+        path = root / rel
+        # Fast path: an unchanged size+mtime cannot have been replaced by a
+        # normal editor save. Hash only when the stat differs so the check is
+        # cheap on a clean tree and still catches a content change.
+        expected_size = item.get("size")
+        expected_mtime = item.get("mtime_ns")
+        try:
+            stat = path.stat()
+        except OSError:
+            errors.append(f"live source missing: {rel}")
+            if len(errors) >= limit:
+                break
+            continue
+        if (expected_size is not None and expected_mtime is not None
+                and stat.st_size == expected_size
+                and stat.st_mtime_ns == expected_mtime):
+            continue
+        try:
+            actual = sha256_file(path)
+        except OSError:
+            errors.append(f"live source missing: {rel}")
+        else:
+            if actual != expected:
+                errors.append(
+                    f"live source changed during build: {rel} "
+                    f"(expected {expected[:12]} got {actual[:12]})")
+        if len(errors) >= limit:
+            break
     return errors
 
 
@@ -3243,6 +3295,32 @@ def build(args: argparse.Namespace) -> int:
         emit_result({"status": "failed", "phase": "coherence_validation",
                      "error": message, "build_attempt_id": attempt_id,
                      "revision": revision, "paths": final_errors[:20]})
+        print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
+        return 2
+
+    live_errors = verify_live_sources(
+        ROOT, sources, manifest.get("headers", []))
+    if live_errors:
+        message = f"source_changed_during_build: {live_errors[0]}"
+        for error in live_errors:
+            progress.log(f"[GAME BUILD] {error}")
+        try:
+            staging.unlink()
+        except OSError:
+            pass
+        progress.finish(
+            "coherence_failed", compile_s=compile_seconds,
+            link_s=link_seconds,
+            validation_seconds=round(time.monotonic() - validation_started, 3),
+            failed_phase="coherence_validation", error=message,
+            errors=live_errors[:20])
+        write_last_attempt("failed", "coherence_validation", error=message,
+                           errors=live_errors[:20],
+                           compile_seconds=compile_seconds,
+                           link_seconds=link_seconds)
+        emit_result({"status": "failed", "phase": "coherence_validation",
+                     "error": message, "build_attempt_id": attempt_id,
+                     "revision": revision, "paths": live_errors[:20]})
         print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
         return 2
 

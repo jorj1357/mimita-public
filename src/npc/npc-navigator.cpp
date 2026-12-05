@@ -1645,7 +1645,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
             result.recastFailure = recast.failure;
 
             if (navBackend == RecastBackend::Recast && recast.success &&
-                !recast.points.empty()) {
+                !recast.partial && !recast.points.empty()) {
                 std::vector<glm::vec3> recastPlan = recast.points;
                 // The straight path starts at the projected actor position;
                 // drop it when it is already within arrival range.

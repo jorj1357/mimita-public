@@ -67,9 +67,10 @@ fixed unless the user changes them.
    line. Rate-limited.
 6. **Per-world overrides win** over shipped defaults; adding a field preserves
    existing values; a fork explicitly chooses inherit vs reset.
-7. **Luau last, and gated.** No interpreter exists today. The monster-authoring
-   spec currently forbids downloaded scripts; enabling authored server/client
-   scripts is a human decision before any implementation.
+7. **Luau last, with dependency and sandbox review.** No interpreter exists
+   today. The user selected Luau for authored worlds and editor automation;
+   the upstream package/build spike and hostile-script acceptance must pass
+   before implementation. Unapproved shared/downloaded scripts remain denied.
 
 ## User-ask coverage check
 
@@ -91,7 +92,7 @@ Every phrase the user named, its owner, and current status.
 | NPC chat by emotion / random JSON | `docs/specs/creators/npc-dialogue-and-shop.md`, `issue-761c7ed90bd5`, `src/gui/hud/chat-bubble.cpp` | 5 | Spec written 2026-11-29; not implemented |
 | Solid colors / wood PNG over blocks / N material layers with UV | `docs/specs/creators/materials-and-surface-sounds.md` | 2 | Spec written 2026-11-29; not implemented |
 | Surface footstep sounds | `docs/specs/creators/materials-and-surface-sounds.md`, `src/audio/audio.cpp` | 6 | Spec written; generic walk1-4 only in code |
-| Luau server/client scripts, trigger volumes, skybox change | `docs/specs/mods/luau-scripting.md` (DRAFT, human-gated) | 7 | Spec written 2026-11-29; **human gate before any implementation** |
+| Luau server/client scripts, trigger volumes, skybox change | `docs/specs/mods/luau-scripting.md` (DRAFT; dependency and sandbox review pending) | 7 | User-selected direction; runtime not implemented; security and build proof pending |
 | NPC movement | `docs/architecture/player-npc-systems/npc-movement.md` | — | Another agent; out of scope |
 
 ## Slices
@@ -197,7 +198,7 @@ Each slice: goal, owner spec, primary paths, acceptance, proof. Status is as of
 - **Acceptance:** walking on a wood-material surface plays the wood set; default
   remains on unmapped surfaces.
 
-### Slice 7 — Luau scripting (last; needs a human gate)
+### Slice 7 — Luau scripting (last; dependency and sandbox review required)
 
 - **Goal:** authored server and client scripts; server scripts run authoritatively
   and emit events, client scripts run locally for VFX; trigger volumes fire
@@ -205,9 +206,12 @@ Each slice: goal, owner spec, primary paths, acceptance, proof. Status is as of
   reuse for arm-flip smoothing.
 - **Spec:** `docs/specs/mods/luau-scripting.md` (DRAFT; good/bad event contract,
   sandbox caps, capability API, approval).
-- **Blocker:** no interpreter in `external/`; `docs/specs/creators/monster-authoring.md`
-  forbids downloaded scripts. Enabling authored local scripts is a spec change
-  requiring human approval before implementation.
+- **Implementation prerequisite:** no interpreter is currently in `external/`.
+  The user has selected Luau for in-game world authoring and editor automation;
+  integrate the pinned upstream candidate only after its license/build review,
+  capability-owner review, and hostile-script/sandbox acceptance. Shared or
+  downloaded scripts still require explicit pinned-revision approval and may
+  not execute as native binaries.
 - **Acceptance:** one script fires `onTouch` from a trigger volume and changes
   the client skybox; server and client scripts are visibly distinct.
 
@@ -234,13 +238,15 @@ Closed 2026-11-29 by `rpg-spec-author` (creator workflow, per user request):
   `docs/specs/creators/monster-authoring.md`.
 - **Per-world overrides** → `docs/specs/world-projects/world-overrides.md`.
 - **Inventory screen** → `docs/specs/gui/inventory.md`.
-- **Luau** → `docs/specs/mods/luau-scripting.md` (DRAFT, human gate).
+- **Luau** → `docs/specs/mods/luau-scripting.md` (DRAFT; upstream dependency and sandbox review pending).
 
 Still open:
 
 1. **RPG weapon effects** (slice 1/2): how `docs/specs/effects/effects.md`
    definitions bind to authored weapons and their active frames.
-2. **Luau decision** (slice 7): human approval to allow authored scripts.
+2. **Luau implementation** (slice 7): upstream dependency/build spike, owner
+   review, and hostile-script sandbox acceptance before any authored script
+   executes.
 
 ## Execution order (critical path)
 
@@ -251,7 +257,7 @@ Slice 1 (goblin spawn+look+death+reward)  ── needs Slice 0 for reward write
 Slice 2 (authoring: world/skybox/materials)  ── independent, parallel
 Slice 5 (NPC chat)  ── independent, parallel
 Slice 6 (surface footsteps)  ── depends on Slice 2 material ids
-Slice 7 (Luau)  ── last, after human gate
+Slice 7 (Luau)  ── last, after dependency and sandbox review
 ```
 
 Recommended first five, in order:
@@ -276,3 +282,11 @@ Recommended first five, in order:
 - Plan/content changelog: `docs/changelog/2026-11-29/20261129_1915-rpg-vertical-plan-and-goblin-content.md`
 - Economy/security context: `issue-29115dfd03db`
 - NPC chat exploration: `issue-761c7ed90bd5`
+
+## Decision log
+
+- 2026-12-04 — Luau is the selected in-game scripting direction for authored
+  worlds and editor automation. The prior product-direction human gate is
+  resolved by the user's explicit request; dependency integration and sandbox
+  safety reviews remain prerequisites. See `issue-5534074d9309` and
+  `docs/specs/mods/luau-scripting.md`.

@@ -61,7 +61,8 @@ public:
                      const std::string& version,
                      std::string& outMapJson,
                      WorldProjectVersion* outVersion = nullptr,
-                     std::string* error = nullptr);
+                     std::string* error = nullptr,
+                     std::vector<WorldProjectScriptDocument>* outScripts = nullptr);
     bool checkout(const std::string& projectId,
                   const std::string& version,
                   std::string* error = nullptr);
@@ -72,6 +73,15 @@ public:
     bool writeWorking(const std::string& projectId,
                       const std::string& mapJson,
                       std::string* error = nullptr);
+    bool readWorkingScripts(const std::string& projectId,
+                            std::vector<WorldProjectScriptDocument>& out,
+                            std::string* error = nullptr);
+    bool writeWorkingScripts(
+        const std::string& projectId,
+        const std::vector<WorldProjectScriptDocument>& scripts,
+        std::string* error = nullptr);
+    std::string workingTreeHash(const std::string& projectId,
+                                std::string* error = nullptr);
 
     bool exportPackage(const std::string& projectId,
                        const std::string& version,

@@ -2285,3 +2285,46 @@ Update: this issue is now linked by new reports issue-52c98d955e08 (pin current 
 ### 2026-12-04T01:36:17.669Z — rl-arena-visual
 
 2026-12-04 RL arena visual fix (P6). The 90-degree rotation came from replacing the tracked map asset assets/maps/rl_arena.glb with the raw RocketSim export assets/maps/rl/arena.glb. The two files have identical BIN data; only the 16 node rotation quaternions [0.5,0.5,0.5,0.5] differ. loadWorldFromGLB applies node rotations verbatim and does not convert glTF Y-up to Z-up, so the raw copy tipped the shell: run 20261204_010450 reported map.load-success z bounds +-59.99995 versus the pre-copy run 20261203_230348 bounds -1..21.75. Restored the tracked asset and baked one stadium_wall material (baseColorFactor [0.70,0.74,0.80,1], doubleSided) into all 16 primitives via devscripts/rl-arena-material.py so the shell does not fall back to the near-black wallv2 texture. The asset now validates: 16 nodes, Z-up bounds x +-60, y +-41.07, z -0.133..20.755. Asset-only, no DLL build; runtime visibility and feel still need the creator's live run.
+
+## Scheduled independent review
+
+### 2026-12-04T18:26:33.485Z — creator-studio-goal
+
+A bounded independent review was queued as wake wake-25eae972b756 after 1303 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-04T18:34:46.114Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent review by issue-review-sweeper (wake wake-25eae972b756), 2026-12-04T18:35Z. Read-only: no source edit, build, close, or fix claim; I only read coordination state, build metadata, source/snapshot hashes, and existing journals. I did not start, stop, or adopt any runtime.
+
+READINESS / PROOF / LINKAGE. Readiness is TRUE (8/8; state in_review; owner codex_disaster_rpg_ideas; one open task task-rl-boost-smooth-proof-20261129). The parent evidence summary still points to evidence-e40bca4983b4 (id 77, build_generation=953, run 20261202_054347, required only vehicle.physics.tick) - no newer evidence row was linked. The task proof row id 123 (task-proof-b20c94373d34) is still status=runtime_proven / result=unproven, game_generation=856, empty run_id/journal_path/verified_utc; its recorded source_hashes (vehicle-system.cpp 4384c79d, scenario 0c625008) are both stale. The authored scenario file is now sha256 78f4168a and still declares launch map arena2, launch_mode 60, visible; all 9 vehicle-freeplay runs today are map rl_arena, so the task scenario has still not been run.
+
+BUILD / EVIDENCE IDENTITY (observed). Published game DLL is generation 1031, code_hash 2a26fafc7bad63da344ce874a8bdf2302d3456200f1aa224f36d2679fb22f837, ready 2026-12-04T18:13:31.894Z (build/game/ready.json); its change_report lists only src/luau/luau-commands.cpp, src/mapeditor/map-editor.cpp, src/luau/luau-code-editor.cpp (plus header), no vehicle source. Current working-tree vehicle/input files exactly equal the gen-1031 build snapshot .dev/build-snapshots/game-dll-20261204T181252248927Z-a2f288/source: vehicle-system.cpp 4a13ce054b25, vehicle-types.h e6fce29c, vehicle-commands.cpp 62f467ba, vehicle-system.h 7e065009, rl-constants.h 8591901d, gamepad-input.cpp 9f6cdf7f. The same vehicle hashes also appear in the gen-1026 snapshot (052350Z) and the gen-1030 snapshot (173050Z). So the published gen-1031 DLL vehicle behavior is attributable to current working source.
+
+NEWEST DRIVEN JOURNAL. Run 20261204_045715 (parallel_agent_test, profile vehicle-freeplay, map rl_arena, gen 1024, game-g1024.dll sha 4e46f280, server only). Journal logs/2026-12-04/20261204_045715/server-01/events-0004.jsonl, t=0-2889.6s. Its build snapshot (045159Z) has vehicle-system.cpp 127e61a3, which is DIFF from current 4a13ce05; it predates the current two-pass wheel-force code.
+
+NEWER RUN ON CURRENT VEHICLE SOURCE WAS IDLE. Run 20261204_053022 (gen 1026, dll a7adc4d2, snapshot 052350Z = current vehicle source; server+client). Its retained server segment events-0009 (t=0-2594s) has only 22 vehicle.attitude samples, all at t<=1.1s during spawn, 2 spawn vehicle.rest, and 0 vehicle.landing. No attitude appears after t~1.1s, so I cannot show the car was ever driven on current source. Earliest segments 0000-0008 are absent (rotated), so early content is unrecoverable.
+
+NEWEST GEN-1030 ATTEMPTS FAILED TO SEAT A DRIVER. 20261204_173943 (stopped) and 20261204_174051 (failed, test client never produced vehicle.input.local / no seated local driver) on gen 1030 show no vehicle.entered/auto_seat/input.local/attitude/state events on either side. So there is no driven vehicle evidence on gen 1030/1031.
+
+OBSERVED FACTS (gen-1024 run 045715, server-authoritative, agent-injected input).
+1) Landings clean: 5 vehicle.landing, ALL contact_parts=wheels, settled_on_wheels=true, wheel_mask=15, surface_normal_z=1.0, max_penetration_m=0.0, tilt 0.71-0.73 deg.
+2) Rest clean: 8 vehicle.rest, all wheels, tilted=false, wheel_mask=15, up_dot_world_up~0.99992; 5 vehicle.settle with grounded_count=4, angular_speed=0, vz=0.
+3) Grounded attitude: 904 vehicle.attitude; 95 grounded samples, ALL tilt<10 deg; 0 grounded samples >1 mm penetration; max max_penetration_m across the run is 0.0.
+4) Air-roll: 37 roll_meaningful samples, 0 roll_agrees=false. Yaw unmeasured: 0 yaw_meaningful samples.
+5) Stability: 0 vehicle.jitter, 0 vehicle.penetration, 0 vehicle.out_of_world, 0 vehicle.rest.tilted, 0 vehicle.aircontrol.mismatch.
+6) Flips/dodges executed: 6 vehicle.flip; flip sequences report ~365-428 deg in 0.65 s; jumps at t=325.9 and 610.2.
+7) No ball behavior: 0 arena.ball.contact, 0 arena.goal, 0 arena.goal.reset; ball spawned once and was never touched.
+8) No boost held: 0 vehicle.state samples with boost_input>=0.99; input was server-injected (vehicle.input.server shows throttle=1.0 at t=299.5), not a physical controller.
+9) Gen-1026 run 053022 client had no trigger input either: latest-segment 865 input.gamepad.state samples, max raw_throttle_axis 1.5e-5, max normalized throttle 0, max brake 0.
+
+CONTRARY / IMPROVED EVIDENCE. Gen 1024 is the cleanest flat-ground landing/rest evidence seen on this issue: 5/5 wheel landings, 8/8 wheel rests, 95/95 grounded samples under 10 deg, 0 grounded penetration, 0 jitter/out_of_world/rest.tilted, and 37/37 roll agreement. This is real progress versus the gen-945/952/953 side-rest and out_of_world reports. But it is one vehicle-system.cpp revision behind current source, and the current source adds a two-pass RocketSim wheel-force application plus a 7-tick stick grace (+101/-28 lines vs 127e61a3), which no driven journal exercises.
+
+INFERENCE / UNCERTAINTY. High confidence on the run-045715 counts and on the current-source identity with gen 1031 (snapshot hash match). Medium confidence that the gen-1024 cleanliness would persist after the two-pass change; unmeasured, cannot be assumed. The pruned early segments of run 053022 mean I cannot prove no driving occurred, only that retained samples show an idle car. I did not visually confirm anything and did not start/stop/adopt any run.
+
+NEXT DISCRIMINATING CHECK (pinned published gen 1031+). (a) Seat a local driver in a vehicle-freeplay pair on gen 1031 (the gen-1030 attempts failed with no vehicle.input.local), then run devscripts/scenarios/rocket_boost_smooth_v1.json exactly as authored (arena2, launch_mode 60, visible) and require jitter.verdict.vehicle.matches=true, every jitter.window vehicle.accel_max_m<=0.05 and raw_lag_max_m<=0.25, zero vehicle.jitter/penetration/out_of_world/rest.tilted, and boost_input==1 for >=30 samples. (b) On that same pinned gen, land from a big air onto flat ground and require all grounded samples settled_on_wheels=true, tilt<10, wheel_mask=15, max_penetration_m<=0.001 within 1 s, while logging yaw samples. (c) Press R2/L2 and require throttle>=0.9 / brake>=0.9 in the same input.gamepad.state sample. (d) Link that passing run as parent evidence with required_events that prove behavior (e.g. arena.ball.contact + arena.goal.reset), not only vehicle.physics.tick.
+
+COLD-HANDOFF STATUS. No fix claimed. Issue remains needs-evidence / in_review with readiness=true. Confidence: high on the gen-1024 observed counts and current-source identity; medium on whether the two-pass change preserves them; low on controller trigger, yaw, ball containment/scoring, and any behavior on the authored arena2 scenario (all unmeasured on current source).

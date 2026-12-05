@@ -55,14 +55,30 @@ HEADER_EXCLUDE_DIRS = {
     ".git", ".dev", "build", "dist", "node_modules", ".venv", "__pycache__",
 }
 HEADER_SUFFIXES = (".h", ".hpp", ".hh", ".hxx", ".inl", ".ipp")
-HEADER_ROOTS = ("src", "include")
+HEADER_ROOTS = (
+    "src",
+    "include",
+    "external/libjuice/include",
+    "external/manifold-prebuilt/include",
+    "external/recastnavigation/Detour/Include",
+    "external/recastnavigation/Detour/Source",
+    "external/recastnavigation/DetourTileCache/Include",
+    "external/recastnavigation/DetourTileCache/Source",
+    "external/recastnavigation/Recast/Include",
+    "external/recastnavigation/Recast/Source",
+    "external/luau/Common",
+    "external/luau/Ast",
+    "external/luau/Bytecode",
+    "external/luau/Compiler",
+    "external/luau/VM",
+)
 ALLOWED_OWNERS = {"game", "resident", "bootstrap", "launcher", "tool", "test", "vendor"}
 _INVENTORY_CACHE: dict[tuple[Path, str], tuple[tuple[str, ...], dict[str, int]]] = {}
 _INVENTORY_WATCHERS: dict[Path, "_DirectoryChangeWatcher"] = {}
 _INVENTORY_WATCHER_CURSORS: dict[tuple[Path, str], int] = {}
 _HASH_WATCHER_CURSORS: dict[Path, int] = {}
 _HASH_WATCHER_CURSOR_LOCK = threading.Lock()
-INVENTORY_CACHE_SCHEMA = 1
+INVENTORY_CACHE_SCHEMA = 2
 OWNER_RESOLVER_CACHE_SCHEMA = 1
 
 

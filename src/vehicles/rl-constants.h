@@ -189,6 +189,12 @@ constexpr std::array<LinearPoint, 6> kSteerAngleFromSpeed{{
     {0.0f, 0.53356f}, {5.0f, 0.31930f}, {10.0f, 0.18203f},
     {15.0f, 0.10570f}, {17.5f, 0.08507f}, {30.0f, 0.03454f}}};
 
+// RocketSim POWERSLIDE_STEER_ANGLE_FROM_SPEED_CURVE (2500 uu/s = 25 m/s).
+// RocketSim blends this with the normal curve by handbrakeVal; at medium speed
+// it is larger, which is what makes a powerslide U-turn tight.
+constexpr std::array<LinearPoint, 2> kPowerslideSteerAngleFromSpeed{{
+    {0.0f, 0.39235f}, {25.0f, 0.12610f}}};
+
 // Input: sideSpeed / (sideSpeed + forwardSpeed). Output: lateral friction.
 constexpr std::array<LinearPoint, 2> kLateralFriction{{
     {0.0f, 1.0f}, {1.0f, 0.2f}}};

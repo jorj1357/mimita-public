@@ -214,6 +214,75 @@ The native owner is now `src/worldproject/world-project-store.*`:
 - `worldproject` terminal commands for create, open, save, fork, versions,
   export, import, drafts, recovery, and migration.
 
+### Script document content (target contract; implementation path recorded)
+
+World-project versions also contain creator-authored Luau source documents.
+`WorldProjectStore` remains the only writer: the working copy, recovery drafts,
+immutable versions, forks, and package import/export all preserve script IDs,
+metadata, source bytes, and hashes. Each version contains a deterministic
+script manifest with stable IDs, safe relative paths, byte lengths, SHA-256
+hashes, script context/kind, API version, and declared capabilities; source is
+UTF-8 text and never compiled bytecode or a native executable. Script entries
+are sorted by ID for canonical hashing. The complete project tree identity
+covers canonical map content, script manifest, and script source hashes.
+
+The project manifest stays at format 2. Version metadata carries an independent
+`version_schema`: schema 2 preserves current map-only version IDs and exact
+`tree_sha256` behavior; schema 3 is used for new revisions containing scripts.
+A schema-3 version ID and `tree_sha256` are the SHA-256 of canonical JSON with
+`schema`, the canonical map SHA-256, sorted dependency records, and script
+manifest entries sorted by stable script ID. Old schema-2 directories are never
+renamed or rewritten, and both schemas remain readable. A project with no
+scripts continues to produce schema-2 versions, preserving existing map-only
+behavior.
+
+Each script entry records `script_id`, canonical project-relative `.luau` path,
+kind, context, API version, sorted unique capabilities, source byte length, and
+source SHA-256. IDs are 1–64 ASCII letters, digits, `.`, `_`, or `-`; paths are
+relative, contain no `.`/`..` or empty components, and are unique. Source is
+valid UTF-8 text without NUL, at most 256 KiB per document, at most 64 documents
+and 4 MiB aggregate. The store derives the hash and byte length from source; it
+does not trust caller-supplied values. Source bytes live in the existing
+content-addressed `blobs/sha256` store; working, draft, version, and package
+manifests refer to those blobs by hash.
+
+Working-copy writes place and verify all content-addressed blobs first, then
+atomically replace the script manifest. A failed write leaves the old manifest
+and all its blobs readable. Version creation stages and verifies map, script
+manifest, metadata, and every blob before publishing the immutable version and
+advancing `project.head`. Draft promotion uses the same transaction and keeps
+the last good head on any error. Checkout and fork preserve script identity and
+populate a working script manifest. Package export includes referenced script
+blobs and file hashes; import validates every path, byte length, and hash before
+publishing any project directory. No script bytecode, native executable, or
+arbitrary filesystem path is project content.
+
+Implementation path: use the version-schema split above because it preserves
+every existing map-only ID and file while giving script-bearing content a
+complete, deterministic identity. Review on the world-project owner issue
+remains open for correction or dissent before broader sharing is enabled. The
+question on `issue-2ecdfa48ec44` received no store-owner response in the initial
+review window; the active Creator Studio implementation is proceeding under
+the coordination liveness rule. See the companion [code editor
+contract](../creator-tools/code-editor.md#open-decisions).
+
+### 2026-12-04 — Creator scripts share project version ownership
+
+Decision: project scripts are versioned text content owned by this store and
+covered by the complete project tree hash, including in working copies,
+recovery drafts, forks, and package import/export. Existing map-only revisions
+remain schema 2 and retain their original IDs. Script-bearing revisions use
+schema 3 and the complete tree hash as their ID; project manifest format stays
+2. See the bounded manifest and size/path rules above.
+
+Rationale: a place must reopen and export with the scripts that define its
+behavior; a separate script writer would split project identity and recovery.
+
+Evidence/context: user goal `issue-5534074d9309`; implementation-path review
+`issue-2ecdfa48ec44`; companion spec
+`docs/specs/creator-tools/code-editor.md`; current implementation in
+`src/worldproject/world-project-store.cpp`.
+
 `src/worldproject/world-edit-session.*` owns typed operations, per-property
 revisions, capability checks, same-property conflicts, independent-property
 merges, own/owner undo, acknowledgements, bounded replay, and snapshot
@@ -263,3 +332,60 @@ parent version, owner, contributor, title, visibility, root, and
 `source_unchanged:true`. It is the first step toward host-ordered live edit
 sessions; it does not by itself claim networked collaboration or trustless host
 behavior.
+
+
+## Creator Studio Luau document persistence (Phase 1)
+
+A world-project working copy may contain up to 64 Luau source documents, each
+at most 256 KiB and at most 4 MiB total. IDs are stable ASCII identifiers;
+paths are unique project-relative `.luau` paths. The stored manifest records
+kind, execution context, API version, sorted capabilities, byte length, and the
+SHA-256 of UTF-8 source. Source is stored in the project root's content-addressed
+`blobs/sha256` store. Invalid paths, duplicate IDs/paths, NUL or invalid UTF-8,
+excess size, and invalid kind/context pairs reject the edit.
+
+Map-only schema-2 revision IDs and files remain unchanged. A revision with
+scripts uses schema 3 and hashes canonical JSON containing the schema number,
+map hash, dependencies, and sorted script manifest. Checkout, fork, package
+export/import, and recovery drafts retain source blobs and verify hashes before
+making a revision current. Working manifests are written atomically after their
+blobs; the project head changes only after the complete immutable revision is
+read back and verified. Imported script blobs are placed in the same global
+content-addressed store used by version reads.
+
+`worldproject script-save <project-id> <script-id> <path> <source>` stores and
+versions one server-context world script. `script-open <project-id>
+<script-id>` loads the current working document into the existing in-game Luau
+scratchpad. `script-save-buffer` saves that loaded document through the same
+`WorldProjectStore` path, using the buffer's base source hash and project head
+as optimistic concurrency checks. A stale buffer is rejected without replacing
+the editor baseline or advancing the current project head. Re-saving an
+unchanged document is a no-op and must not create a redundant version. Phase 1
+persists source only: it does not parse or execute Luau and cannot yet change
+live gameplay.
+
+Good evidence events: `code_editor.script.document.persisted` contains
+`world_id`, `script_id`, revision, source hash, API version, capabilities,
+project revision, and operation ID after a verified version is made current.
+Bad evidence event: `code_editor.script.save_rejected` identifies read,
+validation, stale-head conflict, or persistence failure; the prior working
+manifest/head remain current and the editor buffer remains dirty. A successful
+buffer save updates the editor's base source hash and project head only after
+the verified version is current. Acceptance requires a pinned MiMITA EXE run
+that edits and saves in the scratchpad, reopens and checks out the same script
+with matching hashes, plus export/import and draft recovery round trips. No
+runtime proof is claimed until those captures succeed.
+
+Decision log (2026-12-04, issue `issue-2ecdfa48ec44`): preserve map-only schema-2
+IDs and add schema 3 only for script-bearing revisions. This keeps existing
+project IDs stable while allowing a complete-tree identity for scripts. The
+owner review request had no response at implementation time; this is the
+narrowest reversible implementation of the open storage decision. It does not
+enable public sharing or script execution.
+
+Decision log (2026-12-04, issue `issue-5534074d9309`): save project-backed
+scratchpad edits through `WorldProjectStore`, with source-hash and project-head
+conflict checks. Keep version creation and atomic working-copy writes in the
+existing store; only advance the editor baseline after the store verifies the
+new immutable revision. This closes the P0.2 open/run loop without introducing
+a second script writer.

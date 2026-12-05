@@ -14,6 +14,7 @@
 #include <functional>
 #include <GLFW/glfw3.h>
 #include "camera.h"
+#include "camera-collision-probe.h"
 #include "input/scenario-input.h"
 #include "input/input-poll.h"
 #include "input/gamepad-input.h"
@@ -1417,8 +1418,18 @@ void engineTickCamera(Engine& engine, float dt)
                     const glm::vec3 toCamera = camera.pos - target;
                     const float distance = glm::length(toCamera);
                     constexpr float kMinCarCameraDistance = 1.4f;
-                    const float desired =
-                        std::max(distance, kMinCarCameraDistance);
+                    // The minimum-distance floor must never push the camera back
+                    // through the surface the collision probe just found. This
+                    // was the "camera leaves the arena on walls/ceiling" bug:
+                    // smoothCollision pulled in, then this clamp pushed out.
+                    const float collisionLimit =
+                        cameraLastCollisionHit()
+                            ? std::max(0.45f,
+                                       cameraLastCollisionDistance() - 0.30f)
+                            : 1.0e9f;
+                    const float desired = std::min(
+                        std::max(distance, kMinCarCameraDistance),
+                        collisionLimit);
                     const float response = 1.0f - std::exp(-18.0f * dt);
                     sSmoothedVehicleCameraDistance = glm::mix(
                         sSmoothedVehicleCameraDistance, desired, response);
@@ -1446,7 +1457,14 @@ void engineTickCamera(Engine& engine, float dt)
                          {"speed_mps", speed},
                          {"extra_distance_m", glm::length(
                              sVehicleCameraFollowTarget - target)},
-                         {"expected_extra_m", speed * lagTau}},
+                         {"expected_extra_m", speed * lagTau},
+                         {"collision_hit", cameraLastCollisionHit()},
+                         {"collision_distance_m",
+                          cameraLastCollisionHit()
+                              ? cameraLastCollisionDistance()
+                              : 0.0f},
+                         {"camera_distance_m", glm::length(
+                             camera.pos - sVehicleCameraFollowTarget)}},
                         __FILE__, __LINE__, __func__);
                 }
             }

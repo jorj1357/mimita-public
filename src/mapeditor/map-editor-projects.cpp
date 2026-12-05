@@ -1,8 +1,10 @@
 // 2026-11-05
 #include "mapeditor/map-editor-projects.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -10,6 +12,8 @@
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "gamemode/map-config.h"
+#include "luau/luau-code-editor.h"
+#include "mapeditor/map-editor.h"
 #include "worldproject/world-project-sha256.h"
 #include "worldproject/world-project-store.h"
 
@@ -18,6 +22,7 @@ namespace {
 namespace fs = std::filesystem;
 using MimitaWorldProject::WorldProjectStore;
 using MimitaWorldProject::WorldProjectVersion;
+using MimitaWorldProject::WorldProjectScriptDocument;
 
 constexpr const char* kCreatorBaseMapPath = "assets/maps/arena1.glb";
 constexpr const char* kCreatorStarterFloorId = "floor_starter";
@@ -97,6 +102,93 @@ std::string manifestPath(const std::string& projectId)
             "project.json").string();
 }
 
+struct ScriptSaveResult {
+    std::string sourceHash;
+    std::string projectRevision;
+    bool alreadyCurrent = false;
+    bool rollbackSucceeded = true;
+};
+
+bool persistProjectScriptDocument(
+    const std::string& projectId,
+    WorldProjectScriptDocument document,
+    const std::string& expectedSourceHash,
+    const std::string& expectedProjectRevision,
+    ScriptSaveResult& out,
+    std::string& phase,
+    std::string& error)
+{
+    WorldProjectStore& store = WorldProjectStore::instance();
+    error.clear();
+    out.sourceHash = MimitaWorldProject::sha256Hex(document.source);
+    out.alreadyCurrent = false;
+    out.rollbackSucceeded = true;
+    MimitaWorldProject::WorldProjectManifest manifest;
+    phase = "read";
+    if (!store.readManifest(projectId, manifest, &error)) return false;
+    if (!expectedProjectRevision.empty() &&
+        expectedProjectRevision != manifest.head) {
+        phase = "conflict";
+        error = "project head changed; reopen the script before saving";
+        return false;
+    }
+
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!store.readWorkingScripts(projectId, scripts, &error)) return false;
+    const auto existing = std::find_if(scripts.begin(), scripts.end(),
+        [&](const auto& item) { return item.scriptId == document.scriptId; });
+    if (!expectedSourceHash.empty() &&
+        (existing == scripts.end() ||
+         existing->sourceSha256 != expectedSourceHash)) {
+        phase = "conflict";
+        error = "project script changed or was removed; reopen it before saving";
+        return false;
+    }
+    if (existing != scripts.end()) {
+        document.kind = existing->kind;
+        document.context = existing->context;
+        document.apiVersion = existing->apiVersion;
+        document.capabilities = existing->capabilities;
+    }
+    document.byteLength = document.source.size();
+    document.sourceSha256 = out.sourceHash;
+    if (existing != scripts.end() &&
+        existing->sourceSha256 == document.sourceSha256) {
+        out.projectRevision = manifest.head;
+        out.alreadyCurrent = true;
+        return true;
+    }
+
+    const std::vector<WorldProjectScriptDocument> previousScripts = scripts;
+    if (existing == scripts.end()) scripts.push_back(document);
+    else *existing = document;
+    phase = "validate";
+    if (!store.writeWorkingScripts(projectId, scripts, &error)) return false;
+
+    phase = "persist";
+    std::string mapJson;
+    std::string version;
+    if (!store.readWorking(projectId, mapJson, &error) ||
+        !store.saveVersion(projectId, "local", mapJson, "", &version, &error)) {
+        out.rollbackSucceeded =
+            store.writeWorkingScripts(projectId, previousScripts, nullptr);
+        if (!out.rollbackSucceeded)
+            error += "; previous script working copy could not be restored";
+        return false;
+    }
+
+    out.projectRevision = version;
+    const std::string operationId = WorldProjectStore::utcNow();
+    event("code_editor.script.document.persisted", projectId,
+          {{"world_id", projectId}, {"script_id", document.scriptId},
+           {"revision", version}, {"source_hash", out.sourceHash},
+           {"api_version", document.apiVersion},
+           {"capabilities", document.capabilities},
+           {"project_revision", out.projectRevision},
+           {"operation_id", operationId}});
+    return true;
+}
+
 bool fillResult(const std::string& projectId, const std::string& title,
                 CreatorProjectResult& out, std::string& error)
 {
@@ -126,6 +218,8 @@ bool openProject(const std::string& projectId, const std::string& version,
 {
     WorldProjectStore& store = WorldProjectStore::instance();
     std::string mapJson;
+    std::vector<WorldProjectScriptDocument> scripts;
+    bool restoreVersionScripts = !version.empty();
     if (version.empty()) {
         if (!store.readWorking(projectId, mapJson, &error)) {
             MimitaWorldProject::WorldProjectManifest manifest;
@@ -136,14 +230,17 @@ bool openProject(const std::string& projectId, const std::string& version,
                 return false;
             }
             if (!store.readVersion(projectId, manifest.head, mapJson, nullptr,
-                                   &error))
+                                   &error, &scripts))
                 return false;
+            restoreVersionScripts = true;
         }
-    } else if (!store.readVersion(projectId, version, mapJson, nullptr, &error)) {
+    } else if (!store.readVersion(projectId, version, mapJson, nullptr, &error,
+                                  &scripts)) {
         return false;
     }
 
-    if (!store.writeWorking(projectId, mapJson, &error))
+    if (!store.writeWorking(projectId, mapJson, &error) ||
+        (restoreVersionScripts && !store.writeWorkingScripts(projectId, scripts, &error)))
         return false;
     if (!MapConfigRegistry::instance().loadFromFile(projectId,
             workingPath(projectId))) {
@@ -405,8 +502,8 @@ void registerWorldProjectCommands()
     Terminal& terminal = Terminal::instance();
     terminal.registerCommand({
         "worldproject",
-        "Create, open, fork, save, export, or recover native world projects",
-        "worldproject <list|status|create <id> [title]|open <id> [version]|save [title]|fork <source> <new-id> [version]|fork_live <new-id> [title]|versions <id>|export <id> <dir> [version]|import <dir> [new-id]|drafts <id>|recover <id> <draft>|migrate>",
+        "Create, open, fork, save, script, export, or recover native world projects",
+        "worldproject <list|status|create <id> [title]|open <id> [version]|save [title]|script-save <project-id> <script-id> <path> <source>|script-save-buffer|script-open <project-id> <script-id>|fork <source> <new-id> [version]|fork_live <new-id> [title]|versions <id>|export <id> <dir> [version]|import <dir> [new-id]|drafts <id>|recover <id> <draft>|migrate>",
         [](const std::vector<std::string>& args) {
             WorldProjectStore& store = WorldProjectStore::instance();
             if (args.empty()) {
@@ -504,6 +601,134 @@ void registerWorldProjectCommands()
                        {"author", "local"}, {"root", store.root()}});
                 log("[WORLDPROJECT] saved " + gCurrentProjectId + " @" +
                     version.substr(0, 12));
+                return;
+            }
+
+            if (command == "script-save") {
+                if (args.size() < 5) {
+                    log("[WORLDPROJECT] script-save <project-id> <script-id> <path> <source>");
+                    return;
+                }
+                const std::string projectId = args[1];
+                const std::string scriptId = args[2];
+                std::string source;
+                for (size_t i = 4; i < args.size(); ++i) {
+                    if (!source.empty()) source += " ";
+                    source += args[i];
+                }
+                WorldProjectScriptDocument document;
+                document.scriptId = scriptId;
+                document.path = args[3];
+                document.kind = "world";
+                document.context = "server";
+                document.apiVersion = "1";
+                document.source = std::move(source);
+                ScriptSaveResult result;
+                std::string phase;
+                if (!persistProjectScriptDocument(projectId, std::move(document),
+                        "", "", result, phase, error)) {
+                    event("code_editor.script.save_rejected", projectId,
+                          {{"world_id", projectId}, {"script_id", scriptId},
+                           {"source_hash", result.sourceHash},
+                           {"phase", phase},
+                           {"reason", error},
+                           {"rollback_result", result.rollbackSucceeded}});
+                    log("[WORLDPROJECT] script save rejected: " + error);
+                    return;
+                }
+                log("[WORLDPROJECT] script saved " + scriptId + " @" +
+                    result.projectRevision.substr(0, 12));
+                return;
+            }
+
+            if (command == "script-save-buffer") {
+                LuauCodeEditor::ProjectDocumentSnapshot snapshot;
+                if (!LuauCodeEditor::getProjectDocumentSnapshot(snapshot)) {
+                    const std::string reason = "no project script is open in the Luau editor";
+                    event("code_editor.script.save_rejected", "",
+                          {{"world_id", ""}, {"script_id", ""},
+                           {"source_hash", ""}, {"phase", "snapshot"},
+                           {"reason", reason}});
+                    log("[WORLDPROJECT] " + reason);
+                    return;
+                }
+                WorldProjectScriptDocument document;
+                document.scriptId = snapshot.scriptId;
+                document.path = snapshot.path;
+                document.kind = "world";
+                document.context = "server";
+                document.apiVersion = "1";
+                document.source = snapshot.source;
+                ScriptSaveResult result;
+                std::string phase;
+                if (!persistProjectScriptDocument(snapshot.projectId,
+                        std::move(document), snapshot.baseSourceHash,
+                        snapshot.baseProjectRevision, result, phase, error)) {
+                    const std::string sourceHash =
+                        MimitaWorldProject::sha256Hex(snapshot.source);
+                    event("code_editor.script.save_rejected", snapshot.projectId,
+                          {{"world_id", snapshot.projectId},
+                           {"script_id", snapshot.scriptId},
+                           {"source_hash", sourceHash}, {"phase", phase},
+                           {"reason", error},
+                           {"active_revision", snapshot.baseProjectRevision},
+                           {"rollback_result", result.rollbackSucceeded}});
+                    LuauCodeEditor::reportProjectDocumentSaveFailure(error);
+                    log("[WORLDPROJECT] script save rejected: " + error);
+                    return;
+                }
+                if (!LuauCodeEditor::markProjectDocumentSaved(
+                        result.sourceHash, result.projectRevision)) {
+                    log("[WORLDPROJECT] source was saved but the editor could not refresh its baseline");
+                    return;
+                }
+                log(result.alreadyCurrent
+                    ? "[WORLDPROJECT] editor buffer is already saved"
+                    : "[WORLDPROJECT] editor script saved @" +
+                        result.projectRevision.substr(0, 12));
+                return;
+            }
+
+            if (command == "script-open") {
+                if (args.size() < 3) {
+                    log("[WORLDPROJECT] script-open <project-id> <script-id>");
+                    return;
+                }
+                std::vector<WorldProjectScriptDocument> scripts;
+                if (!store.readWorkingScripts(args[1], scripts, &error)) {
+                    log("[WORLDPROJECT] script read failed: " + error);
+                    return;
+                }
+                const auto found = std::find_if(scripts.begin(), scripts.end(),
+                    [&](const auto& item) { return item.scriptId == args[2]; });
+                if (found == scripts.end()) {
+                    log("[WORLDPROJECT] script not found: " + args[2]);
+                    return;
+                }
+                MimitaWorldProject::WorldProjectManifest manifest;
+                if (!store.readManifest(args[1], manifest, &error)) {
+                    log("[WORLDPROJECT] script manifest read failed: " + error);
+                    return;
+                }
+                if (!MapEditor::instance().active()) {
+                    event("code_editor.script.document.rejected", args[1],
+                          {{"world_id", args[1]}, {"script_id", found->scriptId},
+                           {"source_hash", found->sourceSha256},
+                           {"phase", "open"},
+                           {"reason", "map editor is not active"},
+                           {"active_revision", manifest.head}});
+                    log("[WORLDPROJECT] open the map editor before opening a script");
+                    return;
+                }
+                if (!LuauCodeEditor::openProjectDocument(
+                        MapEditor::instance().mapId(), args[1], found->scriptId,
+                        found->path, found->source, found->sourceSha256,
+                        manifest.head)) {
+                    log("[WORLDPROJECT] script could not be opened in the editor");
+                    return;
+                }
+                log("[WORLDPROJECT] opened script " + found->scriptId +
+                    " in the Luau editor");
                 return;
             }
 

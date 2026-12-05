@@ -3,6 +3,7 @@
 // its just old
 
 #include "camera.h"
+#include "camera-collision-probe.h"
 #include "config/camera-config.h"
 #include <algorithm>
 #include <chrono>
@@ -21,7 +22,12 @@ namespace {
 // triggering a large header rebuild.
 glm::vec3 sBodycamAngularVelocity{0.0f};
 glm::vec3 sBodycamPositionVelocity{0.0f};
+float sLastCameraCollisionDistance = 1.0e9f;
+bool sLastCameraCollisionHit = false;
 }
+
+float cameraLastCollisionDistance() { return sLastCameraCollisionDistance; }
+bool cameraLastCollisionHit() { return sLastCameraCollisionHit; }
 
 void Camera::updateMouse(double xpos, double ypos) {
     if (ignoreHostMouse) {
@@ -186,6 +192,8 @@ void Camera::smoothCollision(
     bool collisionPushEnabled,
     float collisionPushback
 ) {
+    sLastCameraCollisionHit = false;
+    sLastCameraCollisionDistance = 1.0e9f;
     // First frame: snap instantly
     if (mFirstFrame) {
         pos = mDesiredPos;
@@ -219,8 +227,39 @@ void Camera::smoothCollision(
     dir /= dist;
 
     float hitDist = dist;
-    glm::vec3 hitNormal;
-    bool hit = rayTraverseGridCells(world, playerPos, dir, dist, hitDist, &hitNormal);
+    glm::vec3 hitNormal(0.0f, 0.0f, 1.0f);
+    bool hit = false;
+    // Sphere-ish probe: the camera has volume, so one centre ray can slip
+    // through a corner and leave the camera outside the arena. Sample the
+    // desired camera point and four offsets and keep the nearest hit.
+    const glm::vec3 reference =
+        std::fabs(dir.z) < 0.9f ? glm::vec3(0.0f, 0.0f, 1.0f)
+                                : glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 side = glm::normalize(glm::cross(dir, reference));
+    const glm::vec3 up2 = glm::normalize(glm::cross(side, dir));
+    constexpr float kProbeRadius = 0.28f;
+    const glm::vec3 offsets[5] = {
+        glm::vec3(0.0f), side * kProbeRadius, -side * kProbeRadius,
+        up2 * kProbeRadius, -up2 * kProbeRadius};
+    for (const glm::vec3& offset : offsets)
+    {
+        const glm::vec3 toEnd = (pos + offset) - playerPos;
+        const float length = glm::length(toEnd);
+        if (length < 0.01f)
+            continue;
+        float probeDist = length;
+        glm::vec3 probeNormal(0.0f, 0.0f, 1.0f);
+        if (rayTraverseGridCells(world, playerPos, toEnd / length, length,
+                                  probeDist, &probeNormal) &&
+            probeDist < hitDist)
+        {
+            hitDist = probeDist;
+            hitNormal = probeNormal;
+            hit = true;
+        }
+    }
+    sLastCameraCollisionDistance = hit ? hitDist : 1.0e9f;
+    sLastCameraCollisionHit = hit;
 
     glm::vec3 targetPos = pos;
 

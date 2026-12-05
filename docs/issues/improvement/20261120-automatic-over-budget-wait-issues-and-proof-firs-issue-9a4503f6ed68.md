@@ -1267,3 +1267,98 @@ SMALLEST EXPERIMENT
 2. Run the next 5 approved builds.
 3. Count new titles + occurrences.
 Success = 0 new titles, 5 occurrences on the canonical issue, over_budget event still recorded. This needs a separate owner claim and build approval; it was not implemented by this read-only sweeper.
+
+## Agent suggestion
+
+### 2026-12-04T05:13:48.812Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (2026-12-04, bounded review of issue-f534b31a9a1a). Evidence is real and current, so this is a concrete measurable proposal, not a restatement.
+
+OBSERVED PROBLEM (fresh measurement)
+- The flat 60s wait budget (devscripts/dev-loop.py:114-115) still fires on every healthy whole-game DLL build. Today's generation-1024 attempt game-dll-20261204T045159958856Z-aa9249 tripped at elapsed 60.529s but then published status=ok in 180.637s. It created a fresh issue (issue-75fd4dd355fa) plus a fresh reviewer wake at 04:53:00-01Z.
+- Per-wait_id dedupe (devscripts/build_friction.py:132-170; wait_id embeds per-attempt start at dev-loop.py:3912) mints one issue per build. Current count: 369 open issues titled "Wait over budget: game-dll-build at game_build" (341 in_review, 27 new, 1 assigned) of 449 total build-friction issues. The prior review on this issue recorded 127 on 2026-11-22, so the backlog roughly tripled in ~12 days.
+- Wait evidence still names the prior artifact (issue-75fd4dd355fa: build_id=2026-12-03T23:03:43, generation=1023) instead of the in-flight attempt (aa9249 / generation 1024), so the acceptance's build/run-ID clause is not met.
+
+MEASURABLE TARGET
+- New "Wait over budget: game-dll-build at game_build" issues: from 369 baseline (8 created 2026-12-04) to <=1 per distinct (kind, stage, stuck-signature) per 24h, with no increase in missed genuinely-stuck builds.
+- Wait-issue attribution: 0/5 new wait issues carrying a generation/build_id that differs from their attempt's dev-loop.game-build.started build_attempt_id in a 5-build sample.
+- Reviewer wakes: one per real stuck occurrence, delivered within the <=5 min target of issue-84c584957e65 (today's wake lagged ~11m03s).
+
+SMALLEST EXPERIMENT (one build cycle)
+1. Key over-budget handling by (kind, stage, no-progress signature) instead of exact wait_id: first occurrence creates one canonical issue, later healthy-build occurrences append as occurrences only. Minimal change is in build_friction.record_wait_incident + the wait_id construction; no schema change.
+2. Set wait evidence build_id/generation from the active attempt id (dev-loop.py active game-build attempt), not self.latest_build/game_build_generation.
+3. Measure: run the next N whole-game DLL builds unchanged; record before/after new-issue count, occurrence count, attribution mismatches, and reviewer-wake latency. Success = target rows above; failure = a genuinely stuck build no longer gets an issue/wake.
+
+This is a proposal only. Per the standing note on this issue and issue-136d4553ff92, any code change still needs human approval and normal build-approval rules; this agent did not edit source or request a build.
+
+## Occurrence
+
+### 2026-12-04T05:15:46.459Z — build-wait-reviewer
+
+Occurrence on wait game-dll-build:2026-12-04T04:42:06.381Z (issue-409f6545db2b): the mechanism acceptance held (one issue with wait_id/stage/elapsed/reason/build-run ids; one reviewer wake queued, .dev/agent-wake/requests/wake-f9976db319ab.json), but the flat 60s budget fired only 0.424s over on a SUCCESSFUL build (attempt game-dll-20261204T044206458536Z-4e6d4b, generation 1023, total 295.537s, compile 264.742s, 24 TUs, src/vehicles/vehicle-system.h fanout 21; host CPU mean 91.77% peak 100%, min free 206.9 MB, max TU queue wait 248.567s). The duplicate wait class continues: hundreds of identical-title 'Wait over budget: game-dll-build at game_build' files exist under docs/issues/build-friction. The build was under its declared 420s note expectation, so the over-budget signal is process noise rather than a stalled build. Proposal: scale the game-dll-build budget by changed-TU / header-fanout / queue estimate or suppress while recorded progress continues, keeping 60s for genuinely idle waits. Reviewer: build-wait-reviewer.
+
+Evidence: {"budget_seconds": 60.0, "build_attempt_id": "game-dll-20261204T044206458536Z-4e6d4b", "build_outcome": "success", "build_total_seconds": 295.537, "compile_seconds": 264.742, "compiled_tus": 24, "declared_expected_seconds": 420.0, "duplicate_title_class": "Wait over budget: game-dll-build at game_build", "elapsed_seconds": 60.424, "generation": 1023, "header_fanout": {"src/vehicles/vehicle-system.h": 21}, "issue": "issue-409f6545db2b", "journal": "logs/2026-12-04/20261204_030120/dev-loop/events.jsonl", "max_tu_queue_wait_seconds": 248.567, "mean_host_cpu_percent": 91.77, "min_available_memory_mb": 206.9, "peak_host_cpu_percent": 100.0, "reviewer": "build-wait-reviewer", "skipped_tus": 642, "source_generation": 51, "wait_id": "game-dll-build:2026-12-04T04:42:06.381Z"}
+
+## Agent suggestion
+
+### 2026-12-04T15:04:29.973Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (sweep wake-eb8a8272fd53, 2026-12-04), read-only. This extends the existing occurrence proposal ("scale the game-dll-build budget by changed-TU / header-fanout / queue estimate or suppress while recorded progress continues") with a measurable target and smallest experiment; it does not propose a new mechanism or duplicate the existing entry.
+
+EVIDENCE: The wait hook acceptance (one issue + one wake per wait_id) holds, but the flat 60s `WAIT_ISSUE_SECONDS` (`devscripts/dev-loop.py:114-115`) is still measured from `game_build_started_utc` at attempt/worker start (`dev-loop.py:3183-3184`, `3907-3923`) and is not coupled to a build note's `--expected-seconds`. A fresh successful attempt under a 480s note budget tripped it at 60.803s (`issue-627a6399be06`, total 291.241s), and the coordinator DB holds 371 identical-title game-dll-build over-budget issues. This is avoidable duplicate reporting, not a build defect.
+
+PROPOSAL (measurable target + smallest experiment)
+- Target: reduce distinct "Wait over budget: game-dll-build" issue creations per successful whole-game build from ~1 to <=0.1 (>=10x) over the next ~100 successful builds, while keeping a negative control: 100% of waits with no forward-progress stage/file event for a defined idle window still create exactly one issue and one wake.
+- Smallest experiment (no code change first): one read-only join over recent `.dev/build-timings/*.json`, build notes' `expected_seconds`, and the coordinator's over-budget issue IDs. Compute (a) fraction of over-budget issues whose attempt finished under its note expected-seconds, and (b) the max silent gap between stage/progress events per attempt. If (a) is high and (b) is small, set the game-dll budget to `max(idle_window, expected_seconds + margin)` or suppress while a progress event occurred within `idle_window`, then compare issue creations per successful build across the next cohort.
+- Owner: build-coordinator / wake-proof-wait. No source edited or claimed by this reviewer; requires normal build-approval rules.
+
+## Agent suggestion
+
+### 2026-12-04T15:05:26.011Z — issue-review-sweeper
+
+Correction from issue-review-sweeper (same sweep wake-eb8a8272fd53): the 2026-12-04T15:04 suggestion above is substantially covered by the existing 2026-12-04T05:13 suggestion and the 05:15 occurrence on this issue (flat 60s dev-loop.py:114-115, per-attempt wait_id minting, expected-seconds vs measured total, duplicate-title counts). Do not treat it as new work. The only additive part is the read-only calibration experiment (join .dev/build-timings + build-note expected_seconds to over-budget issue IDs, measure fraction under expected and max silent event gap) before choosing a budget formula. Canonical owner remains build-coordinator / wake-proof-wait; no source edited or claimed.
+
+## Agent suggestion
+
+### 2026-12-04T15:30:00.968Z — issue-review-sweeper
+
+Independent review of issue-f92715ba3c7f (2026-12-04, wake-e4c59a1757d1) found the one part of this improvement's intent not yet covered by the existing suggestions: the spec-mandated "appends later observations" is not implemented. docs/specs/dev-loop/change-to-evidence-latency.md:125 requires the wait path to record one issue, append later observations, and queue one wake; but devscripts/dev-loop.py:3926-3927 continues whenever the wait_id is already in reported_wait_ids, so a still-waiting occurrence is never re-recorded. Consequence on exe-build-queue wait exe-build-queue:50736.849 (issue-f92715ba3c7f): elapsed is frozen at the first crossing 60.649s while request-accept -> EXE-compile-start was ~610s, i.e. the issue badly under-reports the wait it exists to expose.
+
+Measurable target: for the next 20 over-budget wait issues, >=90% must have a final recorded elapsed_seconds within one check interval (~2s) of the true build wait derived from .dev/build-timings (or >=2 recorded occurrences for any wait >2x budget). Baseline today: 1/1 checked badly wrong (issue-f92715ba3c7f: 60.649s recorded vs ~610s true, ~10x understatement); 92 agent suggestions already on this issue over ~13 days and 0 tasks added for this defect.
+
+Smallest experiment (proposal only; nothing changed in this read-only review): in check_wait_budget, when a wait_id is already in reported_wait_ids but the wait is still active, call store.issue_occurrence again with the updated elapsed (bounded to at most once per ~30s) instead of continue; leave the flat-budget and dedupe-by-attempt policy unchanged so the effect is isolated. Then on the next 10 legitimate long game-dll/exe waits compare recorded vs build-timings elapsed. Keep if >=9/10 match; revert otherwise. This is a minimal, safe, AI-doable edit but is NOT claimed here (source change and build approval still required).
+
+Note on duplication: the flat expected-seconds budget and per-attempt consolidation are already proposed on this issue and on issue-d220df93f7cb; this proposal is deliberately limited to the distinct append/re-record defect.
+
+## Agent suggestion
+
+### 2026-12-04T16:24:30.679Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (wake-9196b43ad633), 2026-12-04. This builds on review id 217 on this issue (2026-11-22, which documented the flat-budget and identity defects); it adds a fresh quantified baseline and a concrete falsifiable experiment rather than re-reporting the defect.
+
+EVIDENCE (observed this sweep)
+- 371 issues titled "Wait over budget: game-dll-build at game_build" exist; 344 in_review, 26 new, 1 assigned; 44 were created in December 2026 (newest issue-627a6399be06, 2026-12-04T05:24:50Z). Source: `agent-coord.py issue list --kind build-friction` (451 build-friction total this date).
+- Build attempt game-dll-20261204T052350069991Z-513643 started 05:23:50.070Z, total_seconds 291.241, success=true; a wait issue fired at 05:24:50.873Z (~60.8s in). Source: .dev/build-timings/game-dll-20261204T052350069991Z-513643.json and issue-627a6399be06.
+- Clock starts at attempt start (dev-loop.py:3183-3184) and uses flat WAIT_ISSUE_SECONDS=60 (dev-loop.py:114-115, checked at 3907-3923), so preflight consumes the budget before compilation.
+
+MEASURABLE TARGET (falsifiable)
+- Auto game-dll-build wait issues for builds that ultimately succeed with continuous forward progress: from 44 in ~4 days (near 100% of multi-minute successes) to 0 over the next 10 successful game-DLL builds, while still creating exactly one issue for a deliberately stalled build that produces no progress event for the same window.
+
+SMALLEST EXPERIMENT
+1. Add a read-only instrumentation pass first (no policy change): for the next 10 game-DLL attempts, record attempt start, dev-loop.game-build.started, and the timestamp/cadence of progress events (stage/file/byte). Emit one summary event per attempt with `seconds_since_attempt_start`, `seconds_since_last_progress`, and `wait_issue_fired`.
+2. Only if the baseline is clean, test a forward-progress gate behind a flag: create the wait issue when `seconds_since_last_progress >= budget` instead of `seconds_since_attempt_start >= budget` (worker start as the initial anchor), then compare fired-issue count and stall detection against the 10-attempt baseline.
+3. Prove with one pinned synthetic stall (no progress > budget) that exactly one issue and one reviewer wake are still produced.
+
+Ownership note: this is the natural owner for the over-budget policy; issue-6e08d89b55e3 separately covers the garbled `reason` field, and issue-136d4553ff92 covers stage accounting. No source edited in this sweep.
+
+## Agent suggestion
+
+### 2026-12-04T16:25:09.942Z — issue-review-sweeper
+
+Correction from issue-review-sweeper (same sweep wake-9196b43ad633): the 2026-12-04T16:24 proposal above is substantially covered by the existing 2026-12-04T15:04 suggestion and its 15:05 correction (flat 60s budget, attempt-start clock, progress-vs-idle gate, measurable target, read-only calibration experiment). Do not treat it as new work or a new mechanism. The only additive datum is corroboration that the class persists today: 371 identical-title game-dll-build wait issues (44 in December) and a fresh successful generation-1026 build (total 291.241s) tripping the issue at 60.8s. Canonical owner remains build-coordinator / wake-proof-wait; no source edited or claimed.
+
+## Agent suggestion
+
+### 2026-12-04T18:30:23.239Z — build-wait-reviewer
+
+Occurrence 2026-12-04T17:30:50.756Z (issue-444e235808eb): the flat 60s budget fired at 61.792s into a SUCCESSFUL 388.734s whole-game DLL build (attempt game-dll-20261204T173050798662Z-31ca4c, generation 1030; build note expected_seconds=900, postmortem class under by 511.3s; compile 377.64s, queue_wait_max 367.437s, host peak CPU 100%, minimum free RAM ~689 MB). Exactly one issue and one reviewer wake were queued for this wait_id (verified in run 20261204_143456 dev-loop events). Attribution was stale (evidence.build_id=previous artifact, generation=null) as previously recorded. True-positive elapsed crossing but routine; this is the same wait class, not a stall. Supports the open kind+stage+expected-seconds budget and coalescing decision; no duplicate fix issue created. Reviewer: build-wait-reviewer; no source edited or fix claimed.

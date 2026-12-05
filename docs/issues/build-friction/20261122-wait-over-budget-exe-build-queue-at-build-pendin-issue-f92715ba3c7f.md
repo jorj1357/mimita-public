@@ -40,3 +40,38 @@ Code fix: none applied (human approval required). Suggested separate follow-up f
 ### 2026-11-22T04:13:07.396Z — build-wait-reviewer
 
 Follow-up (not claimed here, human approval required). Spec change-to-evidence-latency.md:122-127 requires an over-budget wait to append later observations, but dev-loop.py:3537-3545 suppresses re-recording once wait_id is in reported_wait_ids, so this issue keeps elapsed_seconds=60.649s while the actual exe-build-queue/build_pending wait ran ~610s (03:52:53 request -> 04:03:03 compile start) behind game-DLL builds 449/450. Two bounded fixes for the wait-policy owner (issue-e044a931c54b / issue-136d4553ff92): (1) re-record/appends for a still-waiting wait_id so elapsed reflects full duration; (2) a queue-aware or class-specific budget for exe-build-queue while a game-DLL build holds the single EXE builder, so by-design serialization does not file low-actionability issues. Evidence: logs/2026-11-22/20261122_011031/dev-loop/events.jsonl L529-L531, L546-L549, L561, L577-L578, L580-L581, L584.
+
+## Scheduled independent review
+
+### 2026-12-04T15:23:33.104Z — codex-creative-suite
+
+A bounded independent review was queued as wake wake-e4c59a1757d1 after 1293 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-recurrence-observability-gap)
+
+### 2026-12-04T15:30:00.943Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (wake-e4c59a1757d1), read-only, 2026-12-04. No source edit, no build, no test run, no fix or closure claimed. Prior text preserved.
+
+OBSERVED FACTS
+1. Readiness/brief: ready=true (score 10/10, missing=[]), state in_review, unowned, priority high. This is an observability/build-friction record, not a behavior claim; no task/proof row applies. Acceptance = the issue carries wait_id/stage/reason/elapsed/build-run IDs and queues exactly one reviewer wake for this wait occurrence.
+2. Original pinned journal is now unrecoverable. The prior review cited logs/2026-11-22/20261122_011031/dev-loop/events.jsonl, but the retained tree keys logs by logs/11-22-2026/ and that folder holds only Gameterminal/Server logs - there is no 20261122_011031 run dir and no dev-loop events.jsonl for that date. So the raw dev-loop.wait.over_budget / dev-loop.wait.reviewer-wake lines and the prior review's L520-L584 line references cannot be independently re-read this sweep. A missing sample is unknown, not zero.
+3. Exactly-once reviewer wake for the original occurrence is independently confirmed from a surviving durable artifact: .dev/agent-wake/requests/wake-8ce6b21fbc58.json has issue=issue-f92715ba3c7f, created 2026-11-22T03:53:55.583Z (~1.8s after issue creation 03:53:53.896Z), agent=build-wait-reviewer, and a prompt naming this exact wait (exe-build-queue, build_pending, elapsed 60.649s, wait_id exe-build-queue:50736.849). attempts=2 reflects one scheduler retry (adapter process exited), not a second queued wake, and it produced the single prior review (review id 113). Only one original-occurrence wake request references this issue.
+4. Current source still contains the same logic the prior review described, at drifted line numbers: devscripts/dev-loop.py:114-115 WAIT_ISSUE_SECONDS is a single flat budget (default 60s, env MIMITA_WAIT_ISSUE_SECONDS); the exe-build-queue branch at dev-loop.py:3889-3906 mints wait_id exe-build-queue:<pending_build_since_monotonic> and uses the same 60s budget; dedupe at dev-loop.py:3926-3927 skips any wait_id already in reported_wait_ids and never re-records. So (a) by-design serialization behind the single EXE builder still files a same-class build-friction issue, and (b) the recorded elapsed still freezes at the first crossing.
+5. Spec divergence persists. docs/specs/dev-loop/change-to-evidence-latency.md:125 states the wait path records one build-friction issue for that exact wait occurrence, appends later observations, and queues one reviewer wake. The continue at dev-loop.py:3926-3927 does not append later observations, so this issue's 60.649s is only the first over-budget sample, not the full wait.
+
+INFERENCE / UNCERTAINTY
+- High confidence this 2026-11-22 occurrence was healthy, expected queue contention (EXE request behind game-DLL builds 449/450) and that the EXE build later published; the mechanism (one issue + one wake) is not broken.
+- Medium on the prior review's ~610s true-wait figure: the accepted request timestamp (03:52:53) -> EXE compile start (04:03:03) is consistent with it, but the source journal is pruned so it is not re-proven here.
+- The recurrence is systemic, not specific to this occurrence: ~12 days later issue-60f01796d952 and issue-627a6399be06 reproduce the same flat-budget false alarm, and brain.db holds 371 "Wait over budget: game-dll-build" issues plus 9 "exe-build-queue" issues.
+
+CONTRARY EVIDENCE
+- The occurrence's own acceptance appears satisfied: fields present, wait_id matches, exactly one durable reviewer wake exists. This is not an inert hook.
+- The waiting build succeeded; nothing here is a hang, deadlock, or failed build.
+
+NEXT DISCRIMINATING CHECK (not a new issue; owner build tooling)
+- The 2026-11-22 raw journal is unrecoverable, so the check must go forward. On the next fresh exe-build-queue wait whose original journal is retained: compare the issue's recorded elapsed_seconds to (EXE compile start minus request accept) from surviving build-timings/request records, and check whether a later over-budget observation was appended for the same wait_id. Prediction if the re-record suppression is the cause: the recorded elapsed stays at ~60s while the true wait is materially larger. Owner: wake-proof-wait / issue-9a4503f6ed68 with umbrella issue-136d4553ff92. No files claimed by this reviewer.
+
+CONFIDENCE: High on validity + exactly-once plumbing + current-code/spec divergence; Medium on the unrecoverable 2026-11-22 timing specifics.

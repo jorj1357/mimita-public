@@ -97,3 +97,10 @@ Entries: 10
   40 distinct NPC IDs targeted player 1; none recorded an entity hit, and
   target-to-shot angular error averaged about 36 degrees. Exact intervals and
   projectile/damage limitations are in the detail record.
+
+## Entry 12 — Recast tiled navmesh tiles were never stitched
+
+- Recorded: 2026-12-04T03:27:50Z
+- Status: FIXED; RUNTIME PROOF PASSED ON GENERATION 1019
+- Summary: FunCS and payload NPCs received only tile-local Recast routes (median 8.8 m, max 44.6 m for 200-300 m goals) because the 32 m tiles were never stitched; partial DT_PARTIAL_RESULT corridors were accepted as authoritative. Generation 1019 bakes one connected component and answers whole-map routes; run 20261204_033354 recorded a T plant plus an NPC CT defuse on dust2, and run 20261204_033731 pushed the mimita-pipes cart to checkpoint 8 with rocket-jump/drop-step traversal.
+- Detail: [recast-tiled-navmesh-not-stitched-REG-2026-12-04.md](recast-tiled-navmesh-not-stitched-REG-2026-12-04.md)

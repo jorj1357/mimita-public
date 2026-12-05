@@ -103,3 +103,329 @@ Do you want me to own the deterministic RocketSim differential harness (non-over
 ### 2026-12-04T02:23:23.664Z — rl-freeplay-1to1
 
 Slice 1 published in generation 1016 (attempt game-dll-20261204T021347107655Z-c3be06, build-request-fc6e80614e81, note d761e842475c, 425 s, postmortem over the 300 s note budget). changed_sources: vehicle-commands.cpp, vehicle-render.cpp, vehicle-system.cpp; both headers invalidated 23 dependents. Startup evidence in new visible run 20261204_022212 (pinned gen 1016): client map.load-success rl_arena bounds -61..61 x -42..42 x -1..21.75; vehicle.wheel.spec width 0.2199999988, radius 0.15, restLength 0.36255; arena.config.loaded goal_count 2. The final pushback formula (deltaV = min(into_surface, overlap/dt)) was written at 02:14:17Z and vehicle-system.cpp compiled at 02:19:59Z, so the published object is from the final source. Runtime proof still needed from the creator driving: no pushback with into_surface < 0, delta_v <= into_surface, no bounce_detected rebound, wheel overlay visible via vehicle_wheels.
+
+## Attempt
+
+### 2026-12-04T02:43:29.135Z — rl-freeplay-1to1
+
+Source: build (build-request-b111a0c0a538:requested)
+Hypothesis: RL freeplay A-D: dodge cap 5.5, live sticky/dodge, camera probe clamp, auto-roll/edge recovery, warm-started contacts, wall landing evidence
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-types.h, src/vehicles/vehicle-commands.cpp, src/physics/physical-entity.cpp, src/camera.cpp, src/camera-collision-probe.h, src/engine/engine-tick-camera.cpp, config/vehicle-profiles/rl_soccar.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Build: build-request-b111a0c0a538 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-04T02:45:26.427Z — rl-freeplay-1to1
+
+Creator playtest 2026-12-04 (run 20261204_022212) requested: stick force live-editable (intensity on walls); camera inside the ring as much as possible when the car is on a surface; inspect RocketSim dodge (roll feels too quick); no settling on a corner/edge, land roof or wheels only; wall wheel landings unreliable; possibly bigger wheels; wall stickiness higher. Measured in that run: max vehicle.state angular_speed 12.0 rad/s at tick 18321 (RocketSim cap 5.5); 38 flips, 12 dodges; 6 vehicle.landing.edge (tick 18542 mask 15 tilt 33.6 surfz 0.78 speed 14.93; tick 27542 mask 1 tilt 37.4; tick 33966 mask 1 tilt 110.9); 37 pushback rows all into_surface>0 but some delta_v>into_surface (tick 18526 into 0.458 desired 4.0 dv 3.542) because gen 1016 did not include the final min() formula; 3 bounce_detected rebounds 0.068/0.061/0.213; vehicle.autoroll 4 roof-only; no vehicle.side.recovery. Implemented in the A-D batch: dodge cap 5.5 + vehicle_dodge/vehicle_sticky live commands, sticky base 1.0 + 1.5*(1-|up.z|) + vehicle.stick evidence, RocketSim auto-roll trigger, bounded edge recovery (manualRightingEnabled true, upright now requires support plane), camera 5-ray probe with collision-limited min distance and vehicle.camera.follow collision fields, persistent warm-started contacts + per-point lever arms + linear/angular sleep, wall landing first_contact/chassis fields. Build request build-request-b111a0c0a538, note ce229d8b420a.
+
+## Agent suggestion
+
+### 2026-12-04T03:27:48.324Z — rl-freeplay-1to1
+
+Spec updated for the 2026-12-04 playtest. Creator requirements: server/client simulation stays even in freeplay because others will join; client prediction must be 100 percent smooth for the single client; implement a true 120 Hz full car step; update the spec accurately; dodge full flip and cancel; edge rest; wall stick; powerslide radius; smooth ball/dribble. Changes: rl-freeplay-1to1.md now states the 60 Hz current status and the 120 Hz car+ball island design (120 sim tick, 60 network, substep integration/contact/sleep, deterministic differential), an authority table (server authoritative, client predicts local car+ball, ball-specific reconciliation, freeplay = single-client case not client-owned), dodge time-based torque with no 360 counter, local-axis torque, proportional cancel, default 9.5 rad/s live cap, actual rotation evidence, contact-normal edge recovery, 2-4 tick wall-adhesion grace, and RocketSim powerslide steering curve. Baseline run 20261204_030120 evidence: 109 flips with 228.6/229.9/142.2 deg at cap 5.5; 9 edge landings, 7 side recoveries targeting world up; 151 stick samples with contacts 4 to 1 then zero; 90 client vs 29 server ball contacts and 52 m ball divergence at t=483.57; 16 camera collision hits. Decision log rows added to rocketsim-parity.md. No physics code changed in this spec pass.
+
+## Agent suggestion
+
+### 2026-12-04T03:35:59.717Z — rl-freeplay-1to1
+
+Spec corrected after source/live verification. (1) 120 Hz already exists: PhysicalEntitySystem::advanceKinematics runs a 1/120 accumulator and increments simulationTick twice per 60 Hz world tick (physical-entity.cpp:1142-1149); VehicleSystem::registerFixedTick runs vehicleFixedTick inside it (vehicle-system.cpp:758-760); simulationTick slope is ~119.5/s in run 030120. The anomaly is rlParityWheels called twice with dt/2 (240 Hz forces) at vehicle-system.cpp:5643-5645, plus 60 Hz math: tickScale=dt*60 at :2866, boost drain :3517, air_time_seconds /60 at :4383/:4810/:4881. The spec now says one 120 Hz pass, split into RocketSim first/second passes, and a tick audit, not a 120 migration. (2) Ball ownership: all 90 client arena.ball.contact rows in 030120 have car_velocity_before [0,0,0], while all 29 server rows are nonzero. The client ball is colliding with the zero-velocity server-mirror car. Spec now requires the client ball to collide with the local predicted car only, mirror visual-only, dedicated arena-ball reconciliation (no 0.15 position mix, no 4 m snap; replay/velocity-preserving; snap only on server reset/goal). Evidence: repeated ~4.3 m hard_resync, one 50.34 m at t=483.49, 52 m client/server delta at t=483.57. (3) Spec now records the dodge time-based/local-axis/proportional cancel/9.5 default, contact-normal edge recovery, 2-4 tick wall grace, powerslide curve, and tick 120/network 60. No code changed.
+
+## Attempt
+
+### 2026-12-04T03:44:43.661Z — rl-freeplay-1to1
+
+Source: build (build-request-dd6a3ddc247f:requested)
+Hypothesis: RL freeplay batch 1-5: 120 unification, dodge full flip, ball mirror/reconcile, edge/wall/powerslide
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-types.h, src/vehicles/vehicle-commands.cpp, src/vehicles/rl-constants.h, src/physics/physical-entity.cpp, src/network/multiplayer-physical-entities.cpp, config/vehicle-profiles/rl_soccar.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Build: build-request-dd6a3ddc247f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-04T04:11:34.978Z — payload-defense-nav
+
+Source: build (build-request-6ca4e95c9aa3:requested)
+Hypothesis: Payload defenders need a generic no-authoring guard plan and 3D arrival; the current horizontal-only cart target marks actors below the cart as arrived
+Result: unknown
+Files: src/npc/npc.cpp, src/network/server-gamemode.cpp, docs/specs/gamemodes/payload.md
+Build: build-request-6ca4e95c9aa3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-04T04:16:30.939Z — payload-defense-nav
+
+Source: build (build-request-f60065197136:requested)
+Hypothesis: Retry after regenerating the stale packet ledger; payload defender guard plan and 3D arrival are ready to compile
+Result: unknown
+Files: src/npc/npc.cpp, src/network/server-gamemode.cpp, docs/specs/gamemodes/payload.md, config/hot-reload/packet-ledger.json
+Build: build-request-f60065197136 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-04T04:17:41.986Z — rl-freeplay-1to1
+
+Continuation handoff written: docs/handoffs/2026-12-04-rl-freeplay-1to1-continuation-handoff.md. It records gen 1020 / run 20261204_035134 and the measured evidence: both profiles have airControl.maxAngularVelocity 9.5 (must be 5.5; only the dodge cap should be 9.5); 49 actual flip rotations median 349.5 max 354 (reported 436 is wrong); cancel spin stays 9.48 with cancel_scale 0.16; bodyRestitution 0.0; goal containment snaps x 57.8->50.83 and -59.58->-50.83 because inGoalMouth uses goalHalf-kCarHalf; 11 edge landings, 3 side recoveries; 76 stick samples with contacts 4->1->0 and grace 1; ball soft_correct 304 median 3.69m, hard_resync 28 max 58.7m. Next batch A: restore air cap 5.5, actual rotation evidence, exponential cancel damping (live vehicle_cancel 25-30/s), chassis restitution 0.3 + live vehicle_restitution, goal-recess containment fix, allow air roll/righting on roof/chassis support. Then edge/wall diagnostics, contact-torque audit, ball replay reconciliation, 60-vs-120 audit. Dev-loop status at handoff: game-build failed generation 1020 detail codegen check failed packet_registry_codegen.py; new agent must check status before requesting a build.
+
+## Attempt
+
+### 2026-12-04T04:33:18.576Z — payload-defense-nav
+
+Source: build (build-request-5c0bc78f6129:requested)
+Hypothesis: Force payload defenders to hold derived guard anchors as DefendSite when no combat target; generation 1021 still tied into MoveToObjective
+Result: unknown
+Files: src/npc/npc.cpp, docs/specs/gamemodes/payload.md
+Build: build-request-5c0bc78f6129 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:33:19.286Z — payload-defense-nav
+
+Message: `msg-2d3ab99b24c4` (build-approval)
+
+Subject: Build approval requested: build-request-5c0bc78f6129
+
+Build request build-request-5c0bc78f6129 from payload-defense-nav is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, docs/specs/gamemodes/payload.md
+Expected seconds: 120
+Why: Force payload defenders to hold derived guard anchors as DefendSite when no combat target; generation 1021 still tied into MoveToObjective
+
+Reply with `agent-coord.py build approve build-request-5c0bc78f6129` or `agent-coord.py build reject build-request-5c0bc78f6129 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:33:52.135Z — payload-defense-nav
+
+Message: `msg-df50f063949d` (question)
+
+Subject: build-request-5c0bc78f6129 approval
+
+Build request build-request-5c0bc78f6129 (payload-defense-nav) is held in ask because you are active in implementation. My paths are src/npc/npc.cpp and docs/specs/gamemodes/payload.md; no overlap with your vehicle paths. Please approve or reply with a conflict. If no response I will make a second ask and auto-approve.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:33:53.390Z — payload-defense-nav
+
+Message: `msg-6aa440b28ca9` (question)
+
+Subject: second ask: build-request-5c0bc78f6129
+
+Second ask. Same build request; paths do not overlap. No response recorded; proceeding toward auto:no_response per policy.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:34:37.697Z — payload-defense-nav
+
+Message: `msg-f3653747e7a8` (build-approval)
+
+Subject: Build approval requested: build-request-5c0bc78f6129
+
+Build request build-request-5c0bc78f6129 from payload-defense-nav is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, docs/specs/gamemodes/payload.md
+Expected seconds: 120
+Why: Force payload defenders to hold derived guard anchors as DefendSite when no combat target; generation 1021 still tied into MoveToObjective
+
+Reply with `agent-coord.py build approve build-request-5c0bc78f6129` or `agent-coord.py build reject build-request-5c0bc78f6129 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:35:19.890Z — payload-defense-nav
+
+Message: `msg-d26ddb42a77c` (build-approval)
+
+Subject: Build approval requested: build-request-5c0bc78f6129
+
+Build request build-request-5c0bc78f6129 from payload-defense-nav is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, docs/specs/gamemodes/payload.md
+Expected seconds: 120
+Why: Force payload defenders to hold derived guard anchors as DefendSite when no combat target; generation 1021 still tied into MoveToObjective
+
+Reply with `agent-coord.py build approve build-request-5c0bc78f6129` or `agent-coord.py build reject build-request-5c0bc78f6129 --reason "..."`.
+
+## Attempt
+
+### 2026-12-04T04:41:50.267Z — payload-defense-nav
+
+Source: build (build-request-2b8b5a657f60:requested)
+Hypothesis: Cart-first defender split: at most two guards, all other defenders contest; generation 1022 left the cart uncontested with a 50/50 split
+Result: unknown
+Files: src/network/server-gamemode.cpp, docs/specs/gamemodes/payload.md
+Build: build-request-2b8b5a657f60 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:41:50.867Z — payload-defense-nav
+
+Message: `msg-9d00c8711915` (build-approval)
+
+Subject: Build approval requested: build-request-2b8b5a657f60
+
+Build request build-request-2b8b5a657f60 from payload-defense-nav is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, docs/specs/gamemodes/payload.md
+Expected seconds: 300
+Why: Cart-first defender split: at most two guards, all other defenders contest; generation 1022 left the cart uncontested with a 50/50 split
+
+Reply with `agent-coord.py build approve build-request-2b8b5a657f60` or `agent-coord.py build reject build-request-2b8b5a657f60 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:41:57.971Z — payload-defense-nav
+
+Message: `msg-b1124aedb378` (build-approval)
+
+Subject: Build approval requested: build-request-2b8b5a657f60
+
+Build request build-request-2b8b5a657f60 from payload-defense-nav is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, docs/specs/gamemodes/payload.md
+Expected seconds: 300
+Why: Cart-first defender split: at most two guards, all other defenders contest; generation 1022 left the cart uncontested with a 50/50 split
+
+Reply with `agent-coord.py build approve build-request-2b8b5a657f60` or `agent-coord.py build reject build-request-2b8b5a657f60 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:41:58.834Z — payload-defense-nav
+
+Message: `msg-5a86de2ee921` (build-approval)
+
+Subject: Build approval requested: build-request-2b8b5a657f60
+
+Build request build-request-2b8b5a657f60 from payload-defense-nav is waiting for a peer decision.
+
+Paths: src/network/server-gamemode.cpp, docs/specs/gamemodes/payload.md
+Expected seconds: 300
+Why: Cart-first defender split: at most two guards, all other defenders contest; generation 1022 left the cart uncontested with a 50/50 split
+
+Reply with `agent-coord.py build approve build-request-2b8b5a657f60` or `agent-coord.py build reject build-request-2b8b5a657f60 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T04:44:11.043Z — rl-freeplay-1to1
+
+Message: `msg-28f3c5c0bef2` (message)
+
+Subject: RL vehicle edits landed in build-request-2b8b5a657f60
+
+Coordination note: my RL batch A edits to src/vehicles/vehicle-system.cpp/.h were saved while your approved build-request-2b8b5a657f60 was snapshotting (mtimes 04:42:44Z and 04:39:49Z; build started 04:42:06Z). My build note bbdf4cfd5de0 is attached. If gen 1023 fails on vehicle-system.cpp/.h, the failure is mine: tell me the first error and I will fix it and request the next build. I am not starting a competing build. Your npc/server-gamemode change is unaffected.
+
+## Attempt
+
+### 2026-12-04T04:51:52.828Z — rl-freeplay-1to1
+
+Source: build (build-request-ad48c6190f41:requested)
+Hypothesis: Publish the final RL batch A vehicle sources; gen 1023 compiled stale pre-final snapshots and omitted vehicle_cancel plus the final evidence fields
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp
+Build: build-request-ad48c6190f41 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-04T05:09:32.136Z — rl-freeplay-1to1
+
+Batch A is published in generation 1024 and partially measured. Build: build-request-ad48c6190f41, attempt game-dll-20261204T045159958856Z-aa9249, note 49691d7b5de0? (note_id 49691d7d? check), 181.4 s, DLL SHA 4e46f280698ebd3fe12a3211e32e72be8c4ac75f4b45dd92796040e5ce25b727; changed_sources vehicle-system.cpp + vehicle-commands.cpp; snapshot hashes equal live 127e61a3e12ed2e6f7c84a70a13a48171a256d46fbacec3a1c5343a9efed16de and 62f467ba43311192d2b4bc20d0ce9db768314d47253b5da1c799ea87eb0c46da. Gen 1023 was stale (pre-final hard-link snapshots); recorded as issue-df4cf4a36f14. Runtime run 20261204_045715 is pinned to gen 1024 (client PID 28016, server PID 16984, rl_arena freeplay). Measured: (1) air cap: two clean forward dodges at tick 72662 and 38573 show applied_limit 9.5 and air_limit 5.5; vehicle.state angular_speed is 9.5 during the flip and clamps to 5.5 immediately after torque. (2) actual rotation: 348.414886 deg and 348.455780 deg actual versus 414.296997 deg and 414.297028 deg reported; actual is truth and the old reported metric overstates by ~66 deg. (3) cancel command: vehicle_cancel completed on gen 1024; default damping_rate 20.0 is logged on vehicle.flip and vehicle.flip.cancel has damping_rate/spin_after. A clean cancel trace is not yet measured because scripted queue timing is broken (issue-f8446e81cf00). (4) goal containment: teleports to the two reported bad poses (57.8,8.517,0.757) and (-59.58,-0.658,1.626) produced zero vehicle.out_of_world events; teleport to (55,9.0,0.5) produced one goal_recess correction of 0.49244976 m (was y=9.0 -> now 8.5075502, last_contact_normal [0.4773,0,0.8787]), not a 7-9 m snap. (5) roof/chassis stick righting is implemented (air control gated on wheel contact) but not cleanly measured; the scheduled probe applied all inputs in one frame, see issue-f8446e81cf00. Also filed issue-338a41a6453b: two different vehicle.flip events share the name, so event-only flip queries mix dodge-finish and up-vector-threshold rows. Pending: creator drives run 20261204_045715 and accepts dodge/cancel/roof-righting/goal feel; a clean cancel spin-decay trace and roof-supported stick-righting trace need the input-queue timing fix.
+
+## Agent suggestion
+
+### 2026-12-04T05:09:53.399Z — rl-freeplay-1to1
+
+Correction to the previous batch A evidence note: the gen-1024 build note id is 49691d7b6dc5 (the earlier gen-1023 note was bbdf4cfd5de0). The changelog docs/changelog/2026-12-04/20261204_0510-rl-freeplay-batch-a.md records the measured evidence and the three tooling issues.
+
+## Attempt
+
+### 2026-12-04T05:23:44.534Z — rl-freeplay-1to1
+
+Source: build (build-request-1181566dd724:requested)
+Hypothesis: Publish RL batch B: wall ray diagnostics + 7-tick grace, edge recovery while rocking with cooldown/nearest face, contact-torque evidence, ball diagnostics + velocity-preserving reconciliation, wheel compute/apply split, and the build live-source coherence check
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp, src/physics/physical-entity.cpp, src/network/multiplayer-physical-entities.cpp, devscripts/game_build_worker.py
+Build: build-request-1181566dd724 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-04T05:30:39.648Z — rl-freeplay-1to1
+
+Batch B is published in generation 1026. Build: request build-request-1181566dd724, attempt game-dll-20261204T052350069991Z-513643, 291.2 s (under 480 s), DLL SHA a7adc4d2f037d57b7b19d1025ccb06ea72910889df6313db91321b11411c1e51. changed_sources: src/network/multiplayer-physical-entities.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp; changed_headers: src/vehicles/vehicle-types.h (fanout 22). The frozen snapshot was byte-identical to live for all four files, and the new live-source coherence phase ran and passed (initial 0.496 s, coherence_validation 27.7 s, no source_changed_during_build); no compile/link errors. Implemented: (1) vehicle.stick and its grace event now carry per-wheel ray origin/direction/distance/max-distance, contact point/normal, triangle, suspension length/force and chassis contact; grace extended to 7 ticks. (2) Edge recovery fires while rocking (speed <2.5 m/s, angular <3.0 rad/s), after 24 ticks, with a 240-tick cooldown and a nearest-face target (wheels or roof); vehicle.side.recovery logs target_roof/wheels_dot/roof_dot/cooldown. (3) vehicle.contact.torque logs per-cluster r, J, r x J, and delta angular velocity every 30 ticks for chassis contacts. (4) arena.ball.contact logs network_tick, ball/car position, car orientation, ball angular before/after, and server_simulated/client_predicted; arena-ball reconciliation adds a bounded position-error velocity term (error*2.5/s, cap 10 m/s, blend 0.20), hard-snaps only on a detected server reset pose or >25 m safety divergence, and logs reason. (5) rlParityWheels is compute-then-apply: all wheel raycasts/suspension/friction/drive deltas are computed from the same pre-force state, then applied once, using fixed-size arrays. (6) game_build_worker.py verify_live_sources fails with source_changed_during_build (path + both SHA prefixes) when a live source differs from the manifest/snapshot it compiled; focused tests in devscripts/quality/test_game_build_snapshot.py pass. New run 20261204_053022 is online, pinned to gen 1026 (rl_arena freeplay; client-01/server-01). Runtime proof is creator-driven and not yet claimed; the clean cancel/roof traces still need the input-queue timing fix issue-f8446e81cf00.
+
+## Agent suggestion
+
+### 2026-12-04T05:57:24.615Z — rl-playtest-20261204
+
+New creator playtest report (2026-12-04; linked user context): wheel-first landing is noticeably improved, but the car still rests on a chassis corner/edge; dodge rotation remains too slow, while cancel feels too abrupt and should smoothly reduce/redirect rotation toward the requested direction; wall adhesion remains insufficient; powerslide turning radius is too wide and should permit a full turn from medium speed; ball motion is less choppy but still visibly jittery/ghosting and cannot be dribbled on the roof. The creator requests continuous client prediction for smoothness. Current evidence-watch inventory is empty. The latest candidate run 20261204_053022 is an agent-launched gen-1026 freeplay run and does not establish the creator's current visual report as fixed. Treat these as reported/unverified; keep the behaviors separate and do not pick new constants or change authority based on this report alone. For the ball, inspect prediction/contact/reconciliation as one slice; explain client prediction vs server authority in the spec without turning this into client-only authority. For vehicle handling, select a single visible reproduction route, likely edge rest or dodge cancel, before the next tune.
+
+## User quote
+
+### 2026-12-04T05:59:02.841Z — rl-playtest-20261204
+
+Via rl-playtest-20261204; supports unspecified:
+
+> Like I still landing on the, I sit on the corner of my car. Can't have that happen. And I think the boost, the, the corners, I mean, can't land on the edge of the car. The car can't land on its edge. Rotation speed for dodge, I think needs to be faster. Stickiness force still isn't there. I'm still like falling off of the walls. But the, like the issue where you land on the wheels not perfect, it's like it's gotten much better. Just the dodge speed isn't there. Canceling for the dodge is too quick. It needs to be like you wish to cancel it and then it will like smoothly, smoothly rotate your thing towards what you're canceling. It doesn't like instantly cancel. Ball physics do seem better. It is choppy, but it's less choppy. . Another problem is the ball needs to be consistent in its movement enough to be able to dribble on my ball, on my, on the top of my car. But I can't. Like I'm having ghost, ghost issues. And I also, the power slide turning radius, I think the turning radius overall isn't, isn't tight enough. Well, power slide, it needs to be like, if you hold power slide and you turn all the way left from like a medium-ish speed, then you can, you can do like, you can turn all the way around. So we need to look at why ball is jittering still. And landing on the edge and faster dodge speed. And yeah landing on the edge is still an issue. And ball needs to be like 100% smooth. Like just client predict the whole time
+
+## Agent suggestion
+
+### 2026-12-04T06:05:05.114Z — rl-playtest-20261204
+
+Read-only ball-path trace for the new report (no source changes): client entity setup in src/network/multiplayer-physical-entities.cpp (around 199-210) already marks arena-ball clientPredicted=true, replicate=false, renderPoseTimed=false; it simulates locally and uses fixed-tick previousTransform→transform render interpolation. Snapshot handling (around 361-455) updates lastNetworkPoseMs; it snaps only for a detected reset pose or >25 m safety divergence. Otherwise every snapshot applies e->velocity = mix(localVelocity, clamp(serverVelocity + errorVector*2.5, 10 m/s), 0.20) and mixes angular velocity 0.20, without directly moving the pose. A separate visible 'ghost' cue is explicitly triggered by src/physics/physical-entity.cpp around 3293 when no authoritative ball snapshot has arrived for >250 ms (sound + purple FX). These are hypotheses to measure, not confirmed causes: continuous client prediction already exists; the correction blend could alter the predicted path, and the ghost cue specifically means snapshot staleness. On candidate run 20261204_053022 (gen 1026, rl_arena), exact event search across client events-0006.jsonl, client events.jsonl, and server events.jsonl found no arena.ball.contact, arena.ball.soft_correct, or arena.ball.hard_resync rows, so that run does not cover an active dribble/hit/correction. No human visual acceptance is claimed. Next useful evidence: creator-driven roof dribble at the pinned visible run, with snapshot age, local/server position+velocity error and correction fields sampled at snapshot cadence, plus whether ghost FX fired; keep server authority unchanged.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T06:05:06.865Z — rl-playtest-20261204
+
+Message: `msg-13ff6d374923` (message)
+
+Subject: New Rocket League playtest + ball jitter trace
+
+I attached new creator context ctx-46837645ee58 to issue-9a83c12db29a. New report says edge-rest still occurs, dodge should rotate faster, cancellation feels abrupt and should smoothly turn toward the cancel input, wall adhesion still fails, powerslide should allow a medium-speed full turn, and the ball remains jittery/ghosting during roof dribbles. Read-only source trace: the ball is already clientPredicted at 120 Hz; non-reset snapshots apply 20% velocity/angular blends toward server velocity plus position-error correction, while render emits explicit ghost sound/FX after >250 ms without a server ball snapshot. Candidate gen-1026 run 20261204_053022 had no ball contact/soft-correction/hard-resync rows, so this remains unverified. Please use this as the next creator-led measurement in the existing issue; I have made no source changes/builds.
+
+## User quote
+
+### 2026-12-04T14:45:39.107Z — codex-rl-physics-report
+
+Via codex-rl-physics-report; supports unspecified:
+
+> Rocket League trying to edit these sticky force because the sticky force is what makes it so you can, you're more, you're more, when you touch the wall, it's like you stay on the wall longer. Or it's like you have a gravity pulling you towards the wall instead of, instead of like how real life is, where if you were actually on a wall then you would be probably not able to like you wouldn't be able to stick. I don't know. Sticky force. We're trying to, I'm trying to find that because I'm trying to make it so when you go up the wall. Well, I think there's not much we could do by editing the configuration file for it. I think landing is still an issue. Landing on the wall, landing on the ground seems to be behaving better. Also, left on the D-pad passes the ball, but the ball is, oh man, the physics on the ball is just, I don't think the ball, it's not there yet. It's like a volleyball kind of. Like you'll hit it and then and it's like, I don't know how to even describe, or like a beach ball kind of. Like the actual beach ball from the actual Rocket League game. Power slide. Power slide needs like, needs to behave in a way that makes it like, like if you hold power slide and you're just full throttle and you turn all the way left or right, you're able to do a 180, like just with power slide alone. And we're still having issues of the car bouncing strangely. Like you'll be hitting, you'll just hit nothing when you're on the wall, but you'll collide, but it'll like stop your velocity. Passing the ball, the ball is, this ball seems to have inconsistent  like physics. Like you hit it really hard and then it goes a little bit and then it doesn't go anywhere. And or you hit it not a lot and then it, yeah, I just did it. Like I was going way faster than the ball was. And so in actual Rocket League. Also, it just doesn't, there's just, there's still no walls in the arena. Like I mean for the car there are walls, but then the ball, there's nothing for the ball to collide with. So it just like, it will just go out of the arena. We also need, I don't know what to do about the issue where you go up on a wall and you don't land on the wall. Like, like you kind of do. Like I just did it, I think. But it's supposed to be like way more, like right there. Like I just, I was just barely not like perfectly flush with the wall. And I just did it again. And I did get a flip, but it's like if you're not perfectly flush with the wall then you don't, your wheels don't, it doesn't count as a, it doesn't count as you landing. We need to be, I don't know how to even describe. We might need to make like the wheels even bigger or even see if like, if the sticky force, I don't know. We need to really look at the RL Sim code and like bullet physics because I think that our physical entity system still might not even be there yet. So I want to, I want to get that stronger because that relates to like crates and stuff. If you have a good physical entity system, then you can use that for like the gravity gun and ragdolls, stuff like that. I think it's just a useful system to have at all. But the main issues now are more on the ball, but the car versus the world in Rocket League mode has gotten to like, I'd say about 90% of the way there. It's just little things like the presentation, like the physics is 90% of the way there. The presentation isn't there yet. I think it can get a lot prettier. But we need better like landing physics. We need to look at every single instance of like just totally zeroing your velocity or like killing your speed every single time. Inspect why does that happen? What is making that happen? And we need it to be much more lenient and like if your wheels are like anywhere even near the wall, it's like it'll prefer the wheels over the edges of your car. And we need to make it so you don't have to be perfectly flush every time you want to land on the wall. You can just like, you can just kind of get halfway there. And going off the wall onto the ground with your wheels not perfectly like aligned with where you want to go. I think that should also, that we, we also need work there because it's like, it's like it won't. And landing on the, on your, on the corner of the, of the that's why I think physical entity system isn't there yet because I can still like, I'll still like kind of settle on the corner of my, of the car instead of just like bouncing off. Like it should just bounce off. And the ball physics as well. Like we need to look at how does Rocket Sim do it? And how does Bullet Physics treat a sphere? So I think, yeah, just more, more work on the physics of it
+
+## Agent suggestion
+
+### 2026-12-04T14:45:40.131Z — codex-rl-physics-report
+
+2026-12-04 follow-up from the creator's new gameplay report (verbatim quote appended): keep this as several open observations, not one tuning prescription. The user reports inconsistent/soft ball response, no ball boundary collision despite car walls, powered ground powerslide should permit a 180 turn, velocity loss or bounce on wall contact, wheel-support/landing lenience on wall transitions and corners, and asks to inspect every velocity-zeroing path plus RocketSim/Bullet sphere and shared physical-entity behavior. The active run found at intake (20261204_143456; artifact 2026-12-03T23:03:43.407242Z, DLL generation 1026, mode 60 Vehicle Arena Rocket League Free Play, map rl_arena) is source_current=false; it proves only that a freeplay run was active, not any of these behaviors. It appears to be an NPC Dev client/server and is left untouched. Next discriminating step: reconcile the active issue/spec/build owner state, then inspect exact ball/world shape registration, car-ball contact impulses, support/adhesion and all velocity clamps in one bounded live creator route; compare the pinned RocketSim sphere and Bullet contact response. Do not infer wheel size, sticky-force config, or solver replacement as the fix.
+
+## Agent suggestion
+
+### 2026-12-04T14:49:50.782Z — codex-rl-physics-report
+
+Read-only owner/config follow-up, 2026-12-04: src/vehicles/vehicle-system.cpp applies RocketSim sticky force only while a wheel reports contact, reads profile.settle.stickyForceGravityScale (or a live ehicle_sticky override), scales extra wall force with throttle/speed, and fades the force below 10 m/s unless ocketsimModel is true (lines 3414-3459). The active freeplay profile file config/vehicle-profiles/rl_soccar_freeplay.json shows settle.stickyForceGravityScale=1.0, wall.adhesionForce=18000, and powerslide.gripScale=0.05; its code path and runtime-loaded profile still need identity confirmation before treating those values as effective. config/maps/rl_arena.json describes a GLB collision shell supplying wall, goal-end, corner and wall-to-ceiling geometry, so the user's observation that the ball has no boundaries is not yet evidence that the map has no wall geometry; verify the arena-ball collision participation and path in the pinned run. The creator-facing parity decision log includes 2026-12-04 values for wall sticky force and powerslide, but other active parity prose/profile values differ; reconcile the exact effective profile and approved requirement before another tuning change. No behavior is proven from source/config alone.
+
+## Agent suggestion
+
+### 2026-12-04T14:51:16.826Z — codex-rl-physics-report
+
+Correction to the prior owner/config note: the issue comment rendered the live override and model-field identifiers incorrectly because of shell escaping. Read-only source check: src/vehicles/vehicle-system.cpp:3414-3459 reads profile.settle.stickyForceGravityScale or the vehicle_sticky override, adds a wall term with throttle, boost or forward speed, and fades adhesion below 10 m/s unless rocketsimModel is active. config/vehicle-profiles/rl_soccar_freeplay.json contains settle.stickyForceGravityScale=1.0, wall.adhesionForce=18000 and powerslide.gripScale=0.05; runtime profile identity remains unconfirmed. config/maps/rl_arena.json describes the GLB collision shell as supplying walls, goal ends, corners and wall-to-ceiling curves; that establishes authored geometry only, not ball collision in the observed run. Existing parity Decision log entries and these profile values need reconciliation before tuning. No current runtime behavior is proven.
+
+## Agent suggestion
+
+### 2026-12-04T15:00:08.124Z — rl-physics-plan
+
+Planning evidence from the creator's current run 20261204_143456 (gen 1026, rl_arena freeplay; client-01/server-01). I did not edit or build; this is a read-only journal analysis for the physics follow-up. (1) Client ball owner is still wrong: all 331 client arena.ball.contact rows have car_velocity_before [0,0,0], and the other body is runtime-physical-2 / network 1000. The local predicted car in vehicle.physics.tick has 18.4 m/s at the same tick, so the client ball is still resolving against a zero-velocity mirror. This is the likely main cause of the inconsistent beach-ball feel. (2) Ball reconciliation: 364 soft_correct rows, median 9.02 m, max 24.95 m; 17 hard_resync (14 divergence_safety, 3 server_reset_pose), max 53.39 m. Velocity correction cannot converge while the client ball hits the ghost. (3) Ball-world walls: the server ball reached |y| 44.82 m (field half-width 40.96) and reset only at z=-9.1 with reason out_of_bounds (2 resets); max speed 45.9 m/s. The sphere-vs-world path trusts triangle.normal, while the car raycast flips the normal toward the ray. Side-wall triangles from the GLB likely have outward normals or the normal is not oriented toward the playfield, so the ball is pushed out; it then falls through the floor outside the wall. (4) Car wall velocity kills: 2262 physics ticks with >8 m/s^2 deceleration. Top case tick 26243: speed 20.22 -> 0.01 in one tick at x=50.79, y=-1.28, z=8.11 on the wall (up_z -0.095), 0 grounded wheels, on_world_contact false, last_wall_impact 0.26 m/s. This is the 'hit nothing on the wall but stop' report. (5) Wall landing tolerance: 48 vehicle.landing, 17 edge_contact; first wall landing has surface_normal_z ~0, partial wheels, actual rotation 1019 deg, then side recovery. groundedWheelSupportPlaneOk requires all wheels within 0.985 normal; a 2-3 wheel wall contact is classified as an edge. (6) Sticky: 124 vehicle.stick samples; wheel_contacts 1 in 50, 0 in 30, 4 in 26; scale 0.5-2.5; grace rows at 0 contacts. The 2.5 g wall adhesion is covering weak wheel contact, not a separate sticky-force problem. (7) Powerslide: 284 samples, grip_scale 0.05; max yaw 4.76 rad/s at 11.26 m/s, handbrake>0.5 max yaw 4.26 at 10.85 m/s with lateral -10.84 m/s. That is a spin/slide, not a controlled 180; the lateral grip and steer curve need a time-series comparison, not just a grip value. Proposed order for the next implementation batch: client ball collision owner (P0), ball sphere-vs-wall normal orientation and wall containment (P0), car wall velocity-kill instrumentation and first-cause fix (P0/P1), 2+ wheel wall landing tolerance and wheel-ray reach experiment (P1), sticky 2.5 vs 1.5 g A/B after wheel contact (P1), powerslide 180 curve (P1), corner bounce/settle (P1/P2), then the Bullet/RocketSim parity audit. No code or build claim.

@@ -1631,8 +1631,102 @@ Acceptance:
 - `npc.nav.level-mismatch` appears only when no legal route exists.
 - Client and server agree on the resolved surface and the actor's level.
 
+## Whole-map static navigation and route completeness (2026-12-04)
+
+Measured failure: run `20261204_023526`, game DLL generation 1017, map
+`dust2cyberiav4`, mode `funcounterstrike`. T NPCs selected a bombsite and held
+`goal=MoveToObjective` with `objective_known=true`, but all 4,108 successful
+`npc.nav.result` routes had a median length of 8.8 m and a maximum of 44.6 m
+regardless of goal distance; T spawn to site A returned a 10.6 m route for a
+292 m goal. T actors stalled at x ≈ -705 for 120 s and replanned `finished`
+into the same stub. Root cause: the tiled Recast bake did not apply a tile
+border, so every 32 m tile eroded its own edge and no two tiles shared a poly
+edge; Detour then returned `DT_PARTIAL_RESULT` corridors that the navigator
+accepted as complete.
+
+Rules:
+
+1. **One whole-map mesh per static map.** Build once at map start from the
+   static collision set and reuse it for every query. A static map has
+   `world_mode: "static"` and no streamed chunks. Keep the bake off the fixed
+   tick (async prewarm); never bake inside gameplay.
+2. **Stitched tiles.** A tiled bake must use `borderSize = walkableRadius + 3`,
+   expand the per-tile build bounds by `borderSize * cs` in the horizontal
+   axes, pass the border to region building, and let contour building strip
+   the pad. A tile that cannot build is reported, not silently skipped.
+3. **A route is complete only if it reaches the goal polygon.** The query
+   result must identify a partial corridor (`DT_PARTIAL_RESULT`, last polygon
+   different from the destination polygon, or straight-path endpoint farther
+   than the arrival tolerance from the projected goal). A partial corridor is
+   not authoritative and must not set `recastAuthoritative`.
+4. **Fallback is explicit.** When Recast cannot produce a complete route, the
+   custom planner and the existing climb/drop step chain own the route; the
+   actor must not walk a stub and report `finished`.
+5. **Connectivity is verified at startup.** After adopting the baked mesh,
+   query every team spawn to every objective (bomb site, payload cart origin)
+   and record the result. A static map with an unreachable objective is a
+   loud, rate-limited defect; it is never silent.
+6. **Vertical goals use the same rule.** A route whose endpoint is on a
+   different level than the goal is incomplete; use climb/drop/off-mesh links
+   and report the chosen vertical step.
+
+Evidence contract:
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `npc.navmesh.bake-success` | prewarm/adopt | navmesh_polys, walkable_triangles, triangle_count, build_ms, tile_count, linked_tiles, connected_components | a usable mesh exists |
+| `npc.navmesh.connectivity` | once after adopt, and on map change | from, to, reachable, path_length, straight_distance, polygon_count | spawns can reach objectives |
+| `npc.nav.result` | per sampled query | path_length, straight_distance, polygon_count, complete | the returned route length matches the goal |
+| `npc.nav.partial-route` | partial corridor returned | actor, destination, path_length, straight_distance, polygon_count, failure | the planner rejected a stub |
+| `npc.rush` | 5 s while objective rush is active | goal, distance_m, path_state, path_nodes_remaining, last_replan_reason | the actor actually closes on the objective |
+
+Bad/inaccuracy indicators:
+
+- a successful route whose `path_length` is bounded by one tile diagonal
+  (32√2 m) on a longer goal;
+- `path_length / straight_distance < 0.5` for a goal above ~50 m;
+- a partial corridor for an **objective** goal (chosen bomb site, planted bomb,
+  or cart level) on a static map;
+- `replan_reason="finished"` while the actor is more than one goal tolerance
+  from the goal;
+- an actor holding position for 10 s with `objective_known=true` and
+  `goal=MoveToObjective`.
+
+Partial corridors for chase or off-level goals are expected on a map with
+props and stacked floors; they must be rejected as authoritative and followed
+by a climb/drop step, not silently adopted.
+
+Acceptance:
+
+- Canary: the startup long-route check (approximately 90 m) returns a route of
+  at least 85 m.
+- `dust2cyberiav4` FunCS: T spawn to the chosen site returns a route within
+  1.5× the straight-line distance; a living T reaches the site within 25 s of
+  round live; no partial corridor is returned for the chosen-site route.
+- `mimita-pipes` payload: attackers enter the cart interaction box at each
+  elevated route level; climb/drop events name the level change.
+- Bake remains async; `npc.navmesh.bake-success` is present and no
+  `npc.tick-cost` bake spike appears in a live tick.
+
+Verified 2026-12-04 (run `20261204_033354`, generation 1019,
+`dust2cyberiav4` FunCS): `npc.navmesh.bake-success` reported
+`connected_components=1`, `tile_count=138`, `linked_tiles=138`;
+`npc.navmesh.connectivity` was reachable for both team spawns to both sites
+(T spawn→A 395.7 m path for 321.0 m straight, ratio 1.23); sampled routes were
+complete with median `path_length` 190.1 m (max 389.2 m) and a median
+path/straight ratio of 1.21; round 1 ended with a T plant on site A and an NPC
+CT defuse. Run `20261204_033731` on `mimita-pipes` baked 216/216 linked tiles
+(one component), answered every attacker/defender spawn→cart/route query as
+reachable (attacker spawn→route_16 317.5 m for 103.6 m straight), and pushed
+the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
+`npc.rocket-jump` and 20 `npc.drop-step` events.
+
 ## Decision log
 
+- 2026-12-04 — Static maps use one whole-map stitched Recast mesh queried once
+  per route; partial Detour corridors are not authoritative; startup
+  connectivity is verified from every spawn to every objective. Context
+  `ctx-5d54e980011d`; issue `issue-b18e63894585`.
 - 2026-12-03 — NPC decision logic is C++; all tunable numbers are JSON and
   live-reloaded. Per-profile values live in `config/behavior-profiles.json`
   (`skill_tiers` and `techniques`); global fallbacks live in

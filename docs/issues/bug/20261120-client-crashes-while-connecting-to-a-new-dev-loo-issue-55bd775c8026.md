@@ -861,3 +861,53 @@ Additional evidence 2026-12-03 23:12Z: the isolated TDM client AV at `mimita.exe
 - run 20261203_230730 (gen 1011 pinned, EXE build 23:03:43Z) did not AV but missed the 2409-tick readiness gate because map load/spawn took ~63 s under host load; client did reach `client.actor.spawn_activated.received` at server tick 3424.
 
 The client AV is pre-existing and not caused by the NPC tuning changes. This issue is the closest match; keep it as the shared owner. No source change was made for it.
+
+## Scheduled independent review
+
+### 2026-12-04T17:45:30.936Z — creator-studio-goal
+
+A bounded independent review was queued as wake wake-8a7a27442f7e after 1300 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive - NEW: 4 gen1011 client AVs at mimita.exe+0xf4be4, each preceded sub-second by window-lost-focus; 225103 crashes after Connected before active (direct match); 225121 crash left run online (detection gap); no gen1030 recurrence; proof unlinked)
+
+### 2026-12-04T17:52:02.622Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (independent, read-only; no source edit, build, runtime mutation, close, or fix claimed). This review is appended after all prior reviews and preserves them unchanged.
+
+Scope and readiness: readiness ready=true score=10 missing=[] state=in_review with the same 3 open tasks (new-mode-connect-crash-trace owned by juggernaut-npc-stuck-shooting; welcome-delivery-trace and welcome-transport-label owned by launch-latest-stable-fix). `agent-coord proof list --issue issue-55bd775c8026` returns []; the brief still carries only the old unproven welcome-delivery-trace record (verified_utc empty). No completion claim is supported. Inspected the retained 2026-12-03 late journals and OS crash reports (the window after the 2026-12-03T17:37Z review), the existing 23:13Z npc-tuning-proof note, and the retained 2026-12-04 journals and crash dirs. No compiler or build was invoked.
+
+Observed facts
+1. NEW (after the prior 2026-12-03T17:37Z review): four client ACCESS_VIOLATION crashes at the same EXE offset `mimita.exe+0xf4be4` (link 0x1400f4be4), all on EXE build `2026-12-03T21:14:40.778409Z:9adf6ec0...` (game generation 1011). Each process.crash is immediately preceded (0.19-0.35 s) by a `client.window.focus` event whose reason is `window lost focus`:
+   - 20261203_223054 (survive_disasters, funworld3, pid 6500): active 22:31:37.224Z, focus lost 22:31:52.928Z, crash 22:31:53.280Z.
+   - 20261203_223110 (tdm npc elite, mimita-pipes, pid 27184): active 22:50:33.313Z, focus lost 22:51:16.721Z, crash 22:51:17.139Z.
+   - 20261203_225103 (tdm npc elite, mimita-pipes, pid 3672): Connected 22:51:18.096Z, focus lost 22:51:27.123Z, crash 22:51:27.368Z; never reached network.mode.active.
+   - 20261203_225121 (vehicle-freeplay, rl_arena, pid 22188): Connected 22:51:28.480Z, focus lost 22:53:54.885Z, crash 22:53:55.099Z.
+2. `20261203_225103` is the first retained instance of the issue's literal title ("client crashes while connecting to a new dev-loop server in another mode"). TDM npc elite on mimita-pipes: connect.requested 22:51:13.912Z, direct-connect-started 22:51:16.717Z, map-required-missing 22:51:16.903Z (required_map_id empty), Connecting->Connected 22:51:18.096Z, 12 snapshot.received and 6 actor.spawn events, 0 network.mode.active, then crash 22:51:27.368Z with exit_code 3221225477 (run.json failure "test client exited before active mode"). The paired server stayed healthy: transport.open 22:51:08.472Z, local-gameplay-ready 22:51:08.476Z, room.registered 22:51:14.952Z, and snapshot.build/send continue past the client crash. So this is a client-process crash in the join window, not a server crash, not a timeout, and not a reconnect.
+3. The pre-existing 23:13Z npc-tuning-proof note lists 223054, 223110, and 225103 by offset. This review adds the fourth crash (225121) and the focus-loss precondition, and it corrects that 225103 crashed after Connected and before active rather than "at readiness".
+4. Dev-loop crash-detection gap: run `20261203_225121` run.json still reports client-01 state "online" (and run status "online") even though the client logged process.crash at 22:53:55.099Z and stopped; there is no `.dev/crashes/20261203_225121*` directory and no exit_code recorded. By contrast 225103 was recorded as status=failed with exit 3221225477. Same crash class, two different detection outcomes.
+5. Retained 2026-12-04 evidence shows no recurrence yet: a journal scan of logs/2026-12-04 for process.crash, ACCESS_VIOLATION, 3221225477/3221226356, or ReconnectFailed matched nothing; the `.dev/crashes/20261204*` dirs are empty; no OS crash report exists after 2026-12-03T22:53Z. All retained 12-04 runs use EXE build `2026-12-03T23:03:43.407242Z:7a2d3a53...` / game generation 1030. The two latest runs (20261204_173943, 20261204_174051) are vehicle-freeplay on rl_arena: each logs one map-required-missing and no network.mode.active; 174051 failed with "test client never produced vehicle.input.local (no seated local driver)", which is a readiness failure, not a crash.
+
+Inference and uncertainty
+- The focus-loss -> AV correlation is strong (4/4, sub-second) but not proof of causation. The focus event could be emitted while the process is already unwinding, or both could share a precondition. All four crashes happened while 2+ client processes from different runs were alive concurrently, so focus contention / multiple game windows is a plausible confound and the cluster may not be purely a connect bug. Distinguishing "focus-loss handler bug" from "multi-instance/focus contention" needs a single-client focus-loss test.
+- The crash offset is in mimita.exe, not the game DLL, and recurs across three different modes (survive_disasters, tdm, vehicle-freeplay), so the failing path is likely shared engine code, not mode logic. The function at 0xf4be4 is not resolved by this read-only review.
+- No crash is retained on gen 1030. That is consistent with either a fix between gen 1011 and gen 1030 or simply no reproduction; the retained 12-04 sample does not decide between them.
+- The exact user GUI sequence (start mode A, leave the room, start a second server in another mode, connect a fresh client) was still not exercised; 225103 is a managed parallel test, not the GUI/HUD path.
+
+Contrary evidence
+- On the same gen 1011 build, many runs connected and reached active mode without crashing, and the paired server in 225103 stayed healthy through the crash; the crash is not a universal connect failure.
+- Retained 2026-12-04 (gen 1030) journals show no crash, terminal reconnect, or ACCESS_VIOLATION, and the two latest runs fail on a driver-readiness check, not a crash.
+- The disconnect/timeout half of the user report (map-required-missing then fallback, delayed reconnect) is separate from this AV and is not proven to share a cause.
+
+Next discriminating check (one, not performed by this reviewer)
+On a pinned root-dev-loop run, compare EXE gen 1011 (`9adf6ec0`) against current gen 1030 with a SINGLE client on TDM mimita-pipes, and deliberately change window focus during (a) the join window (Connected -> before active) and (b) active play. Capture the exact focus transition, whether `mimita.exe+0xf4be4` AVs, and the resolved module+offset stack from the minidump on any recurrence. Acceptance: exactly one of (i) gen 1011 AVs on a single-client focus-loss during join/active, naming the 0xf4be4 focus handler as owner; (ii) no single-client AV but AV returns when a second MiMITA window steals focus, making multi-instance focus contention the owner; or (iii) gen 1030 does not AV under the same focus change, proving the fault changed between 1011 and 1030. Record the first divergence and owner before any fix.
+
+Cold handoff
+- Connect-window crash (primary): logs/2026-12-03/20261203_225103/client-01/events.jsonl (Connected 22:51:18.096Z; window lost focus 22:51:27.123Z; process.crash 22:51:27.368Z), run.json (failed, exit_code 3221225477), server-01/events.jsonl (room.registered 22:51:14.952Z, snapshots past crash), dev-loop/events.jsonl.
+- Other same-offset crashes: logs/2026-12-03/20261203_223054, 20261203_223110, 20261203_225121 (client-01/events.jsonl; the last event before process.crash is always `client.window.focus` reason "window lost focus").
+- OS crash reports: %LOCALAPPDATA%\MiMITA\crashes\crash-2026-12-03_17-31-52-6500.*, _17-51-16-27184.*, _17-51-27-3672.*, _17-53-54-22188.* (local time = UTC-5).
+- No-recurrence sample: logs/2026-12-04/20261204_173943 and 20261204_174051 (run.json build 2026-12-03T23:03:43.407242Z, gen 1030; 174051 failure = no seated local driver).
+- Proof: agent-coord proof list --issue issue-55bd775c8026 still returns []; no verified proof record was added or changed by this reviewer.
+
+Process review: the repeated measurable gap is crash-detection asymmetry - the same client AV class was recorded as failed for 225103 but left "online" for 225121. I append one detection proposal with a measurable target and smallest experiment to issue-91e3384b219b (end-to-end AI autonomy audit), not duplicated here. No source, build, runtime, or proof record was changed by this reviewer.

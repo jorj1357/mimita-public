@@ -141,6 +141,52 @@ void applyImpulseAtPoint(PhysicalEntity& e, const glm::vec3& impulse,
 // clamping. This is the difference between "each contact applies a full
 // impulse" (which throws a car over) and a solved constraint set (which lets it
 // roll onto its wheels).
+// Persistent contact impulse cache. Bullet keeps one manifold per body pair and
+// warm-starts m_appliedImpulse from the previous tick
+// (btPersistentManifold.cpp:212/247, btSequentialImpulseConstraintSolver.cpp:923).
+// We key a contact by body, triangle, and a 2 cm quantized body-local point so a
+// moving body reuses the same row instead of starting at zero every tick.
+struct WorldContactKey {
+    uint32_t entity = 0;
+    int32_t triangle = -1;
+    int32_t x = 0;
+    int32_t y = 0;
+    int32_t z = 0;
+    bool operator==(const WorldContactKey& other) const
+    {
+        return entity == other.entity && triangle == other.triangle &&
+               x == other.x && y == other.y && z == other.z;
+    }
+};
+
+struct WorldContactKeyHash {
+    std::size_t operator()(const WorldContactKey& key) const
+    {
+        std::size_t h = 1469598103934665603ull;
+        auto mix = [&h](std::size_t value) {
+            h ^= value;
+            h *= 1099511628211ull;
+        };
+        mix(key.entity);
+        mix(static_cast<uint32_t>(key.triangle + 1));
+        mix(static_cast<uint32_t>(key.x));
+        mix(static_cast<uint32_t>(key.y));
+        mix(static_cast<uint32_t>(key.z));
+        return h;
+    }
+};
+
+struct CachedWorldImpulse {
+    float normal = 0.0f;
+    float tangent1 = 0.0f;
+    float tangent2 = 0.0f;
+    uint64_t tick = 0;
+};
+
+static std::unordered_map<WorldContactKey, CachedWorldImpulse,
+                          WorldContactKeyHash>
+    gWorldImpulseCache;
+
 struct WorldContactConstraint {
     glm::vec3 point{0.0f};
     glm::vec3 normal{0.0f, 0.0f, 1.0f};
@@ -155,6 +201,8 @@ struct WorldContactConstraint {
     float accumulatedNormal = 0.0f;
     float accumulatedTangent1 = 0.0f;
     float accumulatedTangent2 = 0.0f;
+    int triangleIndex = -1;
+    WorldContactKey key;
 };
 
 int solveEntityWorldContacts(PhysicalEntity& e,
@@ -169,6 +217,7 @@ int solveEntityWorldContacts(PhysicalEntity& e,
         MimitaImpact::DestructibleWorldConfig::instance();
     const glm::vec3 center =
         glm::vec3(e.transform[3]) + e.orientation * e.centerOfMass;
+    const glm::vec3 angularBefore = e.angularVelocity;
 
     // Cluster contacts that describe the same physical contact: similar normal
     // and nearby point. A cap bounds the solve cost per body per tick.
@@ -207,18 +256,31 @@ int solveEntityWorldContacts(PhysicalEntity& e,
         WorldContactConstraint& c = clusters[clusterCount++];
         c.point = contact.point;
         c.normal = normal;
-        c.r = contact.point - center;
+        c.triangleIndex = contact.triangleIndex;
+    }
+    if (clusterCount == 0)
+        return 0;
 
-        // Tangent basis.
+    // Recompute each row's lever arm and effective mass after clustering. The
+    // old code averaged the point but kept r/mass from the first contact, so a
+    // merged edge/plane row used the wrong torque.
+    const uint64_t contactTick =
+        PhysicalEntitySystem::instance().simulationTick();
+    for (int i = 0; i < clusterCount; ++i)
+    {
+        WorldContactConstraint& c = clusters[i];
+        c.r = c.point - center;
+
         const glm::vec3 reference =
-            std::fabs(normal.z) < 0.9f ? glm::vec3(0.0f, 0.0f, 1.0f)
-                                       : glm::vec3(1.0f, 0.0f, 0.0f);
-        c.tangent1 = glm::normalize(glm::cross(normal, reference));
-        c.tangent2 = glm::normalize(glm::cross(normal, c.tangent1));
+            std::fabs(c.normal.z) < 0.9f ? glm::vec3(0.0f, 0.0f, 1.0f)
+                                         : glm::vec3(1.0f, 0.0f, 0.0f);
+        c.tangent1 = glm::normalize(glm::cross(c.normal, reference));
+        c.tangent2 = glm::normalize(glm::cross(c.normal, c.tangent1));
 
-        const glm::vec3 rCrossN = glm::cross(c.r, normal);
+        const glm::vec3 rCrossN = glm::cross(c.r, c.normal);
         c.normalMass = 1.0f / e.mass +
-            glm::dot(glm::cross(inverseInertiaWorld(e, rCrossN), c.r), normal);
+            glm::dot(glm::cross(inverseInertiaWorld(e, rCrossN), c.r),
+                     c.normal);
         const glm::vec3 rCrossT1 = glm::cross(c.r, c.tangent1);
         c.tangentMass1 = 1.0f / e.mass +
             glm::dot(glm::cross(inverseInertiaWorld(e, rCrossT1), c.r),
@@ -228,15 +290,14 @@ int solveEntityWorldContacts(PhysicalEntity& e,
             glm::dot(glm::cross(inverseInertiaWorld(e, rCrossT2), c.r),
                      c.tangent2);
 
-        const bool wallContact = std::fabs(normal.z) < 0.5f;
-        c.friction = (wallContact && e.wallFriction >= 0.0f) ? e.wallFriction
-                                                            : e.friction;
+        const bool wallContact = std::fabs(c.normal.z) < 0.5f;
+        c.friction = (wallContact && e.wallFriction >= 0.0f)
+                         ? e.wallFriction
+                         : e.friction;
 
-        // Restitution is a velocity target, applied only above the configured
-        // minimum bounce speed so a resting body does not jitter.
         const glm::vec3 pointVelocity =
             e.velocity + glm::cross(e.angularVelocity, c.r);
-        const float normalSpeed = glm::dot(pointVelocity, normal);
+        const float normalSpeed = glm::dot(pointVelocity, c.normal);
         c.bounceTarget =
             (normalSpeed < -config.objectMinBounceSpeed())
                 ? -e.restitution * normalSpeed
@@ -244,14 +305,45 @@ int solveEntityWorldContacts(PhysicalEntity& e,
 
         if (wallContact)
         {
-            e.lastWallContactTick = static_cast<float>(
-                PhysicalEntitySystem::instance().simulationTick());
-            e.lastWallContactNormal = normal;
+            e.lastWallContactTick = static_cast<float>(contactTick);
+            e.lastWallContactNormal = c.normal;
             e.lastWallImpactSpeed = std::fabs(normalSpeed);
         }
+
+        const glm::vec3 local =
+            glm::inverse(e.orientation) * (c.point - center);
+        auto quantize = [](float value) {
+            return static_cast<int32_t>(std::floor(value / 0.02f + 0.5f));
+        };
+        c.key.entity = e.id;
+        c.key.triangle = c.triangleIndex;
+        c.key.x = quantize(local.x);
+        c.key.y = quantize(local.y);
+        c.key.z = quantize(local.z);
+        const auto cached = gWorldImpulseCache.find(c.key);
+        if (cached != gWorldImpulseCache.end())
+        {
+            c.accumulatedNormal = std::max(0.0f, cached->second.normal);
+            c.accumulatedTangent1 = cached->second.tangent1;
+            c.accumulatedTangent2 = cached->second.tangent2;
+        }
     }
-    if (clusterCount == 0)
-        return 0;
+
+    // Warm start: apply the cached impulse before solving, like Bullet.
+    for (int i = 0; i < clusterCount; ++i)
+    {
+        WorldContactConstraint& c = clusters[i];
+        if (c.accumulatedNormal == 0.0f &&
+            c.accumulatedTangent1 == 0.0f &&
+            c.accumulatedTangent2 == 0.0f)
+            continue;
+        applyImpulseAtPoint(
+            e,
+            c.normal * c.accumulatedNormal +
+                c.tangent1 * c.accumulatedTangent1 +
+                c.tangent2 * c.accumulatedTangent2,
+            c.point, false);
+    }
 
     constexpr int kIterations = 8;
     for (int iteration = 0; iteration < kIterations; ++iteration)
@@ -306,6 +398,30 @@ int solveEntityWorldContacts(PhysicalEntity& e,
     }
     (void)dt;
 
+    // Store the solved impulses for the next tick's warm start.
+    for (int i = 0; i < clusterCount; ++i)
+    {
+        const WorldContactConstraint& c = clusters[i];
+        CachedWorldImpulse& cached = gWorldImpulseCache[c.key];
+        cached.normal = c.accumulatedNormal;
+        cached.tangent1 = c.accumulatedTangent1;
+        cached.tangent2 = c.accumulatedTangent2;
+        cached.tick = contactTick;
+    }
+    if (gWorldImpulseCache.size() > 8192)
+    {
+        for (auto it = gWorldImpulseCache.begin();
+             it != gWorldImpulseCache.end();)
+        {
+            if (it->second.tick + 2 < contactTick)
+                it = gWorldImpulseCache.erase(it);
+            else
+                ++it;
+        }
+        if (gWorldImpulseCache.size() > 8192)
+            gWorldImpulseCache.clear();
+    }
+
     // Rolling resistance. Coulomb friction drives the contact *point* velocity
     // to zero, which a rolling wheel already satisfies, so it cannot stop a
     // rolling body. Opposing the tangential angular velocity, limited by the
@@ -333,6 +449,67 @@ int solveEntityWorldContacts(PhysicalEntity& e,
         if (lambda > 0.0f)
             e.angularVelocity -=
                 axis * (lambda * inverseAxisInertia);
+    }
+    // Bounded torque evidence for chassis contacts. The solver recomputes the
+    // lever arm `r` after clustering; this event makes the applied angular
+    // impulse auditable as `r x J` instead of inferred from a velocity delta.
+    // Only vehicles, only every 30 ticks, and only rows that actually carried
+    // impulse, so an edge/goal contact is visible without a per-tick flood.
+    if (e.vehicleChassis && contactTick % 30u == 0u)
+    {
+        nlohmann::json rows = nlohmann::json::array();
+        for (int i = 0; i < clusterCount; ++i)
+        {
+            const WorldContactConstraint& c = clusters[i];
+            const float tangentMagnitude =
+                std::fabs(c.accumulatedTangent1) +
+                std::fabs(c.accumulatedTangent2);
+            if (c.accumulatedNormal <= 0.05f && tangentMagnitude <= 0.05f)
+                continue;
+            const glm::vec3 impulse =
+                c.normal * c.accumulatedNormal +
+                c.tangent1 * c.accumulatedTangent1 +
+                c.tangent2 * c.accumulatedTangent2;
+            const glm::vec3 rCrossImpulse = glm::cross(c.r, impulse);
+            const glm::vec3 deltaAngular =
+                inverseInertiaWorld(e, rCrossImpulse);
+            rows.push_back({
+                {"cluster_index", i},
+                {"contact_point", {c.point.x, c.point.y, c.point.z}},
+                {"lever_arm_m", {c.r.x, c.r.y, c.r.z}},
+                {"normal", {c.normal.x, c.normal.y, c.normal.z}},
+                {"normal_impulse", c.accumulatedNormal},
+                {"tangent_impulse_1", c.accumulatedTangent1},
+                {"tangent_impulse_2", c.accumulatedTangent2},
+                {"impulse", {impulse.x, impulse.y, impulse.z}},
+                {"r_cross_impulse", {rCrossImpulse.x, rCrossImpulse.y,
+                                     rCrossImpulse.z}},
+                {"delta_angular_velocity", {deltaAngular.x, deltaAngular.y,
+                                            deltaAngular.z}},
+                {"triangle_id", c.triangleIndex},
+                {"wall_contact", std::fabs(c.normal.z) < 0.5f},
+            });
+        }
+        if (!rows.empty())
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.contact.torque", std::to_string(e.id),
+                "chassis contact impulse and angular lever arm", contactTick,
+                {{"tick", contactTick},
+                 {"vehicle_entity_id", e.id},
+                 {"network_id", e.networkId},
+                 {"mass_kg", e.mass},
+                 {"cluster_count", clusterCount},
+                 {"angular_velocity_before", {angularBefore.x,
+                                              angularBefore.y,
+                                              angularBefore.z}},
+                 {"angular_velocity_after", {e.angularVelocity.x,
+                                             e.angularVelocity.y,
+                                             e.angularVelocity.z}},
+                 {"rows", rows}},
+                __FILE__, __LINE__, __func__);
+        }
     }
     return clusterCount;
 }
@@ -378,6 +555,17 @@ void updateSettling(PhysicalEntity& e,
         return;
     }
     if (maxPenetration > 0.05f)
+    {
+        e.sleepTicks = 0;
+        return;
+    }
+    // Bullet checks BOTH linear and angular velocity before deactivating
+    // (btRigidBody.h:499). The old position-only anchor slept a body that was
+    // spinning in place, so it froze mid-roll on an edge.
+    const float linearSpeed = glm::length(e.velocity);
+    const float angularSpeed = glm::length(e.angularVelocity);
+    if (linearSpeed > std::max(0.02f, e.sleepLinearThreshold) ||
+        angularSpeed > std::max(0.05f, e.sleepAngularThreshold))
     {
         e.sleepTicks = 0;
         return;
@@ -2106,6 +2294,19 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
     const bool carBall =
         (arenaBallA && b.persistenceId.rfind("vehicle-", 0) == 0) ||
         (arenaBallB && a.persistenceId.rfind("vehicle-", 0) == 0);
+    if (carBall)
+    {
+        const PhysicalEntity& ball = arenaBallA ? a : b;
+        const PhysicalEntity& car = arenaBallA ? b : a;
+        // On a client the locally predicted ball must collide with the local
+        // predicted car, never the zero-velocity server mirror. Without this
+        // every client contact in run 20261204_030120 reported
+        // car_velocity_before [0,0,0] while the server contacts were nonzero.
+        // Remote-car prediction is a later slice; the server remains
+        // authoritative for those contacts.
+        if (ball.clientPredicted && car.serverDriven)
+            return;
+    }
     // RocketSim car-ball pair: friction 2.0, restitution 0. The ball keeps
     // 0.35/0.6 against the world; the car body keeps 0.3/0.1 against the world.
     const float restitution =
@@ -2116,6 +2317,9 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
     const float normalImpulse = -(1.0f + restitution) * normalSpeed / normalMass;
     const glm::vec3 ballVelocityBefore = arenaBallA ? a.velocity
                                      : arenaBallB ? b.velocity : glm::vec3(0.0f);
+    const glm::vec3 ballAngularBefore =
+        arenaBallA ? a.angularVelocity
+                   : arenaBallB ? b.angularVelocity : glm::vec3(0.0f);
     const glm::vec3 carVelocityBefore =
         carBall ? (arenaBallA ? b.velocity : a.velocity) : glm::vec3(0.0f);
     const glm::vec3 carAngularBefore =
@@ -2217,19 +2421,34 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                 fx->useEndAlpha = true;
             }
         }
+        const uint64_t ballContactTick =
+            PhysicalEntitySystem::instance().simulationTick();
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             "arena.ball.contact", std::to_string(ball.networkId),
             "physical entity contact pushed the arena ball",
-            static_cast<uint32_t>(PhysicalEntitySystem::instance().simulationTick()),
+            static_cast<uint32_t>(ballContactTick),
             nlohmann::json{
                 {"source", "physical_entity"},
                 {"network_id", ball.networkId},
                 {"other_network_id", other.networkId},
                 {"other_persistence_id", other.persistenceId},
-                {"tick", PhysicalEntitySystem::instance().simulationTick()},
+                {"tick", ballContactTick},
+                {"network_tick", ballContactTick / 2},
+                {"server_simulated", ball.serverSimulated},
+                {"client_predicted", ball.clientPredicted},
+                {"ball_position", {ball.transform[3].x, ball.transform[3].y,
+                                   ball.transform[3].z}},
                 {"velocity_before", {ballVelocityBefore.x, ballVelocityBefore.y, ballVelocityBefore.z}},
                 {"velocity_after", {ball.velocity.x, ball.velocity.y, ball.velocity.z}},
+                {"ball_velocity_before", {ballVelocityBefore.x, ballVelocityBefore.y, ballVelocityBefore.z}},
+                {"ball_velocity_after", {ball.velocity.x, ball.velocity.y, ball.velocity.z}},
+                {"ball_angular_before", {ballAngularBefore.x, ballAngularBefore.y, ballAngularBefore.z}},
+                {"ball_angular_after", {ball.angularVelocity.x, ball.angularVelocity.y, ball.angularVelocity.z}},
+                {"car_position", {other.transform[3].x, other.transform[3].y,
+                                  other.transform[3].z}},
+                {"car_orientation", {other.orientation.w, other.orientation.x,
+                                     other.orientation.y, other.orientation.z}},
                 {"car_velocity_before", {carVelocityBefore.x, carVelocityBefore.y, carVelocityBefore.z}},
                 {"car_velocity_after", {other.velocity.x, other.velocity.y, other.velocity.z}},
                 {"car_angular_before", {carAngularBefore.x, carAngularBefore.y, carAngularBefore.z}},

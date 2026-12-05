@@ -4,6 +4,7 @@
 #include "gui/ui-system-internal.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -16,12 +17,102 @@
 #include "gui/font-stuff/font-loader.h"
 #include "stb_image.h"
 #include "render/render-command.h"
+#include "debug/structured-log.h"
 
 extern TextureStore gTextures;
 
 using namespace UISys;
 
 namespace {
+
+void recordUiBatchFlush(bool empty, std::size_t vertexCount, bool submitted,
+                        const char* failureReason = nullptr)
+{
+    using Clock = std::chrono::steady_clock;
+    static auto intervalStart = Clock::now();
+    static std::uint64_t flushCalls = 0;
+    static std::uint64_t emptyCalls = 0;
+    static std::uint64_t drawCalls = 0;
+    static std::uint64_t verticesSubmitted = 0;
+    static std::uint64_t failedCalls = 0;
+    static std::uint64_t lastVertexCount = 0;
+    static std::uint64_t lastFailedVertexCount = 0;
+    static const char* lastFailureReason = nullptr;
+    static int lastCheckedFrame = -1;
+
+    ++flushCalls;
+    if (empty) ++emptyCalls;
+    if (submitted) {
+        ++drawCalls;
+        verticesSubmitted += vertexCount;
+        lastVertexCount = vertexCount;
+    }
+    if (failureReason) {
+        ++failedCalls;
+        lastFailedVertexCount = vertexCount;
+        lastFailureReason = failureReason;
+    }
+
+    if (gFrame == lastCheckedFrame) return;
+    lastCheckedFrame = gFrame;
+    if (gFrame % 60 != 0) return;
+    const auto now = Clock::now();
+    const auto intervalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        now - intervalStart).count();
+    if (intervalMs < 1000) return;
+
+    std::int32_t programLinkStatus = 0;
+    if (gProgram)
+        mimita::game::render::getProgramiv(
+            gProgram, mimita::game::render::ShaderParameter::LinkStatus,
+            &programLinkStatus);
+    const char* pipelineFailureReason = failureReason;
+    if (!pipelineFailureReason && drawCalls > 0 && programLinkStatus == 0)
+        pipelineFailureReason = "program_unlinked";
+    if (!pipelineFailureReason && drawCalls > 0 && gScreenLoc < 0)
+        pipelineFailureReason = "screen_uniform_missing";
+
+    nlohmann::json fields = {
+        {"interval_ms", intervalMs},
+        {"flush_calls", flushCalls},
+        {"empty_calls", emptyCalls},
+        {"draw_calls", drawCalls},
+        {"vertices_submitted", verticesSubmitted},
+        {"last_vertex_count", lastVertexCount},
+        {"failed_calls", failedCalls},
+        {"failed_vertex_count", lastFailedVertexCount},
+        {"failure_reason", pipelineFailureReason
+            ? pipelineFailureReason : (lastFailureReason ? lastFailureReason : "")},
+        {"program", gProgram},
+        {"program_link_status", programLinkStatus},
+        {"screen_uniform_location", gScreenLoc},
+        {"ca_uniform_location", gCaStrengthLoc},
+        {"vao", gVao},
+        {"vbo", gVbo},
+        {"framebuffer_width", gFbW},
+        {"framebuffer_height", gFbH}
+    };
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Gui, StructuredLevel::Important,
+        "ui.render.batch_flush", "", "One-second shared GUI batch flush summary",
+        static_cast<std::uint32_t>(gFrame), fields, __FILE__, __LINE__, __FUNCTION__);
+    if (failedCalls > 0 || pipelineFailureReason) {
+        fields["reason"] = pipelineFailureReason ? pipelineFailureReason :
+            (lastFailureReason ? lastFailureReason : "renderer_resource_missing");
+        fields["vertex_count"] = pipelineFailureReason
+            ? lastVertexCount : lastFailedVertexCount;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Errors,
+            "ui.render.batch_flush_failed", "",
+            "A nonempty shared GUI batch could not reach drawArrays",
+            static_cast<std::uint32_t>(gFrame), fields, __FILE__, __LINE__, __FUNCTION__);
+    }
+    intervalStart = now;
+    flushCalls = emptyCalls = drawCalls = verticesSubmitted = failedCalls = 0;
+    lastVertexCount = 0;
+    lastFailedVertexCount = 0;
+    lastFailureReason = nullptr;
+}
 
 const unsigned char FONT5X7[44][7] = {
     {0,0,0,0,0,0,0},       // space
@@ -243,9 +334,16 @@ void drawTexturedQuad(const float* verts, int vertCount, std::uint32_t tex, glm:
 
 void uiFlushBatch()
 {
-    if (gBatchVertices.empty())
+    if (gBatchVertices.empty()) {
+        recordUiBatchFlush(true, 0, false);
         return;
+    }
     ensureProgram();
+    if (!gProgram || !gVao || !gVbo) {
+        recordUiBatchFlush(false, gBatchVertices.size(), false,
+                           "renderer_resource_missing");
+        return;
+    }
     r::useProgram(gProgram);
     r::uniform2f(gScreenLoc, (float)gFbW, (float)gFbH);
     r::uniform1f(gCaStrengthLoc, uiHudCaStrength());
@@ -268,8 +366,10 @@ void uiFlushBatch()
                   r::BufferUsage::Dynamic);
     r::drawArrays(r::Primitive::Triangles, 0,
                   static_cast<std::int32_t>(gBatchVertices.size()));
+    const std::size_t submittedVertexCount = gBatchVertices.size();
     ++gDrawCalls;
     gBatchVertices.clear();
+    recordUiBatchFlush(false, submittedVertexCount, true);
 }
 
 void debugWidget(const char* type, const char* name, UIRect r, bool hovered, bool pressed)

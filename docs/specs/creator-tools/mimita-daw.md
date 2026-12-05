@@ -1,39 +1,125 @@
-# MiMITA Music Creation and DAW Direction
+# MiMITA Music Editor and DAW
 
-**Purpose:** preserve the long-term direction for making and sharing music
-inside MiMITA.
+**Purpose:** specify an in-app multitrack audio editor for composing, arranging,
+editing, and exporting music inside MiMITA.
 **Audience:** audio, creator-tool, collaboration, and accessibility
 contributors.
-**Status:** long-term product direction; not part of the first video-editor
-implementation.
-**Does not:** define a shippable DAW, promise real-time collaboration, or
-replace the game's music playback specification.
+**Status:** DRAFT — target contract; implementation and performance proof
+pending.
+**Does not:** replace game music playback, claim parity with every commercial
+DAW, or make sharing/collaboration a prerequisite for local creation.
 
 ## Vision
 
-MiMITA should eventually let people compose, arrange, record, and edit music
-inside the same application they use to play and create videos. The interface
-should make a first musical idea easy to produce, while leaving room for
-detailed editing and experimentation.
+People can create a complete song inside the same MiMITA application they use
+to play, edit video, and create worlds. A beat-grid-first workflow makes the
+first loop quick to build; track lanes, piano-roll editing, automation, and
+non-destructive clips support detailed work. The project is usable offline and
+does not require an account or upload.
 
 Live co-creation is a desired future capability: participants should be able
 to work in one shared project rather than repeatedly sending whole files back
 and forth. This depends on a reliable local project format, audio timing,
 conflict handling, permissions, and network recovery.
 
-## Staged direction
+## Product contract
 
-1. Make game music playback, local music selection, and replay/video audio
-   dependable.
-2. Define a portable local music project and simple editing workflow.
-3. Prototype live collaboration with explicit project ownership, participant
-   permissions, revision history, and recovery after disconnects.
-4. Consider public music discovery or distributed sharing only after licensing,
-   moderation, spam, and storage responsibilities are defined.
+- Import user-selected audio, show codec/metadata/errors, preserve the original,
+  and create a project-owned reference or managed copy with an explicit relink
+  path. The current music chooser extension inventory in
+  `src/audio/music-manager.cpp` is a candidate input matrix: `mp3`, `wav`,
+  `ogg`, `oga`, `opus`, `flac`, `aac`, `m4a`, `aif`, `aiff`, `caf`, `wma`,
+  `mp2`, `ac3`, `eac3`, `mka`, `mp4`, and `ape`. Extension filtering is not
+  proof the decoder accepts a file; probe and decode content, and identify an
+  unsupported codec clearly.
+- Provide a beat-grid arrangement, step sequencer, piano roll, named audio and
+  instrument tracks, and a simple mixer. Arrange clips, notes, sample patterns,
+  generated instruments, and automation with trim, split, move, loop, gain,
+  mute/solo, undo/redo, and non-destructive save/reopen.
+- Set tempo from 1 through 9999 BPM inclusive. Use integer/rational beat-time
+  conversion so tempo changes do not accumulate floating-point drift. Support
+  independently editable time signature, snap, loop range, and playhead.
+- Provide sine and square generators, plus a small installed starter library
+  of drums and instruments. Every bundled asset records source and license;
+  missing or unsupported content is visible and never silently substituted.
+- Edit imported audio speed and pitch independently, with preview and clear
+  duration/quality feedback. Source media remains unchanged.
+- Export a WAV master and the same arrangement as MP3 at 128 kbps CBR. Report
+  actual format, rate, channels, duration, encoder, and validation result.
+  MP3 encoding must use an approved, reproducibly available encoder whose
+  licensing is documented before implementation.
+- Keep import, waveform analysis, rendering, and encoding off the interactive
+  game thread. While playback/editor work is active, measure against the
+  integrated 240 FPS client and fixed 60 Hz simulation budgets.
+- Luau may automate approved DAW editing actions through the transactional
+  editor-automation API defined by the code-editor and Luau specs; it cannot
+  access files or devices directly or bypass undo/validation.
 
-Do not make music sharing depend on Soulseek or any external service. It may be
-studied as inspiration for peer discovery, but it is not an adopted protocol or
-product dependency.
+Live co-creation and public music discovery are later capabilities. Do not
+make local projects, imports, playback, or exports depend on an external
+service.
+
+## Evidence contract
+
+### Good events
+
+| Event | Emitted when | Required fields | Proof meaning |
+|---|---|---|---|
+| `audio_editor.project.opened` / `.saved` | A DAW project loads or its revision commits | `project_id`, `revision`, `content_hash`, `track_count`, `result` | The project is identified and persisted |
+| `audio_editor.media.imported` | An imported asset is decoded and attached | `project_id`, `media_id`, `source_hash`, `codec`, `sample_rate`, `channels`, `duration_ms`, `result` | The selected source is usable and traceable |
+| `audio_editor.transport.started` | Playback starts at the selected musical position | `project_id`, `bpm`, `time_signature`, `beat`, `sample_position` | Beat and audio clocks agree |
+| `audio_editor.export.validated` | An export passes container inspection and full decode | `project_id`, `path`, `sha256`, `format`, `bitrate_kbps`, `sample_rate`, `channels`, `duration_ms`, `validation` | The output is a usable file with declared settings |
+| `audio_editor.voice.preset.applied` | A generated actor voice preset is rendered or previewed | `preset_id`, `voice_revision`, `text_hash`, `duration_ms`, `result` | Voice generation is connected to the DAW without duplicating voice ownership |
+
+### Bad events
+
+| Event | Emitted when | Required fields | Proof meaning |
+|---|---|---|---|
+| `audio_editor.media.import.failed` | A selected file is unsupported, corrupt, or unreadable | `project_id`, `path_hash`, `reason`, `codec_if_known` | Failure is explicit and the project remains intact |
+| `audio_editor.project.save.rejected` | Validation or storage prevents a save | `project_id`, `revision`, `reason` | The last valid revision remains recoverable |
+| `audio_editor.tempo.rejected` | BPM is non-finite or outside 1..9999 | `project_id`, `requested_bpm`, `reason` | Invalid tempo cannot corrupt timing |
+| `audio_editor.export.failed` / `.invalid` | Encoding or full-decode validation fails | `project_id`, `job_id`, `format`, `reason`, `partial_path` | No partial/corrupt file is reported as complete |
+| `audio_editor.performance.budget_exceeded` | The stated editor workload violates an integrated game limit | `run_id`, `frame_samples`, `frames_over_4_167_ms`, `server_ticks`, `ticks_over_16_667_ms`, `hard_snapshot_timeouts`, `stalls_over_100_ms`, `max_frame_ms`, `max_tick_ms`, `largest_scopes` | A client frame exceeded 4.167 ms, fewer than 99.99% of server ticks met 16.667 ms, or a hard timeout/stall occurred |
+
+### Accuracy indicators
+
+- BPM accepts every integer from 1 to 9999 and rejects values outside that
+  range; over a 10-minute generated click track, beat placement error is at
+  most one output sample relative to the rational tempo clock.
+- WAV and MP3 exports both decode completely; MP3 reports 128 kbps CBR and
+  decoded duration differs from the arrangement by no more than encoder
+  padding documented in the export report.
+- Import and reopen preserve clip positions, tempo, pitch/speed settings,
+  track order, and source identity; undo then redo restores the same hash of
+  project state.
+- Audio editor workload records every frame and tick in the declared run;
+  every client frame is <=4.167 ms, at least 99.99% of authoritative server
+  ticks are <=16.667 ms, and there are zero hard snapshot timeouts or server
+  stalls above 100 ms under the integrated performance spec.
+
+## Acceptance
+
+1. Exercise every extension in the existing input inventory with a valid
+   sample and a corrupt sample; decode the valid content, produce a specific
+   useful error for the corrupt content, and preserve the original file.
+   Place imported audio on a track, change speed and pitch independently,
+   save, close/reopen the project, and hear the same edit.
+2. Build a short musical arrangement using sine and square generators and
+   installed licensed drum/instrument samples, set BPM to both endpoints (1
+   and 9999), and verify the beat grid and transport against sample positions.
+3. Export that arrangement to WAV and MP3 128 kbps CBR; fully decode each file,
+   inspect metadata, reopen them in MiMITA, and listen to the resulting song.
+4. Record subjective listenability review separately from format validation;
+   a valid file alone does not prove that it sounds like a song.
+5. Exercise missing media, unsupported input, corrupt input, save failure, and
+   export failure. The previous valid project and source files remain intact.
+6. Run the stated DAW workload in the same MiMITA executable. Every client
+   frame must be <=4.167 ms, at least 99.99% of authoritative server ticks
+   must be <=16.667 ms, and hard snapshot timeouts or stalls above 100 ms must
+   be zero. Report the full frame-time distribution and server tick evidence.
+7. Have a first-time creator produce an eight-bar drum/bass/melody loop with
+   the step sequencer and piano roll. Record the task completion, missed or
+   misapplied actions, audio underruns, and human judgment of editing clarity.
 
 ## Product principles
 
@@ -43,9 +129,26 @@ product dependency.
 - Samples, presets, and voices expose their licenses and provenance.
 - Resource use and latency are measured on low-capability devices.
 
+## Decision log
+
+### 2026-12-04 — Apply the integrated Creator Studio performance target
+
+Decision: DAW playback and editing must meet the named-workload 240-FPS
+client and fixed 60-Hz simulation gates: 4.167-ms maximum frame time, at least
+99.99% of server ticks at or below 16.667 ms, zero hard snapshot timeouts,
+and zero stalls above 100 ms. This is not a guarantee across all hardware;
+the target hardware and workload must be recorded.
+
+Rationale: the Creator Studio goal requires audio editing and playback to keep
+the game's performance targets while import, analysis, and export stay off the
+interactive game thread.
+
+Evidence/context: user context `ctx-5762bdd1075c`; tracker
+`issue-5534074d9309`.
+
 ## Related specifications
 
-- [In-App Video Editor](../../creator-tools/video-editor.md)
-- [Distribution](../../distribution/distribution.md)
-- [Music playback](../../music/music.md)
-- [Accessibility and portability](../../../architecture/accessibility/accessibility.md)
+- [In-App Video Editor](video-editor.md)
+- [Distribution](../distribution/distribution.md)
+- [Music playback](../music/music.md)
+- [Accessibility and portability](../../architecture/accessibility/accessibility.md)

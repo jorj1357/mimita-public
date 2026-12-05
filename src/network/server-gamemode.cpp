@@ -8338,6 +8338,211 @@ void serverAreaEffectTick(ServerGamemodeState& d,
     }
 }
 
+// ── Generic payload defender guard plan ────────────────────────────────
+// Derived only from the navmesh, cart route, and living attackers. No map
+// authoring: any payload map with a cart route gets guard anchors.
+namespace {
+
+struct PayloadGuardPlan
+{
+    bool valid = false;
+    std::vector<glm::vec3> anchors;
+    glm::vec3 cart{0.0f};
+    glm::vec3 approach{0.0f};
+    glm::vec3 routeOrigin{0.0f};
+    std::size_t routePointCount = 0;
+    int routeIndex = -1;
+    int levelBand = 0;
+    int defenderCount = 0;
+};
+
+PayloadGuardPlan gPayloadGuardPlan;
+uint32_t gPayloadGuardPlanTick = 0;
+uint32_t gPayloadGuardPlanEmitTick = 0;
+
+int nearestPayloadRouteIndex(const MimitaGamemode::PayloadRuntime& rt,
+                             const glm::vec3& pos)
+{
+    int best = -1;
+    float bestDistance = 1.0e30f;
+    for (std::size_t i = 0; i < rt.routePoints.size(); ++i) {
+        const float distance = glm::length(rt.routePoints[i] - pos);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+bool snapPayloadPointToNavmesh(const World& world, const glm::vec3& point,
+                               glm::vec3& out)
+{
+    const NavigationAgentProfile profile;
+    const RecastNavigationResult result =
+        RecastNavigationBackend::instance().query(world, point, point, profile);
+    if (!result.startPolyFound ||
+        !std::isfinite(result.startProjectionDistance) ||
+        result.startProjectionDistance > 1.5f)
+        return false;
+    out = result.nearestStart;
+    return std::isfinite(out.x) && std::isfinite(out.y) &&
+           std::isfinite(out.z);
+}
+
+std::vector<glm::vec3> samplePayloadCorridor(
+    const std::vector<glm::vec3>& points,
+    const std::vector<float>& distances,
+    std::vector<glm::vec3>& tangents)
+{
+    std::vector<glm::vec3> samples;
+    tangents.clear();
+    if (points.size() < 2)
+        return samples;
+    float travelled = 0.0f;
+    std::size_t segment = 0;
+    for (float target : distances) {
+        while (segment + 1 < points.size()) {
+            const glm::vec3 delta = points[segment + 1] - points[segment];
+            const float segmentLength =
+                glm::length(glm::vec2(delta.x, delta.y));
+            if (travelled + segmentLength >= target)
+                break;
+            travelled += segmentLength;
+            ++segment;
+        }
+        if (segment + 1 >= points.size())
+            break;
+        const glm::vec3 a = points[segment];
+        const glm::vec3 b = points[segment + 1];
+        const float segmentLength = glm::length(glm::vec2(b.x - a.x, b.y - a.y));
+        if (segmentLength < 0.01f)
+            continue;
+        const float t = glm::clamp((target - travelled) / segmentLength,
+                                   0.0f, 1.0f);
+        samples.push_back(a + (b - a) * t);
+        glm::vec3 direction(b.x - a.x, b.y - a.y, 0.0f);
+        const float directionLength = glm::length(direction);
+        tangents.push_back(directionLength > 0.001f
+                               ? direction / directionLength
+                               : glm::vec3(1.0f, 0.0f, 0.0f));
+    }
+    return samples;
+}
+
+void refreshPayloadGuardPlan(const World& world,
+                             const MimitaGamemode::PayloadRuntime& runtime,
+                             const glm::vec3& approach,
+                             int defenderCount, uint32_t tick)
+{
+    const bool cartMoved =
+        glm::length(runtime.cartPosition - gPayloadGuardPlan.cart) > 3.0f;
+    const bool approachMoved =
+        glm::length(approach - gPayloadGuardPlan.approach) > 5.0f;
+    const bool countChanged =
+        gPayloadGuardPlan.defenderCount != defenderCount;
+    const bool routeChanged =
+        glm::length(runtime.cartOrigin - gPayloadGuardPlan.routeOrigin) > 1.0f ||
+        runtime.routePoints.size() != gPayloadGuardPlan.routePointCount;
+    if (gPayloadGuardPlanTick != 0 &&
+        tick < gPayloadGuardPlanTick + 60u)
+        return;
+    if (!cartMoved && !approachMoved && !countChanged && !routeChanged &&
+        gPayloadGuardPlan.valid)
+        return;
+    gPayloadGuardPlanTick = tick;
+    gPayloadGuardPlan = PayloadGuardPlan{};
+    gPayloadGuardPlan.cart = runtime.cartPosition;
+    gPayloadGuardPlan.approach = approach;
+    gPayloadGuardPlan.routeOrigin = runtime.cartOrigin;
+    gPayloadGuardPlan.routePointCount = runtime.routePoints.size();
+    gPayloadGuardPlan.defenderCount = defenderCount;
+    gPayloadGuardPlan.routeIndex =
+        nearestPayloadRouteIndex(runtime, runtime.cartPosition);
+    gPayloadGuardPlan.levelBand =
+        static_cast<int>(std::floor(runtime.cartPosition.z / 4.0f));
+
+    const NavigationAgentProfile profile;
+    const RecastNavigationResult path =
+        RecastNavigationBackend::instance().query(
+            world, runtime.cartPosition, approach, profile);
+    std::vector<glm::vec3> corridor;
+    if (path.success && !path.partial && path.points.size() >= 2)
+        corridor = path.points;
+    else
+        corridor = {runtime.cartPosition, approach};
+
+    std::vector<glm::vec3> tangents;
+    const std::vector<float> bands = {10.0f, 18.0f, 30.0f};
+    const std::vector<glm::vec3> samples =
+        samplePayloadCorridor(corridor, bands, tangents);
+    const float cartLevel = runtime.cartPosition.z;
+    static const float offsets[3] = {0.0f, 4.0f, -4.0f};
+    std::vector<glm::vec3> candidates;
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        const glm::vec3 perpendicular(-tangents[i].y, tangents[i].x, 0.0f);
+        for (float offset : offsets) {
+            glm::vec3 snapped;
+            if (!snapPayloadPointToNavmesh(
+                    world, samples[i] + perpendicular * offset, snapped))
+                continue;
+            if (std::fabs(snapped.z - cartLevel) > 3.0f)
+                continue;
+            if (glm::length(glm::vec2(
+                    snapped.x - runtime.cartPosition.x,
+                    snapped.y - runtime.cartPosition.y)) < 4.0f)
+                continue;
+            bool duplicate = false;
+            for (const glm::vec3& existing : candidates) {
+                if (glm::length(existing - snapped) < 2.0f) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate)
+                candidates.push_back(snapped);
+        }
+    }
+    std::sort(candidates.begin(), candidates.end(),
+              [&](const glm::vec3& a, const glm::vec3& b) {
+                  return glm::length(glm::vec2(
+                             a.x - runtime.cartPosition.x,
+                             a.y - runtime.cartPosition.y)) <
+                         glm::length(glm::vec2(
+                             b.x - runtime.cartPosition.x,
+                             b.y - runtime.cartPosition.y));
+              });
+    const int cap = std::clamp(defenderCount, 2, 8);
+    for (const glm::vec3& candidate : candidates) {
+        gPayloadGuardPlan.anchors.push_back(candidate);
+        if (static_cast<int>(gPayloadGuardPlan.anchors.size()) >= cap)
+            break;
+    }
+    gPayloadGuardPlan.valid = !gPayloadGuardPlan.anchors.empty();
+    if (tick - gPayloadGuardPlanEmitTick >= 300u) {
+        gPayloadGuardPlanEmitTick = tick;
+        nlohmann::json anchorJson = nlohmann::json::array();
+        for (const glm::vec3& anchor : gPayloadGuardPlan.anchors)
+            anchorJson.push_back({anchor.x, anchor.y, anchor.z});
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::NpcMovement, StructuredLevel::Important,
+            "payload.defense-plan", "server", "derived_no_authoring", tick,
+            nlohmann::json{
+                {"cart", {runtime.cartPosition.x, runtime.cartPosition.y,
+                          runtime.cartPosition.z}},
+                {"approach", {approach.x, approach.y, approach.z}},
+                {"route_index", gPayloadGuardPlan.routeIndex},
+                {"level_band", gPayloadGuardPlan.levelBand},
+                {"defender_count", defenderCount},
+                {"anchor_count", gPayloadGuardPlan.anchors.size()},
+                {"anchors", std::move(anchorJson)},
+                {"method", "navmesh_approach_path"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
+
+} // namespace
+
 // ── TeamBrain tick ─────────────────────────────────────────────────────
 // Advances the two team brains from the authoritative objective/site state and
 // pushes objective context onto each NPC so its utility brain can choose
@@ -9122,6 +9327,57 @@ void serverTeamBrainTick(ServerGamemodeState& d,
         }
     }
 
+    // Generic payload defense plan (no authored points): derive guard anchors
+    // from the cart, the attack approach, and the navmesh.
+    int payloadNpcDefenders = 0;
+    int payloadContestSlots = 0;
+    if (payloadObjective && d.payloadRuntime.active) {
+        glm::vec3 approachSum(0.0f);
+        int attackerCount = 0;
+        for (const auto& kv : players) {
+            if (kv.second.dead ||
+                objectiveActorTeam(d, kv.first) !=
+                    d.payloadRuntime.attackerTeam)
+                continue;
+            approachSum += kv.second.pos;
+            ++attackerCount;
+        }
+        for (const auto& kv : npcs) {
+            if (kv.second.health <= 0 ||
+                kv.second.matchTeam != d.payloadRuntime.attackerTeam)
+                continue;
+            approachSum += kv.second.pos;
+            ++attackerCount;
+        }
+        glm::vec3 approach = attackerCount > 0
+            ? approachSum / static_cast<float>(attackerCount)
+            : MimitaGamemode::payloadRoutePositionAtDistance(
+                  d.payloadRuntime,
+                  std::max(0.0f, d.payloadRuntime.distanceTravelled - 12.0f));
+        if (glm::length(glm::vec2(
+                approach.x - d.payloadRuntime.cartPosition.x,
+                approach.y - d.payloadRuntime.cartPosition.y)) < 6.0f) {
+            approach = MimitaGamemode::payloadRoutePositionAtDistance(
+                d.payloadRuntime,
+                std::max(0.0f, d.payloadRuntime.distanceTravelled - 24.0f));
+        }
+        for (const auto& kv : npcs) {
+            if (kv.second.health > 0 &&
+                kv.second.matchTeam == d.payloadRuntime.defenderTeam)
+                ++payloadNpcDefenders;
+        }
+        refreshPayloadGuardPlan(world, d.payloadRuntime, approach,
+                                payloadNpcDefenders, tick);
+        if (payloadNpcDefenders > 0) {
+            // Cart first: every defender contests except at most two path
+            // guards. Small rosters contest with everyone.
+            int guardSlots = 0;
+            if (payloadNpcDefenders >= 3)
+                guardSlots = std::clamp(payloadNpcDefenders / 6, 1, 2);
+            payloadContestSlots = payloadNpcDefenders - guardSlots;
+        }
+    }
+
     // Push objective context onto each NPC's utility brain. objectivePos points
     // at the bomb/site the NPC's team should care about.
     for (Npc& npc : npcSystem.all()) {
@@ -9188,12 +9444,33 @@ void serverTeamBrainTick(ServerGamemodeState& d,
             role.cartPosition[1] = d.payloadRuntime.cartPosition.y;
             role.cartPosition[2] = d.payloadRuntime.cartPosition.z;
             if (ModuleHost::instance().npcPayloadRole(&role)) {
-                const glm::vec3 slot(role.outPosition[0], role.outPosition[1],
-                                     role.outPosition[2]);
+                glm::vec3 slot(role.outPosition[0], role.outPosition[1],
+                               role.outPosition[2]);
+                uint32_t outRole = role.outRole;
+                int anchorIndex = -1;
+                const bool payloadDefender =
+                    team == d.payloadRuntime.defenderTeam;
+                if (payloadDefender && gPayloadGuardPlan.valid &&
+                    !gPayloadGuardPlan.anchors.empty() &&
+                    npcPayloadSlot.count(npc.id)) {
+                    const int defenderSlot = npcPayloadSlot[npc.id];
+                    if (defenderSlot >= payloadContestSlots) {
+                        const int guardSlot =
+                            defenderSlot - payloadContestSlots;
+                        const std::size_t anchorCount =
+                            gPayloadGuardPlan.anchors.size();
+                        anchorIndex = static_cast<int>(
+                            static_cast<std::size_t>(guardSlot) % anchorCount);
+                        slot = gPayloadGuardPlan.anchors[
+                            static_cast<std::size_t>(anchorIndex)];
+                        // Role 4 = defend: hold a derived approach anchor.
+                        outRole = 4;
+                    }
+                }
                 if (std::isfinite(slot.x) && std::isfinite(slot.y) &&
                     std::isfinite(slot.z) &&
                     glm::length(slot - d.payloadRuntime.cartPosition) <= 50.0f &&
-                    role.outRole >= 1 && role.outRole <= 4) {
+                    outRole >= 1 && outRole <= 4) {
                     ctx.travelSlot = slot;
                     ctx.travelSlotKnown = true;
                     if (tick % 60u == npc.id % 60u) {
@@ -9204,7 +9481,8 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                             "hot_role_assigned", tick,
                             nlohmann::json{{"actor", npc.id},
                                            {"team", team},
-                                           {"role", role.outRole},
+                                           {"role", outRole},
+                                           {"anchor_index", anchorIndex},
                                            {"slot_index", role.teamSlot},
                                            {"human_pushers", humanPushers},
                                            {"push_cap", role.maxPushAttackers},
@@ -9258,9 +9536,26 @@ void serverTeamBrainTick(ServerGamemodeState& d,
             ctx.travelObjectiveBias = gm.npcTravel.objectiveBias;
             ctx.travelHuntBias = gm.npcTravel.huntBias;
         }
-        ctx.atObjective = hasObj &&
-            glm::length(glm::vec2(objPos.x - npc.body.pos.x,
-                                  objPos.y - npc.body.pos.y)) <= 3.0f;
+        // Payload arrival is the 3D interaction box. A horizontal-only check
+        // marked actors 15-19 m below the cart as arrived in the 2026-12-03 run.
+        if (payloadObjective) {
+            MimitaGamemode::PayloadActorView view;
+            view.id = npc.id;
+            view.team = team;
+            view.alive = true;
+            view.position = npc.body.pos;
+            const auto& capsule = npc.body.getCapsule();
+            view.radius = capsule.r;
+            view.height =
+                glm::length(capsule.b - capsule.a) + 2.0f * capsule.r;
+            ctx.atObjective = hasObj &&
+                MimitaGamemode::payloadActorIntersectsInteractionBox(
+                    d.payloadRuntime, view);
+        } else {
+            ctx.atObjective = hasObj &&
+                glm::length(glm::vec2(objPos.x - npc.body.pos.x,
+                                      objPos.y - npc.body.pos.y)) <= 3.0f;
+        }
         // A Terrorist carrying the bomb can plant inside a site.
         const int actorSiteIndex = MapConfigRegistry::instance().siteIndexAt(npc.body.pos);
         const glm::vec3 objectiveAnchor =

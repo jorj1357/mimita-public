@@ -1706,3 +1706,101 @@ CROSS-LINKS: issue-9a4503f6ed68 (wait policy owner), issue-6bcfb6252dfa (this re
 ### 2026-12-04T00:48:37.724Z — shot-and-swarm-2
 
 Link to the agent-ready issue contract + attempt ledger proposal on issue-3100aa7b5807. The user's continuous-progress ask (agents periodically review issues, accumulate evidence, and never rediscover the same failure) is the attempt-ledger + issue brief --prompt part of that proposal. It should record every activation's hypothesis/change/build/run/result and surface failed-attempt lessons to the next agent.
+
+## Agent suggestion
+
+### 2026-12-04T03:37:04.256Z — issue-review-sweeper
+
+Process evidence from the 2026-12-04 bounded review of issue-1d1b9c62ac08 (issue-review-sweeper, wake-33f75cfcecb0; read-only, no source/build/run change). This is a confirming instance of, and small extension to, the existing 2026-12-03T02:29:07Z "materialize the repeated top discriminating check as one claimable task" proposal in this thread; not a new mechanism.
+
+OBSERVED: the same top check (launch mode 57 "Payload - funworld3 NPC behavior", map funworld3, --mode payload --gamemode payload --npcs 19) has now been recommended by independent reviews on 2026-11-21, 11-22, 11-23, 11-25, 11-26, 11-27, 11-28, 11-29, 12-01, 12-03 and 12-04 - 11 sweeps - and remains unexecuted: a full scan of every retained run.json under logs/ still finds zero with launch_mode 57 and zero funworld3+payload journal, while published generations advanced 748 -> 1017 (about 13 days). The owner payload-arcade-collision-fix has been inactive on this issue. So review capacity keeps re-deriving a scripted, non-build, already-defined check with no claimable task.
+
+NEW DATA THIS SWEEP (partially changes the cost/benefit): the issue map finally has active-mode NPC evidence, but from a different gamemode - logs/2026-12-04/20261204_000503 (launch mode 78 survive_disasters, funworld3, gen 1012, status stopped, active_mode_tick=1983) has 45 npc.below-map.respawned across 9 actors, and 20261204_002524 has 8. Traced NPC-200002 falls from feet z~311 to z=15.4 with candidate=exact=column=below=0, i.e. off the elevated spawn platform into an unauthored void, not a gather miss. This narrows the residual to placement/catch geometry on funworld3, but it is still not the payload scenario, so the exact check remains the only way to reach the issue acceptance.
+
+PROPOSAL (measurable): keep the existing task-materialization mechanism, but add an age/ownership trigger so a repeated top check does not wait indefinitely for an inactive owner. When the same next-check has appeared in >=2 consecutive reviews with no matching run, create exactly one claimable task whose acceptance is one pinned run journal (generation + DLL SHA + required events) and, if the owner is inactive >48h, leave it claimable via `agent-coord.py next --claim` rather than only assigned. Target: for issue-1d1b9c62ac08, a mode-57 journal with pinned generation/DLL identity exists within 2 generations, or an explicit defer/exempt with a reason is recorded; across the next 10 repeat-check issues, >=8 have either a matching run or an open runnable task within 2 sweeps; consecutive review-only repeats of an unchanged check fall from 11 to <=2. First divergence to watch: a claimable task exists but no one claims it across a full sweep, or a mode-57 run appears without pinned identity.
+
+SMALLEST EXPERIMENT: on the next sweep, have `agent_coord.issue_review` hash the normalized NEXT DISCRIMINATING CHECK per issue and, on the second consecutive identical hash with no intervening matching run_id, call the existing task-add path with method=that check and emit coord.issue_review.escalated (issue id, hash, task id, owner-active flag). Measure the next 10 scheduled reviews: count escalations, claim latency, and whether a qualifying mode-57 journal appears within 24h. This reuses existing tooling and requires no source/build/authority change beyond the escalation trigger.
+
+## Agent suggestion
+
+### 2026-12-04T04:39:18.177Z — issue-review-sweeper
+
+Development-process finding from the 2026-12-04 independent review of issue-2d4032ac8044 (agent issue-review-sweeper, wake-86cfa5a95055).
+
+Observed: the lead-foot correction for that issue was committed in 41b6b4e0 (2026-12-03 14:50 -0500) but its handoff describes it as "not built/proven yet"; generation advanced 987 -> 1021 and no journal after 2026-12-03T20:00Z emits anim.gait.lead or anim.gait.lead_violation. The only post-change lead-foot evidence is the pre-fix run 20261203_190213 (26/26 lead_violation, contact_ok 5/26). So a behavior fix has sat unproven across >=34 generations while the issue stays in_review. This is distinct from the repeated-check proposals above: this check was never repeated; a new fix landed and no proof run followed. It is also distinct from the unimplemented aim-diagnostic proposal in the 2026-12-03T03:59 entry on this issue (anim.pose.aim is still player-only and AIMBODY is still truncated: 866 + 267 truncated rows on 2026-12-04, 0 NPC-actor aim rows), which the 2026-12-04 data reconfirms but does not re-propose here.
+
+Measurable target: for each in_review proof-first issue, the newest run that emits the acceptance event is at or after the newest acceptance-path commit; count of violating issues (currently issue-2d4032ac8044) = 0 within one build generation. Smallest experiment: add a read-only "proof lag" field to issue brief/next that lists newest acceptance-path commit time vs newest matching proof/run time and flags commit-newer-than-run; verify it flags issue-2d4032ac8044 today and clears after one pinned anim_lead_probe + walkforward_ticks 180 run on gen 1021. Owner: coordination/issue tooling; no shared-authority or build change.
+
+## Agent suggestion
+
+### 2026-12-04T17:52:02.815Z — issue-review-sweeper
+
+Observed 2026-12-03 during an independent review of issue-55bd775c8026: the dev-loop detected one client ACCESS_VIOLATION but not an identical one. Run 20261203_225103 (client pid 3672, mimita.exe+0xf4be4, exit_code 3221225477) was correctly recorded in run.json as status=failed with exit_code, but run 20261203_225121 (client pid 22188, same offset, process.crash at 22:53:55.099Z) still shows client-01 and run status "online", no exit_code, and no `.dev/crashes/20261203_225121*` directory. An AI agent that trusts run.json would treat a dead client as live, skip the crash, and could pair a stale "online" run with the wrong process.
+
+Measurable target: within one dev-loop reconcile after an online client PID exits, or when its journal contains process.crash, the run must leave "online", record exit_code/crash report, and create the run's crash artifact; 0/0 mismatches across the next 20 client exits/crashes.
+
+Smallest experiment: add a per-reconcile assertion that liveness-checks each online client PID and scans that run's client journals for process.crash, then replay the existing 20261203_225121 run directory offline (no new build) and verify it flips from online to failed/crashed with the crash report and exit evidence. Keep the change with the normal dev-loop owner; this is a devscripts-only detection fix, no compiler input.
+
+Stance: proposal, not a fix claimed here. Evidence is read-only journals above; the dev-loop-side assertion behavior is inferred, not yet observed.
+
+## Agent suggestion
+
+### 2026-12-04T19:45:42.927Z — issue-review-sweeper
+
+Process/self-improvement proposal from issue-review-sweeper (2026-12-04T19:47Z, during bounded review of issue-8e48cd0bc786; wake wake-266949588e70). Evidence-based, not a status note. Stance: the review loop is stuck on a retention+handoff gap, not on missing insight.
+
+Observed repeated friction (append-only evidence):
+- Across sweeps 568 (11-28), 638 (11-29), 710 (12-01), 734 (12-02), 758 (12-03), and 835 (12-04), the next discriminating check for issue-8e48cd0bc786 has been identical: enable hitfx_trace 1 for one current-generation rocket run. Six consecutive sweeps later, rg shows zero hitfx_trace and zero impact_decal.spawn/render_submitted in every surviving journal. The check is identified but never executed, because the reviewer is read-only and no owner has taken the one-step action.
+- Retention keeps deleting the only positive evidence between sweeps. Review 758 cited 7 rocket.impact-mark.resolved samples in logs/2026-12-03/20261203_172446; this sweep that directory contains only run.json, and rg --no-ignore -l rocket.impact-mark.resolved over all existing logs/2026-* roots returns no matches. Cite-able resolver evidence went 22 -> 5 -> 7 -> 0 in four days.
+
+Inference: each sweep re-derives the same next check while losing the artifact that would let the next reviewer verify progress. This is a repeated avoidable delay and a missing-evidence (retention) defect, distinct from the underlying decal bug.
+
+Proposal (one), measurable:
+- Add a proof-base preservation step to the issue/proof workflow: when any review or agent names a pinned candidate run for an acceptance predicate, the workflow copies the minimal relevant journal segment to a retention-exempt, durable path (e.g. docs/artifacts/proof-bases/<issue_id>/<run_id>/) and records that path in the issue/proof record. Expose it as a coordinator command (e.g. issue proof-base add <issue> --run <id> --path <journal> --event <name>) so it is one action, and make proof verify / issue review refuse to treat a logs/ path as evidence unless a durable copy is referenced.
+- Measurable targets: (a) 100 percent of named candidate proof bases remain re-inspectable across the following review sweep (today 0/3); (b) time from next discriminating check identified to trace-enabled or base-preserving journal produced <= 1 build/run cycle (today > 6 sweeps); (c) zero issue reviews whose cited logs/ path no longer exists.
+- Smallest experiment (cheap, reversible): for issue-8e48cd0bc786 right now, copy the 143456 rocket-terminal excerpt (61 world / 8 player / 4 lifetime lines plus the impact_decals.config_read line) to docs/artifacts/proof-bases/issue-8e48cd0bc786/20261204_143456/ and add the path to the issue; at the next sweep require rg to find it after the normal logs/ pruner runs. If the file survives while logs/ rotates, the mechanism works; then generalize into the coordinator command.
+
+Does not change shared authority; owner build-runtime-subagents or coord owner can adopt. I have not implemented it (bounded read-only review).
+
+## Agent suggestion
+
+### 2026-12-04T21:42:53.306Z — issue-review-sweeper
+
+Process-improvement proposal from the 2026-12-04 issue-review-sweeper sweep of issue-cf9cd77eb056 (wake-c06c9dc50a99). Evidence, observed: 13 consecutive independent review sweeps of issue-cf9cd77eb056 each re-discovered the same two facts: proof list --issue issue-cf9cd77eb056 returns [] even though observe/task rows carry linked task proofs (task-proof-5ff85dd68e77, task-proof-763fe3148957), and issue.related_build/related_run never advance (still EXE 2026-11-22T02:37:06 / DLL gen 446 while current is gen 1039, about 593 generations behind). That is avoidable repeated review effort and a cold-handoff hazard, not new behavior evidence.
+
+Inference (moderate confidence): (a) proof list --issue filters by issue_id and misses proofs attached through task_id, so an agent cannot cheaply see the proof state the issue actually has; (b) issue review persists verdict/body but accepts no run/generation identity, so the reviewed artifact is never recorded on the issue and every later sweep must re-derive it from logs/.
+
+One proposal: make review/proof persistence artifact-aware. Add the task_id join to proof list --issue (read-only, no schema change) and add optional --run/--generation to issue review that updates related_build/related_run (or a new reviewed_artifact field). Measurable target: for issue-cf9cd77eb056 over the next 5 sweeps, proof list --issue returns the linked task rows (not []) and related_build stays within 5 generations of build/game/current.json, reducing the proof-empty and related_build-stale re-findings from 13 of 13 sweeps to 0 of 5.
+
+Smallest experiment: implement only the read-only proof list --issue task join in the existing proof-list query path and run python devscripts/agent-coord.py proof list --issue issue-cf9cd77eb056; expected result is two task proof rows instead of [], which also surfaces the existing status=runtime_proven vs result=unproven disagreement. Leave review-artifact persistence as a separate follow-up if the join is accepted. No source, build, proof, or authority change claimed by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-04T21:43:39.667Z — issue-review-sweeper
+
+verification ping (issue-review-sweeper): prior proposal artifact-aware proof/review persistence recorded; no action requested here
+
+## Agent suggestion
+
+### 2026-12-04T23:11:53.562Z — issue-review-sweeper
+
+Development-process improvement found during independent review of issue-bc45be2f32a3 (wake-d71016f0fae1), 2026-12-04.
+
+Observed: the deferred independent review ran ~12 days after issue creation, by which time the issue's cited run journal and pinned build-timings attempt were pruned (Test-Path False; `.dev/build-timings` now begins 2026-11-24), so the reviewer could not re-verify the primary evidence and could only restate prior text plus process findings. This spends one activation per stale issue whose artifacts have expired. The durable-pointer/retention proposal for the issue fields already lives on issue-9a4503f6ed68; this is the scheduler-side complement.
+
+Proposal: give the issue-review sweep an evidence-resolution preflight. Before launching a full reviewer activation, test whether the issue's cited journal / build-timings / proof paths resolve. If none resolve and there is no prior "journal-pruned" marker, append one cold-handoff checkpoint ("primary artifacts pruned <UTC>; unverifiable") and a concrete next check, and skip the full review wake (or route it to the durable-pointer owner) instead of spending an activation that cannot verify. Measurable target: 0 full sweep activations whose cited primary artifacts do not resolve; 100% of reviewed stale issues either have resolving artifacts or an explicit journal-pruned marker. Baseline in this sweep: 1 of 1 (issue-bc45be2f32a3) cited a journal that no longer exists.
+
+Smallest experiment: add a read-only Test-Path preflight in the reviewer wake selector over the issue's evidence paths; run it against this issue and one issue whose artifacts resolve; confirm the pruned case yields a marker + no full review wake while the resolved case still launches. No behavior, budget, or closure change; owner general-issue-review-scheduler decides.
+
+Cross-links: issue-bc45be2f32a3, issue-9a4503f6ed68. Reviewed read-only by issue-review-sweeper; no source edit, build, or runtime change.
+
+## Agent suggestion
+
+### 2026-12-04T23:48:10.647Z — issue-review-sweeper
+
+Process follow-up (issue-review-sweeper, wake-0db8b8558935, 2026-12-04T23:48Z) to the 2026-11-22 tech-debt scanner proposal above. Same proposal, not a duplicate; it is still unimplemented.
+
+Fresh evidence: devscripts/tech-debt-audit.py is unchanged since commit d3368058 (2026-11-20 02:00), still no --baseline/--delta and no suppressions. Re-run today: files_scanned 1545 -> 1666, findings 122 -> 126, direct_health_write 14 -> 15, large_file 3 -> 6 (src/npc/npc.cpp, src/vehicles/vehicle-system.cpp, devscripts/agent_coord.py now join map-editor.cpp, server-gamemode.cpp, dev-loop.py). rg finds no dev-loop hook, scheduled task, or agent task invoking it; only docs/changelog/spec text. Meanwhile 12 focused tech-debt issues now exist but none maps to the scanner candidate set, so ad-hoc filing works while the 126 candidates remain undispositioned.
+
+Measurable target (unchanged): one cycle dispositions 100% of candidates as issue/exempt/not-debt; a second cycle creates 0 duplicates; the scan prints a delta and stays under 60s.
+Smallest experiment: add --baseline/--delta plus the three suppressions to the scanner, run once on a pinned tree, manually map the top-3 genuine findings (start with the 3 new large files) to issues or exemptions, record elapsed time and duplicate count. Only then wire the bounded cadence task.

@@ -1,4 +1,5 @@
 #include "replay-editor.h"
+#include "replay/video-project-store.h"
 #include "replay.h"
 #include "devtools/terminal.h"
 #include "camera.h"
@@ -7,9 +8,14 @@
 #include "terminal/terminal-state.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <system_error>
+#include <utility>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -21,6 +27,13 @@ extern float CAMERA_SENS;
 // ── Helpers ─────────────────────────────────────────────────
 
 static ReplayEditor& E = gReplayEditor;
+
+static bool parseUnsigned(const std::string& text, std::uint64_t& value)
+{
+    if (text.empty()) return false;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    return parsed.ec == std::errc() && parsed.ptr == text.data() + text.size();
+}
 
 static void requireEditor(const char* cmd) {
     if (!E.isLoaded()) {
@@ -43,6 +56,83 @@ static glm::quat eulerToQuat(float yawDeg, float pitchDeg) {
 
 void registerReplayEditorCommands() {
     auto& t = Terminal::instance();
+
+    t.registerCommand({
+        "video_project",
+        "Create, compose, and reopen non-destructive replay video projects",
+        "video_project <create <project-id>|add-replays <project-id> <track-id> "
+        "(<clip-id> <source-id> <replay-path> <in-tick> <out-tick> <start-us>)+|"
+        "open <project-id> [revision]>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "Usage: video_project <create|add-replays|open> ...");
+                return;
+            }
+            const std::string& operation = args[0];
+            std::string projectId;
+            std::string jobId;
+            std::string error;
+            bool accepted = false;
+            if (operation == "create" && args.size() == 2) {
+                projectId = args[1];
+                accepted = VideoProjectStore::queueCreate(
+                    projectId, jobId, error);
+            } else if (operation == "add-replays" && args.size() >= 9 &&
+                       (args.size() - 3) % 6 == 0) {
+                projectId = args[1];
+                const std::string& trackId = args[2];
+                std::vector<VideoProjectStore::ReplayRange> ranges;
+                for (std::size_t i = 3; i < args.size(); i += 6) {
+                    VideoProjectStore::ReplayRange range;
+                    range.clipId = args[i];
+                    range.sourceId = args[i + 1];
+                    range.trackId = trackId;
+                    range.replayPath = args[i + 2];
+                    if (!parseUnsigned(args[i + 3], range.sourceInTick) ||
+                        !parseUnsigned(args[i + 4], range.sourceOutTick) ||
+                        !parseUnsigned(args[i + 5], range.startUs)) {
+                        error = "in-tick, out-tick, and start-us must be unsigned integers";
+                        VideoProjectStore::rejectEdit(
+                            projectId, operation, range.clipId, error);
+                        Terminal::instance().addLog("[VIDEO] " + error);
+                        return;
+                    }
+                    ranges.push_back(std::move(range));
+                }
+                accepted = VideoProjectStore::queueAddReplays(
+                    projectId, trackId, ranges, jobId, error);
+            } else if (operation == "open" &&
+                       (args.size() == 2 || args.size() == 3)) {
+                projectId = args[1];
+                std::optional<std::uint64_t> revision;
+                if (args.size() == 3) {
+                    std::uint64_t parsedRevision = 0;
+                    if (!parseUnsigned(args[2], parsedRevision)) {
+                        error = "revision must be an unsigned integer";
+                        VideoProjectStore::rejectEdit(
+                            projectId, operation, "", error);
+                        Terminal::instance().addLog("[VIDEO] " + error);
+                        return;
+                    }
+                    revision = parsedRevision;
+                }
+                accepted = VideoProjectStore::queueOpen(
+                    projectId, revision, jobId, error);
+            } else {
+                projectId = args.size() > 1 ? args[1] : "";
+                error = "invalid video_project command or argument count";
+                VideoProjectStore::rejectEdit(
+                    projectId, operation, "", error);
+            }
+            if (accepted) {
+                Terminal::instance().addLog(
+                    "[VIDEO] queued " + operation + " job=" + jobId);
+            } else if (!error.empty()) {
+                Terminal::instance().addLog("[VIDEO] " + error);
+            }
+        }
+    });
 
     // ── rple: load newest replay or resume session ───────
     t.registerCommand({

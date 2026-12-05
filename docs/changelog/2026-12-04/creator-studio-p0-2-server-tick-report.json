@@ -1,0 +1,63 @@
+{
+  "counts": {
+    "performance.server-tick-window": 282
+  },
+  "identity": [
+    "- run: `20261204_234000`",
+    "- game generation: `1044` (dll `a9cbb7b7368f`)",
+    "- mode/map/profile: `Vehicle Arena - Rocket League Free Play` / `rl_arena` / `vehicle-freeplay`",
+    "- run dir: `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000`",
+    "- journals:",
+    "  - `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000\\client-01\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000\\dev-loop\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-04\\20261204_234000\\server-01\\events.jsonl`"
+  ],
+  "latency": null,
+  "values": {
+    "performance.server-tick-window:npc_max_ms": {
+      "max": 62.39,
+      "mean": 1.5371808510638298,
+      "min": 0.601,
+      "n": 282,
+      "p50": 1.045,
+      "p95": 3.0119999999999996,
+      "sum": 433.485
+    },
+    "performance.server-tick-window:snapshot_max_ms": {
+      "max": 25.09,
+      "mean": 2.428241134751773,
+      "min": 0.98,
+      "n": 282,
+      "p50": 1.952,
+      "p95": 4.619699999999998,
+      "sum": 684.764
+    },
+    "performance.server-tick-window:total_avg_ms": {
+      "max": 4.101589285714286,
+      "mean": 1.680826273110787,
+      "min": 1.2633166666666666,
+      "n": 282,
+      "p50": 1.56265,
+      "p95": 2.3189229508196716,
+      "sum": 473.99300901724195
+    },
+    "performance.server-tick-window:total_max_ms": {
+      "max": 70.986,
+      "mean": 4.2420248226950354,
+      "min": 2.07,
+      "n": 282,
+      "p50": 3.4610000000000003,
+      "p95": 7.623999999999997,
+      "sum": 1196.251
+    },
+    "performance.server-tick-window:total_p95_ms": {
+      "max": 7.512,
+      "mean": 2.823326241134752,
+      "min": 1.862,
+      "n": 282,
+      "p50": 2.601,
+      "p95": 4.5217,
+      "sum": 796.178
+    }
+  }
+}

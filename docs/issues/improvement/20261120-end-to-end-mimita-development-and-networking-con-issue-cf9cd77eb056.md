@@ -2298,3 +2298,46 @@ Cold handoff
 - proof list empty; related_build gen 446 is ~547 generations stale.
 
 Verdict: evidence-gap and partial progress - gen-983 horde reproduces the high-rate client chunk-reassembly divergence (707/846 timeouts) while the server reports complete sends; connection/reconnect is clean and the current gen-993 low-actor path is clean; but the missing-index instrumentation is still too coarse, the client journal shows a second server's lifecycle/provenance anomaly, the >250 ms client-frame and FCS/GUI facets remain unproven, and proof is unlinked with related_build ~547 generations stale.
+
+## Scheduled independent review
+
+### 2026-12-04T21:34:28.944Z — creator-studio-goal
+
+A bounded independent review was queued as wake wake-c06c9dc50a99 after 1319 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap: gen1038 TDM connect clean/no false reconnect; new ~6s snapshot outage survived; 2 unattributed over-250ms frames fail acceptance; proof unlinked, related_build gen446 stale)
+
+### 2026-12-04T21:42:19.997Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (read-only) - issue-review-sweeper - 2026-12-04T21:40Z, wake-c06c9dc50a99. No source, config, build, stop, or runtime mutation by this reviewer. I read run manifests, journals, current.json, and source only; I did not adopt, stop, or launch any process. This is the 13th sweep (prior review ids 53, 96, 229, 337, 429, 477, 535, 579, 647, 714, 738, 765).
+
+SCOPE AND READINESS (observed)
+- issue readiness issue-cf9cd77eb056: ready=true, score=10, missing=[], state=in_review, 12 tasks, owner root-connection-reliability.
+- proof list --issue issue-cf9cd77eb056 still returns [] (13th consecutive sweep). No proof record is linked to this issue; task latest_proof rows remain result=unproven (client-window-health-status, payload-cart-transform-telemetry).
+- related_build still names EXE 2026-11-22T02:37:06.972018Z / DLL gen 446; related_run still 20261122_024031, 20261122_032953. Current published game DLL is generation 1039 (build/game/current.json, published 2026-12-04T21:39:01Z), and gen-1039 changes are only src/mapeditor/map-editor-projects.cpp + src/worldproject/world-project-store.cpp (+2 headers), so gen 1038 networking evidence below is still representative. related_build is ~12 days / ~593 generations stale and cannot support a cold handoff.
+- Newest full server+client networking run in logs/ is 20261204_210934 (profile tdm-validation, map atdm, gen 1038, EXE sha 7a2d3a53..., server PID 13248, client PID 808, isolated test run stopped 21:13:34Z). It is the run analyzed below.
+
+OBSERVED FACTS (verified in logs/2026-12-04/20261204_210934)
+1. Connect path is clean. Client logged exactly one network.connection-state.changed Connecting to Connected at 21:09:42.325Z (last_heard_age_ms=1) and zero network.client.reconnect.scheduled, zero disconnect/timeout, zero network.server.player.removed. Two network.client.join.accepted welcome records persist (21:09:42.325Z seq 248 and 21:09:42.625Z seq 380), i.e. the duplicate-welcome class is still present.
+2. NEW confirmed server snapshot-production outage, survived without a false reconnect. Server network.server.snapshot.send jumps snapshot_tick 6196 at 21:11:25.827Z to 6551 at 21:11:31.821Z (~5.99 s / 355 ticks). Client independently corroborates this: applied snapshot ticks jump 6211 to 6611 (400 ticks, ~6.6 s), and it logs 4 network.client.snapshot.gap with reason_code=snapshot_starved at 21:11:28.576Z / 29.576Z / 30.577Z / 31.578Z; snapshot_age_ms rises 2502 to 3502 to 4503 to 5504 while last_heard_age_ms stays 10-101 ms and snapshot_timed_out=false. The server loop did not stall: performance.server-tick-window shows tick 6087 at 21:11:24.024Z to tick 6390 at 21:11:29.064Z at ~60 Hz (actual_hz 58.9-60.3), and server.process.heartbeat advanced tick 6323 uptime 110184 ms at 21:11:27.956Z. Source caveat: network.server.snapshot.send is only emitted when the ~1 s diagnostic throttle fires (src/network/server-packets.cpp:3566-3572), so the server log gap alone is not proof of a skipped send; the client received-tick gap (6211 to 6611) is the independent side that makes the outage real.
+3. Acceptance no-over-250-ms-client-stall is NOT met on this fresh TDM run. Of 1119 steady-state performance.frame-slice windows (t over 10 s), 2 have frame_max_ms over 250: 289.3 ms at 21:12:19.590Z (tick 53009, 66 frames) and 695.1 ms at 21:12:55.506Z (tick 63214, 30 frames). In both windows every instrumented scope is small (EngineTick::Simulate max 1.8/2.25 ms, Networking max 0.69/0.78 ms, Setup max 1.37/1.80 ms), so the stalled time is outside the profiled scopes and is unattributed. The 695 ms frame is ~1 s before the single chunk-timeout at 21:12:56.524Z (snapshot_tick 11472).
+4. Chunk path: the client logged 1 client.snapshot.chunk-timeout (expected_chunks=2, received_chunks=1, snapshot_tick 11472) in 225 applied snapshots over ~237 s. This is far below the prior horde 17-chunk high-rate class (707-846/run), but the class is not absent on TDM.
+5. Metadata mismatch persists: run.json server instance room_code is empty while the server network.room.registered record carries room KHLLYGG (same class as review 429).
+
+INFERENCE AND UNCERTAINTY
+- The ~6 s snapshot production gap is a real behavior (client received-tick gap plus starvation independently observed), but its cause is not established. The 1 s log throttle plus the ~60 Hz simulate loop means the exact gate/mechanism that skipped snapshot windows is unproven.
+- The two over-250-ms frames are real but their owner is unknown; the frame profiler attributes under 3 ms to all wrapped scopes, so this is an instrumentation gap, not evidence that networking caused them.
+- Duplicate welcome is observed but not proven to cause a user-visible symptom in this run (the connection stayed Connected).
+
+CONTRARY EVIDENCE
+- The connect path on gen 1038 TDM was clean and the client did NOT schedule a false reconnect through a 5.5 s snapshot starvation (hard_timeout_ms=10000, stale_threshold_ms=2500), which is the desired no-fake-disconnected behavior for this duration.
+- Non-horde chunk reassembly timeouts are low (1/run), so the horde chunk-timeout regression is not reproduced here.
+- No player removal, disconnect, or reconnect event appears, so this run does not reproduce the roster-loss/reconnect half of the umbrella.
+
+NEXT DISCRIMINATING CHECK (one)
+Repeat this exact pinned TDM run (same EXE, gen 1038 or newer) with the snapshot diagnostics interval lowered (snapshotDiagnosticsIntervalMs ~100 ms) OR add a bounded per-second server counter of snapshot build attempts vs sends. If attempts equal sends across ticks 6196 to 6551 the 6 s gap is a logging artifact; if attempts exceed sends it is a real snapshot send gate, which then becomes the first cause to chase. For the over-250-ms frames, capture the existing perf progress stack at the moment of the stall (perf-frame progress_file/function/line was available at startup) so the unaccounted 695 ms is attributed before blaming networking.
+
+PROOF AND CLOSURE
+- No proof record is linked; no fix, proof, or closure is claimed by this reviewer. Acceptance remains unmet on the over-250-ms criterion and the snapshot-continuity criterion for this run.

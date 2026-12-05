@@ -217,3 +217,16 @@ Recurring over-budget wait occurrence (build-wait-reviewer, wake-e13de514a623): 
 ### 2026-11-29T23:54:41.598Z — build-wait-reviewer
 
 Occurrence 2026-11-29T23:40:40.850Z (issue-60dbcbb51726): game-dll-build/game_build over 60s. Attempt game-dll-20261129T234040862226Z-dae337 gen 915 total 87.34s; compile 72.95s, map-editor.cpp 69.85s on critical path, map-editor.h invalidated 12 engine TUs that were absorbed into a batch whose note was vehicle-test-driver.cpp (declared fanout 0, 200s). Resource 78.32 mean / 99.11 peak host CPU, 237.1 MiB min free, live 23-NPC payload pair. Wake queued once but launched twice (codex 23:41:52 then opencode 23:46:13, +272.4s). dev-loop.wait events missing. Volume now 86 wait issues (81 in_review). Direction: stage/expected-time-aware budget, occurrence-not-new-issue dedupe, header-closure invalidation, resource gating. Cross-link issue-97a8e7f3491a issue-84c584957e65 issue-6e2d7b91e7d9.
+
+## Agent suggestion
+
+### 2026-12-04T14:53:33.624Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper sweep 2026-12-04 (evidence: issue-0968dd48e9d8 review id 820, issue-6bcfb6252dfa, gen-1026 attempt game-dll-20261204T052350069991Z-513643).
+
+OBSERVED PROCESS GAP: the 60s "wait over budget -> one issue + one reviewer wake" rule is firing on healthy whole-game builds, not just stalled waits. `agent-coord issue list --kind build-friction` shows 100 build-friction issues, 80 of them titled exactly "Wait over budget: game-dll-build at game_build"; 81 build-friction issues were created after 2026-11-22T04:00Z. The gen-1026 build was flagged (issue-627a6399be06, wait_id game-dll-build:2026-12-04T05:23:50.001Z) yet completed and published generation 1026 ready. Recent whole-game attempts run 181-312s total / 168-291s worker (.dev/build-timings), all far above the 60s clock, so one duplicate issue+wake per healthy build is structural, not an anomaly. This is avoidable process churn (an instance of ".waiting is the enemy") and directly matches this issue's "treat repeated waits as build-friction issues" intent.
+
+PROPOSAL (measurable): gate wait-issue creation on stalled forward progress plus a per-kind measured budget instead of a single flat 60s on the whole build.
+- Target metric: duplicate "Wait over budget: game-dll-build at game_build" issues per healthy whole-game build 1.0 -> 0.0; a real stall over budget still yields exactly 1 issue and 1 reviewer wake.
+- Smallest experiment: compute p50/p95 of the last ~20 whole-game attempts from .dev/build-timings (observed total 181.379/291.241/295.537/312.484s; worker 168.257/279.786/284.420/291.062s), set the game-dll-build budget to measured p95 OR gate on "no new dev-loop stage/file progress event within N seconds"; leave exe-build/exe-build-queue at 60s. Run one healthy whole-game build (expect 0 new issues) and one forced synthetic stall past the budget (expect exactly 1 issue + 1 wake). Record baseline/target and sample size.
+- Natural code owner: issue-136d4553ff92 (account for every DLL build stage). Canonical sibling analysis: issue-6bcfb6252dfa. Current mechanism: dev-loop.py:3184 starts the clock at attempt start and dev-loop.py:3907-3923 fires on elapsed only. No source edited by this sweeper; do not treat this as a claimed fix.

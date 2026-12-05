@@ -303,7 +303,78 @@ full list and the equality rule.
   `payload.overtime-expired` + `round.result` winner Defense (`task-proof-b03a61010430`).
 - Not proven: an attacker win by `payload.finished`; the cart peaked at 287.8 m
   of 787.34 m. Bhop/air-strafe speed gain is also unproven. Slope launch is
-  proven on gen 921 (129 events, `task-proof-adb53fd7b206`).
+  ### 0.13 Implementation update - 2026-12-04 (generic defender guard plan, no authoring)
+
+This section supersedes the "every defender contests the cart box" role
+assignment in 0.12. The cart contest rule (net push) is unchanged.
+
+**User decision:** defenders go directly to the cart, but also guard the path
+to it. The behavior must be owned by the payload gamemode and derived entirely
+from data every map already has: navmesh, collision, cart route, team spawns,
+and living attackers. There are **no authored defender points, choke markers,
+or per-map entity additions**. Any map with a cart route works.
+
+**Rules**
+
+1. **Defender guard plan.** At most once per second, build a plan from the
+   cart's current position and the attack approach:
+   - path from the cart to the living attacker centroid (or the route point
+     behind the cart when no attacker is alive);
+   - sample 10, 18, and 30 m along that path, with `0` and `±4 m` lateral
+     offsets;
+   - snap each sample to the navmesh and keep only points whose floor is within
+     `3.0 m` of the cart's current level and whose projection error is at most
+     `1.5 m`;
+   - de-duplicate and cap at `clamp(npc_defenders, 2, 8)` anchors.
+   If no anchor survives, the old cart-ring contest is the fallback; the plan
+   never leaves defenders idle.
+2. **Assignment.** Deterministic by payload team slot. Every defender contests
+   the cart except at most **two** path guards (`npc_defenders / 6`, clamped to
+   1–2 when there are at least three defenders; smaller rosters contest with
+   everyone). Guards hold derived anchors (role 4, defend), closest anchors
+   first; everyone else keeps role 3 (contest) at the cart ring. Anchors are
+   recomputed when the cart moves more than 3 m, the approach moves more than
+   5 m, the defender count changes, or one second elapsed.
+3. **Cart first.** The cart remains the objective point; anchors are the travel
+   slot. Defenders still move with the cart as it advances and rejoin the
+   contest when the cart is pushed. While a defender has no combat target, the
+   C++ goal is forced to `DefendSite` so the `MoveToObjective` tie cannot walk
+   it past the guard anchor; a real target releases the hold.
+4. **Arrival is 3D.** For payload, `atObjective` is the cart interaction-box
+   membership (`payloadActorIntersectsInteractionBox`), not a horizontal
+   distance. The payload stop distance uses 3D distance, so an actor directly
+   below the cart is not "arrived" and keeps climbing.
+5. **No FCS override.** The Counter-Strike terrorist objective-rush lock
+   (`matchTeam == 1`) must not apply when `payloadObjective` is true. Payload
+   defenders keep the module's `DefendSite` goal; payload attackers keep the
+   hard `MoveToObjective` lock.
+6. **Fallbacks.** No navmesh route, no valid anchors, no attack approach: keep
+   the cart ring and the existing traversal chain. A map without a route is not
+   a payload map.
+
+**Evidence contract**
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `payload.defense-plan` | plan rebuild, at most 1/s | cart, approach, route_index, level_band, defender_count, anchor_count, anchors[], method | the plan is derived, not authored |
+| `npc.payload-role` | 1 Hz per actor | actor, team, role, slot_index, destination, anchor | defenders hold anchors (role 4) or contest (role 3) |
+| `npc.objective-context` | change edge | at_objective, distance_to_objective, objective_position | arrival is 3D, not 19 m below the cart |
+| `payload.cart-trace` | 1 Hz while active | attackers, defenders, advancing, cart_position | the cart still advances while defenders guard |
+
+**Acceptance**
+
+- `mimita-pipes` (the proof map for this pass): `payload.defense-plan` reports
+  anchors derived with `method="navmesh_approach_path"` and no map JSON change.
+  `payload1`/`payload2` are out of scope for this proof pass; the rule remains
+  generic and has no per-map data.
+- At least one defender holds a derived anchor; the rest contest only when the
+  cart is pushed.
+- No `npc.objective-context` sample has `at_objective=true` with a 3D distance
+  greater than the interaction-box allowance.
+- The cart still reaches checkpoints and `payload.cart-trace` stays
+  `advancing=true` while attackers are in the box.
+- Rebuild cost is bounded to one plan query per second and does not appear as a
+  fixed-tick spike.
 
 ---
 
@@ -1216,6 +1287,24 @@ These remain documented future goals rather than being discarded.
 Interpretation: Payload's long-form route should receive a deliberate texture and visual pass, with distinct readable areas across multiple map sections. Texture work must preserve objective visibility, route readability, and the existing payload gameplay contract. The note does not choose an art style, specific assets, or a final round duration; those remain authored-map decisions.
 
 ## 23. Decision log
+
+### 2026-12-04 - Defenders guard the derived path, not authored points
+
+- **Decision:** payload defenders are cart-first but guard the approach path.
+  All but at most two living defenders contest the cart; one or two hold
+  navmesh-derived path anchors. The guard anchors are derived at runtime from
+  the navmesh, cart route, collision, and living attackers. No map authoring,
+  choke markers, or per-map entity additions. Arrival is the 3D cart
+  interaction box; the Counter-Strike terrorist objective-rush lock does not
+  apply to payload defenders.
+- **Rationale:** every defender currently paths to a ring at the cart's Z, and
+  `at_objective` is horizontal-only; the last run marked 38 samples as at the
+  cart while 15.6-19.0 m below it. The user requires a generic solution that
+  works on any map made of any blocks without extra authoring.
+- **Reference:** user chat `ctx-5d54e980011d` follow-up, spec sections 0.13 and
+  0.12, runs `20261204_033731` / `20261204_033354`.
+- **Acceptance:** `payload.defense-plan` anchors without map changes, no
+  horizontal-only arrival, cart still advances, defenders hold approach anchors.
 
 ### 2026-11-29 - Cart contest is a net push
 

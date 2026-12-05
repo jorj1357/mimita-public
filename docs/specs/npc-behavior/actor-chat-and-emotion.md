@@ -7,8 +7,9 @@ clients see and hear consistently, driven by actor preset phrase files and a
 per-actor emotion state.
 **Audience:** NPC behavior, chat, GUI, audio, moderation, gamemode, and
 networking contributors.
-**Does not:** generate AI text at runtime, allow player-supplied NPC text, or
-replace player chat/voice.
+**Does not:** generate AI text at runtime, route free-form player chat into an
+NPC, or replace player chat/voice. Approved creator-authored scripts and
+content may request spoken lines through the separate text-to-speech owner.
 
 ## Scope / does not
 
@@ -155,6 +156,10 @@ PACKET_ACTOR_SPEECH
     actorId
     serial
     emotionBucket
+    voicePresetId[32] (optional)
+    voicePresetRevision
+    voiceProviderHash[32] (optional)
+    startTick
     text[192]
 ```
 
@@ -168,6 +173,17 @@ Rules:
   concurrent speech.
 - No speech during countdown unless the mode explicitly allows it.
 - Sanitize text; authored data only.
+- Voice is optional. A voice-enabled event carries the canonical preset ID,
+  revision, provider/model hash, and target start tick; it carries no encoded
+  audio payload. Each client uses the pinned local voice provider and cached
+  line when available. Clients missing the exact provider/model show the same
+  text and emit a bounded unavailable event rather than substituting a voice.
+- Voice synthesis runs off the fixed tick. Playback is scheduled at the event's
+  target tick after successful preparation; late generation falls back to
+  text-only for that event and cannot stall actor motion or networking.
+- The shared voice owner controls voice data, licenses, editable presets,
+  synthesis, caching, and spatial playback. This spec owns line selection,
+  authority, text display, and the bounded voice reference in the speech event.
 
 ## Mode opt-in
 
@@ -192,6 +208,7 @@ Modes that do not opt in get no NPC speech.
 | `actor.chat.sent` | speech event broadcast | `actor`, `serial`, `text_bytes`, `recipients` | line went out |
 | `actor.emotion.changed` | bucket change | `actor`, `fear`, `anger`, `confidence`, `reason` | emotion is event-driven |
 | `actor.chat.rate_limited` | line suppressed | `actor`, `cooldown_left` | budget held |
+| `actor.chat.voice_scheduled` | a voice-enabled actor line is prepared for shared playback | `actor`, `serial`, `voice_preset_id`, `voice_revision`, `provider_hash`, `start_tick` | the right actor and preset are scheduled |
 
 ## Bad events
 
@@ -203,6 +220,7 @@ Modes that do not opt in get no NPC speech.
 | `actor.chat.spam` | budget exceeded | `actor`, `lines`, `window` | rate limit missing |
 | `actor.chat.bad_token` | unknown token | `actor`, `token` | data error |
 | `actor.chat.unauthorized` | client-originated NPC line | `actor` | authority violation |
+| `actor.chat.voice_unavailable` | the client lacks the pinned voice/model or line misses its start deadline | `actor`, `serial`, `provider_hash`, `reason` | text remains visible and no substitute voice is played |
 
 ## Accuracy indicators
 
@@ -211,6 +229,9 @@ Modes that do not opt in get no NPC speech.
 - Every displayed line resolves to an authored phrase id.
 - No line exceeds the packet field.
 - NPC speech text is identical on all clients.
+- Voice-enabled clients use the same preset revision and provider/model hash;
+  their scheduled playback onset differs by no more than one audio buffer
+  quantum. Missing providers produce text only.
 - Chat does not run on the fixed tick beyond the bounded selection phase.
 
 ## Acceptance
@@ -223,11 +244,14 @@ Modes that do not opt in get no NPC speech.
 5. Rate limits suppress spam.
 6. A bad phrase file is reported and skipped; the mode still runs.
 7. No client can inject an NPC line.
+8. A voice-enabled NPC line uses the selected editable voice preset, is spatially
+   played by the speaker, and displays identical text above the same actor.
+   Disable voice or remove a local provider and verify the text remains and no
+   alternate voice is silently substituted.
 
 ## Open decisions
 
 - Emotion dimensions: fear only, or fear/anger/confidence.
-- Whether speech is text only or also has voice/audio.
 - Whether humans get emotion-driven speech.
 - Phrase localization.
 - Whether NPC speech can be muted separately from player chat.
@@ -239,7 +263,8 @@ Modes that do not opt in get no NPC speech.
 - Mode owner supplies disaster/event tags and opt-in data.
 - Networking owner supplies the bounded speech event.
 - Moderation owner reviews text policy and mute controls.
-- Audio owner only if voice/sound is added.
+- Voice-generation/audio owner provides optional synthesis and playback through
+  [Live Voice Generation](../live-voice-generation/live-voice-generation.md).
 
 ## Related specifications
 
@@ -255,3 +280,10 @@ Modes that do not opt in get no NPC speech.
 - 2026-12-03 — NPC chat/emotion is a separate NPC/chat workstream; modes opt in;
   phrase files are per actor preset; server selects and broadcasts lines.
   Context `ctx-6914372d2adf`.
+- 2026-12-04 — Actor-authored speech may optionally use an editable text-to-
+  speech preset. The server-authoritative actor-chat path owns text/identity;
+  the voice owner supplies the pinned local provider, preset revision, and
+  spatial audio. A missing provider degrades to text-only with no voice
+  substitution. User requested any actor/NPC be able to speak arbitrary
+  authored text using editable presets.
+  Context `ctx-5762bdd1075c`, issue `issue-5534074d9309`.

@@ -290,9 +290,11 @@ Structured events:
 
 This spec does not define player-to-player trading, real-world-value currency,
 paid loot boxes, cross-world item transfer, or an LLM dialogue generator. It
-does not own NPC movement, combat damage, or quest scripting. It does not allow
-downloaded or arbitrary scripts; the Luau decision is separate and gated
-(`docs/specs/mods/luau-scripting.md`).
+does not own NPC movement, combat damage, or quest scripting. It does not
+execute or own arbitrary scripts. World scripts may request approved,
+allowlisted dialogue/profile operations under
+`docs/specs/mods/luau-scripting.md`; that spec owns sandbox validation, and
+unapproved shared/downloaded scripts remain disabled.
 
 ## Decision log
 

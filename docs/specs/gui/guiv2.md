@@ -1327,3 +1327,37 @@ must return to normal when the exposure timer expires.
 
 World-space grenade timers are presentation-only and derive two-decimal seconds
 from authoritative ticks, for example `9.83`.
+
+## Bounded shared UI batch-flush evidence (2026-12-04)
+
+The shared UI renderer emits `ui.render.batch_flush` at most once per second
+while the client frame loop is active. It aggregates calls into one record with
+`interval_ms`, `flush_calls`, `empty_calls`, `draw_calls`, `vertices_submitted`,
+`last_vertex_count`, `program`, `vao`, `vbo`, `framebuffer_width`, and
+`framebuffer_height`, plus `failed_calls`, `failed_vertex_count`, and
+`failure_reason`. It also reports `program_link_status`,
+`screen_uniform_location`, and `ca_uniform_location`. `draw_calls` and
+`vertices_submitted` count only batches that reached `drawArrays`; zero handles,
+an unlinked program, a missing required screen uniform, or a nonempty batch
+without a draw is a renderer failure and emits
+`ui.render.batch_flush_failed` with a reason. Check the clock no more than once
+per 60 rendered frames, and emit only after at least 1000 ms, so the diagnostic
+stays below one event per second even when the renderer exceeds its 240 FPS
+target.
+
+This proves that the shared renderer reached its draw submission boundary. It
+does not prove that the active render target was presented or that pixels were
+visible, so a same-process captured frame remains required for visual
+acceptance. Empty batches are counted, not individually logged, to keep
+diagnostics bounded under the 240 FPS frame target.
+
+Decision log: on 2026-12-04, add this bounded shared renderer diagnostic to
+trace the scratchpad's black captured frame. The event establishes draw
+submission only; framebuffer/presentation and visual acceptance remain open.
+Context: `issue-5534074d9309`.
+
+On 2026-12-04, extend the same event with program link status and required
+uniform locations because generation 1035 emitted valid handles and draw
+counts while the same-PID frame remained black, including with PostFX bypassed.
+If these values are valid, trace the path after UI submission through swap.
+Context: `issue-5534074d9309`.

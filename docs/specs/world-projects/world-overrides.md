@@ -50,7 +50,8 @@ Does not:
   in code, networking rules, or client-only authority;
 - define profile/economy ownership (data-saving/rpg spec);
 - define distribution or licensing (world-projects spec);
-- execute downloaded code (Luau spec, gated).
+- execute unapproved downloaded code (Luau spec; shared revisions require
+  explicit signed approval and the script remains sandboxed).
 
 ## Spec as a magic wand
 

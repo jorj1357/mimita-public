@@ -76,6 +76,12 @@ complete game DLL. It is the shared truth.
 - Multiple integration requests coalesce.
 - All agents may test the published integration generation.
 - Proof for issue closure requires an integration generation.
+- **Snapshot/live coherence is fail-closed (2026-12-04).** The worker compares
+  the live compiler inputs to the manifest/snapshot during
+  `coherence_validation`. If any live source differs, it fails with
+  `source_changed_during_build` naming the path and both SHA-256 prefixes and
+  does not publish. A generation may never silently omit a save made after its
+  snapshot. This is `issue-df4cf4a36f14`.
 
 ### Preview request
 

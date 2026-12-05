@@ -1211,6 +1211,119 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "vehicle_sticky",
+        "Live wall/ceiling adhesion base scale (no arg prints, 'off' clears)",
+        "vehicle_sticky [scale|off]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                const float value = vehicleStickyScaleOverride();
+                Terminal::instance().addLog(
+                    value >= 0.0f
+                        ? "[VEHICLE] sticky override " + std::to_string(value)
+                        : "[VEHICLE] sticky override off (profile value)");
+                return;
+            }
+            if (args[0] == "off" || args[0] == "reset" || args[0] == "0")
+            {
+                setVehicleStickyScaleOverride(-1.0f);
+                Terminal::instance().addLog("[VEHICLE] sticky override off");
+                return;
+            }
+            try
+            {
+                const float value = std::stof(args[0]);
+                setVehicleStickyScaleOverride(std::max(0.0f, value));
+                Terminal::instance().addLog(
+                    "[VEHICLE] sticky base scale " + std::to_string(value));
+            }
+            catch (...)
+            {
+                Terminal::instance().addLog("[VEHICLE] usage: vehicle_sticky [scale|off]");
+            }
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "vehicle_dodge",
+        "Live dodge cap and pitch/roll acceleration (no arg prints, 'off' clears)",
+        "vehicle_dodge [radps|off] [pitchAccel] [rollAccel]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                const float value = vehicleDodgeMaxOverride();
+                const float pitch = vehicleDodgePitchAccelOverride();
+                const float roll = vehicleDodgeRollAccelOverride();
+                Terminal::instance().addLog(
+                    value > 0.0f
+                        ? "[VEHICLE] dodge cap " + std::to_string(value) +
+                              " rad/s, pitch " + std::to_string(pitch) +
+                              ", roll " + std::to_string(roll)
+                        : "[VEHICLE] dodge overrides off (profile values)");
+                return;
+            }
+            if (args[0] == "off" || args[0] == "reset" || args[0] == "0")
+            {
+                setVehicleDodgeMaxOverride(-1.0f);
+                setVehicleDodgeAccelOverride(-1.0f, -1.0f);
+                Terminal::instance().addLog("[VEHICLE] dodge overrides off");
+                return;
+            }
+            try
+            {
+                const float value = std::stof(args[0]);
+                setVehicleDodgeMaxOverride(std::max(0.0f, value));
+                if (args.size() >= 3)
+                    setVehicleDodgeAccelOverride(
+                        std::max(0.0f, std::stof(args[1])),
+                        std::max(0.0f, std::stof(args[2])));
+                Terminal::instance().addLog(
+                    "[VEHICLE] dodge cap " + std::to_string(value) + " rad/s");
+            }
+            catch (...)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] usage: vehicle_dodge [radps|off] [pitchAccel] [rollAccel]");
+            }
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "vehicle_cancel",
+        "Live residual dodge-spin damping rate in s^-1 (no arg prints, 'off' restores 20/s, 0 disables)",
+        "vehicle_cancel [rate|off]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] cancel damping " +
+                    std::to_string(vehicleCancelDamping()) + " s^-1");
+                return;
+            }
+            if (args[0] == "off" || args[0] == "reset")
+            {
+                setVehicleCancelDamping(-1.0f);
+                Terminal::instance().addLog(
+                    "[VEHICLE] cancel damping 20.0 s^-1 (built-in)");
+                return;
+            }
+            try
+            {
+                const float value = std::stof(args[0]);
+                setVehicleCancelDamping(std::max(0.0f, value));
+                Terminal::instance().addLog(
+                    "[VEHICLE] cancel damping " + std::to_string(value) +
+                    " s^-1");
+            }
+            catch (...)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] usage: vehicle_cancel [rate|off]");
+            }
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "vehicle_debug",
         "Toggle the vehicle debug overlay flag",
         "vehicle_debug [on|off]",

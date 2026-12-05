@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,11 @@ namespace MimitaWorldProject {
 
 constexpr int kWorldProjectFormat = 2;
 constexpr int kLegacyWorldProjectFormat = 1;
+constexpr int kWorldProjectVersionSchema = 2;
+constexpr int kScriptWorldProjectVersionSchema = 3;
+constexpr size_t kWorldProjectMaxScriptCount = 64;
+constexpr size_t kWorldProjectMaxScriptBytes = 256 * 1024;
+constexpr size_t kWorldProjectMaxScriptsBytes = 4 * 1024 * 1024;
 
 struct WorldProjectParent
 {
@@ -48,6 +54,19 @@ struct WorldProjectDependency
     std::string sourceVersion;
 };
 
+struct WorldProjectScriptDocument
+{
+    std::string scriptId;
+    std::string path;
+    std::string kind = "world";
+    std::string context = "server";
+    std::string apiVersion = "1";
+    std::vector<std::string> capabilities;
+    size_t byteLength = 0;
+    std::string sourceSha256;
+    std::string source;
+};
+
 struct WorldProjectManifest
 {
     int format = kWorldProjectFormat;
@@ -64,6 +83,7 @@ struct WorldProjectManifest
 
 struct WorldProjectVersion
 {
+    int versionSchema = kWorldProjectVersionSchema;
     std::string version;
     std::string parent;
     std::string mapSha256;
@@ -73,6 +93,7 @@ struct WorldProjectVersion
     int mapFormat = kWorldProjectFormat;
     std::string generatorVersion = "1";
     std::vector<WorldProjectDependency> dependencies;
+    std::vector<WorldProjectScriptDocument> scripts;
 };
 
 struct WorldProjectSummary
@@ -92,6 +113,7 @@ struct WorldProjectDraft
     std::string stateJson;
     std::string createdUtc;
     std::vector<std::string> pendingOperations;
+    std::vector<WorldProjectScriptDocument> scripts;
 };
 
 struct WorldProjectExportResult

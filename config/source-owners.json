@@ -122,6 +122,17 @@
     },
     {
       "owner": "game",
+      "reason": "pinned Luau 0.748 compiler and VM linked into the replaceable game generation",
+      "include": [
+        "external/luau/Common/src/*.cpp",
+        "external/luau/Ast/src/*.cpp",
+        "external/luau/Bytecode/src/*.cpp",
+        "external/luau/Compiler/src/*.cpp",
+        "external/luau/VM/src/*.cpp"
+      ]
+    },
+    {
+      "owner": "game",
       "reason": "Recast/Detour navigation implementation compiled into the game build",
       "include": [
         "external/recastnavigation/Detour/Source/*.cpp",

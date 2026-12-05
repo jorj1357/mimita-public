@@ -24,10 +24,15 @@ struct RecastNavigationResult
 {
     bool available = false;
     bool success = false;
+    // A Detour corridor that stops at a disconnected tile boundary is a
+    // partial result, not a route. It must never be adopted as authoritative.
+    bool partial = false;
+    bool reachedDestination = false;
     std::uint64_t navmeshVersion = 0;
     std::string failure;
     std::vector<glm::vec3> points;
     float pathLength = 0.0f;
+    float straightLineDistance = 0.0f;
     int polygonCount = 0;
     double queryMilliseconds = 0.0;
     double buildMilliseconds = 0.0;
@@ -63,6 +68,11 @@ struct RecastNavigationResult
     int contourVertexCount = 0;
     int navMeshPolyCount = 0;
     int navMeshVertCount = 0;
+    // Tiled-bake connectivity. A mesh with more than one component on a static
+    // map cannot answer a whole-map route; the bake records it explicitly.
+    int tileCount = 0;
+    int linkedTileCount = 0;
+    int connectedComponents = 0;
     int detailVertCount = 0;
     int detailTriCount = 0;
     int detourDataSize = 0;

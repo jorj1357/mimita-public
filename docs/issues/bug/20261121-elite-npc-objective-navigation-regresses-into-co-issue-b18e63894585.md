@@ -79,3 +79,75 @@ NEXT DISCRIMINATING CHECK (smallest, owner-runnable)
 - Capture a fresh 3-5 min process window so the journal stays small; the 081518 process wrote 1.29 GB and is slow to analyze.
 
 No source, build, runtime behavior, fix, or proof is claimed. Owner remains fcs-npc-live-fix; the unowned elite-npc-regression-review task remains claimable. Cold handoff: the final-window counts above are reproducible from the exact paths and wall-clock window.
+
+## Agent suggestion
+
+### 2026-12-04T03:11:51.520Z — npc-nav-tile-stitch
+
+Root-cause evidence 2026-12-04 (agent npc-nav-tile-stitch): run 20261204_023526, game DLL generation 1017, map dust2cyberiav4, mode funcounterstrike. Objective selection is correct: team.site-choice B, T goal MoveToObjective, objective_known=true. The tiled Recast bake never set borderSize, so its 32 m tiles do not stitch: all 4,108 successful npc.nav.result routes are 8.8 m median / 44.6 m max (one 32 m tile diagonal); T spawn to site A is a 10.6 m 'success' for a 292 m goal. T actors hold at x approx -705 for 120 s and replan 'finished' into the same stub. Fix in progress: tile border (walkableRadius+3), reject DT_PARTIAL_RESULT corridors as non-authoritative, and add a startup npc.navmesh.connectivity canary.
+
+## Attempt
+
+### 2026-12-04T03:12:32.634Z — npc-nav-tile-stitch
+
+Source: build (build-request-1dabad36c5a2:requested)
+Hypothesis: NPCs cannot receive whole-map routes: tiled Recast tiles were never stitched, so every path stops within one 32 m tile and FunCS/payload NPCs never reach the site or cart
+Result: unknown
+Files: src/npc/recast-navigation.cpp, src/npc/recast-navigation.h, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/network/server-npcs.cpp, docs/specs/npc-behavior/npc-behavior.md
+Build: build-request-1dabad36c5a2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-04T03:26:39.666Z — npc-nav-tile-stitch
+
+Source: build (build-request-15944b12b628:requested)
+Hypothesis: Retry after fixing the private dtNavMesh::getTile compile error; same tile-border stitching, partial-route rejection, and connectivity canary
+Result: unknown
+Files: src/npc/recast-navigation.cpp, src/npc/recast-navigation.h, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/network/server-npcs.cpp, docs/specs/npc-behavior/npc-behavior.md
+Build: build-request-15944b12b628 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-04T03:26:40.928Z — npc-nav-tile-stitch
+
+Message: `msg-579e3e34be9a` (build-approval)
+
+Subject: Build approval requested: build-request-15944b12b628
+
+Build request build-request-15944b12b628 from npc-nav-tile-stitch is waiting for a peer decision.
+
+Paths: src/npc/recast-navigation.cpp, src/npc/recast-navigation.h, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/network/server-npcs.cpp, docs/specs/npc-behavior/npc-behavior.md
+Expected seconds: 180
+Why: Retry after fixing the private dtNavMesh::getTile compile error; same tile-border stitching, partial-route rejection, and connectivity canary
+
+Reply with `agent-coord.py build approve build-request-15944b12b628` or `agent-coord.py build reject build-request-15944b12b628 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T03:27:08.080Z — npc-nav-tile-stitch
+
+Message: `msg-14954a50abe8` (question)
+
+Subject: build-request-15944b12b628 approval
+
+Build request build-request-15944b12b628 (npc-nav-tile-stitch) is held in ask because you are active. My paths are src/npc/recast-navigation.cpp, src/npc/recast-navigation.h, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/network/server-npcs.cpp, docs/specs/npc-behavior/npc-behavior.md. No overlap with your vehicle/camera/physics paths. Please approve the request, or reply with a conflict/escalation. Per the auto policy I will make a second ask and then auto-approve if there is no response.
+
+## Agent discussion and suggestions
+
+### 2026-12-04T03:28:31.854Z — npc-nav-tile-stitch
+
+Message: `msg-b4da1582da7c` (question)
+
+Subject: second ask: build-request-15944b12b628
+
+Second ask. Build request build-request-15944b12b628 (npc-nav-tile-stitch) remains in ask because you are active. Paths are src/npc/*, src/network/server-npcs.cpp, and the npc-behavior spec; no overlap with your vehicle/camera/physics paths. Please approve or reply with a conflict. No response recorded; I will auto-approve as auto:no_response and build the shared batch.
+
+## Agent suggestion
+
+### 2026-12-04T03:43:53.500Z — npc-nav-tile-stitch
+
+Runtime proof 2026-12-04, generation 1019. dust2cyberiav4 run 20261204_033354: bake connected_components=1, 138/138 linked tiles; T spawn->site A 395.7 m path for 321.0 m straight (ratio 1.23, 58 polys), all four spawn->site connectivity pairs reachable; 1,226 npc.nav.result samples with path_length p50 149.2 m, p95 374.1 m, max 394.6 m (baseline p50 8.8 m, max 44.6 m); round 1 had a T plant on site A and an NPC CT defuse. mimita-pipes payload run 20261204_033731: 216/216 linked tiles, attacker spawn->route_16 reachable (317.5 m for 103.6 m straight), cart advanced z 843.1->882.9 to checkpoint 8/20, 251 npc.rocket-jump and 20 npc.drop-step. Persisted report .dev/measurements/20261204_033354-npc-nav.md. Proofs task-proof-79dd24838b16 and task-proof-7d2f68fc0ecf. Limitation: the FunCS server exited at t~148.4 after the round-2 plant with no dump/event-log entry; cause unresolved and not attributed to this change. No human visual acceptance.

@@ -45,3 +45,9 @@ NEXT DISCRIMINATING CHECK
 One pinned FCS/dust2cyberiav4 run on the current published generation (>=919), requested through the root dev-loop and kept alive long enough for >=2 rounds. Success = (a) >=90% of rostered NPCs log npc.nav.goal-reached or a plant/defuse interaction; (b) no single actor holds net displacement <2 units for >5 s while state=CHASE; (c) at least 8 direct killer_is_npc + victim_is_npc kill.reward events. Persist a measure-events report immediately (journal rotation already deleted the 20261122 artifact). Re-point any task proof to that journal with the exact npc source hash.
 
 VERDICT: evidence (new gen900 FCS journal is real and shows broad goal progress plus cross-team NPC damage, but it is 19 generations stale, is not an acceptance run, and the issue's originally cited journal is pruned). Human visual review not performed.
+
+## Agent suggestion
+
+### 2026-12-04T03:11:52.521Z — npc-nav-tile-stitch
+
+Root-cause evidence 2026-12-04 (agent npc-nav-tile-stitch): run 20261204_023526, game DLL generation 1017, map dust2cyberiav4, mode funcounterstrike. Objective selection is correct: team.site-choice B, T goal MoveToObjective, objective_known=true. The tiled Recast bake never set borderSize, so its 32 m tiles do not stitch: all 4,108 successful npc.nav.result routes are 8.8 m median / 44.6 m max (one 32 m tile diagonal); T spawn to site A is a 10.6 m 'success' for a 292 m goal. T actors hold at x approx -705 for 120 s and replan 'finished' into the same stub. Fix in progress: tile border (walkableRadius+3), reject DT_PARTIAL_RESULT corridors as non-authoritative, and add a startup npc.navmesh.connectivity canary.

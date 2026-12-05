@@ -28,6 +28,20 @@ bool vehicleRaycastWorld(const World& world, const glm::vec3& origin,
                          const glm::vec3& direction, float maxDistance,
                          float& hitDistance, glm::vec3& hitNormal);
 
+// Live playtest overrides for the RL car. Negative/zero clears and falls back
+// to the hot-reloaded profile. Commands: vehicle_sticky, vehicle_dodge.
+void setVehicleStickyScaleOverride(float scale);
+float vehicleStickyScaleOverride();
+void setVehicleDodgeMaxOverride(float radps);
+float vehicleDodgeMaxOverride();
+void setVehicleDodgeAccelOverride(float pitchAccel, float rollAccel);
+float vehicleDodgePitchAccelOverride();
+float vehicleDodgeRollAccelOverride();
+// Residual dodge-spin damping rate (s^-1). Negative uses the built-in 20/s;
+// zero disables the damping. Command: vehicle_cancel.
+void setVehicleCancelDamping(float perSecond);
+float vehicleCancelDamping();
+
 class VehicleSystem {
 public:
     static VehicleSystem& instance();

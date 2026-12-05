@@ -248,7 +248,60 @@ Ordered by measured value and risk. Each item is its own phase.
 - The existing Arcade capsule/pose rules already make some pose work
   presentation-only; keep that boundary explicit.
 
-### 6. Only after the tail is fixed: average cost
+### 7. NPC think budget and deferred decide queue (2026-12-04)
+
+The measured payload server (24 NPCs, `mimita-pipes`) spent **48–89 ms/tick in
+NPC AI**, with one actor at 34–44 ms, so the 60 Hz loop ran at roughly 10–30 Hz.
+The movement/damage/position work must stay 60 Hz; only the **decision** work is
+allowed to wait.
+
+**Budget**
+
+- Hard tick target for the acceptance run: **10 ms p99**.
+- Non-NPC reserve: **4 ms** (players, physics outside NPCs, damage sync,
+  snapshot, gamemode). If the measured reserve is higher, raise it and shrink
+  the NPC pool.
+- NPC think pool: **6 ms** (the approved 5–7 ms band), configurable.
+- Per-NPC credit: `pool / living_npcs`, accumulated every tick and capped at
+  `2 × per_npc`. Minimum full-think slice: **0.1 ms**.
+- Forced think (target invalidated, no target-scan snapshot) is allowed even
+  when the pool is spent; it is correctness-critical and rare.
+- Scheduled or pending think is allowed only while `spent_ms < pool`. Otherwise
+  the actor is marked **pending** and its think is deferred to the next tick.
+- When deferred, the actor still runs movement, collision, physics, damage,
+  firing with the last decision, and network snapshots at 60 Hz.
+- Pending actors are considered before ordinary scheduled actors on the next
+  tick. A pending think never ages past the next tick.
+
+**Deferred decide queue**
+
+- The queue is authoritative only at apply time: the main thread owns all NPC
+  state. The first stage is a main-thread deferred queue; a worker pool that
+  solves immutable think snapshots is the next stage (phase 2) and must return
+  results for main-thread validation.
+- Queue entries are per actor; a newer request replaces an older unanswered one.
+- Queue and credit state are diagnostics, not gameplay state; dead actors are
+  dropped.
+
+**Evidence**
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `npc.budget.window` | 1 Hz | living_npcs, pool_ms, per_npc_ms, think_count, skipped, deferred, spent_ms, max_think_ms, queue_depth, target_tick_ms | the budget is enforced and decisions are deferred, not lost |
+| `npc.think-queue` | a think is deferred, bounded 1/s | actor, reason, credit_ms, spent_ms, pending | which actor waited and why |
+| `performance.server-tick-window` | 1 Hz | total p50/p95/p99/max, npc phase | the tick target is met |
+
+Bad indicators: any actor deferred more than one tick; `spent_ms` above the
+pool by more than one forced think; movement/damage skipped; a deferred actor
+holding a stale target after a target invalidation.
+
+Acceptance: 24 NPCs on `mimita-pipes`: `performance.server-tick-window` p99
+<= **10 ms**, zero `performance.server-tick-stall`, `npc.budget.window`
+`deferred > 0` only when the pool is exhausted, and movement/damage still run
+every tick. If the budget cannot be met without deferring a forced think, the
+pool is mis-sized and must be corrected, not the behavior.
+
+### 8. Only after the tail is fixed: average cost
 
 - Profile per phase, then reduce per-NPC authoritative cost (cached broadphase,
   scratch reuse, no allocations, candidate caps).
@@ -279,6 +332,7 @@ Ordered by measured value and risk. Each item is its own phase.
 | Metric | Budget |
 |---|---|
 | tick total | p99.99 <= 16.667 ms, max <= 100 ms |
+| NPC think pool | 6 ms/tick; p99 tick <= 10 ms on the 24-NPC acceptance run |
 | over-budget | <= 0.01 % over 16.667 ms, 0 over 100 ms |
 | catch-up | <= 1 step per outer loop |
 | config | <= 0.2 ms per tick amortized (1 Hz) |
@@ -641,6 +695,15 @@ Acceptance: 99 NPCs: <= 6 plans per tick, 0 path queries in steady state, 0
 nav builds on the tick, and the NPC AI/nav budget above holds.
 
 ## Decision log
+
+- 2026-12-04 — NPC decisions get a **10 ms tick target / 6 ms think pool** and a
+  deferred decide queue. Per-NPC credit is `pool / living_npcs`, minimum think
+  0.1 ms, cap 2×. Movement/damage/position stay 60 Hz; when the pool is spent,
+  the actor's think is deferred to the next tick with the last decision.
+  Forced target-invalidation thinks are never deferred. User direction:
+  10 ms hard, 5–7 ms pool, 0.1 ms minimum, queue best. Context
+  `ctx-5d54e980011d` follow-up; issues `issue-067bf728d818`,
+  `issue-8bfc1ca56222`.
 
 - 2026-12-01 — Loop deadline + precise wait; authority bounded by work caps,
   presentation by slice; one Director plus flow field; plan <= 1/s per actor.

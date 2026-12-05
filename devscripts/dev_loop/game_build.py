@@ -1695,8 +1695,14 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                             timeout_seconds=attempt_timeout,
                             timed_out_phase="manifest_snapshot")
     snapshot_duration_ms = round((time.monotonic() - manifest_started) * 1000, 3)
+    manifest_headers = manifest.get("headers", [])
+    external_header_count = sum(
+        str(item.get("path", "")).startswith("external/")
+        for item in manifest_headers)
     set_stage("manifest_snapshot", "completed", duration_ms=snapshot_duration_ms,
               source_count=len(manifest.get("sources", [])),
+              header_count=len(manifest_headers),
+              external_header_count=external_header_count,
               snapshot_retries=snapshot_retries)
     if snapshot_errors:
         return fail_attempt("source snapshot unstable: " + snapshot_errors[0],
@@ -1833,9 +1839,21 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     timeout_failure = fail_if_attempt_expired("source_snapshot")
     if timeout_failure:
         return timeout_failure
+    missing_snapshot_headers = [
+        str(item.get("path", "")) for item in manifest_headers
+        if not (source_snapshot / str(item.get("path", ""))).is_file()
+    ]
+    if missing_snapshot_headers:
+        return fail_attempt(
+            "source snapshot is missing manifest headers",
+            failed_phase="source_snapshot",
+            errors=[f"missing from source snapshot: {path}"
+                    for path in missing_snapshot_headers[:20]])
     set_stage("source_snapshot", "completed",
               duration_ms=round((time.monotonic() - snapshot_started) * 1000, 3),
               path=str(source_snapshot.relative_to(root)),
+              header_count=len(manifest_headers),
+              external_header_count=external_header_count,
               reused_generation=reused_generation or None,
               strategy=snapshot_strategy,
               fallback_reason=snapshot_fallback_reason or None)

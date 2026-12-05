@@ -63,11 +63,13 @@
   "flip": {
     // RocketSim FLIP_TORQUE_X/Y converted from the fixed-point torque unit:
     // 260 * 0.0959931 = 24.96 (lateral/roll), 224 * 0.0959931 = 21.50 (pitch).
-    "angularAccelPitch": 70.0,
-    "angularAccelRoll": 80.0,
+    "angularAccelPitch": 224.0,
+    "angularAccelRoll": 260.0,
     "torqueSeconds": 0.65,
-    // A dodge has its own angular limit; 0.5 * 30 * 0.65^2 = 6.34 rad = 363 deg.
-    "maxAngularVelocity": 12.0,
+    // A full 360 in the 0.65 s torque window needs 9.67 rad/s. Creator
+    // override defaults to 9.5; RocketSim's 5.5 cap relies on post-flip coast.
+    // Live override: vehicle_dodge <max> [pitchAccel] [rollAccel].
+    "maxAngularVelocity": 9.5,
     "pitchLockSeconds": 1.0,
 
     // FLIP_INITIAL_VEL_SCALE 500 uu/s and the forward-speed scaling factors.
@@ -101,7 +103,8 @@
     "yawDamping": 1.92,
     "rollDamping": 4.80,
 
-    // CAR_MAX_ANG_SPEED, applied to the combined angular velocity vector.
+    // CAR_MAX_ANG_SPEED, applied to the combined angular velocity vector while
+    // not dodging. The 9.5 full-flip cap belongs to `flip`, not air control.
     "maxAngularVelocity": 5.5,
     // Pitch and yaw damping fade as input rises; roll damping does not.
     "inputScaledDamping": true,
@@ -184,11 +187,12 @@
   },
 
   "settle": {
-    // Rocket League has no guaranteed no-input righting; use the RocketSim
-    // auto-roll/auto-flip/sticky model instead.
-    "manualRightingEnabled": false,
-    // Sticky force is 0.75 * gravity, rising toward 2.0 * gravity on walls.
-    "stickyForceGravityScale": 0.75,
+    // RocketSim auto-roll/auto-flip plus a bounded edge recovery after 0.25 s
+    // still; the car may not rest on an edge or corner.
+    "manualRightingEnabled": true,
+    // Sticky force is 1.0 * gravity, rising 1.5 * (1 - |up.z|) toward
+    // 2.5 * gravity on walls. Live override: vehicle_sticky <scale>.
+    "stickyForceGravityScale": 1.0,
     // CAR_AUTOFLIP_IMPULSE 200 uu/s = 2 m/s, CAR_AUTOFLIP_TORQUE 50 rad/s^2
     // applied for 0.4 s scaled by the roll angle.
     "autoFlipImpulseMps": 2.0,

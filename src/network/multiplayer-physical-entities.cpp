@@ -355,26 +355,38 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                                        entry.position[2]);
         const glm::vec3 serverVelocity(entry.velocity[0], entry.velocity[1],
                                        entry.velocity[2]);
+        const glm::vec3 serverAngular(entry.angularVelocity[0],
+                                      entry.angularVelocity[1],
+                                      entry.angularVelocity[2]);
         if (e->persistenceId == "arena-ball")
         {
             // Locally predicted ball. Reconcile toward the server copy instead
             // of overwriting, so a hit stays immediate and the ball never
-            // jumps between the local and server pose. A large error is a
-            // reset/goal/teleport and is the only snap.
+            // jumps between the local and server pose. A reset pose is the only
+            // reason to snap; a large divergence is a logged safety net.
             const double now = physicalStateNowMs();
             e->lastNetworkPoseMs = now;
-            const float error =
-                glm::length(serverPosition - glm::vec3(e->transform[3]));
-            if (error > 4.0f)
+            const glm::vec3 localPosition(e->transform[3]);
+            const glm::vec3 errorVec = serverPosition - localPosition;
+            const float error = glm::length(errorVec);
+            const float serverSpeed = glm::length(serverVelocity);
+            const float serverCenterDistance =
+                glm::length(serverPosition - glm::vec3(0.0f, 0.0f, 0.9125f));
+            const bool serverResetPose =
+                serverCenterDistance < 0.75f && serverSpeed < 1.0f;
+            const char* hardReason = nullptr;
+            if (serverResetPose && error > 0.25f)
+                hardReason = "server_reset_pose";
+            else if (error > 25.0f)
+                hardReason = "divergence_safety";
+            if (hardReason)
             {
                 e->transform = glm::mat4_cast(glm::normalize(orientation));
                 e->transform[3] = glm::vec4(serverPosition, 1.0f);
                 e->previousTransform = e->transform;
                 e->orientation = glm::normalize(orientation);
                 e->velocity = serverVelocity;
-                e->angularVelocity = glm::vec3(entry.angularVelocity[0],
-                                               entry.angularVelocity[1],
-                                               entry.angularVelocity[2]);
+                e->angularVelocity = serverAngular;
                 static double sLastBallResyncLogMs = 0.0;
                 if (now - sLastBallResyncLogMs > 1000.0)
                 {
@@ -386,23 +398,77 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                         std::to_string(e->networkId),
                         "predicted ball snapped to a server reset", 0,
                         {{"network_id", e->networkId},
-                         {"error_m", error}},
+                         {"reason", hardReason},
+                         {"error_m", error},
+                         {"network_tick",
+                          PhysicalEntitySystem::instance().simulationTick() / 2},
+                         {"local_position", {localPosition.x,
+                                             localPosition.y,
+                                             localPosition.z}},
+                         {"server_position", {serverPosition.x,
+                                              serverPosition.y,
+                                              serverPosition.z}},
+                         {"server_speed_mps", serverSpeed}},
                         __FILE__, __LINE__, __func__);
                 }
             }
             else
             {
-                e->transform[3] = glm::vec4(
-                    glm::mix(glm::vec3(e->transform[3]), serverPosition,
-                             0.15f),
-                    1.0f);
-                e->velocity = glm::mix(e->velocity, serverVelocity, 0.20f);
-                e->angularVelocity = glm::mix(
-                    e->angularVelocity,
-                    glm::vec3(entry.angularVelocity[0],
-                              entry.angularVelocity[1],
-                              entry.angularVelocity[2]),
-                    0.20f);
+                // Velocity-preserving correction. The old path mixed only the
+                // server velocity, so a position error had no term pulling it
+                // back and 3.69 m soft-correct errors never converged. Add a
+                // bounded velocity toward the server pose, then blend that
+                // target into the live velocity. Never move the pose here.
+                const glm::vec3 velocityBefore = e->velocity;
+                glm::vec3 desired = serverVelocity + errorVec * 2.5f;
+                const float desiredSpeed = glm::length(desired);
+                constexpr float kMaxCorrectionSpeed = 10.0f;
+                if (desiredSpeed > kMaxCorrectionSpeed)
+                    desired *= kMaxCorrectionSpeed / desiredSpeed;
+                e->velocity = glm::mix(e->velocity, desired, 0.20f);
+                e->angularVelocity =
+                    glm::mix(e->angularVelocity, serverAngular, 0.20f);
+                if (error > 0.25f)
+                {
+                    static double sLastBallSoftCorrectMs = 0.0;
+                    if (now - sLastBallSoftCorrectMs > 500.0)
+                    {
+                        sLastBallSoftCorrectMs = now;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Network,
+                            StructuredLevel::Important,
+                            "arena.ball.soft_correct",
+                            std::to_string(e->networkId),
+                            "predicted ball corrected toward the server pose",
+                            0,
+                            {{"network_id", e->networkId},
+                             {"error_m", error},
+                             {"network_tick",
+                              PhysicalEntitySystem::instance().simulationTick() / 2},
+                             {"local_position", {localPosition.x,
+                                                 localPosition.y,
+                                                 localPosition.z}},
+                             {"server_position", {serverPosition.x,
+                                                  serverPosition.y,
+                                                  serverPosition.z}},
+                             {"error_vector", {errorVec.x, errorVec.y,
+                                               errorVec.z}},
+                             {"correction_velocity",
+                              {desired.x - serverVelocity.x,
+                               desired.y - serverVelocity.y,
+                               desired.z - serverVelocity.z}},
+                             {"velocity_before",
+                              {velocityBefore.x, velocityBefore.y,
+                               velocityBefore.z}},
+                             {"velocity_after", {e->velocity.x,
+                                                 e->velocity.y,
+                                                 e->velocity.z}},
+                             {"server_velocity", {serverVelocity.x,
+                                                   serverVelocity.y,
+                                                   serverVelocity.z}}},
+                            __FILE__, __LINE__, __func__);
+                    }
+                }
             }
             continue;
         }

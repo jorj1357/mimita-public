@@ -97,6 +97,22 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | Profile | `survive-core` | core proof |
 | Profile | `survive-proof` | alternate proof |
 
+## Canonical names for MiMITA Creator Studio
+
+| Concept | Canonical id / event domain | Notes |
+|---|---|---|
+| Integrated creator workspace | `creator` | `creator.workspace.*`, `creator.project.*`, `creator.media.*`, `creator.edit.*`, `creator.automation.*`, `creator.live_change.*`, `creator.export.*`, `creator.performance.*`, `creator.sandwich.loop.*`; exact events and fields are owned by `docs/specs/creator-tools/creator-studio.md` |
+| Video timeline/export | `video_editor` | `video_editor.project.*`, `video_editor.project.job.*`, `video_editor.clip.*`, `video_editor.camera.*`, `video_editor.audio.*`, `video_editor.transition.*`, `video_editor.media.*`, `video_editor.export.*`, `video_editor.performance.*`; see `docs/specs/creator-tools/video-editor.md` |
+| In-game video project command | `video_project` | `video_project create`, `video_project add-replays`, and `video_project open`; operates on non-destructive multi-replay video project revisions |
+| Music editor/DAW | `audio_editor` | `audio_editor.project.*`, `audio_editor.media.*`, `audio_editor.transport.*`, `audio_editor.export.*`, `audio_editor.tempo.*`, `audio_editor.voice.*`; see `docs/specs/creator-tools/mimita-daw.md` |
+| Generated actor voice | `voice` | `voice.preset.*`, `voice.line.*`, `voice.generation.*`, `voice.provider.*`, `voice.audio.*`; see `docs/specs/live-voice-generation/live-voice-generation.md` |
+| Starter text-to-speech presets | `voice_neutral`, `voice_bright`, `voice_deep`, `voice_boy`, `voice_girl`, `voice_feminine`, `voice_masculine`, `voice_whisper`, `voice_shout`, `voice_creepy`, `voice_warm` | fictional editable styles, each with its own preset ID/revision; see `docs/specs/live-voice-generation/live-voice-generation.md` |
+| In-game code/place editor | `code_editor` | `code_editor.workspace.*`, `code_editor.script.*`, `code_editor.world.*`, `code_editor.automation.*`, `code_editor.live_reload.*`, `code_editor.project.*`, `code_editor.api.*`, `code_editor.authority.*`, `code_editor.scratchpad.*`; see `docs/specs/creator-tools/code-editor.md` |
+| Shared GUI renderer batch evidence | `ui.render.batch_flush`, `ui.render.batch_flush_failed` | bounded renderer submission diagnostics; see `docs/specs/gui/guiv2.md` |
+| Luau world and editor scripts | `luau` | `luau.runtime.compile.*`, `luau.runtime.execution.*`, `luau.runtime.state.*`, `luau.script.*`, `luau.trigger.*`, `luau.api.*`, `luau.tick.*`, `luau.memory.*`, `luau.world.*`, `luau.authority.*`, `luau.client.*`, `luau.editor.*`; see `docs/specs/mods/luau-scripting.md` |
+| Sandwich-world Luau capability surface | `npc.request_goal`, `inventory.combine`, `profile.grant_currency`, `actor.say` | bounded, owner-backed API entries for the sample creator world; see `docs/specs/mods/luau-scripting.md` |
+| Actor-authored speech and bubbles | `actor.chat` | `actor.chat.selected`, `actor.chat.sent`, `actor.chat.voice_scheduled`, `actor.chat.voice_unavailable`, `actor.chat.rate_limited`, `actor.chat.no_phrase`, `actor.chat.too_long`, `actor.chat.duplicate`, `actor.chat.spam`, `actor.chat.bad_token`, `actor.chat.unauthorized`; text/identity is owned by `docs/specs/npc-behavior/actor-chat-and-emotion.md`, synthesis/playback by `docs/specs/live-voice-generation/live-voice-generation.md` |
+
 ## Canonical names for the agent issue workflow
 
 | Concept | Canonical id / name | Notes |

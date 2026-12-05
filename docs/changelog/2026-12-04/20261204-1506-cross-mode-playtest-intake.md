@@ -1,0 +1,11 @@
+# Cross-mode playtest intake and runtime inventory
+
+Created high-priority issue `issue-d6407de55c77` with the creator's full verbatim report. The new user context is `ctx-18b22c57867b`. Linked it to the existing resource, NPC objective/targeting, Counter-Strike objective, animation, startup, difficulty, agent-wake, and release-gate issues. The intake is ready for triage; it does not claim any symptom is reproduced or fixed.
+
+Read-only runtime/resource evidence:
+- The creator reported TDM server rates 45, 46, 33 and 42 Hz; client FPS 56, 69, 67 and 61; Task Manager CPU 93% and memory 96%. These remain user-reported because the TDM process had no journal.
+- Host sample: 12 logical CPUs, 16.8 GB physical RAM; memory use observed at approximately 94.9% around 14:55Z. Process CPU deltas were sampled over five seconds around 14:55Z, but exact endpoints were not retained. TDM PID 16928 was 7.06% whole-machine capacity and launched for `dust2cyberiav4` / `team_deathmatch` with `--npcs 1`; this does not match the reported 5v5 workload. The separate agent-owned RL run was `20261204_143456`; it was left untouched. A separate Windows counter sample was 82.5% total CPU at 14:59:57Z, from the last one-second sample, not a five-second average. The issue evidence was corrected to distinguish these samples.
+- No `bun` process appeared. The process inventory showed nine `opencode` processes plus CLI/PTy processes. `agent-wake` listed four launched and three queued requests; records use the OpenCode adapter and do not expose Codex thread IDs. Three new wakes were queued at the same second as this issue intake. Their relationship to CPU/memory load is unknown.
+- Dev-loop reported a stale published build with a pending batch. `src/network/server-npcs.cpp` and `src/npc/npc-navigator.cpp` are dirty and were not edited. A bounded ownership question was sent to the path owner; reply remains pending.
+
+History lead: commit `64d53b22` is user-labeled as working with 100 NPCs; later commit `40340383` is explicitly labeled untested. Between them those two paths differ by 400 insertions and 107 deletions. This identifies a comparison window, not a verified good build. No build or gameplay test was run.

@@ -1,7 +1,9 @@
-# Luau world scripting (DRAFT — human-gated)
+# Luau world scripting (DRAFT)
 
-Status: **DRAFT — design only. No interpreter, API, or script execution is
-authorized. A human must approve the direction before implementation.**
+Status: **DRAFT — Luau 0.748 and the in-process P0 harness are implemented in
+game generation 1030; world APIs, editor UI, persistent scripts, and live
+reload remain unimplemented. Continue only through the owner, sandbox, and
+performance gates below.**
 Owner: scripting sandbox (new). Companions:
 [world projects](../world-projects/world-projects.md) (packages and blobs),
 [world overrides](../world-projects/world-overrides.md) (content authority),
@@ -16,9 +18,10 @@ a trigger volume that opens a gate, a monster that calls for help, a personal
 skybox on the client — without executing arbitrary code on a player's machine or
 letting a script bypass the game's authoritative owners.
 
-Luau is the intended interpreter candidate. This spec defines the **sandbox,
-capability, API, ordering, budgets, failure isolation, and evidence** so a
-future implementation has a contract. It does not embed an interpreter.
+Luau 0.748 is the selected and pinned interpreter. This spec defines the
+**sandbox, capability, API, ordering, budgets, failure isolation, and evidence**
+for the P0 harness and future world/editor contexts. P0 embeds the compiler and
+VM but exposes no MiMITA engine API.
 
 ## Scope / does not
 
@@ -30,17 +33,19 @@ Does:
 - define load/validate/reload/disable behavior and failure isolation;
 - define memory/instruction/time budgets and their evidence;
 - define how a shared world's scripts are approved and pinned.
+- define an isolated `editor` context for previewing and committing explicit,
+  undoable project-edit transactions from Luau automation.
 
 Does not:
 
-- choose or implement the interpreter (open decision);
+- expose arbitrary C++ functions or enable authored gameplay scripts before
+  the capability registry, authority, and per-context budgets are reviewed;
 - allow network, filesystem, OS, process, environment, or secret access;
 - allow a script to replace networking, collision, damage, movement, profile,
   anti-cheat, or anti-cheat-relevant authority;
 - allow client scripts to grant themselves server state;
 - define language teaching, a general-purpose programming environment, or a
-  package manager;
-- authorize any implementation before the human gate.
+  package manager.
 
 ## Spec as a magic wand
 
@@ -68,6 +73,28 @@ Bounded events (edge/1 Hz), common envelope.
 | `luau.script.stopped` | disabled/world unloaded | `world_id`, `script_id`, `reason`, `tick` | clean teardown |
 | `luau.world.disabled` | world plays with scripts off | `world_id`, `script_count`, `reason` | scripts are never required to boot |
 
+### P0 in-process harness events
+
+The terminal harness proves dependency and execution only. It has no world,
+gameplay, or engine API capability. Its bounded edge events use the normal
+event envelope plus these fields:
+
+| Good event | When | Fields |
+|---|---|---|
+| `luau.runtime.compile.succeeded` | source compiled in the game generation | `source_bytes`, `memory_limit_bytes` |
+| `luau.runtime.execution.succeeded` | sandboxed chunk returned successfully | `source_bytes`, `memory_bytes`, `safepoints` |
+
+| Bad event | When | Fields |
+|---|---|---|
+| `luau.runtime.compile.failed` | malformed or oversized source was rejected | `source_bytes`, `reason`, `message` |
+| `luau.runtime.execution.failed` | VM allocation or execution failed | `source_bytes`, `reason`, `message`, `safepoints` |
+
+The in-game `luau_eval` command runs one source string with no registered engine
+bindings, an 8 MiB VM allocator cap, a 100,000 VM safepoint limit, and a 256
+KiB source cap. The safepoint count is a bounded-work guard, not a real-time
+guarantee; gameplay scripts require a fixed-tick scheduler and measured
+tick-time enforcement before they can be enabled.
+
 ### Bad events
 
 | Event | When | Fields | Means |
@@ -94,14 +121,31 @@ Bounded events (edge/1 Hz), common envelope.
 
 ## Current state (facts)
 
-- No interpreter is embedded: `external/` has no Lua/Luau library
-  (`blink`, `cr`, `flecs`, `libjuice`, `manifold`, `micropather`, `miniz`,
-  `recastnavigation`, `rocketsim`, `rvo2`).
+- Luau `0.748` is pinned as submodule commit
+  `3d91c9d5c280c95bfc4be63aac46012cf861d394`. Only its Common, Ast, Bytecode,
+  Compiler, and VM translation units are assigned to the replaceable game
+  generation; CLI, Analyzer, and CodeGen remain excluded.
+- P0 build `game-dll-20261204T173050798662Z-31ca4c` published generation 1030
+  (DLL SHA256 `77ee915ec611310e41de93d98fb4b8d5e484e9fe382a02593a26a9fb0ebfd15a`).
+  Root-dev-loop run `20261204_174051` recorded a successful `return 1 + 2`,
+  malformed-source failure, and infinite-loop interruption at 100,001 against
+  the 100,000 safepoint limit. See
+  `logs/2026-12-04/20261204_174051/client-01/events.jsonl` and verified proof
+  `task-proof-f063b20b7621`.
+- The harness creates a fresh state per `execute` call, opens Luau libraries,
+  applies Luau sandboxing, and exposes no game bindings. The run did not verify
+  immutable global isolation, memory-cap exhaustion, compiler binary growth,
+  same-PID DLL state transfer, world API authority, or a gameplay scheduler.
+  The test-run startup also failed its seated-player readiness check; its idle
+  performance windows do not meet Creator Studio workload acceptance.
 - `rpg.md` states the intent: sandboxed embedded interpreter (Luau candidate),
   server scripts authoritative, client scripts presentation-only, trigger
   volumes fire `onTouch`/`onLeave` on the server tick, downloaded/shared scripts
   run only after explicit signed approval, no network/secrets/outside writes.
-- `rpg-vertical-plan.md` slice 7 is explicitly "Luau last, needs a human gate."
+- `rpg-vertical-plan.md` previously marked slice 7 as awaiting product approval;
+  the user's 2026-12-04 choice resolves that direction gate. The dependency
+  build spike is proven for the P0 harness; owner review and sandbox acceptance
+  for world APIs remain open.
 - World projects already forbid executing downloaded executables and keep
   packages as validated data (`world-projects.md` §3).
 - The fixed 60 Hz server tick and the current network packet-size limit are hard
@@ -110,7 +154,8 @@ Bounded events (edge/1 Hz), common envelope.
 ## Terms
 
 - **Script**: one authored file with a manifest entry and a stable `script_id`.
-- **Context**: `server` (authoritative, fixed tick) or `client` (presentation).
+- **Context**: `server` (authoritative, fixed tick), `client` (presentation),
+  or `editor` (selected-project transactions only).
 - **Capability manifest**: the explicit list of APIs a script may call.
 - **Trigger volume**: an authored world volume that fires touch/leave/interact.
 - **Op**: a queued, validated server mutation requested by a script.
@@ -120,8 +165,20 @@ Bounded events (edge/1 Hz), common envelope.
 
 ### Embedding and lifecycle
 
-- The interpreter is a versioned shared library built into the game module (not
-  a downloaded binary), pinned by build identity.
+- Initial integration target: upstream Luau release `0.748`, built into MiMITA
+  from source rather than downloaded at runtime. The immutable, signed tag
+  resolves to commit
+  `3d91c9d5c280c95bfc4be63aac46012cf861d394` (`git ls-remote` verified
+  2026-12-04). Treat that full commit as the P0 dependency pin.
+- Upstream uses the MIT license and requests user-facing product attribution.
+  Carry the license and attribution with the dependency before redistribution.
+- The VM supports the required C API and sandbox helpers. The embedder must
+  freeze shared globals/builtins, isolate each script environment, interrupt
+  over-budget scripts, and measure script memory; relying on language defaults
+  alone is not sufficient.
+- Initially disable native code generation for authored scripts. Establish
+  correctness, authority, memory, interruption, reload, and performance proof
+  before considering an additional execution backend.
 - On world load: read script manifests from the pinned project version, verify
   content hashes, validate source, create one sandbox per context, load in a
   deterministic order (manifest order), and run `onWorldLoad` if defined.
@@ -130,6 +187,79 @@ Bounded events (edge/1 Hz), common envelope.
 - On unload/disable: call `onWorldUnload` with a bounded timeout, then destroy.
 - A script that fails validation or exceeds a cap is skipped; the world still
   loads and reports one event. Scripts are never a boot dependency.
+
+### Same-PID game-generation state transfer
+
+- A Luau VM, allocator callback, closure, userdata, or C++ object belongs to one
+  game-DLL generation. Destroy the old VM before that generation unloads; never
+  retain its pointer or return address in the candidate or resident process.
+- Before a game-generation swap commits, export only explicitly persistent,
+  bounded script data, keyed by stable `script_id` and declared state schema.
+  The candidate validates and imports that data before the old generation is
+  shut down. Runtime state must not contain native pointers, arbitrary paths,
+  or unvalidated bytecode. Recreate VM objects and closures from the pinned
+  script sources in the candidate generation.
+- Export or import failure rejects the candidate and keeps the old generation,
+  VM, project revision, and active session usable in the same PID. On success,
+  the old generation closes its VM before unload, and the candidate reports the
+  restored script/revision identity. One generation may never call into the
+  previous generation to retain state.
+- State-transfer events are edge-based. Good events are
+  `luau.runtime.state.exported` and `luau.runtime.state.restored`, carrying
+  `pid`, `old_generation`, `new_generation`, `world_id`, `script_count`,
+  `state_schema`, `state_bytes`, and `state_hash`. Bad events are
+  `luau.runtime.state.export_failed` and
+  `luau.runtime.state.restore_rejected`, carrying `pid`, both generations,
+  `world_id`, `script_id` when known, `reason`, and `old_generation_active`.
+- Acceptance sets a persistent counter in a running script, activates a new
+  game generation, and observes the same counter and world in the same PID.
+  Then corrupt or mismatch the transfer schema and verify the candidate is
+  rejected, the old VM remains active, and no callback reaches an unloaded
+  generation.
+
+Source audit (2026-12-04): `GameModuleV1` declares optional `export_state` and
+`import_state` callbacks in `src/host/abi/game-host-abi.h`, but a recursive
+source search found no dispatch of either callback. `HostRuntime::activateReady`
+in `src/host/host-runtime.cpp` calls the old generation's `quiesce` and
+`shutdown`, then commits the candidate without checking the quiesce result or
+transferring state. This host path must be aligned with the existing hot-reload
+state-migration contract before same-PID state-preserving creator edits can be
+claimed. It is tracked by `creator-studio-live-state-handoff`, after the
+`creator-studio-luau-p0` dependency/harness task.
+
+### Editor automation context
+
+The in-game code editor may run approved automation against one explicitly
+selected world-project revision. This is a separate `editor` context, never the
+authoritative server or player client context. It receives a capability list
+limited to selected project objects and operations such as create/update/delete
+project data, place/move/rename a world object, and add/update script metadata.
+Each call produces a proposed operation; the host validates the complete batch,
+shows a preview, and commits all operations as one atomic undoable transaction.
+Failure or a budget cap commits zero operations.
+
+Editor scripts have no gameplay actor, filesystem path, network, OS, process,
+account, secret, or profile capability. The project is serialized through the
+existing `WorldProjectStore`; the editor context cannot open arbitrary files.
+The editor context cannot call a C++ function by symbol/name. Every Luau API is
+a versioned registry entry that dispatches to an existing owning subsystem or
+is rejected. Completion/documentation and runtime validation use that same
+registry. Missing generic behavior can receive a narrow binding after owner
+review; no alternate gameplay implementation is introduced.
+
+Additional bounded events:
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `luau.editor.started` | An automation script runs on a selected project revision | `world_id`, `script_id`, `project_revision`, `source_hash`, `capabilities` | Editor automation is scoped and identified |
+| `luau.editor.transaction.previewed` | The host validates an operation batch | `world_id`, `script_id`, `transaction_id`, `operation_count`, `base_revision`, `result` | The user can inspect the exact proposed change |
+| `luau.editor.transaction.applied` | The full approved transaction commits | `world_id`, `script_id`, `transaction_id`, `from_revision`, `to_revision`, `operation_count`, `undoable` | A committed edit is atomic and reversible |
+| `luau.editor.transaction.rolled_back` | A transaction fails before commit or is undone | `world_id`, `script_id`, `transaction_id`, `reason`, `operations_committed` | No partial batch remains |
+
+Editor-specific bad events include `luau.editor.capability.denied` for a
+request outside the editor manifest and `luau.editor.scope.denied` when an
+operation targets an unselected project or object. Both include `world_id`,
+`script_id`, `api`, and `reason`; a denial changes no project data.
 
 ### Server context
 
@@ -153,11 +283,24 @@ Exposed server API (capability-scoped, all validated):
 | `trigger.on(event, fn)` | receive volume events | registration only |
 | `profile.grant(player, item, qty)` | profile transaction | server-authorized op, idempotent |
 | `world.give_item`, `world.set_flag` | world-scoped state | bounded, persisted with world |
+| `npc.request_goal(actor, target_id)` | request that an NPC follow a stable authored target through `NavigationRequest` and the shared `NpcNavigator` | server-only, target must belong to the loaded world; path cost and repath policy stay with NPC navigation |
+| `inventory.combine(player, recipe_id, ingredient_counts, event_id)` | validate a configured recipe and atomically consume ingredients/create the result through the existing RPG profile owner | server-authorized, bounded ingredient counts, idempotent event ID; requires an owner extension if no existing transaction supports it |
+| `profile.grant_currency(player, amount, event_id)` | reward money for an accepted authored order through one idempotent profile transaction | server-only, bounded amount, duplicate event ID applies once |
+| `actor.say(actor, text, voice_preset_id)` | submit sanitized authored dialogue to the common actor-chat owner; optional preset uses the voice-generation owner | server-only, phrase/preset validated, rate-limited, fixed-tick call queues work rather than synthesizing audio |
 | `ui.notify(player, text)` | presentation hint | text-sanitized, rate-limited |
 | `log.info(fmt, ...)` | bounded diagnostics | rate-limited |
 
 Everything else (network, filesystem, OS, environment, sockets, process,
 arbitrary memory, reflection into the engine) is denied and reported.
+
+The four added capabilities are the intended minimum composition surface for
+the sandwich-shop acceptance world. `npc.request_goal` binds the existing NPC
+goal/navigation owner; the two profile operations must use the same
+server-authoritative profile transaction and order idempotency; `actor.say`
+binds the actor-chat and optional TTS owners. No capability may modify profile,
+navigation, or actor-chat implementation state directly. If an owner cannot
+currently perform an operation, add the narrow generic operation to that owner
+and expose only its validated request shape to Luau.
 
 ### Client context
 
@@ -216,6 +359,7 @@ Proposed (tune in review):
 | profile/economy | data-saving/rpg profile owner |
 | replication | networking owner; scripts never send raw packets |
 | approval/signing UX | distribution + moderation |
+| editor context, preview, transaction, undo | code editor and world-project owners |
 
 ## Failure modes
 
@@ -254,17 +398,25 @@ Proposed (tune in review):
    an unapproved world never executes it.
 6. Human acceptance of the authored behavior and the approval UI is recorded
    separately.
+7. In the code editor, run an automation script against one selected world
+   project, preview an edit batch, commit it, and undo/redo it. Verify a
+   deliberately failing batch leaves the project hash and revision unchanged.
+8. Attempt to use editor automation on an unselected project and to access a
+   path, network, process, or profile API; verify denial and no data change.
 
 ## History: attempts and related regressions
 
 - The RPG plan deferred scripting to last and gated it.
-- No interpreter exists; no script has ever run in MiMITA. This spec is the
-  first contract and is intentionally implementation-free.
+- Before generation 1030 no Luau compiler/VM was linked into MiMITA. The P0
+  harness now compiles and runs one bounded source string per invocation, but
+  does not provide a code editor or project/world script behavior.
 
 ## Open decisions
 
-1. **Interpreter**: Luau (candidate) vs Lua 5.4 vs another sandboxed language;
-   requires a build/licensing/size review.
+1. **Sandbox acceptance**: measure binary growth and prove immutable globals,
+   isolation between executions, memory-cap failure, interruption, and hostile
+   source behavior against the pinned Luau dependency on supported compilers.
+   Do not expose a world API until these checks and owner reviews pass.
 2. **Server API final list** and numeric bounds for damage/heal/speed multipliers.
 3. **Client API list** and whether client scripts may spawn local-only FX.
 4. **Approval/signing mechanism** for shared scripts and who signs.
@@ -279,12 +431,26 @@ Proposed (tune in review):
 - [ ] Confirm the server script phase cannot interleave with gameplay iteration.
 - [ ] Confirm budgets protect the 60 Hz tick and the client frame.
 - [ ] Confirm approval UX and hashing.
-- [ ] Human gate recorded before any implementation phase.
+- [ ] User-selected Luau direction and dependency approval are recorded
+      separately; no arbitrary C++ reflection or unsafe API access is possible.
 
 ## Migration phases
 
-- **P0 — gate and harness (no gameplay)**: human approval; build a throwaway
-  sandbox host with hostile-script corpus and cap tests only. Not playable.
+- **P0 — dependency review and harness (no gameplay; partially proven)**: use upstream's static
+  `Luau.VM` and `Luau.Compiler` dependency closure (`Luau.Common`, `Luau.Ast`,
+  `Luau.Bytecode`, `Luau.Compiler`, `Luau.VM`); omit CLI, Analyzer, and native
+  CodeGen. Carry the MIT license and attribution. Route only these sources
+  through MiMITA's root dev-loop build/source-manifest owner; the root
+  `CMakeLists.txt` is not the production game build path. `config/source-owners.json`
+  must select only the required Luau translation units as `game`; the explicit
+  include roots and definitions belong in `devscripts/game_build_worker.py`,
+  and the pinned submodule revision must be represented by
+  `devscripts/dev_loop/source_identity.py`. Do not let upstream CLI, analysis,
+  test, or sample sources enter the game DLL. The build/runtime harness is now
+  proven for one bounded chunk. Measure binary growth. Still required before
+  world APIs: immutable-global and
+  cross-execution isolation review, memory-cap exhaustion proof, hostile
+  capability tests, and game-owner review. No gameplay API is enabled.
 - **P1 — read-only server API + triggers**: observe touch/leave, log, no writes.
 - **P2 — server ops**: validated damage/entity/profile ops through shared owners.
 - **P3 — client presentation API**: local skybox/VFX/UI only.
@@ -292,7 +458,36 @@ Proposed (tune in review):
 
 ## Decision log
 
-- 2026-11-29 — The Luau direction is specified as DRAFT only; implementation is
-  blocked on an explicit human gate. Rationale: arbitrary code execution is a
-  security boundary; the game must ship its default behavior without it.
+- 2026-11-29 — Luau was documented as a candidate and gated pending explicit
+  product direction. Rationale: arbitrary code execution is a security
+  boundary; the game must boot and play without scripts.
   Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-12-04 — The user selected Luau for the Creator Studio code/place editor
+  and asked for editable worlds and editor automation. This removes the product
+  direction gate, while interpreter dependency review, owner agreement, and the
+  sandbox implementation gate remain. See
+  [Creator Studio code editor](../creator-tools/code-editor.md).
+  Context `ctx-5762bdd1075c`, issue `issue-5534074d9309`.
+- 2026-12-04 — Pin upstream Luau `0.748` as the first implementation target.
+  The official upstream release uses MIT terms and provides a C API with
+  sandbox helpers; MiMITA still owns capability isolation, per-script limits,
+  and interruption. Disable authored-script native codegen until measured and
+  security-reviewed. Sources: [release 0.748](https://github.com/luau-lang/luau/releases/tag/0.748),
+  [sandbox guide](https://luau.org/sandbox/),
+  [C API](https://luau.org/api/), and
+  [upstream README](https://github.com/luau-lang/luau).
+  Context `ctx-5762bdd1075c`, issue `issue-5534074d9309`.
+- 2026-12-04 — Keep the first Luau execution surface as a sandboxed,
+  game-generation-owned terminal harness with no engine bindings. Rationale:
+  exercise the pinned compiler and VM inside `mimita.exe` before exposing
+  gameplay capabilities; cap source, VM memory, and VM safepoints. This is a
+  dependency/runtime proof stage, not the requested full code editor or world
+  scripting feature. Context `ctx-5762bdd1075c`, issue `issue-5534074d9309`.
+- 2026-12-04 — P0 harness built and exercised in generation 1030. Evidence:
+  successful arithmetic execution, malformed-source rejection, and an
+  infinite-loop interruption event in pinned run `20261204_174051`; build
+  `game-dll-20261204T173050798662Z-31ca4c`; proof
+  `task-proof-f063b20b7621`. This resolves build and basic execution only; it
+  does not pass sandbox/API, editor, state-transfer, or Creator Studio
+  workload gates. Context `ctx-5762bdd1075c`, issue
+  `issue-5534074d9309`.

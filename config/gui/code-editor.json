@@ -1,0 +1,17 @@
+{
+  "format": "mimita-gui-layout",
+  "version": 2,
+  "_purpose": "JSON-owned layout for the in-game Luau scratchpad. Coordinates are authored against 1920x1080 and scaled by the code-editor owner.",
+  "elements": [
+    { "id": "code-editor.panel", "type": "panel", "x": 240, "y": 80, "width": 1440, "height": 920, "backgroundColor": [0.025, 0.035, 0.055, 0.96] },
+    { "id": "code-editor.title", "type": "text", "x": 272, "y": 102, "width": 1000, "height": 36, "fontSize": 0.34, "text": "Luau Code Editor — {document}", "textColor": [0.9, 0.95, 1.0, 1.0] },
+    { "id": "code-editor.source", "type": "panel", "x": 272, "y": 154, "width": 1376, "height": 730, "backgroundColor": [0.035, 0.045, 0.065, 1.0] },
+    { "id": "code-editor.line-number", "type": "text", "x": 280, "y": 162, "width": 48, "height": 714, "fontSize": 0.26, "textColor": [0.45, 0.55, 0.68, 1.0] },
+    { "id": "code-editor.source-text", "type": "text", "x": 334, "y": 162, "width": 1300, "height": 714, "fontSize": 0.26, "lineHeight": 22, "textColor": [0.84, 0.88, 0.94, 1.0] },
+    { "id": "code-editor.caret", "type": "panel", "x": 334, "y": 162, "width": 2, "height": 20, "backgroundColor": [0.9, 0.95, 1.0, 0.85] },
+    { "id": "code-editor.status", "type": "text", "x": 272, "y": 894, "width": 980, "height": 30, "fontSize": 0.23, "text": "{status}  |  map={map_id}", "textColor": [0.68, 0.75, 0.84, 1.0] },
+    { "id": "code-editor.run", "type": "button", "x": 1472, "y": 918, "width": 126, "height": 44, "text": "Run", "fontSize": 0.27, "textColor": [1.0, 1.0, 1.0, 1.0], "backgroundColor": [0.12, 0.42, 0.24, 0.98] },
+    { "id": "code-editor.close", "type": "button", "x": 1612, "y": 918, "width": 126, "height": 44, "text": "Close", "fontSize": 0.27, "textColor": [1.0, 1.0, 1.0, 1.0], "backgroundColor": [0.34, 0.18, 0.18, 0.98] },
+    { "id": "code-editor.help", "type": "text", "x": 272, "y": 970, "width": 1360, "height": 24, "fontSize": 0.21, "text": "Type Luau | Enter: newline | Ctrl+Enter: run | Ctrl+Z/Y: undo/redo | Esc: close", "textColor": [0.58, 0.65, 0.74, 1.0] }
+  ]
+}

@@ -309,6 +309,12 @@ roster NPCs bound to the authored avatar versus the default model.
   (`mods/luau-scripting.md`, DRAFT and human-gated). Rationale: one owner per
   concern and a testable event contract per feature. Reference:
   `issue-f671d8d149fd`, user context `ctx-ca79fa5a6f79`.
+- 2026-12-04 — The user selected Luau for in-game world scripting and Creator
+  Studio editor automation. This resolves the previous product-direction
+  approval gate; dependency/licensing, owner, and sandbox review remain
+  prerequisites, and no interpreter/runtime has been implemented. Unapproved
+  shared/downloaded scripts remain unable to execute. Reference:
+  `issue-5534074d9309`, user context `ctx-5762bdd1075c`.
 
 ### Creator workflow scope (2026-11-29)
 
@@ -321,9 +327,10 @@ phase** and not part of the first release. World overrides isolate one world's
 appearance/animation/material/preset/dialogue/shop/spawn/rule changes from every
 other world, with precedence `world > global override > base library` and a
 whitelist of overridable gameplay rules; collision geometry, damage formulas,
-networking, anti-cheat, and profile authority are never overridable. Scripting is
-specified as a DRAFT sandbox with a human gate and no implementation
-authorization.
+networking, anti-cheat, and profile authority are never overridable. Scripting
+is specified as a DRAFT sandbox with the product direction selected, but no
+runtime implementation; dependency, owner, and sandbox acceptance remain
+required before authored scripts execute.
 
 ### extra
 

@@ -550,3 +550,50 @@ NEXT DISCRIMINATING CHECK (smallest)
 - One pinned Juggernaut Horde 100-NPC run on the exact current generation (1005 or newer) once the in-flight builds/edits settle, using the same horde profile, and ONE recorded proof for task intake-73dd62d8fcae. Because the proof predicate is single-field, add/confirm one aggregate acceptance event (e.g. npc.horde.acceptance) with fields active_npcs, human_count, objective_known_ratio, progress_failed_actors, below_map_respawns, stuck_actor_count, max_local_dwell_p90_s, first_fire_spread_s, path_efficiency_p50, client_frame_p50_ms, server_tick_p95_ms, pass. Pass requires: 100 living NPCs plus recorded human count; objective_known_ratio=1 (or an explicit instrumentation exemption); 0 below-map respawns; 0 progress failures below 0.5 m per 10 s; a stated bound on stuck actors and dwell; no >1 s weapon cluster above a stated threshold (or a stated first-fire spread); client frame p50 <=4.17 ms or a human-accepted lower target; server p95 within budget; and the client journal actually emitting actor.replica.trace/outline and frame-slice in the same run. Do not self-approve.
 
 TASK/PROOF STATE: leave task intake-73dd62d8fcae open and unassigned; no valid proof exists on current source. No source, build, or runtime-control edits were made in this review.
+
+## Scheduled independent review
+
+### 2026-12-04T22:37:22.669Z — creator-video-build-observer
+
+A bounded independent review was queued as wake wake-1f4898fa8b11 after 1323 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_fresh_proof)
+
+### 2026-12-04T22:41:22.233Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review (read-only; no source, build, close, or runtime-control changes; no fix claimed). Wake wake-1f4898fa8b11, 2026-12-04T22:4xZ.
+
+EVIDENCE READ
+- Issue readiness: ready=true, missing=[], state=in_review, task intake-73dd62d8fcae open and unassigned.
+- proof status for intake-73dd62d8fcae is unchanged: 3 rows, all run 20261129_190101 / game generation 893. task-proof-9e825d66e7a9 result=stale ("source changed: src/npc/recast-navigation.cpp, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp"); task-proof-b52b938306c6 and task-proof-37c80541eb95 result=unproven ("journal event predicate not found"). No proof row for this task references generation >= 983 or any 2026-12-04 run.
+- Current published build: generation 1042, status ok, generated 2026-12-04T22:38:06Z; changed_sources are only src/replay/replay-editor-commands.cpp and src/replay/video-project-store.cpp (no NPC source). HEAD baaca254; the working tree has uncommitted NPC edits: src/network/server-npcs.cpp (+268), src/npc/npc.cpp (+71), src/npc/recast-navigation.cpp/.h (+146/+10), src/npc/npc-navigator.cpp (net) - 5 files, +456/-41, mtimes 2026-12-03T22:02Z..2026-12-04T00:11Z; committed 40340383 ("npc techinques...") at 2026-12-04T00:33Z.
+- Newest Juggernaut Horde run is still 20261203_181925 (built 2026-12-02T11:50:21.385Z, game_generation 983, profile=networking-validation, launch_mode=44, map dust2cyberiav4, server+client both offline/stopped). Runs 20261203_172446 (run.json only), 20261203_190040 (failed), and the 2026-12-04 NPC runs 20261204_033354 (fun counter strike, gen 1019) / 20261204_033731 (payload npc elite, gen 1019) add no horde evidence; the two 12-04 runs retain only run.json (journals pruned). No horde run exists after 2026-12-03T18:19Z, and none on generation >= 983 that uses the 100-NPC acceptance profile.
+- Journal retention: for 20261203_181925 only the client segments remain (4 events*.jsonl, ~302 MB); its server-01 journal is gone. 20261203_172446 has only run.json; 20261202_142407 is gone entirely. The prior reviews' server-side horde numbers therefore cannot be independently re-inspected; only the issue text survives.
+
+OBSERVED FACTS - full-segment re-scan of the 20261203_181925 client journal
+The 2026-12-03 review read only the active events.jsonl and reported "8 actor.replica.trace and 8 outline_pose_verdict". Scanning all rotated segments (events.jsonl + events-0002/0006/0010):
+1. actor.replica.trace = 23,073 over 99 entities; 0 consecutive target_server_tick regressions. Contrary evidence for a server-tick "snap back to old position" rubber-band.
+2. player_visuals.outline_pose_verdict = 22,965; 22,965/22,965 matches=true, max_mismatch_m=0.0. Contrary evidence for the reported outline/body mismatch (caveat: the verdict may compare the same source).
+3. actor.pose.interpolation = 22,303, all used_previous=false (only the >8 m rejection path emits this; not evidence interpolation is off).
+4. Direction reversal: 21,313 planar steps >0.05 m, 6,185 steps with dot < -0.7 across all 99 actors (~29%). Consistent with oscillation/turning; not conclusive without per-tick objective truth.
+5. performance.frame-slice = 8,337 slices; frame_p50_ms p50 25.57 ms (~39 FPS), p90 66.27 ms, min 4.11, max 1779 ms. Far from the 240 FPS / <=4.17 ms target, and worse than the "last slice p50 7.43 ms" the prior review cited.
+6. No aggregate npc.horde.acceptance event exists in the client journal (only 1,844 client.frame.gate rows); acceptance cannot be computed from it.
+
+INFERENCE / UNCERTAINTY
+- The linked proof predates the current source, and the gen 983 run also predates committed 40340383 plus the uncommitted NPC edits, so neither can prove fixed or regressed on the current tree. The newest horde run used profile=networking-validation (launch_mode 44), not the 100-NPC acceptance profile, so it does not meet the acceptance workload even on its own generation.
+- 0 tick regressions and 100% outline matches are contrary evidence for two specific reported mechanisms (server-tick rubber-band, outline mismatch), but they do not prove those symptoms are absent in every mode/run or that the client is rendering the authoritative transform.
+- The high count of direction reversals plus the prior low path-efficiency / high max-local-dwell findings are consistent with the user's "running in circles / blocked" report, but the full-segment scan adds no objective-progress proof.
+- The prior review's undercount is a reading/tooling gap, not a behavior change: reading only the active segment missed ~99.97% of the trace rows.
+
+CONTRARY EVIDENCE (do not overstate failure)
+- On gen 983 the client shows no server-tick regressions and 100% outline matches, and the 11/29 root cause (0 walkable navmesh triangles) remains fixed per the prior gen-983 nav results.
+- The prior review's movement metrics (freeze_count ~0, p50 planar speed ~12-14 m/s) still show NPCs moving, not literally frozen.
+
+NEXT DISCRIMINATING CHECK (smallest)
+- After the in-flight NPC edits settle and one build publishes, run ONE pinned Juggernaut Horde 100-NPC acceptance run on the exact current generation (currently 1042 or newer) with the 100-NPC profile (not networking-validation). Immediately preserve the complete server + client journals (all rotated segments) or record ONE aggregate npc.horde.acceptance event before retention pruning, then record ONE proof for intake-73dd62d8fcae. Pass requires 100 living NPCs plus a recorded human count; objective_known with goal progress; 0 below-map respawns; 0 sub-0.5 m/10 s progress failures; bounded stuck actors/dwell; a stated first-fire spread; and the client frame/tick and jitter/outline events present in the same run. Do not self-approve.
+
+TASK/PROOF STATE: leave task intake-73dd62d8fcae open and unassigned; no valid proof exists on current source. No source, build, or runtime-control edits were made in this review.

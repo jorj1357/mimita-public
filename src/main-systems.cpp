@@ -142,6 +142,7 @@
 void registerCompetitiveCommands();
 void registerLeaderboardCommands();
 void registerCursorCommands();
+void registerLuauCommands();
 
 // The terminal-state convenience macros are included later with the command
 // declarations; these globals are needed by the early deterministic-command
@@ -1490,6 +1491,7 @@ void gameInitSubsystems(Engine& engine)
 
     registerNpcCommands();
     registerAdminCommands();
+    registerLuauCommands();
     registerMapEntityCommands();
     registerCrateCommands();
     registerObjectCommands();

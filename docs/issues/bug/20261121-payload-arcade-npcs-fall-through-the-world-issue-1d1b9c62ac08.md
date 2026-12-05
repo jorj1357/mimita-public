@@ -998,3 +998,60 @@ CONFIDENCE
 - Failure class persists on current gen 976 (dust2/juggernaut, same static arcade path): high for that run; not the issue map.
 - Exact issue scenario funworld3+payload: still unproven.
 - Gather-miss vs off-edge for the traced gen-976 actor: low-medium (field counts conflict; final samples show some candidates and some empty columns).
+
+## Scheduled independent review
+
+### 2026-12-04T02:40:01.526Z — codex-aim-pose-research
+
+A bounded independent review was queued as wake wake-bd864c95edc4 after 1264 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-04T03:27:27.378Z — npc-nav-tile-stitch
+
+A bounded independent review was queued as wake wake-33f75cfcecb0 after 1265 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unverified)
+
+### 2026-12-04T03:36:22.452Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-33f75cfcecb0, 2026-12-04). Read-only for this agent: no source edit, no build/test started by me, no fix claim, no close, no proof-state change. Prior review text is preserved.
+
+OBSERVED FACTS
+- Readiness: `issue readiness issue-1d1b9c62ac08` -> ready=true, score 10, missing=[], state in_review, tasks=1. One open task payload-arcade-npc-grounding (owner payload-arcade-collision-fix). `proof list --issue issue-1d1b9c62ac08` returns []; the dev-loop board still lists proof task=payload-arcade-npc-grounding result=unproven. No accepted runtime proof exists.
+- Current published generation 1017: build/game/current.json generation=1017, dll=build\game\generation-1017\game-g1017.dll, code_hash 7d2677f4b32d7a85..., generated 2026-12-04T02:52:51.879Z, source_root .dev/build-snapshots/game-dll-20261204T024336179901Z-9b495d/source. That build's change_report is camera/vehicle only (src/camera.cpp, engine-tick-camera.cpp, physics/physical-entity.cpp, vehicle-commands.cpp, vehicle-system.cpp) - no NPC collision source.
+- Worktree/published mismatch to watch: src/network/server-npcs.cpp is ef51594f98ebe955 in the current worktree but 5ec4c206559c04fe in the gen-1017 snapshot; the two newest snapshots (game-dll-20261204T031241575192Z-b946e0, ...T032851426666Z-452936) already contain ef51594f, so a newer server-npcs (NPC nav/stitch) build is pending/unpublished and dev-loop status is lifecycle=source_changed build=published_stale. Published gen 1017 therefore does NOT include the current worktree NPC changes.
+- Collision-source delta since the 2026-12-03 review (gen 976): src/physics/movement/physics-collision-glb-main.cpp changed 91b8d4ee2ec44b40 -> 8ea0ff23e34289b7 (present in gen-1012 and gen-1017 snapshots and the worktree). The snapshot diff is +122/-3 lines: new early-outs that (a) skip the phase-5 emergency stuck-escape gather when phase-3 depenetration was clean and the root is unchanged, (b) skip redundant skeleton rebuilds in phase 4/5, and (c) emit a new per-second `collision.early-out-window` event (solves, depenetration_clean, stuck_check_skipped, floor_transform_rebuild_skipped, substage ms). This is behavior-relevant (it changes whether the emergency teleport path runs), not diagnostics-only. physics-collision-glb-sweep-slide.cpp (4195cb24) and server-infinite-collision.cpp (7088255d) are unchanged.
+- NEW, and the strongest evidence to date on the issue map: first retained funworld3 runs that reached active mode with fresh NPCs, on gen 1012 (which contains the 8ea0ff23 collision code; `collision.early-out-window` events are present). logs/2026-12-04/20261204_000503: test_run_kind=parallel_agent_test, profile survive-core, launch_mode 78 "Survive the Disasters - core loop", map=funworld3, game_generation=1012, game_dll_sha256=3385dd77c5e15e73..., status=stopped, client active_mode_tick=1983. The server args include --no-npcs, but the gamemode spawned NPCs (npc.spawn.resolved mode=survive_disasters). Journal server-01/events.jsonl: 56 npc.spawn.resolved, 45 npc.below-map.respawned across 9 actors (200000-200008), 2227 npc.collision.fall-sample, 347 collision.early-out-window. config/gamemodes/survive_disasters.json has features.arcade_collision=true and world_streaming.enabled=false, the same static arcade-collision path payload uses. npc.collision-world.summary: headless_triangles=npc_triangles=44364, removed_triangles=0, union_triangles=16108, solid_ids_aligned=true, unknown_solid_triangles=19880; map_floor_z=22.574207. Counter-run logs/2026-12-04/20261204_002524 (same map/mode, gen 1012, status stopped, active mode) has 30 spawn and 8 below-map. Other funworld3 records on 2026-12-03/12-04 are survive_disasters and mostly status=failed.
+- Traced first divergence for a below-map actor (000503, NPC-200002): 676.12s feet_z=310.55 cand=6 exact=6 col=9 below=11 world_contact=true; 676.86 feet=304.69 cand=2 exact=2 col=2 below=5 wc=false; then 677.81 feet=282.05, 678.79 feet=241.88, 679.82 feet=184.28, 680.59 feet=109.17, 681.33 feet=22.03 - all with candidate_count=exact_aabb_count=column_count=below_count=0, sweep_hits=0, wc=false - then npc.below-map.respawned at t=681.38 from z=15.41 (map_floor_z=22.574), respawned to z=311.79. Spawn raw=[125.23,93.95,330.0] -> safe z=311.785, raw_inside_solid=false, safe_inside_solid=false.
+- The new early-outs fired for essentially every solve in that run: example 1-second window depenetration_clean=542, stuck_check_skipped=542, floor_transform_rebuild_skipped=542, emergency_ms=0.0, npc_solves=542. So the phase-5 emergency path was skipped throughout, and the falls still happened.
+- Exact issue scenario is STILL unrun: a scan of every retained run.json under logs/ (all dates) finds zero with launch_mode 57; funworld3 runs are only survive_disasters (gen 999-1012) and funworld3nothing; payload is only on mimita-pipes/payload1. Launch mode 57 "Payload - funworld3 NPC behavior" (map funworld3, --mode payload --gamemode payload --npcs 19) has never produced a retained journal, so there is no funworld3+payload journal at all.
+
+INFERENCE / UNCERTAINTY
+- This is the first funworld3 active-mode journal showing the reported failure class on the issue map under the same arcade/static-collision path: fresh NPCs spawn onto an elevated surface near z~311, then walk/launch off its edge and descend ~290 m to global boundsMin (22.57) and below, and the below-map guard respawns them. That reproduces the user's "NPCs fall thru the ground in arcade mode" class on funworld3 itself, though with a different gamemode (survive_disasters, not payload).
+- For the one traced actor the first divergence is off-edge / unauthored-void, NOT a capsule gather/broadphase miss: candidate_count==exact_aabb_count==column_count==below_count==0 through the final ~200 m. The "ground" the NPC started on is an elevated platform; there is no authored catch floor in that column below it. That points the likely fix locus at spawn/navigation placement (keep NPCs on the platform), nav-graph edges, or adding catch geometry, rather than the world-triangle gather. This agrees with the 2026-12-01 correction and is stronger because it is the issue map in active mode.
+- The gen-1012 falls are not introduced by the new early-outs: funworld3 gen-894 runs on the older 8ea0ff23-predecessor 91b8d4ee already produced below-map respawns, and here the skipped stage (emergency stuck escape) is a rescue path, not the floor contact itself. But the early-outs are new code on the exact grounding path and remain unproven for actors that previously relied on the emergency teleport.
+- Because the exact payload gamemode on funworld3 is still unrun, the payload spawn areas/ledges remain unknown; the survive_disasters placement may differ. The pending/unpublished server-npcs ef51594f edit is also unrun, so its effect is unknown.
+- The run used --no-npcs yet NPCs spawned via the gamemode; that is NPC-simulation evidence, but it is worth confirming the intended spawn path before treating the placement as the payload scenario.
+
+CONTRARY EVIDENCE
+- The failure is episodic/geometry-specific, not all-NPC: many NPCs are grounded/contact-positive (first sample above had world_contact=true with candidate=6), and 45 below-map events occur over ~20 min of repeated respawns rather than one continuous all-actor fall. Off-edge falls can be intentional/acceptable on some maps; only sustained below-boundsMin behavior is failure per the task acceptance.
+- survive_disasters is NOT payload. Do not use this as issue-scenario proof; the acceptance ("Pinned Payload server run shows NPC ground/world contacts instead of sustained falling") is still unmet.
+- The "off-edge into unauthored void" reading conflicts with the user's literal "no one is colliding with the world" if the user saw NPCs standing on flat authored floor; the funworld3 spawn platform has collision (grounded at z~310) before the fall.
+- No proof record exists; nothing proves the candidate fix and nothing proves payload+funworld3 fails.
+
+NEXT DISCRIMINATING CHECK (pinned; this reviewer stays read-only)
+1. Owner runs the exact scenario on the current published generation (1017, or the next build that includes the worktree server-npcs ef51594f): `python devscripts/dev-loop.py --start-test-run --test-profile npc-navigation --test-launch-mode 57 --test-game-generation 1017`. Require a real active mode (no "did not observe active mode"/"stalled before active mode"). Record run_id, exe sha256, run.json game_generation and game_dll_sha256, journal path.
+2. In that exact journal require run.json game_generation=1017 and game_dll_sha256=7d2677f4... (or the newer pinned build); npc.phase-window.module_generation equal to that generation (not game.hotness.summary.generation); npc.spawn.resolved after start; npc.collision-world.summary; positive npc.trace grounded/world_contact.
+3. For each npc.below-map.respawned actor, classify with the existing fall-sample fields: candidate=exact=column=below=0 through the final descent -> off-edge/unauthored void (route to spawn/nav placement/catch geometry); column/below>0 with candidate=0 and exact_aabb_count>0 -> gather/broadphase gap; initial_candidates>0 but sweep_hits=0 -> sweep/TOI stage. Fail acceptance if a fresh spawn descends monotonically below collisionMesh.boundsMin.z with authored triangles present at the floor, or if npc.below-map.respawned fires.
+4. Cheap read-only follow-up on 000503 (no new harness): confirm on the installed funworld3 mesh that the spawn platform edge at NPC-200002's path (x~162-170, y~92-102) has no triangles between z~305 and boundsMin 22.57 (already implied by col=below=0). If confirmed, close the gather line for the funworld3 spawn area and file the residual as map/placement (spawn over a void / missing catch floor), separate from any payload-specific result.
+5. Do not reuse survive_disasters, dust2/juggernaut, payload1 or mimita-pipes numbers as payload+funworld3 proof, and do not claim the worktree server-npcs edit fixed anything until it is built and run.
+
+CONFIDENCE
+- Facts (readiness, empty proof list, gen-1017 identity, glb-main delta, run identities/counts, descent series, early-out stats, mode-57 still unrun, unbuilt server-npcs edit): high.
+- Failure class on funworld3 active mode (survive_disasters, same static arcade path): high for that map/mode; not payload proof.
+- First divergence = off-edge/unauthored void for the traced actor: medium-high.
+- Gather/broadphase miss as the funworld3 first divergence: low for this actor (exact==candidate==0).
+- Exact issue scenario funworld3+payload: still unproven.
