@@ -1113,3 +1113,15 @@ CONFIDENCE
 ### 2026-12-05T23:55:43.936Z — payload-npc-tick-planning
 
 User clarification (2026-12-05; context codex-workmode-payload-npc-plan-20261205-2): the concrete failure is vertical: an NPC appears to consider itself at the goal in the horizontal plane while remaining on the wrong Z/height. Plan the Payload proof around full 3D cart/route arrival, not planar distance alone: for every elevated cart segment record actor XYZ, goal XYZ, planar and vertical deltas, current level/surface, route endpoint level, chosen ramp/climb/drop/rocket traversal, and attack target XYZ. Reject goal-reached/finished when vertical error exceeds the existing level-mismatch tolerance. The Dec 4 tiled-navmesh fix proves linked tiles and route reachability for a run; it does not by itself prove NPC level arrival or continuous NPC-vs-NPC combat.
+
+## Scheduled independent review
+
+### 2026-12-06T16:26:17.448Z — tmp-drive-history-cleanup
+
+A bounded independent review was queued as wake wake-bc8bedf1304e after 1528 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-06T16:57:40.678Z — runtime-verification
+
+A bounded independent review was queued as wake wake-c0cff1093bbf after 1531 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

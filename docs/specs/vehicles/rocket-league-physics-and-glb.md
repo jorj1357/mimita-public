@@ -488,6 +488,62 @@ python devscripts/measure-events.py <run> --preset server-tick
 `measure-events.py` has no vehicle preset; add a `rocket-physics` preset or pass
 explicit event/field pairs.
 
+### 11.4 Deterministic settling scenarios
+
+The existing `rocket_settle_fuzz_v1` remains the broad randomized soak. It is
+not the corner-settling reproduction: launch mode 65 currently supplies a
+fixed `MIMITA_VEHICLE_FUZZ=7`, but each kick starts from the prior result, so
+the starting orientation and position drift across trials. A fuzz report does
+not identify a replayable failing initial state. Keep the soak and add a
+controlled case to the same vehicle and `PhysicalEntity` owners.
+
+Each controlled case declares and records its own seed, exact start position,
+orientation quaternion, linear velocity, angular velocity, chassis shape and
+support surface. A seeded generator may choose from a bounded set of edge and
+corner-biased states, but the resolved numeric state must be serialized into
+the run result and the first owner event before integration. Replaying the same
+test ID, seed, build, DLL generation, map/collision revision, and initial state
+must reproduce the same fixed-tick input sequence. A trial must begin from its
+declared state; it must not inherit the previous trial's pose or velocity.
+
+For the car case, preserve the existing settling classification: after the
+supported low-motion hold, the final pose is either upright on its declared
+wheel support or roof-supported; a side, nose, tail, edge, or corner rest is a
+failure. The first divergence is the earliest tick where initial-state
+application, wheel/chassis support, contact response, orientation/velocity,
+or the final rest classification differs from the expected path. Report the
+full state for that tick and the exact supporting `events.jsonl` reference.
+If the start pose, contact, or required state sample is missing, classify the
+trial `INCONCLUSIVE`, never passing by absence of a bad event.
+
+Add a wheel-less rigid-body control using the same chassis shape and mass
+properties but no `VehicleState`, suspension rays, wheel forces, or recovery
+input. It begins from a declared edge/corner contact state and goes through the
+shared `PhysicalEntity` integrator and contact solver. The expected rest is a
+stable face-supported body; an edge/corner-supported sleep or residual motion
+after a claimed settle is a solver failure. A flat-face drop of the same body
+is the positive control. Together, the two cases distinguish generic chassis
+contact/solver behavior from vehicle wheel-support or recovery behavior.
+
+These are diagnostic regressions for objectively observable physics. They do
+not replace visible creator review for a new or changed handling feel. Once a
+specific failing seed is confirmed and the corrected build passes that exact
+seed with complete identity and journal evidence, preserve the seed and setup
+as a permanent regression case; retain the broader soak as a separate check.
+
+Implementation order:
+
+1. Make scenario execution opt into a root-dev-loop isolated run and produce
+   the compact result specified in [`../dev-loop/dev-loop.md`](../dev-loop/dev-loop.md).
+2. Audit and execute the existing Rocket League scenarios against a pinned
+   build; persist pass/fail/blocked/inconclusive results before changing the
+   fuzz behavior.
+3. Add the deterministic car initial-state case and preserve any reproduced
+   failing seed.
+4. Add the wheel-less solver case and its flat-face positive control.
+5. Fix only the first incorrect owner, then rerun the original seed and every
+   relevant existing settling/landing check.
+
 ## 12. History: attempts and results
 
 | Pass | Change | Result | Status |
@@ -624,6 +680,11 @@ Each phase is independently buildable and provable. Do not combine phases.
 8. **Phase 7 — generic bodies.** Arbitrary GLB tiers, mass/COM overrides,
    asset-id replication. Prove the five-model set in the moving-object spec.
 9. **Phase 8 — multiplayer.** Gate 6 on a two-client run.
+10. **Phase 9 — autonomous settling proof.** Isolate the existing scenario
+    runner from the primary run; emit compact, identity-pinned results; audit
+    the checked-in Rocket League scenarios; then add deterministic car and
+    wheel-less body settling cases. Do not call the physics issue fixed until
+    the exact reproducer passes on the changed generation.
 
 ## 16. Decision log
 
@@ -663,3 +724,22 @@ Evidence/context: `src/terminal/object-commands.cpp`,
 `src/physics/movement/actor-collision-mesh.cpp`,
 `src/physics/mesh-mass-properties.h`.
 Agreed by: creator; convex now, decomposition later.
+
+### 2026-12-06 — reproduce corner settling from serialized initial state
+
+Decision: keep the randomized settling soak, add deterministic car edge/corner
+cases with explicit seed and complete initial state, and add a wheel-less body
+control that uses the shared `PhysicalEntity` solver plus a flat-face positive
+control. Run scenarios in an isolated root-dev-loop run and persist compact
+results with exact references into the existing journals.
+Rationale: the current fuzz sequence carries state from one kick into the next
+and its fixed launch-mode seed cannot identify the pose that caused a failure.
+The wheel-less control distinguishes the shared contact solver from vehicle
+support and recovery behavior without a second physics implementation. A test
+pass is meaningful only when its artifact, DLL, seed, state, and source events
+are pinned.
+Evidence/context: current user goal (2026-12-06); `issue-a4958b2df5e5`;
+`issue-9a83c12db29a`; source audit of `MIMITA_VEHICLE_FUZZ` in
+`src/vehicles/vehicle-system.cpp` and mode 65 in
+`devscripts/dev-launch-modes.json`. No new runtime run was executed in this
+specification pass.

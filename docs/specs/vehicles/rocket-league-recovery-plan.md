@@ -253,3 +253,12 @@ Rationale: make the durable contract easier to follow while keeping feel,
 engineering evidence, numeric thresholds, and performance as separate claims.
 Evidence/context: `ctx-db6aa4a7aa3e`; `issue-e5a086b0a441`.
 Agreed by: creator via ten-question response.
+
+### 2026-12-06 — Physics and ball behavior before NPC work
+
+Decision: prioritize diagnosis of car landing/edge settling, wheel support, wall contact, and ball prediction/reconciliation before Rocket League NPC behavior. Preserve the behavior the creator currently accepts while diagnosing these failures. Also record the requested higher camera and full-throttle, no-boost ground powerslide approaching a full turn as follow-up acceptance topics; they are qualitative requests, not approved numeric thresholds.
+
+Rationale: the creator reports persistent edge/corner settling and partial wheel-contact failures, front wheels leaving the wall during a powered climb, and server corrections that make the ball feel floaty. Those physics and ball issues are the current blocker to shifting focus to NPC behavior. The creator explicitly asked for observable events and a repeatable AI-driven edge/corner landing case, while uncertainty about the cause remains; inspect existing owner events first and add only the diagnostic gap needed to distinguish chassis-first contact, wheel contact, support transition, settling, and network correction.
+
+Evidence/context: `ctx-b13bfaed5fb9`; `issue-9a83c12db29a`. No new runtime reproduction or source diagnosis was performed in this documentation pass.
+Agreed by: creator direction recorded; detailed acceptance and measurements remain open for review.

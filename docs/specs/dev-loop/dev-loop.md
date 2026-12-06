@@ -1395,6 +1395,54 @@ unless `passed=true`. Missing logs, timeouts, stale build/run identity,
 unmatched server/client identity, early client/server exit, or incomplete
 assertions fail the scenario rather than producing a queued-as-success result.
 
+#### Compact result and isolated execution contract
+
+Every completed scenario writes one compact machine-readable result beneath
+the owning run directory at
+`scenario-results/<test-id>-<request-id>.json`. This is a report derived from
+the existing run manifest and `events.jsonl`, not another event journal. Keep
+the full journals and their rotated segments as the raw evidence. A report must
+contain:
+
+- stable test ID and scenario revision/hash;
+- run ID, mode/map, client/server instance IDs, and exact client/server
+  executable build IDs and SHA-256 values;
+- the gameplay DLL path, generation, revision, and SHA-256 loaded by each
+  participating process (or `unknown` with the identity gap named);
+- the configured seed and complete initial state used by each case, including
+  position, orientation, linear velocity, angular velocity, and relevant body
+  shape/mass/support identity;
+- expected behavior and observed behavior, in compact structured fields;
+- verdict `PASS`, `FAIL`, `BLOCKED`, or `INCONCLUSIVE`;
+- exact journal references for the supporting and contradicting records:
+  journal path/segment, line, event ID, event name, run ID, and tick where
+  applicable; and
+- the first detected divergence, or `null` when the expected path remained
+  aligned. A reference must identify the first missing or incorrect transition,
+  not only repeat the final failed assertion.
+
+`PASS` requires all declared assertions and identity/readiness gates to pass.
+`FAIL` means a valid pinned run observed a declared behavior violation.
+`BLOCKED` means the requested run could not be started or prerequisites were
+rejected. `INCONCLUSIVE` means a run completed but did not capture enough valid
+evidence to decide the expected behavior. Stale build identity, an unknown DLL,
+missing required events, or an uncovered state can never become `PASS`.
+
+Scenario result generation and event analysis stream/filter the relevant
+`events.jsonl` records through the existing `events-query.py`, `rl-events.py`,
+`event-proof-scan.py`, and `invariant-watch.py` surfaces or the scenario
+runner's equivalent bounded reader. An agent should receive the compact result
+and exact references without loading an entire journal. Do not redact or
+discard raw records needed for a later investigation.
+
+A scenario may declare that it needs an isolated run. The root dev-loop starts
+that run with its existing `--start-test-run` lifecycle and pins the selected
+published EXE and gameplay DLL. The scenario runner submits commands and reads
+the run's own journals using that run ID, then releases only the test run it
+started. It never replaces, adopts, or stops the shared primary run, and never
+starts a second dev-loop. Scenarios without this declaration retain their
+existing run-selection behavior.
+
 ### Scenario file
 
 The current runner accepts a repository-local JSON scenario file through
@@ -3477,3 +3525,14 @@ metric delta is recorded in the issue.
   external headers such as Recast to take part in freshness checks. Context
   `ctx-5762bdd1075c`, issue `issue-136d4553ff92`; evidence attempt
   `game-dll-20261204T165150140002Z-0448e7`.
+
+- 2026-12-06 — Give each automated scenario an identity-pinned compact result
+  and an opt-in isolated root-dev-loop run. Rationale: agents need the verdict,
+  complete setup, first divergence, and exact journal references without
+  reading a whole journal; an isolated scenario must not replace a live
+  primary run. Preserve the existing `events.jsonl` as raw evidence and use
+  the existing scenario runner, query tools, and test-run lifecycle. Falsifiable
+  check: a scenario report contains the required EXE/DLL/run/seed/state fields,
+  verdict, event references, and first divergence, while a separately active
+  primary run retains its PID and run ID. Evidence/context: user goal
+  (2026-12-06); `issue-dad84e4e7c50`; `issue-82719c273086`.
