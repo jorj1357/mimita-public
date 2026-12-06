@@ -1,4 +1,8 @@
 #include "structured-log.h"
+// cache-break 2026-12-06: force this TU to recompile after the
+// journal-telemetry namespace move; the previous cached object lacked the
+// MimitaTelemetry definitions that server-npcs.cpp references at link time.
+#include "journal-telemetry.h"
 #include "log-manager.h"
 #include "host/log-rotation-policy.h"
 #include "host/abi/log-capability.h"
@@ -26,6 +30,11 @@
 namespace {
 std::atomic<bool> gVehiclePhysicsTraceEnabled{false};
 std::atomic<uint64_t> gVehiclePhysicsEventSequence{0};
+
+// NPC observation telemetry config (npc-behavior §19, R-NPC-TELEMETRY-01).
+// Owned here because StructuredLogger::loadConfig parses debuglogger.json; read
+// through MimitaTelemetry::npcTelemetryConfig() from the NPC window writer.
+MimitaTelemetry::NpcTelemetryConfig gNpcTelemetryConfig;
 
 double nowSeconds() {
     static const auto start = std::chrono::steady_clock::now();
@@ -942,47 +951,41 @@ void StructuredLogger::loadConfig() {
                                              " is out of range");
                 return parsed;
             };
-            cfg.telemetry.npcWindowHz =
-                readInt("npc_window_hz", cfg.telemetry.npcWindowHz, 1, 10);
-            cfg.telemetry.ringSeconds =
-                readInt("npc_ring_seconds", cfg.telemetry.ringSeconds, 5, 300);
-            cfg.telemetry.deepSliceSeconds = readInt(
-                "npc_deep_slice_seconds", cfg.telemetry.deepSliceSeconds, 1, 120);
-            cfg.telemetry.reversalWindowS = readInt(
-                "npc_reversal_window_s", cfg.telemetry.reversalWindowS, 2, 60);
-            if (tel.contains("npc_reversal_net_m")) {
-                const auto& value = tel["npc_reversal_net_m"];
+            auto readNumber = [&](const char* key, double fallback,
+                                  double lo, double hi) {
+                if (!tel.contains(key))
+                    return fallback;
+                const auto& value = tel[key];
                 if (!value.is_number())
-                    throw std::runtime_error(
-                        "telemetry.npc_reversal_net_m must be a number");
+                    throw std::runtime_error(std::string("telemetry.") + key +
+                                             " must be a number");
                 const double parsed = value.get<double>();
-                if (!(parsed >= 0.0) || parsed > 100.0)
-                    throw std::runtime_error(
-                        "telemetry.npc_reversal_net_m is out of range");
-                cfg.telemetry.reversalNetM = parsed;
+                if (!(parsed >= lo) || parsed > hi)
+                    throw std::runtime_error(std::string("telemetry.") + key +
+                                             " is out of range");
+                return parsed;
+            };
+            MimitaTelemetry::NpcTelemetryConfig parsed = gNpcTelemetryConfig;
+            parsed.npcWindowHz =
+                readInt("npc_window_hz", parsed.npcWindowHz, 1, 10);
+            parsed.ringSeconds =
+                readInt("npc_ring_seconds", parsed.ringSeconds, 5, 300);
+            parsed.deepSliceSeconds = readInt(
+                "npc_deep_slice_seconds", parsed.deepSliceSeconds, 1, 120);
+            parsed.reversalWindowS = readInt(
+                "npc_reversal_window_s", parsed.reversalWindowS, 2, 60);
+            parsed.reversalNetM = readNumber(
+                "npc_reversal_net_m", parsed.reversalNetM, 0.0, 100.0);
+            parsed.stuckProgressM = readNumber(
+                "npc_stuck_progress_m", parsed.stuckProgressM, 0.0, 100.0);
+            // The journal budget is launch-time policy like the storage
+            // limits; hot reload must not move the active budget.
+            if (!mInitialized) {
+                parsed.journalMbPerMinute = readNumber(
+                    "npc_journal_mb_per_minute",
+                    parsed.journalMbPerMinute, 0.0, 10000.0);
             }
-            if (tel.contains("npc_stuck_progress_m")) {
-                const auto& value = tel["npc_stuck_progress_m"];
-                if (!value.is_number())
-                    throw std::runtime_error(
-                        "telemetry.npc_stuck_progress_m must be a number");
-                const double parsed = value.get<double>();
-                if (!(parsed >= 0.0) || parsed > 100.0)
-                    throw std::runtime_error(
-                        "telemetry.npc_stuck_progress_m is out of range");
-                cfg.telemetry.stuckProgressM = parsed;
-            }
-            if (tel.contains("npc_journal_mb_per_minute")) {
-                const auto& value = tel["npc_journal_mb_per_minute"];
-                if (!value.is_number())
-                    throw std::runtime_error(
-                        "telemetry.npc_journal_mb_per_minute must be a number");
-                const double parsed = value.get<double>();
-                if (!(parsed > 0.0) || parsed > 10000.0)
-                    throw std::runtime_error(
-                        "telemetry.npc_journal_mb_per_minute is out of range");
-                cfg.telemetry.journalMbPerMinute = parsed;
-            }
+            gNpcTelemetryConfig = parsed;
         }
 
         // Limits are launch-time policy. Hot reload may change categories but
@@ -991,8 +994,6 @@ void StructuredLogger::loadConfig() {
         // window/ring rates remain hot-reloadable.
         if (mInitialized) {
             cfg.storageLimits = mConfig.storageLimits;
-            cfg.telemetry.journalMbPerMinute =
-                mConfig.telemetry.journalMbPerMinute;
         }
         bool vehicleTraceEnabled = false;
         if (j.contains("categories") && j["categories"].is_object() &&
@@ -2041,8 +2042,9 @@ bool StructuredLogger::tryWriteJsonLine(const nlohmann::json& record, bool flush
     return true;
 }
 
-std::vector<StructuredLogger::EventTypeStat> StructuredLogger::eventTypeStats()
-    const
+namespace MimitaTelemetry {
+
+std::vector<EventTypeStat> journalEventTypeStats()
 {
     std::vector<EventTypeStat> out;
     {
@@ -2058,6 +2060,13 @@ std::vector<StructuredLogger::EventTypeStat> StructuredLogger::eventTypeStats()
     }
     return out;
 }
+
+const NpcTelemetryConfig& npcTelemetryConfig()
+{
+    return gNpcTelemetryConfig;
+}
+
+} // namespace MimitaTelemetry
 
 void StructuredLogger::flushThrottled(int catIdx) {    auto it = mThrottledBuffers.find(catIdx);
     if (it == mThrottledBuffers.end() || it->second.lines.empty())

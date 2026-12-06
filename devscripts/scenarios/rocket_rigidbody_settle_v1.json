@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "rocket_rigidbody_settle_v1",
-  "description": "Exercise two wheel-less PhysicalEntity boxes through the shared fixed-step integrator: one edge-biased drop and one flat-face positive control. Both must settle with stable face support.",
+  "description": "Exercise two wheel-less PhysicalEntity boxes through the shared fixed-step integrator: one edge-biased drop and one flat-face positive control. Bodies use friction 0.3, matching RocketSim car-world (RLConst.h:37). Both must settle with stable face support.",
   "launch": {
     "launch_mode": 81,
     "profile": "vehicle-freeplay",
@@ -43,7 +43,7 @@
           0.25
         ],
         "mass_kg": 80.0,
-        "friction": 0.6,
+        "friction": 0.3,
         "restitution": 0.0,
         "sleep_required_ticks": 120
       },
@@ -77,7 +77,7 @@
           0.25
         ],
         "mass_kg": 80.0,
-        "friction": 0.6,
+        "friction": 0.3,
         "restitution": 0.0,
         "sleep_required_ticks": 120
       }

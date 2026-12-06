@@ -119,6 +119,35 @@ def matches_event(name: str, patterns: list[str] | None) -> bool:
     return False
 
 
+def iter_records(journals: list[Path], patterns: list[str] | None = None):
+    """Stream (record, line_bytes, event_name) from the journals.
+
+    The one journal reader for npc-observe.py and other analyzers; it applies
+    the same event filter and byte sizing as scan() so a bundle cannot disagree
+    with --stats.
+    """
+    for journal in journals:
+        try:
+            handle = journal.open("r", encoding="utf-8", errors="replace")
+        except OSError as exc:
+            print(f"warning: cannot read {journal}: {exc}", file=sys.stderr)
+            continue
+        with handle:
+            for line in handle:
+                length = len(line.encode("utf-8"))
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                try:
+                    record = json.loads(stripped)
+                except json.JSONDecodeError:
+                    continue
+                name = str(record.get("event") or record.get("type") or "?")
+                if patterns and not matches_event(name, patterns):
+                    continue
+                yield record, length, name
+
+
 def scan(journals: list[Path], patterns: list[str] | None) -> RunScan:
     result = RunScan(journals=journals)
     if journals:

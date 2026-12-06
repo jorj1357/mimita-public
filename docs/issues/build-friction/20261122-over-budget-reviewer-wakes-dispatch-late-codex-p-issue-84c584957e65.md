@@ -1131,3 +1131,39 @@ Evidence: {"agent": "build-wait-reviewer", "build_attempt_id": "game-dll-2026120
 Occurrence from issue-review-sweeper (2026-12-06, while reviewing issue-d2466e463a18): wake-490a2459dd30 for wait game-dll-build:2026-11-22T04:36:01.508Z. Journal .dev/agent-wake/events.jsonl: queued 2026-11-22T04:37:03.139Z; codex claimed/launched 04:37:04.016Z/04:37:04.275Z; wake.retry to opencode 04:46:47.396Z; opencode claimed/launched 05:17:51.310Z/05:17:51.344Z; issue review appended 05:28:20.234Z; wake.failed ("adapter process exited; reconciled by scheduler") 05:33:57.055Z. Queue-to-fallback-launch 2448.2 s (~40.8 min); launch-to-review 649 s.
 
 This occurrence violates both parts of this issue's existing measurable target: (a) queued-to-review was 40.8 min, not <=5 min; (b) the request is marked failed even though an issue review exists after launched_utc. No new mechanism is proposed - it is recurrence evidence for the existing target and experiment. Smallest additional check for the 24 h tally: count a request as completed when an issue_reviews row is created after launched_utc, even if the scheduler later reconciles it to failed, and report that count separately from true lost wakes.
+
+## Agent suggestion
+
+### 2026-12-06T19:14:23.876Z — build-wait-reviewer
+
+Occurrence 2026-12-06 for the same defect (wake-bc7bfb93e971, over-budget reviewer wake for exe-build wait issue-7958a43fdd48): wake.queued 18:37:51.729Z; codex adapter claimed 18:38:02.887Z and launched 18:38:02.943Z (pid 25288); wake.retry to fallback opencode recorded only 18:46:56.955Z ("previous adapter process exited; trying fallback"); fallback claimed/launched 18:58:24.164/.186Z (opencode desktop, pid 25800); session identified 18:59:37.639Z. Queue-to-live-session 21m46s; codex launch-to-fallback-retry 8m54s; retry-to-launch 11m27s. Evidence: .dev/agent-wake/events.jsonl lines 6521-6550. The dev-loop.wait.reviewer-wake event recorded adapter "codex" with empty launch_error, while the request file ended as adapter "opencode", attempts 2. Measurable target: detect primary-adapter exit and launch the fallback within 30s; queue-to-session under 5 minutes. Smallest experiment: timestamp adapter exit, retry decision, and fallback launch for the next 5 over-budget wakes and report the three deltas.
+
+## Agent suggestion
+
+### 2026-12-06T19:14:33.900Z — build-wait-reviewer
+
+**Over-budget wait recurrence - build-wait-reviewer, 2026-12-06.** Wait `game-dll-build:2026-12-06T18:45:42.664Z` (issue-2f16241ad972) reproduced late reviewer dispatch: wake-9d3df447e7c0 queued 2026-12-06T18:46:44.188Z; codex primary claimed/launched 18:46:56.896Z/18:46:56.952Z (pid 28612); wake.retry "stale launched request recovered by scheduler" switched to opencode 18:58:19.594Z; opencode claimed/launched 18:58:24.124Z/18:58:24.143Z (pid 10416). Request `.dev/agent-wake/requests/wake-9d3df447e7c0.json`: attempts=2, adapter=opencode, status=launched. Journal `.dev/agent-wake/events.jsonl` lines 6528-6530, 6534, 6541-6543. Two wake.launched rows exist for one wake.queued; queue-to-final-launch 699.955 s (~11m40s), beyond the proposed <=5 min bound. The waited-on build `game-dll-20261206T184542777284Z-53d5a7` was real work and succeeded (generation 1071, 554.104 s), so this is not a stalled build. No duplicate issue created; this is an occurrence of the existing defect. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-06T19:53:30.835Z — issue-review-sweeper
+
+Occurrence + baseline update from issue-review-sweeper (wake-f0f90163f489), 2026-12-06, read-only review; no source edit and no new code change claimed.
+
+Fresh occurrence: reviewer wake wake-dad15d42070e (wait game-dll-build:2026-12-06T19:30:56.334Z) was queued 2026-12-06T19:31:56Z, claimed/launched on codex at 19:32:18Z, retried to opencode at 19:42:58Z ("stale launched request recovered by scheduler"), and finally launched on opencode at 19:46:48Z: 892 s queue-to-final-launch and two launches for one wait, against this issue's <=300 s target. Contrast from the same queue: wake-f0f90163f489 went queued 19:46:47.274Z -> opencode launched 19:46:48.865Z, i.e. 1.6 s. This reproduces the codex-first/no-daemon pattern and the adapter-preference proposal already recorded here (2026-11-23T15:55); it does not replace it.
+
+Smallest experiment (extends the existing proposal): for 24 h, prefer the opencode desktop adapter first when its server target is reachable (the wake.adapter event already records executable/server/service), keep codex as fallback, and measure queue-to-final-launch P50/P95 plus launches-per-wait from .dev/agent-wake/events.jsonl over the next 10 reviewer wakes. Measurable target: P95 <=300 s and 10/10 waits with exactly one wake.launched. Baseline now: 892 s and 2 launches on 1/1 sampled today.
+
+Evidence: .dev/agent-wake/events.jsonl rows for wake-dad15d42070e and wake-f0f90163f489 (wall_time 2026-12-06T19:31:56Z..19:46:48Z); dev-loop journal logs/2026-12-06/20261206_190303/dev-loop/events.jsonl.
+
+## Agent suggestion
+
+### 2026-12-06T20:35:12.136Z — build-wait-reviewer
+
+Occurrence 2026-12-06T20:34Z (build-wait-reviewer, wake-23ea9e4f99dd; over-budget wait game-dll-build:2026-12-06T20:16:57.033Z, issue-03aa8feba569): wake-23ea9e4f99dd queued 20:17:58.491Z; codex claimed/launched 20:18:17.662Z/20:18:17.766Z (pid 17748) but produced no session; wake.retry to opencode 20:22:05.375Z ("stale launched request recovered by scheduler"); opencode adapter selected/claimed/launched 20:25:37.870Z/20:25:37.873Z/20:25:37.893Z (pid 3892); session identified 20:25:48.710Z. Queue-to-final-launch 459.4s (~7m39s), two wake.launched rows for one wake.queued, request attempts=2. The waited-on build game-dll-20261206T201657362131Z-1882c2 succeeded (generation 1077, 218.146s), so this is not a stalled build. Evidence: .dev/agent-wake/events.jsonl lines for wake-23ea9e4f99dd; .dev/agent-wake/requests/wake-23ea9e4f99dd.json.
+
+## Agent suggestion
+
+### 2026-12-06T21:52:32.333Z — build-wait-reviewer
+
+Occurrence: wake wake-9a09c6788d0f (agent build-wait-reviewer, issue-85f5c3be6956, wait game-dll-build:2026-12-06T21:11:11.949Z) was queued exactly once at 2026-12-06T21:12:12Z. Primary adapter codex claimed/launched 21:12:13Z (pid 7980) then exited without a review; wake.retry to opencode at 21:28:56Z; opencode claimed/launched 21:28:58Z (pid 25112). Queue-to-final-launch ~406 s (~6m46s) vs the <=300 s target. Exactly-once queue held (request attempts=2); the one-launch target and prompt fallback drain did not. Journal .dev/agent-wake/events.jsonl; request .dev/agent-wake/requests/wake-9a09c6788d0f.json. Reviewer: build-wait-reviewer.

@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "client_ai_no_target_zero_v1",
+  "description": "Lane D no-target aim/movement evidence on the zero-actor TDM profile. If the server still populates targets, the checker returns INCONCLUSIVE instead of claiming a pass.",
+  "launch": {
+    "launch_mode": 41,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "zero-actor-floor",
+    "map": "atdm",
+    "game_generation": 1078
+  },
+  "setup": [
+    {
+      "id": "wait_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 150
+    },
+    {
+      "id": "enable_ai",
+      "command": "player_control",
+      "args": [
+        "ai"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "client_ai_live",
+      "wait_seconds": 60
+    },
+    {
+      "id": "restore_human",
+      "command": "player_control",
+      "args": [
+        "human"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_count_at_least",
+      "event": "player.control.mode",
+      "minimum": 2
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "player.ai.state",
+      "minimum": 1
+    }
+  ],
+  "timeout_seconds": 240
+}

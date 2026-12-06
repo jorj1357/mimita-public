@@ -426,6 +426,139 @@ def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
     return windows
 
 
+def _client_main_window(pid: int) -> tuple[int, str]:
+    """Return the largest visible titled top-level window owned by pid."""
+    if os.name != "nt" or not pid:
+        return 0, ""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongW.restype = ctypes.c_long
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    candidates: list[tuple[int, int, str]] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def enum_window(hwnd, _lparam):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if int(owner.value) != int(pid) or not user32.IsWindowVisible(hwnd):
+            return True
+        ex_style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+        if ex_style & 0x00000080:  # WS_EX_TOOLWINDOW
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        title = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, title, length + 1)
+        rect = wintypes.RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return True
+        area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
+        if area > 0:
+            candidates.append((area, int(hwnd), title.value))
+        return True
+
+    user32.EnumWindows(enum_window, 0)
+    if not candidates:
+        return 0, ""
+    _, hwnd, title = max(candidates)
+    return hwnd, title
+
+
+def focus_client_window(pid: int) -> dict:
+    """Bring one checkout-owned client window to the foreground.
+
+    Read-only callers (the sampler) never do this; this is launch-side desktop
+    control used only when a scenario explicitly asks for a focused acceptance
+    run, because an unfocused or occluded client cannot prove the frame gate.
+    """
+    if os.name != "nt" or not pid:
+        return {"focused": False, "reason": "windows only"}
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.SetFocus.argtypes = [wintypes.HWND]
+    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    hwnd, title = _client_main_window(pid)
+    if not hwnd:
+        return {"focused": False, "reason": "no visible titled window"}
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    foreground = user32.GetForegroundWindow()
+    if int(foreground or 0) == hwnd:
+        return {"focused": True, "hwnd": hwnd, "title": title, "reason": "already foreground"}
+    focused = bool(user32.SetForegroundWindow(hwnd))
+    if not focused or int(user32.GetForegroundWindow() or 0) != hwnd:
+        # Windows can refuse a foreground change from a background process.
+        # First share the foreground thread's input state; if that is still
+        # refused, a single Alt keystroke resets the foreground lock, which is
+        # the documented unattended workaround.
+        current_thread = kernel32.GetCurrentThreadId()
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None) if foreground else 0
+        attached = False
+        if foreground_thread and foreground_thread != current_thread:
+            attached = bool(user32.AttachThreadInput(current_thread, foreground_thread, True))
+        try:
+            user32.SetForegroundWindow(hwnd)
+        finally:
+            if attached:
+                user32.AttachThreadInput(current_thread, foreground_thread, False)
+    if int(user32.GetForegroundWindow() or 0) != hwnd:
+        try:
+            user32.keybd_event(0x12, 0, 0, 0)  # VK_MENU down
+            user32.keybd_event(0x12, 0, 2, 0)  # VK_MENU up
+            user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+    focused = int(user32.GetForegroundWindow() or 0) == hwnd
+    return {"focused": focused, "hwnd": hwnd, "title": title,
+            "reason": "SetForegroundWindow" if focused else "foreground refused"}
+
+
+def start_focus_guard(pid: int, interval: float = 0.25):
+    """Keep the client window in the foreground until the returned event is set."""
+    stop = threading.Event()
+    state: dict = {"pid": pid, "attempts": 0, "refocuses": 0,
+                   "focused_once_utc": None, "title": "", "hwnd": 0}
+    if os.name != "nt" or not pid:
+        return None, stop, state
+
+    def run() -> None:
+        while not stop.is_set():
+            try:
+                hwnd, _ = _client_main_window(pid)
+                if hwnd and int(ctypes.windll.user32.GetForegroundWindow() or 0) != hwnd:
+                    state["attempts"] += 1
+                    outcome = focus_client_window(pid)
+                    if outcome.get("focused"):
+                        state["refocuses"] += 1
+                        state["hwnd"] = outcome.get("hwnd", 0)
+                        state["title"] = outcome.get("title", "")
+                        if not state["focused_once_utc"]:
+                            state["focused_once_utc"] = utc_now()
+            except Exception:
+                pass
+            stop.wait(interval)
+
+    thread = threading.Thread(target=run, name="perf-gate-focus", daemon=True)
+    thread.start()
+    return thread, stop, state
+
+
 # All development-loop and build-child output uses the same five-second
 # moving rainbow when attached to a real terminal.
 print = dev_print
@@ -7259,6 +7392,18 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
 
     perf_cfg = _perf_gate_config(scenario)
     sampler_process = None
+    focus_thread = None
+    focus_stop = None
+    focus_state = None
+    if launch_cfg.get("focus_client") and os.name == "nt":
+        client_ids = [pid for pid in (current.get("client_pids") or [])
+                      if isinstance(pid, int) and pid > 0]
+        if client_ids:
+            focus_thread, focus_stop, focus_state = start_focus_guard(client_ids[0])
+            print(f"[DEV FOCUS] keeping client pid {client_ids[0]} in the foreground")
+        else:
+            print("[DEV FOCUS] no client PID to focus; the gate will report unfocused evidence",
+                  file=sys.stderr)
     if perf_cfg is not None:
         hint = str(current.get("run_dir") or
                    (str(Path(events_path).parent.parent) if events_path else ""))
@@ -7592,6 +7737,19 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         }
     initial_state = scenario.get("initial_state", launch_cfg.get("initial_state"))
     supporting_refs = []
+    supporting_event_records = []
+
+    def remember_supporting_record(record: dict) -> None:
+        reference = record.get("_journal_ref")
+        if not reference or reference in supporting_refs:
+            return
+        supporting_refs.append(reference)
+        supporting_event_records.append({
+            "journal_reference": reference,
+            "record": {key: value for key, value in record.items()
+                       if key != "_journal_ref"},
+        })
+
     for assertion_index, assertion_result in enumerate(results):
         expected_assertion = assertion_result.get("expected") or {}
         event_name = str(expected_assertion.get("event") or "")
@@ -7606,17 +7764,14 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         if assert_record:
             selected.append(assert_record)
         for record in selected:
-            reference = record.get("_journal_ref")
-            if reference and reference not in supporting_refs:
-                supporting_refs.append(reference)
-    if first_drop_state and first_drop_state.get("_journal_ref"):
-        if first_drop_state["_journal_ref"] not in supporting_refs:
-            supporting_refs.append(first_drop_state["_journal_ref"])
+            remember_supporting_record(record)
+    if first_drop_state:
+        remember_supporting_record(first_drop_state)
     finished_record = next((record for record in reversed(records)
                             if record.get("event") == "scenario.finished"
                             and _field_path(record, "request_id") == request_id), None)
-    if finished_record and finished_record.get("_journal_ref"):
-        supporting_refs.append(finished_record["_journal_ref"])
+    if finished_record:
+        remember_supporting_record(finished_record)
 
     first_divergence = None
     if first_assert_failure:
@@ -7633,24 +7788,45 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                 measured = _field_path(record, field) if field else None
                 bound = expected_failure.get("value")
                 failure_kind = str(expected_failure.get("type") or "")
-                violates = (
-                    failure_kind == "event_field_all_at_most" and
-                    isinstance(measured, (int, float)) and measured > bound
-                ) or (
-                    failure_kind == "event_field_all_at_least" and
-                    isinstance(measured, (int, float)) and measured < bound
-                ) or (
-                    failure_kind == "event_field_at_least" and
-                    isinstance(measured, (int, float)) and measured < bound
-                ) or (
-                    failure_kind == "event_field_at_most" and
-                    isinstance(measured, (int, float)) and measured > bound
-                ) or (
-                    failure_kind == "event_field_equals" and
-                    measured != expected_failure.get("equals")
-                )
+                if failure_kind == "event_count_at_most":
+                    count = sum(1 for candidate in records
+                                if candidate.get("event") == failure_event and
+                                _record_matches_where(
+                                    candidate, expected_failure.get("where") or {}))
+                    violates = count > int(expected_failure.get("maximum", 0))
+                elif failure_kind == "event_field_count_at_most":
+                    count = sum(1 for candidate in records
+                                if candidate.get("event") == failure_event and
+                                _record_matches_where(
+                                    candidate, expected_failure.get("where") or {}) and
+                                _field_path(candidate, field) ==
+                                    expected_failure.get("equals"))
+                    violates = (
+                        count > int(expected_failure.get("maximum", 0)) and
+                        measured == expected_failure.get("equals")
+                    )
+                elif failure_kind == "event_absent":
+                    violates = True
+                else:
+                    violates = (
+                        failure_kind == "event_field_all_at_most" and
+                        isinstance(measured, (int, float)) and measured > bound
+                    ) or (
+                        failure_kind == "event_field_all_at_least" and
+                        isinstance(measured, (int, float)) and measured < bound
+                    ) or (
+                        failure_kind == "event_field_at_least" and
+                        isinstance(measured, (int, float)) and measured < bound
+                    ) or (
+                        failure_kind == "event_field_at_most" and
+                        isinstance(measured, (int, float)) and measured > bound
+                    ) or (
+                        failure_kind == "event_field_equals" and
+                        measured != expected_failure.get("equals")
+                    )
                 if violates and record.get("_journal_ref"):
                     failure_ref = record["_journal_ref"]
+                    remember_supporting_record(record)
                     break
         first_divergence = {
             "stage": "assertion", "assertion_index": failed_index,
@@ -7706,6 +7882,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         },
         "verdict": verdict,
         "supporting_journal_references": supporting_refs,
+        "supporting_event_records": supporting_event_records,
         "first_detected_divergence": first_divergence,
         "journal_paths": {
             "dev_loop": events_path,
@@ -7747,10 +7924,22 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
             _atexit_cleanup.unregister(cleanup_owned_test_run)
             result["cleanup"] = isolated_cleanup.get("result")
     perf_gate = None
+    if focus_stop is not None:
+        focus_stop.set()
+        if focus_thread is not None:
+            focus_thread.join(timeout=3)
+        _append_journal_event(events_path, "dev-loop.perf-gate.focus", dict(focus_state),
+                              "launch-side client focus guard for a focused acceptance run",
+                              request_id)
+        print(f"[DEV FOCUS] focused_once={bool((focus_state or {}).get('focused_once_utc'))} "
+              f"refocuses={(focus_state or {}).get('refocuses')} "
+              f"title={(focus_state or {}).get('title')}")
     if perf_cfg is not None:
         stop_visible_sampler(sampler_process)
         perf_gate = run_perf_gate_hook(run_dir, str(perf_cfg["scene"]),
                                        events_path, request_id, scenario_id)
+        if focus_state is not None:
+            perf_gate["focus"] = dict(focus_state)
         result["perf_gate"] = perf_gate
         print(f"[DEV PERF GATE] status={perf_gate['status']} "
               f"report={perf_gate.get('report_path') or '-'}")

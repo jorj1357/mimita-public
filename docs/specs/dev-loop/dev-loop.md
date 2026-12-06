@@ -1416,7 +1416,9 @@ contain:
 - verdict `PASS`, `FAIL`, `BLOCKED`, or `INCONCLUSIVE`;
 - exact journal references for the supporting and contradicting records:
   journal path/segment, line, event ID, event name, run ID, and tick where
-  applicable; and
+  applicable;
+- the exact structured event record for each supporting reference, stored as a
+  bounded, deduplicated `supporting_event_records` array in this result; and
 - the first detected divergence, or `null` when the expected path remained
   aligned. A reference must identify the first missing or incorrect transition,
   not only repeat the final failed assertion.
@@ -1424,9 +1426,16 @@ contain:
 When an event name represents multiple stages, an assertion MUST filter to the
 stage it evaluates with `where`; the first-divergence reference must point to
 that same selected record. A failed `event_field_equals` assertion reports the
-observed value from its first selected record. Scenario execution remains
-explicit and opt-in. Every verdict other than `PASS`, including `INCONCLUSIVE`,
-returns a nonzero process status; missing evidence must never become a pass.
+observed value from its first selected record. A failed count-at-most assertion
+must reference the first matching event that exceeded the declared bound, in
+addition to the assertion record; an unmet count-at-least assertion with no
+matching event cites its assertion record as the evidence of absence.
+An `event_absent` failure must point to the first matching unexpected event and
+retain the assertion record, so the compact result identifies both the observed
+violation and the failed expectation without a journal search. Scenario execution
+remains explicit and opt-in. Every verdict other than `PASS`,
+including `INCONCLUSIVE`, returns a nonzero process status; missing evidence
+must never become a pass.
 
 `PASS` requires all declared assertions and identity/readiness gates to pass.
 `FAIL` means a valid pinned run observed a declared behavior violation.
@@ -1439,8 +1448,13 @@ Scenario result generation and event analysis stream/filter the relevant
 `events.jsonl` records through the existing `events-query.py`, `rl-events.py`,
 `event-proof-scan.py`, and `invariant-watch.py` surfaces or the scenario
 runner's equivalent bounded reader. An agent should receive the compact result
-and exact references without loading an entire journal. Do not redact or
-discard raw records needed for a later investigation.
+and exact references without loading an entire journal. The result snapshots the
+complete original event objects selected by those references (excluding only
+runner-private cursor metadata), so a later quota prune does not erase the
+selected evidence. This bounded event excerpt is part of the scenario result,
+not a second journal; the run's `events.jsonl` remains the complete raw trace
+while retained. Do not redact or discard raw records needed for a later
+investigation.
 
 A scenario may declare that it needs an isolated run. The root dev-loop starts
 that run with its existing `--start-test-run` lifecycle and pins the selected
@@ -3480,6 +3494,39 @@ Builds are event-driven. The daemon emits `dev-loop.build.completed` or `dev-loo
 
 Command delivery uses the client queue plus a journaled lifecycle: `dev-loop.command.request` (queued), `dev-loop.command.host-read`, `dev-loop.command.delivered`, and `dev-loop.command.completed`. A queued command with no host-read within the control timeout must produce `dev-loop.command.timed-out` with the queue path, client PID, last known frame time, and a bounded retry attempt. A missing host-read means the client frame/host loop did not return, not that the client accepted as gameplay.
 
+### Scheduled host-owned commands
+
+Every command queue reader, including the host-owned DLL path, MUST honor the
+request's `not_before_ms` epoch-millisecond value before emitting
+`dev-loop.command.host-read` or dispatching to the active game generation. A
+future-dated request stays queued until a client host frame observes that it is
+due. The reader MUST retain FIFO order within a scenario, defer later commands
+from that scenario behind an earlier future command, and allow unrelated
+scenarios to proceed. A deferred record is emitted at most once per request so
+the journal remains bounded.
+
+When due, the reader records the requested due time, actual host-read time,
+client host-frame tick, run/client identity, scenario/step IDs, and the lateness
+in the existing `events.jsonl`, then passes the original request exactly once
+to the existing command handler. In a host-owned loop, the tick is a
+monotonically increasing frame counter advanced once per `driveFrame`; it must
+never be populated from a DLL generation or other identity value. Delivery,
+terminal completion, and gameplay application remain distinct events; an
+assertion or a queued file alone does not prove the command ran. A request that
+never reaches host-read or completion within its bounded timeout stays nonzero
+and `INCONCLUSIVE`, with the last observed lifecycle stage, queue path, process
+identity, and exact journal references in the scenario result.
+
+Good events: every command is host-read at or after `not_before_ms`, completed
+once, and applied through the normal action path; commands scheduled at least
+250 ms apart do not collapse into one client tick. Bad events: host-read or
+dispatch before the due time, duplicate completion/application, a later
+same-scenario step overtaking a deferred step, or a timeout without the
+last-stage evidence. The acceptance replay uses one isolated, source-matched
+EXE and DLL, two commands separated by at least 250 ms, and the exact run
+journals. Keep the run's full raw journals for deeper diagnosis; do not create
+a second queue, runner, or event log.
+
 ## Live hot-reload testing is the default (2026-12-03)
 
 The preferred way to test a gameplay/perf change is a **live pair**, not a fresh
@@ -3544,6 +3591,62 @@ metric delta is recorded in the issue.
   primary run retains its PID and run ID. Evidence/context: user goal
   (2026-12-06); `issue-dad84e4e7c50`; `issue-82719c273086`.
 
+- 2026-12-06 — Point count-at-most divergences at the first matching event
+  that broke the bound, alongside the assertion record. Rationale: two seed-7
+  `rocket_settle_fuzz_v1` replays both failed on `vehicle.fuzz.timeout` (17 and
+  19 occurrences), but the result's first-divergence references named only
+  `scenario.assert`; readers had to search the raw journals to find the first
+  timeout. Falsifiable check: a fresh run returns nonzero/`FAIL` and its first
+  divergence includes the earliest violating timeout event ID, byte range,
+  tick, and journal path, while the assertion record remains linked. Evidence:
+  runs `20261206_195314` and `20261206_195528`; issue
+  `issue-dad84e4e7c50`; user runtime-verification goal.
+
+- 2026-12-06 — Point `event_absent` divergences at the first unexpected event,
+  alongside the assertion record. Rationale: gen1082 `rocket_goal_curve_v1`
+  failed because `vehicle.out_of_world` occurred, but `first_detected_divergence`
+  referenced only `scenario.assert`, although the event was in the broader
+  supporting references. Falsifiable check: the next same failure includes the
+  first unexpected event's journal path, event ID, byte range, and tick directly
+  in `first_detected_divergence`. Evidence: run `20261206_210209`; issue
+  `issue-f8446e81cf00`; user runtime-verification goal.
+
+- 2026-12-06 — Preserve selected raw event records in each compact scenario
+  result alongside their exact journal references. Rationale: an audit of 34
+  Rocket League sidecars found 561 referenced records; 156 still resolved at
+  their exact byte ranges, while 405 references belonged to 25 runs whose
+  journal directories were gone. The log tree was 12.92 GB against its 7.0 GB
+  quota. Pin every scenario run indefinitely was rejected because pins are
+  excluded from rolling quota accounting; a second event journal was rejected
+  by the single-journal contract; reference-only results were rejected because
+  pruning can make them unusable. Chosen: copy only the bounded, deduplicated
+  original event objects already selected for support and divergence into the
+  existing result JSON, retaining the full journals as the complete trace
+  while they remain available. Falsifiable check: the deliberate
+  `event_absent` diagnostic run returns its expected `FAIL`, and its
+  `supporting_event_records` contains the exact first unexpected event body
+  that matches `first_detected_divergence` and the live journal reference.
+  Verified: isolated diagnostic run `20261206_213626` returned the expected
+  `FAIL`; snapshot `PHYSICS_9` equals the referenced server journal record at
+  tick 0, bytes 53245–53976. All five supporting references have matching raw
+  event records in the 23,823-byte sidecar. The exact EXE and DLL1087 were
+  pinned; this validates result generation, not gameplay behavior. Evidence:
+  issue `issue-dad84e4e7c50`; user runtime-verification goal.
+
+- 2026-12-06 — Apply `not_before_ms` consistently in the normal and
+  host-owned command readers and preserve a timed-out command's last observed
+  lifecycle stage, and use a real host-frame counter in host-owned timing
+  events. Rationale: 12 Rocket League scenario sidecars on a stale EXE ended
+  `INCONCLUSIVE` at command delivery, while the DLL-owned reader forwarded the
+  due-time field without checking it and passed active DLL generation as its
+  event tick; these are separate delivery and scheduling findings. Falsifiable
+  check: a fresh source-matched isolated run proves two separated commands are
+  not read before their due times, do not collapse into one host-frame tick,
+  and each reaches terminal/application events exactly once; a missing stage
+  returns nonzero with exact journal references. Evidence/issues:
+  `issue-f8446e81cf00`,
+  `issue-414c48081a1c`, and the user's runtime-verification goal.
+
 - 2026-12-06 — Keep full-suite scenario execution opt-in and make every
   non-`PASS` verdict return nonzero. A scenario that cannot prove its expected
   behavior must retain `INCONCLUSIVE` in its result; it must not look green to
@@ -3556,3 +3659,7 @@ metric delta is recorded in the issue.
   exit; a failed staged event assertion reports the terminal event reference
   and observed value. Context `ctx-cf662e722261`; issues
   `issue-dad84e4e7c50`, `issue-a4958b2df5e5`.
+
+- 2026-12-06 — Accept settled vehicle poses only on all four wheels or on the roof; any settled side, edge, or corner pose fails. Keep the behavior on the normal physics and vehicle paths with minimal probe-specific special cases. Rationale: the user clarified that corner/side settling is the failure being targeted, while roof and four-wheel rests are acceptable. Falsifiable check: for each controlled seed and initial state, the runtime evidence records a supported settled pose, wheel mask, orientation/up alignment, speed, and angular speed; any stable side/edge/corner rest yields `FAIL` with the first offending event reference. This is an acceptance rule for automated diagnosis; it does not claim human gameplay acceptance or a fix. User context: `issue-dad84e4e7c50`.
+
+- 2026-12-06 — Bind each scenario's observed initial state to the actor or body named by its configured case. Rationale: sidecar `rocket_rigidbody_settle_v1` run `20261206_214215` labeled a `vehicle.physics.tick` for the unrelated player car as the rigid-body probe's observed initial state, although `physics.rigidbody.settle` stage `started` recorded the actual two test bodies. Falsifiable check: the next wheel-less result's configured and observed body arrays match `physics.rigidbody.settle` stage `started` byte-for-byte, and the unrelated player tick is not reported as the probe state. Evidence: run `20261206_214215`, DLL1087, `PHYSICS_20`; issue `issue-dad84e4e7c50`; this run is stale-EXE path evidence only.

@@ -1,10 +1,13 @@
 // 2026-11-01
 // build-cache recovery 2026-11-27: force this TU back into the object cache.
 /* purpose
-* Minimal live-play AI for the real local player used by unattended TDM runs.
-* It selects a hostile replicated actor, approaches/strafes, aims, and fires
-* through the normal InputFrame/ActorIntent boundary. With no hostile it
-* explores the map instead of spawning fallback NPCs.
+* Client actor controller for unattended visible runs. It selects a hostile
+* replicated actor through the mode's targeting policy, keeps the group
+* objective as the movement goal, aims only at a valid visible enemy, and
+* performs capability-aware jumps/dashes through the normal InputFrame/ActorIntent
+* boundary. With no hostile it follows the objective or explores the map.
+* Rules: R-NPC-BRAIN-01, R-PAYLOAD-NPC-01/02, R-NPC-OBJECTIVE-01,
+* R-PERF-CLIENT-240-01, actor-presets Decision log 2026-12-06.
 * Does NOT own collision, damage, weapon formulas, or server authority.
 */
 #include "actor/player-ai.h"
@@ -72,6 +75,7 @@ uint32_t gFreezeReleaseTick = 0;
 int gJumpHoldRemaining = 0;
 int gJumpHoldTotal = 0;
 uint32_t gLastJumpPulseTick = 0;
+uint32_t gJumpCommitUntilTick = 0;
 uint32_t gLastDashTick = 0;
 uint32_t gRocketJumpUntilTick = 0;
 uint32_t gRocketJumpCooldownUntilTick = 0;
@@ -152,8 +156,10 @@ int resolvedActorTeam(const Player& candidate, uint32_t candidateId)
 // unconfigured modes keep the legacy npc-difficulty fallback.
 NpcTargetingPolicy clientTargetingPolicy()
 {
-    const Gamemode& gamemode = GamemodeRegistry::instance().get(
-        MimitaNet::CommunityMatchClient::instance().mode());
+    const std::string& mode =
+        MimitaNet::CommunityMatchClient::instance().mode();
+    const Gamemode& gamemode = GamemodeRegistry::instance().get(mode);
+    const bool knownMode = GamemodeRegistry::instance().has(mode);
     NpcTargetingPolicy policy;
     if (gamemode.npcTargeting.configured) {
         bool modeOk = false;
@@ -169,7 +175,12 @@ NpcTargetingPolicy clientTargetingPolicy()
 
     const auto& difficulty = NpcDifficultyConfig::instance().settings();
     policy.configured = false;
-    policy.mode = difficulty.targetMode == "player"
+    // A known mode with declared teams keeps team-strict hostility even when it
+    // does not configure npc_targeting. A known mode without teams is
+    // free-for-all, where the legacy player-targeting policy treats unknown
+    // teams as hostile. An unknown mode stays team-strict so missing mode data
+    // can never turn a teammate into a target.
+    policy.mode = (knownMode && gamemode.teams.empty())
         ? NpcTargetingMode::Player : NpcTargetingMode::Closest;
     policy.includePlayers = true;
     policy.includeNpcs = difficulty.damageOtherNpcs;
@@ -318,6 +329,33 @@ bool groundAheadAt(const World& world, const Player& player,
         player.pos + forward * distance + glm::vec3(0.0f, 0.0f, 0.25f);
     outGroundZ = NpcNavigation::groundHeightAt(world, probe, 8.0f, 0.25f);
     return outGroundZ > -1.0e5f && outGroundZ >= player.pos.z - maxDrop;
+}
+
+// Highest walkable surface above the player at a forward probe point. The
+// plain ground probe starts one metre above the feet, so a knee/chest-high
+// ledge top is invisible to it; this one searches upward by `searchUp`.
+bool surfaceAheadHeight(const World& world, const Player& player,
+                        const glm::vec2& direction, float distance,
+                        float searchUp, float& outZ)
+{
+    if (glm::length(direction) < 0.001f) return false;
+    const glm::vec3 forward =
+        glm::normalize(glm::vec3(direction.x, direction.y, 0.0f));
+    const glm::vec3 probe = player.pos + forward * distance +
+        glm::vec3(0.0f, 0.0f, std::max(0.0f, searchUp) + 1.0f);
+    const float search = std::max(0.0f, searchUp) + 2.0f;
+    const float z = NpcNavigation::groundHeightAt(world, probe, search, 0.25f);
+    if (z < -1.0e5f || z < player.pos.z - 0.5f)
+        return false;
+    glm::vec3 normal(0.0f, 0.0f, 1.0f);
+    float surfaceZ = 0.0f;
+    if (!NpcNavigation::groundNormalAt(world, probe, search, 0.25f,
+                                       normal, surfaceZ))
+        return false;
+    if (normal.z < MAX_WALKABLE_SLOPE_DOT)
+        return false;
+    outZ = surfaceZ;
+    return true;
 }
 
 // Capability comes from the active movement profile, not a fixed metre value.
@@ -666,6 +704,7 @@ glm::vec2 avoidWalls(const World& world, const Player& player,
 // the active movement profile can actually make; no modulo timers.
 struct TraversalProbe {
     bool jump = false;
+    bool doubleJump = false;
     bool dashJump = false;
     bool rocketJump = false;
     bool blockedRise = false;
@@ -674,7 +713,8 @@ struct TraversalProbe {
 
 TraversalProbe probeTraversal(const World& world, const Player& player,
                               const glm::vec2& direction,
-                              const MovementConfig& config)
+                              const MovementConfig& config,
+                              bool allowRocketJump)
 {
     TraversalProbe out;
     if (!player.ground.onGround || glm::length(direction) < 0.001f)
@@ -687,10 +727,11 @@ TraversalProbe probeTraversal(const World& world, const Player& player,
 
     float nearZ = 0.0f;
     const bool nearGround = groundAheadAt(
-        world, player, dir, 1.4f, 8.0f, nearZ);
+        world, player, dir, 1.4f, 2.5f, nearZ);
     if (!nearGround) {
         float farZ = 0.0f;
-        if (groundAheadAt(world, player, dir, 4.5f, 8.0f, farZ)) {
+        if (groundAheadAt(world, player, dir, 4.5f, 8.0f, farZ) &&
+            farZ >= player.pos.z - 3.0f) {
             out.gap = true;
             out.blockedRise = true;
             if (config.dashEnabled)
@@ -702,14 +743,22 @@ TraversalProbe probeTraversal(const World& world, const Player& player,
     }
 
     float aheadZ = 0.0f;
-    if (groundAheadAt(world, player, dir, 2.4f, 8.0f, aheadZ)) {
+    const float searchUp = std::max(jumpHeight + 0.5f, 6.0f);
+    if (surfaceAheadHeight(world, player, dir, 2.4f, searchUp, aheadZ)) {
         const float rise = aheadZ - player.pos.z;
         if (rise > step + 0.05f) {
             out.blockedRise = true;
-            if (rise <= jumpHeight + 0.05f)
+            const float doubleReach = jumpHeight * 1.8f;
+            if (rise <= jumpHeight + 0.05f) {
                 out.jump = true;
-            else
+            } else if (rise <= doubleReach + 0.05f) {
+                out.jump = true;
+                out.doubleJump = true;
+            } else if (allowRocketJump) {
                 out.rocketJump = true;
+            } else {
+                out.blockedRise = false;
+            }
             return out;
         }
     }
@@ -969,6 +1018,7 @@ void setActive(bool enabled)
         gJumpHoldRemaining = 0;
         gJumpHoldTotal = 0;
         gLastJumpPulseTick = 0;
+        gJumpCommitUntilTick = 0;
         gLastDashTick = 0;
         gRocketJumpUntilTick = 0;
         gRocketJumpCooldownUntilTick = 0;
@@ -990,6 +1040,7 @@ void setMeleeWeapon(const std::string& weaponId)
     gWeaponVisitEndsTick = 0;
     gJumpHoldRemaining = 0;
     gJumpHoldTotal = 0;
+    gJumpCommitUntilTick = 0;
     gRocketJumpUntilTick = 0;
     gRocketJumpCooldownUntilTick = 0;
     gForcedWeapon.clear();
@@ -1099,7 +1150,6 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     // stays authoritative; combat only adds an aim/strafe component. This is
     // the fix for the old behavior where a visible fight with line of sight
     // cancelled route planning and left the client walking into walls.
-    bool combatMove = false;
     if (target.valid) {
         glm::vec2 planar(target.pos.x - player.pos.x,
                          target.pos.y - player.pos.y);
@@ -1130,7 +1180,6 @@ InputFrame buildFrame(const Player& player, Camera& camera,
             }
             if (glm::length(combat) > 0.001f) {
                 combat = glm::normalize(combat);
-                combatMove = true;
                 if (followingRoute) {
                     worldMove = glm::normalize(worldMove * 0.72f +
                                                combat * 0.28f);
@@ -1144,9 +1193,16 @@ InputFrame buildFrame(const Player& player, Camera& camera,
         }
     }
 
-    TraversalProbe probe = probeTraversal(world, player, worldMove, movement);
+    const std::string rocketWeapon = usableRocketWeapon(player);
+    TraversalProbe probe;
+    if (player.ground.onGround && glm::length(worldMove) > 0.001f &&
+        ((tick + playerId) % 4u) == 0u) {
+        probe = probeTraversal(world, player, worldMove, movement,
+                               !rocketWeapon.empty());
+    }
     const bool traversalFeasible =
-        probe.jump || probe.dashJump || probe.rocketJump;
+        probe.jump || probe.dashJump || probe.rocketJump ||
+        tick < gJumpCommitUntilTick;
     if (!traversalFeasible)
         worldMove = avoidWalls(world, player, worldMove);
     if (meleeMode && !traversalFeasible)
@@ -1259,18 +1315,39 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     // Rocket-jump commit: only when geometry needs more than a jump and a
     // rocket-family weapon is usable. The shared weapon/explosion owner still
     // applies the launch; this controller only aims and fires normal input.
-    const std::string rocketWeapon = usableRocketWeapon(player);
+    const auto teammateWithin = [&](const glm::vec3& point, float radius) {
+        if (localTeam < 0)
+            return false;
+        const auto check = [&](const std::unordered_map<uint32_t, Player>& map) {
+            for (const auto& entry : map) {
+                const Player& actor = entry.second;
+                if (entry.first == playerId || actor.dead ||
+                    actor.currentHp <= 0)
+                    continue;
+                if (resolvedActorTeam(actor, entry.first) != localTeam)
+                    continue;
+                if (glm::length(actor.pos - point) < radius)
+                    return true;
+            }
+            return false;
+        };
+        return check(MP_CONTEXT.remotePlayers) || check(MP_CONTEXT.remoteNpcs);
+    };
+    const glm::vec2 rocketDirection = glm::length(worldMove) > 0.001f
+        ? glm::normalize(worldMove)
+        : glm::vec2(std::cos(glm::radians(camera.yaw)),
+                    std::sin(glm::radians(camera.yaw)));
+    const glm::vec3 rocketBlastPoint = player.pos -
+        glm::vec3(rocketDirection.x, rocketDirection.y, 0.0f) * 1.5f;
     const bool rocketReady = !rocketWeapon.empty() &&
         player.currentHp * 2 >= player.maxHp &&
+        !teammateWithin(rocketBlastPoint, 4.0f) &&
         (gRocketJumpCooldownUntilTick == 0 ||
          tick >= gRocketJumpCooldownUntilTick);
     const bool rocketRequested =
         (probe.rocketJump || routeTraversal.rocketJump) && rocketReady;
     if (rocketRequested && gRocketJumpUntilTick <= tick) {
-        gRocketJumpDirection = glm::length(worldMove) > 0.001f
-            ? glm::normalize(worldMove)
-            : glm::vec2(std::cos(glm::radians(camera.yaw)),
-                        std::sin(glm::radians(camera.yaw)));
+        gRocketJumpDirection = rocketDirection;
         gRocketJumpUntilTick = tick + 36u;
         gRocketJumpCooldownUntilTick = tick + 120u;
         gForcedWeapon = rocketWeapon;
@@ -1280,10 +1357,6 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     if (tick < gRocketJumpUntilTick) {
         if (player.equippedWeaponId != gForcedWeapon)
             forceEquipWeapon(player, gForcedWeapon);
-        if (!player.ground.onGround && player.vel.z > 1.0f) {
-            gRocketJumpUntilTick = 0;
-            gForcedWeaponUntilTick = std::min(gForcedWeaponUntilTick, tick + 5u);
-        }
     }
     const bool rocketActive = tick < gRocketJumpUntilTick;
     const bool rocketFiring = rocketActive && !gForcedWeapon.empty() &&
@@ -1418,13 +1491,16 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     // carries jumpHeld, and the movement owner derives the press edge from its
     // transition. A 3-tick pulse is a full-strength jump in Press profiles.
     const bool jumpRequested = routeTraversal.jump || probe.jump ||
-        routeTraversal.dashJump || probe.dashJump || progressRecovery;
+        routeTraversal.dashJump || probe.dashJump || progressRecovery ||
+        tick < gJumpCommitUntilTick;
     if (gJumpHoldRemaining == 0 && jumpRequested) {
         const bool canGroundJump = player.ground.onGround;
         const bool canAirJump = airborne && player.jump.airJumpArmed &&
             player.jump.airJumpsLeft > 0;
-        if (canGroundJump || canAirJump)
+        if (canGroundJump || canAirJump) {
             startJumpPulse(tick);
+            gJumpCommitUntilTick = tick + 30u;
+        }
     }
     if (gJumpHoldRemaining > 0) {
         frame.jump = true;
@@ -1473,7 +1549,9 @@ InputFrame buildFrame(const Player& player, Camera& camera,
             glm::dot(aimDirection, camera.front), -1.0f, 1.0f)));
     }
     if (rocketFiring) {
-        frame.primaryHeld = true;
+        const float rocketAimError = glm::degrees(std::acos(glm::clamp(
+            glm::dot(aimDirection, camera.front), -1.0f, 1.0f)));
+        frame.primaryHeld = rocketAimError < 15.0f;
     } else if (aimMode == AimMode::Enemy) {
         frame.primaryHeld = aimError < 12.0f;
         frame.secondaryHeld = target.distance < 8.0f && aimError < 18.0f;
@@ -1516,6 +1594,7 @@ InputFrame buildFrame(const Player& player, Camera& camera,
              {"jump_input_mode", jumpInputModeName(movement.jumpInputMode)},
              {"jump_held_ticks", jumpHeldTicks},
              {"jump_charge_ticks", movement.holdJumpChargeTicks},
+             {"double_jump", probe.doubleJump},
              {"air_jump_armed", player.jump.airJumpArmed},
              {"dash", frame.dashPressed},
              {"down_dash", frame.downDashPressed},

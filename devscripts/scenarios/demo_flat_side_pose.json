@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "demo_flat_side_pose",
+  "description": "Visible comparison for the RL settling review: first place the car flat on its side (the pose the fuzz classified as a side rest), then tilt it onto an edge/corner, so the creator can see the difference before deciding whether a flat side is acceptable.",
+  "launch": {
+    "launch_mode": 60,
+    "profile": "vehicle-freeplay",
+    "map": "rl_arena",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "flat_side",
+      "command": "vehicle_teleport",
+      "args": [
+        "local",
+        "0.67",
+        "-0.26",
+        "0.45",
+        "0",
+        "90",
+        "0"
+      ],
+      "delay_ms_after": 10000
+    },
+    {
+      "id": "edge_corner",
+      "command": "vehicle_teleport",
+      "args": [
+        "local",
+        "3.0",
+        "0.0",
+        "1.1",
+        "0",
+        "45",
+        "0"
+      ],
+      "delay_ms_after": 10000
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.entered"
+    }
+  ],
+  "timeout_seconds": 60,
+  "expected_behavior": "The visible client first rests the car flat on its side, then places it on an edge/corner. The creator can compare the two poses and decide whether a flat-side rest is acceptable or must also be recovered to the wheels."
+}

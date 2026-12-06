@@ -99,15 +99,24 @@ not need to be measured for 240 FPS acceptance.
 |---|---|---|---|---|
 | active | rendered local client on the canonical 24-actor payload scene | client-perf; `src/perf/perf-frame.cpp` | the prior p99.99 wording | 2026-12-06 |
 
-Good events: `client.frame.gate` over >=10,000 complete frames with
-`p99_99_ms <= gate_ms`, `over_budget_percent = 0`, and `max_ms <= gate_ms`; zero
-`client.frame.hitch` events. Bad events: any `over_budget` frame, any
-`client.frame.hitch`, or a `p99_99_ms` above the gate.
+Good events: `performance.fps` with `frames_over_240_budget = 0` over
+>=10,000 complete frames; `client.frame.gate` with `p99_99_ms <= gate_ms`,
+`over_budget_percent = 0`, and `max_ms <= gate_ms`; zero `client.frame.hitch`
+events. Bad events: any `over_budget` frame, any `client.frame.hitch`, or a
+`p99_99_ms` above the gate.
 
 Client frame acceptance is per-frame and stricter than the prior p99.99 gate:
 
 - **Every rendered frame in the controlled acceptance window** must complete
-  at or below 4.167 ms. A 239 FPS frame is a failure.
+  at or below 4.167 ms. A 239 FPS frame is a failure. There is no 99.99%
+  allowance for this acceptance; the historical 99.99% figure is a minimum
+  description, not the gate.
+- A 144 Hz display does not change the render-throughput target: the client
+  still renders uncapped and every frame must be at or below 4.167 ms.
+  `visible_240` is false in that configuration; report the accepted result as
+  **240 FPS render throughput**, not "visible 240". The render-throughput claim
+  is `render_240 = (over_budget_count == 0 and sample_count >=
+  min_frame_samples)`.
 - Report `p50`, `p95`, `p99`, `p99.99`, max, every frame over budget, and the
   exact count/percentage over budget.
 - Report frame-time jitter and spike history. Consistency is the primary
@@ -533,3 +542,11 @@ acceptance remains the 10-minute contract above.
 - 2026-12-06 — GPU offload MUST preserve visual parity; the GPU-driven claim is
   measured, not assumed (see
   `magic-wand-computational-architecture.md`). Context: `ctx-a3f94c7c9b85`.
+- 2026-12-06 — The client target is **240 FPS render throughput with zero frames
+  slower than 4.167 ms**, not a 99.99% allowance. The acceptance monitor is
+  144 Hz, so `visible_240` is false and the accepted claim is "240 FPS render
+  throughput"; the visible-240 rule remains for a 240 Hz display. The ratchet
+  baseline keeps the accepted distribution and fails a regression even when the
+  absolute frame still passes. Rationale: the user explicitly rejected the
+  99.99% wording and wants every frame at or below 4.167 ms. Context: user
+  directive 2026-12-06; `issue-8bfc1ca56222`; `R-PERF-CLIENT-240-01`.

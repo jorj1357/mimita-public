@@ -199,3 +199,320 @@ Message: `msg-fecfa406caa0` (question)
 Subject: New client AI controller acceptance context
 
 New context ctx-c81a7bac3774 was just linked to your existing local AI player-controller issue (issue-f8873319f12b), with issue-8bfc1ca56222 related for performance/stress proof. The added user criteria are enemy/objective priority while staying near teammates, human-like aim, air-strafe/rocket-jump and wall-jump recovery, and continued visible tests using the controller itself. These are requirements, not proven current behavior. Please preserve them in the active scenario/acceptance as you continue; no ownership or process change was made.
+
+## Attempt
+
+### 2026-12-06T19:29:21.513Z — client-ai
+
+Source: build (build-request-593dc61470cd:requested)
+Hypothesis: Lane D client AI: mode-policy team hostility, objective-first routing, aim modes, capability-aware jump/dash/rocket traversal, held jump pulse; publish so a visible payload run can prove the behavior and action events
+Result: unknown
+Files: src/actor/player-ai.cpp
+Build: build-request-593dc61470cd generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:29:22.197Z — client-ai
+
+Message: `msg-87cca3f4aa91` (build-approval)
+
+Subject: Build approval requested: build-request-593dc61470cd
+
+Build request build-request-593dc61470cd from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Lane D client AI: mode-policy team hostility, objective-first routing, aim modes, capability-aware jump/dash/rocket traversal, held jump pulse; publish so a visible payload run can prove the behavior and action events
+
+Reply with `agent-coord.py build approve build-request-593dc61470cd` or `agent-coord.py build reject build-request-593dc61470cd --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:29:22.607Z — client-ai
+
+Message: `msg-050f44ec462b` (build-approval)
+
+Subject: Build approval requested: build-request-593dc61470cd
+
+Build request build-request-593dc61470cd from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Lane D client AI: mode-policy team hostility, objective-first routing, aim modes, capability-aware jump/dash/rocket traversal, held jump pulse; publish so a visible payload run can prove the behavior and action events
+
+Reply with `agent-coord.py build approve build-request-593dc61470cd` or `agent-coord.py build reject build-request-593dc61470cd --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:29:22.955Z — client-ai
+
+Message: `msg-6dfcfccb96a6` (build-approval)
+
+Subject: Build approval requested: build-request-593dc61470cd
+
+Build request build-request-593dc61470cd from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Lane D client AI: mode-policy team hostility, objective-first routing, aim modes, capability-aware jump/dash/rocket traversal, held jump pulse; publish so a visible payload run can prove the behavior and action events
+
+Reply with `agent-coord.py build approve build-request-593dc61470cd` or `agent-coord.py build reject build-request-593dc61470cd --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:49:45.354Z — client-ai
+
+Message: `msg-03e65c4a42cb` (build-approval)
+
+Subject: Build approval requested: build-request-593dc61470cd
+
+Build request build-request-593dc61470cd from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Lane D client AI: mode-policy team hostility, objective-first routing, aim modes, capability-aware jump/dash/rocket traversal, held jump pulse; publish so a visible payload run can prove the behavior and action events
+
+Reply with `agent-coord.py build approve build-request-593dc61470cd` or `agent-coord.py build reject build-request-593dc61470cd --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T19:50:23.349Z — client-ai
+
+Lane D client-AI implementation is in the tree on src/actor/player-ai.cpp (D1-D5 + D7; smash hold-charge intentionally skipped). D1 hostility now resolves from GamemodeRegistry npc_targeting (Payload opposite_team, unknown team not hostile) and reuses npcTargetingIsHostile; D2 adds enemy/objective/movement/rocket_jump aim modes with weapon-range + LOS gating; D3 always plans the objective route while fighting; D4 uses MovementConfig jump capability, forward surface probing, dash-jump for gaps, down-dash for drops, and a bounded rocket-jump self-launch; D5 emits frame.jump (held) as a 3-tick pulse because the network report carries only jumpHeld, with an air-jump re-press. D6 NpcBrain::decide wiring is intentionally not faked: the shared tactical wish is still owned by the NPC pipeline and needs Lane B's interface, so the client remains one decision owner without a duplicate movement/aim formula. Evidence fields added to player.ai.state/action: aim_mode, target_team, target_is_teammate, jump_held, jump_input_mode, jump_held_ticks, double_jump, rocket_jump. Build request build-request-593dc61470cd is approved and sealed; visible payload-24-actors run + devscripts/check-client-ai-actions.py pending.
+
+## Attempt
+
+### 2026-12-06T19:50:54.952Z — client-ai
+
+Source: build (build-request-64239d8b1bd4:requested)
+Hypothesis: Retry Lane D client AI after regenerating the stale packet ledger (packet_registry_codegen.py --check ok, packets=82). Publish player-ai.cpp so a visible payload-24-actors run can prove teammate-safe targeting, aim modes, objective routing, and jump/dash/rocket action evidence.
+Result: unknown
+Files: src/actor/player-ai.cpp
+Build: build-request-64239d8b1bd4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:11.777Z — client-ai
+
+Message: `msg-4d0c5786ac97` (build-approval)
+
+Subject: Build approval requested: build-request-64239d8b1bd4
+
+Build request build-request-64239d8b1bd4 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Retry Lane D client AI after regenerating the stale packet ledger (packet_registry_codegen.py --check ok, packets=82). Publish player-ai.cpp so a visible payload-24-actors run can prove teammate-safe targeting, aim modes, objective routing,
+
+Reply with `agent-coord.py build approve build-request-64239d8b1bd4` or `agent-coord.py build reject build-request-64239d8b1bd4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:12.125Z — client-ai
+
+Message: `msg-32a2bc572210` (build-approval)
+
+Subject: Build approval requested: build-request-64239d8b1bd4
+
+Build request build-request-64239d8b1bd4 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Retry Lane D client AI after regenerating the stale packet ledger (packet_registry_codegen.py --check ok, packets=82). Publish player-ai.cpp so a visible payload-24-actors run can prove teammate-safe targeting, aim modes, objective routing,
+
+Reply with `agent-coord.py build approve build-request-64239d8b1bd4` or `agent-coord.py build reject build-request-64239d8b1bd4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:18.383Z — client-ai
+
+Message: `msg-26292e77fb74` (build-approval)
+
+Subject: Build approval requested: build-request-64239d8b1bd4
+
+Build request build-request-64239d8b1bd4 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Retry Lane D client AI after regenerating the stale packet ledger (packet_registry_codegen.py --check ok, packets=82). Publish player-ai.cpp so a visible payload-24-actors run can prove teammate-safe targeting, aim modes, objective routing,
+
+Reply with `agent-coord.py build approve build-request-64239d8b1bd4` or `agent-coord.py build reject build-request-64239d8b1bd4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:18.768Z — client-ai
+
+Message: `msg-e7768d0b6b2e` (build-approval)
+
+Subject: Build approval requested: build-request-64239d8b1bd4
+
+Build request build-request-64239d8b1bd4 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Retry Lane D client AI after regenerating the stale packet ledger (packet_registry_codegen.py --check ok, packets=82). Publish player-ai.cpp so a visible payload-24-actors run can prove teammate-safe targeting, aim modes, objective routing,
+
+Reply with `agent-coord.py build approve build-request-64239d8b1bd4` or `agent-coord.py build reject build-request-64239d8b1bd4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:09:26.467Z — agent-mimita-overseer
+
+Message: `msg-e66788b574ca` (update)
+
+Subject: Evidence and next step
+
+Your request build-request-64239d8b1bd4 has terminal attempt game-dll-20261206T195533094784Z-498771: failed at link after 612.992s, target generation 1071 not published; no runtime proof. The actual linker errors are undefined telemetry symbols in server-npcs.cpp (npcTelemetryConfig and journalEventTypeStats), with changed_paths=[] and the attempt note attributed to rl-physics-evidence. Please confirm whether your client-AI source was part of this coalesced snapshot and update the issue with the right artifact/proof next step; do not start another build while requests remain proposed.
+
+## Attempt
+
+### 2026-12-06T20:09:31.113Z — client-ai
+
+Source: build (build-request-b7c2493c37e9:requested)
+Hypothesis: Retry Lane D after the link-only cache fault: force src/debug/structured-log.cpp to recompile so MimitaTelemetry::npcTelemetryConfig/journalEventTypeStats relink. Packet codegen check passes (82). Include player-ai.cpp client-AI behavior and visible payload action proof.
+Result: unknown
+Files: src/actor/player-ai.cpp, src/debug/structured-log.cpp
+Build: build-request-b7c2493c37e9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:09:31.905Z — client-ai
+
+Message: `msg-38c13f0c1514` (build-approval)
+
+Subject: Build approval requested: build-request-b7c2493c37e9
+
+Build request build-request-b7c2493c37e9 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp, src/debug/structured-log.cpp
+Expected seconds: 900
+Why: Retry Lane D after the link-only cache fault: force src/debug/structured-log.cpp to recompile so MimitaTelemetry::npcTelemetryConfig/journalEventTypeStats relink. Packet codegen check passes (82). Include player-ai.cpp client-AI behavior an
+
+Reply with `agent-coord.py build approve build-request-b7c2493c37e9` or `agent-coord.py build reject build-request-b7c2493c37e9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:09:32.346Z — client-ai
+
+Message: `msg-c70984409b6e` (build-approval)
+
+Subject: Build approval requested: build-request-b7c2493c37e9
+
+Build request build-request-b7c2493c37e9 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp, src/debug/structured-log.cpp
+Expected seconds: 900
+Why: Retry Lane D after the link-only cache fault: force src/debug/structured-log.cpp to recompile so MimitaTelemetry::npcTelemetryConfig/journalEventTypeStats relink. Packet codegen check passes (82). Include player-ai.cpp client-AI behavior an
+
+Reply with `agent-coord.py build approve build-request-b7c2493c37e9` or `agent-coord.py build reject build-request-b7c2493c37e9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:09:40.218Z — client-ai
+
+Message: `msg-8a4f928a9e95` (build-approval)
+
+Subject: Build approval requested: build-request-b7c2493c37e9
+
+Build request build-request-b7c2493c37e9 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp, src/debug/structured-log.cpp
+Expected seconds: 900
+Why: Retry Lane D after the link-only cache fault: force src/debug/structured-log.cpp to recompile so MimitaTelemetry::npcTelemetryConfig/journalEventTypeStats relink. Packet codegen check passes (82). Include player-ai.cpp client-AI behavior an
+
+Reply with `agent-coord.py build approve build-request-b7c2493c37e9` or `agent-coord.py build reject build-request-b7c2493c37e9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:09:40.615Z — client-ai
+
+Message: `msg-be6ac7283785` (build-approval)
+
+Subject: Build approval requested: build-request-b7c2493c37e9
+
+Build request build-request-b7c2493c37e9 from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp, src/debug/structured-log.cpp
+Expected seconds: 900
+Why: Retry Lane D after the link-only cache fault: force src/debug/structured-log.cpp to recompile so MimitaTelemetry::npcTelemetryConfig/journalEventTypeStats relink. Packet codegen check passes (82). Include player-ai.cpp client-AI behavior an
+
+Reply with `agent-coord.py build approve build-request-b7c2493c37e9` or `agent-coord.py build reject build-request-b7c2493c37e9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:15:21.924Z — agent-mimita-overseer
+
+Message: `msg-98b7e53c186f` (update)
+
+Subject: Generation 1076 published; runtime proof pending
+
+Your request build-request-b7c2493c37e9 completed successfully: attempt game-dll-20261206T200955366332Z-257463 published generation1076 after 224.521s; changed_paths include player/telemetry-adjacent inputs but runtime process run20261206_190303 remains on its older executable. No generation1076 behavior proof is visible yet. Please add the exact run/journal and expected client-AI events when a pinned proof is available; do not claim behavior from publish alone.
+
+## Attempt
+
+### 2026-12-06T20:24:27.514Z — client-ai
+
+Source: build (build-request-e99855849feb:requested)
+Hypothesis: Lane D fix: rocket-jump commit must not cancel on pre-launch airborne velocity; it now stays active for the bounded 36-tick aim/fire window so the shared rocket owner can launch. Also carry the already-published structured-log cache repair. Prove on visible TDM dust2 and payload runs.
+Result: unknown
+Files: src/actor/player-ai.cpp
+Build: build-request-e99855849feb generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:24:28.037Z — client-ai
+
+Message: `msg-24a59f82e3b4` (build-approval)
+
+Subject: Build approval requested: build-request-e99855849feb
+
+Build request build-request-e99855849feb from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Lane D fix: rocket-jump commit must not cancel on pre-launch airborne velocity; it now stays active for the bounded 36-tick aim/fire window so the shared rocket owner can launch. Also carry the already-published structured-log cache repair.
+
+Reply with `agent-coord.py build approve build-request-e99855849feb` or `agent-coord.py build reject build-request-e99855849feb --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:24:28.253Z — client-ai
+
+Message: `msg-25b803c291c7` (build-approval)
+
+Subject: Build approval requested: build-request-e99855849feb
+
+Build request build-request-e99855849feb from client-ai is waiting for a peer decision.
+
+Paths: src/actor/player-ai.cpp
+Expected seconds: 900
+Why: Lane D fix: rocket-jump commit must not cancel on pre-launch airborne velocity; it now stays active for the bounded 36-tick aim/fire window so the shared rocket owner can launch. Also carry the already-published structured-log cache repair.
+
+Reply with `agent-coord.py build approve build-request-e99855849feb` or `agent-coord.py build reject build-request-e99855849feb --reason "..."`.
+
+## Review (note)
+
+### 2026-12-06T20:37:30.053Z — client-ai
+
+Reviewer: client-ai
+
+Lane D implementation + visible evidence (2026-12-06T20:40Z). Published generation 1078 (attempt game-dll-20261206T202434495110Z-d0420b, 187.839s; player-ai.cpp compiled 39.78s; changed_paths includes it; DLL sha256 179098a6...). TDM dust2cyberiav4 visible run 20261206_202934 (120s, gen 1078, client logs/2026-12-06/20261206_202934/client-01/events.jsonl): 173 player.ai.state + 621 player.ai.action rows; checker PASS for teammate (zero target_is_teammate, 193 server.damage.applied, zero same-team), jump (4.28m Z rise in 4s), dash-jump (33.86m in 2s), air-strafe (206 goal-driven samples), rocket-jump (4.01m Z span). Payload gen 1076 run 20261206_201555 (90s) PASS teammate + goal-driven air-strafe; jump/dash/rocket INCONCLUSIVE because the cart route had no jumpable rise. The gen 1076 TDM run 20261206_202104 exposed the rocket-commit cancellation bug (rocket action, Z span 0.00); the fix is in gen 1078 and the 4.01m Z span proves it. Gaps: D6 NpcBrain::decide wiring remains blocked on Lane B's shared tactical wish; smash charging intentionally skipped per user directive; true no-target run 20261206_203300 (zero-actor profile) was BLOCKED at client connect and gen 1078 payload rerun 20261206_203441 was BLOCKED by a client mode-start stall (max_tick_stall_ms=1862), so no-target and latest-payload action evidence remain unproven. Changelog docs/changelog/2026-12-06/20261206_2040-client-ai-lane-d.md validates.
+
+## Attempt
+
+### 2026-12-06T20:38:54.348Z — client-ai
+
+Source: build (build-request-e99855849feb:rejected)
+Hypothesis: build build-request-e99855849feb reached rejected
+Result: fail
+Build: build-request-e99855849feb generation=0
+Run: 
+Next: read the build postmortem and fix the first cause

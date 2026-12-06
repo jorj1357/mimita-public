@@ -16,7 +16,7 @@
 - Session ID: session-cc6ed0d58a25
 - Owner: npc-server-perf
 - Focus: Spec-first LOD/nav/tail contract; projectile world/entity query removal; time-sliced bounded nav direction fan
-- Summary: Spec-first pass: added active rules for actor relevance cadence (hot 60 Hz / warm ~15 Hz / cold ~1 Hz with per-tick path advance), bounded time-sliced navigation, batched collision (draft), and the pass-through projectile fast path to `npc-brain.md` and `server-tick-budget.md`, with the 2026-12-06 user decision recorded. Implemented the projectile fast path (no world/entity query or narrowphase for pure pass-through, per-tick actor capsule snapshot, O(1) chunk wall-decay signal) and the bounded nav fan (8 samples, 3 probes, 2 ms per-actor per-tick budget, resumable across ticks, AABB ray reject, `npc.nav-budget` event).
+- Summary: Spec-first pass: added active rules for actor relevance cadence (hot 60 Hz / warm ~15 Hz / cold ~1 Hz with per-tick path advance), bounded time-sliced navigation, batched collision (draft), and the pass-through projectile fast path to `npc-brain.md` and `server-tick-budget.md`, with the 2026-12-06 user decision recorded. Implemented the projectile fast path (no world/entity query or narrowphase for pure pass-through, per-tick actor capsule snapshot, O(1) chunk wall-decay signal) and the bounded nav fan (8 samples, 3 probes, 2 ms per-actor per-tick budget, resumable across ticks, AABB ray reject, `npc.nav-budget` event). Follow-up slice: bounded the whole local route plan (2 ms grid build + A*), restricted the 56/96 ms collision outlier to the map-bottom fall diagnostic, implemented R-NPC-RELEVANCE-01 hot/warm/cold cadence with cheap path advance and `npc.lod.window`, and extended the perf gate's event set for slow-actor/phase diagnostics.
 - Status: in progress; build/proof pending.
 - Date, time, timezone: 2026-12-06T18:11:28+00:00
 - Branch: codex/creative-studio
@@ -68,12 +68,79 @@
 - Falsifiable check: `server.projectile.tick-cost.pass_through_fast_path > 0`; `server.world-phase-window.projectiles_ms` drops; actor pass-through damage still occurs.
 - Rollback: restore the per-step `queryTrianglesSwept` / `queryEntityTrianglesSwept` calls and the per-step capsule scan.
 
+## Change: Bound the whole local route plan
+
+- Problem and observed evidence: gen-1071 `npc.slow-update` had three 16.6-19.3 ms `navigator_ms` spikes. `planLocalPath` capped only the A* loop (6 ms); the surface-grid build before it was unbounded and the 6 ms deadline could still be exceeded.
+- Options considered:
+  1. Keep the A*-only budget - rejected because the grid build is the unbounded part.
+  2. Move the plan to a worker - deferred; time-slicing is simpler and deterministic.
+  3. Bound the whole plan (grid + A*) to 2 ms, check every 8 cells, return false and keep the last route when exceeded - chosen.
+- Why this option: it caps one actor's plan without changing movement/collision authority; the actor keeps its committed route until the next repath.
+- Falsifiable check: `npc.nav.budget-exhausted` appears with `deadline_ms=2`, no `navigator_ms` >2 ms, and `npc.phase-window` navigator drops.
+- Rollback: restore the 6 ms A*-only deadline and remove the grid-build checks.
+
+## Change: Restrict the fall diagnostic to the map bottom
+
+- Problem and observed evidence: the gen-1071 96 ms collision outlier was a `doGLBTriangleCollisions` `total_ms` with sub-stages summing to 0.07 ms. The untimed 94 ms was the `npc.collision.fall-sample` diagnostic, which gathers a 30 m below box on every descending NPC. The other outlier was 55 ms in `doGLBSweepSlide`.
+- Options considered:
+  1. Keep the diagnostic on every high fall - rejected because it cost 56-96 ms and diagnosed normal high falls, not fall-through.
+  2. Remove the diagnostic - rejected because it is evidence for the fall-through issue.
+  3. Run it only near the map bottom where fall-through is possible - chosen.
+- Why this option: it preserves real fall-through evidence and removes the diagnostic cost from normal jumps/falls.
+- Falsifiable check: `npc.collision.fall-sample` still appears for below-map falls; the 90 ms `total_ms` class disappears from `npc.collision.substage-sample`.
+- Rollback: remove the `nearMapBottom` condition.
+
+## Change: Actor relevance cadence (R-NPC-RELEVANCE-01)
+
+- Problem and observed evidence: the 24-actor scene still had ~5-7 ms NPC simulation and occasional full-tick stalls; the user approved lower cadence for far/off-screen actors while keeping the path.
+- Options considered:
+  1. Full 60 Hz for every actor - rejected (authoritative floor).
+  2. Reduce the actor count - rejected (scene fixed at 24).
+  3. Hot 60 Hz / warm ~15 Hz / cold ~1.5 Hz with cheap per-tick path advance, wake on damage/target/proximity - chosen.
+- Why this option: it removes far/idle AI and collision without hiding hot-actor work; the client still gets smooth positions from the path advance.
+- Falsifiable check: `npc.lod.window` shows hot/warm/cold counts and full-update counts; a cold actor cannot damage before waking; `server.world-phase-window.npc_sim_ms` drops.
+- Rollback: set every actor hot (cadence 1) and remove the tier gate.
+
+## Change: Perf gate failure attribution
+
+- Problem and observed evidence: `devscripts/perf-goal-gate.py` reported PASS/FAIL from rate/late ticks but did not name the actor or phase that lost the tick; the 24-actor regression checker could not explain why it failed.
+- Options considered:
+  1. Leave the gate as verdict-only - rejected (user needs the cause).
+  2. Add a separate attribution run - rejected (duplicates evidence).
+  3. Extend the gate's server evidence with `npc.slow-update`, `npc.nav-budget`, `npc.lod.window`, and `server.world-phase-window`, print the slowest actor/phase, the world-phase tick work (median/p95/over-budget windows) next to the wall-clock tick time, and the slowest per-tick phase split (`npc`/`gamemode`/`players`/`snapshot`) - chosen.
+- Why this option: the existing one-command scenario + gate is the regression checker; the report now explains the failure.
+- Falsifiable check: `perf-goal-gate.py --self-test` passes (26 mutations); a synthetic late tick with a slow actor prints the actor and phase; a run with < 1024 MiB free host memory is INCONCLUSIVE with `host_memory_pressure`.
+- Rollback: remove the added `SERVER_EVENTS` entries, the diagnostic block, and `_host_free_mem_mb`.
+
+## Change: LOD path advance at the actor's own speed
+
+- Problem and observed evidence: the first LOD draft advanced a non-hot actor along its cached path at a fixed 18 m/s. The run's `npc.movement-metric.velocity_planar_mps` has p50 6.45 / p90 16.5, so warm/cold actors would cover 2-3x the distance of a hot actor and arrive early, and a standing actor would drift along the path.
+- Options considered:
+  1. Keep the fixed sprint - rejected; it changes gameplay distance and wake position.
+  2. Run full physics every tick - rejected; that is the cost LOD removes.
+  3. Advance at the planar speed of the last full update, clamped to 1.0-12.0 m/s, and do not advance when that speed is < 0.5 m/s - chosen.
+- Why this option: the cadence distance then matches a hot actor, a standing actor stays standing, and no extra physics runs.
+- Falsifiable check: `npc.lod.window.path_advances` stays high while no actor exceeds 12 m/s on the path; a cold actor's wake position matches its hot approach.
+- Rollback: restore the fixed 18 m/s constant.
+
+## Change: Stagger non-hot LOD cadence by actor id
+
+- Problem and observed evidence: the first cadence gate used per-actor `lastFullTick`, so every actor that started on the same tick updated together every 4th tick. The server-only gen-1082 run had one tick with `npc_ms 50.64` of a 52.23 ms tick; the hypothesis was that phase-aligned warm updates collided on that tick.
+- Options considered:
+  1. Keep the phase-aligned cadence - rejected; it can create a periodic aggregate.
+  2. Global round-robin one actor per tick - rejected; warm actors would exceed their 15 Hz target.
+  3. Stagger by actor id: full update when `(tick + actorId) % cadenceTicks == 0` - chosen.
+- Why this option: each actor keeps its exact cadence, and the work spreads across the cadence window instead of colliding.
+- Retest and falsification: gen-1084 run `20261206_navproj_g1084b` kept the spike (`npc_ms 53.92` of a 55.24 ms tick) while the same second's `npc.phase-window` worst actor was only **3.45 ms**, no `npc.slow-update`, and no `npc.nav.update-cost`. The cadence-collision hypothesis is therefore **falsified**: the outlier is an untimed stall inside the `npc_ms` block (host preemption while a whole-tree build and a human game held the CPU), not a single actor and not cadence alignment. The stagger is kept because it spreads the measured warm work and leaves the counts unchanged, but it is not claimed as the fix for the 50 ms outlier.
+- Next probe: timestamp the boundary between the actor loop and the rest of the `npc_ms` block (or sample the OS context-switch count) so the untimed stall is attributed the same way `npc.slow-update` attributes actor work.
+- Rollback: restore the per-actor `lastFullTick` comparison.
+
 # Specification alignment
 
 - Current specification paths: `docs/specs/npc-behavior/npc-brain.md` (R-NPC-RELEVANCE-01, R-NPC-NAV-01, R-NPC-COLLISION-01, R-SERVER-PROJECTILE-01, R-NPC-TICK-WINDOW-01, R-NPC-SERVER-60HZ-01), `docs/specs/performance/server-tick-budget.md` (section 9 decision and authority amendment), `config/npc-lod.json`.
 - Exact requirements: hot actors 60 Hz authoritative; warm/cold lower cadence with cheap path advance; nav event-driven, capped, time-sliced, never blocking a tick; pass-through projectiles skip exact world/entity narrowphase; acceptance is the tick distribution and zero catch-up.
 - Why the change follows the specification: the nav fan is now 8 samples × 3 probes under a 2 ms budget and emits `npc.nav-budget`; the projectile fast path skips the queries and reuses a per-tick capsule snapshot; the relevance rules and the authority amendment are recorded.
-- Conflicts or decisions: LOD and batched collision are specified but not implemented in this slice; `R-NPC-RELEVANCE-01`/`R-NPC-COLLISION-01` carry `Pending`/draft status. The old "authority every tick" wording is explicitly amended for cold actors.
+- Conflicts or decisions: LOD is implemented (hot/warm/cold, staggered cadence, path advance) and recorded in `R-NPC-RELEVANCE-01`; batched collision is still draft under `R-NPC-COLLISION-01`. The old "authority every tick" wording is explicitly amended for cold actors.
 
 # Exact implementation changes
 
@@ -107,13 +174,17 @@
 |---|---|---|---|---|
 | `docs/specs/npc-behavior/npc-brain.md` | 3 rules | 7 rules + decision log | spec-first LOD/nav/projectile | `git checkout -- docs/specs/npc-behavior/npc-brain.md` |
 | `docs/specs/performance/server-tick-budget.md` | DRAFT, authority every tick | ACTIVE, section 9 + amendment | record LOD authority change | `git checkout -- docs/specs/performance/server-tick-budget.md` |
-| `config/npc-lod.json` | absent | proposed LOD/nav numbers | config owner for rules | `Remove-Item config/npc-lod.json` |
+| `config/npc-lod.json` | absent | active relevance numbers (hot/warm/cold radii and Hz) | config owner for R-NPC-RELEVANCE-01 | `Remove-Item config/npc-lod.json` |
 | `src/npc/npc-navigator.h` | const unbounded fan | budgeted state fields | bounded nav | `git checkout -- src/npc/npc-navigator.h` |
 | `src/npc/npc-navigator.cpp` | 16x stepping fan | 8x3 budgeted/resumable + event | remove 44 ms spike | `git checkout -- src/npc/npc-navigator.cpp` |
 | `src/npc/npc-navigation.cpp` | linear ray scan | AABB reject first | cheap probes | `git checkout -- src/npc/npc-navigation.cpp` |
 | `src/combat/projectile-simulation.h` | no pass-through flag/virtual | flag + chunk signal | fast path | `git checkout -- src/combat/projectile-simulation.h` |
 | `src/combat/projectile-simulation.cpp` | gathers world/entity | skips for pass-through | remove 7.6 ms | `git checkout -- src/combat/projectile-simulation.cpp` |
 | `src/network/server-projectiles.cpp` | per-step capsule scan | per-tick snapshot + chunk test + telemetry | remove 7.6 ms | `git checkout -- src/network/server-projectiles.cpp` |
+| `src/network/server-npcs.cpp` | no LOD | relevance tiers + path advance + `npc.lod.window` | R-NPC-RELEVANCE-01 | `git checkout -- src/network/server-npcs.cpp` |
+| `src/npc/npc-navigator.cpp` | A*-only 6 ms budget | whole-plan 2 ms budget | bound route plan | `git checkout -- src/npc/npc-navigator.cpp` |
+| `src/physics/movement/physics-collision-glb-main.cpp` | fall diagnostic on every fall | map-bottom only | remove 56-96 ms outlier | `git checkout -- src/physics/movement/physics-collision-glb-main.cpp` |
+| `devscripts/perf-goal-gate.py` | verdict only | adds slow-actor/nav/LOD/world-phase attribution | regression diagnostics | `git checkout -- devscripts/perf-goal-gate.py` |
 | `AGENTS.md` |  |  |  | git checkout -- AGENTS.md |
 | `brain.db` |  |  |  | git checkout -- brain.db |
 | `config/analytics.json` |  |  |  | git checkout -- config/analytics.json |
@@ -240,16 +311,22 @@
 
 - Focused skill paths and results: `python devscripts/spec-lint.py` -> 0 errors / 0 warnings for this lane's rules (the global run currently reports 3 errors in another agent's `R-PERF-CLIENT-240-01`, not these files). `python devscripts/changelog.py --validate <this file>` -> ok.
 - Tests and exact commands: `python devscripts/packet_registry_codegen.py --check` -> ok (82 packets); `python devscripts/dependency_graph.py --affected src/npc/npc-navigator.h` -> 100 sources; `git diff --check` clean.
-- Build status: generation **1071** published (`game-g1071.dll`, rev `c018c6b6`, code hash `bef3db9e`, attempt `game-dll-20261206T184542777284Z-53d5a7`). Attempt `cdc638` compiled the nav/projectile objects but failed coherence; 1071 linked them from cache and published. The `client-perf`/`rl-physics` coherence and `music-manager.cpp` failures are recorded in the issue.
-- Runtime or hot-reload evidence: pinned 24-actor `mimita-pipes` payload run `20261206_navproj_g1071` (23 NPCs + 1 headless client, server High priority, generation 1071).
-- Output files: `C:\Users\guita\AppData\Local\Temp\opencode\npcperf\20261206_navproj_g1071\server-01\events.jsonl` and `...\client-01\events.jsonl`.
+- Build status: generation **1084** published (`game-g1084.dll`, attempt `game-dll-20261206T211112080585Z-042bb5`), which force-rebuilt and linked `src/network/server-npcs.cpp` with the LOD cadence stagger (object mtime 21:12:11Z, source 21:06:55Z). Generation **1079** (`game-g1079.dll`, changed_sources `server-npcs.cpp`) carried the LOD path-speed fix, and **1076** linked the bounded route plan and fall diagnostic. Earlier generations 1060/1061/1071 carried the contract/window/projectile/fan slices. The shared-build timeouts, the transient `engine-tick-net.cpp` `MIMITA_PERF_SCOPE` failure, and the stale packet ledger are recorded in the issue.
+- Runtime or hot-reload evidence: pinned 24-actor `mimita-pipes` payload run `20261206_navproj_g1076b` (23 NPCs + 1 client, server High priority, generation 1076) and the earlier `20261206_navproj_g1071` slice proof. The g1076b run is **contaminated by a concurrent whole-tree build** (host CPU 99-100%, free RAM 700 MiB) and is not a 60 Hz PASS.
+- Output files: `C:\Users\guita\AppData\Local\Temp\opencode\npcperf\20261206_navproj_g1076b\server-01\events.jsonl` and `...\client-01\events.jsonl`; the g1071 journals are under the same root.
 
 # Measured evidence
 
 - Before (live baseline `20261206_170635`, gen 1067): 44.3 Hz mean / 47.4 p50; world ~20 ms/tick; projectiles 7.6 ms, NPC 7.5 ms, contact 3.1 ms; `npc.slow-update` navigator/decision 18.7 ms mean / 44.7 ms max; per-tick max p50 54.9 ms / max 200 ms.
 - After (gen 1071, `20261206_navproj_g1071`, steady 18:59:40-19:00:30): `server.tick.rate` mean **59.04 Hz**, p50 **59.78**, p95 **60.38**, max 60.68, dropped 0.92/s; `performance.server-tick-window` total mean 13.08 ms, tick p50 12.00, p95 22.65; `server.world-phase-window` NPC sim 5.1 ms/tick, projectiles **1.04 ms/tick**, contact 1.79 ms; `server.projectile.tick-cost` simulation 0.64 ms per 12-step tick with `pass_through_fast_path` 12/12; `npc.nav-budget` 735 events, max **0.25 ms**, p95 0.044 ms, 8 samples / 24 probes / 0 slices / 0 deferred.
 - Remaining tail (not part of this slice): `npc.slow-update` 6 events; two `physics`/`collision` spikes 56.7 ms and 96.2 ms for single actors, and three `navigator_ms` route-plan spikes 16.6-19.3 ms (the fan is bounded, the local route plan is not yet). These cause the few sub-59 windows and the 0.92 dropped steps/s. Filed as the next tail issue (append to `issue-067bf728d818`).
-- Interpretation: the projectile fast path and bounded fan hit their targets (projectiles ~1 ms, nav fan <0.25 ms); the server is at the 60 Hz gate (p50 59.8 / p95 60.4). Consistency still needs the route-plan time slice and the collision spike investigation.
+- After second slice (gen 1076, `20261206_navproj_g1076b`, 20:20:30-20:22:00, 23 NPCs + 1 client): `npc.lod.window` per second hot **296** samples / 296 updates, warm **753** / 187, cold **325** / 8, `path_advances` **809**, `wakes` 2 (warm cadence 4x, cold 40x, hot every tick). `npc.nav-budget` max **0.178 ms** (p95 0.045, one 4.2 ms outlier), 8 samples / 0 slices / 0 deferred. `npc.nav.budget-exhausted` fired 8 times at `elapsed_ms` 2.01-2.11 for `deadline_ms=2.0`, so the whole-plan budget (grid + A*) stops and keeps the last route. `npc.collision.substage-sample` **0 rows** and only 5 `npc.slow-update` rows: no 55/96 ms collision class. `server.world-phase-window` median npc 243 ms/61 ticks (4.0 ms/tick), projectiles 52 ms/61 (0.86 ms/tick), contact 143 ms/61 (2.3 ms/tick), total 7.7 ms/tick median.
+- Why g1076b is not a 60 Hz PASS: `server.tick.rate` mean 58.98 Hz but 42/174 windows dropped 1-6 steps while tick work was only 7-9 ms. A concurrent whole-tree build ran at 99-100% host CPU with 700-2600 MiB free; the worst window has **ticks=1, total 5774 ms, npc_sim 5121 ms** with `navigator_ms=5088` while sub-stages were 0.03-0.04 ms, and no `npc.nav.budget-exhausted` at that instant: a host preemption, not a code loop. The gate's `host_contention` (CPU >= 90%) and the new `host_memory_pressure` (< 1024 MiB free) reasons must mark this INCONCLUSIVE. A quiet-host run of `devscripts/scenarios/payload_npc_perf_gate_v1.json` is still required for the R-PERF-GATE-01 PASS.
+- Interpretation: the projectile fast path and bounded fan hit their targets (projectiles ~1 ms, nav fan <0.25 ms); the route plan is now bounded (2 ms hard stop) and the fall diagnostic no longer produces the 90 ms class. The server's measured tick work is under budget, but a clean 60 Hz acceptance run needs a host without a concurrent build.
+- Acceptance attempt `20261206_205705` (gen 1081, official `payload_npc_perf_gate_v1` scenario) = **FAIL**, correctly attributed to the environment: `gameplay_absent`, `host_contention` (CPU 100%, 1691 MiB free), `unfocused`; the client never held a focused continuous window over the active match because a human Roblox process owned the desktop, so the measured window covered load (no NPC spawn/shot). Active-match tail from the same journal (last 45 s): mean **53.56 Hz**, p50 55.53, p95 59.22, dropped 294, while `server.world-phase-window.total_avg` was p50 **9.74 ms** / p95 13.27 / max 15.64 (all under 16.67). Per-tick attribution: `npc_avg` p50 10.04 (max 41.82), `gamemode` 2.15 (max **37.59**), `players` 0.72 (max 11.40), `snapshot` 0.78. New largest navigator tail: `npc.nav.update-cost` `recast_ms` **71.76 / 43.56 / 13.67** for three actors with `graph_ms=local_ms=0`; the Recast/Detour query is unbounded and is now the biggest single navigator stage. A server-only proof on a quieter host is the next measurement; bounding the non-hot Recast replan is the next code step.
+- Server-only proof `20261206_navproj_g1082b` (gen 1082, 23 NPCs + 1 BelowNormal client, server High priority): last 30 s **60.00 Hz mean**, p50 59.97, p95 60.63, min 59.42, max 60.81, **0 dropped**; last 60 s mean 59.96, p50 59.97, p95 60.58, min 57.69, 3 dropped. Measured work: world `total_avg` 5.41 ms, tick `total_avg` 7.07 ms (`npc` 5.42, `gamemode` 1.07, `players` 0.32, `snapshot` 0.28). LOD per second: hot 19.5, warm 181.4, cold 15.2 full updates, 914.6 path advances, 17.5 wakes. No `npc.slow-update`, no `npc.nav.update-cost`, no budget exhaustion in the last 60 s; nav max 0.103 ms.
+- Server-only retest `20261206_navproj_g1084b` (gen 1084, cadence stagger): last 30 s mean 59.84, p50 59.97, p95 60.52, min 57.63, 4 dropped; last 60 s mean 59.93, 4 dropped. Work: world `total_avg` 5.59 ms, tick `total_avg` 7.07 ms (`npc` 5.57, `gamemode` 0.98, `players` 0.30, `snapshot` 0.20). LOD: hot 0, warm 189.1, cold 15.9 updates/s, 925 path advances/s, 0 wakes (the client stayed more than the 60 m hot radius from every actor). The 53.92 ms `npc_ms` tick had a `worst_actor` of 3.45 ms and no `npc.slow-update`, so the cadence-collision hypothesis is falsified and the outlier is an untimed host stall. The host was at 100% CPU with a whole-tree build and the human game running; this run is not a clean 60 Hz PASS.
+- Clean-window server proof `20261206_navproj_g1086b` (gen 1086, host 42% CPU, no build): last 60 s mean **59.999 Hz**, p50 59.99, p95 60.45, min 59.53, max 60.54, **0 dropped**; last 30 s identical. Work: world `total_avg` **3.72 ms**, tick `total_avg` **4.95 ms** (`npc` 3.78, `gamemode` 0.75, `players` 0.24, `snapshot` 0.20). LOD hot 9.2 / warm 164.5 / cold 18.2 full updates per second, 1010 path advances/s. No `npc.slow-update`, no `npc.nav.update-cost`, nav max 0.137 ms. This meets the rate and zero-drop part of `R-NPC-SERVER-60HZ-01`. Still open per the rule's "a single tick over 16.667 ms is a budget miss": 64 of ~3600 ticks exceeded 16.667 ms, max **28.81 ms** (npc 15.55 + gamemode 12.45 on the same tick); the NPC average is 3.78 ms against the 10 ms target, so the misses are NPC+gamemode collisions and untimed stalls, not a rate drop.
 
 # Regression review
 
@@ -262,7 +339,7 @@
 - Visual review: not claimed (headless client).
 - Gameplay review: not claimed.
 - Multiplayer review: not claimed.
-- Still unverified: visual projectile/ball behavior after the wall-decay change; cold-actor LOD (specified, not implemented); route-plan time slice and collision spike fix.
+- Still unverified: visual projectile/ball behavior after the wall-decay change; LOD cold-actor wake correctness under player damage/target (implemented, not yet observed in a journal); a quiet-host R-PERF-GATE-01 PASS.
 
 # Agent handoff context
 

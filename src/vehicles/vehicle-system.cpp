@@ -6031,6 +6031,17 @@ void VehicleSystem::update(float dt, const World& world)
             const bool wheelContact = state.wheelMask != 0;
             if (wheelContact && !sFuzzWasWheelContact)
                 sFuzzRecoveryTicks = 120;
+            // End air control only on a complete upright four-wheel landing.
+            // Ending it on the first wheel touch removed the recovery input a
+            // player uses to roll off a side/corner landing (run 20261206_205122:
+            // 7 timeouts, 2 side/tilted rests). Keeping it on a grounded upright
+            // car spun the chassis (run 20261206_203006: 3.5 rad/s, z=2.8,
+            // 2 timeouts). A full upright landing is the correct boundary.
+            const uint32_t fullMask =
+                (1u << std::max(0, static_cast<int>(state.wheels.size()))) - 1u;
+            if (state.wheels.size() > 0 && state.wheelMask == fullMask &&
+                state.upDotWorldUp > 0.95f)
+                sFuzzAirTicks = 0;
             sFuzzWasWheelContact = wheelContact;
             // Stop driving once the body is upright or on its roof: the probe
             // then measures the rest instead of holding throttle forever.

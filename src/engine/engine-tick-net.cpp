@@ -58,6 +58,7 @@
 #include "network/reconnect-visuals.h"
 #include "render/render-player.h"
 #include "perf/perf.h"
+#include "perf/perf-spike.h"
 #include "debug/debug-log.h"
 #include "devtools/terminal.h"
 #include "game/game-state.h"
@@ -193,11 +194,13 @@ void engineTickNet(Engine& engine, float dt)
         // Reconcile before building outgoing input so the packet carries the
         // latest authoritative position.  This also applies pending epoch
         // changes, respawns, and teleports before we snapshot local state.
-        MimitaNet::mpReconcileLocalPlayer(mpContext, player, dt);
+        { MIMITA_PERF_SCOPE("Networking::Reconcile");
+          MimitaNet::mpReconcileLocalPlayer(mpContext, player, dt); }
 
         // Network tick must run every frame regardless of map loading state,
         // so heartbeats, keepalives, and packet receive continue uninterrupted.
         MimitaNet::MpInput mpInput;
+        { MIMITA_PERF_SCOPE("Networking::BuildInput");
         mpInput.position = player.pos;
         mpInput.velocity = player.vel;
         mpInput.externalImpulse = player.externalImpulse;
@@ -469,8 +472,10 @@ void engineTickNet(Engine& engine, float dt)
             prevSpaceHeld = spaceHeld;
             wasOnlineDead = onlineDead;
         }
+        } // Networking::BuildInput
 
-        MimitaNet::mpTick(mpContext, player.username, dt, &mpInput, world);
+        { MIMITA_PERF_SCOPE("Networking::Tick");
+          MimitaNet::mpTick(mpContext, player.username, dt, &mpInput, world); }
         if (!mpContext.approvedLocalName.empty())
             player.username = mpContext.approvedLocalName;
 
@@ -631,7 +636,8 @@ void engineTickNet(Engine& engine, float dt)
             // Install the complete authoritative transform now, before the next
             // fixed simulation tick, so gameplay and the aim body can never
             // start from the temporary local fallback position.
-            MimitaNet::mpApplyAuthoritativeTransform(mpContext, player);
+            { MIMITA_PERF_SCOPE("Networking::ApplyTransform");
+              MimitaNet::mpApplyAuthoritativeTransform(mpContext, player); }
             mpContext.lastAppliedEpoch = mpContext.localServerEpoch;
             mpContext.localPlayerReconciled = true;
 
@@ -1458,7 +1464,8 @@ void engineTickNet(Engine& engine, float dt)
         mpContext.shotEvents.clear();
 
         // Apply server-confirmed victim health in step with the shot visual.
-        MimitaNet::mpDrainPendingVictimHealth(mpContext, player);
+        { MIMITA_PERF_SCOPE("Networking::VictimHealth");
+          MimitaNet::mpDrainPendingVictimHealth(mpContext, player); }
 
         for (const auto& chatMsg : mpContext.incomingChatMessages)
         {
@@ -1532,7 +1539,8 @@ void engineTickNet(Engine& engine, float dt)
         // Observer-facing disconnect/reconnect effects for remote players:
         // keeps red beams and the ticking "connection lost" label alive above
         // any frozen body, and cleans up when the entity is removed.
-        MimitaNet::mpUpdateReconnectVisuals(mpContext, dt);
+        { MIMITA_PERF_SCOPE("Networking::ReconnectVisuals");
+          MimitaNet::mpUpdateReconnectVisuals(mpContext, dt); }
 
     }
     } // Perf::ScopedTimer Networking

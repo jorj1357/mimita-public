@@ -81,9 +81,12 @@ made a hard requirement.
   numeric speed limits require creator review. This should emerge from the
   shared physical/contact rules, not a vehicle-only loop or adhesion shortcut.
 - **Two-wheel motion and rest:** the car may balance and drive on two wheels
-  while moving, but should naturally return to four-wheel support and must not
-  settle at rest on its side. The required result does not prescribe a
-  vehicle-specific righting force.
+  while moving, but a settled rest pose is accepted only on all four wheels or
+  on the roof. Any stable side, edge, or corner rest fails. A transition from
+  rocking to rest must emerge from ordinary shared wheel/contact and rigid-body
+  physics with no scripted pose correction or vehicle-specific righting force.
+  The exact measurement window and velocity threshold remain subject to creator
+  review.
 - **Ground drive:** holding throttle or reverse on flat ground must produce
   continuous forward or backward motion without boost.
 - **Wheel-first landing:** a landing supported by the wheels settles onto the
@@ -880,12 +883,14 @@ vehicle-specific adhesion rule.
 
 ### 9.2 Rest and landing
 
-The accepted behavior is stable wheel-supported rest, all four wheels able to
-contact the floor, and no upward bounce on wheel-ground landing. Creator driving
-acceptance decides the visible settle. A 3 m drop, 10 s rest duration, 1.5 s
-settle window, and rebound precision are proposed measurement setups/limits;
-review them with the creator before making them hard gates. Measure chassis
-impact restitution separately from wheel support.
+A settled vehicle is accepted only with all four wheels supported or on the
+roof; any stable side, edge, or corner rest is failure. Wheel-ground landing has
+no upward bounce. Pose-class acceptance does not set a numeric settle duration
+or velocity threshold; the creator must review those before an agent uses them
+as hard gates. Creator acceptance of visible driving feel remains separate.
+Measure chassis impact restitution separately from wheel support.
+The shared rigid-body/contact path should produce the natural rest without a
+scripted pose correction or vehicle-specific righting force.
 
 ### 9.3 Ball
 
@@ -1098,3 +1103,4 @@ decision log, is the creator-approved behavior.
 | 2026-12-05 | Powerslide ports RocketSim `HANDBRAKE_LAT_FRICTION_FACTOR_CURVE` 0.1, `HANDBRAKE_LONG_FRICTION_FACTOR_CURVE` 0.5->0.9, non-sticky both axes, and scales drive by the long factor; the analog handbrake ramps before friction. | Creator: full throttle + full steer should produce a controlled 180, not a spin; the old constant 0.05 lateral grip had no long path | `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §10 |
 | 2026-12-05 | Ball ownership uses a local-predicted chassis flag, not the `serverDriven` flag; ball sphere contacts orient the normal toward the previous valid side and the build uses a Bullet-style manifold/internal-edge path. The D-pad pass remains a smooth freeplay assist with before/after evidence. | All 331 client `arena.ball.contact` rows had zero car velocity; the server ball reached |y| 44.82 and reset at z=-9.1; the pass sets velocity only | `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §12a |
 | 2026-12-05 | Boost FX values move to `config/effects/vehicle-boost.json` (color/alpha/endAlpha/scale/halfSize/spawn interval/sound) with hot reload. | Creator could not see through the full-alpha boost orb; effects should be editable without a rebuild | `issue-9a83c12db29a`; `config/effects/vehicle-boost.json` |
+| 2026-12-06 | A settled vehicle passes only with all four wheels or on its roof; any stable side, edge, or corner rest fails, and settling must emerge from shared physics with minimal special cases. | User clarified the allowed pose classes and requested natural rigid-body settling; numeric rest thresholds and human visual acceptance remain separate | `issue-dad84e4e7c50`; user clarification, 2026-12-06 |

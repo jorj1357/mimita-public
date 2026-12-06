@@ -14,7 +14,7 @@
 - Session ID: session-eb24e7eb9bc0
 - Owner: plan-payload-npc-vertical
 - Focus: Dev-loop dashboard launch control path and post-GUI verification
-- Summary: Launched MiMITA through the dev-loop dashboard path, verified one healthy launch, traced a recurrence where the daemon's authenticated status RPC failed under build load and the daemon and client exited with code 1, preserved daemon stderr for the next diagnosis, and added `devscripts/verify-launch.py` as the fail-closed post-GUI check.
+- Summary: Launched MiMITA through the dev-loop dashboard path, verified healthy launches, traced a recurrence where the daemon's authenticated status RPC failed under build load and the daemon exited with code 1, saw a later client exit with heap corruption, preserved daemon stderr for the next diagnosis, and extended `devscripts/check-dashboard-launch.py` with daemon-RPC, PID-liveness, and freshness checks as the fail-closed post-GUI check.
 - Status: Recurrence recorded; daemon exception cause still unknown
 - Date, time, timezone: 2026-12-06T19:05:00+00:00
 - Branch: codex/creative-studio
@@ -45,15 +45,15 @@ path is not broken.
 - Falsifiable check (event or metric that proves it worked): after the watcher restarts with this code, a daemon exit with code 1 leaves a Python traceback in `.dev/dev-loop-console.log` with a timestamp after the restart.
 - Rollback: `git checkout -- devscripts/dev-loop-watch.py`.
 
-## Decision: make the post-GUI launch check executable and fail-closed
-- Problem and observed evidence (run/issue link): the earlier check was a manual six-step list; it passed once and then missed that the client and daemon exited minutes later. On 2026-12-06 the run `20261206_183901` was healthy at launch and dead by 18:43; run `20261206_184657` was healthy at 18:47 and its journals were stale by 18:52.
+## Decision: extend the existing post-GUI launch check instead of adding a second one
+- Problem and observed evidence (run/issue link): `devscripts/check-dashboard-launch.py` already existed and had been used at 18:46, but it trusted the manifest's cached `state: online` and did not check daemon RPC health, PID liveness, or evidence freshness. On 2026-12-06 run `20261206_183901` was healthy at launch and dead by 18:43; run `20261206_184657` was healthy at 18:47 and its journals were stale by 18:52; run `20261206_190303` launched at 19:03 and its client crashed at 19:13 with heap corruption while the manifest still said online.
 - Options considered:
   1. Keep the manual checklist only - rejected because it depends on a human noticing stale rows and cannot be run consistently after every GUI test.
-  2. Put the check inside the game client - rejected because the launch path is dev-loop/Tk owned, not game code, and a dead client cannot report its own death.
-  3. Add a standalone `devscripts/verify-launch.py` that reads the launch report, stages, run manifest, processes, window list, and journals and exits nonzero on any failure - chosen.
-- Why this option: it fails closed on exactly the observed failure modes (RPC timeout, missing stage, stale manifest, dead PID, absent window, missing post-launch snapshot) without touching runtime behavior.
-- Falsifiable check (event or metric that proves it worked): on the dead runs it exits 1 with the failing checks named; on a fresh healthy launch it exits 0 with all checks passing.
-- Rollback: delete `devscripts/verify-launch.py` and the two documentation references.
+  2. Add a second standalone verifier - rejected because it duplicates the existing owner and splits the acceptance rules across two scripts.
+  3. Extend the existing `devscripts/check-dashboard-launch.py` with an authenticated daemon status probe, PID liveness, and journal/manifest freshness - chosen.
+- Why this option: one owner keeps the launch, evidence, and fail-closed rules together, and the additions target exactly the observed blind spots without touching runtime behavior.
+- Falsifiable check (event or metric that proves it worked): `--check-only` on the dead 19:03 run exits 1 naming the dead client PID, absent window, stale manifest, and refused daemon RPC; the focused unit tests pass.
+- Rollback: `git checkout -- devscripts/check-dashboard-launch.py devscripts/quality/test_check_dashboard_launch.py`.
 
 ## Decision: record the recurrence in the existing regression entry
 - Problem and observed evidence (run/issue link): three daemon code-1 exits in 24 minutes, each after a run of authenticated status-RPC failures during a saturated game-DLL build; the existing entry still said `OPERATIONAL RECOVERY VERIFIED ONCE`.
@@ -68,7 +68,7 @@ path is not broken.
 
 - Current specification paths: `docs/specs/dev-loop/launch-feedback.md`; `docs/specs/dev-loop/dev-loop.md`; `docs/regressions/dev-loop/README.md`.
 - Exact requirements: a successful launch requires a complete stage timeline, matching server/client identity, connection, map, mode, first frame, and events; an RPC timeout must not be reported as a game startup failure.
-- Why the change follows the specification: `verify-launch.py` requires the terminal stage, matching build identity, live PIDs, a visible window, a post-launch snapshot, and fresh journals, and it reports the daemon RPC separately.
+- Why the change follows the specification: `check-dashboard-launch.py` requires the terminal stage, matching build identity, live PIDs, a visible window, a post-launch snapshot, and fresh journals, and it reports the daemon RPC separately.
 - Conflicts or decisions: none. The daemon exception cause and whether the client exit follows the daemon exit remain unknown.
 
 # Exact implementation changes
@@ -81,13 +81,21 @@ path is not broken.
 - Reason: make the next daemon exit diagnosable.
 - Why unrelated behavior is preserved: the daemon arguments, creation flags, lock handling, and health policy are unchanged.
 
-## File: `devscripts/verify-launch.py`
+## File: `devscripts/check-dashboard-launch.py`
 
-- Lines/functions/headings: new `Checker`, `pid_alive`, `visible_windows`, `probe_daemon_status`, `verify`.
-- Old content or behavior: no executable post-GUI check existed.
-- New content or behavior: checks the authenticated daemon status RPC, fresh terminal launch stages (server start or reuse), online manifest with matching build ID and fresh journals, live PIDs, a visible titled client window, a post-launch `network.client.snapshot.applied`, and exits 1 on any failure; `--json`, `--launch-dir`, `--max-age-seconds`, `--max-event-age-ms`, and `--rpc-timeout` are supported.
-- Reason: the user asked for a test to run after every GUI test.
-- Why unrelated behavior is preserved: it is read-only and runs no process control.
+- Lines/functions/headings: `parse_utc`, `pid_alive`, `probe_daemon_status`, `last_event_wall_time`, `validate_evidence`, `gather_and_validate`, `main`.
+- Old content or behavior: validated the launch report, stages, manifest `state`, snapshot events, and window, but not daemon RPC health, PID liveness, or evidence freshness.
+- New content or behavior: adds an authenticated daemon status probe, server/client PID liveness, and journal/manifest freshness with `--rpc-timeout` and `--max-event-age-ms`; `--check-only` remains read-only.
+- Reason: the observed failures were stale manifest rows and a dead client while the report stayed green.
+- Why unrelated behavior is preserved: the launch request, stage requirements, snapshot scan, and window check are unchanged.
+
+## File: `devscripts/quality/test_check_dashboard_launch.py`
+
+- Lines/functions/headings: `DashboardLaunchCheckTests`.
+- Old content or behavior: 11 evidence-rule tests.
+- New content or behavior: 15 tests, adding daemon-RPC failure, dead client PID, stale journal, and fresh-live-evidence cases.
+- Reason: prove the new fail-closed rules.
+- Why unrelated behavior is preserved: existing cases are unchanged.
 
 ## File: `docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md`
 
@@ -101,7 +109,7 @@ path is not broken.
 
 - Lines/functions/headings: `GUI launch regression check`.
 - Old content or behavior: required the manual check only.
-- New content or behavior: names `python devscripts/verify-launch.py` as the executable form.
+- New content or behavior: names `python devscripts/check-dashboard-launch.py` as the executable form.
 - Reason: keep the contract and the tool in sync.
 - Why unrelated behavior is preserved: the acceptance criteria are unchanged.
 
@@ -118,7 +126,8 @@ path is not broken.
 | File | Before | After | Why | Reverse |
 |---|---|---|---|---|
 | `devscripts/dev-loop-watch.py` | daemon stderr discarded | daemon output appended to `.dev/dev-loop-console.log` | diagnose the next code-1 exit | `git checkout -- devscripts/dev-loop-watch.py` |
-| `devscripts/verify-launch.py` | absent | executable fail-closed post-GUI check | user-requested repeatable test | `Remove-Item -LiteralPath 'devscripts/verify-launch.py'` |
+| `devscripts/check-dashboard-launch.py` | manifest-state-only evidence | adds daemon RPC, PID liveness, and freshness checks | user-requested repeatable test | `git checkout -- devscripts/check-dashboard-launch.py` |
+| `devscripts/quality/test_check_dashboard_launch.py` | 11 tests | 15 tests | prove the new rules | `git checkout -- devscripts/quality/test_check_dashboard_launch.py` |
 | `docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md` | one recovery + manual checklist | recurrence evidence + automated check | accumulated knowledge | do not delete; append corrections |
 | `docs/specs/dev-loop/launch-feedback.md` | manual check reference | names the executable check | keep contract in sync | `git checkout -- docs/specs/dev-loop/launch-feedback.md` (preserves the earlier uncommitted section only if re-applied) |
 | `docs/regressions/dev-loop/README.md` | Entry 33 recovery-once status | recurrence status | honest index | `git checkout -- docs/regressions/dev-loop/README.md` |
@@ -151,29 +160,29 @@ path is not broken.
 - Owner/category: dev-loop watcher and launch coordinator.
 - Input: authenticated daemon status response, launch report stages, run manifest, process and window identity, journals.
 - Decision: report RPC failure separately from game startup failure; require a fresh terminal stage and live evidence.
-- Output: watcher health lines, daemon exit report, launch report, run manifest, and `verify-launch.py` PASS/FAIL lines.
+- Output: watcher health lines, daemon exit report, launch report, run manifest, and `check-dashboard-launch.py` PASS/FAIL lines.
 - Failure or rejection reason: authenticated status request failed; daemon exited code 1; client exited code 1.
 - Rate limiting: the watcher's existing cadence; no new polling loop was added.
 
 # Validation
 
 - Focused skill paths and results: none loaded; `docs/specs/dev-loop/launch-feedback.md` and the regression entry were the governing documents.
-- Tests and exact commands: `python -m unittest devscripts.quality.test_dev_loop_watch -v` -> 10 tests OK. `python devscripts/verify-launch.py` on the dead run `20261206_184657` -> exit 1 with `run-manifest`, `processes`, and `window` FAIL. `python devscripts/verify-launch.py --launch-dir .dev/launch-reports/2026-12-06T18-39-01.411Z` -> exit 1 with five FAIL checks. A fresh launch was requested through `python devscripts/dev-loop.py --request launch`; its result is recorded under Measured evidence.
-- Build status: the launch path rebuilt the EXE (45 TUs, run `20261206_185832`) because the source was stale; this went through the root dev-loop only. A concurrent game-DLL build by another agent failed compiling `src/audio/music-manager.cpp`; that failure is not this session's change.
-- Runtime or hot-reload evidence: run `20261206_183901`, launch `2026-12-06T18:39:01.411Z`, build ID `2026-12-06T18:38:57.817489Z:825327c9cfaa6fd69260dc740c1542e06f8aff06247156275352d2b51563a916`, server PID 30740, client PID 29224, visible `mimita.exe` window, `network.client.snapshot.applied` in `logs/2026-12-06/20261206_183901/client-01/events.jsonl`.
+- Tests and exact commands: `python -m unittest devscripts.quality.test_dev_loop_watch -v` -> 10 tests OK. `python -m unittest devscripts.quality.test_check_dashboard_launch -v` -> 15 tests OK. `python devscripts/check-dashboard-launch.py --check-only` on the dead 19:03 run -> exit 1 naming the dead client PID, absent window, stale manifest (270.6s), and refused daemon RPC (PID 28136). A launch was requested through `python devscripts/dev-loop.py --request launch`; the dev-loop rebuilt the EXE and launched run `20261206_190303` at 19:03.
+- Build status: the launch path rebuilt the EXE (45 TUs, run `20261206_185832`, `BUILD SUCCESS`, compiled 20, skipped 67, 262 s) because the source was stale; this went through the root dev-loop only. Concurrent game-DLL builds by other agents failed (compile `src/audio/music-manager.cpp`; later `packet_registry_codegen.py`); those failures are not this session's change.
+- Runtime or hot-reload evidence: run `20261206_183901`, launch `2026-12-06T18:39:01.411Z`, build ID `2026-12-06T18:38:57.817489Z:825327c9cfaa6fd69260dc740c1542e06f8aff06247156275352d2b51563a916`, server PID 30740, client PID 29224, visible `mimita.exe` window, `network.client.snapshot.applied` in `logs/2026-12-06/20261206_183901/client-01/events.jsonl`. Later run `20261206_190303` (launch `2026-12-06T19:03:03.564Z`, client PID 29888) also launched with a visible window and snapshots, then its client exited at 19:13:37 with `0xC0000374` heap corruption.
 - Output files: regression detail, issue discussion entry, and this changelog.
 
 # Measured evidence
 
 - Before values: the 18:13 launch had one success; by 18:31 the daemon had 152 consecutive authenticated RPC failures and exited code 1.
-- After values: the 18:39 launch reached `complete/succeeded` in 11.5 s and was healthy with a visible window; by 18:43 the client's last event was 18:42:56.452Z, the client exited code 1, and daemon PID 11352 exited code 1. Daemon 9664 repeated 64 RPC failures and exited code 1 at 18:55:00Z.
-- Timestamps: RPC failure windows 18:40:35-18:42:55Z and up to 18:53:54Z; build failure 18:42:56.464Z.
+- After values: the 18:39 launch reached `complete/succeeded` in 11.5 s and was healthy with a visible window; by 18:43 the client's last event was 18:42:56.452Z, the client exited code 1, and daemon PID 11352 exited code 1. Daemon 9664 repeated 64 RPC failures and exited code 1 at 18:55:00Z. The 19:03 client ran about 10 minutes and then exited at 19:13:37.721Z with `0xC0000374` (heap corruption); daemon 28136 then showed 46 consecutive RPC failures by 19:15.
+- Timestamps: RPC failure windows 18:40:35-18:42:55Z, up to 18:53:54Z, and 19:15Z; build failure 18:42:56.464Z; heap-corruption exit 19:13:37.721Z.
 - Tick/frame/network measurements: host CPU 98-100%, minimum available memory 596 MB during the build (build postmortem); no gameplay-quality metric was claimed.
 
 # Regression review
 
 - Regression entry appended: yes, Entry 33 detail updated.
-- Why this is or is not a confirmed regression: the RPC failures, code-1 exits, and client exit are directly observed and repeated. The daemon exception cause is not proven, so it is not presented as a fixed defect.
+- Why this is or is not a confirmed regression: the RPC failures, code-1 exits, and the client heap-corruption exit are directly observed and repeated. The daemon exception cause and the heap-corruption cause are not proven, so neither is presented as a fixed defect. The heap-corruption signature matches earlier NPC/startup entries that pointed at object-cache incoherence, which is a hypothesis only.
 - Related regression paths: `docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md`; `docs/regressions/dev-loop/process-scan-fallback-REG-2026-11-21.md`.
 
 # Human acceptance
@@ -187,9 +196,9 @@ path is not broken.
 
 - Owner: rl-physics-handoff owns `issue-601b415c9ecc`; plan-payload-npc-vertical made these edits and holds the leases at writing time.
 - Focus: daemon RPC starvation under build load and the daemon code-1 exit.
-- Files to check: `devscripts/dev-loop-watch.py`; `devscripts/verify-launch.py`; `docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md`; `.dev/last-dev-loop-exit.json`; `.dev/dev-loop-watch-22564.log`; `.dev/dev-loop-console.log`.
+- Files to check: `devscripts/dev-loop-watch.py`; `devscripts/check-dashboard-launch.py`; `devscripts/quality/test_check_dashboard_launch.py`; `docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md`; `.dev/last-dev-loop-exit.json`; `.dev/last-game-client-exit.json`; `.dev/dev-loop-watch-22564.log`; `.dev/dev-loop-console.log`.
 - What another agent should not redo: the 18:39 launch trace and the 18:43/18:55 daemon exit correlation.
-- Next exact step: after the watcher restarts with the stderr sink, reproduce a daemon exit under a real build and read the traceback from `.dev/dev-loop-console.log`; fix the owning exception, then rerun `python devscripts/verify-launch.py`.
+- Next exact step: after the watcher restarts with the stderr sink, reproduce a daemon exit under a real build and read the traceback from `.dev/dev-loop-console.log`; fix the owning exception. Separately, investigate the 19:13 client heap corruption starting from a clean-cache rebuild for the current flags identity, then rerun `python devscripts/check-dashboard-launch.py`.
 
 # Automatic evidence
 
@@ -220,9 +229,10 @@ path is not broken.
 
 ```text
  M devscripts/dev-loop-watch.py
+ M devscripts/check-dashboard-launch.py
+ M devscripts/quality/test_check_dashboard_launch.py
  M docs/specs/dev-loop/launch-feedback.md
  M docs/regressions/dev-loop/README.md
-?? devscripts/verify-launch.py
 ?? docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md
 (plus many unrelated pre-existing changes not listed)
 ```
@@ -238,7 +248,8 @@ path is not broken.
 
 ```text
 devscripts/dev-loop-watch.py
-devscripts/verify-launch.py
+devscripts/check-dashboard-launch.py
+devscripts/quality/test_check_dashboard_launch.py
 docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md
 docs/regressions/dev-loop/README.md
 docs/specs/dev-loop/launch-feedback.md

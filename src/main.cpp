@@ -258,7 +258,11 @@ void processAgentCommandQueue(const std::string& queuePath,
                 {"step_index", request.value("step_index", -1)},
                 {"step_count", request.value("step_count", -1)},
                 {"gameplay_ready", gameplayReady},
-                {"not_before_ms", notBeforeMs}};
+                {"not_before_ms", notBeforeMs}, {"host_read_ms", nowMs},
+                {"lateness_ms", nowMs >= notBeforeMs ? nowMs - notBeforeMs : 0}};
+            writeAgentQueueEvent(
+                "dev-loop.command.host-read", requestId,
+                "client host frame consumed queued command", tick, received);
             writeAgentQueueEvent(
                 "dev-loop.command.delivered", requestId,
                 "client consumed queued command", tick, received);
@@ -286,6 +290,8 @@ void processAgentCommandQueue(const std::string& queuePath,
                         "scenario.finished", requestId,
                         "all scenario commands returned", tick, finished);
                 }
+                if (notBeforeMs > 0)
+                    blockedScenarios.insert(scenarioId);
             }
         }
         catch (const std::exception& error)
@@ -363,10 +369,19 @@ void startAgentCommandWatcher(const std::string& queuePath)
 }
 
 void processAgentCommandQueueForDll(const std::string& queuePath,
-                                    uint32_t tick)
+                                    uint32_t clientFrameTick)
 {
     if (queuePath.empty()) return;
     startAgentCommandWatcher(queuePath);
+
+    static std::string activePath;
+    static std::deque<std::string> deferredLines;
+    static std::unordered_set<std::string> reportedDeferredRequests;
+    if (activePath != queuePath) {
+        activePath = queuePath;
+        deferredLines.clear();
+        reportedDeferredRequests.clear();
+    }
 
     std::deque<std::string> pending;
     {
@@ -374,25 +389,75 @@ void processAgentCommandQueueForDll(const std::string& queuePath,
         std::lock_guard<std::mutex> lock(queue.mutex);
         pending.swap(queue.lines);
     }
-    for (const std::string& line : pending) {
+    for (std::string& line : pending)
+        deferredLines.push_back(std::move(line));
+
+    std::deque<std::string> remaining;
+    std::unordered_set<std::string> blockedScenarios;
+    for (const std::string& line : deferredLines) {
         try {
             const nlohmann::json request = nlohmann::json::parse(line);
+            const std::string requestId = request.value("request_id", "");
             const std::string command = request.value("command", "");
-            if (command.empty()) continue;
+            const std::string scenarioId = request.value("scenario_id", "");
+            if (requestId.empty() || command.empty()) {
+                writeAgentQueueEvent(
+                    "dev-loop.command.invalid", requestId,
+                    "host-owned agent queue entry missing request_id or command",
+                    clientFrameTick,
+                    {{"queue_path", queuePath}, {"line", line}});
+                continue;
+            }
+            if (!scenarioId.empty() && blockedScenarios.count(scenarioId)) {
+                remaining.push_back(line);
+                continue;
+            }
+
+            const uint64_t notBeforeMs = request.value("not_before_ms", uint64_t{0});
+            const uint64_t nowMs = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count());
+            if (notBeforeMs > nowMs) {
+                if (reportedDeferredRequests.insert(requestId).second)
+                    writeAgentQueueEvent(
+                        "dev-loop.command.deferred", requestId,
+                        "host-owned command is waiting for its scheduled time",
+                        clientFrameTick,
+                        {{"queue_path", queuePath}, {"command", command},
+                               {"scenario_id", scenarioId},
+                               {"step_id", request.value("step_id", "")},
+                               {"not_before_ms", notBeforeMs},
+                               {"client_tick", clientFrameTick},
+                               {"host_frame_tick", clientFrameTick}});
+                remaining.push_back(line);
+                if (!scenarioId.empty())
+                    blockedScenarios.insert(scenarioId);
+                continue;
+            }
+
             mimita::host::AgentCommandV1 event{};
             std::snprintf(event.command, sizeof(event.command), "%s", command.c_str());
             std::snprintf(event.requestId, sizeof(event.requestId), "%s",
-                          request.value("request_id", "").c_str());
+                          requestId.c_str());
             std::snprintf(event.scenarioId, sizeof(event.scenarioId), "%s",
-                          request.value("scenario_id", "").c_str());
+                          scenarioId.c_str());
             event.stepIndex = request.value("step_index", 0u);
             event.stepCount = request.value("step_count", 0u);
-            event.notBeforeMs = request.value("not_before_ms", uint64_t{0});
+            event.notBeforeMs = notBeforeMs;
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::General, StructuredLevel::Important,
                 "dev-loop.command.host-read", event.requestId,
-                "host-owned frame consumed queued agent command", tick,
-                {{"command", command}}, __FILE__, __LINE__, __func__);
+                "host-owned frame consumed queued agent command", clientFrameTick,
+                {{"command", command}, {"queue_path", queuePath},
+                 {"request_id", requestId}, {"scenario_id", scenarioId},
+                 {"step_id", request.value("step_id", "")},
+                 {"step_index", event.stepIndex}, {"step_count", event.stepCount},
+                 {"not_before_ms", notBeforeMs}, {"host_read_ms", nowMs},
+                 {"lateness_ms", nowMs >= notBeforeMs ? nowMs - notBeforeMs : 0},
+                 {"client_tick", clientFrameTick},
+                 {"host_frame_tick", clientFrameTick}},
+                __FILE__, __LINE__, __func__);
+            reportedDeferredRequests.erase(requestId);
             const bool dispatched =
                 mimita::host::HostRuntime::instance().dispatchAgentCommand(event);
             StructuredLogger::instance().writeEvent(
@@ -400,17 +465,25 @@ void processAgentCommandQueueForDll(const std::string& queuePath,
                 "dev-loop.command.host-dispatched", event.requestId,
                 dispatched ? "agent command dispatched to active generation"
                            : "agent command dispatch failed",
-                tick, {{"command", command}, {"dispatched", dispatched}},
+                clientFrameTick,
+                {{"command", command}, {"dispatched", dispatched},
+                       {"queue_path", queuePath}, {"request_id", requestId},
+                       {"scenario_id", scenarioId},
+                       {"step_id", request.value("step_id", "")}},
                 __FILE__, __LINE__, __func__);
+            // One scheduled command per scenario per host frame prevents an
+            // overdue batch from collapsing distinct steps into one tick.
+            if (notBeforeMs > 0 && !scenarioId.empty())
+                blockedScenarios.insert(scenarioId);
         } catch (const std::exception& error) {
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::General, StructuredLevel::Important,
+            writeAgentQueueEvent(
                 "dev-loop.command.invalid", "agent-queue",
-                "host-owned game command JSON parse failed", tick,
-                {{"queue_path", queuePath}, {"error", error.what()}},
-                __FILE__, __LINE__, __func__);
+                "host-owned game command JSON parse failed", clientFrameTick,
+                {{"queue_path", queuePath}, {"error", error.what()},
+                 {"line", line}});
         }
     }
+    deferredLines = std::move(remaining);
 }
 
 } // namespace
@@ -734,11 +807,13 @@ int main(int argc, char** argv)
                       launchOptions.sessionToken.c_str());
         startup.unlockCursor = gUnlockCursorOnLaunch ? 1u : 0u;
         if (mimita::host::HostRuntime::instance().bootstrapGame(startup)) {
+            std::uint32_t hostFrameTick = 0;
             while (!mimita::host::HostRuntime::instance().gameShouldClose()) {
                 mimita::host::HostRuntime::instance().driveFrame(1.0 / 60.0, nullptr);
+                ++hostFrameTick;
                 processAgentCommandQueueForDll(
                     launchOptions.agentCommandFile,
-                    static_cast<std::uint32_t>(mimita::host::HostRuntime::instance().activeGeneration()));
+                    hostFrameTick);
                 mimita::host::HostRuntime::instance().poll();
             }
             mimita::host::HostRuntime::instance().shutdown();

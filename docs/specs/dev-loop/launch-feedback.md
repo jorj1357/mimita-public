@@ -158,8 +158,8 @@ rows, a queued request, or a request-acceptance event alone is not a pass.
 Authenticated status/launch RPC timeouts MUST be recorded as failed checks with
 the daemon PID and the launch failure stage/code; they must not be inferred as
 game startup failures. The executable form is
-`python devscripts/verify-launch.py` (exit code 0 only when every check
-passes); the manual steps remain for the visual and interactive part.
+`python devscripts/check-dashboard-launch.py` (exit code 0 only when every
+check passes); the manual steps remain for the visual and interactive part.
 
 ## Decision log
 

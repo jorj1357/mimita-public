@@ -149,21 +149,43 @@ Interpretation, labelled:
   new daemon rewrites the state; the watcher trusts cached liveness instead of
   verifying the instance PIDs.
 
-`verify-launch.py` fails this run (client gone, manifest offline, no window),
-which is the intended fail-closed behavior.
+`check-dashboard-launch.py --check-only` fails this run (client gone, manifest
+offline, no window), which is the intended fail-closed behavior.
+
+## Later launch 2026-12-06T19:03Z: client heap corruption
+
+- Direct: launch `2026-12-06T19:03:03.564Z` succeeded (run `20261206_190303`,
+  server PID `3096`, client PID `29888`, visible `mimita.exe` window recorded at
+  19:03:13Z, client snapshots applied).
+- Direct: the client exited at `19:13:37.721Z` with exit code `3221226356`
+  (`0xC0000374`, Windows exception: heap corruption)
+  (`.dev/last-game-client-exit.json`). The earlier code-1 exits are a different
+  signature.
+- Direct: at 19:15 the daemon PID `28136` had 46 consecutive authenticated RPC
+  failures and the watcher still reported `blocked ... active game run or
+  build; preserved`; `check-dashboard-launch.py --check-only` reported client
+  dead, window absent, manifest 270.6 s stale, and the daemon control port
+  refusing connections.
+- Inference, not proven: heap corruption after a long run can come from a
+  stale object/module layout, a signature already recorded for NPC/startup
+  crashes (for example `docs/issues/bug/20261203-server-hits-...` and the
+  cache-incoherence notes). The next discriminating check is a clean-cache
+  rebuild for the current flags identity, then the same launch and
+  `check-dashboard-launch.py`.
 
 ## Repeat this GUI launch check after each GUI test
 
 ### Automated check
 
-`python devscripts/verify-launch.py` is the executable form of this check
-(`--json` for machine output; `--launch-dir` to pin one report). It fails closed
-on: the authenticated daemon status RPC; a fresh terminal launch result; all
-required launch stages without a failure; the live run manifest with matching
-server/client build identity; live PIDs; a visible titled window owned by the
-client PID; a post-launch `network.client.snapshot.applied`; and a fresh server
-journal. Exit code 0 only when every check passes. Keep the manual steps below
-for the visual/interactive part.
+`python devscripts/check-dashboard-launch.py` is the executable form of this
+check (`--check-only` to validate the newest existing report, `--json` for
+machine output). It fails closed on: the authenticated daemon status RPC; a
+fresh terminal launch result; all required launch stages without a failure;
+the live run manifest with matching server/client build identity; live
+server/client PIDs; fresh server/client journals and manifest; a visible titled
+window owned by the client PID; and a post-launch
+`network.client.snapshot.applied`. Exit code 0 only when every check passes.
+Keep the manual steps below for the visual/interactive part.
 
 Run this check after each GUI test that launches or exercises MiMITA, when no
 other human or agent run depends on the same checkout clients. The dashboard's

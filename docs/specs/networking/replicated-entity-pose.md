@@ -1,8 +1,10 @@
 # Replicated entity pose contract
 
-- Status: **TARGET CONTRACT** — agreed 2026-12-06. Rules below are `active`
-  with `Pending: issue-2debbc25f833` until their events/config land; no rule may
-  be called implemented before then.
+- Status: **TARGET CONTRACT** — agreed 2026-12-06. `R-ENTITY-POSE-01` and
+  `R-ENTITY-POSE-07` are implemented and proven on generation 1071
+  (`entity.pose.presented` separation 0; `entity.kinematic.advance` single). The
+  remaining rules still carry `Pending: issue-2debbc25f833` until their events or
+  config land.
 - Owner: networking presentation (client pose sampling) with physics/movement
   (contact) and gamemode owners (cart/objective contact).
 - Companions: [networking](networking.md),

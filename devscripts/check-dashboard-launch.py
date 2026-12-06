@@ -8,6 +8,9 @@ evidence chain:
 - one terminal launch report with ``complete/succeeded``;
 - every required launch stage present and successful;
 - a live run manifest whose server and client are online with one build ID;
+- an authenticated daemon status RPC (the control path that failed in the
+  original incident);
+- live server/client PIDs and fresh server/client journals and manifest;
 - fresh client journal ``network.client.snapshot.applied`` events for the
   launch;
 - a visible top-level MiMITA game window owned by the client process.
@@ -31,7 +34,6 @@ import ctypes
 import datetime
 import json
 import os
-import random
 import socket
 import sys
 import time
@@ -89,6 +91,103 @@ def read_json(path: Path) -> dict:
 def newest_report_id() -> str:
     rows = launch_report.list_reports(ROOT)
     return str(rows[0].get("launch_id") or "") if rows else ""
+
+
+def parse_utc(value: object) -> datetime.datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed.astimezone(datetime.timezone.utc)
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE,
+                                               ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return False
+        try:
+            code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def probe_daemon_status(state: dict, timeout: float) -> tuple[dict | None, str]:
+    """Authenticated status RPC, the control path that failed in the incident."""
+    port = int(state.get("control_port") or 0)
+    token = str(state.get("control_token") or "")
+    if not port or not token:
+        return None, "no control endpoint/token in .dev/state.json"
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as conn:
+            conn.settimeout(timeout)
+            payload = {"token": token, "action": "status",
+                       "request_id": f"dashboard-check-health-{uuid.uuid4().hex[:8]}"}
+            conn.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+            response = json.loads(conn.recv(65536).decode("utf-8"))
+    except socket.timeout:
+        return None, f"status RPC timed out after {timeout:.1f}s"
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        return None, f"status RPC failed: {type(error).__name__}: {error}"
+    if not isinstance(response, dict) or not response.get("accepted"):
+        return None, "status RPC rejected the token/request"
+    status = response.get("state")
+    if not isinstance(status, dict):
+        return None, "status RPC returned no state"
+    return status, ""
+
+
+def last_event_wall_time(path: Path) -> datetime.datetime | None:
+    """Read only the tail of an events journal and parse its last row."""
+    if not path.is_file():
+        return None
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 65536))
+            tail = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in reversed(tail.splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            return parse_utc(row.get("wall_time"))
+    return None
 
 
 def control_request(action: str, timeout: float = 15.0) -> dict:
@@ -225,7 +324,10 @@ else:  # pragma: no cover - Windows is the supported host
 
 
 def validate_evidence(report: dict, stages: list[dict], manifest: dict,
-                      snapshots: dict, window: dict) -> list[str]:
+                      snapshots: dict, window: dict, *,
+                      daemon: dict | None = None,
+                      processes: dict | None = None,
+                      freshness: dict | None = None) -> list[str]:
     """Return every failed acceptance item; an empty list is a pass."""
     failures: list[str] = []
     if report.get("result") != "succeeded":
@@ -313,10 +415,35 @@ def validate_evidence(report: dict, stages: list[dict], manifest: dict,
             f"error={snapshots.get('error') or '-'})")
     if not window.get("visible"):
         failures.append("no visible top-level MiMITA window owned by the client process")
+
+    if daemon is not None and not daemon.get("rpc_ok"):
+        failures.append(
+            f"authenticated daemon status RPC failed for daemon PID "
+            f"{daemon.get('daemon_pid') or '-'} ({daemon.get('detail') or 'unknown'}); "
+            "this is a control-path failure, not a game startup failure")
+
+    if processes is not None:
+        for role in ("server", "client"):
+            if not processes.get(f"{role}_alive"):
+                failures.append(
+                    f"{role} PID {processes.get(f'{role}_pid') or '-'} is not alive "
+                    "even though the manifest says online")
+
+    if freshness is not None:
+        max_age = float(freshness.get("max_age_s") or 0)
+        for name in ("server_journal", "client_journal", "manifest"):
+            age = freshness.get(f"{name}_age_s")
+            if not isinstance(age, (int, float)):
+                failures.append(f"{name} has no timestamp for a freshness check")
+            elif max_age > 0 and age > max_age:
+                failures.append(
+                    f"{name} is stale: last evidence {age:.1f}s old "
+                    f"(max {max_age:.0f}s)")
     return failures
 
 
-def gather_and_validate(report: dict) -> dict:
+def gather_and_validate(report: dict, *, rpc_timeout: float = 5.0,
+                       max_event_age_ms: float = 120000.0) -> dict:
     launch_id = str(report.get("launch_id") or "")
     stages = launch_report.stages(ROOT, launch_id)
     manifest_path, manifest = run_manifest_for(report, stages)
@@ -326,7 +453,35 @@ def gather_and_validate(report: dict) -> dict:
     snapshots = snapshot_evidence(
         str(client.get("journal_path") or ""), launch_id)
     window = visible_window_for(int(client.get("pid") or 0)) if client.get("pid") else {}
-    failures = validate_evidence(report, stages, manifest, snapshots, window)
+    state = read_json(STATE_PATH)
+    daemon_pid = int(state.get("daemon_pid") or 0)
+    daemon_alive = pid_alive(daemon_pid)
+    status, rpc_detail = ((probe_daemon_status(state, rpc_timeout)
+                           if daemon_alive else (None, "daemon process is not alive")))
+    rpc_ok = bool(status and int(status.get("daemon_pid") or 0) == daemon_pid)
+    if status and not rpc_ok:
+        rpc_detail = (f"status RPC answered for PID {status.get('daemon_pid')} "
+                      f"but state.json says {daemon_pid}")
+    daemon = {"daemon_pid": daemon_pid, "rpc_ok": rpc_ok,
+              "detail": rpc_detail if not rpc_ok else ""}
+    server_pid = int(server.get("pid") or 0)
+    client_pid = int(client.get("pid") or 0)
+    processes = {"server_pid": server_pid, "client_pid": client_pid,
+                 "server_alive": pid_alive(server_pid),
+                 "client_alive": pid_alive(client_pid)}
+    now = datetime.datetime.now(datetime.timezone.utc)
+    ages: dict[str, float | None] = {}
+    for name, row in (("server_journal", server), ("client_journal", client)):
+        last = last_event_wall_time(Path(str(row.get("journal_path") or "")))
+        ages[f"{name}_age_s"] = (round((now - last).total_seconds(), 1)
+                                if last else None)
+    manifest_updated = parse_utc(manifest.get("updated_utc"))
+    ages["manifest_age_s"] = (round((now - manifest_updated).total_seconds(), 1)
+                             if manifest_updated else None)
+    freshness = {**ages, "max_age_s": max_event_age_ms / 1000.0}
+    failures = validate_evidence(report, stages, manifest, snapshots, window,
+                                 daemon=daemon, processes=processes,
+                                 freshness=freshness)
     return {
         "launch_id": launch_id,
         "request_id": report.get("request_id") or "",
@@ -336,9 +491,14 @@ def gather_and_validate(report: dict) -> dict:
         "failure_detail": report.get("failure_detail") or "",
         "report_path": str(launch_report.report_dir(ROOT, launch_id)),
         "manifest_path": str(manifest_path),
-        "server_pid": server.get("pid"),
-        "client_pid": client.get("pid"),
+        "daemon_pid": daemon_pid,
+        "daemon_rpc_ok": rpc_ok,
+        "server_pid": server_pid,
+        "client_pid": client_pid,
+        "server_alive": processes["server_alive"],
+        "client_alive": processes["client_alive"],
         "client_journal": client.get("journal_path") or "",
+        "journal_ages_s": {key: value for key, value in ages.items()},
         "snapshots": snapshots.get("matched", 0),
         "window_title": window.get("title", ""),
         "window_visible": bool(window.get("visible")),
@@ -355,9 +515,11 @@ def print_human(summary: dict) -> None:
           f"code={summary['failure_code'] or '-'} stage={summary['failure_stage'] or '-'}")
     print(f"  report:   {summary['report_path']}")
     print(f"  manifest: {summary['manifest_path'] or '-'}")
-    print(f"  server:   pid={summary['server_pid'] or '-'}")
-    print(f"  client:   pid={summary['client_pid'] or '-'} "
+    print(f"  daemon:   pid={summary['daemon_pid'] or '-'} rpc_ok={summary['daemon_rpc_ok']}")
+    print(f"  server:   pid={summary['server_pid'] or '-'} alive={summary['server_alive']}")
+    print(f"  client:   pid={summary['client_pid'] or '-'} alive={summary['client_alive']} "
           f"window={summary['window_title'] or '-'} visible={summary['window_visible']}")
+    print(f"  freshness: {summary['journal_ages_s']}")
     print(f"  snapshot: {summary['snapshots']} matching event(s) in {summary['client_journal'] or '-'}")
     for failure in summary["failures"]:
         print(f"  FAIL: {failure}")
@@ -371,6 +533,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="allow replacing an already-online same-checkout client")
     parser.add_argument("--timeout", type=float, default=120.0,
                         help="seconds to wait for a terminal launch report")
+    parser.add_argument("--rpc-timeout", type=float, default=5.0,
+                        help="authenticated daemon status RPC timeout in seconds")
+    parser.add_argument("--max-event-age-ms", type=float, default=120000.0,
+                        help="maximum journal/manifest evidence age in ms")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
@@ -408,7 +574,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"(request {response.get('_request_id')})", file=sys.stderr)
             return 1
 
-    summary = gather_and_validate(report)
+    summary = gather_and_validate(report, rpc_timeout=args.rpc_timeout,
+                                  max_event_age_ms=args.max_event_age_ms)
     if args.json:
         print(json.dumps(summary, indent=2))
     else:

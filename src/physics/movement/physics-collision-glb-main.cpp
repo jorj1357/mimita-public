@@ -751,7 +751,13 @@ void doGLBTriangleCollisions(
     // backend falls back to this capsule owner. Capture the actual sweep inputs
     // and result while an NPC is descending without world grounding; this is
     // the evidence needed to tell a missed floor candidate from a missed sweep.
-    if (isCurrentEntityNpc() && !groundedThisFrame && p.vel.z < -5.0f)
+    // Gate it to the bottom of the map: a 30 m below-probe on every high fall
+    // cost 56-96 ms in the gen-1071 run and diagnosed nothing for normal falls.
+    const bool nearMapBottom =
+        world.collisionMesh.boundsMin.z > -1.0e5f &&
+        p.pos.z < world.collisionMesh.boundsMin.z + 15.0f;
+    if (isCurrentEntityNpc() && !groundedThisFrame && p.vel.z < -5.0f &&
+        nearMapBottom)
     {
         static std::unordered_map<std::string, uint32_t> lastFallSampleTick;
         const uint32_t tick = static_cast<uint32_t>(p.movementSimulationTick);

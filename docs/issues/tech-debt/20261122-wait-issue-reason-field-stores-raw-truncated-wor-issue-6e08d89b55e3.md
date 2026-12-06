@@ -573,3 +573,15 @@ OCCURRENCE (build-wait-reviewer, read-only). Same reason-slice and stale-identit
 Occurrence on wait game-dll-build:2026-12-06T05:23:09.718Z (issue-3eae859b7f85): evidence.reason is again a mid-JSON tail ('struction","raw":"tree CFG construction : 0.08 ( 0%) 11M ( 1%)",..."progress_write_ms":11.301,"record_overhead_ms":11.938}'), not a readable stage summary. Same root: dev-loop.py _record_game_build_output stores line.rstrip()[-240:] in game_build_detail; check_wait_budget copies it verbatim. Stale identity also recurs: evidence.build_id=2026-12-06T01:10:15.187977Z (last completed artifact) and generation=null while the in-flight attempt was game-dll-20261206T052309848422Z-714257, generation 1061, source_generation 15; that attempt SUCCEEDED in 90.968 s. No duplicate issue filed; no fix claimed. Reviewer: build-wait-reviewer.
 
 Evidence: {"build_attempt_id": "game-dll-20261206T052309848422Z-714257", "build_outcome": "success", "build_total_seconds": 90.968, "evidence_build_id": "2026-12-06T01:10:15.187977Z", "evidence_generation": null, "generation": 1061, "issue": "issue-3eae859b7f85", "reason_readable": false, "source_generation": 15, "wait_id": "game-dll-build:2026-12-06T05:23:09.718Z"}
+
+## Agent suggestion
+
+### 2026-12-06T19:37:24.043Z — build-wait-reviewer
+
+Related exe-build variant of the unreadable reason field (build-wait-reviewer, 2026-12-06, read-only). Wait issue issue-6ebd9213279f recorded reason "compiling 0/0 [CXX] src\hot-reload\module-host.cpp" (dev-loop.wait.over_budget DEV_RUNTIME_0cb0ac608b54464699c496275e7454c0, 18:59:38.123Z, run 20261206_185832). The game-build tail truncation described here is a different producer, but the symptom is the same class: a reviewer cannot read progress from the reason. dev-loop.py:4135-4140 composes "compiling {compiled}/{total}" from the progress payload and defaults both values to 0 when counts are absent, so the exe-build reason can read 0/0. The prior exe-build occurrence (issue-7958a43fdd48) showed "2/45", so the form varies. Suggestion: define one reason-field contract for wait evidence - never emit 0/0, fall back to the last known counts or omit the counter when unknown. Smallest check: the next exe-build over-budget reason shows either nonzero counts or no counter.
+
+## Agent suggestion
+
+### 2026-12-06T21:51:07.037Z — build-wait-reviewer
+
+Occurrence on wait game-dll-build:2026-12-06T21:11:11.949Z (issue-85f5c3be6956, attempt game-dll-20261206T211112080585Z-042bb5, generation 1084, source_generation 44): evidence.reason is AGAIN a mid-JSON tail beginning 93.77,"build_attempt_id" and ending record_overhead_ms:18.559, not a readable stage summary. Stale identity also recurs: evidence.build_id=2026-12-06T19:03:00.569282Z (last successful artifact) and generation=1082 (last published), while the in-flight attempt was 042bb5 / generation 1084; that attempt SUCCEEDED in 74.11 s. Root unchanged: dev-loop.py _record_game_build_output stores line.rstrip()[-240:] in game_build_detail; check_wait_budget copies it verbatim and records self.latest_build/self.game_build_generation. No duplicate issue filed; no fix claimed. Reviewer: build-wait-reviewer.

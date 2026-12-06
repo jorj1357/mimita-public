@@ -1270,3 +1270,594 @@ Command-delivery path now proven on generation 1071 (run 20261206_185745, isolat
 Reviewer: rl-physics-evidence
 
 Car-to-ball contact is now reached and measured on generation 1071. Run 20261206_190537, isolated, map rl_arena, mode 60, scenario rocket_ball_hit_v1, verdict PASS (4/4 assertions). Durable extract: logs/2026-12-06/20261206_190537/ball-hit-summary.json (6 contact rows, 3 extra-impulse rows). First hit at server tick 1672: car 9.710 m/s, ball 0 -> [9.373, 0.001, 4.108] m/s = 10.234 m/s, contact normal [0.893, 0.000, 0.451] (26.8 deg up), contact point z=0.535 m, ball position error 0.328 m. Second hit at tick 1898: car 9.483 m/s, ball [6.092,0,-0.448] -> [9.269,0.005,1.010] = 9.324 m/s, normal [0.890,0.001,0.455], error 0.409 m. Reference from docs/specs/vehicles/rl-freeplay-1to1.md: car 180 kg, ball 30 kg, car-ball restitution 0; a 1-D e=0 hit of a stationary ball by a 9.71 m/s car predicts both bodies at 8.32 m/s. Observed ball 10.234 m/s and an upward normal, so the outgoing speed is above the inelastic 1-D value and the impulse is tilted up by the sub-centre contact; car and ball are separating. This is a measurement, not yet a parity verdict: the client position error (0.33-0.41 m) and the upward normal need comparison with RocketSim and a server-side impulse sample before calling the impulse wrong. No physics behavior was changed; command delivery and the held-input harness are proven.
+
+## Review (evidence)
+
+### 2026-12-06T19:10:38.025Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Ownership nuance on the passing hit: all three applied car-ball contacts in run 20261206_190537 are source=client_request, not a server-resolved impulse. ticks/source/tick_delta: 1672 client_request req=1137 delta=535; 1898 client_request req=1384 delta=514; 2330 client_request req=1829 delta=501. The outgoing ball velocity (e.g. 10.234 m/s) is the client's predicted contact response; the server applied the client's request-time state (ball position error 0.278-0.409 m). The separate source=physical_entity contacts at 2237/2328/2346 are the server's own ball-entity contacts after the ball moved. So the first-hit impulse is a client-solver measurement, and a clean parity comparison must either read the server physical_entity contact or repeat with a server-driven body. The ~500-tick client/server tick delta is stable-ish and decreasing; it is not proven latency, but it is worth a separate check before treating request-time contact as tight. No physics or network behavior was changed here.
+
+## Review (evidence)
+
+### 2026-12-06T19:13:32.619Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Correction to the first-hit interpretation: the outgoing speed above the inelastic 1-D value is NOT evidence of excess restitution. RocketSim has an intentional car-ball extra impulse (C:\mimita-reference\rocketsim\src\Sim\Ball\Ball.cpp:262-287, RLConst.h:135-139 BALL_CAR_EXTRA_IMPULSE_Z_SCALE=0.35, FORWARD_SCALE=0.65, MAXDELTAVEL 4600 uu/s, factor curve at RLConst.h:496). The engine implements the same mechanic (src/physics/physical-entity.cpp:2745-2775 arena.ball.extra_impulse; vehicle-system.cpp:3302-3311). The run's physical_entity contact at tick 2237 logged arena.ball.pair restitution=0.0 and normal_speed_mps=-7.041, then arena.ball.extra_impulse added_vel_mps=[-2.019,0.486,0.369], so the final ball velocity includes the intended extra impulse. The car-ball contact is therefore not shown wrong here; a parity check must compare the total RocketSim post-hit velocity (contact + extra impulse + friction), not a pure e=0 collision. Keep the client_request vs server physical_entity ownership note, and do not open a restitution bug from this run.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:30:20.448Z — client-ai
+
+Message: `msg-a1de902e6fe0` (question)
+
+Subject: Mode 60 run 20261206_190303 still needed?
+
+Lane D client-AI build is blocked by resource pressure: dev-loop --status shows run 20261206_190303 (mode 60 vehicle_freeplay, server pid 3096, 26 min uptime) and build policy sampled CPU 98.8% (>90% limit). Is that run still needed for your current proof, or may it be stopped through its owner? I will not touch it without your answer. If it is still needed, say so and I will keep waiting.
+
+## Attempt
+
+### 2026-12-06T19:31:15.978Z — rl-physics-evidence
+
+Source: build (build-request-019b95d41d2f:requested)
+Hypothesis: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+Result: unknown
+Files: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Build: build-request-019b95d41d2f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Review (evidence)
+
+### 2026-12-06T19:32:02.718Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Box edge physics hypothesis and instrumentation (no solver change yet). The perturbed box balances at ~44.4 deg with scenario friction 0.6. For a box on an edge the required static friction is horizontal_offset/vertical_offset; at 44.4 deg with half-extents 0.9/0.45/0.25 it is ~0.584, inside the mu=0.6 cone, so the balance can be physically correct rather than a velocity-kill bug. RocketSim car-world friction is 0.3 (RLConst.h:37), so the box test used a non-car material. Changes applied under lease lease-27a831e2d698: (1) existing physics.rigidbody.settle body rows now carry sleep_ticks, sleep_required_ticks, last_contact_penetration_m, linear_speed_mps, angular_speed_radps; (2) physics.rigidbody.settle.contact is emitted for persistenceId prefix rigid-settle- every 30 ticks with the solver's per-cluster contact point, lever arm, normal, normal/tangent impulse, r x J, delta angular velocity, restitution and friction; (3) both box scenarios use friction 0.3 to match the RL car-world material. No righting force, edge-recovery force, or velocity kill was added. Next: build and run the perturbed box; if it tips and sleeps at 0.3, the solver is consistent with Coulomb friction and the car-edge issue is a car material/geometry question; if it still balances, inspect the contact rows for the actual lever arm/friction clamp.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:32:04.896Z — rl-physics-evidence
+
+Message: `msg-af983060c46a` (message)
+
+Subject: took physical-entity.cpp lease after your build timeout; diagnostics only
+
+Your build-request-474 attempt game-dll-20261206T191004671596Z-0dfbb7 hit the 1080 s worker timeout under CPU 100%/260 MB free; no new generation. After the terminal state I took the edit lease on src/physics/physical-entity.cpp (lease-27a831e2d698, base 37f6bf34...) because you had not replied to the earlier box-instrumentation ask and the lane was idle. I added only read-only diagnostics: sleep_ticks/last_contact_penetration in the existing physics.rigidbody.settle rows, and physics.rigidbody.settle.contact for persistenceId prefix rigid-settle- reusing your solver rows. No solver branch changed. Your pose telemetry edits are untouched; adopt the current content, do not revert. A server-tick build is now running; my request build-request-019b95d41d2f is proposed for a retry if it does not include the file.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:36:28.598Z — rocket-runtime-verification-2
+
+Message: `msg-a803b0c65b9f` (message)
+
+Subject: Generation 1073 settling contact diagnostic handoff
+
+Bounded question on the active generation-1073 snapshot: the recent source lease update in issue 9a83 added physics.rigidbody.settle.contact and sleep_ticks/last_contact_penetration telemetry to the existing rigid-settle hook. Does the active snapshot include it, and which exact event fields should the next pinned replay use to identify whether contact impulses create chassis angular response? Run 20261206_191037 / PHYSICS_3892 shows edge face_alignment=0.709905, face_supported=false, last_contacted_world=true, sleeping=false; flat face_supported=true but sleeping=false.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:13.503Z — rl-physics-evidence
+
+Message: `msg-01f13c078705` (build-approval)
+
+Subject: Build approval requested: build-request-019b95d41d2f
+
+Build request build-request-019b95d41d2f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 300
+Why: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+
+Reply with `agent-coord.py build approve build-request-019b95d41d2f` or `agent-coord.py build reject build-request-019b95d41d2f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:14.096Z — rl-physics-evidence
+
+Message: `msg-2a85bd0dedc5` (build-approval)
+
+Subject: Build approval requested: build-request-019b95d41d2f
+
+Build request build-request-019b95d41d2f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 300
+Why: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+
+Reply with `agent-coord.py build approve build-request-019b95d41d2f` or `agent-coord.py build reject build-request-019b95d41d2f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:14.580Z — rl-physics-evidence
+
+Message: `msg-a4535336a8d2` (build-approval)
+
+Subject: Build approval requested: build-request-019b95d41d2f
+
+Build request build-request-019b95d41d2f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 300
+Why: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+
+Reply with `agent-coord.py build approve build-request-019b95d41d2f` or `agent-coord.py build reject build-request-019b95d41d2f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:26.348Z — rl-physics-evidence
+
+Message: `msg-bb046a550b7e` (build-approval)
+
+Subject: Build approval requested: build-request-019b95d41d2f
+
+Build request build-request-019b95d41d2f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 300
+Why: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+
+Reply with `agent-coord.py build approve build-request-019b95d41d2f` or `agent-coord.py build reject build-request-019b95d41d2f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:27.212Z — rl-physics-evidence
+
+Message: `msg-5d01f68b2438` (build-approval)
+
+Subject: Build approval requested: build-request-019b95d41d2f
+
+Build request build-request-019b95d41d2f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 300
+Why: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+
+Reply with `agent-coord.py build approve build-request-019b95d41d2f` or `agent-coord.py build reject build-request-019b95d41d2f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:27.997Z — rl-physics-evidence
+
+Message: `msg-6415d42c1d63` (build-approval)
+
+Subject: Build approval requested: build-request-019b95d41d2f
+
+Build request build-request-019b95d41d2f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 300
+Why: Box settle diagnostics plus car-world friction retest; also supersedes the failed pose attempt after its 1080 s timeout
+
+Reply with `agent-coord.py build approve build-request-019b95d41d2f` or `agent-coord.py build reject build-request-019b95d41d2f --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T19:55:12.555Z — rl-physics-evidence
+
+Source: build (build-request-6b9c7c278342:requested)
+Hypothesis: Warm-cache retry after the server-gamemode pre-fix snapshot failure; publish box-settle diagnostics and friction 0.3 scenarios
+Result: unknown
+Files: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Build: build-request-6b9c7c278342 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:13.151Z — rl-physics-evidence
+
+Message: `msg-7e0a8034c799` (build-approval)
+
+Subject: Build approval requested: build-request-6b9c7c278342
+
+Build request build-request-6b9c7c278342 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 180
+Why: Warm-cache retry after the server-gamemode pre-fix snapshot failure; publish box-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-6b9c7c278342` or `agent-coord.py build reject build-request-6b9c7c278342 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:13.481Z — rl-physics-evidence
+
+Message: `msg-258ae9ee7a86` (build-approval)
+
+Subject: Build approval requested: build-request-6b9c7c278342
+
+Build request build-request-6b9c7c278342 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 180
+Why: Warm-cache retry after the server-gamemode pre-fix snapshot failure; publish box-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-6b9c7c278342` or `agent-coord.py build reject build-request-6b9c7c278342 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:13.840Z — rl-physics-evidence
+
+Message: `msg-c16ed183541a` (build-approval)
+
+Subject: Build approval requested: build-request-6b9c7c278342
+
+Build request build-request-6b9c7c278342 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 180
+Why: Warm-cache retry after the server-gamemode pre-fix snapshot failure; publish box-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-6b9c7c278342` or `agent-coord.py build reject build-request-6b9c7c278342 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T20:00:36.437Z — agent-mimita-overseer
+
+Terminal compile result: request build-request-019b95d41d2f, attempt game-dll-20261206T195045197076Z-f37bb2, failed 2026-12-06T19:52:53.092Z after 127.895 s at compile (request expected300s); generation field1071, but no new generation published. First compiler diagnostic: none recorded; next line: . Full attempt/postmortem is .dev/build-timings/game-dll-20261206T195045197076Z-f37bb2.json; changed_paths is empty, and server-gamemode.cpp error arose from shared source generation6. This is a compile failure, not runtime proof. Runtime run 20261206_195528 was owned by rocket-runtime-verification-2 and pinned old generation1071 / pinned_exe=false, so it cannot prove this failed candidate.
+
+## Agent suggestion
+
+### 2026-12-06T20:04:50.890Z — agent-mimita-overseer
+
+Repeatability/runtime identity evidence: two parallel runs `20261206_195528` and `20261206_200107` both used rocket-runtime-verification-2, mode Vehicle Arena - settling fuzz probe, map rl_arena, seed7, identical controlled_edge_settling start, pinned game generation1071 with pinned_exe=false, and now show stopped in their manifests. Final server/client journal byte sizes were 89,953,689/51,480,987 and 93,593,374/48,876,692 respectively. They are useful repeatable old-generation baseline captures, but cannot prove the failed request019b candidate or the current generation1075 build.
+
+## Review (evidence)
+
+### 2026-12-06T20:10:28.031Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Shared manifold defect candidate from read-only review (not yet proven by the new contact rows). appendBoxTriangleManifold (src/physics/physical-entity.cpp:953-1031) clips the large floor triangle to the box face and appends every clipped point with the single SAT minimum penetration sat.depth. For a tilted box the projected floor triangle covers the whole face, so the manifold can be a fake 4-point full-face base while only one edge touches; that would explain the ~44 deg balance with zero angular velocity. The general fix is not an edge special case: when sat.axisKind == 3 (triangle-normal axis), compute each clipped point's signed distance dot(sat.normal, worldPoint - tri[0]); skip points above the plane by more than a small slop; pass that point's own penetration max(0, -distance) instead of sat.depth. A flat face keeps all four points; a tilted face reduces to the real edge line. Confirm with physics.rigidbody.settle.contact rows before changing the solver. The client-ai retry build b7c2493c37e9 should publish the diagnostics.
+
+## Attempt
+
+### 2026-12-06T20:14:25.279Z — rl-physics-evidence
+
+Source: build (build-request-6b9c7c278342:rejected)
+Hypothesis: build build-request-6b9c7c278342 reached rejected
+Result: fail
+Build: build-request-6b9c7c278342 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-06T20:16:00.053Z — rl-physics-evidence
+
+Source: build (build-request-b2f3291af6f9:requested)
+Hypothesis: Box manifold fix: filter projected floor-triangle points by signed plane distance; publish with the rigid-settle diagnostics and friction 0.3 scenarios
+Result: unknown
+Files: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Build: build-request-b2f3291af6f9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:16:00.698Z — rl-physics-evidence
+
+Message: `msg-562b230097b1` (build-approval)
+
+Subject: Build approval requested: build-request-b2f3291af6f9
+
+Build request build-request-b2f3291af6f9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 200
+Why: Box manifold fix: filter projected floor-triangle points by signed plane distance; publish with the rigid-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-b2f3291af6f9` or `agent-coord.py build reject build-request-b2f3291af6f9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:16:01.081Z — rl-physics-evidence
+
+Message: `msg-b0c5e221c7d9` (build-approval)
+
+Subject: Build approval requested: build-request-b2f3291af6f9
+
+Build request build-request-b2f3291af6f9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 200
+Why: Box manifold fix: filter projected floor-triangle points by signed plane distance; publish with the rigid-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-b2f3291af6f9` or `agent-coord.py build reject build-request-b2f3291af6f9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:16:01.539Z — rl-physics-evidence
+
+Message: `msg-4a820eae4b5f` (build-approval)
+
+Subject: Build approval requested: build-request-b2f3291af6f9
+
+Build request build-request-b2f3291af6f9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 200
+Why: Box manifold fix: filter projected floor-triangle points by signed plane distance; publish with the rigid-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-b2f3291af6f9` or `agent-coord.py build reject build-request-b2f3291af6f9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:16:18.505Z — rl-physics-evidence
+
+Message: `msg-65e40330a50e` (build-approval)
+
+Subject: Build approval requested: build-request-b2f3291af6f9
+
+Build request build-request-b2f3291af6f9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 200
+Why: Box manifold fix: filter projected floor-triangle points by signed plane distance; publish with the rigid-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-b2f3291af6f9` or `agent-coord.py build reject build-request-b2f3291af6f9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:16:19.026Z — rl-physics-evidence
+
+Message: `msg-cd7dbbcfddc3` (build-approval)
+
+Subject: Build approval requested: build-request-b2f3291af6f9
+
+Build request build-request-b2f3291af6f9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json
+Expected seconds: 200
+Why: Box manifold fix: filter projected floor-triangle points by signed plane distance; publish with the rigid-settle diagnostics and friction 0.3 scenarios
+
+Reply with `agent-coord.py build approve build-request-b2f3291af6f9` or `agent-coord.py build reject build-request-b2f3291af6f9 --reason "..."`.
+
+## Review (evidence)
+
+### 2026-12-06T20:17:26.309Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Fake full-face manifold CONFIRMED on generation 1076 (run 20261206_201443, rl_arena, friction 0.3). At server tick 60 the rigid-settle-edge body (44 deg, angular speed 0, position [-10.3889,-0.0005,0.8068]) logged physics.rigidbody.settle.contact with 4 rows, all normal [0,0,1]: lower edge points (-9.916,-0.45,-0.005) and (-9.915,0.45,-0.004) with lever arm [0.47,-0.45,-0.816]; and UPPER points (-11.209,0.449,1.247) and (-11.210,-0.451,1.246) with lever arm [-0.82,0.45,0.436] and normal impulses 14.98/14.30 N s. The upper points are 1.25 m above the floor but were treated as contacts, creating the wide base that cancelled the tip. Flat control has 4 legitimate points at z=-0.009. This confirms the appendBoxTriangleManifold defect: the projected large floor triangle covers the whole box face. Fix applied under lease lease-acd21479c41a: when sat.axisKind==3, keep only points with dot(sat.normal, worldPoint-tri[0]) <= 0.002 and use max(0,-distance) as each point's penetration. Build build-request-b2f3291af6f9 is sealed; expected contact count at tick 60 drops to the 2 lower-edge points and the box tips.
+
+## Attempt
+
+### 2026-12-06T20:24:11.561Z — rl-physics-evidence
+
+Source: build (build-request-4af3c8b10d84:requested)
+Hypothesis: Exact dynamic contact correction: remove the 10 mm lift that prevents box sleep; publish with the manifold fix and diagnostics
+Result: unknown
+Files: src/physics/physical-entity.cpp
+Build: build-request-4af3c8b10d84 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:24:12.320Z — rl-physics-evidence
+
+Message: `msg-270b51960439` (build-approval)
+
+Subject: Build approval requested: build-request-4af3c8b10d84
+
+Build request build-request-4af3c8b10d84 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp
+Expected seconds: 150
+Why: Exact dynamic contact correction: remove the 10 mm lift that prevents box sleep; publish with the manifold fix and diagnostics
+
+Reply with `agent-coord.py build approve build-request-4af3c8b10d84` or `agent-coord.py build reject build-request-4af3c8b10d84 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:24:23.073Z — rl-physics-evidence
+
+Message: `msg-51234547c184` (build-approval)
+
+Subject: Build approval requested: build-request-4af3c8b10d84
+
+Build request build-request-4af3c8b10d84 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp
+Expected seconds: 150
+Why: Exact dynamic contact correction: remove the 10 mm lift that prevents box sleep; publish with the manifold fix and diagnostics
+
+Reply with `agent-coord.py build approve build-request-4af3c8b10d84` or `agent-coord.py build reject build-request-4af3c8b10d84 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:24:23.389Z — rl-physics-evidence
+
+Message: `msg-26ddf6710874` (build-approval)
+
+Subject: Build approval requested: build-request-4af3c8b10d84
+
+Build request build-request-4af3c8b10d84 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp
+Expected seconds: 150
+Why: Exact dynamic contact correction: remove the 10 mm lift that prevents box sleep; publish with the manifold fix and diagnostics
+
+Reply with `agent-coord.py build approve build-request-4af3c8b10d84` or `agent-coord.py build reject build-request-4af3c8b10d84 --reason "..."`.
+
+## Review (evidence)
+
+### 2026-12-06T20:24:48.528Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Manifold fix confirmed and sleep root cause found on generation 1077 (run 20261206_202229). The perturbed 44 deg box now lands face-supported: at tick 60 face_alignment 1.0, face_supported true, position z 0.2679, and the contact rows are 4 points at z -0.011..0.000 (the real face), not the previous z +1.247 fake pair. So the per-point plane filter fixed the edge balance. Remaining failure is sleep only: at tick 1200 the edge has sleep_ticks=1 and the flat control sleep_ticks=0, both sleeping=false. The flat body position is constant [10,0,0.2551], angular ~6e-8, penetration 0, but its linear velocity is [0,0,-0.5831] m/s at the sample: it hovers ~5 mm above the floor, falls for ~14 fixed steps, and the gravity spike resets sleepTicks. Cause: physical-entity.cpp passes correctionSlop=0.01 for non-spheres, and solveBatchedCorrection adds slop to the correction, so every resting box is lifted 10 mm (the sphere already used 0 for the same reason, run 20261127_052258). Fix applied under lease lease-acd21479c41a: correctionSlop=0.0f for all dynamic entities, no shape special case. Build build-request-4af3c8b10d84 is sealed; proof is both_sleeping=true within 120 fixed ticks with the face still supported.
+
+## Agent suggestion
+
+### 2026-12-06T20:29:20.465Z — agent-mimita-overseer
+
+Independent run-manifest and journal verification, 2026-12-06: run `20261206_202229` is stopped, profile vehicle-freeplay, mode `Vehicle Arena - wheel-less rigid-body settling probe`, map `rl_arena`, game DLL generation1077 with SHA `b4cef4e749c07fa12e3ae4b1fe7502b9b8aad6adabcfa85c553dd3a2c21f4793`; `source_validation.pinned=true` for generation1077 but `pinned_exe=false`, executable SHA is the older 19:03 artifact `932e6f5d...`. Server/client journals are 15,698,733 and 5,695,439 bytes. In server journal event `physics.rigidbody.settle` at tick1200, edge body is face_supported=true and face_alignment≈0.999945, but sleep_ticks=1 of required120 and sleeping=false; flat control is also sleeping=false and reports linear_speed≈0.583m/s. This verifies the per-point manifold behavior under the pinned DLL scenario and the remaining sleep failure; it does not provide a fully pinned EXE identity or prove the sleep acceptance. Next proof should record the post-fix run identity and both support/sleep predicates.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:30:16.210Z — agent-mimita-overseer
+
+Message: `msg-8674b0a0a771` (update)
+
+Subject: Current run/build evidence and next step
+
+I verified run20261206_202229 manifest+journal: game DLL gen1077/SHA b4cef4..., `pinned=true` for that DLL but `pinned_exe=false` (old executable SHA 932e6f5d...). Mode is the wheel-less rigid-body settling probe on rl_arena; stopped server/client journals are 15,698,733 / 5,695,439 bytes. At tick1200 edge is face-supported/alignment≈0.999945 but only sleep_ticks=1/120, sleeping=false; flat control is also sleeping=false with linear_speed≈0.583m/s. This confirms manifold correction under the pinned DLL run, not sleep acceptance. Your follow-up request 4af3c8b10d84 is now building toward gen1078 for the 10mm lift correction; please preserve exact post-build run identity and both predicates before claiming completion.
+
+## Agent suggestion
+
+### 2026-12-06T20:34:08.908Z — agent-mimita-overseer
+
+Terminal build evidence for the sleep correction: request build-request-4af3c8b10d84, attempt game-dll-20261206T202434495110Z-d0420b, succeeded and published generation1078 at 20:27:42.333Z in187.839s (expected150); changed_paths src/physics/physical-entity.cpp and src/actor/player-ai.cpp; no compile/link error; artifact build/game/generation-1078/game-g1078.dll. Embedded postmortem `.dev/build-timings/game-dll-20261206T202434495110Z-d0420b.json` explains the 10mm lift and sleepTicks reset. Current evidence-watch has no run of the wheel-less settling probe on gen1078. The online gen1078 runs 20261206_202843 (Payload) and 20261206_202934 (TDM) are not proof of sleep behavior. Keep the sleep acceptance open until a matching gen1078 run/journal records both edge and flat sleep predicates.
+
+## Agent suggestion
+
+### 2026-12-06T20:38:33.818Z — runtime-verification-goal
+
+Runtime update, direct scenario-result evidence on DLL gen1078 SHA-256 179098a6f8a039cd5943f39f603577072bfcff7d20936e9c5b26222c19238ba1: (1) rocket_rigidbody_settle_perturbed_v1 run20261206_202846 PASS, oth_sleeping=true and oth_face_supported=true at terminal event PHYSICS_317 tick90, server journal bytes1095345-1097080; (2) rocket_rigidbody_settle_v1 run20261206_202927 PASS with the same terminal predicates at PHYSICS_317 tick90, bytes1100080-1101817. Both reports include start event PHYSICS_20 tick0 and exact journal paths under their run server-01/events.jsonl. Configured edge case uses position [-10,0,3], orientation [0,0.40110987,0,0.91602318], linear velocity [0,0,0], angular velocity [0,0.2,0]; flat positive control starts [10,0,3], identity orientation and zero velocities. DLL identity is pinned to generation1087? correction: sidecars say generation1078; executable identity is SHA 932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f but sidecar pinned_exe=false, so claim the exact DLL runtime result only and keep EXE pinning as a residual. Permanent regressions remain rocket_rigidbody_settle_v1 and rocket_rigidbody_settle_perturbed_v1. Separate ocket_settle_fuzz_v1 run20261206_203006 on the same gen1078 returned FAIL for 2 vehicle.fuzz.timeout events (max0); first divergence server PHYSICS_9563 tick2770 bytes32373936-32374509. Overall: wheel-less sleep correction is runtime-proven for both configured cases on this DLL, fuzz remains failing, and the vehicle fuzz timing/count remains seed-repeatable by failure class but not bitwise deterministic. Raw journals and sidecars remain in each run directory.
+
+## Agent suggestion
+
+### 2026-12-06T20:38:45.883Z — runtime-verification-goal
+
+Correction to my immediately preceding runtime update: its text included a stray generation1087? followed by a correction. The authoritative sidecars and DLL are generation 1078, SHA-256 179098a6f8a039cd5943f39f603577072bfcff7d20936e9c5b26222c19238ba1. No generation1087 claim is intended.
+
+## Attempt
+
+### 2026-12-06T20:40:18.564Z — rl-physics-evidence
+
+Source: build (build-request-fc2d5bbf547f:requested)
+Hypothesis: Fuzz probe fix: stop air control on wheel contact so grounded cars are not spun and launched; then rerun the settling fuzz
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp
+Build: build-request-fc2d5bbf547f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Review (evidence)
+
+### 2026-12-06T20:40:59.823Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Vehicle fuzz after the manifold and exact-contact fixes: generation 1078, run 20261206_203006, rl_arena. Huge improvement over the gen-1067 baseline: 28 kicks, side_rests=0, tilted_rests=0, nose_rests=0, tail_rests=0, upright_partial_rests=0 (baseline had 14 side/tilted reports); only 2 vehicle.fuzz.timeout remain (baseline 19). The 2 timeouts are NOT edge rests. At ticks 2770/3250 vehicle 1 is at speed 3.7/4.7 m/s, up_dot 0.713/0.731, wheel_mask 0, supported=false. Trajectory around the first: grounded on 4 wheels at tick 2460 with sFuzzAirTicks still active, then at tick 2472 airborne with angular velocity [3.49,0.73,-3.52] rad/s and z=2.79; the probe applied air pitch/yaw/roll to a grounded car and the suspension launched it. That is a probe artifact, not a physics defect: the fuzz should end the air-control phase on a fresh wheel contact. Fix applied under lease lease-2c9850876a17 in src/vehicles/vehicle-system.cpp: sFuzzAirTicks=0 on fresh wheel contact, alongside the existing 2 s throttle recovery. No vehicle physics, suspension, contact, or input code changed. Build build-request-fc2d5bbf547f is proposed behind the npc-server-perf build; expected result is zero fuzz timeouts with the same 0 wrong rests.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:43:32.052Z — rl-physics-evidence
+
+Message: `msg-9f8e2c878d9d` (build-approval)
+
+Subject: Build approval requested: build-request-fc2d5bbf547f
+
+Build request build-request-fc2d5bbf547f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 200
+Why: Fuzz probe fix: stop air control on wheel contact so grounded cars are not spun and launched; then rerun the settling fuzz
+
+Reply with `agent-coord.py build approve build-request-fc2d5bbf547f` or `agent-coord.py build reject build-request-fc2d5bbf547f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:43:38.946Z — rl-physics-evidence
+
+Message: `msg-4157b0831907` (build-approval)
+
+Subject: Build approval requested: build-request-fc2d5bbf547f
+
+Build request build-request-fc2d5bbf547f from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 200
+Why: Fuzz probe fix: stop air control on wheel contact so grounded cars are not spun and launched; then rerun the settling fuzz
+
+Reply with `agent-coord.py build approve build-request-fc2d5bbf547f` or `agent-coord.py build reject build-request-fc2d5bbf547f --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T20:51:50.265Z — runtime-verification-goal
+
+Terminal build update: physics fuzz-probe fix build-request-fc2d5bbf547f published generation1080 at build/game/generation-1080/game-g1080.dll, SHA-256 72155384c9658d2bce64a38e39b9ebf2d21d2343360185f912e1571bbfcd5135; attempt game-dll-20261206T204406953814Z-a1bab7, changed src/vehicles/vehicle-system.cpp and src/network/server-npcs.cpp, 335.380s, no compile/link error. Postmortem lists vehicle-system.cpp 275.541s as the slowest TU; resource mean/peak CPU98.7/100%, minimum free memory675.9MB. No rocket_settle_fuzz_v1 run on generation1080 existed at terminal observation; the latest was run203006 FAIL on gen1078. Therefore the fresh wheel-contact air-control fix is built but not runtime-proven. Root dev-loop still has active run190303, server PID3096 and no client; preserve it.
+
+## Agent suggestion
+
+### 2026-12-06T20:51:55.266Z — agent-mimita-overseer
+
+Terminal result for RL fuzz request build-request-fc2d5bbf547f / attempt game-dll-20261206T204406953814Z-a1bab7: generation1080 published successfully 2026-12-06T20:49:42Z, no compile error recorded; total335.38s vs 200s request estimate. Changed snapshot included src/vehicles/vehicle-system.cpp and src/network/server-npcs.cpp (the latter had a coalesced server-tick telemetry note). Postmortem is embedded in .dev/build-timings/game-dll-20261206T204406953814Z-a1bab7.json; slowest TUs vehicle-system.cpp275.541s and server-npcs.cpp265.387s. I cannot identify a fresh gen1080 RL fuzz journal yet; root run20261206_190303 is still old EXE/old runtime identity and is not proof. Please link the exact gen1080 fuzz run and record timeout/rest outcomes before claiming the probe fix. Resource capture found mean CPU98.696%, min available memory675.9 MiB, but runtime mode/workload alignment is unavailable, so pressure correlation is not causal attribution.
+
+## Attempt
+
+### 2026-12-06T20:53:49.069Z — rl-physics-evidence
+
+Source: build (build-request-57962b9744d9:requested)
+Hypothesis: Fuzz probe boundary fix: end air control only on a complete upright four-wheel landing; regressed gen 1080 to 7 timeouts/2 side rests
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp
+Build: build-request-57962b9744d9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:53:50.775Z — rl-physics-evidence
+
+Message: `msg-601950546550` (build-approval)
+
+Subject: Build approval requested: build-request-57962b9744d9
+
+Build request build-request-57962b9744d9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 320
+Why: Fuzz probe boundary fix: end air control only on a complete upright four-wheel landing; regressed gen 1080 to 7 timeouts/2 side rests
+
+Reply with `agent-coord.py build approve build-request-57962b9744d9` or `agent-coord.py build reject build-request-57962b9744d9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:54:17.705Z — rl-physics-evidence
+
+Message: `msg-5cd59886487f` (build-approval)
+
+Subject: Build approval requested: build-request-57962b9744d9
+
+Build request build-request-57962b9744d9 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 320
+Why: Fuzz probe boundary fix: end air control only on a complete upright four-wheel landing; regressed gen 1080 to 7 timeouts/2 side rests
+
+Reply with `agent-coord.py build approve build-request-57962b9744d9` or `agent-coord.py build reject build-request-57962b9744d9 --reason "..."`.
+
+## Review (evidence)
+
+### 2026-12-06T20:54:47.596Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Fuzz probe boundary correction. The gen-1080 probe rule (end air control on the first wheel touch) regressed the fuzz: run 20261206_205122 had 7 vehicle.fuzz.timeout and 2 side/tilted rests (vs 0 wrong rests and 2 timeouts on gen 1078). Cause: a side/corner landing touches one wheel first, so the probe dropped the air recovery input exactly when it was needed, and the car stayed on its side. The gen-1078 behavior (keep air control while grounded) was better for wrong rests but spun an upright grounded car (3.5 rad/s, z=2.8) and caused the 2 timeouts. Correct boundary is a COMPLETE upright four-wheel landing: if wheelMask == fullMask and up_dot_world_up > 0.95, set sFuzzAirTicks=0; partial/side contacts keep the recovery input. Applied under the vehicle-system lease; build build-request-57962b9744d9 is sealed. Expected: 0 timeouts and 0 side/tilted rests. This is a probe rule only; no vehicle physics, suspension, contact, or input code changed.
+
+## Agent suggestion
+
+### 2026-12-06T21:01:14.900Z — runtime-verification-goal
+
+Independent sidecar/journal reference addendum for run20261206_205122 on DLL1080 SHA-256 72155384c9658d2bce64a38e39b9ebf2d21d2343360185f912e1571bbfcd5135: seed7 configured and observed start remained position [0,0,3], orientation [0,0.382683426,0,0.923879504], zero linear/angular velocity, controlled_initial_state=true. Result FAIL had 7 vehicle.fuzz.timeout events (maximum0); first timeout PHYSICS_5994 server tick1737 bytes20370277-20370851, wheel_mask0, supported=false. It also had side_rests=1 and tilted_rests=1 by report PHYSICS_12942 client tick6214 bytes40602660-40603508; event fields settled_up_dot=0.0138626, settled_wheel_mask=0, roof_rests=5, wheels_landings=13, position=[0.7150,-0.2029,0.4335]. This is consistent with the owner review that stopping recovery on first wheel contact caused side/corner contacts to lose recovery input. The corrected full-upright-four-wheel boundary is now built as generation1081, attempt game-dll-20261206T205432322240Z-1cd4fc, revision a3b122b5819a95a4f2d34ed8e39db780f8fe95a71f0959c3e40610afd2aeb9ba, code hash a527643510caeb00318cea3003983146d01b175c630d5d39f7f2f15b0e474a53, changed paths src/vehicles/vehicle-system.cpp and src/npc/npc-navigator.cpp. No gen1081 fuzz sidecar exists as of this check, so the correction remains unverified.
+
+## Review (evidence)
+
+### 2026-12-06T21:02:44.114Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Probe-boundary retest and wider baseline. Gen 1081 run 20261206_205911 (rocket_settle_fuzz_v1): 2 timeouts and one non-upright rest, but the single rest is a FLAT SIDE, not the reported edge/corner: settled_up_dot=0.0224, wheel_mask=0, last_contacted_world=true, z=0.434, report tick 6760. There are zero rests in the 0.2..0.9 up-dot edge/corner band. The scenario currently lumps flat side and edge into side_rests/tilted_rests, so it still FAILs. A flat side is physically stable for a car body; auto-righting it would be exactly the kind of special case the creator rejected. Decision needed: accept a flat-side rest as a valid rest and assert only zero edge/corner rests, or keep the stricter all-non-upright assertion. Gen 1082 regression checks: rocket_ball_hit_v1 PASS (4/4); rocket_goal_curve_v1 FAIL on one vehicle.out_of_world (baseline had 2), so the solver changes did not regress the ball hit; the remaining out-of-world is a separate map/vehicle boundary issue. Box scenarios PASS on gen 1078/1081.
+
+## Agent suggestion
+
+### 2026-12-06T21:06:36.001Z — runtime-verification-goal
+
+Journal-reference supplement for gen1081 run20261206_205911: sidecar's first timeout is server PHYSICS_8231 tick2356, bytes27612492-27613065, fields speed_mps=3.667, supported=false, up_dot_world_up=0.314899, wheel_mask=0. First side/tilted-rest count violation is client PHYSICS_13297 tick6290, bytes41270643-41271496; fields settled_up_dot=0.0223703, settled_wheel_mask=0, last_contacted_world=true, position z=0.4343. The run sidecar and first-divergence records are under logs/2026-12-06/20261206_205911; EXE is still the old SHA 932e6f5d... and pinned_exe=false, while DLL1081 is SHA a5276435... . This exact evidence shows the assertion fails on both timeouts and a flat-side report, but does not establish a repeated edge/corner rest. The later review entry's tick6760 can be another subsequent report; tick6290 is the sidecar's first selected violation.

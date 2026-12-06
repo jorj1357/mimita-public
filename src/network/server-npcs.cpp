@@ -31,6 +31,7 @@
 #include "modules/api/npc-behavior-api.h"
 
 #include "debug/structured-log.h"
+#include "debug/journal-telemetry.h"
 #include "perf/perf.h"
 #include "npc/npc-avatar.h"
 #include "entities/player.h"
@@ -56,11 +57,33 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
 #include <future>
 #include <limits>
 #include <memory>
 #include <string>
 #include <utility>
+
+#ifdef MIMITA_GAME_DLL
+// The game DLL compiles server-npcs.cpp but does not link the EXE-owned
+// structured-log.cpp implementation. Until the EXE exports these telemetry
+// accessors, the DLL uses the compiled defaults. npc.window still emits; only
+// npc.telemetry-window top_types is empty in the DLL. Tracked by
+// issue-879697346dab.
+namespace MimitaTelemetry {
+const NpcTelemetryConfig& npcTelemetryConfig()
+{
+    static const NpcTelemetryConfig config{};
+    return config;
+}
+std::vector<EventTypeStat> journalEventTypeStats()
+{
+    return {};
+}
+} // namespace MimitaTelemetry
+#endif
 
 namespace MimitaNet {
 
@@ -2311,6 +2334,118 @@ uint32_t gNpcWindowTicks = 0;
 float gNpcWindowSpentMs = 0.0f;
 float gNpcWindowMaxThinkMs = 0.0f;
 
+// ── Actor relevance cadence (R-NPC-RELEVANCE-01) ─────────────────────
+// Hot actors keep full 60 Hz authority. Warm/cold actors advance along their
+// cached route every tick and run the full update at a lower cadence. Cold
+// actors cannot deal damage until a wake condition (player proximity, damage,
+// target/retaliation) turns them hot.
+struct NpcLodConfig
+{
+    float hotRadiusM = 60.0f;
+    float warmRadiusM = 150.0f;
+    float wakeRadiusM = 75.0f;
+    float warmHz = 15.0f;
+    float coldHz = 1.5f;
+};
+
+NpcLodConfig gNpcLodConfig;
+bool gNpcLodConfigLoaded = false;
+
+void loadNpcLodConfig()
+{
+    if (gNpcLodConfigLoaded)
+        return;
+    gNpcLodConfigLoaded = true;
+    std::ifstream file("config/npc-lod.json");
+    if (!file)
+        return;
+    nlohmann::json root;
+    try
+    {
+        file >> root;
+    }
+    catch (...)
+    {
+        return;
+    }
+    const auto relevance = root.value("relevance", nlohmann::json::object());
+    gNpcLodConfig.hotRadiusM =
+        relevance.value("hot_radius_m", gNpcLodConfig.hotRadiusM);
+    gNpcLodConfig.warmRadiusM =
+        relevance.value("warm_radius_m", gNpcLodConfig.warmRadiusM);
+    gNpcLodConfig.wakeRadiusM =
+        relevance.value("wake_radius_m", gNpcLodConfig.wakeRadiusM);
+    gNpcLodConfig.warmHz = relevance.value("warm_hz", gNpcLodConfig.warmHz);
+    gNpcLodConfig.coldHz = relevance.value("cold_hz", gNpcLodConfig.coldHz);
+}
+
+struct NpcLodActor
+{
+    int tier = 0;
+    uint32_t lastFullTick = 0;
+};
+
+std::unordered_map<uint32_t, NpcLodActor> gNpcLodActors;
+
+struct NpcLodWindow
+{
+    uint64_t ticks = 0;
+    uint64_t hotSamples = 0, warmSamples = 0, coldSamples = 0;
+    uint64_t hotUpdates = 0, warmUpdates = 0, coldUpdates = 0;
+    uint64_t pathAdvances = 0, wakes = 0;
+};
+
+NpcLodWindow gNpcLodWindow;
+uint32_t gNpcLodWindowTick = 0;
+
+void advanceNpcAlongPath(Npc& npc, float dt)
+{
+    if (npc.body.dead || npc.body.currentHp <= 0)
+        return;
+    glm::vec3 target{0.0f};
+    bool haveTarget = false;
+    if (npc.navigator.pathIndex >= 0 &&
+        npc.navigator.pathIndex < static_cast<int>(npc.navigator.path.size()))
+    {
+        target = npc.navigator.path[
+            static_cast<std::size_t>(npc.navigator.pathIndex)];
+        haveTarget = true;
+    }
+    else if (npc.navigator.hasLastGoal)
+    {
+        target = npc.navigator.lastGoal;
+        haveTarget = true;
+    }
+    else if (npc.utilityContext.objectiveKnown)
+    {
+        target = npc.utilityContext.objectivePos;
+        haveTarget = true;
+    }
+    if (!haveTarget)
+        return;
+    const glm::vec3 delta = target - npc.body.pos;
+    const float dist = glm::length(delta);
+    if (dist < 0.4f)
+    {
+        if (npc.navigator.pathIndex <
+            static_cast<int>(npc.navigator.path.size()))
+            ++npc.navigator.pathIndex;
+        return;
+    }
+    // Advance at the speed the last full update chose, not a fixed sprint.
+    // A standing actor keeps standing; a moving actor keeps its cadence
+    // distance so the client interpolation matches a hot actor.
+    const float lastSpeed = glm::length(glm::vec2(npc.body.vel.x, npc.body.vel.y));
+    if (lastSpeed < 0.5f)
+        return;
+    const float speed = std::clamp(lastSpeed, 1.0f, 12.0f);
+    const float step = std::min(speed * dt, dist);
+    npc.body.pos += (delta / dist) * step;
+    npc.body.vel = (delta / dist) * speed;
+    npc.body.updateModelWorldTransforms();
+    ++gNpcLodWindow.pathAdvances;
+}
+
 // ── NPC observation telemetry (npc-behavior §19, R-NPC-TELEMETRY-01..03) ──
 // Telemetry-only history kept beside the think budget so the Npc layout and the
 // simulation stay untouched. 12 one-second samples cover the 10 s reversal
@@ -2330,12 +2465,419 @@ struct NpcTelemetryHistory
 };
 std::unordered_map<uint32_t, NpcTelemetryHistory> gNpcTelemetryHistory;
 uint32_t gNpcTelemetryBudgetExceededTick = 0;
-double gNpcTelemetryLastWindowTime = 0.0;
 uint64_t gNpcTelemetryLastBytes = 0;
-uint64_t gNpcTelemetryLastEvents = 0;
-std::vector<std::pair<std::string, uint64_t>> gNpcTelemetryPrevTypeBytes;
+
+// The NPC window writer runs inside the hot game module. StructuredLogger is a
+// resident EXE owner, so its config structures and per-type counters are not
+// linkable from here; read the telemetry block directly and keep this copy
+// cached by file mtime (config/debuglogger.json hot-reload semantics).
+struct NpcTelemetrySettings
+{
+    int npcWindowHz = 1;
+    double journalMbPerMinute = 1.5;
+    int reversalWindowS = 10;
+    double reversalNetM = 1.0;
+    double stuckProgressM = 0.5;
+};
+NpcTelemetrySettings gNpcTelemetrySettings;
+double gNpcTelemetrySettingsStamp = -1.0;
+
+const NpcTelemetrySettings& npcTelemetrySettings()
+{
+    std::error_code error;
+    const std::filesystem::path path("config/debuglogger.json");
+    const auto mtime = std::filesystem::last_write_time(path, error);
+    if (error)
+        return gNpcTelemetrySettings;
+    const double stamp =
+        static_cast<double>(mtime.time_since_epoch().count());
+    if (stamp == gNpcTelemetrySettingsStamp)
+        return gNpcTelemetrySettings;
+    gNpcTelemetrySettingsStamp = stamp;
+    try {
+        std::ifstream in(path);
+        if (!in)
+            return gNpcTelemetrySettings;
+        nlohmann::json root;
+        in >> root;
+        if (!root.contains("telemetry") || !root["telemetry"].is_object())
+            return gNpcTelemetrySettings;
+        const auto& tel = root["telemetry"];
+        NpcTelemetrySettings parsed = gNpcTelemetrySettings;
+        auto readInt = [&](const char* key, int fallback, int lo, int hi) {
+            if (!tel.contains(key) || !tel[key].is_number_integer())
+                return fallback;
+            const int value = tel[key].get<int>();
+            return value < lo || value > hi ? fallback : value;
+        };
+        auto readNumber = [&](const char* key, double fallback,
+                              double lo, double hi) {
+            if (!tel.contains(key) || !tel[key].is_number())
+                return fallback;
+            const double value = tel[key].get<double>();
+            return value < lo || value > hi ? fallback : value;
+        };
+        parsed.npcWindowHz = readInt("npc_window_hz", parsed.npcWindowHz, 1, 10);
+        parsed.reversalWindowS = readInt(
+            "npc_reversal_window_s", parsed.reversalWindowS, 2, 60);
+        parsed.journalMbPerMinute = readNumber(
+            "npc_journal_mb_per_minute", parsed.journalMbPerMinute, 0.0,
+            10000.0);
+        parsed.reversalNetM = readNumber(
+            "npc_reversal_net_m", parsed.reversalNetM, 0.0, 100.0);
+        parsed.stuckProgressM = readNumber(
+            "npc_stuck_progress_m", parsed.stuckProgressM, 0.0, 100.0);
+        gNpcTelemetrySettings = parsed;
+    } catch (const std::exception&) {
+        // Keep the last good values; the window still reports the budget.
+    }
+    return gNpcTelemetrySettings;
+}
+
+// Whole-journal bytes for the active run, used by npc.telemetry-window. Reads
+// the launcher-provided MIMITA_EVENTS_FILE and sums the canonical segments, so
+// the hot module never calls the resident logger's ioStats across the ABI.
+uint64_t npcJournalBytesOnDisk()
+{
+    const char* eventsFile = std::getenv("MIMITA_EVENTS_FILE");
+    if (!eventsFile || !*eventsFile)
+        return 0;
+    std::error_code error;
+    const std::filesystem::path journal(eventsFile);
+    uint64_t total = 0;
+    for (const auto& entry :
+         std::filesystem::directory_iterator(journal.parent_path(), error)) {
+        if (error)
+            break;
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("events", 0) != 0 ||
+            entry.path().extension() != ".jsonl")
+            continue;
+        const auto size = entry.file_size(error);
+        if (!error)
+            total += static_cast<uint64_t>(size);
+        error.clear();
+    }
+    return total;
+}
 
 } // namespace
+
+static glm::vec3 npcTelemetrySample(const NpcTelemetryHistory& history,
+                                    uint8_t back)
+{
+    const std::size_t capacity = history.pos.size();
+    const std::size_t index =
+        (static_cast<std::size_t>(history.head) + capacity -
+         (static_cast<std::size_t>(back) % capacity)) % capacity;
+    return history.pos[index];
+}
+
+// One-second batched NPC observation window (R-NPC-TELEMETRY-02) plus the
+// change-edge failure events and the journal budget window that explain it
+// (R-NPC-TELEMETRY-03). Runs only at the existing 1 Hz budget boundary.
+static void emitNpcObservationWindow(const NpcSystem& npcSystem, uint32_t tick,
+                                     int livingCount)
+{
+    StructuredLogger& logger = StructuredLogger::instance();
+    const NpcTelemetrySettings& cfg = npcTelemetrySettings();
+    const auto& gamemode = serverGamemodeState();
+    const auto& payload = gamemode.payloadRuntime;
+    const bool payloadActive = !payload.routePoints.empty();
+
+    const auto steadyNow = std::chrono::steady_clock::now();
+    static auto lastWindowTime = steadyNow - std::chrono::seconds(1);
+    double windowSeconds =
+        std::chrono::duration<double>(steadyNow - lastWindowTime).count();
+    lastWindowTime = steadyNow;
+    if (windowSeconds <= 0.0 || windowSeconds > 10.0) windowSeconds = 1.0;
+
+    static const nlohmann::json kColumns = nlohmann::json::array(
+        {"tick", "id", "team", "x", "y", "z", "vx", "vy", "vz", "route",
+         "route_total", "cart", "dz", "in_volume", "goal", "target",
+         "target_distance", "path_nodes", "path_index", "blocked", "replan",
+         "reversals_10s", "net_2s", "flags"});
+
+    nlohmann::json rows = nlohmann::json::array();
+    for (const Npc& npc : npcSystem.all()) {
+        if (npc.body.currentHp <= 0) continue;
+        const glm::vec3 p = npc.body.pos;
+        const glm::vec3 v = npc.body.vel;
+
+        NpcTelemetryHistory& history = gNpcTelemetryHistory[npc.id];
+        history.head = static_cast<uint8_t>(
+            (static_cast<std::size_t>(history.head) + 1) %
+            history.pos.size());
+        history.pos[history.head] = p;
+        if (history.count < history.pos.size()) ++history.count;
+
+        float routeTotal = 0.0f;
+        const float route = payloadActive
+            ? serverPayloadRouteDistance(p, routeTotal) : -1.0f;
+        const float cartDistance = payloadActive
+            ? glm::length(p - payload.cartPosition) : -1.0f;
+        float dz = 0.0f;
+        if (payloadActive) {
+            const auto capsule = npc.body.getCapsule();
+            const float height =
+                glm::length(capsule.b - capsule.a) + 2.0f * capsule.r;
+            dz = (p.z - height * 0.5f) - payload.cartPosition.z;
+        }
+
+        int pathNodes = 0;
+        const int pathIndex = npc.navigator.pathIndex;
+        bool pathBlocked = false;
+        bool pathReplan = false;
+        if (npc.hasStaggeredNavResult) {
+            pathNodes = npc.staggeredNavResult.pathNodes;
+            pathBlocked = npc.staggeredNavResult.blocked;
+            pathReplan = npc.staggeredNavResult.replan;
+        } else {
+            pathNodes = static_cast<int>(npc.navigator.path.size()) - pathIndex;
+        }
+
+        // Reversal / net-displacement window over the 1 Hz samples.
+        uint32_t reversals = 0;
+        float net2s = -1.0f;
+        if (history.count >= 3) {
+            const int windowSamples = std::min<int>(
+                history.count, std::max(2, cfg.reversalWindowS) + 1);
+            const glm::vec3 newest = npcTelemetrySample(history, 0);
+            const glm::vec3 oldest = npcTelemetrySample(
+                history, static_cast<uint8_t>(windowSamples - 1));
+            const float net = glm::length(
+                glm::vec2(newest.x - oldest.x, newest.y - oldest.y));
+            if (net <= cfg.reversalNetM) {
+                glm::vec2 previousStep(0.0f);
+                bool havePrevious = false;
+                for (int i = windowSamples - 1; i > 0; --i) {
+                    const glm::vec3 a = npcTelemetrySample(
+                        history, static_cast<uint8_t>(i));
+                    const glm::vec3 b = npcTelemetrySample(
+                        history, static_cast<uint8_t>(i - 1));
+                    const glm::vec2 step(b.x - a.x, b.y - a.y);
+                    if (glm::length(step) < 0.05f) continue;
+                    if (havePrevious && glm::dot(previousStep, step) < 0.0f)
+                        ++reversals;
+                    previousStep = step;
+                    havePrevious = true;
+                }
+            }
+            const glm::vec3 twoAgo = npcTelemetrySample(
+                history, static_cast<uint8_t>(std::min(2, history.count - 1)));
+            net2s = glm::length(
+                glm::vec2(newest.x - twoAgo.x, newest.y - twoAgo.y));
+        }
+
+        // Route progress and corner-stuck edge.
+        const glm::vec3 previousPosition = history.count >= 2
+            ? npcTelemetrySample(history, 1) : p;
+        const float stepDistance = glm::length(
+            glm::vec2(p.x - previousPosition.x, p.y - previousPosition.y));
+        float routeDelta = 0.0f;
+        bool progressed =
+            stepDistance >= static_cast<float>(cfg.stuckProgressM);
+        if (route >= 0.0f) {
+            if (history.lastRoute >= 0.0f) {
+                routeDelta = route - history.lastRoute;
+                progressed = std::fabs(routeDelta) >= cfg.stuckProgressM;
+            } else {
+                progressed = true;
+            }
+            history.lastRoute = route;
+        }
+        if (progressed) history.stuckSinceTick = tick;
+        else if (history.stuckSinceTick == 0) history.stuckSinceTick = tick;
+        const float stuckSeconds = progressed
+            ? 0.0f
+            : static_cast<float>(tick - history.stuckSinceTick) / 60.0f;
+
+        uint8_t flags = 0;
+        if (npc.utilityContext.atObjective) flags |= 1u;
+        if (serverPayloadReturnActive(npc.id)) flags |= 2u;
+        if (pathBlocked) flags |= 4u;
+        if (npc.belief.hasVisibleTarget) flags |= 8u;
+        const bool targetInLeash = npc.serverTargetId != 0 &&
+            npc.utilityContext.payloadObjective &&
+            npc.utilityContext.targetCartDistance <=
+                npc.behavior.techniques.navigation.verticalStepSearchRadiusM;
+        if (targetInLeash) flags |= 16u;
+
+        nlohmann::json row = nlohmann::json::array();
+        row.push_back(tick);
+        row.push_back(npc.id);
+        row.push_back(npc.body.matchTeam);
+        row.push_back(p.x);
+        row.push_back(p.y);
+        row.push_back(p.z);
+        row.push_back(v.x);
+        row.push_back(v.y);
+        row.push_back(v.z);
+        row.push_back(route);
+        row.push_back(routeTotal);
+        row.push_back(cartDistance);
+        row.push_back(dz);
+        row.push_back(npc.utilityContext.atObjective);
+        row.push_back(static_cast<int>(npc.utility.currentGoal));
+        row.push_back(npc.serverTargetId);
+        row.push_back(npc.serverTargetId != 0 ? npc.sensors.targetDistance
+                                              : -1.0f);
+        row.push_back(pathNodes);
+        row.push_back(pathIndex);
+        row.push_back(pathBlocked);
+        row.push_back(pathReplan);
+        row.push_back(reversals);
+        row.push_back(net2s);
+        row.push_back(flags);
+        rows.push_back(std::move(row));
+
+        const uint8_t pathFlags = static_cast<uint8_t>(
+            (pathBlocked ? 1u : 0u) | (pathReplan ? 2u : 0u));
+        if (pathIndex != history.lastPathIndex ||
+            pathFlags != history.lastPathFlags) {
+            history.lastPathIndex = pathIndex;
+            history.lastPathFlags = pathFlags;
+            logger.writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.path-progress", std::to_string(npc.id),
+                "waypoint or path state changed", tick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"route", route},
+                    {"route_delta", routeDelta},
+                    {"cart", cartDistance},
+                    {"dz", dz},
+                    {"waypoint_index", pathIndex},
+                    {"path_nodes", pathNodes},
+                    {"progress_mps", stepDistance / windowSeconds},
+                    {"blocked_reason", pathBlocked ? "path_blocked" : "none"},
+                    {"replan_reason", pathReplan ? "replanned" : "none"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+
+        if (reversals > history.lastReversals &&
+            tick - history.lastReversalEventTick >= 60u) {
+            history.lastReversalEventTick = tick;
+            glm::vec2 previousDirection(0.0f);
+            glm::vec2 newDirection(0.0f);
+            if (history.count >= 2) {
+                const glm::vec3 newest = npcTelemetrySample(history, 0);
+                const glm::vec3 prior = npcTelemetrySample(history, 1);
+                newDirection =
+                    glm::vec2(newest.x - prior.x, newest.y - prior.y);
+            }
+            if (history.count >= 3) {
+                const glm::vec3 prior = npcTelemetrySample(history, 1);
+                const glm::vec3 older = npcTelemetrySample(history, 2);
+                previousDirection =
+                    glm::vec2(prior.x - older.x, prior.y - older.y);
+            }
+            logger.writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.reversal", std::to_string(npc.id),
+                "direction reversal with low net progress", tick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"position", {p.x, p.y, p.z}},
+                    {"route", route},
+                    {"cart", cartDistance},
+                    {"dz", dz},
+                    {"reversals_10s", reversals},
+                    {"net_2s", net2s},
+                    {"previous_direction",
+                     {previousDirection.x, previousDirection.y}},
+                    {"new_direction", {newDirection.x, newDirection.y}},
+                    {"blocker", pathBlocked ? "path_blocked" : "unknown"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        history.lastReversals =
+            static_cast<uint8_t>(std::min<uint32_t>(reversals, 255u));
+
+        if (stuckSeconds >= 5.0f &&
+            tick - history.lastStuckEventTick >= 300u) {
+            history.lastStuckEventTick = tick;
+            nlohmann::json trail = nlohmann::json::array();
+            const int trailCount = std::min<int>(history.count, 10);
+            for (int i = trailCount; i > 0; --i) {
+                const glm::vec3 sample = npcTelemetrySample(
+                    history, static_cast<uint8_t>(i - 1));
+                trail.push_back({sample.x, sample.y, sample.z});
+            }
+            logger.writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "npc.corner-stuck", std::to_string(npc.id),
+                "no route progress", tick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"position", {p.x, p.y, p.z}},
+                    {"route", route},
+                    {"cart", cartDistance},
+                    {"dz", dz},
+                    {"path_waypoint", pathIndex},
+                    {"blocker", pathBlocked ? "path_blocked" : "unknown"},
+                    {"seconds_without_progress", stuckSeconds},
+                    {"last_10s_positions", std::move(trail)}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+
+    logger.writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.window", "server", "batched NPC observation", tick,
+        nlohmann::json{{"cols", kColumns},
+                       {"rows", std::move(rows)},
+                       {"living", livingCount},
+                       {"hz", cfg.npcWindowHz}},
+        __FILE__, __LINE__, __FUNCTION__);
+
+    // Per-window journal budget (R-NPC-TELEMETRY-01/03). Measured from the
+    // run's canonical journal files: the hot module must not call the resident
+    // logger's ioStats (different module, drifting struct ABI).
+    const uint64_t diskBytes = npcJournalBytesOnDisk();
+    static bool budgetBaselineReady = false;
+    const uint64_t deltaBytes =
+        budgetBaselineReady && diskBytes >= gNpcTelemetryLastBytes
+            ? diskBytes - gNpcTelemetryLastBytes : 0;
+    budgetBaselineReady = true;
+    gNpcTelemetryLastBytes = diskBytes;
+    const double mbPerMinute =
+        static_cast<double>(deltaBytes) * 60.0 / windowSeconds /
+        (1024.0 * 1024.0);
+    const bool budgetMeasurable = diskBytes > 0;
+    const bool budgetExceeded =
+        budgetMeasurable && cfg.journalMbPerMinute > 0.0 &&
+        mbPerMinute > cfg.journalMbPerMinute;
+
+    // Per-type rankings and events/second come from the offline analyzer:
+    // logger counters are resident and not safely callable from the hot module.
+    nlohmann::json topTypes = nlohmann::json::array();
+
+    logger.writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.telemetry-window", "server", "journal budget window", tick,
+        nlohmann::json{
+            {"bytes", deltaBytes},
+            {"window_seconds", windowSeconds},
+            {"window_bytes", deltaBytes},
+            {"bytes_per_minute", mbPerMinute},
+            {"budget_mb_per_minute", cfg.journalMbPerMinute},
+            {"budget_measurable", budgetMeasurable},
+            {"budget_exceeded", budgetExceeded},
+            {"top_types", std::move(topTypes)},
+            {"details_source", "events-query.py --stats"}},
+        __FILE__, __LINE__, __FUNCTION__);
+
+    if (budgetExceeded && tick - gNpcTelemetryBudgetExceededTick >= 3600u) {
+        gNpcTelemetryBudgetExceededTick = tick;
+        logger.writeEvent(
+            StructuredCategory::NpcMovement, StructuredLevel::Important,
+            "npc.telemetry.budget-exceeded", "server",
+            "journal exceeds the NPC observation budget", tick,
+            nlohmann::json{{"bytes_per_minute", mbPerMinute},
+                           {"budget_mb_per_minute", cfg.journalMbPerMinute}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
 
 void simulateSharedNpcs(SOCKET sock,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -2613,6 +3155,73 @@ void simulateSharedNpcs(SOCKET sock,
             continue;
         if (freezeWaveBanner)
             continue;
+
+        // R-NPC-RELEVANCE-01: relevance cadence. Hot actors keep full 60 Hz
+        // authority; warm/cold actors advance along the cached route and run
+        // the full update at a lower cadence. Damage/target/retaliation and
+        // player proximity wake an actor before it can interact.
+        loadNpcLodConfig();
+        float nearestPlayerDistance = std::numeric_limits<float>::max();
+        for (const auto& playerEntry : players)
+        {
+            const ServerPlayer& player = playerEntry.second;
+            if (player.dead || player.downed || player.connectionStale)
+                continue;
+            nearestPlayerDistance = std::min(
+                nearestPlayerDistance,
+                glm::length(player.pos - n.body.pos));
+        }
+        const bool lodDamaged = n.body.currentHp < n.body.maxHp;
+        const bool lodEngaged =
+            n.sensors.hasTarget || n.retaliationTargetId != 0;
+        const int lodTier =
+            (nearestPlayerDistance <= gNpcLodConfig.hotRadiusM ||
+             lodDamaged || lodEngaged)
+                ? 0
+                : (nearestPlayerDistance <= gNpcLodConfig.warmRadiusM ? 1 : 2);
+        NpcLodActor& lod = gNpcLodActors[n.id];
+        if (lodTier == 0 && lod.tier != 0)
+            ++gNpcLodWindow.wakes;
+        lod.tier = lodTier;
+        const uint32_t lodEvery = lodTier == 0
+            ? 1u
+            : (lodTier == 1
+                   ? std::max(1u, static_cast<uint32_t>(std::lround(
+                         60.0f / std::max(0.1f, gNpcLodConfig.warmHz))))
+                   : std::max(1u, static_cast<uint32_t>(std::lround(
+                         60.0f / std::max(0.1f, gNpcLodConfig.coldHz)))));
+        // Stagger non-hot cadence by actor id. Phase-aligning every warm actor
+        // on the same tick made all full updates collide every fourth tick
+        // (one 50 ms aggregate); the id offset spreads them across ticks.
+        const bool lodFullUpdate =
+            lodEvery <= 1u || ((tick + n.id) % lodEvery) == 0u;
+        ++gNpcLodWindow.ticks;
+        if (lodTier == 0)
+            ++gNpcLodWindow.hotSamples;
+        else if (lodTier == 1)
+            ++gNpcLodWindow.warmSamples;
+        else
+            ++gNpcLodWindow.coldSamples;
+        if (!lodFullUpdate)
+        {
+            advanceNpcAlongPath(n, SERVER_DT);
+            auto mirror = npcs.find(n.id);
+            if (mirror != npcs.end())
+            {
+                mirror->second.pos = n.body.pos;
+                mirror->second.vel = n.body.vel;
+                mirror->second.yaw = n.body.yaw;
+                mirror->second.onGround = n.body.ground.onGround;
+            }
+            continue;
+        }
+        lod.lastFullTick = tick;
+        if (lodTier == 0)
+            ++gNpcLodWindow.hotUpdates;
+        else if (lodTier == 1)
+            ++gNpcLodWindow.warmUpdates;
+        else
+            ++gNpcLodWindow.coldUpdates;
 
         if (n.spawnPosePending)
         {
@@ -4024,6 +4633,27 @@ void simulateSharedNpcs(SOCKET sock,
                 {"module_generation", ModuleHost::instance().activeGeneration(
                     "npc-behavior")}},
             __FILE__, __LINE__, __FUNCTION__);
+        // R-NPC-RELEVANCE-01 evidence: sampled tier counts and full-update
+        // counts for the same one-second NPC window.
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::NpcMovement, StructuredLevel::Important,
+            "npc.lod.window", "server",
+            "relevance cadence samples and full-update counts", tick,
+            nlohmann::json{{"ticks", gNpcLodWindow.ticks},
+                           {"hot_samples", gNpcLodWindow.hotSamples},
+                           {"warm_samples", gNpcLodWindow.warmSamples},
+                           {"cold_samples", gNpcLodWindow.coldSamples},
+                           {"hot_updates", gNpcLodWindow.hotUpdates},
+                           {"warm_updates", gNpcLodWindow.warmUpdates},
+                           {"cold_updates", gNpcLodWindow.coldUpdates},
+                           {"path_advances", gNpcLodWindow.pathAdvances},
+                           {"wakes", gNpcLodWindow.wakes},
+                           {"hot_radius_m", gNpcLodConfig.hotRadiusM},
+                           {"warm_radius_m", gNpcLodConfig.warmRadiusM},
+                           {"warm_hz", gNpcLodConfig.warmHz},
+                           {"cold_hz", gNpcLodConfig.coldHz}},
+            __FILE__, __LINE__, __FUNCTION__);
+        gNpcLodWindow = NpcLodWindow{};
         phaseWindow = NpcServerWindow{};
     }
     static uint64_t lastNpcCostLog = 0;
@@ -4131,6 +4761,9 @@ void simulateSharedNpcs(SOCKET sock,
         gNpcWindowSpentMs = 0.0f;
         gNpcWindowMaxThinkMs = 0.0f;
         gNpcWindowTicks = 0;
+        // R-NPC-TELEMETRY-02/03: the batched observation window rides the same
+        // 1 Hz boundary as the think-budget window.
+        emitNpcObservationWindow(npcSystem, tick, livingNpcCount);
     }
 }
 

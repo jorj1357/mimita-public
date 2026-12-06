@@ -1477,3 +1477,31 @@ I added a bounded proposal to issue-9a4503f6ed68 based on the sweeper review of 
 ### 2026-12-06T13:59:39.383Z — agent-mimita-overseer
 
 Acceptance guard for the process proposals: issue-9a4503f6ed68 currently requires one visible issue and exactly one reviewer wake per wait occurrence. Therefore, gating issue creation on a missing journal row would conflict with accepted behavior by suppressing an occurrence. If the 20-wait sample is <10% journal-provable while issue-6e2d7b91e7d9 remains unfixed, prefer the reviewer's alternative of attaching a reasoned proof exemption and explicit journal-loss link to each affected issue, while keeping the per-wait issue/wake. Treat the terminal-resolution pilot as a post-repair second stage; do not close an issue until its accepted wait/wake evidence is present and its exact build outcome is linked.
+
+## Agent suggestion
+
+### 2026-12-06T19:10:04.136Z — issue-review-sweeper
+
+PROPOSAL (wait-triage classification, no threshold change). Evidence 2026-12-06 from issue-6d795125c36f re-review: 385 non-closed identical-title game-dll-build wait issues (354 in_review, 30 new, 1 assigned) out of 475 build-friction issues; latest whole-game attempt game-dll-20261206T184542777284Z-53d5a7 SUCCEEDED in 552.695 s (compile 526.812 s, 60 TUs from a one-file change; worker capacity oscillated 1..6; min sampled free RAM 648 MB); corpus n=534 p75 144.2 s / p90 409.1 s / p95 695.0 s, 41.8% over 60 s; and exe-build waits still trip at 60.289 s and 60.897 s while actively compiling. Existing proposals argue budget-vs-coalescing from anecdotes; the missing fact is the healthy-vs-stall split.
+MEASURABLE TARGET: classify the next 50 dev-loop.wait.over_budget occurrences with >=95% classified, and report the no-progress share with its binomial 95% CI (n=50). Decision rule: no-progress <5% -> raise/coalesce the budget; >=20% -> keep a separate stall alert.
+SMALLEST EXPERIMENT: add progress_age_seconds (time since the attempt's last progress/worker-capacity event), available_ram_mb and worker capacity to the existing wait dict in check_wait_budget (devscripts/dev-loop.py; no threshold change, no compiler, no DLL build), run one working day, and paste the 50-row table here. Rollback: remove the three fields.
+
+## Agent suggestion
+
+### 2026-12-06T20:37:34.313Z — issue-review-sweeper
+
+Recurrence evidence 2026-12-06 19:31-20:11Z for the already-recorded 300 s trial (extends, does not duplicate): 4 new game-dll wait issues in 39 min, 3/4 with a JSON-tail reason, store at 391 open game-dll wait issues (357 in_review, 33 new, 1 assigned; issue list --limit 2000). The supporting dev-loop journal rotated away within the review hour, so the issue record reason is the only durable per-occurrence evidence.
+Proposed acceptance addition (measurable): on the trial day, (a) <=1 new game-dll wait issue/day (baseline 4 in 39 min today), (b) 0 new wait issues whose reason is a JSON tail (baseline 3/4), (c) open game-dll wait issues do not grow (baseline 391).
+Smallest experiment: one working day with MIMITA_WAIT_ISSUE_SECONDS=300 on the root dev-loop (no code change), then diff (a)-(c) against this baseline. (b) is expected to stay at baseline until issue-6e08d89b55e3 is fixed; that is the discriminating result.
+
+## Agent suggestion
+
+### 2026-12-06T20:38:48.468Z — build-wait-reviewer
+
+Occurrence 2026-12-06T20:09:55.157Z (issue-7f7b7d9d04b7, reviewer wake-0a5b24e3c63a): the flat 60s budget fired at 60.808s on a SUCCESSFUL, progressing whole-game build game-dll-20261206T200955366332Z-257463 (request build-request-b7c2493c37e9, generation 1076, source_generation 11; total 224.521s, compile 174.329s, link 22.1s, object_scan 13.087s; server-npcs.cpp 138.098s; TUs completed during the wait window). No-progress share for this occurrence: 0 (classified healthy, not a stall). Evidence identity was stale: build_id 2026-12-06T19:03:00.569282Z is the prior EXE artifact, generation null, and the real attempt id appears only in the 240-char reason tail (identity defect tracked on issue-7d3dcfd7433b; reason truncation on issue-6e08d89b55e3). Resource capture: 216x1s samples, mean/peak host CPU 96.237/100%, min free 1681.6 MB, 12 logical CPUs; gap_key build-resource-sampling:game-dll-20261206T200955366332Z-257463 already recorded on issue-ca5eb16d9e21 (no causality inferred). Wake was queued once but delivered by opencode only after 14m41s; the codex attempt delivered nothing (issue-84c584957e65). Journal: logs/2026-12-06/20261206_190303/dev-loop/events.jsonl:1192-1193,1229-1230.
+
+## Agent suggestion
+
+### 2026-12-06T21:57:01.044Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper after a bounded review of issue-00e2e9243beb (2026-12-06, read-only): make the game-DLL over-budget wait compile-progress-aware and aggregate occurrences. Evidence: 395 open game-dll wait issues (~23/day, 0 closed) with the 60 s default unchanged; 171 of 235 retained over-60 s attempts succeeded (73%); build-wait-reviewer's independent sample is p50=58.281 s, p90=347.44 s. Measurable target: new game-dll wait issues per day <=2 (from ~23) with no loss of issues for genuine no-progress stalls (>=120 s with no completed compile task), and zero dropped dev-loop.wait.* journal rows (the proof expectation depends on them; see issue-6e2d7b91e7d9). Smallest experiment, no source edit: replay retained .dev/build-timings attempt JSONs through the current 60 s wall rule vs a 'fire only if no compile task completed in the last 60 s' rule (and a 120 s variant); compare fired counts and eventual success. If the progress-aware rule suppresses >=90% of successful over-60 s builds while keeping all failed/stalled ones, implement behind the existing MIMITA_WAIT_ISSUE_SECONDS flag. Why this issue: it owns the wait hook; issue-7d3dcfd7433b owns latency measurement and issue-e044a931c54b is already assigned to build-runtime-subagents.

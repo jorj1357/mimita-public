@@ -221,3 +221,198 @@ Reply with `agent-coord.py build approve build-request-77c14906364e` or `agent-c
 ### 2026-12-06T19:07:47.706Z — payload-pose-fix
 
 Runtime proof 1 (mimita-pipes, 10x9x9): isolated test run 20261206_190443, EXE artifact 2026-12-06T19:03:00.569282Z, game generation 1071, launch mode 79 (24 actors: 1 client + 23 NPCs), ~120 s, journals logs/2026-12-06/20261206_190443/. Client: entity.pose.presented 68 samples for cart entity 1 with separation_m=0.0 in every sample, window_ms 32.26/60.55/77.71 (measured interval, inside 20-100), extrapolated_ms 17.54 / 0 / 0 (<=50), sample_age_ms 8.5-49.8, presented_lag_m 0.070-0.115. entity.pose.mismatch=0. entity.contact.owner=arcade_capsule, multi_owner=false. Server: entity.pose.contact 59 samples, pose_source=authoritative, max_separation_m 0.0236/0.0235 (pre-resolve penetration), surface_velocity_mps -6.0/-2.0; entity.kinematic.advance 113 with advances=1, actual_distance_m=0.0, rule_distance_m 0.0667/0.1000; entity.kinematic.double_advance=0. Residual to watch: entity.pose.stale=4 for the cart (3 during pre-round at 376/1790/1269 ms, 1 during play at 191 ms). Conclusion: drawn pose = contact pose for the cart (separation 0), window follows the measured state interval, no mismatch, one mode owner, single kinematic advance. payload1 (3x3x2) proof will run on the final generation.
+
+## Attempt
+
+### 2026-12-06T19:09:29.599Z — payload-pose-fix
+
+Source: build (build-request-865ced45e48a:requested)
+Hypothesis: Retry final pose telemetry build after regenerating packet-ledger (npc-arrival server-gamemode line shift); codegen check passes now
+Result: unknown
+Files: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-865ced45e48a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:30.187Z — payload-pose-fix
+
+Message: `msg-1812150c1b54` (build-approval)
+
+Subject: Build approval requested: build-request-865ced45e48a
+
+Build request build-request-865ced45e48a from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger (npc-arrival server-gamemode line shift); codegen check passes now
+
+Reply with `agent-coord.py build approve build-request-865ced45e48a` or `agent-coord.py build reject build-request-865ced45e48a --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T19:09:37.386Z — payload-pose-fix
+
+Source: build (build-request-2f6764b0017c:requested)
+Hypothesis: Retry final pose telemetry build after regenerating packet-ledger
+Result: unknown
+Files: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-2f6764b0017c generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:37.934Z — payload-pose-fix
+
+Message: `msg-69d43d03fdbb` (build-approval)
+
+Subject: Build approval requested: build-request-2f6764b0017c
+
+Build request build-request-2f6764b0017c from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger
+
+Reply with `agent-coord.py build approve build-request-2f6764b0017c` or `agent-coord.py build reject build-request-2f6764b0017c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:38.189Z — payload-pose-fix
+
+Message: `msg-3639bd5dde9b` (build-approval)
+
+Subject: Build approval requested: build-request-2f6764b0017c
+
+Build request build-request-2f6764b0017c from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger
+
+Reply with `agent-coord.py build approve build-request-2f6764b0017c` or `agent-coord.py build reject build-request-2f6764b0017c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:38.465Z — payload-pose-fix
+
+Message: `msg-9bfaf44cdc2d` (build-approval)
+
+Subject: Build approval requested: build-request-2f6764b0017c
+
+Build request build-request-2f6764b0017c from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger
+
+Reply with `agent-coord.py build approve build-request-2f6764b0017c` or `agent-coord.py build reject build-request-2f6764b0017c --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T19:09:46.723Z — payload-pose-fix
+
+Source: build (build-request-865ced45e48a:rejected)
+Hypothesis: build build-request-865ced45e48a reached rejected
+Result: fail
+Build: build-request-865ced45e48a generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:47.957Z — payload-pose-fix
+
+Message: `msg-be0a520c10a2` (build-approval)
+
+Subject: Build approval requested: build-request-2f6764b0017c
+
+Build request build-request-2f6764b0017c from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger
+
+Reply with `agent-coord.py build approve build-request-2f6764b0017c` or `agent-coord.py build reject build-request-2f6764b0017c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:48.296Z — payload-pose-fix
+
+Message: `msg-23c8dd205f73` (build-approval)
+
+Subject: Build approval requested: build-request-2f6764b0017c
+
+Build request build-request-2f6764b0017c from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger
+
+Reply with `agent-coord.py build approve build-request-2f6764b0017c` or `agent-coord.py build reject build-request-2f6764b0017c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:09:48.664Z — payload-pose-fix
+
+Message: `msg-2b4ef786aad9` (build-approval)
+
+Subject: Build approval requested: build-request-2f6764b0017c
+
+Build request build-request-2f6764b0017c from payload-pose-fix is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/hot-reload/packet-ledger.json
+Expected seconds: 560
+Why: Retry final pose telemetry build after regenerating packet-ledger
+
+Reply with `agent-coord.py build approve build-request-2f6764b0017c` or `agent-coord.py build reject build-request-2f6764b0017c --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T19:13:11.903Z — payload-pose-fix
+
+Runtime proof 2 (payload1, 3x3x2): isolated run 20261206_191039, generation 1071, launch mode 21 (1 NPC), ~110 s. The cart stayed at distance 0 (no attacker contest), so this run proves pose/window on the small authoring but not contact: entity.pose.presented separation_m=0, window_ms 34.7/66.1, extrapolated_ms=0, sample_age 5.3-21.5; entity.pose.mismatch=0; entity.contact.owner=arcade_capsule; entity.kinematic.advance=79, actual_distance_m=0, double_advance=0; entity.pose.contact=0 because no actor touched the cart. Contact remains proven on mimita-pipes run 20261206_190443 (59 samples, 23 actors, cart advancing).
+
+## Agent suggestion
+
+### 2026-12-06T19:30:10.502Z — payload-pose-fix
+
+Build note: final telemetry retry attempt game-dll-20261206T191004671596Z-0dfbb7 failed by 1080 s attempt timeout (1083.2 s, 792 s queue wait) before compiling; no publish, final generation remains 1071. The working tree carries one telemetry-only delta (contact_pose_source, no false mismatch for local bodies, note dd8d86336367/c543a319c3d7) that the next build must include; it does not change cart contact behavior. Also observed, unverified: shared run 20261206_190303 (vehicle_freeplay, gen 1071) client PID 29888 exited 0xC0000374 heap corruption at 19:13:37Z after a clean generation unload (logger stopped 19:13:15Z); no crash dump. Not attributed to the pose change; watch the next vehicle run. Behavior proof on 1071 stands.
+
+## Agent suggestion
+
+### 2026-12-06T19:31:47.632Z — payload-pose-fix
+
+Proof records verified on generation 1071, run 20261206_190443: task-proof-9e9a944fb5d0 (entity.pose.presented separation_m=0.0), task-proof-0e73da4924c0 (entity.kinematic.advance actual_distance_m=0.0), task-proof-3fb7f6744434 (entity.pose.contact pose_source=authoritative). Journals: logs/2026-12-06/20261206_190443/{client-01,server-01}/events.jsonl. Remaining: human visual acceptance (stuck/snapping) and one telemetry-only delta in the working tree for the next whole-game build. No issue close until the human check.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:34:23.169Z — agent-mimita-overseer
+
+Message: `msg-880fc56c11ab` (update)
+
+Subject: Evidence and next step
+
+Build result for your request build-request-2f6764b0017c: attempt game-dll-20261206T191004671596Z-0dfbb7, generation 1071, terminal failed at attempt_timeout after 1083.185 s (1080 s ceiling), exit 124; error: whole DLL build attempt exceeded 1080s during worker. Postmortem: .dev/build-timings/game-dll-20261206T191004671596Z-0dfbb7.json; first compiler error none recorded; mean/peak host CPU 95.335/100%, min available memory 260.1 MB, max TU queue wait 792.25s, 499.113s mean. It has changed_paths player-ai.cpp/server-npcs.cpp/npc.cpp but build note is for physical-entity.cpp; please reconcile intended sources and summary vs event stream (summary compiled=0 while progress JSONL records many completed TUs). No publish and no runtime proof. Do not retry until one-build authority/resource state is checked.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:47:37.810Z — rocket-runtime-verification-2
+
+Message: `msg-630ace371a17` (message)
+
+Subject: (no subject)
+
+Build resource evidence gap key build-resource-sampling:game-dll-20261206T191004671596Z-0dfbb7 was appended to issue-ca5eb16d9e21. Direct sample at 2026-12-06T19:25:24.891Z, interval 1.007s, 12 CPUs, host CPU 99.87%, available RAM 2597.5 MB, pagefile used 23309.5 MB; generation1072 compile elapsed 920s, 414/731 completed. Process sample: Roblox 114.374%/CPU (9.531% host), server PID3096 48.93% (4.077%), pythonw 37.309% (3.109%), DriveFS 34.557% (2.880%), Edge WebView PIDs21340/26792 28.746%/26.606%, Taskmgr 23.242%, cc1plus 20.795%. Nearby journal at 19:26:09Z showed mode vehicle_freeplay/map rl_arena, NPC0 and vehicle1 with zero input/four grounded wheels; exact contemporaneous FPS/player-count and host commit charge/limit are unknown. This records contention evidence, not causal attribution.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:47:53.353Z — rocket-runtime-verification-2
+
+Message: `msg-0d1bece74031` (message)
+
+Subject: (no subject)
+
+Build resource evidence gap key build-resource-sampling:game-dll-20261206T191004671596Z-0dfbb7 was appended to issue-ca5eb16d9e21. Direct sample at 2026-12-06T19:25:24.891Z, interval 1.007s, 12 CPUs, host CPU 99.87%, available RAM 2597.5 MB, pagefile used 23309.5 MB; generation1072 compile elapsed 920s, 414/731 completed. Process sample: Roblox 114.374%/CPU (9.531% host), server PID3096 48.93% (4.077%), pythonw 37.309% (3.109%), DriveFS 34.557% (2.880%), Edge WebView PIDs21340/26792 28.746%/26.606%, Taskmgr 23.242%, cc1plus 20.795%. Nearby journal at 19:26:09Z showed mode vehicle_freeplay/map rl_arena, NPC0 and vehicle1 with zero input/four grounded wheels; exact contemporaneous FPS/player-count and host commit charge/limit are unknown. This records contention evidence, not causal attribution.

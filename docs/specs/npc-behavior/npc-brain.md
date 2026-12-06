@@ -111,19 +111,27 @@ damaged, or contesting the group objective) MUST run full authoritative
 movement, collision, and damage at 60 Hz. Warm actors MAY run AI at a reduced
 cadence with cheap collision. Cold actors (outside the wake radius, not in
 combat) MUST run AI and collision at 1-2 Hz but MUST advance along their cached
-path every tick so snapshots stay smooth. A cold actor MUST NOT deal damage;
-damage, player proximity, an objective change, or route end MUST wake it before
-it can interact. A wake MUST blend from the path position, never teleport a
-visible actor.
+path every tick so snapshots stay smooth. Path advance MUST use the planar speed
+of the last full update, clamped to 1.0-12.0 m/s, so warm/cold actors cover the
+same distance as a hot actor and a standing actor stays standing. Non-hot full
+updates MUST be staggered by actor id so a cadence boundary never lands every
+warm or cold actor on the same tick. A cold actor
+MUST NOT deal damage; damage, player proximity, an objective change, or route
+end MUST wake it before it can interact. A wake MUST blend from the path
+position, never teleport a visible actor.
 
-Numbers: proposed: `hot_radius_m`, `warm_radius_m`, `wake_radius_m`,
-`warm_hz`, `cold_hz` (`config/npc-lod.json`).
+Numbers: `hot_radius_m` (60), `warm_radius_m` (150), `wake_radius_m` (75),
+`warm_hz` (15), `cold_hz` (1.5) in `config/npc-lod.json`; path advance speed
+1.0-12.0 m/s from the last full update. The navigation budgets are code
+constants in `src/npc/npc-navigator.cpp`: 2.0 ms whole plan, 8 fan samples,
+3 probes, 12 m candidate radius.
 Good events: `npc.lod.window` with hot/warm/cold counts and updates per second;
 `server.world-phase-window` with `npc_sim_ms` inside the tick budget.
 Bad events: a cold actor damages a player; a hot actor misses a 60 Hz
-collision; `npc.slow-update` on a hot actor.
+collision; `npc.slow-update` on a hot actor; a cold actor moves faster than
+12 m/s or drifts while standing; one tick carrying the full-update cost of
+every warm actor.
 Falsifier: a cold actor lands a hit before waking.
-Pending: issue-067bf728d818
 
 ### R-NPC-NAV-01 - Event-driven, bounded navigation
 
@@ -137,15 +145,18 @@ bounded by a fixed per-tick budget: a capped number of sample directions, a
 capped number of probes per sample, and ray probes that reject candidates
 outside the ray AABB. If the budget is exhausted, the search MUST keep its
 best-so-far and continue on a later tick. It MUST NOT block movement, collision,
-damage, or the fixed tick. The chosen direction MUST be held for a short
-commitment window and reused until blocked.
+damage, or the fixed tick. The local route plan (surface grid + A*) MUST also be
+bounded by the same per-tick budget; an over-budget plan MUST keep the last
+route and retry later rather than completing on the tick. The chosen direction
+MUST be held for a short commitment window and reused until blocked.
 
-Numbers: `nav_budget_ms`, `nav_fan_samples`, `nav_probe_count`,
-`nav_candidate_radius_m` (`config/npc-lod.json`), plus the existing
-candidateDistanceMeters and wallCastDistance navigation settings.
+Numbers: 2.0 ms whole-plan budget, 8 fan samples, 3 probes per sample, and a
+12 m candidate radius, all code constants in
+`src/npc/npc-navigator.cpp`; plus the existing candidateDistanceMeters and
+wallCastDistance navigation settings.
 Good events: `npc.nav-budget` with `samples_run`, `probes_run`, `candidates`,
-`max_ms`, `slices`, `deferred_this_tick`; `npc.phase-window` navigator inside
-budget.
+`max_ms`, `slices`, `deferred_this_tick`; `npc.nav.budget-exhausted` for an
+over-budget route plan; `npc.phase-window` navigator inside budget.
 Bad events: `npc.slow-update` with `navigator_ms` or `decision_nav_ms` over the
 budget; a direction fan run on every think.
 Falsifier: any single actor navigation step exceeds `nav_budget_ms`.

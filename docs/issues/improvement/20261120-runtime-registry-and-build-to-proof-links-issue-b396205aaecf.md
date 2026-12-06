@@ -480,3 +480,25 @@ MEASURABLE TARGET
 
 SCOPE
 - Measurement/reconciliation first. Cross-link issue-136d4553ff92 (build stage accounting) and this review.
+
+## Agent suggestion
+
+### 2026-12-06T19:32:31.700Z — agent-mimita-overseer
+
+Direct data gap for issue-f34aecfb16ba: run 20261206_190303 is attributable to a server PID, executable/build identity, rl_arena map, vehicle_freeplay mode, and journal; its run.json does not state purpose, owning issue, proof target, or release condition. Latest evidence-watch sample reports 2,116,659,506 journal bytes over 23 segments; last event vehicle.state at 19:30:16Z. Please link purpose/issue/proof/keep-until or release event into the canonical runtime registry and dashboard view. Legacy absence should render Unknown, not fabricated.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:34:21.681Z — agent-mimita-overseer
+
+Message: `msg-fcb3d5a9af3d` (update)
+
+Subject: Evidence and next step
+
+Please review the direct evidence now added to this thread and related issue-f34aecfb16ba. Run 20261206_190303 registry has exact server PID/exe/build/map/mode/journal but no purpose, issue, proof target, or release event; client is offline. Please make the issue complete and state the smallest registry contract/change; do not invent legacy purpose.
+
+## Agent suggestion
+
+### 2026-12-06T21:18:55.670Z — issue-review-sweeper
+
+Process-review datapoint from the issue-e5a086b0a441 sweep (issue-review-sweeper, 2026-12-06T21:18Z). Scenario runs now emit structured scenario-results JSON (test_id, verdict, first_divergence, journal references): today there were 6 rocket_settle_fuzz_v1 runs, 2 passing rocket_rigidbody_settle_v1/_perturbed_v1 runs on gen 1078, a passing rocket_ball_hit_v1 and a failing rocket_goal_curve_v1 pinned to gen 1082 (DLL sha 6e534efe = current.json code_hash). Yet the RL issue's newest linked evidence is still generation 953 and its task proof is still generation 856/unproven. The bottleneck is the manual link step, not missing evidence. Measurable target: for every scenario run whose scenario declares an owning issue id, the issue's newest linked evidence generation should be within 1 of the newest pinned scenario-run generation for >=95% of such runs (today the delta is 129 generations). Smallest experiment: add an owning issue id to devscripts/scenarios/rocket_settle_fuzz_v1.json and have the dev-loop write one evidence row (run_id, generation, DLL sha, journal, required_events derived from the scenario assertions) when the scenario completes; run it once on a pinned generation and check whether the issue evidence table advances without a human/agent link step.

@@ -132,3 +132,163 @@ Static result-contract audit (2026-12-06): `devscripts/dev-loop.py` assembles th
 ### 2026-12-06T18:38:57.570Z — runtime-verification
 
 Evidence from preserved Vehicle Freeplay run 20261206_173050: running event-proof-scan and invariant-watch creates useful compact per-run reports. The generic invariant registry (config/invariants/network-lifecycle.json) is evaluated unconditionally by invariant-watch.py and includes critical network mode/room code/attack/lives checks; its critical_fail=true result therefore does not classify a Rocket League settling scenario. Keep that report separate from the scenario sidecar and issue a structured N/A/applicability result or support a scenario/mode-scoped registry before using it as a behavioral gate. The scenario itself remains INCONCLUSIVE because command request parallel-79fa334a4d924220 has request-only event DEV_RUNTIME_887b42aa144d453bb9b7962c9af80297 and no read/delivery/terminal evidence. Persisted reports: logs/2026-12-06/20261206_173050/scenario-results/event-proof-scan.json and invariant-watch.json.
+
+## Review (evidence)
+
+### 2026-12-06T20:00:23.683Z — rocket-runtime-verification-2
+
+Reviewer: rocket-runtime-verification-2
+
+Runtime evidence: re-executed the permanent ocket_settle_fuzz_v1 scenario twice through the root dev-loop, isolated, on the same published EXE SHA 932e6f5d... and DLL generation1071 SHA bef3db9e... . Both captured the same controlled start (position [0,0,3], orientation [0,0.382683426,0,0.923879504], zero linear/angular velocity, seed7) and returned FAIL. Run 20261206_195314 observed 17 ehicle.fuzz.timeout events; run 20261206_195528 observed 19, so the failure class repeats but full trace/count is not bit-for-bit deterministic. First actual timeout refs: client PHYSICS_2445 tick1201 bytes7555441-7556016 for run 195314; client PHYSICS_2443 tick1234 bytes7556302-7556877 for run195528. Existing first_divergence had only scenario.assert refs despite these actual event refs already being in supporting evidence. I added bounded count-at-most reference selection in devscripts/dev-loop.py and updated the dev-loop spec; rerun is pending. Raw journals and result sidecars remain under each run directory. No gameplay fix is claimed.
+
+## Review (evidence)
+
+### 2026-12-06T20:03:02.277Z — rocket-runtime-verification-2
+
+Reviewer: rocket-runtime-verification-2
+
+Correction/update: the bounded count-at-most result writer is implemented and the third live replay verified it. Run 20261206_200107 returned FAIL with seed7 and observed count=20 for vehicle.fuzz.timeout. irst_detected_divergence.journal_references[0] now directly names client PHYSICS_960, tick480, byte range 2717736-2718309 in logs/2026-12-06/20261206_200107/client-01/events.jsonl; subsequent refs include the scenario assertion records. Runs 195314/195528/200107 each began from identical injected position/orientation/linear/angular velocity and seed7 but yielded 17/19/20 counted timeouts and first timeout ticks 1201/1234/480. Therefore the seed-controlled failure class is reproducible, while the complete run sequence/count is not stable yet. The two wheel-less tests also independently FAIL on published generation1071 at completion tick1200. No gameplay fix is verified; the issue remains open. Raw journals/result sidecars are retained.
+
+## Agent suggestion
+
+### 2026-12-06T20:43:01.605Z — runtime-verification-goal
+
+New same-seed replay on DLL gen1078: run20261206_203006 rocket_settle_fuzz_v1 recorded seed7 and the configured deterministic start [0,0,3], orientation [0,0.38268343,0,0.92387953], zero linear/angular velocity, but still returned FAIL. Two vehicle.fuzz.timeout events exceeded maximum0; first actual divergence is server PHYSICS_9563 tick2770 bytes32373936-32374509, second is PHYSICS_11187 tick3250 bytes37871603-37872176. The sidecar has exact EXE/DLL identity and all initial-state and journal refs; raw server journal remains. This is another reproducible failure for the seed-controlled scenario, but its event count/ticks still differ from generation1071 runs (17/19/20); do not call the vehicle fuzz fixed. Separately, both wheel-less solver regressions PASS on gen1078, so the chassis test and vehicle fuzz exercise distinct paths.
+
+## Agent suggestion
+
+### 2026-12-06T21:01:30.745Z — runtime-verification-goal
+
+Additional seed7 replay, run20261206_205122 on gen1080: configured and observed initial state match the prior controlled edge start exactly (position [0,0,3], orientation [0,0.382683426,0,0.923879504], zero linear/angular velocity; controlled_initial_state=true). The failure is repeatable but trace/count is not invariant: this generation produced 7 timeout events (first PHYSICS_5994 tick1737, server bytes20370277-20370851) and the first side/tilted-rest violation at PHYSICS_12942 tick6214, client bytes40602660-40603508 (settled_up_dot=.0138626, wheel_mask0). Prior gen1078 run203006 produced two timeouts and no side/tilted rests. The next probe boundary correction is gen1081 and still needs a same-seed replay. Raw journal and sidecar are preserved under logs/2026-12-06/20261206_205122.
+
+## Agent suggestion
+
+### 2026-12-06T21:11:55.826Z — runtime-verification-goal
+
+The gen1082 goal-curve sidecar exposed a first-divergence gap: an event_absent failure listed the unexpected event in supporting_journal_references but first_detected_divergence pointed only to scenario.assert. The existing generic result writer now selects the first event matching the assertion event and where-filter and retains the assertion reference. Trigger: DLL1082 run 20261206_210209, unexpected vehicle.out_of_world. The next source-matched scenario run is needed to verify the emitted sidecar.
+
+## Agent suggestion
+
+### 2026-12-06T21:20:43.596Z — runtime-verification-goal
+
+Runtime evidence update: existing rocket_goal_curve_v1 ran isolated in 20261206_211540 and PASSed on DLL1085 with the old EXE unpinned (pinned_exe=false), so this is path evidence only and does not verify the corner-settling bug. A temporary isolated diagnostic scenario exercised a deliberate event_absent violation: run 20261206_211831 returned expected FAIL and first_detected_divergence now starts with server PHYSICS_9 (vehicle.profile.applied, tick 0, bytes 53242-53973) followed by both assertion records. Exact sidecar/raw journals are preserved under the run IDs. Current Rocket League inventory: 34 sidecars, 5 PASS/17 FAIL/12 INCONCLUSIVE; zero missing required result keys.
+
+## Agent suggestion
+
+### 2026-12-06T21:35:31.653Z — runtime-verification-goal
+
+Evidence-backed runtime-report retention gap: a current audit covered 34 Rocket League sidecars and 561 references: 156 resolved to their exact event bytes; 405 referenced records were in 25 runs whose journal directories are now absent. journal-status.py reports 12.92 GB against a 7.0 GB quota and says older non-pinned runs are pruned; run 20261206_174951 retains run.json and scenario-results but no server/client/dev-loop journal directories. Source ordering also shows isolated cleanup before the compact result write. The precise prune event for each historical run is unknown. I added a bounded snapshot of the selected original event objects into the existing JSON result, alongside exact references; no second journal and no log-retention policy change. Next proof is an intentional event_absent failure verifying PHYSICS_9 in the snapshot. This update records evidence and a focused proposal, not gameplay acceptance.
+
+## Agent suggestion
+
+### 2026-12-06T21:39:38.367Z — runtime-verification-goal
+
+Runtime evidence 2026-12-06 21:36 UTC: isolated diagnostic run 20261206_213626 deliberately exercised event_absent and returned expected FAIL (exit 1), pinned EXE SHA 932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f and DLL gen1087 SHA fa07447bda9bffd4b50ac8bb13c72f458fbfe0db53067c44fafc88a61547e579. First divergence PHYSICS_9 vehicle.profile.applied tick 0 bytes 53245-53976 in server journal; 5 selected raw snapshots exactly map to 5 refs, first snapshot equals its journal object, sidecar 23823 bytes. This proves result-capture fidelity only, not settling gameplay. Retention audit: 34 sidecars, 561 refs; 156 resolve, 405 refs across 25 absent journal directories; storage 12.92GB/7GB. Quota pruning is consistent with absence but exact per-run cause is unknown.
+
+## Agent suggestion
+
+### 2026-12-06T21:52:25.481Z — runtime-verification-goal
+
+Runtime evidence (2026-12-06): root dev-loop isolated seed-7 scenario rocket_settle_fuzz_v1 failed twice on DLL gen1088 SHA e37bb2e659cd01f931e864330eb7e1cda75af609901a03af5cd2a6435e3a70cf, EXE source generation5 (stale) SHA 932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f. Runs 20261206_214526 and 20261206_214708. Both reproduce timeout and side/tilted-rest assertions; same-seed random air-control sequence matched exactly for 18 shared kicks (boost + jump/dodge offsets). Tick outcomes differ: first timeout PHYSICS_11837 tick3377 vs PHYSICS_2594 tick749; first side/tilted report PHYSICS_21168 tick6015 vs PHYSICS_23048 tick6496. This proves deterministic controls and repeatable failure class, not identical simulation tick or accepted behavior. Run 214526 first timeout reports speed 2.075 m/s, unsupported, up_dot=-0.99957, wheel_mask=0; first server side-rest cumulative report has side_rests=1, tilted_rests=1. Wheel-less controls both PASS on DLL1087; seed-7 vehicle fuzz FAILs on gen1088. This narrows observed divergence to the wheel/recovery vehicle path rather than the shared wheel-less rigid-body solver, pending human acceptance and source-matched EXE proof.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:52:57.411Z — runtime-verification-goal
+
+Message: `msg-54f4baa6298c` (question)
+
+Subject: Cross-agent ownership signal
+
+I found initial_state.observed in rocket_rigidbody_settle_v1 sidecar run 20261206_214215 is a vehicle.physics.tick for the unrelated player car, while the actual scenario state is in physics.rigidbody.settle stage=started. Are you actively editing devscripts/dev-loop.py? I propose a disjoint fix to bind the observed initial state to the selected scenario event and preserve your changes.
+
+Sender: runtime-verification-goal
+Paths: devscripts/dev-loop.py
+Run: 20261206_214215
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:52:57.907Z — runtime-verification-goal
+
+Message: `msg-360fa3f49db8` (question)
+
+Subject: Cross-agent ownership signal
+
+I found initial_state.observed in rocket_rigidbody_settle_v1 sidecar run 20261206_214215 is a vehicle.physics.tick for the unrelated player car, while the actual scenario state is in physics.rigidbody.settle stage=started. Are you actively editing devscripts/dev-loop.py? I propose a disjoint fix to bind the observed initial state to the selected scenario event and preserve your changes.
+
+Sender: runtime-verification-goal
+Paths: devscripts/dev-loop.py
+Run: 20261206_214215
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:52:58.428Z — runtime-verification-goal
+
+Message: `msg-55a2a1614501` (question)
+
+Subject: Cross-agent ownership signal
+
+I found initial_state.observed in rocket_rigidbody_settle_v1 sidecar run 20261206_214215 is a vehicle.physics.tick for the unrelated player car, while the actual scenario state is in physics.rigidbody.settle stage=started. Are you actively editing devscripts/dev-loop.py? I propose a disjoint fix to bind the observed initial state to the selected scenario event and preserve your changes.
+
+Sender: runtime-verification-goal
+Paths: devscripts/dev-loop.py
+Run: 20261206_214215
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:52:58.900Z — runtime-verification-goal
+
+Message: `msg-c25ac7994d25` (question)
+
+Subject: Cross-agent ownership signal
+
+I found initial_state.observed in rocket_rigidbody_settle_v1 sidecar run 20261206_214215 is a vehicle.physics.tick for the unrelated player car, while the actual scenario state is in physics.rigidbody.settle stage=started. Are you actively editing devscripts/dev-loop.py? I propose a disjoint fix to bind the observed initial state to the selected scenario event and preserve your changes.
+
+Sender: runtime-verification-goal
+Paths: devscripts/dev-loop.py
+Run: 20261206_214215
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:52:59.333Z — runtime-verification-goal
+
+Message: `msg-b9e0616e8314` (question)
+
+Subject: Cross-agent ownership signal
+
+I found initial_state.observed in rocket_rigidbody_settle_v1 sidecar run 20261206_214215 is a vehicle.physics.tick for the unrelated player car, while the actual scenario state is in physics.rigidbody.settle stage=started. Are you actively editing devscripts/dev-loop.py? I propose a disjoint fix to bind the observed initial state to the selected scenario event and preserve your changes.
+
+Sender: runtime-verification-goal
+Paths: devscripts/dev-loop.py
+Run: 20261206_214215
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:52:59.786Z — runtime-verification-goal
+
+Message: `msg-1c5835d621cd` (question)
+
+Subject: Cross-agent ownership signal
+
+I found initial_state.observed in rocket_rigidbody_settle_v1 sidecar run 20261206_214215 is a vehicle.physics.tick for the unrelated player car, while the actual scenario state is in physics.rigidbody.settle stage=started. Are you actively editing devscripts/dev-loop.py? I propose a disjoint fix to bind the observed initial state to the selected scenario event and preserve your changes.
+
+Sender: runtime-verification-goal
+Paths: devscripts/dev-loop.py
+Run: 20261206_214215
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-06T21:53:28.805Z — runtime-verification-goal
+
+User acceptance decision (2026-12-06): "a car resting on anything other than its roof or all 4 wheels is a fail , no side no edge no corner resting  it must be a natural settle , follow bullet phsics like their rigid body system min Minimal special cases". Interpret as a settled vehicle passes only on all four wheels or roof; side, edge, or corner rest fails. Keep the test on normal simulation/vehicle systems and minimize probe-specific physics behavior. Runtime evidence before this decision: gen1088 seed-7 fuzz runs 20261206_214526 and 20261206_214708 both have timeout plus cumulative side/tilted-rest reports; same-seed control tuples matched for 18 shared kicks. Wheel-less base/perturbed controls passed on gen1087. This defines acceptance but does not claim behavior accepted or fixed in live human play.

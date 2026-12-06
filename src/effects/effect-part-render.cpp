@@ -793,10 +793,16 @@ void EffectPartSystem::render(const Camera& camera) const {
     static std::vector<TexturedParticleVertex> crackDecalVerts;
     static std::vector<TexturedParticleVertex> explosionDecalVerts;
     bloodSprayVerts.clear();
-    bloodDecalVerts.clear();
-    holeDecalVerts.clear();
-    crackDecalVerts.clear();
-    explosionDecalVerts.clear();
+    // rule: R-PERF-CLIENT-240-01 - static surface decals rebuild at half rate
+    // and reuse cached quads; moving blood spray still updates every frame.
+    static uint32_t sDecalSurfaceFrame = 0;
+    const bool rebuildSurface = (sDecalSurfaceFrame++ & 1u) == 0u;
+    if (rebuildSurface || !mDecalsEnabled) {
+        bloodDecalVerts.clear();
+        holeDecalVerts.clear();
+        crackDecalVerts.clear();
+        explosionDecalVerts.clear();
+    }
 
     const std::string& bloodTexture = decalCfg.blood.texture;
     const float bloodRenderFadeStart = std::max(0.0f, decalCfg.blood.renderFadeStartDistance);
@@ -847,7 +853,7 @@ void EffectPartSystem::render(const Camera& camera) const {
 
     // The `decals` diagnostic switch must hide already-spawned stamps too.
     // Keep their lifetime state so turning it back on restores the same scene.
-    if (mDecalsEnabled) {
+    if (mDecalsEnabled && rebuildSurface) {
     MIMITA_PERF_SCOPE("EffectPartSystem::Decals::Surface");
     for (const SurfaceDecal& decal : mSurfaceDecals) {
         const float dist = glm::length(decal.position - camera.pos);

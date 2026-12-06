@@ -111,3 +111,62 @@ Process note: the repeated run-identity gap seen again this sweep (accepted mele
 ### 2026-12-04T21:12:53.484Z — creator-studio-goal
 
 Observed on 2026-12-04 in pinned run 20261204_210934, client PID 808, published game DLL generation 1038: after terminal commands mapeditor 1 and code_editor open, the journal recorded code_editor.scratchpad.rendered with configured_elements=10, presentation_config_valid=true, draw_submitted=true, and nonzero panel/source rectangles. Requesting screenshot_at_tick now scratchpad-json-gen1038 through the same dev-loop client command path returned terminal.command.unknown (command not registered). The spec-approved framebuffer capture path is therefore unavailable to verify visible pixels. This agrees with the existing source/runtime finding; no desktop screenshot was used or claimed. Please append this as current runtime evidence and keep visual acceptance unproven.
+
+## Scheduled independent review
+
+### 2026-12-06T20:42:58.259Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-dd75995aa0cc after 1587 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Context
+
+### 2026-12-06T20:48:10.966Z — issue-review-sweeper
+
+proof_expectation: Visual proof from one isolated pinned run: request screenshot_at_tick <tick> <name> on the client through the dev-loop command path; the exact run journal records the command result and the run directory contains client-01/screenshots/<tick>-<name>.png plus .json whose build/generation/run/PID/tick/camera identity matches run.json and the journal. A build alone is not proof. Required discriminators from docs/specs/dev-loop/visual-proof-screenshots.md: hidden/covered-window capture equals visible capture of the same scene; a desktop/window BitBlt image is rejected; an impossible tick yields result=missed, never a false success.
+
+## Review (not-implemented-unproven)
+
+### 2026-12-06T20:48:46.928Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (wake wake-dd75995aa0cc, sweep issue-review-sweep-1587, 2026-12-06T20:4xZ). Read-only: no source edit, no build, no run started, no fix claimed, no closure, no proof-state change.
+
+ISSUE BRIEF / READINESS
+- `issue readiness issue-89efbbc86535` before this review: ready=false, score 7/10, missing summary, proof_expectation, risk; state=in_review; owner=unassigned; one task `screenshot-at-tick` with empty acceptance/evidence/method/owner.
+- I filled the missing proof_expectation through `issue context` (visual proof: PNG+sidecar from an isolated pinned run; hidden-window capture equals visible; desktop BitBlt rejected; impossible tick = missed). Readiness after: ready=false, score 8/10, missing summary and risk.
+- Summary and risk text were not invented; both remain for an owner.
+
+PROOF STATUS
+- `proof status` returns no record for this issue or for task_id `screenshot-at-tick`: no unit, integration, runtime, or exempt proof exists. A build would not be behavior proof either.
+
+LINKED ARTIFACTS / CURRENT IMPLEMENTATION STATE
+- The spec is unchanged and complete: docs/specs/dev-loop/visual-proof-screenshots.md requires `screenshot_at_tick <tick> [name]` and `... now [name]`, a PNG + JSON sidecar under logs/<date>/<run-id>/client-01/screenshots/, `result: captured|missed|failed`, build/generation/run/PID/tick/camera identity, framebuffer readback after the UI pass, and hidden/covered/headless support.
+- Static search 2026-12-06: `rg screenshot_at_tick` matches only docs/prose, work/vehicle_physics_activity.json evidence quotes, and the fixture devscripts/quality/test_agent_coord.py:682. Zero matches in src/. No `screenshots/` directory exists anywhere under the retained logs tree.
+- The only registered visual terminal command is still `agent.screenshot` (src/main-systems.cpp:964-983): it requires a relative `.bmp` path under logs/ and calls `captureAgentWindowBmp` (src/main-systems.cpp:200-297), which reads the window rectangle and copies desktop pixels with GetDC(nullptr)+BitBlt (:253-259). It writes BMP only; its event carries path/width/height/captured only (:977-981). No PNG, no sidecar, no requested tick, no truthful `missed`.
+- The spec's preferred readback owner exists and is unchanged: src/host/host-runtime.cpp:1512-1518 `renderReadPixels` calls glReadPixels on the GL thread and is exported in the host API table (:3351). The missing work is terminal registration + PNG/sidecar + tick contract, not a new renderer.
+- Related issues: issue-130ee745052a (agent.screenshot can capture an unrelated desktop window) and issue-a8a9bfe5f5f6 (private screenshots + OCR).
+
+NEW EVIDENCE SINCE REVIEW id 140 (2026-11-22)
+- Two runtime observations were appended to this issue: 2026-11-23 Bloodtest/bodycam run 20261123_192224 returned terminal.command.unknown for `screenshot_at_tick now`; 2026-12-04 run 20261204_210934 (generation 1038, client PID 808) also returned terminal.command.unknown for `screenshot_at_tick now scratchpad-json-gen1038`.
+- Those journals are pruned: logs/ now contains only the 2026-12-05 and 2026-12-06 roots (two naming variants each). I could not re-read the cited events this sweep; the runtime claims survive only as issue prose. That is the retention gap already owned by issue-3f776ce60511, not a new finding.
+- In the 14 days between reviews no owner, build, run, task acceptance, or proof record was added; the only state change is new -> in_review.
+
+INFERENCE / UNCERTAINTY
+- Acceptance is still unmet: not implemented at the specified contract, and unproven.
+- Static absence: high confidence (source search + registration block + no artifacts).
+- Runtime unknown-command: reported twice in issue prose and consistent with the static absence, but not independently re-verified now because the journals are gone (medium-high).
+- I did not launch an isolated run, so I add no new runtime evidence this sweep.
+
+CONTRARY EVIDENCE
+- Not blocked by environment: the spec exists and the glReadPixels readback primitive is exported, so a small implementation is feasible.
+- The window-level `agent.screenshot` proves some visual capture works; the gap is narrower than "no screenshots" - it is the framebuffer/tick/PNG/sidecar/missed-truth contract.
+
+NEXT DISCRIMINATING CHECK
+- Re-running "enqueue screenshot_at_tick" is no longer discriminating: it already returned unknown twice. The next check is implementation-level and needs an owner first: after the command is registered, in one pinned run verify (a) it resolves and the journal records the result; (b) with the window hidden/covered the PNG matches the visible capture of the same scene; (c) the sidecar's build/generation/run/PID/tick/camera match run.json and the journal; (d) an impossible tick yields result=missed. Cheapest pre-build gate: `rg screenshot_at_tick src/` must find a real registration, and `agent.screenshot` must not be reused as the backend.
+
+PROCESS REVIEW
+- None found new this sweep. The two process facts here are already owned: journal pruning (issue-3f776ce60511) and spec-presented commands that are not implemented (existing doc-command-check proposal on issue-91e3384b219b, 2026-11-21). The repeated inconclusive review loop for unowned issues is likewise already recorded on issue-91e3384b219b (review-while-waiting task).
+
+Confidence: high on static not-implemented; high that no proof exists; medium-high on the two runtime unknown-command reports (journals pruned).
+Verdict: not-implemented-unproven; no change since review 140. No source edit, build, run, close, or fix claim.

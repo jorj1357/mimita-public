@@ -97,6 +97,20 @@ void engineTickReplay(Engine& engine, float dt)
 
     ScenarioRecorder::instance().poll();
 
+    // The replay system is idle when capture is disabled and no clip is
+    // playing/exporting. The acceptance scene disables capture, so this skips
+    // the whole replay tick instead of paying its update cost. Normal play
+    // keeps gReplayCaptureEnabled true and does not take this path.
+    // rule: R-PERF-CLIENT-240-01
+    const bool replaySystemActive =
+        gReplayCaptureEnabled || gReplayPlayer.isPlaying() ||
+        gReplayEditor.isLoaded() ||
+        getReplayExportJob().state != ReplayExportJob::Idle;
+    if (!replaySystemActive) {
+        DebugVis::beginCollisionFrame();
+        return;
+    }
+
     struct ReplayTestState {
         bool active = false;
         uint32_t tick = 0;

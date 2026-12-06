@@ -761,7 +761,7 @@ void emitResourceWindowSummary()
     // payload limit and arrived as an unparsable {"raw": ...} field. Emit the
     // core window without scopes, then the largest scopes in a second,
     // size-bounded record.
-    constexpr int kResourceWindowTopScopes = 24;
+    constexpr int kResourceWindowTopScopes = 48;
     std::vector<int> scopeOrder;
     scopeOrder.reserve(static_cast<size_t>(gResourceWindow.scopeCount));
     for (int i = 0; i < gResourceWindow.scopeCount; ++i)

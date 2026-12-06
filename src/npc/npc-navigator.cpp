@@ -456,6 +456,26 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
     const float ox = std::floor(npc.body.pos.x / c) * c;
     const float oy = std::floor(npc.body.pos.y / c) * c;
 
+    // Bound the whole plan (grid build + A*), not only the A* loop. The grid
+    // build was the unbounded part that produced 16-19 ms navigator spikes.
+    const auto planStart = std::chrono::steady_clock::now();
+    constexpr float kPlanBudgetMs = 2.0f;
+    const auto planDeadline = planStart + std::chrono::milliseconds(
+        static_cast<int>(kPlanBudgetMs));
+    const int maxPlanExpansions = nav.maxPlanExpansions;
+    int planExpansions = 0;
+    bool planBudgetExceeded = false;
+    auto planBudgetOk = [&]() {
+        if (planBudgetExceeded)
+            return false;
+        if (std::chrono::steady_clock::now() > planDeadline ||
+            planExpansions > maxPlanExpansions) {
+            planBudgetExceeded = true;
+            return false;
+        }
+        return true;
+    };
+
     const float walkableDot = settings.maxWalkableSlopeDot > 0.0f
         ? settings.maxWalkableSlopeDot : kWalkableNormalZ;
     const float stepUp = settings.maxStepHeight;
@@ -482,7 +502,7 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
     std::vector<NavigationSurface> column;
     const float fromZ = npc.body.pos.z + nav.upProbeM;
     const float depth = nav.probeDepthM + nav.upProbeM;
-    for (int gy = 0; gy < N; ++gy) {
+    for (int gy = 0; gy < N && !planBudgetExceeded; ++gy) {
         for (int gx = 0; gx < N; ++gx) {
             const float x = ox + (gx - half) * c;
             const float y = oy + (gy - half) * c;
@@ -498,7 +518,13 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                 cellNodes[cell].push_back((int)nodes.size());
                 nodes.push_back(node);
             }
+            if ((gx & 7) == 7 && !planBudgetOk()) {
+                planBudgetExceeded = true;
+                break;
+            }
         }
+        if (!planBudgetOk())
+            planBudgetExceeded = true;
     }
 
     auto nearestSurface = [&](const glm::vec3& p) {
@@ -526,23 +552,6 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
 
     const float walkTan = std::sqrt(std::max(0.0f, 1.0f - walkableDot * walkableDot)) /
                           std::max(0.05f, walkableDot);
-
-    const auto planStart = std::chrono::steady_clock::now();
-    const auto planDeadline =
-        planStart + std::chrono::milliseconds(6);
-    const int maxPlanExpansions = nav.maxPlanExpansions;
-    int planExpansions = 0;
-    bool planBudgetExceeded = false;
-    auto planBudgetOk = [&]() {
-        if (planBudgetExceeded)
-            return false;
-        if (std::chrono::steady_clock::now() > planDeadline ||
-            planExpansions > maxPlanExpansions) {
-            planBudgetExceeded = true;
-            return false;
-        }
-        return true;
-    };
 
     auto tryConnect = [&](int from, int to, bool gap, float planar, float extraCost) {
         if (!planBudgetOk()) return;
@@ -662,7 +671,7 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                                {"nodes", nodes.size()},
                                {"candidates", candidates.size()},
                                {"elapsed_ms", elapsedMs},
-                               {"deadline_ms", 6.0},
+                               {"deadline_ms", kPlanBudgetMs},
                                {"max_expansions", maxPlanExpansions},
                                {"grid", N}},
                 __FILE__, __LINE__, __FUNCTION__);
@@ -1897,10 +1906,45 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                                 {"level_delta", dest.z - npc.body.pos.z},
                                 {"jump_reach", npcMaxJumpHeight(cfg) +
                                                    navTuning.maxClimbStepRiseM},
+                                {"legal_rise_m", npcMaxJumpHeight(cfg) +
+                                    navTuning.maxClimbStepRiseM +
+                                    (npc.behavior.techniques.rocketJump.enabled
+                                        ? npc.behavior.techniques.rocketJump
+                                              .requiredRiseM : 0.0f)},
                                 {"actor_bounce", actorBounce},
                                 {"path_nodes", plan.size()}},
                             __FILE__, __LINE__, __FUNCTION__);
                     }
+                }
+            } else if (goalAboveReach) {
+                // No legal climb step inside the actor reach. Keep the route
+                // target but make the gap explicit instead of silently walking
+                // at the wrong height. R-PAYLOAD-NPC-05 / R-NPC-NAV-01.
+                static std::unordered_map<uint32_t, uint32_t> lastGapTick;
+                if (lastGapTick.size() > 256) lastGapTick.clear();
+                uint32_t& lastGap = lastGapTick[npc.id];
+                if (lastGap == 0 || planTick >= lastGap + 60u) {
+                    lastGap = planTick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::NpcMovement, StructuredLevel::Important,
+                        "npc.nav-gap", std::to_string(npc.id),
+                        "goal above reach with no legal climb step", planTick,
+                        nlohmann::json{
+                            {"actor", npc.id},
+                            {"goal", {dest.x, dest.y, dest.z}},
+                            {"rise_m", dest.z - npc.body.pos.z},
+                            {"jump_reach_m", npcMaxJumpHeight(cfg) +
+                                 navTuning.maxClimbStepRiseM},
+                            {"legal_rise_m", npcMaxJumpHeight(cfg) +
+                                 navTuning.maxClimbStepRiseM +
+                                 (npc.behavior.techniques.rocketJump.enabled
+                                     ? npc.behavior.techniques.rocketJump
+                                           .requiredRiseM : 0.0f)},
+                            {"search_radius_m", eff.searchRadius},
+                            {"position", {npc.body.pos.x, npc.body.pos.y,
+                                          npc.body.pos.z}},
+                            {"planned", planned}},
+                        __FILE__, __LINE__, __FUNCTION__);
                 }
             }
         }

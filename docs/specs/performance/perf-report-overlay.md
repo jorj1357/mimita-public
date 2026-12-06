@@ -131,6 +131,16 @@ owner phase failed. The command is the dev-loop scenario file; the evaluator is
 capped, unfocused, minimized, stale, or gapped evidence is `INCONCLUSIVE`, never
 `PASS`.
 
+Invalid evidence wins over a measured dip. If the host was saturated, the
+window was not focused, the raw stream was truncated, the roster or scene did
+not match, or the build identity could not be re-verified, the verdict is
+`INCONCLUSIVE` even when the measured values are over budget, and the measured
+values stay in the report as advisory data. Conversely, producing fewer frames
+or ticks than the target rate is a measured miss (`FAIL`), not missing
+evidence: the raw stream is complete and the client or server simply did not
+produce 240 FPS or 60 Hz. Host contention means host CPU at or above 90% in at
+least three one-second observations inside the measured window.
+
 This rule owns the report shape and the three verdicts only. The numeric client
 and server acceptance belongs to `R-PERF-CLIENT-240-01`
 (`docs/specs/performance/performance.md`) and `R-NPC-SERVER-60HZ-01`
@@ -225,3 +235,12 @@ dip inside the measured window, or a `PASS` produced from fewer samples than
   already warms before measuring; a hitch inside the measured tail still fails.
   Implemented as `common_window.policy` in `perf-goal-gate.py` and proven by the
   warmup/tail self-test pair; tracked in `issue-e69d9b2c3837`.
+- 2026-12-06 — Invalid evidence takes precedence over a measured dip, and a
+  frame/tick count below the target rate is a measured `FAIL`, not missing
+  evidence. Rationale: the first unfocused, host-saturated acceptance run
+  measured real slowness but could not attribute it to a code owner, so calling
+  it `FAIL` would have sent an optimiser after a contaminated number; equally,
+  a slow client produces fewer than 14,400 frames, which is a real 240 FPS miss
+  and must not be excused as `INCONCLUSIVE`. Host contention is three or more
+  one-second samples at or above 90% CPU. Proven by the self-test precedence
+  mutations; tracked in `issue-e69d9b2c3837`.

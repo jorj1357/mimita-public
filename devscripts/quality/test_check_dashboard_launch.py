@@ -44,13 +44,17 @@ def good_manifest() -> dict:
 
 class DashboardLaunchCheckTests(unittest.TestCase):
     def validate(self, report=None, stages=None, manifest=None,
-                 snapshots=None, window=None) -> list[str]:
+                 snapshots=None, window=None, daemon=None, processes=None,
+                 freshness=None) -> list[str]:
         return check.validate_evidence(
             report or good_report(),
             stages if stages is not None else good_stages(),
             manifest if manifest is not None else good_manifest(),
             snapshots or {"matched": 2},
             window or {"visible": True, "title": "mimita.exe"},
+            daemon=daemon,
+            processes=processes,
+            freshness=freshness,
         )
 
     def test_complete_evidence_passes(self) -> None:
@@ -116,6 +120,34 @@ class DashboardLaunchCheckTests(unittest.TestCase):
     def test_missing_manifest_fails(self) -> None:
         failures = self.validate(manifest={})
         self.assertTrue(any("manifest" in item for item in failures), failures)
+
+    def test_daemon_rpc_failure_is_reported_as_control_path(self) -> None:
+        failures = self.validate(daemon={
+            "daemon_pid": 9664, "rpc_ok": False,
+            "detail": "status RPC timed out after 5.0s"})
+        self.assertTrue(any("status RPC" in item and "control-path" in item
+                            for item in failures), failures)
+
+    def test_dead_client_pid_fails(self) -> None:
+        failures = self.validate(processes={
+            "server_pid": 30740, "client_pid": 27436,
+            "server_alive": True, "client_alive": False})
+        self.assertTrue(any("client PID 27436" in item for item in failures), failures)
+
+    def test_stale_client_journal_fails(self) -> None:
+        failures = self.validate(freshness={
+            "server_journal_age_s": 10.0, "client_journal_age_s": 600.0,
+            "manifest_age_s": 10.0, "max_age_s": 120.0})
+        self.assertTrue(any("client_journal is stale" in item for item in failures),
+                        failures)
+
+    def test_fresh_live_evidence_passes(self) -> None:
+        self.assertEqual(self.validate(
+            daemon={"daemon_pid": 9664, "rpc_ok": True, "detail": ""},
+            processes={"server_pid": 30740, "client_pid": 29224,
+                       "server_alive": True, "client_alive": True},
+            freshness={"server_journal_age_s": 1.0, "client_journal_age_s": 1.0,
+                       "manifest_age_s": 1.0, "max_age_s": 120.0}), [])
 
 
 if __name__ == "__main__":

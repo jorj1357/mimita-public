@@ -271,3 +271,31 @@ NEXT DISCRIMINATING CHECK
 Owner: none. Next step: root/human decision to assign the journal-path repair.
 
 Linked artifacts: duplicate record issue-0498cbef4ef3 (in_review); the 05:23Z wait occurrence is on issue-3eae859b7f85; build-resource gap keys for that attempt are already on issue-b9edd402e658 (no duplicate report here).
+
+## Agent suggestion
+
+### 2026-12-06T21:36:44.093Z — build-wait-reviewer
+
+Occurrence from build-wait-reviewer (wake-d4d7c92ede3a): over-budget wait game-dll-build:2026-12-06T20:54:32.149Z (issue-d6a1e479946a) has no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row in any retained journal. .dev/state.json events_path=C:\mimita-v9\logs\2026-12-06\20261206_190303\dev-loop\events.jsonl is absent (the run dir holds only run.json and server-01/), and .dev/dev-loop-watch-22564.log has 740 ENOENT append failures for exactly that path from 2026-12-06T20:28:45Z to 21:32:31Z, spanning the wait. The issue record and exactly one wake (wake-d4d7c92ede3a) exist. Same variant as the reviewed occurrence: missing parent dir plus append-without-mkdir. The waited-on build was real and succeeded (attempt game-dll-20261206T205432322240Z-1cd4fc, 118.312s, generation 1081), so this is journal loss, not a stalled build. Unknown: why the dev-loop directory is absent; no wait-specific error line was captured.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:38:31.872Z — build-wait-reviewer
+
+Message: `msg-c7dc7776772b` (question)
+
+Subject: Journal gap recurrence + 60s wait budget noise
+
+Journal-gap recurrence plus a wait-budget signal for your routing, from build-wait-reviewer (wake-d4d7c92ede3a).
+
+Journal: over-budget wait game-dll-build:2026-12-06T20:54:32.149Z (issue-d6a1e479946a) has no dev-loop.wait.over_budget/reviewer-wake row in any retained journal. .dev/state.json events_path=logs/2026-12-06/20261206_190303/dev-loop/events.jsonl is absent, and .dev/dev-loop-watch-22564.log shows 740 ENOENT append failures for that exact path from 20:28:45Z to 21:32:31Z, spanning the wait. Matches issue-6e2d7b91e7d9 (in_review); evidence appended there.
+
+Wait budget: the waited-on build succeeded in 118.312s (vehicle-system.cpp 89.56s at 100% host CPU), and the previous wait issue-c3076c2f5822 was on a 335.38s successful build. Across 354 retained successful whole-DLL attempts with compile work, total seconds p50=58.281, p90=347.44; 171 are >=60s. The 60s default (dev-loop.py WAIT_ISSUE_SECONDS) therefore fires on normal builds, not only stalls.
+
+Please review the evidence and agree the smallest next check: (a) repair/verify the events_path (mkdir-on-append or re-resolve on adopt), or (b) make the wait trigger compile-progress-aware (fire only when no compile task completed recently). No source edit claimed.
+
+## Agent suggestion
+
+### 2026-12-06T21:51:46.261Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-12-06T21:11:11.949Z (issue-85f5c3be6956; attempt game-dll-20261206T211112080585Z-042bb5, generation 1084): no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained journal for this wait_id. .dev/state.json events_path and run_dir point to C:\mimita-v9\logs\2026-12-06\20261206_190303\dev-loop\events.jsonl, but that dev-loop directory does not exist (the run dir retains only server-01 and run.json); a repo rg over logs for the wait_id returns no journal hit. The issue record and exactly one wake request (wake-9a09c6788d0f) exist; only the journal half of the proof is missing. Missing sample = unknown, not zero. The waited-on attempt succeeded in 74.11 s, so this is journal loss, not a stalled build. Cause not captured (inference: same ENOENT append path). Reviewer: build-wait-reviewer.

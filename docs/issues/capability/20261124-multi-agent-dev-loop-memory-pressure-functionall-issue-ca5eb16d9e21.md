@@ -87,3 +87,87 @@ Reviewer: runtime-verification
 
 Direct observation, UTC 2026-12-06 18:59:30Z–18:59:33Z (3 seconds): 12 logical CPUs; host CPU 99.1%; available RAM 1673.5 MB. Two MiMITA processes from another agent's temp run were active: client PID 26068 used 121.2% of one core = 10.10% of whole-machine capacity (RSS 412.0 MB); server PID 22472 used 75.6% = 6.30% of whole-machine capacity (RSS 689.4 MB). Their command lines identify `mimita-pipes`, map `mimita-pipes`, and startup `payload`; exact live mode is confirmed by server journal event `network.server.local-gameplay-ready` / NETWORK_20 at 18:59:08.451Z, mode=payload. The temp run is `20261206_navproj_g1071` under `C:\Users\guita\AppData\Local\Temp\opencode\npcperf\20261206_navproj_g1071\`. Near the resource sample, server event `npc.budget.window` at tick1260 reports one living NPC; `performance.server-loop-window` PERFORMANCE_97 at 18:59:30.623Z reports 52.63 Hz, p95 loop 27.327 ms, tick average 8.003 ms, 6 overruns. Next windows at 18:59:31.623–18:59:33.647 returned to 59.69–59.94 Hz, p95 9.709–10.599 ms and zero overruns. Other NPC phases later in that run show 23 NPCs at 19:00:40; do not project that later load back onto the sample.
 Concurrent build: root dev-loop run `20261206_185832`, wait ID `exe-build:5:2026-12-06T18:58:32.726Z`, phase compiling `src/hot-reload/quick-hit-debug-visual.cpp`, source generation 13, elapsed 60.897s against 60s budget; auto-created friction issue `issue-6ebd9213279f`. At the sample, top competing processes were MsMpEng PID6824 129.4% one core / 10.78% machine; DWM PID1948 91.4% / 7.62%; System PID4 59.9% / 4.99%; MS Edge WebView PID21340 46.4% / 3.87%; svchost PID16784 42.6% / 3.55%; OBS PID20420 41.5% / 3.46%; GoogleDriveFS PID5004 40.0% / 3.33%; cc1plus PID25628 53.6% / 4.47% (this compiler PID had exited by the later process inspection). Root build journal: logs/2026-12-06/20261206_185832/dev-loop/events.jsonl. Exact server and client journals: C:\Users\guita\AppData\Local\Temp\opencode\npcperf\20261206_navproj_g1071\server-01\events.jsonl and client-01\events.jsonl. Direct observation: the host was saturated while both the Payload run and EXE compile were active. Inference only: they contributed to contention; no single cause is established. Unknown: exact player count during the CPU window and client frame-rate sample. This measurement is not aligned with our Rocket League scenario runs and no run was started by runtime-verification.
+
+## Review (supplemental-host-pressure-sample)
+
+### 2026-12-06T19:13:58.552Z — rocket-runtime-verification
+
+Reviewer: rocket-runtime-verification
+
+Supplemental direct observation (approximately 2026-12-06 19:12:30 UTC; 3-second sample): host CPU reached 100% across 12 logical CPUs (8.33% per logical CPU equivalent, 100% whole-machine capacity); available RAM was 2,152 MB. The only identified active MiMITA runtime was root run 20261206_190303, Vehicle Freeplay on rl_arena, server PID 3096/client PID 29888; exact runtime journal paths are logs/2026-12-06/20261206_190303/server-01/events.jsonl and client-01/events.jsonl. The isolated settling run 20261206_191037 had already completed and stopped its own processes. The dev-loop last reported game-build idle; no competing build phase was observed. Per-process CPU attribution during this exact sample and player input/workload details are unknown, so this is resource-pressure evidence only, not a causal attribution. A follow-up isolated scenario was deferred.
+
+## Review (resource-evidence)
+
+### 2026-12-06T19:42:23.067Z — rocket-runtime-verification-2
+
+Reviewer: rocket-runtime-verification-2
+
+Direct resource evidence from `.dev/build-timings/game-dll-20261206T191004671596Z-0dfbb7.resource.jsonl`: sample at 2026-12-06T19:25:24.891Z, interval 1.007 s, 12 logical CPUs, host CPU 99.87%, available RAM 2,597.5 MB, pagefile used 23,309.5 MB. The active attempt was compiling generation 1072, elapsed 920 s at the sample, progress 414/731 with 41 compiled and 373 skipped; its postmortem later recorded total 1083.185 s against 560 s expected, max/mean per-TU queue wait 792.25/499.113 s, mean/peak host CPU 95.33/100%, minimum available memory 260.1 MB, and timeout without publish. Top process sample: RobloxPlayerBeta PID 12224 114.374% one logical CPU / 9.531% host (RSS 1,397.9 MB); MiMITA server PID 3096 48.93% / 4.077%; pythonw PID 20072 37.309% / 3.109%; GoogleDriveFS PID 5004 34.557% / 2.880%; msedgewebview2 PIDs 21340 28.746% / 2.396% and 26792 26.606% / 2.217%; Taskmgr PID 23672 23.242% / 1.937%; cc1plus PID 27884 20.795% / 1.733%. The runtime was root run 20261206_190303, reported vehicle_freeplay on rl_arena with zero NPCs. Its server journal at 19:26:09Z (45 s after the resource sample) shows vehicle.physics.tick for vehicle 1, four grounded wheels and zero input; exact player count and FPS at the CPU sample are unknown. Direct journal paths: logs/2026-12-06/20261206_190303/{server-01,client-01}/events.jsonl. This does not attribute the build timeout to any single process. The postmortem also reports missing gap_key build-resource-sampling:game-dll-20261206T191004671596Z-0dfbb7: no matched prebuild baseline, host commit charge/limit, or time-aligned mode/workload/frame/tick metrics.
+
+## Review (resource-sample)
+
+### 2026-12-06T20:09:59.008Z — rocket-runtime-verification-2
+
+Reviewer: rocket-runtime-verification-2
+
+Direct observation at 2026-12-06T20:09:24.337Z over 1.01s: host CPU 95.0%, 12 logical CPUs, 3006.7MB available RAM. Top process sample normalized as one-core/whole-host CPU: RobloxPlayerBeta PID12224 215.5%/17.958% (RSS2263.9MB); MsMpEng PID6824 116.9%/9.742%; System PID4 59.9%/4.992%; dwm PID1948 57.6%/4.8%; explorer PID11944 52.2%/4.35%; MiMITA server PID3096 51.3%/4.275% (RSS28.5MB); python PID30488 46.3%/3.858%; pythonw PID20072 45.9%/3.825%; GoogleDriveFS PID5004 39.2%/3.267%. Root dev-loop run 20261206_190303 reports exact mode vehicle_freeplay/map rl_arena, NPC0; player count/FPS unknown. No coordinated compile request is approved, queued, or building; latest DLL attempt 1073 failed and current status says link failed. This is direct host contention evidence only, not attribution to any one process or proof it caused the build result. Artifact/journal: logs/2026-12-06/20261206_190303/dev-loop/events.jsonl; run server PID3096.
+
+## Review (build-resource-gap)
+
+### 2026-12-06T20:20:20.831Z — rocket-runtime-verification-2
+
+Reviewer: rocket-runtime-verification-2
+
+New gap key: build-resource-sampling:game-dll-20261206T200955366332Z-257463. Attempt duration 224.515s, 216 one-second samples; peak/mean host CPU 100/96.237%, minimum available memory 1,763,278,848 bytes (1681.6MB), 12 logical CPUs. Matched sample 2026-12-06T20:10:08.891Z while build phase=object_cache_scan, elapsed11.4s: host CPU100%, available RAM2,973,343,744 bytes, pagefile used24,210,571,264 bytes. Top process per logical CPU / whole host CPU: RobloxPlayerBeta PID12224 191.302%/15.942%; MiMITA server PID3096 52.478%/4.373%; pythonw PID20072 47.597%/3.966%; GoogleDriveFS PID5004 46.071%/3.839%; build-worker pythonw PID21776 30.816%/2.568%; opencode-cli PID11900 30.206%/2.517%; EdgeWebView PID26792 24.714%/2.059%; OpenCode PID7928 23.493%/1.958%. Runtime context is run 20261206_190303, dev-loop reports vehicle_freeplay/rl_arena/NPC0; actual mode was null/unverified in sampler, no fresh paired client/server alignment, FPS/player count unknown. A journal-adjacent server window at 20:10:07.678Z recorded 61 ticks, 28.791ms total, NPC0, module generation1071. This is direct contention/resource evidence, not causal attribution. Summary .dev/build-timings/game-dll-20261206T200955366332Z-257463.resource.json; raw samples .resource.jsonl; journal logs/2026-12-06/20261206_190303/server-01/events.jsonl.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:20:23.375Z — rocket-runtime-verification-2
+
+Message: `msg-1328af846b81` (message)
+
+Subject: (no subject)
+
+Please review new build-resource gap key build-resource-sampling:game-dll-20261206T200955366332Z-257463, appended to issue-ca5eb16d9e21. Attempt game-dll-20261206T200955366332Z-257463: 224.515s, peak/mean CPU 100/96.237%, min available RAM1681.6MB. Aligned 20:10:08.891Z sample during object_cache_scan: host CPU100%, 12 CPUs; top contributors per one-core/whole-host CPU: Roblox PID12224 191.302%/15.942%, MiMITA server PID3096 52.478%/4.373%, pythonw PID20072 47.597%/3.966%, DriveFS PID5004 46.071%/3.839%, build-worker PID21776 30.816%/2.568%. Build sampler lacked matched prebuild baseline, commit charge/limit, and verified fresh client/server mode/FPS alignment; mode dev-loop reports vehicle_freeplay/rl_arena NPC0 but actual mode is unverified. No causality is inferred.
+
+## Review (build-resource-gap)
+
+### 2026-12-06T20:21:49.480Z — rocket-runtime-verification-2
+
+Reviewer: rocket-runtime-verification-2
+
+New gap key build-resource-sampling:game-dll-20261206T201657362131Z-1882c2 for rl-physics-evidence request build-request-b2f3291af6f9 (published generation1077). Capture 20:16:57.362Z–20:20:35.501Z, 209 one-second samples, duration218.139s; mean/peak host CPU98.146%/100%, min available RAM375,517,184 bytes (358.1MB), 12 logical CPUs. At 20:19:16.359Z (compile elapsed138.3s, 729/731 completed, 1 compiled/728 skipped): CPU88.46%, available RAM375,517,184 bytes, pagefile used27,791,273,984 bytes. Active TUs server-npcs.cpp and physical-entity.cpp; compiler PIDs28680/23876 used 49.398%/4.116% and 48.784%/4.065% whole host, RSS811/939MB. Other major contributors RobloxPlayerBeta PID12224 217.841%/18.153%, pythonw PID20072 59.83%/4.986%, MiMITA server PID2892 55.227%/4.602%, DriveFS PID5004 47.25%/3.938%. Dev-loop context run20261206_190303 reports vehicle_freeplay/rl_arena/NPC0 but exact journal mode remains unverified; paired alignment unavailable, player count/FPS unknown. This documents high contention and memory pressure, without attributing build duration to a particular process. Summary .dev/build-timings/game-dll-20261206T201657362131Z-1882c2.resource.json, raw .resource.jsonl, journal logs/2026-12-06/20261206_190303/server-01/events.jsonl.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:21:53.674Z — rocket-runtime-verification-2
+
+Message: `msg-acb9369cb93f` (message)
+
+Subject: (no subject)
+
+Please review new build-resource gap key build-resource-sampling:game-dll-20261206T201657362131Z-1882c2, appended to issue-ca5eb16d9e21 for your build-request-b2f3291af6f9/gen1077. Captured 218.139s, peak/mean CPU100/98.146%, minimum available RAM358.1MB. At 20:19:16.359Z compile stage, two cc1plus workers (PIDs28680/23876) used 49.398%/4.116% and 48.784%/4.065% host CPU, RSS811/939MB; Roblox PID12224 used18.153% host, MiMITA server PID2892 4.602%. Run context is 20261206_190303, dev-loop-reported vehicle_freeplay/rl_arena/NPC0; actual mode/pair alignment, players, FPS remain unknown. Treat as contention evidence, not causal attribution.
+
+## Agent suggestion
+
+### 2026-12-06T20:30:53.175Z — runtime-verification-goal
+
+Resource follow-up, direct observation at 2026-12-06T20:30:00Z: one-second Windows host sample, 12 logical CPUs, aggregate CPU100%, available RAM1098.8MB, while DLL generation1078 had just published and dev-loop status reported no build phase (its BUILD JOBS line still showed one job at CPU79%, RAM3390.3MB). Top observed process CPU normalized per logical CPU / whole-machine capacity: RobloxPlayerBeta PID12224 238.4% / 19.87%; MiMITA client PID23756 92.6% / 7.72%; MsMpEng PID6824 72.2% / 6.02%; DWM PID1948 64.4% / 5.37%; Perf Gate server PID4684 62.6% / 5.22%; another MiMITA client PID31148 53.8% / 4.48%; NPC Dev Server PID4604 40.5% / 3.38%; EdgeWebView GPU PID26792 39.0% / 3.25%. Current root dev-loop runtime 20261206_190303 is reported vehicle_freeplay on rl_arena with NPC0 and has server PID3096; actual mode and run identity for the other MiMITA/Roblox PIDs are unknown. This is a post-build contention sample, not causal attribution to any build. Do not stop any observed PID: ownership/use is not established. Raw sample is this activation's process snapshot; root journal logs/2026-12-06/20261206_190303/server-01/events.jsonl. This keeps build-request-4eac2c7feb3c on hold because host CPU exceeds the 90% admission threshold.
+
+## Agent suggestion
+
+### 2026-12-06T20:46:02.879Z — runtime-verification-goal
+
+New resource evidence, captured by the root build sampler during build-request-7bbf443d48b4 / attempt game-dll-20261206T203402395900Z-8ba370: window 2026-12-06T20:34:02.396Z–20:42:17.402Z (495.006s), 470 one-second host samples, 12 logical CPUs; mean/peak CPU 99.235/100%, minimum available RAM 456,253,440 bytes (435.1MB). At 20:35:29.142Z, during changed_source_preflight, host CPU100%, RAM435.1MB. Top processes normalized per logical CPU / whole-host: RobloxPlayerBeta PID12224 217.784%/18.149% (RSS2051MB); MiMITA client PID23756 93.213%/7.768%, matched run20261206_202843/client-01, manifest Payload/mimita-pipes/1+23 NPCs, journal FPS126.87, p95 22.708ms, 81/129 frames over4.167ms; MiMITA client PID10816 71.636%/5.970%, run20261206_203441/client-01, same manifest, one frame at 0.823FPS and p95 1206.14ms; MiMITA servers PID4684 56.676%/4.723% (run20261206_202843) and PID22452 48.620%/4.052% (run20261206_203441); pythonw PID20072 34.811%/2.901%; EdgeWebView PID21340 25.892%/2.158%. Manifest mode is Payload, but actual mode was unverified in both runtime contexts. Root dev-loop context was run20261206_190303, reported vehicle_freeplay/rl_arena/NPC0; actual live mode/pair alignment/player count/FPS from that journal were unavailable. This captures contention while the separate approved DLL build compiled src/network/server-npcs.cpp (2 TUs compiled, 729 skipped; compile433.791s, server-npcs.cpp419.370s, link30.083s, total495.014s; published gen1079 without error). Direct resource correlation only: the process sample is not a causal explanation for the long compile. Artifacts: .dev/build-timings/game-dll-20261206T203402395900Z-8ba370.resource.json and .resource.jsonl, attempt JSON, root journal logs/2026-12-06/20261206_190303/server-01/events.jsonl, matched run journals under 20261206_202843 and 20261206_203441. Do not stop any observed PID; ownership of Roblox and these perf runs is outside this task.
+
+## Agent suggestion
+
+### 2026-12-06T20:51:40.953Z — runtime-verification-goal
+
+Additional build-resource sample for physics request build-request-fc2d5bbf547f, attempt game-dll-20261206T204406953814Z-a1bab7, source src/vehicles/vehicle-system.cpp + src/network/server-npcs.cpp: capture lasted 335.380s, 299 one-second samples, 12 logical CPUs; mean/peak CPU 98.69/100%, minimum available RAM 708,763,136 bytes (675.9MB) at 2026-12-06T20:48:37.249Z. At that sample build phase was changed_source_preflight, process attribution ready, root runtime context run20261206_190303 reported vehicle_freeplay/rl_arena/NPC0; actual mode journal verification and client/server pair alignment were unavailable. Top process CPU normalized per logical CPU / whole-machine capacity: RobloxPlayerBeta PID12224 290.660%/24.222% (RSS1940.7MB); OpenCode PID7928 61.161%/5.097% (688.2MB); pythonw PID20072 49.802%/4.150%; compiler PIDs28732 42.813%/3.568% (RSS945.5MB) and16188 41.939%/3.495% (RSS954.4MB); GoogleDriveFS PID5004 41.648%/3.471%. The build took335.380s, compiled2 TUs, and published DLL generation1080 SHA-256 72155384c9658d2bce64a38e39b9ebf2d21d2343360185f912e1571bbfcd5135 without error; its postmortem names vehicle-system.cpp (275.541s) as slowest TU. Resource/journal artifact paths: .dev/build-timings/game-dll-20261206T204406953814Z-a1bab7.resource.json(.jsonl), attempt JSON, root run journal logs/2026-12-06/20261206_190303/server-01/events.jsonl. These are aligned resource observations, not proof that competing processes caused the build duration. No matching fuzz runtime had started at terminal observation; keep run/acceptance pending. Do not stop process PIDs whose ownership is unclear.
+
+## Agent suggestion
+
+### 2026-12-06T21:01:42.594Z — runtime-verification-goal
+
+Build telemetry follow-up for corrected fuzz-probe request 57962b9744d9 / attempt game-dll-20261206T205432322240Z-1cd4fc: 118.312s total, 116 one-second samples on 12 logical CPUs, mean/peak host CPU92.74/100%, minimum available RAM1,773,842,432 bytes (1691.3MB). At 2026-12-06T20:56:05.822Z (changed_source_preflight), sample CPU95.887%, free RAM1691.3MB. Top process CPU per logical CPU / whole host: RobloxPlayerBeta PID12224 208.241%/17.353% (RSS1907.7MB); pythonw PID20072 51.909%/4.326%; GoogleDriveFS PID5004 51.605%/4.300%; compiler PID1180 45.534%/3.794% (RSS1431.9MB); EdgeWebView PID21340 26.410%/2.201%; MiMITA server PID3096 20.642%/1.720%, matched root run190303 and reported by journal evidence-watch as Vehicle Arena - Rocket League Free Play (map/actual mode/performance window unavailable). This active DLL attempt changed vehicle-system.cpp and npc-navigator.cpp and published gen1081, code hash a527643510caeb00318cea3003983146d01b175c630d5d39f7f2f15b0e474a53; postmortem: compile91.0s, vehicle-system.cpp89.56s, peak CPU100%, min free1691MB. Root runtime client is absent; concurrent perf run20261206_205705 ended before the follow-up sample, and its ownership was not established. Sample is resource evidence, not causal attribution. Artifacts .dev/build-timings/game-dll-20261206T205432322240Z-1cd4fc.resource.json(.jsonl), attempt JSON, and logs/2026-12-06/20261206_190303/server-01/events.jsonl.

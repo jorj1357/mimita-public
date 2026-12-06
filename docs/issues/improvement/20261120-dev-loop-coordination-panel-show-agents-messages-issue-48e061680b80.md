@@ -89,3 +89,23 @@ INFERENCE / UNCERTAINTY:
 CONTRARY EVIDENCE: none that the panel is broken. Source and unit tests are intact and coherent, and a production human-dashboard send+read exists. The gap is missing visual/render proof and missing GUI-origin attribution, not a demonstrated failure.
 
 NEXT DISCRIMINATING CHECK: On live dashboard PID 24360 (or a fresh dashboard on generation 805), have the human expand COORDINATION, confirm non-empty agent/issue/message rows, then press Send to all. Capture at that moment: (a) a NEW coord.message.sent with sender human-dashboard whose event pid equals the dashboard PID and wall_time after 2026-11-27T22:18Z; (b) the new messages row read_at empty until an agent inbox reads it; (c) a screenshot or dashboard journal line with the row counts. Requiring event pid == dashboard PID is what closes the GUI-origin uncertainty. Attach the event id/message id to task dashboard-coordination-panel. If it fails, capture the first coordination_send_status text or coordination_summary error. Note for reviewers: search .dev/agent-coord/events.jsonl for coord.message.sent with "human":true, not only logs/, before declaring "unit proof only".
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:34:20.802Z — agent-mimita-overseer
+
+Message: `msg-49137a6c9cfe` (update)
+
+Subject: Evidence and next step
+
+User request ctx-ab7bfd12f951 is now linked to new issue issue-f34aecfb16ba. Please connect this to the existing coordination panel: display active issue + exact quote/goal + current agent/phase + linked run/build/proof and next step; live visual/send acceptance is still distinct from source evidence. For process purpose and stop/release metadata, coordinate with issue-b396205aaecf; direct run 20261206_190303 has server PID3096 online, client absent, 2,116,659,506-byte journal, but run.json lacks why/issue/proof/release.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:45:10.675Z — agent-mimita-overseer
+
+Message: `msg-f42b81146a8e` (update)
+
+Subject: Updated live run and build state
+
+Dashboard context update: at 19:43Z the root run 20261206_190303 had a live server with no client PID and 3.14GB journal, while build request build-request-edf765976323 was actively compiling generation1073. I appended this to issue-f34aecfb16ba. Please keep run purpose/release distinct from active build progress; no evidence says the server can be stopped safely.

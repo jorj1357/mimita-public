@@ -541,12 +541,15 @@ int solveEntityWorldContacts(PhysicalEntity& e,
             e.angularVelocity -=
                 axis * (lambda * inverseAxisInertia);
     }
-    // Bounded torque evidence for chassis contacts. The solver recomputes the
-    // lever arm `r` after clustering; this event makes the applied angular
-    // impulse auditable as `r x J` instead of inferred from a velocity delta.
-    // Only vehicles, only every 30 ticks, and only rows that actually carried
-    // impulse, so an edge/goal contact is visible without a per-tick flood.
-    if (e.vehicleChassis && contactTick % 30u == 0u)
+    // Bounded torque evidence for chassis and rigid-settle contacts. The solver
+    // recomputes the lever arm `r` after clustering; this event makes the
+    // applied angular impulse auditable as `r x J` instead of inferred from a
+    // velocity delta. Only those bodies, only every 30 ticks, and only rows
+    // that actually carried impulse, so an edge/goal contact is visible
+    // without a per-tick flood.
+    const bool rigidSettleBody =
+        e.persistenceId.rfind("rigid-settle-", 0) == 0;
+    if ((e.vehicleChassis || rigidSettleBody) && contactTick % 30u == 0u)
     {
         nlohmann::json rows = nlohmann::json::array();
         for (int i = 0; i < clusterCount; ++i)
@@ -588,7 +591,7 @@ int solveEntityWorldContacts(PhysicalEntity& e,
                 {"tangent_mass_2", c.tangentMass2},
             });
         }
-        if (!rows.empty())
+        if (!rows.empty() && e.vehicleChassis)
         {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Physics, StructuredLevel::Important,
@@ -624,6 +627,31 @@ int solveEntityWorldContacts(PhysicalEntity& e,
                  {"network_id", e.networkId},
                  {"point_count", rows.size()},
                  {"wheel_contacts", e.vehicleWheelContacts},
+                 {"rows", rows}},
+                __FILE__, __LINE__, __func__);
+        }
+        else if (!rows.empty())
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.rigidbody.settle.contact", std::to_string(e.id),
+                "rigid-settle contact impulse and angular lever arm",
+                contactTick,
+                {{"tick", contactTick},
+                 {"entity_id", e.id},
+                 {"case_id", e.persistenceId},
+                 {"mass_kg", e.mass},
+                 {"cluster_count", clusterCount},
+                 {"velocity_before", {velocityBefore.x, velocityBefore.y,
+                                      velocityBefore.z}},
+                 {"velocity_after", {e.velocity.x, e.velocity.y,
+                                     e.velocity.z}},
+                 {"angular_velocity_before", {angularBefore.x,
+                                              angularBefore.y,
+                                              angularBefore.z}},
+                 {"angular_velocity_after", {e.angularVelocity.x,
+                                             e.angularVelocity.y,
+                                             e.angularVelocity.z}},
                  {"rows", rows}},
                 __FILE__, __LINE__, __func__);
         }
@@ -998,6 +1026,23 @@ void appendBoxTriangleManifold(const BoxContactShape& box,
         if (contacts.size() >= maxContacts)
             break;
         const glm::vec3 worldPoint = faceCenter + u * point.x + v * point.y;
+        // The clipped polygon is the large world triangle projected onto the
+        // box face. For a tilted face that projection can cover the whole face
+        // while only one edge is inside the triangle, so keep only points that
+        // are actually at/below the triangle plane and use their own
+        // penetration instead of assigning the SAT minimum to every vertex.
+        // A flat face keeps all points; a tilted face reduces to the real edge.
+        if (sat.axisKind == 3)
+        {
+            const float planeDistance =
+                glm::dot(sat.normal, worldPoint - tri[0]);
+            if (planeDistance > 0.002f)
+                continue;
+            appendBoxTriangleContact(contacts, worldPoint, sat.normal,
+                                     std::max(0.0f, -planeDistance), triangle,
+                                     triangleIndex, maxContacts);
+            continue;
+        }
         appendBoxTriangleContact(contacts, worldPoint, sat.normal, sat.depth,
                                  triangle, triangleIndex, maxContacts);
     }
@@ -1839,14 +1884,15 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 if (s_objectContacts.empty())
                     break;
                 // The shared solver adds its slop to the required correction
-                // (penetration + slop). For a sphere that is a 10 mm lift every
-                // contact, so a rolling ball falls, is pushed back up, and
-                // pumps energy through the friction solve: measured rest z
-                // oscillated 0.9093-0.9175 and rolling speed grew inside the
-                // bounce cycle (run 20261127_052258). A sphere needs exact
-                // contact; actors keep the 10 mm allowance.
-                const float correctionSlop =
-                    e.shape == PhysicalEntityShape::Sphere ? 0.0f : 0.01f;
+                // (penetration + slop). A 10 mm lift every contact made a
+                // resting sphere fall, get pushed back up, and pump energy
+                // through the friction solve (run 20261127_052258). The same
+                // lift makes a resting box hover ~5 mm, fall for ~14 fixed
+                // steps, and touch again; the resulting -0.58 m/s gravity spike
+                // resets sleepTicks forever (run 20261206_202229, flat control
+                // stuck at sleep_ticks=0). Dynamic entities need exact contact;
+                // the actor paths keep their separate block slop.
+                const float correctionSlop = 0.0f;
                 const glm::vec3 correction = solveBatchedCorrection(
                     s_objectContacts, correctionSlop, nullptr, nullptr,
                     e.velocity * (float)kFixedDt, glm::vec3(e.transform[3]));
@@ -2102,6 +2148,13 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     {"face_alignment", faceAlignment},
                     {"face_supported", faceSupported},
                     {"last_contacted_world", entity->lastContactedWorld},
+                    {"last_contact_penetration_m",
+                     entity->lastContactPenetration},
+                    {"sleep_ticks", entity->sleepTicks},
+                    {"sleep_required_ticks", entity->sleepRequiredTicks},
+                    {"linear_speed_mps", glm::length(entity->velocity)},
+                    {"angular_speed_radps",
+                     glm::length(entity->angularVelocity)},
                     {"sleeping", entity->sleeping}});
             }
             const bool deadline = mSimulationTick >= 1200u;

@@ -344,6 +344,73 @@ For every verified fix:
   `20261206_170635` (`mimita-pipes`, `payload`, server PID 24780); it was not
   adopted, stopped, or reused. All RL tests above used isolated runs.
 
+## 10a. Next physics slice — box instrumentation and material-matched friction
+
+Hypothesis (2026-12-06, `rl-physics-evidence`): the box harness's edge body
+balances because the scenario uses `friction=0.6`, not because the solver
+wrongly kills rotation. For a box on an edge the required static friction is
+`tan(atan(horizontal_offset / vertical_offset))`; at 44.4 deg with
+half-extents 0.9/0.45/0.25 it is about 0.584, inside `mu=0.6`, so a rigid box
+can legitimately rest there. RocketSim's car-world friction is `0.3`
+(`RLConst.h:37`), so `mu=0.6` is a material mismatch for a car-edge test.
+
+Plan, in order:
+
+1. Instrument the existing `physics.rigidbody.settle` body rows with
+   `sleep_ticks`, `last_contact_penetration_m`, linear/angular speed.
+2. Add `physics.rigidbody.settle.contact` for `persistenceId` prefix
+   `rigid-settle-`, reusing the solver's existing per-cluster rows
+   (contact point, lever arm, normal, normal/tangent impulse, `r x J`,
+   delta angular velocity, restitution, friction). Test-only; no solver change.
+3. Rerun the perturbed box with `friction=0.3` (RL car-world) and the same
+   geometry. Expected: it tips onto a face and, if contact penetration stays
+   below the sleep gate, sleeps. If it still balances with `mu=0.3`, the
+   contact friction/lever arm is the defect. Implementation status
+   2026-12-06T19:33Z: applied under lease `lease-27a831e2d698`; build
+   `game-dll-20261206T193056617604Z-b399d6` captured
+   `src/physics/physical-entity.cpp` in its changed paths and is compiling.
+   The build note `0ce7206491b6` was queued after that capture, so it will
+   attach to the next build; this attempt's postmortem `why` comes from the
+   other agents' notes.
+4. Only then touch the shared solver. No edge-recovery or righting force; the
+   target is Coulomb friction and the real contact manifold.
+
+Result 2026-12-06T20:30Z: both box scenarios PASS on generation 1078.
+`rocket_rigidbody_settle_perturbed_v1` (run `20261206_202846`) completes at
+tick 90 with `both_sleeping=true`, `both_face_supported=true`; the edge body
+rests flat at z=0.2525, the control at z=0.25. The fix required two general
+solver rules, both now in `physical-entity.cpp`:
+
+1. the per-point manifold plane filter below;
+2. `correctionSlop=0` for all dynamic entities. The old 10 mm box slop lifted
+   a resting body ~5 mm, let it fall for ~14 fixed steps, and the gravity spike
+   reset `sleepTicks` forever (verified on gen 1077, run `20261206_202229`).
+
+Vehicle fuzz on gen 1078 (run `20261206_203006`): 0 side/tilted/nose/tail
+rests (baseline 14) and 19 -> 2 timeouts. The 2 timeouts were a probe artifact:
+the fuzz kept applying air pitch/yaw/roll after a four-wheel landing, spun the
+car to ~3.5 rad/s and launched it to z=2.8 in 0.1 s. The probe now sets
+`sFuzzAirTicks=0` on a fresh wheel contact (`vehicle-system.cpp`); probe-only,
+no vehicle physics change. Retest pending.
+
+Concrete manifold defect (read-only review): `appendBoxTriangleManifold`
+clips the huge floor triangle to the box face and appends every clipped point
+with the single SAT minimum penetration `sat.depth`
+(`src/physics/physical-entity.cpp:1024-1031`). For a tilted box the projected
+floor triangle covers the whole face, so the manifold is a fake 4-point
+full-face base even though only one edge touches. General fix (no car/edge
+branch): when `sat.axisKind == 3` (triangle-normal axis), compute each clipped
+point's signed distance `dot(sat.normal, worldPoint - tri[0])`; skip points
+above the plane by more than a small slop, and pass that point's own
+penetration `max(0, -distance)` to `appendBoxTriangleContact` instead of
+`sat.depth`. Flat faces keep all four points; a tilted face reduces to the real
+edge line. Confirm with the new `physics.rigidbody.settle.contact` rows before
+changing the solver.
+
+The file `src/physics/physical-entity.cpp` is owned by `payload-pose-fix`
+until their pose build publishes; a lease request is pending. Do not edit it
+while their build is in flight (that would fail `source_changed_during_build`).
+
 ## 11. Decision log
 
 ### 2026-12-06 — Canonical RL test map is `rl_arena`

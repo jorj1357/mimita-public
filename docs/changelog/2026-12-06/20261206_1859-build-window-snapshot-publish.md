@@ -199,18 +199,24 @@
     change and was not edited.
 - Build status: no whole-game DLL build required. These are Python tooling
   changes; the next batch build uses the new worker immediately.
-- Runtime or hot-reload evidence: pending the next batch build. The proof is a
-  deliberate mid-build save followed by a published generation with a
-  `pending_after_generation` entry and the next batch containing that path.
+- Runtime or hot-reload evidence: first real snapshot-publish proof at
+  2026-12-06T20:56Z. Attempt `game-dll-20261206T205432322240Z-1cd4fc`
+  published generation 1081 and did **not** fail on
+  `src/network/server-gamemode.cpp`, which changed after the snapshot was
+  taken: `build/game/current.json` `pending_after_generation` names that path
+  with the expected/actual hashes. Follow-up request
+  `build-request-9d2f526235b0` ships the queued roster change. This is the
+  intended Layer 2 behavior: the completed build was not discarded.
 - Output files: none generated for this change.
 
 # Measured evidence
 
 - Before: two attempts failed on live-source drift (one peer-caused, one caused
   by this session), each discarding a completed compile.
-- After: unit-level only at this time. The snapshot-publish path is exercised by
-  the next batch build; the exact expected fields are named in the Decision
-  record.
+- After: unit-level tests pass. First real snapshot-publish proof at
+  2026-12-06T20:56Z: generation 1081 published while
+  `src/network/server-gamemode.cpp` was queued in `pending_after_generation`
+  instead of failing coherence; the follow-up build ships it.
 - Timestamps: code written 2026-12-06T18:30-18:59Z.
 - Tick/frame/network measurements: not applicable.
 
@@ -227,9 +233,11 @@
 - Visual review: not applicable.
 - Gameplay review: not applicable.
 - Multiplayer review: not applicable.
-- Still unverified: the first real mid-build-save publish and the next-batch
-  pickup. The full `test_agent_coord.py` suite has one pre-existing failure
-  unrelated to this change (documented above).
+- Still unverified: the follow-up build pickup (request
+  `build-request-9d2f526235b0`) and the 240 FPS acceptance itself. The first
+  mid-build-save publish is verified by generation 1081. The full
+  `test_agent_coord.py` suite has one pre-existing failure unrelated to this
+  change (documented above).
 
 # Agent handoff context
 

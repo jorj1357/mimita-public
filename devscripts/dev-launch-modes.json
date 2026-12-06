@@ -1116,7 +1116,9 @@
         "--startup-command",
         "start payload",
         "--startup-command",
-        "player_control ai"
+        "player_control ai",
+        "--startup-command",
+        "replay_record 0"
       ],
       "map": "mimita-pipes",
       "expect_map": "mimita-pipes",

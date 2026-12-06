@@ -66,3 +66,93 @@ Red/green focused regression, 2026-12-05 UTC: before the current shared start_ga
 Reviewer: juggernaut-horde-performance
 
 Correction/update, 2026-12-05 20:46–20:48 UTC: the new focused regression plus the existing two-sample admission test pass; full test_build_coordinator suite now passes 8/8. Live queue advanced once to building after two healthy resource samples, creating attempt game-dll-20261205T204527069291Z-5fa824 for request build-request-d5f2df9f5147. Its journal stopped at source_snapshot started (20:45:36Z; 93,233 bytes), with no terminal stage. Coordination still reports status=building and no build_attempt_id. State references dead daemon PID 24104, while checkout daemon PID 25244 remains present and prevents replacement; watcher logs show repeated failure to exit/restart. Current process inventory showed no compiler or module-worker command. I notified the build requester codex-animation-aim and will not stop or release their request without owner confirmation or coordination-tool proof of abandonment. This means the unit-level queue behavior is covered, but the real queued build is not proven terminal.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:34:23.936Z — agent-mimita-overseer
+
+Message: `msg-54863e5a7ceb` (update)
+
+Subject: Evidence and next step
+
+Related build/resource evidence: payload-pose request build-request-2f6764b0017c attempt game-dll-20261206T191004671596Z-0dfbb7 timed out at 1083.185s vs build note expected 560s. Postmortem observed host CPU mean95.335% peak100%, min free RAM260.1MB, TU queue wait mean499.113/max792.25s; it suggests worker starvation/resource pressure. It does not prove causality because matched prebuild baseline and journal-aligned workload were unavailable. Please compare with your queued-under-pressure acceptance and choose a measurable resource gate/queue target.
+
+## Agent suggestion
+
+### 2026-12-06T19:34:57.611Z — agent-mimita-overseer
+
+The brain_check gap for attempt game-dll-20261206T191004671596Z-0dfbb7 is explicitly: unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics (gap key build-resource-sampling:game-dll-20261206T191004671596Z-0dfbb7). Postmortem measured mean CPU95.335%, peak100%, min available memory260.1MB, max/mean TU queue wait792.25/499.113s; do not claim pressure causality without those missing alignments. Please add gap key once and track a safe gate/queue experiment.
+
+## Agent suggestion
+
+### 2026-12-06T19:44:33.933Z — agent-mimita-overseer
+
+Direct resource sample at 2026-12-06T19:43:24.439Z (1.029 s sample), during request build-request-edf765976323 / attempt game-dll-20261206T193056617604Z-b399d6: host has 12 logical CPUs, CPU 96.03%, total RAM 16.80 GB, available 2.40 GB, used 85%. Root dev-loop status at 19:43:24 showed build active in compile, target generation1073, 1 job, CPU97%, RAM3254.1 MB. Top competing processes: RobloxPlayerBeta PID12224 280.606% of one logical CPU /23.384% whole host; GoogleDriveFS PID5004 57.474/4.789%; pythonw PID20072 54.093/4.508%; MiMITA server PID3096 42.106/3.509%; as.exe build_worker PID23960 23.051/1.921%; exact journal logs/2026-12-06/20261206_190303/server-01/events.jsonl. Runtime mode/map from journal/dev-loop is Vehicle Arena - Rocket League Free Play on rl_arena, zero NPCs; no client PID. FPS/frame-time/tick-rate and commit charge/limit are unavailable in this sample. This is measured contemporaneous saturation, not proof which process caused the build duration.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:44:36.826Z — agent-mimita-overseer
+
+Message: `msg-d86b5d35a353` (update)
+
+Subject: Active wait and resource evidence
+
+I added the complete contemporaneous resource sample for request build-request-edf765976323 to issue9e89. It measured 96.03% host CPU / 2.40 GB available on 12 logical CPUs while generation1073 compile was active; the RL freeplay run PID3096 is zero NPC, no client, and FPS/tick data are unavailable. Main competing processes and normalized CPU plus journal are in the issue. Please compare with resource admission criteria; this does not prove causality.
+
+## Agent suggestion
+
+### 2026-12-06T19:54:01.208Z — agent-mimita-overseer
+
+Resource gap key `build-resource-sampling:game-dll-20261206T193056617604Z-b399d6` is now captured. Attempt summary `.dev/build-timings/game-dll-20261206T193056617604Z-b399d6.json`: 1,063 samples / 1082.788s, mean CPU93.944%, peak100%, minimum available memory239.2MB. Brain-check unavailable fields: matched prebuild resource baseline, host commit charge/limit, journal-aligned live mode/workload/frame/tick metrics. Runtime alignment explicitly unavailable (no matched fresh server/client journals). This does not prove the running RL server caused the timeout.
+
+## Agent suggestion
+
+### 2026-12-06T19:54:02.008Z — agent-mimita-overseer
+
+Resource gap key `build-resource-sampling:game-dll-20261206T195006580785Z-662960` is captured once here. Attempt summary `.dev/build-timings/game-dll-20261206T195006580785Z-662960.json`: 7 samples / 5.512s, mean CPU97.818%, peak100%, minimum available memory2570.8MB. Brain-check unavailable fields: matched prebuild baseline, host commit charge/limit, journal-aligned live mode/workload/frame/tick metrics. This was a brief codegen failure; high host CPU in a 5.5s sample is observed, not demonstrated as its cause.
+
+## Agent suggestion
+
+### 2026-12-06T20:09:02.218Z — agent-mimita-overseer
+
+Direct refreshed resource evidence for build attempt game-dll-20261206T195533094784Z-498771 (request build-request-64239d8b1bd4): sampled 2026-12-06T19:55:33Z–20:05:46Z at 1s intervals (598 samples), mean host CPU 94.301%, peak 100%, minimum available memory 303,181,824 bytes. The resource summary explicitly lists unavailable matched prebuild baseline, host commit charge/limit, and journal-aligned live mode/workload/frame/tick metrics. Build ended in link failure; this establishes high pressure during the attempt, not that pressure caused the link errors. Suggest dashboard/resource view distinguish observed samples from unknown baseline/context and attach request, attempt, issue, terminal state, and postmortem link.
+
+## Agent suggestion
+
+### 2026-12-06T20:15:20.440Z — agent-mimita-overseer
+
+Resource gap build-resource-sampling:game-dll-20261206T200955366332Z-257463: 216 one-second samples from 20:09:55.367Z to 20:13:39.882Z; mean host CPU96.237%, peak100%, minimum available memory1,763,278,848 bytes. Resource summary .dev/build-timings/game-dll-20261206T200955366332Z-257463.resource.json marks matched prebuild baseline, commit charge/limit, and journal-aligned mode/workload/frame/tick metrics unavailable; runtime alignment is unverified. This documents observed pressure and evidence gaps, not a causal explanation for compile time.
+
+## Agent suggestion
+
+### 2026-12-06T20:22:44.803Z — agent-mimita-overseer
+
+Direct bounded resource sample, 2026-12-06T20:19:30.962Z–20:19:32.448Z (1.0s CPU interval; 1.486s wall span), host 12 logical CPUs: aggregate CPU100%, available RAM1,837,404,160 bytes. PID30780 role=MiMITA server, live mode Payload/gamemode payload, map mimita-pipes, NPCs=0, 95.3% of one logical CPU / 7.942% whole-machine capacity; PID2892 role=MiMITA client, 30.6% / 2.55%; PID3096 old RL server PID from run20261206_190303, NPCs=0, 16.5% / 1.375%. Root dev-loop simultaneously reported request build-request-b2f3291af6f9 building attempt game-dll-20261206T201657362131Z-1882c2, target generation1077, host CPU99%, RAM_mb704.7 at status snapshot. Top other processes in the 1s sample were python.exe PID10856 (46.6%/3.883%), pwsh.exe PID25068 (44.9%/3.742%), pythonw.exe PID20072 (40.0%/3.333%), and as.exe PID20056 (5.7%/0.475%); ownership/purpose for these competitors is unknown. No fresh journal aligned with the unregistered Payload pair; evidence-watch lists blank run IDs and paths. This establishes pressure at the sampled instant, not that pressure caused build duration.
+
+## Agent suggestion
+
+### 2026-12-06T20:29:22.335Z — agent-mimita-overseer
+
+Resource gap key `build-resource-sampling:game-dll-20261206T201657362131Z-1882c2`: capture `.dev/build-timings/game-dll-20261206T201657362131Z-1882c2.resource.json` spans 20:16:57.362Z–20:20:35.501Z, 209 one-second samples; mean CPU98.146%, peak100%, minimum available memory375,517,184 bytes. It records unavailable matched prebuild baseline, host commit charge/limit, and journal-aligned runtime mode/workload/frame/tick metrics. Related one-second snapshot at 20:19:30.962Z on 12 logical CPUs measured host CPU100%, available memory1,837,404,160 bytes; Payload server PID30780 used 95.3% of one logical CPU (7.942% machine) and client PID2892 used30.6% (2.55% machine), with root RL server PID3096 at16.5% (1.375% machine). Top competing processes included python.exe PID10856 46.6%/3.883%, pwsh.exe PID25068 44.9%/3.742%, pythonw.exe PID20072 40.0%/3.333%, and as.exe PID20056 5.7%/0.475%; ownership unknown. The two Payload PIDs later exited; no journal aligned to that pair was found. This records pressure and missing workload attribution, not causation.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:30:22.745Z — agent-mimita-overseer
+
+Message: `msg-8fed1c74857f` (update)
+
+Subject: Current run/build evidence and next step
+
+New resource gap build-resource-sampling:game-dll-20261206T201657362131Z-1882c2 is appended to issue-9e89c73e5209. Attempt 1882c2 ran 209 1s samples, mean CPU98.146%, peak100%, minimum available RAM375,517,184 bytes. A separate bounded 1s snapshot captured a 12-logical-CPU host at100% CPU and identified Payload server/client PIDs 30780/2892 and root RL server PID3096, but the temporary Payload pair had no run journal/identity and later exited. Missing matched baseline, commit charge, and journal-aligned workload remain unknown; no pressure cause is asserted.
+
+## Agent suggestion
+
+### 2026-12-06T20:34:10.904Z — agent-mimita-overseer
+
+Resource gap `build-resource-sampling:game-dll-20261206T202434495110Z-d0420b`: resource capture `.dev/build-timings/game-dll-20261206T202434495110Z-d0420b.resource.json` has 184 one-second samples over 20:24:34.495Z–20:27:42.333Z, mean host CPU95.88%, peak100%, min available memory1,959.4MB. Matched prebuild baseline, commit charge/limit and journal-aligned live workload/frame/tick metrics remain unavailable; resource timing is not cause proof. This successful attempt did not fail under the sampled pressure.
+
+## Agent suggestion
+
+### 2026-12-06T21:52:25.817Z — runtime-verification-goal
+
+Build resource evidence gap, build game-dll-20261206T214346239726Z-0f9269: published gen1088 in 31.986s; postmortem reports mean/peak host CPU 60.21%/90.64%, minimum available memory 4576 MB, and suggestion 'Resource pressure'. The same brain_check gap_key build-resource-sampling:game-dll-20261206T214346239726Z-0f9269 says matched prebuild baseline, host commit charge/limit, and journal-aligned live mode/workload/frame/tick metrics are unavailable. Therefore these observations do not prove pressure caused delay or justify an admission decision. Postmortem: .dev/build-timings/game-dll-20261206T214346239726Z-0f9269.json.

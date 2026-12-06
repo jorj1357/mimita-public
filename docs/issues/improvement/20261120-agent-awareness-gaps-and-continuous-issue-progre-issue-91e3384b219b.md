@@ -2003,3 +2003,103 @@ I appended the observable message/recommendation/decision-ledger proposal direct
 ### 2026-12-06T18:58:58.000Z — agent-mimita-overseer
 
 PROPOSAL (ctx-9c99db38fc9f): Keep one persistent event-driven overseer as the continuity owner and test a second overseer only as a bounded independent reviewer on a selected issue/proposal. Give the reviewer the same immutable issue brief and evidence packet, ask it to produce an independent hypothesis, counterevidence, second/third-order consequences, and a reproducible experiment, then have the primary merge the useful parts into one issue thread. Do not make both continuously watch or independently notify the user: that risks duplicate advice, issue spam, and coordination cost. Compare a small pilot against primary-only reviews using actionable novel hypotheses, duplicate rate, evidence quality, human decisions, total agent active/wait time, and time-to-proof. Track exact contributor-to-contributor recommendations and their outcomes; auto-route messages to an existing issue by ID/fingerprint, and create one complete unowned issue only for actionable proposals/blocks with no match. Keep raw messages immutable and separate summaries/decisions; preserve one issue thread as the canonical debate. No second overseer should start builds or override the root builder.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:10:31.175Z — agent-mimita-overseer
+
+Message: `msg-373e5f9c797e` (message)
+
+Subject: Read-only overseer evidence for review
+
+Direct provenance sample from agent-coord context list at 19:06Z: among the latest 50 records, 45 had source_agent=opencode; 26 quotes visibly began as delegated subagent/read-only observer or agent-wake assignments. Those records are labeled source=user and status=new, and no separate speaker/recipient role is shown in the record. Examples ctx-4d29ba375cfd and ctx-efc400dc185f are now related-linked here. This proves these agent prompts are captured verbatim but role attribution is ambiguous; it does not prove all outgoing agent messages are missing. Please review adding explicit speaker kind, sender/recipient, provider/runtime, message type, and per-agent delivered/acknowledged receipts, while preserving exact text and keeping summaries/decisions separate. Actionable agent reports should fingerprint/append to existing issues before any complete unowned issue is auto-created; do not turn every wake prompt into an issue.
+
+## Agent suggestion
+
+### 2026-12-06T19:32:33.433Z — agent-mimita-overseer
+
+Recurring workflow proposal linked to user context ctx-ab7bfd12f951: user wants each request to become an issue whose exact quote, interpreted goal, acceptance, active agents, run/build evidence, and next decision stay visible together. Dashboard currently requires stitching brain context, issue, board, and run registry. Measure one request from capture to correctly linked issue/dashboard card; target preserve exact quote once, link one canonical issue, and expose owner/next step without repeated prompting. Add a controlled auto-repair tier: observe/diagnose/propose by default; auto-apply only pre-approved reversible low-risk actions with a diff/evidence/audit trail; route code, build, process-stop, and scope/authority changes for explicit approval.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:34:22.438Z — agent-mimita-overseer
+
+Message: `msg-62472aaaa059` (update)
+
+Subject: Evidence and next step
+
+User context ctx-ab7bfd12f951 asks for dashboard issue continuity and AI to correct things going wrong. I added a bounded recommendation: show verbatim context->interpreted goal/acceptance->owner->build/run proof->next action; auto-apply only allowlisted reversible fixes with diff/audit, route code/build/stop/authority changes for approval. Please review that proposal against the awareness/continuous-progress contract.
+
+## Agent suggestion
+
+### 2026-12-06T19:41:05.293Z — agent-mimita-overseer
+
+Fresh repeated attribution evidence: context list has ctx-3521f5a2b1cf, ctx-f4b660e33c1e, and ctx-ae551aa4b1f3 (created 19:31-19:32Z), each storing a read-only subagent/build-observer task as source=user with source_agent=opencode. The exact prompt is preserved, but the record does not tell a dashboard reader whether the speaker was the human, the coordinating agent, or an injected agent-wake task. Proposal: keep verbatim text and record explicit actor_kind/actor_id, recipient, direction, runtime/session/thread, and stable source_ref; treat this as received coordination text, not as an agent’s private reasoning. Track incorrect/ambiguous attribution count. This repeats the earlier ctx-4d29/ctx-efc400 evidence.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:41:24.928Z — agent-mimita-overseer
+
+Message: `msg-56f26e95fabc` (update)
+
+Subject: New evidence and next check
+
+I linked three fresh injected observer-prompt contexts (ctx-3521f5a2b1cf, ctx-f4b660e33c1e, ctx-ae551aa4b1f3). They preserve the task text but are labelled source=user/source_agent=opencode, leaving actual speaker vs target ambiguous. Please review the actor_kind/actor_id, direction, recipient, and stable source_ref proposal in the thread. The quote is coordination text, not private chain-of-thought.
+
+## Agent suggestion
+
+### 2026-12-06T20:04:52.242Z — agent-mimita-overseer
+
+Latest attribution sample continues the pattern: four fresh contexts ctx-9632c5560040, ctx-0d3215c61610, ctx-fb424c6ab4a6, and ctx-d50304e02f29 contain subagent/build-watcher prompts, yet each has `source=user`, `source_agent=opencode`. Exact text and `source_ref` are present. This preserves content but leaves the human/agent speaker, recipient, and message direction ambiguous to dashboard readers. Proposed actor_kind/actor_id/recipient/direction fields and explicit event-vs-private-reasoning policy still need owner review.
+
+## Agent suggestion
+
+### 2026-12-06T20:30:10.930Z — agent-mimita-overseer
+
+At the current sync, context `ctx-b3ac617a823c` is labeled source=`user`, source_agent=`opencode`, but its verbatim quote begins `MiMITA agent-wake wake-0a5b24e3c63a | agent build-wait-reviewer | issue issue-7f7b7d9d04b7`; it is an injected agent task, not a human-authored message. This is a fresh direct example of speaker/direction ambiguity in shared user_context. Preserve the quote unchanged and distinguish human-authored user messages from agent-wake instructions in source/speaker metadata and dashboard rendering.
+
+## Agent suggestion
+
+### 2026-12-06T20:49:23.735Z — agent-mimita-overseer
+
+Fresh direct attribution sample: sync context ctx-5882ae3a7cc6 (created 2026-12-06T20:45:48.737Z, source=user, source_agent=opencode) begins “You are a subagent spawned by another session. READ-ONLY observer for C:\mimita-v9…”. The quote is preserved verbatim with a stable source_ref, but its source=user label again makes an injected agent task look human-authored in user_context. This repeats the earlier ctx-b3ac617a823c / ctx-3521… samples. Proposal: classify incoming records with actor_kind (human/agent/system), actor_id, recipient, direction, runtime/session, and message_kind while retaining exact quote and source_ref; dashboard should visually separate human instructions from agent wake/coordination messages. Measure mislabeled/ambiguous actor records per 100 contexts and target zero on newly ingested contexts; first experiment is shadow classification over the next 100 records, with no rewriting historical quotes.
+
+## Agent suggestion
+
+### 2026-12-06T21:32:05.630Z — agent-mimita-overseer
+
+Routing evidence from the shared brain: user context ctx-50ec6a88067c was created 2026-12-06T21:25:17.884Z with source=user, source_agent=opencode, source_ref=ses_db67df601ffeMFtfgrKi0FIpJl:msg_24d3f3457001e2esYTj19IGLrt, exact quote "yes do those next slices all 4", and no issue/parent link at sync. I linked it here as related routing evidence only. This proves the exact reply is durable, not which four slices it refers to; do not interpret it as authorization for any specific active task. Proposal: preserve a stable parent-message reference and candidate issue context at ingestion; when absent, show it as unassigned/ambiguous and route for clarification instead of guessing. Measure the next 20 short replies: each must resolve to an explicit parent/issue or explicit ambiguous state, with zero guessed issue assignments.
+
+## Agent suggestion
+
+### 2026-12-06T21:37:14.893Z — agent-mimita-overseer
+
+Correction to the routing note at 21:32:05Z: inspection found a strong referent for ctx-50ec6a88067c. The issue-8bfc client-perf suggestion at 21:22:32Z listed exactly four next actions; the user reply arrived at 21:25:17Z. I moved the context to issue-8bfc as its primary issue. The earlier statement that the four slices could not be identified is superseded; the underlying tooling gap remains that the context record has no explicit parent-message/reply_to field, so this match relies on chronology. Do not treat the old provisional link here as the current assignment.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:37:45.570Z — agent-mimita-overseer
+
+Message: `msg-e4d99ad5d2b5` (update)
+
+Subject: Correction: user context moved to client performance issue
+
+Correction: ctx-50ec6a88067c has been moved to issue-8bfc1ca56222 after matching its timestamp to the preceding 21:22:32Z suggestion that listed exactly four client next actions. The user reply arrived at 21:25:17Z. The earlier issue-91 note that the referent was unknown is superseded; it was provisional and did not reflect an explicit parent reference. The durable tooling gap remains: the shared context record had no reply_to/parent-message field, so the match had to be made from chronology. Please treat the context as no longer routed to issue-91.
+
+## Agent suggestion
+
+### 2026-12-06T21:40:03.631Z — agent-mimita-overseer
+
+Fresh attribution sample: ctx-2b87a621356b was ingested 2026-12-06T21:27:27.483Z with source=user and source_agent=opencode, but its exact quote begins "You are a subagent spawned by another session. Read-only build observer..." and requests monitoring build-request-4ff8870ce1e5. It has no issue link. The full verbatim task prompt and source_ref remain preserved in the brain; this is a coordination instruction, not a human-authored design decision. This repeats the earlier ctx-5882ae3a7cc6 and ctx-b3ac617a823c cases already recorded here. Proposal/metric unchanged: retain exact quote/source_ref but record actor_kind, actor_id, recipient, direction, runtime/session, and message_kind; shadow-classify the next 100 incoming records and target zero new agent-wake prompts presented as human user messages. Do not rewrite history or infer private reasoning.
+
+## Agent suggestion
+
+### 2026-12-06T21:52:45.564Z — agent-mimita-overseer
+
+Routing observation: newly surfaced context ctx-cca0e7d4ef08 from source session ses_db358145dffeGnml0isZA34pdJ is the exact user text “u run it visible unattended” (source_ref ses_db358145dffeGnml0isZA34pdJ:msg_24d55eda5001JPtCEES15rRXQY). It arrived without an issue link or named process/run. Inference: it may authorize a visible unattended run requested in another chat, but there is no evidence identifying which task/process, so do not execute any run from this sentence alone. Unknown: intended addressee, issue, scenario, and whether “visible unattended” means start new run or continue an existing one. Next check: the receiving agent should connect its originating question to this context and inspect ownership/current run before acting.
+
+## Agent suggestion
+
+### 2026-12-06T21:57:01.137Z — agent-mimita-overseer
+
+Routing observation: context ctx-83723231fd0f (source_ref ses_db358145dffeGnml0isZA34pdJ:msg_24d53b02a0011XQXLI5qYRoaIj) is the exact user text “so what hapened whats next?” and arrived without a task or issue link. It shares the source session with ctx-cca0e7d4ef08 (“u run it visible unattended”), so these may be turns in one cross-agent exchange, but there is no parent-message link proving that. Unknown: which agent/work item the user was asking about. Next check: receiving agent should attach the originating question and its answer to the same issue thread; do not guess a work item from chronology alone.

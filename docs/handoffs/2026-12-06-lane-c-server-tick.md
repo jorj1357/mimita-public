@@ -78,6 +78,14 @@ Implement section 19 exactly:
 
 Acceptance: 5-minute visible run under budget; row count equals living NPCs per second; bundle names a stuck actor with route/level context. Coordinate B on fields; one source per quantity.
 
+Correction (2026-12-06, `server-tick`): the column list above is a paraphrase and
+is not authoritative. The required columns are R-NPC-TELEMETRY-02:
+`tick,id,team,x,y,z,vx,vy,vz,route,route_total,cart,dz,in_volume,goal,target,target_distance,path_nodes,path_index,blocked,replan,reversals_10s,net_2s,flags`
+(`level_delta` = `dz`, `target_dist` = `target_distance`; there is no `role`,
+`technique`, `stuck_s`, or `hp` column in the batch window). Implementation
+status, the measured budget gap, and the remaining family owners are in
+`docs/specs/npc-behavior/npc-behavior.md` §19 "Implementation status".
+
 ### C2 — Attribution before fixes
 
 - No fix until Lane A's gate says FAIL and names a phase.

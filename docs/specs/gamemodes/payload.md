@@ -505,6 +505,37 @@ budget is met without skipping movement, collision, or damage.
   the cart. Context `ctx-f5fea0a676ca`; issue `issue-676d43d88c5a`. Owners:
   `src/npc/npc-combat.cpp` (fire gate), `src/network/server-gamemode.cpp`
   (latched Return), `src/network/server-npcs.cpp` (target filter).
+- 2026-12-06 (slice 1 visible proof, gen 1078 run `20261206_202843`): the cart
+  home press is enforced in the shared movement intent, not as a physics force.
+  When the payload objective is known and the final movement intent is zero or
+  points away from the home/nav target, the lateral dodge is kept and a positive
+  inward component is added. Measured: in-volume stationary fell from
+  2,204/5,361 (41.1 %) in gen-1065 run `20261206_170635` to 133/1,731 (7.7 %) in
+  gen-1078 run `20261206_202843`; in-volume share rose 9.3 % -> 17.6 %; 21
+  `payload.npc-contact` cart episodes; 45 shots; 356 `off_level` denials.
+  Rejected: navigator-only path to the cart centre (the 41 % idle samples had no
+  target or contact), and a special press force (the user locked normal
+  physics). The 90 % arrival target is not met: 19/23 NPCs still ended returning
+  at dz -61..+41. Falsifier: a pinned run with in-volume stationary below 5 %
+  and at least 90 % in-volume in the 60 s window after arrival. Next cause:
+  vertical route rejoin / reachable climb steps. Context:
+  `issue-676d43d88c5a`; report
+  `docs/measurements/20261206_202843-npc-arrival-slice1.json`.
+- 2026-12-06 (slice 2 experiments, reverted): two heuristic `findClimbStep`
+  rise bounds were measured and rejected. A jump-only bound (8.81 m) in run
+  `20261206_210537` removed every `npc.climb-step` and regressed in-volume to
+  14.24 % / stationary 17.40 %; a jump+rocket bound (13.8 m) in run
+  `20261206_213459` also produced 0 climb steps and 2.52 % in-volume. Both were
+  reverted; the bounded `npc.nav-gap` event is kept. The next mechanism is B3
+  route-link data with a required technique and max rise/drop per link, filtered
+  by actor capability, not a global heuristic bound. Context:
+  `issue-676d43d88c5a`.
+- 2026-12-06 (B3 direction): after the two clamp experiments were reverted, the
+  next mechanism is explicit route links (`walk`, `jump`, `dash-jump`,
+  `rocket-jump`, `drop`, `slope`) built from actual geometry and filtered by
+  actor capability. The data shape, ordering, failure mode, and acceptance are
+  in `docs/specs/npc-behavior/npc-behavior.md` §18.1. Lane C owns graph
+  insertion/query. Context: `issue-676d43d88c5a`.
 
 ---
 

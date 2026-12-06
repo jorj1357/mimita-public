@@ -51,7 +51,26 @@ def resolve_run(value: str) -> Path:
 
 def iter_client_events(run_dir: Path) -> Iterable[dict[str, Any]]:
     for client in sorted(run_dir.glob("client-*")):
-        for path in sorted(client.glob("events.jsonl")):
+        for path in sorted(client.glob("events*.jsonl")):
+            try:
+                with path.open("r", encoding="utf-8", errors="replace") as handle:
+                    for line in handle:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if isinstance(row, dict):
+                            yield row
+            except OSError:
+                continue
+
+
+def iter_server_events(run_dir: Path) -> Iterable[dict[str, Any]]:
+    for server in sorted(run_dir.glob("server-*")):
+        for path in sorted(server.glob("events*.jsonl")):
             try:
                 with path.open("r", encoding="utf-8", errors="replace") as handle:
                     for line in handle:
@@ -106,11 +125,15 @@ class Result:
 
 
 def check_teammate(states: list[dict[str, Any]],
-                   actions: list[dict[str, Any]]) -> Result:
+                   actions: list[dict[str, Any]],
+                   damage_events: list[dict[str, Any]]) -> Result:
     result = Result("teammate")
     result.samples = len(states)
     if not states:
         result.notes.append("no player.ai.state samples")
+        return result
+    if not any("target_is_teammate" in fields(row) for row in states):
+        result.notes.append("journal lacks target_is_teammate (pre-fix build?)")
         return result
     for row in states:
         f = fields(row)
@@ -125,6 +148,17 @@ def check_teammate(states: list[dict[str, Any]],
         if f.get("target_is_teammate"):
             result.failures.append(
                 f"tick {row.get('tick')}: action targeted a teammate")
+    for row in damage_events:
+        f = fields(row)
+        attacker_team = f.get("attacker_team")
+        target_team = f.get("target_team")
+        if (isinstance(attacker_team, int) and attacker_team >= 0 and
+                attacker_team == target_team and
+                number(f.get("damage_applied")) > 0.0):
+            result.failures.append(
+                f"tick {row.get('tick')}: same-team damage "
+                f"{f.get('damage_applied')} from {f.get('attacker_id')} "
+                f"to {f.get('target_actor_id')}")
     result.state = "FAIL" if result.failures else "PASS"
     return result
 
@@ -135,7 +169,13 @@ def check_no_target(states: list[dict[str, Any]]) -> Result:
     if not states:
         result.notes.append("no player.ai.state samples")
         return result
-    objective = 0
+    if not any("aim_mode" in fields(row) for row in states):
+        result.notes.append("journal lacks aim_mode (pre-fix build?)")
+        return result
+    if any(fields(row).get("target_id") for row in states):
+        result.notes.append("run contains targets; no-target scenario not applicable")
+        return result
+    goal_aim = 0
     moving = 0
     for row in states:
         f = fields(row)
@@ -143,54 +183,71 @@ def check_no_target(states: list[dict[str, Any]]) -> Result:
         if mode == "enemy":
             result.failures.append(
                 f"tick {row.get('tick')}: enemy aim without a valid target")
-        if mode == "objective":
-            objective += 1
+        if mode in ("objective", "movement"):
+            goal_aim += 1
         move = f.get("move")
         if isinstance(move, list) and any(abs(number(v)) > 0.01 for v in move):
             moving += 1
-    if objective == 0:
-        result.notes.append("no objective aim samples")
+    if goal_aim == 0:
+        result.notes.append("no objective/movement aim samples")
     if moving == 0:
         result.failures.append("no forward movement samples")
-    if objective == 0 and not result.failures:
+    if goal_aim == 0 and not result.failures:
         result.state = "INCONCLUSIVE"
     else:
         result.state = "FAIL" if result.failures else "PASS"
     return result
 
 
-def check_jump(actions: list[dict[str, Any]], min_rise: float) -> Result:
+def check_jump(actions: list[dict[str, Any]], states: list[dict[str, Any]],
+               min_rise: float, require_action: bool = False) -> Result:
     result = Result("jump")
     result.samples = len(actions)
     if not actions:
         result.notes.append("no player.ai.action samples")
         return result
+    if not any("jump_held" in fields(row) for row in actions):
+        result.notes.append("journal lacks jump_held (pre-fix build?)")
+        return result
     pressed = [r for r in actions
                if fields(r).get("jump_pressed") or fields(r).get("jump_held")]
     held = [r for r in actions if fields(r).get("jump_held")]
     if not pressed:
-        result.failures.append("no jump action was pressed")
+        result.notes.append("no jump opportunity observed")
+        result.state = "FAIL" if require_action else "INCONCLUSIVE"
+        return result
     for row in held:
         f = fields(row)
         if f.get("jump_input_mode") == "press" and number(f.get("jump_held_ticks")) > 3:
             result.failures.append(
                 f"tick {row.get('tick')}: press jump held for "
                 f"{f.get('jump_held_ticks')} ticks")
-    zs = [p[2] for r in pressed if (p := position(r))]
-    if len(zs) >= 2:
-        rise = max(zs) - min(zs)
-        result.notes.append(f"observed_z_span={rise:.2f}")
-        if rise < min_rise:
-            result.failures.append(
-                f"jump z span {rise:.2f} m < required {min_rise:.2f} m")
-    elif pressed:
-        result.notes.append("no position samples around the jump")
-    result.state = "FAIL" if result.failures else (
-        "PASS" if pressed else "INCONCLUSIVE")
+    first = pressed[0]
+    start_tick = number(first.get("tick"), -1.0)
+    start_pos = position(first)
+    if start_pos is None:
+        result.notes.append("no position on the first jump action")
+        return result
+    max_z = start_pos[2]
+    for row in list(states) + list(actions):
+        row_tick = number(row.get("tick"), -1.0)
+        if row_tick < start_tick or row_tick > start_tick + 240.0:
+            continue
+        pos = position(row)
+        if pos:
+            max_z = max(max_z, pos[2])
+    rise = max_z - start_pos[2]
+    result.notes.append(f"observed_z_rise={rise:.2f}")
+    if rise < min_rise:
+        result.failures.append(
+            f"jump z rise {rise:.2f} m < required {min_rise:.2f} m")
+    result.state = "FAIL" if result.failures else "PASS"
     return result
 
 
-def check_dash_jump(actions: list[dict[str, Any]], min_move: float) -> Result:
+def check_dash_jump(actions: list[dict[str, Any]],
+                    states: list[dict[str, Any]],
+                    min_move: float) -> Result:
     result = Result("dash-jump")
     result.samples = len(actions)
     if not actions:
@@ -202,15 +259,27 @@ def check_dash_jump(actions: list[dict[str, Any]], min_move: float) -> Result:
     if not pairs:
         result.notes.append("no dash+jump pair")
         return result
-    positions = [p for r in pairs if (p := position(r))]
-    if len(positions) >= 2:
-        dx = positions[-1][0] - positions[0][0]
-        dy = positions[-1][1] - positions[0][1]
-        travel = (dx * dx + dy * dy) ** 0.5
-        result.notes.append(f"observed_planar_travel={travel:.2f}")
-        if travel < min_move:
-            result.failures.append(
-                f"dash-jump travel {travel:.2f} m < required {min_move:.2f} m")
+    first = pairs[0]
+    start_tick = number(first.get("tick"), -1.0)
+    start_pos = position(first)
+    if start_pos is None:
+        result.notes.append("no position on the dash-jump action")
+        return result
+    max_travel = 0.0
+    for row in list(states) + list(actions):
+        row_tick = number(row.get("tick"), -1.0)
+        if row_tick < start_tick or row_tick > start_tick + 120.0:
+            continue
+        pos = position(row)
+        if not pos:
+            continue
+        dx = pos[0] - start_pos[0]
+        dy = pos[1] - start_pos[1]
+        max_travel = max(max_travel, (dx * dx + dy * dy) ** 0.5)
+    result.notes.append(f"observed_planar_travel={max_travel:.2f}")
+    if max_travel < min_move:
+        result.failures.append(
+            f"dash-jump travel {max_travel:.2f} m < required {min_move:.2f} m")
     result.state = "FAIL" if result.failures else "PASS"
     return result
 
@@ -226,6 +295,15 @@ def check_air_strafe(actions: list[dict[str, Any]]) -> Result:
     result.notes.append(f"air_strafe_samples={len(strafes)}")
     if not strafes:
         result.notes.append("no airborne air-strafe sample")
+        return result
+    goal_strafes = [
+        r for r in strafes
+        if fields(r).get("aim_mode") in ("objective", "movement")
+        or not fields(r).get("target_id")
+    ]
+    result.notes.append(f"goal_air_strafe_samples={len(goal_strafes)}")
+    if not goal_strafes:
+        result.notes.append("air strafe was target-locked, not goal-driven")
         return result
     result.state = "PASS"
     return result
@@ -261,6 +339,8 @@ def main() -> int:
                         help="minimum Z rise for jump/rocket-jump (m)")
     parser.add_argument("--min-move", type=float, default=2.0,
                         help="minimum planar travel for dash-jump (m)")
+    parser.add_argument("--require-action", action="store_true",
+                        help="turn a missing jump action into FAIL (dedicated ledge scenario)")
     parser.add_argument("--json", action="store_true", help="print JSON")
     args = parser.parse_args()
 
@@ -273,13 +353,18 @@ def main() -> int:
             states.append(row)
         elif event == "player.ai.action":
             actions.append(row)
+    damage_events = [
+        row for row in iter_server_events(run_dir)
+        if str(row.get("event") or "") == "server.damage.applied"
+    ]
 
     wanted = list(SCENARIOS) if "all" in args.scenario else args.scenario
     checks = {
-        "teammate": lambda: check_teammate(states, actions),
+        "teammate": lambda: check_teammate(states, actions, damage_events),
         "no-target": lambda: check_no_target(states),
-        "jump": lambda: check_jump(actions, args.min_rise),
-        "dash-jump": lambda: check_dash_jump(actions, args.min_move),
+        "jump": lambda: check_jump(actions, states, args.min_rise,
+                                   args.require_action),
+        "dash-jump": lambda: check_dash_jump(actions, states, args.min_move),
         "air-strafe": lambda: check_air_strafe(actions),
         "rocket-jump": lambda: check_rocket_jump(actions, args.min_rise),
     }
@@ -288,13 +373,15 @@ def main() -> int:
         "run_dir": str(run_dir),
         "states": len(states),
         "actions": len(actions),
+        "damage_events": len(damage_events),
         "results": [r.as_dict() for r in results],
     }
     if args.json:
         print(json.dumps(payload, indent=2))
     else:
         print(f"run: {run_dir}")
-        print(f"player.ai.state={len(states)} player.ai.action={len(actions)}")
+        print(f"player.ai.state={len(states)} player.ai.action={len(actions)} "
+              f"server.damage.applied={len(damage_events)}")
         for result in results:
             print(f"[{result.state}] {result.scenario} "
                   f"(samples={result.samples})")

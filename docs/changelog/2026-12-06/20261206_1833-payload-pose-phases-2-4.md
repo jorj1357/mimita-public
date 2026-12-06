@@ -174,10 +174,19 @@ presentation fields on `PhysicalEntity`.
   compiling at the packet codegen check because the new `server-gamemode.cpp`
   line numbers made the generated ledger stale; regenerated with
   `packet_registry_codegen.py` and filed `issue-73157c0343c2`.
+- The final telemetry retry (`build-request-2f6764b0017c`) timed out at the
+  1080 s attempt cap after 792 s of queue wait before compiling
+  (`game-dll-20261206T191004671596Z-0dfbb7`), so no newer generation was
+  published. Generation 1071 remains the proof artifact; the one telemetry-only
+  delta in the tree must ride the next whole-game build.
+- Observed, unverified: the shared vehicle run `20261206_190303` (gen 1071)
+  client exited `0xC0000374` heap corruption at 19:13:37Z after a clean
+  generation unload (logger stopped 19:13:15Z); no crash dump. Not attributed to
+  the pose change; watch the next vehicle run.
 - Spec lint: `python devscripts/spec-lint.py` 0 errors, 0 warnings for this
   spec.
-- Runtime proof: pending the isolated payload run after the current EXE build
-  clears; the pinned generation is 1071.
+- Runtime proof: generation 1071, runs `20261206_190443` (mimita-pipes) and
+  `20261206_191039` (payload1).
 
 ## Pre-existing changes
 
@@ -198,9 +207,17 @@ session did not create or modify them and does not claim them.
   `max_separation_m` 0.0236 (pre-resolve penetration),
   `surface_velocity_mps` -6.0/-2.0. `entity.kinematic.advance`: 113 samples,
   `advances=1`, `actual_distance_m=0.0`, `double_advance=0`.
-- Residual: `entity.pose.stale=4` for the cart (3 during pre-round at
-  376/1790/1269 ms, 1 during play at 191 ms).
+- Runtime proof 2 (generation 1071, payload1, 3x3x2): isolated run
+  `20261206_191039`; the cart stayed at distance 0 (no attacker contest), so this
+  proves pose/window on the small authoring but not contact:
+  `separation_m=0`, `window_ms` 34.7/66.1, `extrapolated_ms=0`,
+  `sample_age_ms` 5.3-21.5, `entity.pose.mismatch=0`,
+  `entity.contact.owner=arcade_capsule`, `entity.kinematic.advance=79`,
+  `actual_distance_m=0`, `double_advance=0`, `entity.pose.contact=0` (no actor
+  touched the cart). Contact is proven on mimita-pipes run `20261206_190443`.
+- Residual: `entity.pose.stale=4` for the cart in the mimita-pipes run (3 during
+  pre-round at 376/1790/1269 ms, 1 during play at 191 ms).
 - Visual review: pending; the reporter must confirm no stuck-in-cart and no
   snapping.
-- Next exact step: payload1 (3x3x2) on the final generation, then human visual
+- Next exact step: final generation after the telemetry build, then human visual
   check.

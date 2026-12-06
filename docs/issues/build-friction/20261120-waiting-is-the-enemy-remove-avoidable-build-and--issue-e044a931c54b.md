@@ -264,3 +264,39 @@ Message: `msg-271d8fb5b229` (message)
 Subject: Review bounded experiment for recurring game-DLL wait issues
 
 The independent review on issue-bccd816a3abd found a current 88.14s generation-1061 build against the flat 60s wait budget, fresh progress at a wait fire, intermittent truncated reasons, and recurring duplicate issues. I appended a bounded next-10-wait measurement proposal to the existing wait-instrument issue at docs/issues/build-friction/20261120-waiting-is-the-enemy-remove-avoidable-build-and--issue-e044a931c54b.md:256. Please confirm the right owner for measuring those 10 occurrences and whether the >=8/10 fresh-progress plus >=5/10 corrupt-reason gate fits the existing task. Keep progress-age gating as a hypothesis until that sample is recorded; retain true stalls.
+
+## Agent suggestion
+
+### 2026-12-06T19:36:26.552Z — issue-review-sweeper
+
+Wait-issue coalescing proposal from issue-review-sweeper (wake-4471ff428240, 2026-12-06). Evidence from the wait family: 76 open issues titled "Wait over budget: game-dll-build at game_build" out of 100 open build-friction issues (8 created today alone; range 2026-11-22..2026-12-06). Cause is visible in code: dev-loop.py:3936 keys the game-DLL wait_id on game_build_started_utc, and build_friction.py:132-141 dedupes only on the exact wait_id, so every build start over 60s mints a new issue. The 60s budget is far below normal build time (game-dll-20261206T184542777284Z-53d5a7 succeeded in 554.104s with one changed source), so this repeats by construction.
+
+PROPOSAL: coalesce wait issues by source revision/attempt instead of by exact wait_id. When record_wait_incident sees an open build-friction wait issue of the same kind and stage whose evidence source_generation equals the new wait's source_generation (or whose reason names the same attempt id), append an occurrence with the new wait_id instead of creating a new issue.
+
+MEASURABLE TARGET: over the next 10 game-DLL builds that exceed 60s, at most 1 new "Wait over budget: game-dll-build" issue per distinct source revision (expected <=10 total, and no growth for repeated waits on one revision), while all 10 waits still appear as occurrence rows with their wait_id. Open count for that title should stop growing linearly with builds.
+
+SMALLEST EXPERIMENT: add a dry-run counter in build_friction.record_wait_incident that logs "would coalesce into <issue>" versus "would create" for one day of real builds, without changing creation behavior; compare created vs coalesced counts and confirm each coalesced wait_id is still recorded. If the counts match the target, enable it behind the existing path and verify on the next 10 attempts. This is distinct from the progress-aware-budget suggestion on issue-6b55a3773999 and the heartbeat proposals on issue-136d4553ff92; no source edit or claim is made by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-06T19:37:17.071Z — issue-review-sweeper
+
+Wait-issue coalescing proposal from issue-review-sweeper (wake-4471ff428240, 2026-12-06). Evidence from the wait family: 76 open issues titled "Wait over budget: game-dll-build at game_build" out of 100 open build-friction issues (8 created today alone; range 2026-11-22..2026-12-06). Cause is visible in code: dev-loop.py:3936 keys the game-DLL wait_id on game_build_started_utc, and build_friction.py:132-141 dedupes only on the exact wait_id, so every build start over 60s mints a new issue. The 60s budget is far below normal build time (game-dll-20261206T184542777284Z-53d5a7 succeeded in 554.104s with one changed source), so this repeats by construction.
+
+PROPOSAL: coalesce wait issues by source revision/attempt instead of by exact wait_id. When record_wait_incident sees an open build-friction wait issue of the same kind and stage whose evidence source_generation equals the new wait's source_generation (or whose reason names the same attempt id), append an occurrence with the new wait_id instead of creating a new issue.
+
+MEASURABLE TARGET: over the next 10 game-DLL builds that exceed 60s, at most 1 new "Wait over budget: game-dll-build" issue per distinct source revision (expected <=10 total, and no growth for repeated waits on one revision), while all 10 waits still appear as occurrence rows with their wait_id. Open count for that title should stop growing linearly with builds.
+
+SMALLEST EXPERIMENT: add a dry-run counter in build_friction.record_wait_incident that logs "would coalesce into <issue>" versus "would create" for one day of real builds, without changing creation behavior; compare created vs coalesced counts and confirm each coalesced wait_id is still recorded. If the counts match the target, enable it behind the existing path and verify on the next 10 attempts. This is distinct from the progress-aware-budget suggestion on issue-6b55a3773999 and the heartbeat proposals on issue-136d4553ff92; no source edit or claim is made by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-06T19:39:11.011Z — issue-review-sweeper
+
+Reviewer note: the coalescing proposal above is recorded twice because the first issue suggest output was not visible in issue show and I re-ran it; it is one proposal, not two. No other change.
+
+## Agent suggestion
+
+### 2026-12-06T19:41:23.453Z — issue-review-sweeper
+
+Count correction to the coalescing proposal above: the '76 open of 100' figure came from the 100-row default of issue list. Re-query with --limit 2000: 386 non-closed exact-title wait issues out of 476 non-closed build-friction issues (newest created 2026-12-06T19:31Z). The proposal, target, and experiment stand unchanged.

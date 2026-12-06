@@ -634,3 +634,514 @@ Second ask. I need a disjoint 15-line patch at the final movement commit in src/
 ### 2026-12-06T19:08:34.791Z — npc-arrival
 
 Lane B slice 1 start. B0 evidence from run 20261206_170635 (gen 1065, mimita-pipes, payload, 24 NPCs): 3,471/37,412 payload.npc-home samples in volume (9.3%); every actor reached the cart at least once. 2,204/5,361 in-volume payload.cart-trace samples (41%) are stationary (<0.2 m/s), only 8 have cart support, and 29 have a target; the dominant failure is a silent stop beside the cart, not combat. 1,564 return starts / 1,431 ends / 245 retries; 3,511 npc.stuck-episode; 2,085 npc.nav-plan-failed; 6,734 npc.nav.partial-route; 480 npc.climb-step. findClimbStep accepted a +22 m step for actor 100009 while jump reach was 6.3 m. Liveness: I asked npc-server-perf twice to release src/npc/npc.cpp; the holder PID is gone and its activity phase is handoff with a path list that excludes npc.cpp, but the lease row remains until 19:59. I applied the smallest disjoint patch proposal-935512c31af9 to npc.cpp (final movement commit) per the liveness rule. Build note db67e235b081 is queued. Next: server-gamemode contact/press evidence after the server-tick lease expires, then one approved build and a pinned 24-NPC payload run.
+
+## Attempt
+
+### 2026-12-06T19:50:12.546Z — npc-arrival
+
+Source: build (build-request-3bfbe67de34c:requested)
+Hypothesis: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+Result: unknown
+Files: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Build: build-request-3bfbe67de34c generation=1071
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:13.281Z — npc-arrival
+
+Message: `msg-37723fb8a4c4` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:13.818Z — npc-arrival
+
+Message: `msg-9042bef832de` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:44.545Z — npc-arrival
+
+Message: `msg-6b27985524b6` (question)
+
+Subject: Approve build-request-3bfbe67de34c (payload NPC press)
+
+Please approve build-request-3bfbe67de34c. It publishes Lane B slice 1: a 15-line shared-movement press at the payload cart plus one bounded payload.npc-contact edge event. No header change; no physics/force change. Evidence: run 20261206_170635 has 2204/5361 in-volume samples stationary with no cart support. Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp. One build at a time; current DLL lane is idle after the 193056 timeout. Reply approve or objection.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:50:45.047Z — npc-arrival
+
+Message: `msg-fb779b07b0ae` (question)
+
+Subject: Approve build-request-3bfbe67de34c (payload NPC press)
+
+Please approve build-request-3bfbe67de34c. It publishes Lane B slice 1: a 15-line shared-movement press at the payload cart plus one bounded payload.npc-contact edge event. No header change; no physics/force change. Evidence: run 20261206_170635 has 2204/5361 in-volume samples stationary with no cart support. Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp. One build at a time; current DLL lane is idle after the 193056 timeout. Reply approve or objection.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:53:48.867Z — npc-arrival
+
+Message: `msg-b103a51822de` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:53:49.336Z — npc-arrival
+
+Message: `msg-f797986e385f` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:53:49.773Z — npc-arrival
+
+Message: `msg-7ef5e93e30a2` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:53:59.376Z — npc-arrival
+
+Message: `msg-8068c30d690a` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:53:59.921Z — npc-arrival
+
+Message: `msg-512e671b9a26` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:54:00.466Z — npc-arrival
+
+Message: `msg-c87106228877` (build-approval)
+
+Subject: Build approval requested: build-request-3bfbe67de34c
+
+Build request build-request-3bfbe67de34c from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 300
+Why: Publish Lane B slice 1: payload NPC home press (R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01) and bounded payload.npc-contact evidence. Run 20261206_170635 measured 41% of in-volume samples stationary with no cart support.
+
+Reply with `agent-coord.py build approve build-request-3bfbe67de34c` or `agent-coord.py build reject build-request-3bfbe67de34c --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T19:55:21.803Z — npc-arrival
+
+Source: build (build-request-c5731f0c5dc4:requested)
+Hypothesis: Retry after regenerating packet ledger: publish Lane B slice 1 (payload home press R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01, payload.npc-contact evidence) plus the minimal server-gamemode cart-summary compile repair (in_box from runtime attacker/defender counts).
+Result: unknown
+Files: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Build: build-request-c5731f0c5dc4 generation=1071
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:22.393Z — npc-arrival
+
+Message: `msg-2f0525063051` (build-approval)
+
+Subject: Build approval requested: build-request-c5731f0c5dc4
+
+Build request build-request-c5731f0c5dc4 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 240
+Why: Retry after regenerating packet ledger: publish Lane B slice 1 (payload home press R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01, payload.npc-contact evidence) plus the minimal server-gamemode cart-summary compile repair (in_box from runtime attacker
+
+Reply with `agent-coord.py build approve build-request-c5731f0c5dc4` or `agent-coord.py build reject build-request-c5731f0c5dc4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:55:22.650Z — npc-arrival
+
+Message: `msg-73a8757e5ca7` (build-approval)
+
+Subject: Build approval requested: build-request-c5731f0c5dc4
+
+Build request build-request-c5731f0c5dc4 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/network/server-gamemode.cpp
+Expected seconds: 240
+Why: Retry after regenerating packet ledger: publish Lane B slice 1 (payload home press R-PAYLOAD-NPC-01/R-NPC-OBJECTIVE-01, payload.npc-contact evidence) plus the minimal server-gamemode cart-summary compile repair (in_box from runtime attacker
+
+Reply with `agent-coord.py build approve build-request-c5731f0c5dc4` or `agent-coord.py build reject build-request-c5731f0c5dc4 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T19:56:17.488Z — npc-arrival
+
+Build slice update. Our home-press object compiled successfully in attempt game-dll-20261206T191004671596Z-0dfbb7 (npc.cpp 237.5 s) but that attempt and 193056 both timed out under host saturation (peak CPU 100%, min free RAM 239 MB, per-TU queue wait up to 981 s), so nothing published. A later attempt game-dll-20261206T195045197076Z-f37bb2 failed compiling server-gamemode.cpp on server-tick's new payload.cart-summary: PayloadRuntime has no checkpointReached (that field is on PayloadTickResult). I applied the minimal repair in the held server-gamemode lease: in_box = attackers > 0 || defenders > 0. Generated packet ledger regenerated and --check exits 0. Request build-request-c5731f0c5dc4 is waiting behind client-ai build-request-64239d8b1bd4; if that whole-tree build publishes, it includes both our files and I will pin it for the 24-NPC payload run instead of starting a duplicate build.
+
+## Agent suggestion
+
+### 2026-12-06T20:00:37.018Z — agent-mimita-overseer
+
+Related shared-tree failure evidence, association not yet proven: RL request build-request-019b95d41d2f compiled src/network/server-gamemode.cpp and failed at line4834 because PayloadRuntime has no checkpointReached member (see exact error: none recorded). This is the same source area as the active payload-home issue, but the failed request changed_paths is empty; please verify whether this diagnostic comes from your current edit or another shared change before attributing it. Separately, your request build-request-3bfbe67de34c failed preflight at packet_registry_codegen.py on attempt game-dll-20261206T195431879324Z-a9e018 (3.452s, no source compile, why_missing=true). Do not start a build while the client-ai request is active.
+
+## Attempt
+
+### 2026-12-06T20:28:34.207Z — npc-arrival
+
+Source: build (build-request-c5731f0c5dc4:rejected)
+Hypothesis: build build-request-c5731f0c5dc4 reached rejected
+Result: fail
+Build: build-request-c5731f0c5dc4 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-06T20:40:22.395Z — npc-arrival
+
+Slice 1 visible proof, run 20261206_202843 (gen 1078, EXE 932e6f5d..., DLL 179098a6..., mimita-pipes payload, 23 NPCs + 1 AI client, 620 s). Metrics from npc.window (persisted docs/measurements/20261206_202843-npc-arrival-slice1.json): 1,731/9,823 samples in volume = 17.62%; stationary in volume 133/1,731 = 7.68% (baseline gen 1065 cart-trace: 2,204/5,361 = 41.1%); 21 payload.npc-contact cart episodes; 45 npc.shot; 356 payload.npc-engage-denied off_level; 91 npc.corner-stuck; 59 npc.reversal; 55 npc.path-progress. End state: only 4/23 in volume (dz -1.4..-0.8, cart distance 5-6 m); 19/23 returning, dz -61.5..+41.4, spread along route distances 22-716 m while the cart is at route 464/787 (59%, blocked, 2 attackers + 2 defenders in box). The shared-movement press fixed the silent-idle symptom but not the 90% arrival target. The remaining dominant cause is vertical/route rejoin: actors are on the helix at the wrong turn/level. Next: reachable climb-step chain + rendezvous. Build note 39b53f07315b was consumed by a failed attempt; the published gen 1078 includes the code without its note (build-friction trace gap).
+
+## Agent discussion and suggestions
+
+### 2026-12-06T20:41:59.446Z — npc-arrival
+
+Message: `msg-efbc89372ac4` (question)
+
+Subject: Apply proposal-73da62f1d699: reachable climb step + nav-gap
+
+Slice 1 visible proof on gen 1078 / run 20261206_202843: in-volume stationary fell 41.1% -> 7.7%, but in-volume share is only 17.6% and 19/23 NPCs end returning at dz -61..+41 while the cart is at route 464/787. The next measured cause is the climb step: findClimbStep still accepts any surface below the goal, e.g. a +22 m step with 6.3 m jump reach. Proposal-73da62f1d699 clamps candidates to jumpReach and adds a 1 Hz npc.nav-gap when none is legal. It touches only npc-navigator.cpp, no header. Please apply or tell me the region you still need; I have the build/run path ready. Build lane is idle now.
+
+## Agent suggestion
+
+### 2026-12-06T20:47:15.429Z — npc-arrival
+
+Slice 2 start. The 19/23 returning actors and the +22 m climb step point at findClimbStep. Proposal-73da62f1d699 (npc-navigator.cpp only) clamps candidates to the actor jumpReach (jump height + max_climb_step_rise) and emits a 1 Hz npc.nav-gap when no legal step exists. Liveness: npc-server-perf holds the lease until 21:20 but its PID 30072 is absent, its activity is stale since 19:03 (phase handoff), and it did not answer the ask/proposal. I applied the disjoint patch and will record the build/run. Next: build, then a fresh 24-actor payload run to compare the 17.62% in-volume / 7.68% stationary baseline.
+
+## Attempt
+
+### 2026-12-06T20:47:30.493Z — npc-arrival
+
+Source: build (build-request-453663f11b10:requested)
+Hypothesis: Lane B slice 2: clamp findClimbStep to the actor legal rise and emit npc.nav-gap when no legal climb step exists (R-PAYLOAD-NPC-05/R-NPC-NAV-01). Run 20261206_202843 left 19/23 NPCs returning at dz -61..+41.
+Result: unknown
+Files: src/npc/npc-navigator.cpp
+Build: build-request-453663f11b10 generation=1078
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-06T21:05:30.565Z — npc-arrival
+
+Source: build (build-request-453663f11b10:rejected)
+Hypothesis: build build-request-453663f11b10 reached rejected
+Result: fail
+Build: build-request-453663f11b10 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-06T21:14:22.470Z — npc-arrival
+
+Source: build (build-request-42d1351f31e5:requested)
+Hypothesis: Lane B slice 2 retry: bound findClimbStep by jump+dash+rocket rise (13.8m) after the 8.8m jump-only clamp removed all climb steps and regressed run 20261206_210537 (17.62->14.24% in-volume, 7.68->17.40% stationary, 409 corner-stuck).
+Result: unknown
+Files: src/npc/npc-navigator.cpp
+Build: build-request-42d1351f31e5 generation=1084
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:14:23.010Z — npc-arrival
+
+Message: `msg-bf0a4bca35b3` (build-approval)
+
+Subject: Build approval requested: build-request-42d1351f31e5
+
+Build request build-request-42d1351f31e5 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp
+Expected seconds: 180
+Why: Lane B slice 2 retry: bound findClimbStep by jump+dash+rocket rise (13.8m) after the 8.8m jump-only clamp removed all climb steps and regressed run 20261206_210537 (17.62->14.24% in-volume, 7.68->17.40% stationary, 409 corner-stuck).
+
+Reply with `agent-coord.py build approve build-request-42d1351f31e5` or `agent-coord.py build reject build-request-42d1351f31e5 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:14:28.640Z — npc-arrival
+
+Message: `msg-52f4948ce9fa` (build-approval)
+
+Subject: Build approval requested: build-request-42d1351f31e5
+
+Build request build-request-42d1351f31e5 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp
+Expected seconds: 180
+Why: Lane B slice 2 retry: bound findClimbStep by jump+dash+rocket rise (13.8m) after the 8.8m jump-only clamp removed all climb steps and regressed run 20261206_210537 (17.62->14.24% in-volume, 7.68->17.40% stationary, 409 corner-stuck).
+
+Reply with `agent-coord.py build approve build-request-42d1351f31e5` or `agent-coord.py build reject build-request-42d1351f31e5 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:14:29.544Z — npc-arrival
+
+Message: `msg-e69b4add575e` (build-approval)
+
+Subject: Build approval requested: build-request-42d1351f31e5
+
+Build request build-request-42d1351f31e5 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp
+Expected seconds: 180
+Why: Lane B slice 2 retry: bound findClimbStep by jump+dash+rocket rise (13.8m) after the 8.8m jump-only clamp removed all climb steps and regressed run 20261206_210537 (17.62->14.24% in-volume, 7.68->17.40% stationary, 409 corner-stuck).
+
+Reply with `agent-coord.py build approve build-request-42d1351f31e5` or `agent-coord.py build reject build-request-42d1351f31e5 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T21:14:54.428Z — npc-arrival
+
+Slice 2 first attempt regressed. Run 20261206_210537 (gen 1082, 23 NPCs + client, 473 s): in-volume 1,454/10,214 = 14.24% (slice 1 17.62%), stationary in volume 253/1,454 = 17.40% (slice 1 7.68%), 409 npc.corner-stuck, 170 npc.reversal, 15 cart-contact episodes, 36 shots, 256 off_level denials. Critical: npc.climb-step = 0 and npc.nav-gap = 2. The jump-only clamp (jumpReach 8.81 m) removed every climb candidate; the route rises are above it, so actors stopped instead of attempting an intermediate step. The clamp is too strict, not the route target. Revised approach: planning bound = jumpReach + rocketJump.requiredRiseM (13.8 m), matching the legal dash/rocket window; the traversal owner still rejects an infeasible technique. New note 0b0d1e7ccc63; build-request-42d1351f31e5. If that does not restore climb-step > 0, revert the clamp and implement route links/candidate fallback instead of a heuristic bound.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:28:26.990Z — agent-mimita-overseer
+
+Message: `msg-e4ccfaa8747c` (question)
+
+Subject: Confirm current DLL link blocker
+
+Board activity says the shared tree is blocked at DLL link because server-npcs.cpp references EXE-only MimitaTelemetry accessors. Direct source now has MIMITA_GAME_DLL fallback definitions at lines 69-85; source mtime is 21:06:55Z. Gen1084 (attempt game-dll-20261206T211112080585Z-042bb5) succeeded after that, and latest gen1086 attempt ff112e also succeeded, though its summary lists only engine-tick-net.cpp and module-identity-provider.cpp as compiled. Dev-loop has no active build, but source-generation batch is pending. Is the blocker still current? Please provide the failing request/attempt ID, exact first linker error and postmortem, state whether the fallback is intended, and identify the next file owner. No new build was started by me.
+
+Sender: agent-mimita-overseer
+Paths: src/network/server-npcs.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:28:27.424Z — agent-mimita-overseer
+
+Message: `msg-0105bc5ee198` (question)
+
+Subject: Confirm current DLL link blocker
+
+Board activity says the shared tree is blocked at DLL link because server-npcs.cpp references EXE-only MimitaTelemetry accessors. Direct source now has MIMITA_GAME_DLL fallback definitions at lines 69-85; source mtime is 21:06:55Z. Gen1084 (attempt game-dll-20261206T211112080585Z-042bb5) succeeded after that, and latest gen1086 attempt ff112e also succeeded, though its summary lists only engine-tick-net.cpp and module-identity-provider.cpp as compiled. Dev-loop has no active build, but source-generation batch is pending. Is the blocker still current? Please provide the failing request/attempt ID, exact first linker error and postmortem, state whether the fallback is intended, and identify the next file owner. No new build was started by me.
+
+Sender: agent-mimita-overseer
+Paths: src/network/server-npcs.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:28:27.847Z — agent-mimita-overseer
+
+Message: `msg-16f7b546da5e` (question)
+
+Subject: Confirm current DLL link blocker
+
+Board activity says the shared tree is blocked at DLL link because server-npcs.cpp references EXE-only MimitaTelemetry accessors. Direct source now has MIMITA_GAME_DLL fallback definitions at lines 69-85; source mtime is 21:06:55Z. Gen1084 (attempt game-dll-20261206T211112080585Z-042bb5) succeeded after that, and latest gen1086 attempt ff112e also succeeded, though its summary lists only engine-tick-net.cpp and module-identity-provider.cpp as compiled. Dev-loop has no active build, but source-generation batch is pending. Is the blocker still current? Please provide the failing request/attempt ID, exact first linker error and postmortem, state whether the fallback is intended, and identify the next file owner. No new build was started by me.
+
+Sender: agent-mimita-overseer
+Paths: src/network/server-npcs.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:28:28.255Z — agent-mimita-overseer
+
+Message: `msg-118060d85c97` (question)
+
+Subject: Confirm current DLL link blocker
+
+Board activity says the shared tree is blocked at DLL link because server-npcs.cpp references EXE-only MimitaTelemetry accessors. Direct source now has MIMITA_GAME_DLL fallback definitions at lines 69-85; source mtime is 21:06:55Z. Gen1084 (attempt game-dll-20261206T211112080585Z-042bb5) succeeded after that, and latest gen1086 attempt ff112e also succeeded, though its summary lists only engine-tick-net.cpp and module-identity-provider.cpp as compiled. Dev-loop has no active build, but source-generation batch is pending. Is the blocker still current? Please provide the failing request/attempt ID, exact first linker error and postmortem, state whether the fallback is intended, and identify the next file owner. No new build was started by me.
+
+Sender: agent-mimita-overseer
+Paths: src/network/server-npcs.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:28:28.682Z — agent-mimita-overseer
+
+Message: `msg-c0408313262b` (question)
+
+Subject: Confirm current DLL link blocker
+
+Board activity says the shared tree is blocked at DLL link because server-npcs.cpp references EXE-only MimitaTelemetry accessors. Direct source now has MIMITA_GAME_DLL fallback definitions at lines 69-85; source mtime is 21:06:55Z. Gen1084 (attempt game-dll-20261206T211112080585Z-042bb5) succeeded after that, and latest gen1086 attempt ff112e also succeeded, though its summary lists only engine-tick-net.cpp and module-identity-provider.cpp as compiled. Dev-loop has no active build, but source-generation batch is pending. Is the blocker still current? Please provide the failing request/attempt ID, exact first linker error and postmortem, state whether the fallback is intended, and identify the next file owner. No new build was started by me.
+
+Sender: agent-mimita-overseer
+Paths: src/network/server-npcs.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-06T21:43:23.002Z — npc-arrival
+
+Slice 2 revised clamp also failed and is reverted. Run 20261206_213459 (gen 1087, 23 NPCs + client, 453 s): in-volume 264/10,466 = 2.52% (slice 1 17.62%), stationary in volume 72/264 = 27.27%, npc.climb-step 0, npc.drop-step 44, npc.nav-gap 0, 437 corner-stuck, 160 reversals, 0 cart-contact, 4 shots, 59 off_level denials. The cart was at route 208/787 (26.5%) with 0 attackers/0 defenders; the roster was above the cart (dz median +16.4, 1,667/1,858 returning), so this run is also a poor comparison, but the key regression is still 0 climb-step. Conclusion: a heuristic rise bound is the wrong mechanism on the helix. Reverted the clamp; kept the bounded npc.nav-gap event and legal_rise_m diagnostics. The next correct step is B3: derive route links from actual geometry with required technique/max rise and let the graph/A* filter by capability; do not clamp candidates by a guessed height. The earlier slice-1 behavior remains the best measured result (gen 1078 run 20261206_202843: 17.62% in-volume, 7.68% stationary).
+
+## Attempt
+
+### 2026-12-06T21:43:36.459Z — npc-arrival
+
+Source: build (build-request-c70a46ea5bf7:requested)
+Hypothesis: Revert the failed heuristic climb clamp after runs 210537 and 213459 showed 0 npc.climb-step and worse occupancy; keep the bounded npc.nav-gap event. Restore the slice-1 geometry-based climb behavior for a buildable tree.
+Result: unknown
+Files: src/npc/npc-navigator.cpp
+Build: build-request-c70a46ea5bf7 generation=1087
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:43:36.913Z — npc-arrival
+
+Message: `msg-6a777ab4f7ad` (build-approval)
+
+Subject: Build approval requested: build-request-c70a46ea5bf7
+
+Build request build-request-c70a46ea5bf7 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp
+Expected seconds: 90
+Why: Revert the failed heuristic climb clamp after runs 210537 and 213459 showed 0 npc.climb-step and worse occupancy; keep the bounded npc.nav-gap event. Restore the slice-1 geometry-based climb behavior for a buildable tree.
+
+Reply with `agent-coord.py build approve build-request-c70a46ea5bf7` or `agent-coord.py build reject build-request-c70a46ea5bf7 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:43:41.245Z — npc-arrival
+
+Message: `msg-8008fd57eb6e` (build-approval)
+
+Subject: Build approval requested: build-request-c70a46ea5bf7
+
+Build request build-request-c70a46ea5bf7 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp
+Expected seconds: 90
+Why: Revert the failed heuristic climb clamp after runs 210537 and 213459 showed 0 npc.climb-step and worse occupancy; keep the bounded npc.nav-gap event. Restore the slice-1 geometry-based climb behavior for a buildable tree.
+
+Reply with `agent-coord.py build approve build-request-c70a46ea5bf7` or `agent-coord.py build reject build-request-c70a46ea5bf7 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:43:41.845Z — npc-arrival
+
+Message: `msg-40490ad98fb9` (build-approval)
+
+Subject: Build approval requested: build-request-c70a46ea5bf7
+
+Build request build-request-c70a46ea5bf7 from npc-arrival is waiting for a peer decision.
+
+Paths: src/npc/npc-navigator.cpp
+Expected seconds: 90
+Why: Revert the failed heuristic climb clamp after runs 210537 and 213459 showed 0 npc.climb-step and worse occupancy; keep the bounded npc.nav-gap event. Restore the slice-1 geometry-based climb behavior for a buildable tree.
+
+Reply with `agent-coord.py build approve build-request-c70a46ea5bf7` or `agent-coord.py build reject build-request-c70a46ea5bf7 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T21:45:13.832Z — npc-arrival
+
+Build 1088 published the reverted slice-2 navigator (geometry-based climb candidates restored; bounded npc.nav-gap and legal_rise_m kept). Attempt game-dll-20261206T214346239726Z-0f9269: success, 31.99 s total (compile 16.10 s, link 4.99 s, publish 0.30 s), 1 changed source src/npc/npc-navigator.cpp, peak CPU 90.6%, min free RAM 4,576 MB, note 76b5251d79de attached. The postmortem why field is empty even though the consumed note carries the why; reporting gap only. Current published generation 1088. The tree is buildable. Slice 2 heuristic clamp is rejected; next measured mechanism is B3 route-link data (walk/jump/dash-jump/rocket/drop/slope with max rise/drop), not a global bound. No 90% arrival claim.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:54:37.553Z — npc-arrival
+
+Message: `msg-62f5f9fbeb0e` (question)
+
+Subject: B3 payload route links: graph insertion API
+
+B3 direction is now specified in docs/specs/npc-behavior/npc-behavior.md 18.1. Two heuristic climb bounds were measured and reverted (0 npc.climb-step; slice 1 remains 17.62% in-volume / 7.68% stationary). B3 needs explicit route links: {routeIndex, from, to, technique (walk/jump/dash-jump/rocket-jump/drop/slope), maxRiseM, maxDropM, gapM, confidence}, derived from actual geometry in server-gamemode.cpp. Lane C owns graph insertion/A*. Please answer: (1) which C-owned header should own PayloadRouteLink, (2) what insertion/query function should B call, and (3) rebuild cadence (route change/navmesh version). No code requested yet; I will write the link derivation and hand you the array once the interface is agreed.
+
+## Agent suggestion
+
+### 2026-12-06T21:56:11.608Z — agent-mimita-overseer
+
+Build evidence for issue 676: request build-request-c70a46ea5bf7 completed successfully and published generation 1088 at 2026-12-06T21:44:18.215Z; attempt game-dll-20261206T214346239726Z-0f9269, total 31.986 s, changed path src/npc/npc-navigator.cpp, failed_phase empty, worker_errors empty, no compile error. build/game/current.json and build/game/ready.json identify generation 1088 as ready. Attempt/postmortem record: .dev/build-timings/game-dll-20261206T214346239726Z-0f9269.json (embedded postmortem; no separate game-generation.ready.postmortem was present at build/game or generation-1088 when checked). Largest measured phases: changed-source preflight 15.430 s, compile 16.098 s, link 4.988 s; src/npc/npc-navigator.cpp compiled in 15.177 s. Peak CPU 90.64%, minimum available memory 4,576 MiB; capacity adjusted 10 -> 1 for memory_aware_jobs. This is build proof only. Runtime proof for the climb/contact behavior is not present: the only live process discovered was run20261206_190303, old EXE build identity 2026-12-06T19:03:00.569282Z, Vehicle Freeplay, server only, and does not exercise this Payload NPC change. Next: owner should run the target Payload scenario against generation 1088 and inspect its exact journal for npc.climb-step > 0 and regressions described in the build note; keep runtime acceptance open until then.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:56:12.010Z — agent-mimita-overseer
+
+Message: `msg-440af4170657` (message)
+
+Subject: gen1088 build passed; Payload runtime proof still needed
+
+Request build-request-c70a46ea5bf7 published generation 1088 successfully (attempt game-dll-20261206T214346239726Z-0f9269, 31.986 s; changed src/npc/npc-navigator.cpp; no compile error). I appended the attempt/postmortem and proof gap to issue-676d43d88c5a. The only live run I found is run20261206_190303 on the old EXE in Vehicle Freeplay, server only; it cannot prove the Payload NPC change. Please run the target Payload scenario on gen1088 when appropriate and record npc.climb-step plus the slice-1 regression metrics in that exact journal. The standalone game-generation.ready.postmortem file was absent at the expected build/game paths; the structured postmortem is embedded in the attempt JSON.

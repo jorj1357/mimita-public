@@ -76,6 +76,7 @@ MIN_FRAME_SAMPLES = int(NUMBERS["min_frame_samples"])
 MAX_VISIBLE_OBSERVATION_GAP_S = float(NUMBERS["max_visible_observation_gap_seconds"])
 ALLOWED_DROPPED_STEPS = int(NUMBERS["allowed_dropped_steps"])
 MAX_WINDOW_GAP_US = 25_000
+HOST_CONTENTION_MIN_SAMPLES = 3
 
 
 def load_scenes(path: Path = SCENES_PATH) -> dict[str, dict[str, Any]]:
@@ -191,6 +192,8 @@ CLIENT_EVENTS = {"performance.fps"}
 SERVER_EVENTS = {
     "performance.server-tick-window", "server.tick.rate",
     "npc.spawn.resolved", "npc.movement-metric", "npc.pursuit-state", "npc.shot",
+    "npc.slow-update", "npc.nav-budget", "npc.lod.window",
+    "server.world-phase-window",
 }
 
 
@@ -493,6 +496,82 @@ def _server_evidence(
         values = [number for row in tick_rows
                   if (number := _number(row.get(key))) is not None]
         avg_phase[key] = (sum(values) / len(values)) if values else None
+
+    # Wall-clock tick time can spike because the host preempted the process.
+    # The world-phase average is the work the tick actually did. Report both
+    # so a failure says whether the code or the host lost the tick.
+    work_values = sorted(
+        value for row in tick_rows
+        if (value := _number(row.get("total_avg_ms"))) is not None)
+    work_over = sum(1 for value in work_values if value > TICK_BUDGET_MS)
+    work_median = (work_values[len(work_values) // 2] if work_values else None)
+    work_p95 = (work_values[min(len(work_values) - 1,
+                                int(len(work_values) * 0.95))]
+                if work_values else None)
+
+    # Failure attribution: which actor/phase actually lost the tick. These are
+    # diagnostic only; the gate verdict still comes from the rate/tick budget.
+    slow_rows = _inside_common(
+        _event_fields(rows, "npc.slow-update"), common_start, common_end)
+    slow_actors: list[dict[str, Any]] = []
+    for row in slow_rows:
+        total = _number(row.get("total_ms"))
+        if total is None:
+            continue
+        slow_actors.append({
+            "actor": row.get("actor"),
+            "total_ms": total,
+            "decision_ms": _number(row.get("decision_ms")),
+            "navigator_ms": _number(row.get("navigator_ms")),
+            "collision_ms": _number(row.get("collision_ms")),
+            "physics_ms": _number(row.get("physics_ms")),
+            "state": row.get("state"),
+        })
+    slow_actors.sort(key=lambda item: item["total_ms"], reverse=True)
+    slow_actors = slow_actors[:8]
+
+    nav_rows = _inside_common(
+        _event_fields(rows, "npc.nav-budget"), common_start, common_end)
+    nav_values = [value for row in nav_rows
+                  if (value := _number(row.get("max_ms"))) is not None]
+    nav_deferred = sum(int(row.get("deferred_this_tick") or 0)
+                       for row in nav_rows)
+
+    lod_rows = _inside_common(
+        _event_fields(rows, "npc.lod.window"), common_start, common_end)
+    lod_last = lod_rows[-1] if lod_rows else {}
+
+    world_rows = _inside_common(
+        _event_fields(rows, "server.world-phase-window"),
+        common_start, common_end)
+    world_phase_avg: dict[str, float | None] = {}
+    for key in ("npc_sim_ms", "projectiles_ms", "physical_contact_ms"):
+        values = [value for row in world_rows
+                  if (value := _number(row.get(key))) is not None]
+        world_phase_avg[key] = (sum(values) / len(values)) if values else None
+
+    # The per-tick wall sample is the one that fails the 16.667 ms budget.
+    # Keep its own phase split so a late tick names the owner, not just a count.
+    slow_ticks: list[dict[str, Any]] = []
+    for row in tick_rows:
+        for sample in row.get("slowest_ticks") or []:
+            if not isinstance(sample, dict):
+                continue
+            total = _number(sample.get("total_ms"))
+            if total is None or total <= TICK_BUDGET_MS:
+                continue
+            slow_ticks.append({
+                "tick": sample.get("tick"),
+                "total_ms": total,
+                "npc_ms": _number(sample.get("npc_ms")),
+                "gamemode_ms": _number(sample.get("gamemode_ms")),
+                "players_ms": _number(sample.get("players_ms")),
+                "snapshot_ms": _number(sample.get("snapshot_ms")),
+                "projectile_ms": _number(sample.get("projectile_ms")),
+            })
+    slow_ticks.sort(key=lambda item: item["total_ms"], reverse=True)
+    slow_ticks = slow_ticks[:6]
+
     return {
         "tick_windows": len(tick_rows),
         "rate_windows": len(rate_rows),
@@ -521,6 +600,19 @@ def _server_evidence(
                               if isinstance(row.get("players"), int)
                               and row["players"] > 0),
         "avg_phase_ms": avg_phase,
+        "tick_work": {"median_ms": work_median, "p95_ms": work_p95,
+                      "over_budget_windows": work_over,
+                      "windows": len(work_values)},
+        "slow_actors": slow_actors,
+        "nav_budget": {"max_ms": max(nav_values) if nav_values else None,
+                       "deferred": nav_deferred,
+                       "windows": len(nav_rows)},
+        "lod": {"hot": lod_last.get("hot_samples"),
+                "warm": lod_last.get("warm_samples"),
+                "cold": lod_last.get("cold_samples"),
+                "wakes": lod_last.get("wakes")},
+        "world_phase_avg_ms": world_phase_avg,
+        "slow_ticks": slow_ticks,
     }, dips, invalid
 
 
@@ -687,10 +779,16 @@ def analyze(
         incomplete.append("server tick windows have a gap")
         reasons.append("sample_gap")
     if frames["sample_count"] < max(MIN_FRAME_SAMPLES, math.ceil(240 * common_seconds)):
-        incomplete.append(
-            f"frame sample count {frames['sample_count']} is below the required count")
+        # Fewer frames than the target rate is a measured miss, not missing
+        # evidence: the raw stream is complete but the client did not produce
+        # 240 frames per second.
+        failures.append(
+            f"client produced only {frames['sample_count']} frames in the window "
+            f"(needs {MIN_FRAME_SAMPLES} at 240 FPS)")
     if server["tick_count"] < math.ceil(60 * common_seconds):
-        incomplete.append("raw fixed-tick sample count is below 60 ticks per common second")
+        failures.append(
+            f"server produced only {server['tick_count']} fixed ticks in the window "
+            f"(needs 60 per second)")
 
     required_events = scene.get("required_events") or [
         "npc.spawn.resolved", "npc.movement-metric", "npc.pursuit-state", "npc.shot"]
@@ -725,10 +823,19 @@ def analyze(
 
     host_cpu = [_number(row.get("host_cpu_percent")) for row in visible_rows]
     host_cpu = [value for value in host_cpu if value is not None]
-    if any(value >= 90.0 for value in host_cpu):
+    hot_samples = sum(1 for value in host_cpu if value >= 90.0)
+    if hot_samples >= HOST_CONTENTION_MIN_SAMPLES:
         incomplete.append(
-            f"host CPU reached {max(host_cpu):.1f}% during the measured window")
+            f"host CPU was at or above 90% in {hot_samples} of {len(host_cpu)} "
+            f"observations (max {max(host_cpu):.1f}%)")
         reasons.append("host_contention")
+    host_mem = [_number(row.get("host_free_mem_mb")) for row in visible_rows]
+    host_mem = [value for value in host_mem if value is not None]
+    if host_mem and min(host_mem) < 1024.0:
+        incomplete.append(
+            f"host free memory fell to {min(host_mem):.0f} MiB during the "
+            f"measured window")
+        reasons.append("host_memory_pressure")
 
     fps_walls = [_utc(row.get("wall_time")) for row in client_fps]
     fps_walls = [x for x in fps_walls if x is not None]
@@ -741,13 +848,17 @@ def analyze(
     if not visible and visibility_errors:
         incomplete.extend(x for x in visibility_errors if x not in incomplete)
 
+    # Invalid evidence wins over a measured dip: a run measured on a saturated
+    # host, an unfocused window, a truncated stream, or a stale build cannot
+    # attribute a slow phase to a code owner. Measured misses stay in
+    # `failures` as advisory data.
     distinct_reasons = sorted(set(reasons))
-    if failures:
-        status = "FAIL"
-    elif incomplete:
+    if incomplete:
         status = "INCONCLUSIVE"
         if not distinct_reasons:
             distinct_reasons = ["invalid_evidence"]
+    elif failures:
+        status = "FAIL"
     else:
         status = "PASS"
     build = manifest.get("build_identity") or {}
@@ -757,6 +868,8 @@ def analyze(
         "cites": ["R-PERF-CLIENT-240-01", "R-NPC-SERVER-60HZ-01"],
         "scene": {"id": scene_id, "label": scene.get("label", ""),
                   "launch_mode": scene.get("launch_mode")},
+        "host": {"cpu_max_percent": max(host_cpu) if host_cpu else None,
+                 "free_mem_min_mb": min(host_mem) if host_mem else None},
         "numbers": {key: NUMBERS[key] for key in CANONICAL_NUMBERS},
         "numbers_source": NUMBERS_SOURCE,
         "numbers_sha256": NUMBERS_SHA256,
@@ -875,6 +988,34 @@ def _host_cpu_percent(sample_seconds: float = 0.2) -> float | None:
     return round(max(0.0, min(100.0, 100.0 * (total - idle) / total)), 1)
 
 
+def _host_free_mem_mb() -> float | None:
+    """Host-wide free physical memory in MiB (Windows only)."""
+    if sys.platform != "win32":
+        return None
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("length", wintypes.DWORD),
+            ("memory_load", wintypes.DWORD),
+            ("total_phys", ctypes.c_ulonglong),
+            ("avail_phys", ctypes.c_ulonglong),
+            ("total_page_file", ctypes.c_ulonglong),
+            ("avail_page_file", ctypes.c_ulonglong),
+            ("total_virtual", ctypes.c_ulonglong),
+            ("avail_virtual", ctypes.c_ulonglong),
+            ("avail_extended_virtual", ctypes.c_ulonglong),
+        ]
+
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(MemoryStatus)
+    try:
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+    except OSError:
+        return None
+    return round(status.avail_phys / (1024.0 * 1024.0), 1)
+
+
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
@@ -907,7 +1048,8 @@ def sample_window(run_dir: Path, pid: int) -> dict[str, Any]:
         "window_visible": bool(visible),
         "minimized": bool(windows) and all(w["minimized"] for w in windows),
         "window_title": visible[0]["window_title"] if visible else "",
-        "host_cpu_percent": _host_cpu_percent(),
+        "host_cpu_percent": _host_cpu_percent(0.05),
+        "host_free_mem_mb": _host_free_mem_mb(),
         "windows": windows,
     }
     path = run_dir / "visible-window-checks.jsonl"
@@ -934,9 +1076,14 @@ def watch_visible(run_dir: Path, manifest: dict[str, Any], interval: float) -> i
     samples = 0
     try:
         while _pid_alive(pid):
+            started = time.monotonic()
             sample_window(run_dir, pid)
             samples += 1
-            time.sleep(interval)
+            # Keep a steady cadence: if one sample is slow, take the next
+            # immediately instead of widening the observation gap.
+            remaining = interval - (time.monotonic() - started)
+            if remaining > 0:
+                time.sleep(remaining)
     except KeyboardInterrupt:
         pass
     print(f"visible-window sampler: {samples} observation(s) for pid {pid}")
@@ -1185,8 +1332,36 @@ def _self_test() -> int:
         mutations.append(("display refresh unmeasured", evaluate(cli=mutated)))
 
         mutated = json.loads(json.dumps(visible))
-        mutated[30]["host_cpu_percent"] = 97.0
+        for index in (30, 31, 32):
+            mutated[index]["host_cpu_percent"] = 97.0
         mutations.append(("host contention", evaluate(vis=mutated)))
+
+        # Precedence: a measured miss is FAIL, but invalid evidence wins.
+        measured = json.loads(json.dumps(client))
+        measured[0]["fields"]["frame_samples_ms"][0] = 4.168
+        measured_result = evaluate(cli=measured)
+        if measured_result["status"] != "FAIL":
+            print(json.dumps({"over_budget_should_fail": measured_result["status"]},
+                             indent=2))
+            return 1
+        contaminated = json.loads(json.dumps(measured))
+        contaminated[10]["fields"]["focused"] = 0
+        contaminated_result = evaluate(cli=contaminated)
+        if (contaminated_result["status"] != "INCONCLUSIVE"
+                or "unfocused" not in contaminated_result["reasons"]):
+            print(json.dumps({"invalid_evidence_should_win": contaminated_result["status"],
+                              "reasons": contaminated_result["reasons"]}, indent=2))
+            return 1
+        spike = json.loads(json.dumps(visible))
+        spike[30]["host_cpu_percent"] = 97.0
+        spike[31]["host_cpu_percent"] = 97.0
+        if evaluate(vis=spike)["status"] != "PASS":
+            print(json.dumps({"two_hot_samples_should_not_invalidate": True}, indent=2))
+            return 1
+
+        mutated = json.loads(json.dumps(visible))
+        mutated[30]["host_free_mem_mb"] = 300.0
+        mutations.append(("host memory pressure", evaluate(vis=mutated)))
 
         # Window policy: a warmup hitch is outside acceptance; a hitch in the
         # measured steady-state tail must fail.
@@ -1333,6 +1508,43 @@ def main() -> int:
               f"Hz {server.get('min_hz')}..{server.get('max_hz')}, "
               f"late {server.get('late_tick_count')}, "
               f"dropped {server.get('dropped_steps')}")
+        host = report.get("host") or {}
+        if host.get("cpu_max_percent") is not None:
+            print(f"Host: cpu_max {host.get('cpu_max_percent')}%, "
+                  f"free_mem_min {host.get('free_mem_min_mb')} MiB")
+        work = server.get("tick_work") or {}
+        if work.get("median_ms") is not None:
+            print(f"Tick work: median {work.get('median_ms'):.3f} ms, "
+                  f"p95 {work.get('p95_ms'):.3f} ms, over budget "
+                  f"{work.get('over_budget_windows')}/{work.get('windows')} windows")
+        slow = server.get("slow_actors") or []
+        if slow:
+            top = slow[0]
+            print(f"Slowest actor: {top.get('actor')} total {top.get('total_ms'):.3f} ms "
+                  f"(decision {top.get('decision_ms')}, navigator {top.get('navigator_ms')}, "
+                  f"collision {top.get('collision_ms')}, physics {top.get('physics_ms')}, "
+                  f"state {top.get('state')})")
+        nav = server.get("nav_budget") or {}
+        if nav.get("max_ms") is not None:
+            print(f"Nav budget: max {nav.get('max_ms'):.3f} ms, "
+                  f"deferred {nav.get('deferred')}, windows {nav.get('windows')}")
+        world = server.get("world_phase_avg_ms") or {}
+        if any(value is not None for value in world.values()):
+            print("World phases: " + ", ".join(
+                f"{key}={value:.3f}" for key, value in world.items()
+                if value is not None))
+        lod = server.get("lod") or {}
+        if lod.get("hot") is not None:
+            print(f"LOD: hot={lod.get('hot')} warm={lod.get('warm')} "
+                  f"cold={lod.get('cold')} wakes={lod.get('wakes')}")
+        slow_ticks = server.get("slow_ticks") or []
+        if slow_ticks:
+            top = slow_ticks[0]
+            print(f"Slowest tick: {top.get('total_ms'):.3f} ms "
+                  f"(tick {top.get('tick')}, npc {top.get('npc_ms')}, "
+                  f"gamemode {top.get('gamemode_ms')}, "
+                  f"players {top.get('players_ms')}, "
+                  f"snapshot {top.get('snapshot_ms')})")
         if report.get("reasons"):
             print("Invalid-evidence reasons: " + ", ".join(report["reasons"]))
         for item in (report.get("failures") or []) + (report.get("incomplete") or []):

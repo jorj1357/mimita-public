@@ -181,6 +181,20 @@ def build(run_dir: Path) -> dict[str, Any]:
         line = (f"INCONCLUSIVE {report.get('scene', {}).get('id', '?')}: "
                 + ", ".join(report.get("reasons") or ["invalid_evidence"])
                 + " (no verdict; fix evidence before naming an owner)")
+        if report.get("failures"):
+            attribution["advisory_measurements"] = {
+                "server_min_hz": server.get("min_hz"),
+                "server_max_hz": server.get("max_hz"),
+                "late_tick_count": server.get("late_tick_count"),
+                "dropped_steps": server.get("dropped_steps"),
+                "client_max_frame_ms": client.get("max_frame_ms"),
+                "client_over_budget_frames": client.get("over_budget_count"),
+                "note": "measured under invalid evidence; not attributed to a code owner",
+            }
+            line += (f" | measured but not attributed: server "
+                     f"{server.get('min_hz')}..{server.get('max_hz')} Hz, "
+                     f"client max {client.get('max_frame_ms')} ms, "
+                     f"{client.get('over_budget_count')} frames over budget")
     elif status == "PASS":
         line = (f"PASS {report.get('scene', {}).get('id', '?')}: "
                 f"server {server.get('min_hz')}..{server.get('max_hz')} Hz, "

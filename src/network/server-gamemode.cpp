@@ -4698,6 +4698,11 @@ static void serverPayloadTick(ServerGamemodeState& d,
         lastPayloadTraceMs = payloadTraceNowMs;
         const nlohmann::json cartMatrix =
             payloadTransformColumns(d.payloadRuntime.cartTransform);
+        // Contact episodes for R-PAYLOAD-NPC-01: normal physics is the
+        // crowd resolver. Emit only on a change, from the same 1 Hz cart
+        // sample; no per-tick contact flood and no second window.
+        static std::unordered_map<uint32_t, uint8_t> traceContactKind;
+        if (traceContactKind.size() > 256) traceContactKind.clear();
         nlohmann::json actors = nlohmann::json::array();
         constexpr std::size_t kPayloadTraceActorLimit = 64;
         std::size_t sampledActors = 0;
@@ -4727,6 +4732,37 @@ static void serverPayloadTick(ServerGamemodeState& d,
             const bool traceInVolume = traceOnLevel &&
                 MimitaGamemode::payloadActorIntersectsInteractionBox(
                     d.payloadRuntime, traceView);
+            const uint8_t contactKind = npc.body.collision.supportEntityId == 0
+                ? 0 : (npc.body.collision.supportEntityId ==
+                       d.payloadCartEntityId ? 1 : 2);
+            uint8_t& previousContactKind = traceContactKind[npc.id];
+            if ((traceInVolume || previousContactKind != 0) &&
+                contactKind != previousContactKind) {
+                const char* contactName = contactKind == 1 ? "cart"
+                    : (contactKind == 2 ? "actor" : "none");
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::NpcMovement, StructuredLevel::Important,
+                    "payload.npc-contact", std::to_string(npc.id),
+                    contactKind == 0 ? "contact_end" : "contact_start", tick,
+                    nlohmann::json{
+                        {"actor", npc.id},
+                        {"team", npc.body.matchTeam},
+                        {"contact", contactName},
+                        {"other_entity", npc.body.collision.supportEntityId},
+                        {"cart_entity", d.payloadCartEntityId},
+                        {"in_volume", traceInVolume},
+                        {"level_delta_m", traceLevelDelta},
+                        {"horizontal_distance_m",
+                         glm::length(glm::vec2(
+                             npc.body.pos.x - d.payloadRuntime.cartPosition.x,
+                             npc.body.pos.y - d.payloadRuntime.cartPosition.y))},
+                        {"position", {npc.body.pos.x, npc.body.pos.y,
+                                      npc.body.pos.z}},
+                        {"cart", {d.payloadRuntime.cartPosition.x,
+                                  d.payloadRuntime.cartPosition.y,
+                                  d.payloadRuntime.cartPosition.z}}});
+                previousContactKind = contactKind;
+            }
             // R-NPC-TELEMETRY-05: keep only the compact per-actor summary.
             // Position/velocity moved to the batched npc.window; grounding,
             // cart-local pose and capsule detail belong to npc.window or the
@@ -4795,7 +4831,8 @@ static void serverPayloadTick(ServerGamemodeState& d,
                 {"percent", routePercent},
                 {"attackers", d.payloadRuntime.attackers},
                 {"defenders", d.payloadRuntime.defenders},
-                {"in_box", d.payloadRuntime.checkpointReached},
+                {"in_box", d.payloadRuntime.attackers > 0 ||
+                               d.payloadRuntime.defenders > 0},
                 {"blocked", d.payloadRuntime.blocked}},
             __FILE__, __LINE__, __FUNCTION__);
     }
@@ -5926,12 +5963,15 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
         [](const GamemodeTeam& team) { return team.players; });
     for (auto& entry : players) {
         ServerPlayer& player = entry.second;
-        // A late joiner may be re-spawned onto its team spawn in the same tick
-        // that its identity is assigned. Count that authoritative slot while
-        // the spawn acknowledgement is in flight so the roster NPC replacement
-        // is not skipped and the team never exceeds its configured capacity.
+        // Count every connected player slot, including AwaitingMapReady. The
+        // countdown roster can be built while the client is still loading; if
+        // the loader is skipped, the fill creates a full team of NPCs and the
+        // late-active human becomes an extra 24th actor (the payload 24-actor
+        // gate expects 23 NPCs + 1 player). One slot per connected player is
+        // the capacity truth.
         if (player.spawnState != ServerPlayer::Active &&
-            player.spawnState != ServerPlayer::AwaitingSpawnAck)
+            player.spawnState != ServerPlayer::AwaitingSpawnAck &&
+            player.spawnState != ServerPlayer::AwaitingMapReady)
             continue;
         int team = player.matchTeam;
         if (team < 0 || team >= (int)teamCount ||
@@ -6042,6 +6082,7 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
     }
     nlohmann::json expectedCounts = nlohmann::json::array();
     nlohmann::json actualCounts = nlohmann::json::array();
+    nlohmann::json humanCountsJson = {humanCounts[0], humanCounts[1]};
     for (size_t team = 0; team < teamCount; ++team) {
         const int capacity = gm.teams[team].capacity;
         const int expected = capacity > 0 ? capacity : humanCounts[team];
@@ -6059,6 +6100,7 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
         "configured team capacities reconciled", d.currentServerTick,
         nlohmann::json{{"mode", d.matchMode}, {"expected_per_team", expectedCounts},
                        {"actual_per_team", actualCounts},
+                       {"human_per_team", humanCountsJson},
                        {"generated_npcs", d.teamRosterNpcIds.size()}},
         __FILE__, __LINE__, __FUNCTION__);
 }

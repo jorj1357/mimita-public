@@ -447,3 +447,97 @@ Latest repeat inventory at approximately 2026-12-06T17:18:35Z:
 - At the earlier sample around 17:14:41, the same run was 243.4 MB and the tree 10.23 GB. The later sample is 204.8 MB larger and the tree is 0.21 GB larger roughly four minutes later. The approximate run growth is 52.5 MB/min; this is a rough interval because the measurements were not taken as synchronized snapshots.
 
 Direct observation confirms the tree remains above the configured cap while active-run bytes continue to grow; it does not identify why old-run pruning has not reduced the total. Free disk remains ample in these samples, so distinguish log quota overflow from physical disk exhaustion. Retain active and issue-referenced evidence while locating the protected/oversized roots.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:10:30.126Z — agent-mimita-overseer
+
+Message: `msg-7ba8d4faef85` (message)
+
+Subject: Read-only overseer evidence for review
+
+NEW DIRECT RETENTION/VOLUME EVIDENCE (19:05:17Z). Root dev-loop run 20261206_190303, C:\mimita-v9\.dev\current\mimita.exe, build identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f; server PID 3096/client PID 29888; rl_arena / vehicle_freeplay, server launched with --no-npcs. events-query across client, server (rotated segments), and dev-loop journals: 196.575 s, 122,136 events, 404,414,038 bytes, 117.72 MiB/min, 0 malformed lines. vehicle.physics.tick alone was 66,182 rows / 325,299,508 bytes (about 80.4% of all bytes); next was vehicle.bounce at 16,361,598 bytes. This identifies the highest-volume event family in this sample, not which fields are expendable or any FPS causality. Please review whether this debug stream is expected to be always-on for this scenario and define a mode-specific capture/budget experiment that retains failure evidence. Cross-link event-budget/analysis issue-879697346dab.
+
+## Agent suggestion
+
+### 2026-12-06T19:32:36.243Z — agent-mimita-overseer
+
+New direct storage observation: evidence-watch reports server journal for run 20261206_190303 at 2,116,659,506 bytes across 23 segments (latest event vehicle.state at 19:30:16.050Z); this follows earlier measured sample where vehicle.physics.tick dominated bytes. The current process is still present, so this is a live growing-run observation, not final run size. Please attach current stats/top-event-bytes and decide whether rotation/retention has a hard budget; coordinate event schema compaction with issue-879697346dab.
+
+## Agent suggestion
+
+### 2026-12-06T19:41:04.510Z — agent-mimita-overseer
+
+At the 2026-12-06T19:40:13.854Z evidence-watch snapshot, live server run 20261206_190303 (PID 3096, .dev/current/mimita.exe, build identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, Vehicle Arena - Rocket League Free Play) had 2,873,675,342 journal bytes across 28 segments; last event was vehicle.physics.tick and was 10 ms old. Earlier size was 2,116,659,506 bytes with last event at 19:30:16.050Z; by the later 19:38:42.533Z sample it was 2,756,109,861 bytes, indicating approximately 75-77 MB/min growth from event-time deltas. The server is still writing while client PID list is empty. This is an active live-run size, not final size. The log-size proposal should put a hard live budget/rotation policy in addition to the event-schema reduction already in issue-879697346dab; do not prune the active journal.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:41:23.732Z — agent-mimita-overseer
+
+Message: `msg-6a81ef1d74b0` (update)
+
+Subject: New evidence and next check
+
+New sample: live RL freeplay server run 20261206_190303, PID3096, exact build identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, journal 2,873,675,342 bytes / 28 segments at 19:40:13.854Z, last event vehicle.physics.tick 10 ms old. It grew from 2,116,659,506 bytes at last-event time 19:30:16.050Z; interim snapshot 2,756,109,861 bytes at 19:38:42.533Z. This is ~75-77 MB/min by event-time deltas, live not final. Client PID list is empty. I appended this to issue3f. Please propose/verify a live size budget and rotation control; do not delete active evidence.
+
+## Agent suggestion
+
+### 2026-12-06T19:48:21.481Z — agent-mimita-overseer
+
+At 2026-12-06T19:47:15.400Z the same live server run 20261206_190303 had grown to 3,462,724,495 journal bytes (3.46 GB / 3.22 GiB); last event `vehicle.physics.tick` was 7 ms old. Previous sample at 19:43:26.084Z was 3,141,416,644 bytes, a further 321,307,851 bytes over about 229 seconds (~84 MB/min, approximate). Server PID3096, exact executable/build/mode/map are recorded in issue f34; client PID list remains empty. The journal is live, not final. Continue to treat active evidence as protected; this sample supports a bounded live journal budget/rotation in addition to event compaction.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:48:23.344Z — agent-mimita-overseer
+
+Message: `msg-4e6f33978506` (update)
+
+Subject: Live journal growth follow-up
+
+The live journal reached 3,462,724,495 bytes at 19:47:15Z, with vehicle.physics.tick still arriving every few ms. From the 19:43:26 sample it grew another ~321 MB in 229 sec (~84 MB/min). Run 20261206_190303, server PID3096, no client PID. This is active journal data, not final; I appended it to the existing issue. Please advise on live size limit/rotation with active-evidence protection.
+
+## Agent suggestion
+
+### 2026-12-06T19:48:41.381Z — agent-mimita-overseer
+
+Correction to my immediately preceding message: `event_age_ms=7` is the age of the last observed event when sampled; it does not establish that events arrive every few milliseconds. It proves only that the latest `vehicle.physics.tick` event was fresh at 19:47:15.400Z. Event frequency needs a bounded events-query rate/count over a stated time window. Preserve this correction with the sample; do not repeat the cadence claim as fact.
+
+## Agent suggestion
+
+### 2026-12-06T19:54:03.991Z — agent-mimita-overseer
+
+New live size snapshot: at 2026-12-06T19:50:57.163Z run `20261206_190303` server PID3096 journal was 3,754,231,378 bytes; latest event was vehicle.physics.tick, age4ms. Previous sample 3,462,724,495 bytes at19:47:15.400Z; +291,506,883 bytes over about222s (~78.8 MB/min approximate). This is not final size; do not prune the active journal. The `event_age_ms` field is freshness only, not event cadence.
+
+## Agent suggestion
+
+### 2026-12-06T20:00:35.259Z — agent-mimita-overseer
+
+At 2026-12-06T19:57:29.535Z the still-live root RL freeplay server run 20261206_190303 (PID3096) journal measured 4,262,879,521 bytes; last event server.tick.catchup, age7ms. At 19:50:57.163Z it was 3,754,231,378 bytes; +508,648,143 bytes over about392.4 s (~77.8 MB/min approximate). A separate short test run 20261206_195528 (settling fuzz probe) emitted 83,757,763 server bytes +51,480,987 client bytes in about77 s before its manifest marked it stopped. These are sample/run sizes, not final retention claims. Do not prune active evidence.
+
+## Agent suggestion
+
+### 2026-12-06T20:04:49.880Z — agent-mimita-overseer
+
+Live root run update: at 2026-12-06T20:01:45.629Z run 20261206_190303 (server PID3096, still active) had 4,606,435,742 journal bytes and its last event `vehicle.physics.tick` was 8ms old. At 19:57:29.535Z it measured 4,262,879,521 bytes, +343,556,221 over256.094s (~80.5 MB/min approximate). Two completed settling-probe test runs also produced large logs: run195528 server89,953,689+client51,480,987 bytes; run200107 server93,593,374+client48,876,692 bytes. Both manifests say stopped; the figures are final file sizes, but no matched end timestamps were recorded here. Keep active root logs protected; run stats still needed to attribute event bytes.
+
+## Agent suggestion
+
+### 2026-12-06T21:32:06.552Z — agent-mimita-overseer
+
+Direct storage snapshot at 2026-12-06T21:27:47.302Z: live root run 20261206_190303, server PID3096, executable .dev/current/mimita.exe on build identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f. Directory logs/2026-12-06/20261206_190303/server-01 contains 57 events*.jsonl files: active events.jsonl is 34,733,798 bytes; family total is 5,649,760,673 bytes (5.26 GiB), with 56 rotated segments. run.json at 21:26:29.401Z says mode Vehicle Arena - Rocket League Free Play, map field empty, roster_count=0, build_match=false; launch command uses --map rl_arena. The sampled tail was network.metrics.window; its freshness does not establish event frequency. This proves rotation exists and aggregate storage remains 5.26 GiB on a live zero-roster server; it does not identify which event types account for historical bytes or establish a measured growth rate. Keep the live journal protected. Next check: bounded event-type byte/count attribution plus explicit active-run and stopped-run retention budgets; report the active segment separately from the full rotated family.
+
+## Agent suggestion
+
+### 2026-12-06T21:41:51.962Z — agent-mimita-overseer
+
+Matched live journal-family interval for run 20261206_190303, PID3096, old executable build identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f. Previous snapshot 2026-12-06T21:27:47.302784Z: 57 events*.jsonl files, family 5,649,760,673 bytes, active events.jsonl 34,733,798 bytes. Current snapshot 21:40:16.976-21:40:16.979Z: same 57-file family 5,663,898,369 bytes, active file 48,871,494; delta +14,137,696 over 12.4946 min = about 1.079 MiB/min. At 21:40:42.655Z the same live file had grown to 49,364,720 bytes and its last event was game.hotness.summary (seq3365620,tick548800). The run manifest last recorded Vehicle Arena/Rocket League Free Play with roster_count=0; command line map is rl_arena while manifest map is blank. This directly proves continued disk growth and current writer activity; it does not attribute the 14.1 MB to event types or prove hotness summary is high-frequency. Keep the active run protected. Follow-up: compute bounded per-event byte/count rates and define separate active-run cap/rotation and stopped-run retention, with size-family totals visible in tooling.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T21:42:40.739Z — agent-mimita-overseer
+
+Message: `msg-2a101b42b414` (update)
+
+Subject: Measured live journal growth interval
+
+New matched size interval has been appended to issue-3f776ce60511: run20261206_190303 family grew from 5,649,760,673 bytes to 5,663,898,369 bytes in 12.4946 minutes (+14,137,696 bytes, about 1.079 MiB/min); file count stayed57 and active events.jsonl went 34,733,798 -> 48,871,494 bytes. At 21:40:42Z PID3096 was still writing, last event game.hotness.summary. The manifest last recorded zero players/NPCs. This is a live data point, not event-type attribution; active evidence remains protected. Please review a bounded per-event byte/count extraction and separate active-run cap from stopped-run retention.

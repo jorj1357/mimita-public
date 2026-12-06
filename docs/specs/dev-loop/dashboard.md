@@ -204,6 +204,24 @@ python devscripts/dev-loop.py --ensure-dashboard
   though only 2 tasks had compiled and 10 were pending; the raw subphase object
   was also rendered as a Python dictionary. Context: `issue-7ee67a85a40c`.
 
+- 2026-12-06 — Make the dashboard an issue-first, user-arrangeable workspace.
+  Decision: A human can reorder and resize major dashboard panels, save and restore
+  the arrangement, and return to the default layout. Selecting an active issue
+  connects its exact human quote/context and interpreted goal/acceptance to current
+  agents, build/run proof, and each related process purpose, proof target, and
+  release event. The brain, dev-loop, and runtime registry remain the sources of
+  truth; unknown ownership or release data stays visibly unknown. The dashboard
+  surfaces diagnoses and proposed fixes through those existing authorities and
+  does not gain blanket build, source-edit, or other-agent process authority.
+  Rationale: The user wants to see why work and processes are open, who is working
+  on each issue, and how their request became the current goal, then arrange that
+  view around the work they are following. Existing behavior supports collapsible
+  sections and adaptive fixed-card placement; the top-level window is draggable,
+  but individual dashboard panels are not user-rearrangeable.
+  Evidence/context: `ctx-ab7bfd12f951`; `issue-f34aecfb16ba`; related
+  `issue-48e061680b80`, `issue-6e528c4dc127`, and `issue-b396205aaecf`.
+  Agreed by: user.
+
 ## Python dashboard boundary
 
 - Python owns the standalone coordinator dashboard presentation, process

@@ -1811,6 +1811,47 @@ distance, level delta, and path state. Existing `npc.nav.result`,
 `npc.nav.level-mismatch`, `npc.climb-step`, and `npc.drop-step` keep their
 contracts.
 
+### 18.1 Payload route-link contract (B3, proposed)
+
+Status: proposed. Owner split: `server-gamemode.cpp` derives the link data;
+`npc-nav-graph.*` / `recast-navigation.*` (Lane C) inserts and queries it;
+`npc-navigator.cpp` / `npc-traversal.cpp` filter by actor capability.
+
+The payload cart route is the vertical spine, but consecutive route points do
+not carry a traversal technique. A global height clamp was measured twice and
+rejected: run `20261206_210537` (8.81 m) and `20261206_213459` (13.8 m) both
+produced zero `npc.climb-step` and worse occupancy. The route needs explicit
+links.
+
+A link is built for each consecutive enabled route pair:
+
+`{ routeIndex, from, to, technique, maxRiseM, maxDropM, gapM, confidence }`
+
+`technique` is one of `walk`, `jump`, `dash-jump`, `rocket-jump`, `drop`, or
+`slope`. The derivation samples the actual collision/world surface along the
+segment and the actor-independent geometry; it must not branch on a map name.
+A link with no legal surface or no capability match is missing, not invented.
+
+Ordering and failure:
+
+1. Build/rebuild the link array when the route, map, or relevant geometry
+   changes; keep the last valid array during a rebuild.
+2. A planner may cross a link only when the technique is in the actor's
+   capability set and the rise/drop/gap is inside its numbers.
+3. No plan may end at a non-traversable waypoint. If no legal link reaches the
+   cart level, emit `npc.nav-gap` with the route index and the missing technique.
+4. The link array is data; it does not add a second movement system or a
+   per-map shortcut.
+
+Acceptance: a pinned `mimita-pipes` payload run plans to the cart floor through
+legal links, or emits `npc.nav-gap` with the route index/technique; no actor is
+left at a non-traversable waypoint; `npc.climb-step` / `npc.drop-step` still
+show the chosen technique.
+
+Open decisions (Lane C): header ownership and graph insertion API; rebuild
+cadence; whether links are stored per route index or per authored point pair;
+how link confidence is surfaced.
+
 Physical compatibility:
 
 - Down-dash into a normal slope is intentionally allowed to launch; do not add
@@ -1889,10 +1930,14 @@ top event types by count and bytes.
 
 Numbers: `proposed: npc_journal_mb_per_minute` = 1.5,
 `proposed: npc_window_hz` = 1, `proposed: npc_ring_seconds` = 20,
-`proposed: npc_deep_slice_seconds` = 10
-(`config/npc-difficulty.json` or `config/debuglogger.json`).
+`proposed: npc_deep_slice_seconds` = 10,
+`proposed: npc_reversal_net_m` = 1.0,
+`proposed: npc_reversal_window_s` = 10,
+`proposed: npc_stuck_progress_m` = 0.5
+(`config/debuglogger.json` `telemetry` block; the budget is launch-time policy
+like `storage_limits`).
 
-Good events: `npc.telemetry.window` with bytes_in/out, events_per_second,
+Good events: `npc.telemetry-window` with bytes, events_per_second,
 window_bytes, top_types; `npc.window` row count equals living NPC count.
 Bad events: `npc.telemetry.budget-exceeded`; a per-shot or per-tick flood in the
 default profile; a 5-minute run that exceeds the budget; a missing `npc.window`.
@@ -1946,7 +1991,10 @@ repeat it.
   target_cart_distance, target_level_delta, rejected_off_level,
   rejected_out_of_leash, rejected_no_los. This is the record that explains why a
   target 119 m from the cart was chosen.
-- `npc.path-progress` (1 Hz): actor, tick, route, route_delta, cart, dz,
+- `npc.path-progress` (change-edge: waypoint index or blocked/replan change;
+  the batch `npc.window` already carries the 1 Hz route/cart/dz/path columns, so
+  a per-second copy would duplicate them): actor, tick, route, route_delta,
+  cart, dz,
   waypoint_index, path_nodes, progress_mps, blocked_reason, replan_reason.
 - `npc.reversal` (change-edge): actor, tick, position, route, cart, dz,
   reversals_10s, net_2s, previous_direction, new_direction, blocker.
@@ -2044,6 +2092,55 @@ Bad events: a retired type still dominates; duplicate `payload.npc-home` and
 Falsifier: `events-query --stats` shows a retired type as the largest source.
 
 Pending: issue-879697346dab
+
+### Existing owners / reuse map (2026-12-06)
+
+| Quantity | Owner |
+|---|---|
+| batched `npc.window`, `npc.telemetry-window`, reversal/stuck history | `src/network/server-npcs.cpp` (`emitNpcObservationWindow`, `npcTelemetrySettings`) |
+| telemetry config (`debuglogger.json` `telemetry` block) | DLL-side loader in `server-npcs.cpp`; the EXE logger keeps `storage_limits` |
+| payload route distance and return latch | `server-gamemode.cpp` `serverPayloadRouteDistance`, `serverPayloadReturnActive` |
+| cart summary and trimmed cart trace | `server-gamemode.cpp` payload tick |
+| stats and observer bundle | `devscripts/events-query.py` (`iter_records`), `devscripts/npc-observe.py` |
+| logging categories and budget values | `config/debuglogger.json` `telemetry` |
+
+### Implementation status (2026-12-06)
+
+Landed: `npc.window`, `npc.telemetry-window`, `npc.path-progress` (change-edge),
+`npc.reversal`, `npc.corner-stuck`, `payload.cart-summary`; `payload.npc-home`
+folded; `payload.cart-trace` per-actor rows trimmed to `id/dz/in_volume/flags`;
+`events-query.py` bytes/min and `iter_records`; `npc-observe.py` bundle.
+
+Module boundary: `StructuredLogger` is resident (EXE) and is not part of the
+hot DLL link, so new logger symbols and `ioStats` are not safely callable from
+`server-npcs.cpp`. The window reads the `telemetry` block through a DLL-local
+mtime-cached loader, measures whole-journal bytes by summing `events*.jsonl`
+under `MIMITA_EVENTS_FILE`, and emits `top_types` as an empty array with
+`details_source="events-query.py --stats"`. Events/second and per-type byte
+rankings come from the offline analyzer; exporting counters across the EXE/DLL
+boundary is a cold ABI change and is not part of this slice.
+
+Cadence: `npc.window` fires at the existing 60-tick budget boundary, so its wall
+period follows the server tick rate. On the loaded 24-NPC run
+`20261206_202843` (generation 1078) the median window was 1.25 s (~48 Hz), and
+`npc.window` rows still matched living NPCs exactly. The 1 Hz wall cadence is a
+60 Hz consequence, not an independent timer (R-NPC-SERVER-60HZ-01 owns it).
+
+Pending with an owner:
+
+- `npc.target-decision` and `npc.engage-summary` need the target-selection
+  rejection counts and per-actor shot/hit counters that live in
+  `src/npc/npc.cpp`/`npc-utility.*` (Lane B `npc-arrival`). Proposed, not
+  duplicated by the host writer.
+- The 1.5 MB/min budget is not met by the NPC slice alone. Measured on run
+  `20261206_170635` (24-NPC payload, server journal 1,442 MB / 60.6 min =
+  23.8 MB/min): `npc.technique` 262 MB, `npc.movement-metric` 141 MB,
+  `server.projectile.tick-cost` 131 MB, `anim.state.changed` 131 MB,
+  `collision.capsule-world.solve` 68 MB, `npc.nav.result` 68 MB. Folding
+  `payload.npc-home` and trimming `payload.cart-trace` removes ~68 MB/h
+  (about 1.1 MB/min). Reaching 1.5 MB/min needs the per-tick families demoted
+  by their owners (B: `npc.technique`/`npc.movement-metric`/`npc.nav.result`;
+  C: `server.projectile.tick-cost`; client: `anim.state.changed`).
 
 ### Acceptance
 
@@ -2174,6 +2271,24 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
   `npc-observe.py`) turns a run into a summary, actors table, top-down map,
   route profile, and 10 s slice so an agent can answer where each NPC is and why
   it is stuck. Context `ctx-c2919b677fdb`; issue `issue-879697346dab`.
+- 2026-12-06 — NPC observation telemetry implementation choices (issue
+  `issue-879697346dab`). (1) Budget, window rates, and the reversal/stuck
+  thresholds live in the `config/debuglogger.json` `telemetry` block and are
+  read by a DLL-local mtime-cached loader in `server-npcs.cpp`, because
+  `StructuredLogger` is resident (EXE) and its config is not linkable from the
+  hot module; the budget remains run policy, not a per-tick toggle.
+  (2) Reversal/net-displacement history is a
+  telemetry-only side table in `server-npcs.cpp`, not new `Npc` fields, so the
+  simulation layout and Lane B's files stay untouched. (3) `npc.path-progress`
+  is change-edge, not 1 Hz, because `npc.window` already carries the same
+  route/cart/dz/path columns at 1 Hz (R-NPC-TELEMETRY-05 one-source rule).
+  (4) Per-type byte rankings are produced by `events-query.py --stats` rather
+  than a C++ counter: the hot module cannot link new resident-logger symbols,
+  and adding fields to `structured-log.h` would force a 378-source rebuild for a
+  telemetry field. `npc.telemetry-window` therefore carries bytes/events/MB/min
+  and an empty `top_types` with `top_types_source`. Falsifier: `npc.window` is
+  absent, or a required column repeats a quantity another event already owns, on
+  the next pinned payload run.
 - 2026-12-06 — Objective commitment owns movement; combat owns aim. In payload,
   the cart's current position is every living NPC's home target with a nominal
   0.0001 m epsilon; normal physics resolves the crowd; there is no press force or
