@@ -178,7 +178,9 @@ bool payloadActorIntersectsInteractionBox(const PayloadRuntime& runtime,
 // Resolve one actor capsule against the physical cart box. Supports standing
 // on the top surface (and carries by the cart's current tick delta) and pushes
 // the actor out of the sides. Server-authoritative player/NPC movement calls
-// this after world collision.
+// this after world collision. Resolution requires strict penetration: an actor
+// resting exactly on a surface is not grabbed or slowed. When
+// penetrationMeters is non-null it receives the horizontal depth resolved.
 bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
                                     const glm::vec3& actorPos,
                                     const glm::vec3& actorVel,
@@ -187,7 +189,8 @@ bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
                                     float height,
                                     glm::vec3& outPos,
                                     glm::vec3& outVel,
-                                    bool& outOnGround);
+                                    bool& outOnGround,
+                                    float* penetrationMeters = nullptr);
 
 // Cart world position at a route distance (local route frame).
 glm::vec3 payloadRoutePositionAtDistance(const PayloadRuntime& runtime, float distance);

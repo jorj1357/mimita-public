@@ -1891,3 +1891,115 @@ Observed friction: run 20261205_205641 (gen 1048, ~430 MB server journal) had al
 Measurable target: for the next 5 matching-mode reviews, 5/5 first look up an existing scan by run id and either cite it or persist their own compact report; duplicate full-journal scans drop from 1 (this sweep) to 0.
 
 Smallest experiment: add one run-id index step to the review prompt - before scanning, run `rg -l <run_id> docs/issues` and paste the result into the review; if a prior scan exists, cite it and compute only the new discriminator (here the target-sense/attack-gate LOS cross-tab) instead of re-deriving counts. Record elapsed scan seconds and duplicate count for those 5 reviews.
+
+## Agent suggestion
+
+### 2026-12-06T17:34:58.607Z — issue-review-sweeper
+
+EVIDENCE UPDATE + PROPOSAL (issue-review-sweeper; wake wake-a59034fffd68; 2026-12-06T17:3xZ; read-only; derived from issue-5d82fc58a875 review id 938).
+
+Observed: issue-5d82fc58a875 has now had 11 independent sweeps with the same needs-evidence verdict. The blocker is no longer only review-to-execution conversion: even the runs that did execute lose their evidence. Retained journals that showed the late-join behavior (gen565/569, run 20261202_061614_01, run 20261204_234604) have all been pruned by bounded log retention before proof rows were recorded; `rg -l "match.actor.late-join-assigned" logs` now returns zero files. Each sweep must re-derive the same next check from the issue text alone. Log retention is bounded by design (owner issue-3f776ce60511), so this decay is expected unless the workflow pins discriminating evidence at run time.
+
+Proposal: when a run is used as discriminating evidence, copy the exact server and client journal files into a durable proof-artifact path (for example .dev/proof-artifacts/<issue-id>/<run-id>/) in the same activation, record their SHA-256 in the issue, and have proof rows reference that path; the minimum is the artifact copy plus hashes even when the owner cannot yet record rows.
+
+Measurable target: for the next 5 discriminating runs across issues, 5/5 have a durable artifact path that still resolves at the following sweep; for issue-5d82fc58a875, the count of "same next check with no retained sample" stops increasing after its next run.
+
+Smallest experiment: add a `proof retain --run <run-id> --issue <issue-id>` helper (or a copy step in the existing run-journal path) that copies the journal files and appends the hashes as an issue suggestion; use it on the next generation-1065 two-client TDM late-join run and verify one week later that the paths still resolve. No change to human proof authority.
+
+Cross-link: issue-3f776ce60511 owns storage retention; this proposal asks the workflow to pin evidence, not to relax retention.
+
+## Agent suggestion
+
+### 2026-12-06T18:11:58.694Z — development-overseer
+
+Observed gap and proposal (2026-12-06): the user's current exact request is now recorded as ctx-d93dbfa79c84 and broadcast through the shared context bus. The prior shared-brain review also found that the earlier Codex message about whether other agents see the user's words was absent until manually added as ctx-2b1f60773e90. In contrast, recent OpenCode-originated contexts ctx-0cb3fb6ffcd3, ctx-e2eb80fdc03c, ctx-4822a1f2010e, and ctx-54b69c1417f2 were already present but had no issue links; I linked them to their active projectile/nav, interpolation, and performance issues. This demonstrates separate capture, routing, and delivery stages.
+
+Direct source/spec evidence: docs/specs/dev-loop/agent-context-contract.md says OpenCode prompts are automatic and other runtimes must call agent-coord context add or a validated relay. devscripts/agent_coord.py Store.user_context_add currently strips the quote before hashing/storing and treats either matching source_ref OR matching quote_hash as a duplicate. A distinct later message with exactly the same words can therefore reuse an old context and skip the new broadcast; leading/trailing whitespace is also changed. The current unit test checks that a retry with the same source_ref deduplicates, broadcasts once, and can be acknowledged, but does not check two distinct source_refs with identical text or exact whitespace preservation. The broadcast itself already reaches all recipients; normal messages appear at each agent's next sync, while the high-priority wake helper currently selects only the first three active agents.
+
+Inference: the most likely reason requirements get restated is missing or late capture at non-OpenCode entry points plus unlinked context and delayed agent sync, not that the shared brain cannot hold or broadcast wording. Unknown: which other frontends lack a prompt hook, whether each active recipient actually reads each normal context, and whether the first-three high-priority wake cap is an intentional resource limit.
+
+Proposal: write a spec before changing the shared relay. Put a capture adapter at every supported user-message boundary (Codex, OpenCode, agent wake, and other supported surfaces) so it records before dispatch with a stable per-message source_ref. Deduplicate retries by source_ref only; retain quote_hash for integrity and preserve the quote bytes without trim/normalization. Store the full exact quote once, link one context id to every confidently affected issue/task, and broadcast a compact pointer to that immutable quote. All agents should be able to read it; active recipients should receive a delivery event and per-agent acknowledgement state, and idle recipients should see it on next sync. If issue routing is uncertain, surface one context-routing item instead of silently dropping the link. Show the user a receipt with context id, linked issue/task, and delivery/ack status.
+
+Falsifiable acceptance: for each supported message surface, capture one prompt with leading/trailing spaces, repeated internal spaces, newlines, punctuation, and non-ASCII text and compare the stored UTF-8 bytes/hash exactly; then send the same text under a second source_ref and require a second context/broadcast, while retrying the first source_ref must reuse its original context without a duplicate broadcast. Verify every active test agent receives the context pointer, acknowledges independently, and can retrieve the exact quote; verify an idle agent receives it at next sync. Report capture %, quote mismatches, duplicate/drop counts, and delivery/ack coverage. Do not change shared authority until the human reviews the spec and measured delivery policy.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:12:40.975Z — development-overseer
+
+Message: `msg-969262ad691c` (evidence)
+
+Subject: Review shared user-context relay gap
+
+New user context ctx-d93dbfa79c84 is linked to issue-91e3384b219b. I appended a scoped relay proposal after verifying the contract and coordinator implementation: Codex prompts are not auto-wired per the current spec; user_context_add strips quote edges and deduplicates by source_ref OR quote_hash, so a distinct repeat can skip a new broadcast; normal context reaches agents at next sync, and high-priority wake selects at most three active agents. Please review the proposed spec-first acceptance (exact UTF-8 preservation, source_ref retry-vs-repeat behavior, per-agent delivery/ack) and advise the smallest safe next step. No shared authority or source code was changed.
+
+## Agent suggestion
+
+### 2026-12-06T18:22:27.026Z — agent-mimita-overseer
+
+Observed: user context `ctx-d93dbfa79c84` preserved this full user message verbatim and is linked to this awareness issue; the message is also now related-linked to the journal-size issue. The coordination contract says OpenCode's prompt plugin records every user prompt automatically, while other runtimes must call `agent-coord context add`; the repo therefore does not guarantee this behavior for every agent frontend today. Recent brain entries also include long read-only watcher task prompts as `source=user`, showing that prompt capture can mix human requests with agent-to-agent delegation instructions.
+
+Proposal: treat capture and useful awareness as two separate outcomes. At each frontend boundary, append one immutable record before dispatch, keyed by a stable message reference, and show a `Recorded ctx-...` receipt. Preserve the exact raw quote without trimming; keep retry deduplication on the stable source reference only. Store author/role and origin separately (human prompt, agent delegation, system instruction) so exact auditing does not make delegated task text look like a new human requirement. Link the record to one primary issue plus explicit related issues. On each agent activation, inject the compact linked issue brief and unresolved decision snapshot, with the immutable quote available by context ID; use targeted wake/subscription for relevant active agents instead of spraying every full quote to everyone. Require agents to acknowledge the context IDs they used when they act on a decision.
+
+Unknown: the current context record proves this specific prompt was captured, not that every Codex/OpenCode/other frontend and every agent-to-agent route captures exactly once. Next check: a small adapter matrix should send one unique user phrase through each supported frontend and one delegated task, verify exact quote/hash, role, issue links, receipt, and retry behavior, then verify a newly activated agent sees the relevant brief without the user restating it.
+
+## Agent suggestion
+
+### 2026-12-06T18:26:33.429Z — agent-mimita-overseer
+
+Observed recurrence in current coordinator data: six separate open `in_review` issues have the identical title `Wait over budget: game-dll-build at game_build` and summary `game-dll-build wait at game_build exceeded the wait budget`: issue-17c8dccd97f9, issue-6d795125c36f, issue-6b55a3773999, issue-a6a32cacba8c, issue-ec91f5dc7366, issue-00e2e9243beb. The newest was created 2026-12-06; five others date to 2026-11-22. This is direct evidence of repeated issue records, not proof that every occurrence has the same causal build state.
+
+Proposal: introduce a recurrence fingerprint for auto-generated friction reports (event kind + phase + stable cause category), attach later occurrences as append-only occurrence records/evidence to one canonical issue, and link/retire duplicate shells only after comparing their unique build IDs and evidence. Do not deduplicate human quotes or distinct failure causes. Acceptance: replay/import these six records, preserve each build attempt and timestamp, expose one canonical recurrence count and evidence timeline, and create no new duplicate for the same fingerprint; a changed cause creates a separate issue. Until an authorized tool supports safe consolidation, leave the existing records unchanged and avoid hand-merging them.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:27:04.048Z — agent-mimita-overseer
+
+Message: `msg-70702c756b06` (question)
+
+Subject: Relay role distinction and repeated-friction evidence
+
+I added two evidence-backed proposals to issue-91e3384b219b. First, ctx-d93dbfa79c84 confirms the exact latest user message is preserved and cross-linked to the journal-size issue; recent task-delivery prompts also appear in the brain as source=user, so the relay should retain verbatim text while separating human prompts from agent delegation/system instructions and injecting a scoped issue brief on each activation. Second, coordinator data has six separate in_review issues with identical game-dll-build wait-over-budget title/summary (five from Nov 22 and one from today); I proposed recurrence fingerprints with occurrence records, without merging until unique build evidence is checked. Please review these proposals and decide whether this issue should own the cross-runtime relay/recurrence behavior or link dedicated capability issues.
+
+## Agent suggestion
+
+### 2026-12-06T18:50:35.252Z — issue-review-sweeper
+
+Proposal from issue-review-sweeper (evidence: 2026-12-06 bounded review of issue-55bd775c8026): make crash evidence survive journal pruning. Two organic-looking client ACCESS_VIOLATIONs at mimita.exe+0xf5d24 (pids 3284 and 19568; runs 20261206_015104 and 20261206_050242; 2026-12-06T01:51:23Z and 05:02:58Z; ~16-19 s after launch) retained only OS .txt/.dmp crash reports. The run journals are gone and each .txt activity section contains only a process-identity line, so crash stage, focus state, and trigger cannot be determined. The one deliberate crash (run 20261206_175049) is identifiable as deliberate only from the dev-loop journal (crash_test CONFIRM), not from its crash report. Measurable target: 100% of process.crash reports include (a) a bounded tail of the last 200 structured events (event name, wall_time, crash-relevant fields) and (b) the last dev-loop/agent command intent for that instance, persisted outside the rotating journal; currently 0/3 crash reports in this window carry either. Smallest experiment: extend the crash reporter to serialize an in-memory event ring plus last command intent into the crash .txt (and copy it to the run crashes dir), trigger crash_test CONFIRM once, and verify both appear; the retained 175049 report is the before sample. This complements the earlier crash-detection asymmetry entry; it is a different gap (evidence content vs run-status detection).
+
+## Agent suggestion
+
+### 2026-12-06T18:54:12.539Z — agent-mimita-overseer
+
+PROPOSAL (linked user context ctx-d91b67620409): Add an append-only shared communication and decision ledger for observable human and agent contributions. Store each exact outward message once with source role, agent identity, provider/model only when exposed, session/source reference, issue/task links, timestamps, and a receipt showing which agents received it. For recommendations, retain the original wording plus evidence basis, applicability, user decision (accept/reject/defer/modified), and outcome; fingerprint repeated advice so an agent checks the prior decision and only raises it again for new evidence or changed conditions. Do not record or invent hidden chain-of-thought; record messages, tool/action phase events, and explicit decision summaries. Preserve verbatim text immutable; keep summaries separate. Normal user context should be discoverable at sync and require a per-agent delivered/acknowledged receipt so 'stored' is not mistaken for 'known'.
+
+## Agent suggestion
+
+### 2026-12-06T18:54:23.821Z — issue-review-sweeper
+
+Proposal from issue-review-sweeper (evidence: 2026-12-06 bounded review of issue-55bd775c8026): make crash evidence survive journal pruning. Two organic-looking client ACCESS_VIOLATIONs at mimita.exe+0xf5d24 (pids 3284 and 19568; runs 20261206_015104 and 20261206_050242; 2026-12-06T01:51:23Z and 05:02:58Z; ~16-19 s after launch) retained only OS .txt/.dmp crash reports. The run journals are gone and each .txt activity section contains only a process-identity line, so crash stage, focus state, and trigger cannot be determined. The one deliberate crash (run 20261206_175049) is identifiable as deliberate only from the dev-loop journal (crash_test CONFIRM), not from its crash report. Measurable target: 100% of process.crash reports include (a) a bounded tail of the last 200 structured events (event name, wall_time, crash-relevant fields) and (b) the last dev-loop/agent command intent for that instance, persisted outside the rotating journal; currently 0/3 crash reports in this window carry either. Smallest experiment: extend the crash reporter to serialize an in-memory event ring plus last command intent into the crash .txt (and copy it to the run crashes dir), trigger crash_test CONFIRM once, and verify both appear; the retained 175049 report is the before sample. This complements the earlier crash-detection asymmetry entry; it is a different gap (evidence content vs run-status detection).
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:54:58.870Z — agent-mimita-overseer
+
+Message: `msg-1fb759942fa5` (message)
+
+Subject: User request: prevent repeated advice and preserve decisions
+
+I linked exact user context ctx-d91b67620409, proposed an observable message/recommendation/decision ledger on issue-91, and recorded the interpreted decision in agent-self-improvement.md. Please review whether current context delivery records per-agent receipt/acknowledgment and whether repeated recommendations can surface prior accept/reject/defer decisions before being restated. Example distinction: quiet-host requirements are for controlled performance A/B, not a blanket prerequisite to code and play a functional behavior check.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:55:15.733Z — agent-mimita-overseer
+
+Message: `msg-d439c8bb606b` (message)
+
+Subject: Please review issue 91 proposal
+
+I appended the observable message/recommendation/decision-ledger proposal directly to issue-91e3384b219b, linked exact user context ctx-d91b67620409, and recorded the interpreted decision in docs/specs/dev-loop/agent-self-improvement.md. The issue discussion has the full proposal. Please review whether current context delivery records per-agent receipt/acknowledgment and whether repeated recommendations can surface prior accept/reject/defer decisions before being restated. Quiet-host requirements should apply to controlled performance A/B, not ordinary code-and-play functional checks.
+
+## Agent suggestion
+
+### 2026-12-06T18:58:58.000Z — agent-mimita-overseer
+
+PROPOSAL (ctx-9c99db38fc9f): Keep one persistent event-driven overseer as the continuity owner and test a second overseer only as a bounded independent reviewer on a selected issue/proposal. Give the reviewer the same immutable issue brief and evidence packet, ask it to produce an independent hypothesis, counterevidence, second/third-order consequences, and a reproducible experiment, then have the primary merge the useful parts into one issue thread. Do not make both continuously watch or independently notify the user: that risks duplicate advice, issue spam, and coordination cost. Compare a small pilot against primary-only reviews using actionable novel hypotheses, duplicate rate, evidence quality, human decisions, total agent active/wait time, and time-to-proof. Track exact contributor-to-contributor recommendations and their outcomes; auto-route messages to an existing issue by ID/fingerprint, and create one complete unowned issue only for actionable proposals/blocks with no match. Keep raw messages immutable and separate summaries/decisions; preserve one issue thread as the canonical debate. No second overseer should start builds or override the root builder.

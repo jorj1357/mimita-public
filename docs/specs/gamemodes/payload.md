@@ -48,7 +48,7 @@ This section is the handoff source of truth for a fresh agent. It describes what
 - A playable Payload vertical slice exists for `payload1`.
 - `payload2` is now listed as a Payload map and has a starting `config/maps/payload2.json` copied from Payload 1. Its authored route/spawns still need map-specific review.
 - The cart, route/checkpoints, overtime, healing, HUD, and NPC cart objective are server-authoritative.
-- The cart renders the authored GLB and uses a separate gameplay collision box.
+- The cart renders the authored GLB and uses a separate gameplay collision box; model and collision are separate geometry but consume the same presented pose (`docs/specs/networking/replicated-entity-pose.md#R-ENTITY-POSE-01`).
 - The client HUD shows intermission, countdown/GO, red/blue team labels, timer, cart progress/status, and overtime.
 - `presentation.friendly_healthbars` controls teammate healthbars in the shared gamemode masterlist. Payload sets it to `true`; set it to `false` to hide teammate bars without changing enemy bars.
 - Remote/AI damage presentation was expanded to show damage numbers and hit effects for hits the local client did not predict.
@@ -85,13 +85,14 @@ Map/mode data:
 ### 0.3 Current cart behavior
 
 - Cart origin comes from map JSON `payload.cart_origin.position`.
-- Cart size comes from `payload.cart_size`; current authored size is `3 x 3 x 2` world units.
-- Cart model is `assets/objects/things/gamemode-objects/payload-payload.glb`; it is scaled to the gameplay size and rendered separately from collision.
+- Cart size comes from `payload.cart_size`, authored per map. The mimita-pipes `10 x 9 x 9` cart is intentional; payload1/payload2 use `3 x 3 x 2` and funworld3 `5 x 5.5 x 5`. The contact/presentation contract is size-independent.
+- Cart model is `assets/objects/things/gamemode-objects/payload-payload.glb`; it is scaled to the authored gameplay size. Model and collision box are separate geometry but MUST consume one presented pose (`docs/specs/networking/replicated-entity-pose.md`); drawing one pose and colliding at another is a defect.
 - `payload.facing_mode` is `"fixed"` or `"route"`.
   - `"fixed"` uses `cart_origin.yaw` as `cart_yaw`, with no route pitch.
   - `"route"` follows the route tangent and pitch.
   - Payload 1 currently uses `"fixed"`; the authored yaw is `180`.
 - The cart moves only on the server's fixed 60 Hz tick.
+- Clients present the cart slightly behind the newest state (pose buffer delay) and resolve local contact against that same presented pose (`R-ENTITY-POSE-02`/`R-ENTITY-POSE-03`).
 - A living Team A actor whose capsule intersects the transformed interaction box contributes to push speed.
 - A living Team B actor in the box blocks forward movement.
 - Standing on the cart top is supported and carried by the cart delta.

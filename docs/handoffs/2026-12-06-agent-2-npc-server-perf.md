@@ -54,3 +54,23 @@ Extract `NpcBrain::decide` and publish `src/npc/npc-brain.h`; message Agent 1 wh
 - 60 Hz gap: projectile simulation still 6.2 ms/tick at the 12-step cap with ~95 active deathballs. Follow-up build `build-request-6f69755f2f07` skips exact entity narrowphase for pure pass-through projectiles (cart/entity surfaces) and instruments `entity_candidates`.
 - Blockers filed: `issue-13e207f5b05a` (15.9 GB logs make logger quota startup exceed the isolated-run 25 s wait), `issue-2be3a893dc5e` (deathball projectile flood/budget). Host measurement must be serialized; peer run overlap doubles wall-time phases.
 - Open: entity-skip proof; reconcile `other_ms`; remaining ~1.5 ms/tick to 60 Hz; full tactical `NpcBrain::decide` extraction; release server-npcs/npc.cpp leases to `payload-npc-at-cart` after the build.
+
+## Progress 2026-12-06 18:15Z — spec-first LOD/nav/projectile slice
+
+- Spec first (lint 0 errors/0 warnings): `npc-brain.md` gained active `R-NPC-RELEVANCE-01` (hot 60 / warm ~15 / cold ~1-2 Hz with per-tick path advance), `R-NPC-NAV-01` (event-driven, capped, time-sliced fan), draft `R-NPC-COLLISION-01`, and `R-SERVER-PROJECTILE-01`; `server-tick-budget.md` gained section 9 and the decision log that amends “authority every tick” to authoritatively per-actor cadence. `config/npc-lod.json` holds the proposed numbers.
+- Live baseline `20261206_170635`: 44.3 Hz mean / 47.4 p50, world ~20 ms/tick (projectiles 7.6, NPC 7.5, contact 3.1), per-tick max p50 54.9 ms / max 200 ms; nav fan spike 44.7 ms. The tail is nav, not the mean.
+- Implemented `R-NPC-NAV-01`: 8 samples, 3 probes, 2 ms per-actor per-tick budget, resumable `OpenDirectionSearch`, held direction 0.5 s, `npc.nav-budget` event; trap-escape fan capped; `rayHitsAny` AABB reject.
+- Implemented `R-SERVER-PROJECTILE-01`: pure pass-through skips world/entity candidate gather and narrowphase, O(1) chunk wall-decay signal, per-tick actor capsule snapshot keyed by tick/map, `pass_through_fast_path` telemetry.
+- Build `build-request-8a4399417b92` queued (100-TU `npc-navigator.h` fanout). Proof target: `npc.nav-budget.max_ms <= 2`, no nav `npc.slow-update`, projectiles < 3 ms/tick, `server.tick.rate` up.
+- Note: the `client-perf` build `b3b169ac52d3` failed coherence because these edits landed after its snapshot; they were notified and asked to requeue after this generation.
+
+## Proof 2026-12-06 19:05Z — gen 1071 (R-NPC-NAV-01 + R-SERVER-PROJECTILE-01)
+
+- Build: generation **1071** published (`game-g1071.dll`, rev `c018c6b6`, code hash `bef3db9e`); attempt `cdc638` compiled the objects, `53d5a7` published from the current tree after the `music-manager.cpp` fix and ledger regen.
+- Pinned run `20261206_navproj_g1071` (24 actors, mimita-pipes payload, server High priority, headless client), steady 18:59:40-19:00:30:
+  - `server.tick.rate` mean **59.04 Hz**, p50 **59.78**, p95 **60.38**, max 60.68, dropped 0.92/s.
+  - `server.world-phase-window`: NPC sim 5.1 ms/tick, **projectiles 1.04 ms/tick**, contact 1.79 ms.
+  - `server.projectile.tick-cost`: simulation 0.64 ms per 12-step tick, `pass_through_fast_path` 12/12.
+  - `npc.nav-budget`: max **0.25 ms**, p95 0.044 ms, 8 samples/24 probes, 0 slices/deferred.
+  - `performance.server-tick-window`: total mean 13.08 ms, tick p50 12.00, p95 22.65, over-16667 ~8.7/window.
+- Remaining tail (next slice): two `npc.slow-update` collision/physics spikes (56.7 ms and 96.2 ms) and three `navigator_ms` route-plan spikes (16.6-19.3 ms; the fan is bounded but the local route plan is not). These cause the sub-59 windows. LOD is specified (R-NPC-RELEVANCE-01) but not implemented.

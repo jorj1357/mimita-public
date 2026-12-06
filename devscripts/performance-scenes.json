@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "description": "Scene registry for the automated 60 Hz / 240 FPS acceptance gate (R-PERF-GATE-01). Each scene names the launch mode, the expected mode/map and roster, and the gameplay events that must appear inside the measured window. Required events prove the scene was exercised; they are not performance thresholds. Thresholds live in config/invariants/performance.json and belong to R-PERF-CLIENT-240-01 and R-NPC-SERVER-60HZ-01.",
+  "owner": "infra-evidence",
+  "scenes": {
+    "payload-mimita-pipes-24": {
+      "label": "Payload - mimita-pipes 24 actors (1 client + 23 NPCs)",
+      "launch_mode": "79",
+      "profile": "payload-24-actors",
+      "map": "mimita-pipes",
+      "required_mode": ["payload"],
+      "required_map": ["mimita-pipes"],
+      "npcs": 23,
+      "players": 1,
+      "forbid_server_args": ["--npcs"],
+      "require_client_ai": true,
+      "required_events": [
+        "npc.spawn.resolved",
+        "npc.movement-metric",
+        "npc.pursuit-state",
+        "npc.shot"
+      ],
+      "notes": "Canonical scene. The single accepted payload scene: the gamemode objective roster fills 23 NPCs around one human client. A --npcs override or a different count is INCONCLUSIVE roster_mismatch, never a pass."
+    },
+    "horde-99": {
+      "label": "Juggernaut Horde 99 NPCs + 1 client",
+      "launch_mode": "44",
+      "profile": "horde-99",
+      "map": "dust2cyberiav4",
+      "required_mode": ["juggernaut", "jugger_horde"],
+      "required_map": ["dust2cyberiav4"],
+      "npcs": 99,
+      "players": 1,
+      "forbid_server_args": [],
+      "require_client_ai": false,
+      "required_events": [
+        "npc.spawn.resolved",
+        "npc.movement-metric",
+        "npc.pursuit-state",
+        "npc.shot"
+      ],
+      "notes": "Retained scene for the pre-existing Horde gate behavior. Not accepted as payload proof."
+    },
+    "idle-control": {
+      "label": "Idle control - TDM, 0 NPCs, 1 client",
+      "launch_mode": "41",
+      "profile": "zero-actor-floor",
+      "map": "atdm",
+      "required_mode": ["team_deathmatch", "tdm"],
+      "required_map": ["atdm"],
+      "npcs": 0,
+      "players": 1,
+      "forbid_server_args": [],
+      "require_client_ai": false,
+      "required_events": [],
+      "notes": "Baseline control: isolates client/server base cost from NPC simulation. A failure here names the loop or render owner, not an NPC phase."
+    }
+  }
+}

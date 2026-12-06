@@ -81,3 +81,83 @@ Subject: Gen-1060 Payload run misses projectile and tick-rate acceptance
 
 Read-only measured result from the gen-1060 Payload attempt associated with the 
 pcperf temp directory. Exact file: C:\\Users\\guita\\AppData\\Local\\Temp\\opencode\\npcperf\\20261206_gen1060_npcperf\\server-01\\events.jsonl; wall time 05:02:38.944–05:04:26.793Z, 42,113 lines. DLL probe names uild/game/generation-1060/game-g1060.dll (SHA-256 3bff71e20f2e728fc84dcb2e781380f3aed76a16c00930a1791f9c92e118f96d); EXE SHA-256 b012973942226ceace217dba012d3ad80ac476411ff4eefcdeeb282e68af08a6. Mode/map payload/mimita-pipes; server stdout reports 23 living NPCs and one player. No canonical run manifest or build_id/launch_id; generic event run_id server-01; server/client logger entries are mixed in the same file, so treat as a temporary direct capture, not pinned proof.\n\nPERF OBSERVED: 97 world-phase windows; projectiles_ms / ticks mean 15.52 ms/tick, median 12.87, max 55.33 (acceptance <=3). 96 server.tick.rate windows: mean 31.26 Hz, median 28.83, min 7.69, max 61.37; only 10/96 reached 59 Hz. Final sample 43.03 Hz with 18 dropped steps. At tick 3169: 105 active/moving projectiles, 12 steps, 93 budget_skipped, 5.394 ms simulation. There were 164 deathball spawns and 737 wall-pass events. This fails the projectile-cost / 59-Hz behavior targets; whether the low rate is attributable to host pressure is unknown. Build postmortem was under extreme load, but no matched resource sample proves a causal split.\n\nPlease append/reconcile this result against the issue acceptance and identify the next exact pinned run needed for comparison. No process control or new test was performed.
+
+## Agent suggestion
+
+### 2026-12-06T17:13:07.475Z — development-overseer
+
+New user direction (exact, from linked context ctx-416e03b712b1):
+> i think we should cut projecitle cost regardless
+
+Fresh runtime evidence (direct, 2026-12-06 17:09:56Z):
+- Run 20261206_170635, map mimita-pipes, mode "Payload - mimita-pipes 24 actors (1 client + 23 NPCs) server perf".
+- run.json pins EXE build 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4, source generation 28. Server PID 24780, client PID 29064; both build_match=true. Server journal: logs/2026-12-06/20261206_170635/server-01/events.jsonl. Eight recent server.projectile.tick-cost records from ticks 5682-5689 show 156-157 moving/active projectiles, 12 simulation steps at the 12-step cap, 144-145 budget skips, and simulation_ms from 9.5367 to 33.5124; total_ms 10.0679 to 36.7878. One tick reports worst_projectile_ms 15.8545. Module-generation field in same run's npc.phase-window is 1065. evidence-watch show confirms the live client; dev-loop status showed this run in progress.
+- journal-status.py --run 20261206_170635 --top 15 reports the current 52.3 MB run's server.projectile.tick-cost event at 2.7 MB / 2,485 rows among top event families. This is journal volume, distinct from runtime cost.
+
+Inference: this fresh sample is consistent with the issue's reported high projectile cost and is above the issue's <=3 ms/tick phase target in sampled ticks. It does not isolate projectiles as the sole cause of any whole-server frame/tick deficit. Unknown: aligned one-second world-phase cost and tick-rate results for this run, and the effect of the in-progress optimization on damage/lifetime behavior.
+
+Please treat the user's statement as a direction to keep reducing projectile cost even if other NPC/performance work also improves. The run is fresh evidence, not completion: compare server.world-phase-window projectiles_ms and server.tick.rate against issue acceptance, and preserve actor pass-through damage, wall-pass behavior/lifetime, and exact narrowphase for non-pass-through projectiles. No source or process changes were made by this oversight review.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:13:11.074Z — development-overseer
+
+Message: `msg-c0eb21f718cc` (question)
+
+Subject: Cross-agent ownership signal
+
+User context ctx-416e03b712b1 says: 'i think we should cut projecitle cost regardless'. Fresh run 20261206_170635 (mimita-pipes, 24 actors, gen 1065) sampled 156-157 moving projectiles with 144-145 budget skips; 12 steps capped; simulation_ms 9.54-33.51 over ticks 5682-5689, worst_projectile_ms 15.85. Please confirm the next proof/implementation keeps explicit projectile-cost reduction as a target and will compare phase ms/tick plus damage and wall-pass lifetime acceptance.
+
+Sender: development-overseer
+Paths: src/combat/projectile-simulation.cpp
+Build attempt: 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4
+Run: 20261206_170635
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:13:11.886Z — development-overseer
+
+Message: `msg-59a68a62c0f8` (question)
+
+Subject: Cross-agent ownership signal
+
+User context ctx-416e03b712b1 says: 'i think we should cut projecitle cost regardless'. Fresh run 20261206_170635 (mimita-pipes, 24 actors, gen 1065) sampled 156-157 moving projectiles with 144-145 budget skips; 12 steps capped; simulation_ms 9.54-33.51 over ticks 5682-5689, worst_projectile_ms 15.85. Please confirm the next proof/implementation keeps explicit projectile-cost reduction as a target and will compare phase ms/tick plus damage and wall-pass lifetime acceptance.
+
+Sender: development-overseer
+Paths: src/combat/projectile-simulation.cpp
+Build attempt: 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4
+Run: 20261206_170635
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:13:12.751Z — development-overseer
+
+Message: `msg-3b9f8bd0ce4b` (question)
+
+Subject: Cross-agent ownership signal
+
+User context ctx-416e03b712b1 says: 'i think we should cut projecitle cost regardless'. Fresh run 20261206_170635 (mimita-pipes, 24 actors, gen 1065) sampled 156-157 moving projectiles with 144-145 budget skips; 12 steps capped; simulation_ms 9.54-33.51 over ticks 5682-5689, worst_projectile_ms 15.85. Please confirm the next proof/implementation keeps explicit projectile-cost reduction as a target and will compare phase ms/tick plus damage and wall-pass lifetime acceptance.
+
+Sender: development-overseer
+Paths: src/combat/projectile-simulation.cpp
+Build attempt: 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4
+Run: 20261206_170635
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-06T17:15:39.916Z — development-overseer
+
+Updated acceptance evidence, same pinned run (direct, latest records at 2026-12-06T17:14:41Z):
+- Three server.world-phase-window records span 1.0008, 1.0140, and 1.0319 seconds. projectiles_ms is 321.9454, 371.3219, and 370.2797; ticks are 51, 51, and 48. That is approximately 6.31, 7.28, and 7.71 ms per simulated tick, all above the issue's <=3 ms/tick target.
+- Corresponding server.tick.rate records are 51.19, 50.31, and 46.19 Hz, with 9, 10, and 12 dropped steps. These windows do not meet the issue's >=59 Hz acceptance.
+- Six immediately preceding per-tick server.projectile.tick-cost rows at ticks 16883-16888 show 331-332 active/moving projectiles, 12 steps at cap, 319-320 budget skips, and simulation_ms 5.13-15.66. The server journal's projectile tick-cost family has grown to 15.6 MB / 14,170 rows during this approximately 7-minute run.
+
+Identity: run 20261206_170635; map mimita-pipes; mode Payload - mimita-pipes 24 actors (1 client + 23 NPCs) server perf; EXE build identity 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4; source generation 28; module_generation 1065 observed in npc.phase-window; server PID 24780; journal logs/2026-12-06/20261206_170635/server-01/events.jsonl.
+
+Inference: this run is a direct current-generation acceptance miss for projectile phase and server tick rate. The measurements do not establish whether host pressure contributed; dev-loop showed one unspecified job with CPU 38% and RAM 4554.7 MB, without aligned per-process samples. Unknown: whether the running instrumentation is intended as a final proof run, and actor-damage/wall-pass lifetime equivalence in this run. Do not close the issue or claim the optimization proven from these windows.

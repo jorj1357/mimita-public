@@ -16,6 +16,7 @@ never kills arbitrary mimita.exe processes; only children that it launched.
 from __future__ import annotations
 
 import argparse
+import atexit
 import builtins
 import colorsys
 import ctypes
@@ -6260,6 +6261,105 @@ def read_stop_intent() -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+_SCENARIO_ASSERTION_TYPES = {
+    "event_present", "event_absent", "event_field_equals",
+    "event_count_at_least", "event_count_at_most",
+    "event_field_count_at_least", "event_field_count_at_most",
+    "spawn_in_bounds", "map_ids_agree",
+    # Explicit numeric modes. Do not use the legacy ambiguous
+    # event_field_at_least/event_field_at_most in rocket_* scenarios.
+    "event_field_any_at_least", "event_field_any_at_most",
+    "event_field_any_between",
+    "event_field_all_at_least", "event_field_all_at_most",
+    "event_field_all_between",
+    "event_field_last_at_least", "event_field_last_at_most",
+    "event_field_last_between",
+    # Kept for non-RL scenarios until they are migrated.
+    "event_field_at_least", "event_field_at_most",
+}
+
+_SCENARIO_SOURCE_EVENTS: set[str] | None = None
+
+
+def _scenario_source_events() -> set[str]:
+    """Event names that appear as literals in game source.
+
+    This catches a scenario that asserts an event nobody emits (for example
+    vehicle.rest.tilted). It is deliberately limited to rocket_* scenarios so
+    legacy/playback scenarios with generated names are not blocked. The cache
+    keeps --scenario-explain and repeated scenario starts cheap.
+    """
+    global _SCENARIO_SOURCE_EVENTS
+    if _SCENARIO_SOURCE_EVENTS is not None:
+        return _SCENARIO_SOURCE_EVENTS
+    names: set[str] = set()
+    suffixes = {".cpp", ".cc", ".c", ".h", ".hpp", ".inl"}
+    pattern = re.compile(r'"([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)"')
+    for root in (ROOT / "src", ROOT / "include"):
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix.lower() not in suffixes:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            names.update(match.group(1) for match in pattern.finditer(text))
+    _SCENARIO_SOURCE_EVENTS = names
+    return names
+
+
+def _scenario_validate(value: dict, path: Path) -> None:
+    if not isinstance(value, dict) or not value.get("id"):
+        raise ValueError("scenario must be an object with a non-empty id")
+    scenario_id = str(value["id"])
+    assertions = value.get("assertions")
+    if not isinstance(assertions, list) or not assertions:
+        raise ValueError(f"{scenario_id}: assertions must be a non-empty list")
+    for index, assertion in enumerate(assertions):
+        if not isinstance(assertion, dict):
+            raise ValueError(f"{scenario_id}: assertion {index} must be an object")
+        a_type = str(assertion.get("type", ""))
+        if a_type not in _SCENARIO_ASSERTION_TYPES:
+            raise ValueError(
+                f"{scenario_id}: assertion {index} has unknown type {a_type!r}")
+        if scenario_id.startswith("rocket_") and a_type in (
+                "event_field_at_least", "event_field_at_most"):
+            raise ValueError(
+                f"{scenario_id}: assertion {index} uses legacy ambiguous "
+                f"{a_type!r}; use explicit any/all/last/between")
+        event = assertion.get("event")
+        if event and not isinstance(event, str):
+            raise ValueError(f"{scenario_id}: assertion {index} event must be a string")
+        if event and scenario_id.startswith("rocket_"):
+            if event not in _scenario_source_events():
+                raise ValueError(
+                    f"{scenario_id}: assertion {index} names event {event!r} "
+                    "that is not emitted by source")
+    launch = value.get("launch") if isinstance(value.get("launch"), dict) else {}
+    launch_map = str(launch.get("map", "") or "")
+    if scenario_id.startswith("rocket_") and launch_map and launch_map != "rl_arena":
+        raise ValueError(
+            f"{scenario_id}: Rocket League scenarios must use rl_arena, not {launch_map}")
+    for section in ("setup", "steps"):
+        steps = value.get(section, [])
+        if not isinstance(steps, list):
+            raise ValueError(f"{scenario_id}: {section} must be a list")
+        for index, step in enumerate(steps):
+            if not isinstance(step, dict):
+                raise ValueError(f"{scenario_id}: {section}[{index}] must be an object")
+            event = step.get("wait_for_event")
+            if event and not isinstance(event, str):
+                raise ValueError(
+                    f"{scenario_id}: {section}[{index}] wait_for_event must be a string")
+            if event and scenario_id.startswith("rocket_"):
+                if event not in _scenario_source_events():
+                    raise ValueError(
+                        f"{scenario_id}: {section}[{index}] waits for event "
+                        f"{event!r} that is not emitted by source")
+
+
 def _scenario_load(path_text: str) -> dict:
     path = Path(path_text).expanduser()
     if not path.is_absolute():
@@ -6269,8 +6369,7 @@ def _scenario_load(path_text: str) -> dict:
     if "```json" in text:
         text = text.split("```json", 1)[1].split("```", 1)[0]
     value = json.loads(text.strip())
-    if not isinstance(value, dict) or not value.get("id"):
-        raise ValueError("scenario must be an object with a non-empty id")
+    _scenario_validate(value, path)
     return value
 
 
@@ -6362,10 +6461,15 @@ def _journal_record_key(record: dict) -> tuple:
 class _JournalCursor:
     """Incremental reader across sealed journal segments plus the active file."""
 
-    def __init__(self, events_path: str, start_at_end: bool = False):
+    def __init__(self, events_path: str, start_at_end: bool = False,
+                 event_filter: set[str] | None = None,
+                 first_only_events: set[str] | None = None):
         self.events_path = events_path
         self.offsets: dict[str, int] = {}
         self.seen: set[tuple] = set()
+        self.event_filter = event_filter
+        self.first_only_events = first_only_events or set()
+        self.first_only_seen: set[str] = set()
         if start_at_end:
             for segment in _journal_segment_paths(events_path):
                 try:
@@ -6388,16 +6492,16 @@ class _JournalCursor:
             if offset > size:
                 offset = 0  # the active file was truncated after sealing
             try:
-                with open(segment, "r", encoding="utf-8", errors="replace") as journal:
+                with open(segment, "rb") as journal:
                     journal.seek(offset)
                     while True:
                         line = journal.readline()
                         if not line:
                             break
-                        if not line.endswith("\n"):
+                        if not line.endswith(b"\n"):
                             break
                         offset = journal.tell()
-                        text = line.strip()
+                        text = line.decode("utf-8", errors="replace").strip()
                         if not text:
                             continue
                         try:
@@ -6405,6 +6509,24 @@ class _JournalCursor:
                         except json.JSONDecodeError:
                             continue
                         if isinstance(value, dict):
+                            event_name = str(value.get("event", ""))
+                            if (self.event_filter is not None and
+                                    event_name not in self.event_filter and
+                                    not event_name.startswith("scenario.")):
+                                continue
+                            if event_name in self.first_only_events:
+                                if event_name in self.first_only_seen:
+                                    continue
+                                self.first_only_seen.add(event_name)
+                            value["_journal_ref"] = {
+                                "journal_path": str(segment.resolve()),
+                                "byte_start": offset - len(line),
+                                "byte_end": offset,
+                                "event_id": value.get("event_id"),
+                                "event": value.get("event"),
+                                "run_id": value.get("run_id"),
+                                "tick": value.get("tick"),
+                            }
                             records.append(value)
             except OSError:
                 continue
@@ -6456,6 +6578,137 @@ def _append_journal_event(events_path: str, event: str, fields: dict, reason: st
             journal.write(json.dumps(record, separators=(",", ":")) + "\n")
     except OSError as error:
         print(f"[DEV SCENARIO] unable to append journal record: {error}", file=sys.stderr)
+
+
+def _perf_gate_config(scenario: dict) -> dict | None:
+    """Return the scene declaration for an opt-in perf-gate scenario."""
+    config = scenario.get("perf_gate")
+    if not isinstance(config, dict):
+        return None
+    scene = str(config.get("scene") or "").strip()
+    if not scene:
+        return None
+    return dict(config, scene=scene)
+
+
+def start_visible_sampler(run_dir: Path, client_pid: int,
+                          interval: float = 1.0) -> subprocess.Popen | None:
+    """Start the read-only visible-window sampler for one run (R-PERF-GATE-01)."""
+    gate = ROOT / "devscripts" / "perf-goal-gate.py"
+    if not gate.is_file() or not isinstance(client_pid, int) or client_pid <= 0:
+        return None
+    command = [sys.executable, str(gate), str(run_dir),
+               "--watch-visible", "--interval", str(max(0.25, float(interval)))]
+    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    try:
+        return subprocess.Popen(command, cwd=str(ROOT), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                creationflags=creation_flags)
+    except OSError as error:
+        print(f"[DEV PERF GATE] unable to start visible-window sampler: {error}",
+              file=sys.stderr)
+        return None
+
+
+def stop_visible_sampler(process: subprocess.Popen | None) -> None:
+    """Stop the sampler process; the observations already on disk stay."""
+    if process is None or process.poll() is not None:
+        return
+    try:
+        process.terminate()
+        process.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+
+def run_perf_gate_hook(run_dir: Path, scene_id: str, events_path: str,
+                       request_id: str, scenario_id: str) -> dict:
+    """Evaluate, persist, attribute, and journal the opt-in acceptance gate."""
+    gate = ROOT / "devscripts" / "perf-goal-gate.py"
+    attribution_tool = ROOT / "devscripts" / "perf-attribution.py"
+    report_path = run_dir / "perf-goal-gate.json"
+    result: dict = {
+        "scene": scene_id, "status": "INCONCLUSIVE", "exit_code": 2,
+        "report_path": "", "attribution_path": "", "line": "",
+        "reasons": [], "failures": [], "incomplete": [], "owner": None,
+        "evidence_layers": {"server_rate": "exe", "client_frame": "exe+dll"},
+    }
+    try:
+        completed = subprocess.run(
+            [sys.executable, str(gate), str(run_dir), "--scene", scene_id,
+             "--write-report", "--json"],
+            cwd=str(ROOT), capture_output=True, text=True, timeout=600)
+        report = json.loads(completed.stdout)
+        if not isinstance(report, dict) or report.get("status") not in {
+                "PASS", "FAIL", "INCONCLUSIVE"}:
+            raise ValueError("gate report has no verdict")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        result["incomplete"] = [f"gate did not evaluate the run: {error}"]
+        result["reasons"] = ["read_error"]
+    else:
+        identity = report.get("identity") or {}
+        result.update({
+            "status": report["status"],
+            "exit_code": completed.returncode,
+            "reasons": report.get("reasons") or [],
+            "failures": report.get("failures") or [],
+            "incomplete": report.get("incomplete") or [],
+            "identity": {key: identity.get(key) for key in (
+                "run_id", "build_id", "exe_source_generation", "game_generation",
+                "executable_sha256", "game_dll_sha256", "launch_mode", "map")},
+            "measurements": {
+                "window_seconds": (report.get("common_window") or {}).get("seconds"),
+                "window_policy": (report.get("common_window") or {}).get("policy"),
+                "min_hz": (report.get("server") or {}).get("min_hz"),
+                "max_hz": (report.get("server") or {}).get("max_hz"),
+                "max_tick_ms": (report.get("server") or {}).get("max_tick_ms"),
+                "late_tick_count": (report.get("server") or {}).get("late_tick_count"),
+                "dropped_steps": (report.get("server") or {}).get("dropped_steps"),
+                "frames": (report.get("client") or {}).get("sample_count"),
+                "max_frame_ms": (report.get("client") or {}).get("max_frame_ms"),
+                "over_budget_frames": (report.get("client") or {}).get("over_budget_count"),
+                "display_hz": report.get("display_hz"),
+                "visible_240": report.get("visible_240"),
+            },
+        })
+    if report_path.is_file():
+        result["report_path"] = str(report_path)
+
+    if attribution_tool.is_file():
+        try:
+            attributed = subprocess.run(
+                [sys.executable, str(attribution_tool), str(run_dir), "--json"],
+                cwd=str(ROOT), capture_output=True, text=True, timeout=300)
+            payload = json.loads(attributed.stdout)
+            if isinstance(payload, dict):
+                result["line"] = str(payload.get("line") or "")
+                result["owner"] = payload.get("owner")
+                attribution_path = run_dir / "perf-attribution.json"
+                if attribution_path.is_file():
+                    result["attribution_path"] = str(attribution_path)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            result["attribution_error"] = str(error)
+    if not result["line"]:
+        result["line"] = f"{result['status']} {scene_id}"
+
+    status = result["status"].lower()
+    shared_fields = {
+        "scene": scene_id, "scenario_id": scenario_id,
+        "report_path": result["report_path"],
+        "attribution_path": result["attribution_path"],
+        "reasons": result["reasons"], "owner": result["owner"],
+    }
+    _append_journal_event(events_path, f"perf.gate.{status}",
+                          shared_fields | (result.get("measurements") or {}),
+                          "post-run 60 Hz / 240 FPS acceptance gate", request_id)
+    _append_journal_event(events_path, f"dev-loop.perf-gate.{status}",
+                          shared_fields | {"exit_code": result["exit_code"],
+                                           "line": result["line"]},
+                          "post-run acceptance gate report", request_id)
+    return result
 
 
 def _control_send(port: int, token: str, payload: dict, timeout: float = 10.0) -> dict:
@@ -6519,10 +6772,14 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
             name = str(assertion.get("event", ""))
             field = str(assertion.get("field", ""))
             want = assertion.get("equals")
+            actual_found = False
             for record in records:
                 if record.get("event") == name and _record_matches_where(
                         record, where):
                     value = _field_path(record, field)
+                    if not actual_found:
+                        actual = {"value": value}
+                        actual_found = True
                     if value == want:
                         ok = True
                         actual = {"value": value}
@@ -6581,58 +6838,107 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
             count = sum(1 for r in records if r.get("event") == name)
             ok = count <= maximum
             actual = {"count": count, "maximum": maximum}
-        elif a_type == "event_field_count_at_least":
+        elif a_type in ("event_field_count_at_least",
+                        "event_field_count_at_most"):
             name = str(assertion.get("event", ""))
             field = str(assertion.get("field", ""))
             want = assertion.get("equals")
-            minimum = int(assertion.get("minimum", 1))
+            minimum = int(assertion.get("minimum", 0))
+            maximum = int(assertion.get("maximum", 0))
             count = sum(1 for r in records
                         if r.get("event") == name and
                         _record_matches_where(r, where) and
                         _field_path(r, field) == want)
-            ok = count >= minimum
-            actual = {"count": count, "minimum": minimum, "field": field, "equals": want}
-        elif a_type in ("event_field_at_least", "event_field_at_most"):
+            if a_type.endswith("at_least"):
+                ok = count >= minimum
+                actual = {"count": count, "minimum": minimum,
+                          "field": field, "equals": want}
+            else:
+                ok = count <= maximum
+                actual = {"count": count, "maximum": maximum,
+                          "field": field, "equals": want}
+        elif a_type.startswith("event_field_"):
             name = str(assertion.get("event", ""))
             field = str(assertion.get("field", ""))
-            want = float(assertion.get("value", 0.0))
-            seen = []
-            for record in records:
-                if record.get("event") != name or not _record_matches_where(
-                        record, where):
-                    continue
-                value = _field_path(record, field)
-                if isinstance(value, (int, float)):
-                    seen.append(float(value))
-            if a_type == "event_field_at_least":
-                ok = any(value >= want for value in seen)
+            legacy = a_type in ("event_field_at_least", "event_field_at_most")
+            if legacy:
+                mode = "any"
+                bound = "least" if a_type.endswith("at_least") else "most"
             else:
-                ok = any(value <= want for value in seen)
-            actual = {"values": seen[-5:], "value": want,
-                      "samples": len(seen)}
-        elif a_type in ("event_field_all_at_least",
-                        "event_field_all_at_most"):
-            # Every matching sample must satisfy the bound, and at least one
-            # sample must exist. "Any" cannot express "the car never pitched
-            # while grounded"; this can.
-            name = str(assertion.get("event", ""))
-            field = str(assertion.get("field", ""))
-            want = float(assertion.get("value", 0.0))
-            seen = []
-            for record in records:
-                if record.get("event") != name or not _record_matches_where(
-                        record, where):
-                    continue
-                value = _field_path(record, field)
-                if isinstance(value, (int, float)):
-                    seen.append(float(value))
-            if a_type == "event_field_all_at_least":
-                ok = bool(seen) and all(value >= want for value in seen)
+                tail = a_type[len("event_field_"):]
+                if tail.endswith("_at_least"):
+                    mode, bound = tail[:-len("_at_least")], "least"
+                elif tail.endswith("_at_most"):
+                    mode, bound = tail[:-len("_at_most")], "most"
+                elif tail.endswith("_between"):
+                    mode, bound = tail[:-len("_between")], "between"
+                else:
+                    mode, bound = "", ""
+            if mode not in ("any", "all", "last") or bound not in (
+                    "least", "most", "between"):
+                ok = False
+                actual = {"error": f"invalid numeric assertion {a_type!r}"}
             else:
-                ok = bool(seen) and all(value <= want for value in seen)
-            actual = {"min": min(seen) if seen else None,
-                      "max": max(seen) if seen else None,
-                      "value": want, "samples": len(seen)}
+                seen = []
+                for record in records:
+                    if record.get("event") != name or not _record_matches_where(
+                            record, where):
+                        continue
+                    value = _field_path(record, field)
+                    if isinstance(value, (int, float)):
+                        seen.append((float(value), record))
+                values = [value for value, _ in seen]
+                if mode == "last":
+                    candidate = values[-1:] if values else []
+                else:
+                    candidate = values
+                if bound == "between":
+                    minimum = assertion.get("minimum", assertion.get("min"))
+                    maximum = assertion.get("maximum", assertion.get("max"))
+                    if isinstance(minimum, (int, float)) and isinstance(
+                            maximum, (int, float)):
+                        low, high = float(minimum), float(maximum)
+                        predicate = lambda value: low <= value <= high
+                    else:
+                        predicate = None
+                else:
+                    low = high = None
+                    want = float(assertion.get("value", 0.0))
+                    predicate = (lambda value: value >= want) if bound == "least" else (
+                        lambda value: value <= want)
+                if predicate is None:
+                    ok = False
+                    actual = {"error": f"{a_type} requires minimum and maximum"}
+                else:
+                    ok = bool(candidate) and (
+                        all(predicate(value) for value in candidate)
+                        if mode in ("all", "last") else any(predicate(value) for value in candidate))
+                    failing = []
+                    for value, record in seen:
+                        if not predicate(value):
+                            failing.append({
+                                "value": value,
+                                "tick": record.get("tick"),
+                                "wall_time": record.get("wall_time"),
+                                "journal_ref": record.get("_journal_ref"),
+                            })
+                            if len(failing) >= 3:
+                                break
+                    actual = {
+                        "mode": mode,
+                        "bound": bound,
+                        "samples": len(seen),
+                        "min": min(values) if values else None,
+                        "max": max(values) if values else None,
+                        "values": values[-5:],
+                        "first_failure": (failing[0] if (not ok and failing)
+                                          else None),
+                    }
+                    if bound == "between":
+                        actual["minimum"] = low
+                        actual["maximum"] = high
+                    else:
+                        actual["value"] = want
         else:
             ok = False
             actual = {"error": f"unknown assertion type '{a_type}'"}
@@ -6663,6 +6969,33 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         return 2
     timeout = float(scenario.get("timeout_seconds", 180) or 180)
     request_id = f"scenario-{scenario_id}-{uuid.uuid4().hex[:8]}"
+    def emit_blocked_result(stage: str, reason: str) -> int:
+        result = {
+            "test_id": scenario_id, "request_id": request_id,
+            "run_id": None, "build_identity": None,
+            "game_dll_identity": None,
+            "initial_state": scenario.get("initial_state"),
+            "seed": scenario.get("seed"),
+            "expected_behavior": scenario.get("expected_behavior") or
+                scenario.get("description", ""),
+            "observed_behavior": {"stage": stage, "reason": reason},
+            "verdict": "BLOCKED", "supporting_journal_references": [],
+            "first_detected_divergence": {"stage": stage, "reason": reason},
+            "journal_paths": {},
+        }
+        result_dir = ROOT / ".dev" / "scenario-results"
+        try:
+            result_dir.mkdir(parents=True, exist_ok=True)
+            safe_test_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", scenario_id).strip("._") or "scenario"
+            result_path = result_dir / f"{safe_test_id}-{request_id}.json"
+            result["result_path"] = str(result_path)
+            result_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        except OSError as error:
+            result["result_write_error"] = str(error)
+        print("[DEV SCENARIO RESULT] " + json.dumps(result, separators=(",", ":")))
+        if getattr(args, "json", False):
+            print(json.dumps(result, indent=2))
+        return 2
 
     launch_cfg = scenario.get("launch") if isinstance(scenario.get("launch"), dict) else {}
     print(f"[DEV SCENARIO] id={scenario_id}")
@@ -6681,12 +7014,12 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     if getattr(args, "scenario_explain", False):
         return 0
 
-    current = read_current_run() or {}
-    port = current.get("control_port")
-    token = current.get("control_token")
+    daemon_state = read_current_run() or {}
+    port = daemon_state.get("control_port")
+    token = daemon_state.get("control_token")
     if not port or not token:
-        print("[DEV CONTROL] no running daemon control endpoint; start the dev loop once", file=sys.stderr)
-        return 2
+        return emit_blocked_result(
+            "run_start", "no root dev-loop control endpoint is available")
 
     # 1. Ensure a live, logger-ready client on the scenario's map/set. Reuse a
     #    matching run when present; otherwise ask the daemon to launch one
@@ -6695,6 +7028,10 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     desired_map = str(launch_cfg.get("map", "") or "").strip()
     desired_mode = launch_cfg.get("launch_mode")
     desired_set = launch_cfg.get("weapon_set")
+    run_scope = str(launch_cfg.get("run_scope", "primary") or "primary")
+    if run_scope not in ("primary", "isolated"):
+        return emit_blocked_result(
+            "scenario_config", f"invalid launch.run_scope={run_scope!r}")
     playback_path = _scenario_input_path(scenario)
     if playback_path:
         recorded_header = _read_input_header(playback_path)
@@ -6704,30 +7041,166 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         recorded_set = recorded_header.get("weapon_set")
         if recorded_set:
             desired_set = recorded_set
-    need_launch = (
-        not current.get("run_alive")
-        or not current.get("events_path")
-        or not current.get("client_ready")
-        or not current.get("client_pids")
-    )
-    if desired_map and str(current.get("map", "")) != desired_map:
-        need_launch = True
-    if desired_mode is not None and str(current.get("launch_mode", "")) != str(desired_mode):
-        need_launch = True
-    # A scenario must not run against a stale binary or an older published build.
-    if current.get("latest_build_stale"):
-        need_launch = True
-    if (current.get("latest_successful_build")
-            and current.get("running_build") != current.get("latest_successful_build")):
-        need_launch = True
-    # A requested weapon set must match the live server. Reuse the current run
-    # when it already has that set; otherwise relaunch.
-    if desired_set is not None:
-        current_set = _server_weapon_set(current)
-        if current_set is None or str(current_set) != str(desired_set):
+    # Rocket League physics proof is canonical on rl_arena. arena1/arena2 may
+    # still be used by generic vehicle-arena probes, but a rocket_* scenario
+    # must not silently pass on a non-RL map.
+    if scenario_id.startswith("rocket_"):
+        if desired_map and desired_map != "rl_arena":
+            print(f"[DEV SCENARIO] {scenario_id} must run on rl_arena, not {desired_map}",
+                  file=sys.stderr)
+            return 2
+        desired_map = "rl_arena"
+    isolated_test_run = None
+    isolated_cleanup = {"registered": False, "result": None}
+    current = daemon_state
+    if run_scope == "isolated":
+        from dev_loop import parallel_test_runs
+        try:
+            requested_game_generation = int(launch_cfg.get("game_generation") or 0)
+            if requested_game_generation <= 0:
+                published_game = read_json(ROOT / "build" / "game" / "current.json")
+                requested_game_generation = int(published_game.get("generation") or 0)
+            isolated_test_run = parallel_test_runs.start_parallel_run(
+                str(launch_cfg.get("profile") or getattr(args, "profile", "")
+                    or "npc-navigation"),
+                str(desired_mode if desired_mode is not None else
+                    getattr(args, "launch_mode", "60")),
+                desired_map,
+                build_id=str(launch_cfg.get("build_id") or ""),
+                game_generation=requested_game_generation,
+                scenario_seed=(int(scenario.get("seed", launch_cfg.get("seed")))
+                               if scenario.get("seed", launch_cfg.get("seed")) is not None
+                               else None),
+                scenario_initial_state=(scenario.get("initial_state")
+                                        if isinstance(scenario.get("initial_state"), dict)
+                                        else None),
+                agent=(getattr(args, "coord_agent", "") or
+                       os.environ.get("MIMITA_AGENT_ID", "") or "").strip(),
+                visible=str(launch_cfg.get("visibility", "visible")) != "headless",
+                perf_report_mode=0)
+        except Exception as error:
+            failed_run_id = str(getattr(error, "run_id", ""))
+            failed_run_dir = Path(str(getattr(error, "run_dir", "")))
+            failed_manifest = read_json(failed_run_dir / "run.json") if failed_run_id else {}
+            failed_identity = (getattr(error, "build_identity", None) or
+                               failed_manifest.get("build_identity") or {})
+            failed_journals = {
+                "dev_loop": str(failed_run_dir / "dev-loop" / "events.jsonl")
+                    if failed_run_id else None,
+                "client": str(failed_run_dir / "client-01" / "events.jsonl")
+                    if failed_run_id else None,
+                "server": str(failed_run_dir / "server-01" / "events.jsonl")
+                    if failed_run_id else None,
+            }
+            failure_refs = []
+            if failed_run_id:
+                for journal in failed_journals.values():
+                    for row in _JournalCursor(journal, start_at_end=False).read():
+                        if row.get("event") in {
+                                "dev-loop.parallel-run.failed", "run.started",
+                                "logger.started", "game.generation.first_tick",
+                                "game.generation.activated"}:
+                            failure_refs.append(row["_journal_ref"])
+            failed_generation = failed_identity.get("game_generation")
+            blocked = {
+                "test_id": scenario_id, "request_id": request_id,
+                "build_identity": {
+                    key: failed_identity.get(key) for key in (
+                        "build_id", "artifact_id", "executable",
+                        "executable_sha256", "source_generation")
+                },
+                "game_dll_identity": {
+                    key: failed_identity.get(key) for key in (
+                        "game_generation", "game_dll", "game_dll_sha256")
+                },
+                "run_id": failed_run_id,
+                "initial_state": scenario.get("initial_state"),
+                "seed": scenario.get("seed", launch_cfg.get("seed")),
+                "expected_behavior": scenario.get("expected_behavior") or
+                    scenario.get("description", ""),
+                "observed_behavior": {"startup_error": str(error)},
+                "verdict": "BLOCKED", "supporting_journal_references": failure_refs,
+                "first_detected_divergence": {"stage": "run_start",
+                                               "reason": str(error),
+                                               "journal_references": failure_refs},
+                "journal_paths": failed_journals,
+            }
+            if failed_run_id:
+                result_dir = failed_run_dir / "scenario-results"
+                result_dir.mkdir(parents=True, exist_ok=True)
+                safe_test_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", scenario_id).strip("._") or "scenario"
+                result_path = result_dir / f"{safe_test_id}-{request_id}.json"
+                blocked["result_path"] = str(result_path)
+                result_path.write_text(json.dumps(blocked, indent=2) + "\n", encoding="utf-8")
+            print("[DEV SCENARIO RESULT] " + json.dumps(
+                blocked, separators=(",", ":")))
+            if getattr(args, "json", False):
+                print(json.dumps(blocked, indent=2))
+            return 2
+
+        import atexit
+        def cleanup_owned_test_run() -> None:
+            if isolated_cleanup.get("result") is not None:
+                return
+            try:
+                isolated_cleanup["result"] = parallel_test_runs.stop_parallel_run(
+                    isolated_test_run["run_id"],
+                    lambda pid: windows_process_identity(
+                        pid, fresh=True, timeout_seconds=10.0))
+            except Exception as cleanup_error:
+                isolated_cleanup["result"] = {
+                    "run_id": isolated_test_run["run_id"],
+                    "status": "cleanup_failed", "error": str(cleanup_error),
+                }
+
+        atexit.register(cleanup_owned_test_run)
+        isolated_cleanup["registered"] = True
+
+        run_dir = Path(str(isolated_test_run["run_dir"]))
+        instances = isolated_test_run.get("instances", [])
+        client = next((row for row in instances
+                       if row.get("instance_id") == "client-01"), {})
+        server = next((row for row in instances
+                       if row.get("instance_id") == "server-01"), {})
+        identity = isolated_test_run.get("build_identity", {})
+        current = {
+            "run_id": isolated_test_run["run_id"],
+            "events_path": str(run_dir / "dev-loop" / "events.jsonl"),
+            "client_journal_path": isolated_test_run.get("client_journal_path", ""),
+            "server_journal_path": isolated_test_run.get("server_journal_path", ""),
+            "run_dir": str(run_dir), "run_alive": True, "client_ready": True,
+            "client_pids": [client.get("pid")] if client.get("pid") else [],
+            "server_pid": server.get("pid"), "map": identity.get("map", desired_map),
+            "launch_mode": str(desired_mode or ""),
+            "running_build": identity.get("build_id", ""),
+            "build_identity": identity,
+        }
+        need_launch = False
+    else:
+        need_launch = (
+            not current.get("run_alive")
+            or not current.get("events_path")
+            or not current.get("client_ready")
+            or not current.get("client_pids")
+        )
+        if desired_map and str(current.get("map", "")) != desired_map:
             need_launch = True
-    if launch_cfg.get("reuse_matching_run") is False:
-        need_launch = True
+        if desired_mode is not None and str(current.get("launch_mode", "")) != str(desired_mode):
+            need_launch = True
+        # A scenario must not run against a stale binary or an older published build.
+        if current.get("latest_build_stale"):
+            need_launch = True
+        if (current.get("latest_successful_build")
+                and current.get("running_build") != current.get("latest_successful_build")):
+            need_launch = True
+        # A requested weapon set must match the live server. Reuse the current run
+        # when it already has that set; otherwise relaunch.
+        if desired_set is not None:
+            current_set = _server_weapon_set(current)
+            if current_set is None or str(current_set) != str(desired_set):
+                need_launch = True
+        if launch_cfg.get("reuse_matching_run") is False:
+            need_launch = True
     if need_launch:
         previous_run_id = str(current.get("run_id", ""))
         payload = {"token": token, "action": "launch", "request_id": request_id + "-launch"}
@@ -6766,7 +7239,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
 
     # If the runner launched a fresh run, read its whole journal (server start,
     # join, initial spawn). If it reused a live run, read only new records.
-    launched_fresh = need_launch
+    launched_fresh = need_launch or isolated_test_run is not None
     journal_paths: list[str] = []
     for candidate in (events_path,
                       str(current.get("client_journal_path") or ""),
@@ -6784,20 +7257,75 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         "weapon_set": desired_set,
     }, "scenario started by control client", request_id)
 
+    perf_cfg = _perf_gate_config(scenario)
+    sampler_process = None
+    if perf_cfg is not None:
+        hint = str(current.get("run_dir") or
+                   (str(Path(events_path).parent.parent) if events_path else ""))
+        client_pids = [pid for pid in (current.get("client_pids") or [])
+                       if isinstance(pid, int) and pid > 0]
+        if hint and hint not in (".", "") and client_pids:
+            sampler_process = start_visible_sampler(Path(hint), client_pids[0], 1.0)
+        if sampler_process is None:
+            print("[DEV PERF GATE] visible-window sampler did not start; "
+                  "the gate will report INCONCLUSIVE", file=sys.stderr)
+        else:
+            atexit.register(stop_visible_sampler, sampler_process)
+
     # Server and client write separate canonical journals. Read all of them so
     # scenario assertions and command delivery can see client/server events.
     records: list[dict] = []
-    cursors = [_JournalCursor(path, start_at_end=not launched_fresh)
-               for path in journal_paths]
+    interesting_events = {
+        "scenario.started", "scenario.step", "scenario.assert", "scenario.finished",
+        "dev-loop.command.request", "dev-loop.command.delivered",
+        "dev-loop.command.host-read", "dev-loop.command.host-dispatched",
+        "terminal.command.received", "terminal.command.resolved",
+        "terminal.command.completed", "terminal.command.unknown",
+        "scenario.playback.completed", "scenario.playback.failed",
+        "game.generation.first_tick", "game.generation.activated",
+        "vehicle.physics.tick", "vehicle.state", "vehicle.profile.applied",
+        "vehicle.entered",
+    }
+    for assertion in scenario.get("assertions", []) or []:
+        if assertion.get("event"):
+            interesting_events.add(str(assertion["event"]))
+        if assertion.get("type") == "spawn_in_bounds":
+            interesting_events.update(("map.server-load-success", "spawn.server-selected"))
+        elif assertion.get("type") == "map_ids_agree":
+            interesting_events.update(("map.server-load-success", "network.map-required",
+                                       "map.load-success"))
+    for step in steps:
+        if step.get("wait_for_event"):
+            interesting_events.add(str(step["wait_for_event"]))
+    first_physics_state = None
+    cursors = [
+        _JournalCursor(
+            path, start_at_end=not launched_fresh,
+            event_filter=interesting_events,
+            first_only_events={"vehicle.physics.tick"})
+        for path in journal_paths
+    ]
 
     def pump() -> None:
+        nonlocal first_physics_state
         for cursor in cursors:
-            records.extend(cursor.read())
+            for record in cursor.read():
+                if record.get("event") == "vehicle.physics.tick":
+                    if first_physics_state is None:
+                        first_physics_state = record
+                        records.append(record)
+                    continue
+                event_name = str(record.get("event", ""))
+                if event_name in interesting_events or event_name.startswith("scenario."):
+                    records.append(record)
 
     def wait_for_event(spec: dict, deadline: float) -> tuple[bool, dict | None]:
         name = str(spec.get("wait_for_event", ""))
         where = spec.get("where") if isinstance(spec.get("where"), dict) else {}
-        start = len(records)
+        # A newly launched scenario has already streamed startup records while
+        # waiting for prior setup events. Reuse that bounded in-memory slice
+        # instead of rescanning multi-megabyte journals for an earlier event.
+        start = 0 if launched_fresh else len(records)
         while time.time() < deadline:
             pump()
             for record in records[start:]:
@@ -6807,15 +7335,6 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                     return True, record
             time.sleep(0.25)
         pump()
-        # A reused run may already have passed the requested lifecycle event
-        # before this scenario started. Accept it from the full run journals.
-        for path in journal_paths:
-            for record in _JournalCursor(path).read():
-                if record.get("event") != name:
-                    continue
-                if all(_field_path(record, key) == value
-                       for key, value in where.items()):
-                    return True, record
         return False, None
 
     def wait_for_playback_terminal(path: str, deadline: float) -> tuple[bool, str]:
@@ -6842,6 +7361,35 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         return False, "playback timeout"
 
     def queue_command(command_text: str, rid: str, deadline: float) -> tuple[bool, str]:
+        if isolated_test_run is not None:
+            try:
+                queued = parallel_test_runs.queue_parallel_command(
+                    isolated_test_run["run_id"], "client-01", command_text)
+            except Exception as error:
+                return False, f"isolated queue rejected: {error}"
+            queued_id = str(queued.get("request_id") or "")
+            start = len(records)
+            delivered = False
+            while time.time() < deadline:
+                pump()
+                for record in records[start:]:
+                    if not _record_request_id(record).startswith(queued_id):
+                        continue
+                    event_name = str(record.get("event", ""))
+                    fields = (record.get("fields")
+                              if isinstance(record.get("fields"), dict) else {})
+                    if event_name == "dev-loop.command.delivered":
+                        delivered = True
+                    elif event_name == "terminal.command.unknown":
+                        return False, f"unknown command: {fields.get('command', command_text)}"
+                    elif event_name == "terminal.command.completed":
+                        if fields.get("success") is True:
+                            return True, ""
+                        return False, f"command handler failed: {fields.get('command', command_text)}"
+                time.sleep(0.2)
+            if not delivered:
+                return False, "isolated command delivery timeout"
+            return False, "isolated command completed without terminal.command.completed"
         try:
             response = _control_send(port, token, {
                 "token": token, "action": "command",
@@ -6958,18 +7506,31 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
 
     pump()
     passed, results = _evaluate_assertions(scenario.get("assertions", []), records, scenario_id)
-    for assertion_result in results:
+    for assertion_index, assertion_result in enumerate(results):
         _append_journal_event(events_path, "scenario.assert", {
             "scenario_id": scenario_id,
+            "assertion_index": assertion_index,
             **assertion_result,
         }, "scenario assertion evaluated", request_id)
 
-    final_passed = bool(passed and execution_ok and not step_failures)
+    actual_map = str(current.get("map", desired_map) or "")
+    map_requirement = "rl_arena" if scenario_id.startswith("rocket_") else ""
+    if map_requirement and actual_map != map_requirement:
+        step_failures.append({
+            "step_id": "launch-map", "kind": "map_mismatch",
+            "expected": map_requirement, "actual": actual_map,
+        })
+
+    final_passed = bool(passed and results and execution_ok and not step_failures)
+    terminal_verdict = ("PASS" if final_passed else
+                        "INCONCLUSIVE" if step_failures or not results or not execution_ok
+                        else "FAIL")
     first_assert_failure = next((r for r in results if not r["passed"]), None)
     _append_journal_event(events_path, "scenario.finished", {
         "scenario_id": scenario_id,
         "request_id": request_id,
         "passed": final_passed,
+        "verdict": terminal_verdict,
         "execution_complete": execution_ok,
         "assertions_evaluated": True,
         "failure_kind": "" if final_passed else ("step" if step_failures else "assertion"),
@@ -6979,14 +7540,249 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         "events_path": events_path,
     }, "scenario terminal verdict", request_id)
 
+    pump()
+    verdict = terminal_verdict
+
+    run_dir = Path(str(current.get("run_dir") or
+                       (Path(events_path).parent.parent if events_path else "")))
+    run_manifest = read_json(run_dir / "run.json") if run_dir else {}
+    build_identity = (current.get("build_identity") or
+                      (current.get("run_metadata") or {}).get("build_identity") or
+                      run_manifest.get("build_identity") or {})
+    if not build_identity and current.get("build_id"):
+        build_identity = {"build_id": current.get("build_id")}
+    game_identity = {
+        "generation": build_identity.get("game_generation"),
+        "revision": build_identity.get("game_revision"),
+        "code_hash": build_identity.get("game_code_hash"),
+        "path": build_identity.get("game_dll"),
+        "sha256": build_identity.get("game_dll_sha256"),
+    }
+    generation_rows = [record for record in records
+                       if record.get("event") in
+                       ("game.generation.first_tick", "game.generation.activated")]
+    if generation_rows:
+        loaded_fields = generation_rows[-1].get("fields")
+        if not isinstance(loaded_fields, dict):
+            loaded_fields = {}
+        game_identity["loaded_generation"] = loaded_fields.get(
+            "generation", loaded_fields.get("game_generation"))
+        game_identity["loaded_event"] = generation_rows[-1].get("_journal_ref")
+    observed_initial_state = None
+    first_drop_state = next((record for record in records
+                             if record.get("event") == "vehicle.drop.fuzz"), None)
+    if first_drop_state:
+        state_fields = first_drop_state.get("fields")
+        if isinstance(state_fields, dict):
+            observed_initial_state = {
+                key: state_fields.get(key) for key in (
+                    "position", "orientation_xyzw", "velocity",
+                    "angular_velocity", "controlled_initial_state", "seed",
+                    "kick_index") if key in state_fields
+            }
+    if first_physics_state:
+        state_fields = first_physics_state.get("fields")
+        if not isinstance(state_fields, dict):
+            state_fields = {}
+        observed_initial_state = observed_initial_state or {
+            key: state_fields.get(key) for key in (
+                "physics_tick", "pose_position_m", "orientation_xyzw",
+                "velocity_mps", "angular_velocity_radps", "support", "wheels",
+            ) if key in state_fields
+        }
+    initial_state = scenario.get("initial_state", launch_cfg.get("initial_state"))
+    supporting_refs = []
+    for assertion_index, assertion_result in enumerate(results):
+        expected_assertion = assertion_result.get("expected") or {}
+        event_name = str(expected_assertion.get("event") or "")
+        matching = [record for record in records
+                    if event_name and record.get("event") == event_name]
+        selected = matching[:1]
+        if len(matching) > 1:
+            selected.append(matching[-1])
+        assert_record = next((record for record in records
+                              if record.get("event") == "scenario.assert"
+                              and _field_path(record, "assertion_index") == assertion_index), None)
+        if assert_record:
+            selected.append(assert_record)
+        for record in selected:
+            reference = record.get("_journal_ref")
+            if reference and reference not in supporting_refs:
+                supporting_refs.append(reference)
+    if first_drop_state and first_drop_state.get("_journal_ref"):
+        if first_drop_state["_journal_ref"] not in supporting_refs:
+            supporting_refs.append(first_drop_state["_journal_ref"])
+    finished_record = next((record for record in reversed(records)
+                            if record.get("event") == "scenario.finished"
+                            and _field_path(record, "request_id") == request_id), None)
+    if finished_record and finished_record.get("_journal_ref"):
+        supporting_refs.append(finished_record["_journal_ref"])
+
+    first_divergence = None
+    if first_assert_failure:
+        failed_index = results.index(first_assert_failure)
+        expected_failure = first_assert_failure.get("expected") or {}
+        failure_event = str(expected_failure.get("event") or "")
+        failure_ref = None
+        if failure_event:
+            for record in records:
+                if (record.get("event") != failure_event or
+                        not _record_matches_where(record, expected_failure.get("where") or {})):
+                    continue
+                field = str(expected_failure.get("field") or "")
+                measured = _field_path(record, field) if field else None
+                bound = expected_failure.get("value")
+                failure_kind = str(expected_failure.get("type") or "")
+                violates = (
+                    failure_kind == "event_field_all_at_most" and
+                    isinstance(measured, (int, float)) and measured > bound
+                ) or (
+                    failure_kind == "event_field_all_at_least" and
+                    isinstance(measured, (int, float)) and measured < bound
+                ) or (
+                    failure_kind == "event_field_at_least" and
+                    isinstance(measured, (int, float)) and measured < bound
+                ) or (
+                    failure_kind == "event_field_at_most" and
+                    isinstance(measured, (int, float)) and measured > bound
+                ) or (
+                    failure_kind == "event_field_equals" and
+                    measured != expected_failure.get("equals")
+                )
+                if violates and record.get("_journal_ref"):
+                    failure_ref = record["_journal_ref"]
+                    break
+        first_divergence = {
+            "stage": "assertion", "assertion_index": failed_index,
+            "expected": first_assert_failure.get("expected"),
+            "observed": first_assert_failure.get("actual"),
+            "journal_references": ([failure_ref] if failure_ref else []) +
+                [reference for reference in supporting_refs
+                 if reference.get("event") == "scenario.assert"],
+        }
+    elif step_failures:
+        failed_step = step_failures[0]
+        failed_step_event = next((record for record in records
+                                  if record.get("event") == "scenario.step"
+                                  and _field_path(record, "step_id") ==
+                                      failed_step.get("step_id")
+                                  and _field_path(record, "passed") is False), None)
+        first_divergence = {
+            "stage": "step", **failed_step,
+            "journal_references": ([failed_step_event.get("_journal_ref")]
+                                   if failed_step_event and failed_step_event.get("_journal_ref")
+                                   else []),
+        }
+
+    result = {
+        "test_id": scenario_id,
+        "scenario_revision": scenario.get("revision") or scenario.get("schema_version"),
+        "request_id": request_id,
+        "run_id": current.get("run_id", ""),
+        "mode": current.get("launch_mode", desired_mode),
+        "map": current.get("map", desired_map),
+        "client_instance_id": "client-01",
+        "server_instance_id": "server-01",
+        "build_identity": {
+            "build_id": build_identity.get("build_id") or current.get("running_build"),
+            "artifact_id": build_identity.get("artifact_id"),
+            "executable": build_identity.get("executable") or build_identity.get("path"),
+            "sha256": build_identity.get("executable_sha256") or build_identity.get("sha256"),
+            "source_generation": build_identity.get("source_generation"),
+            "source_validation": build_identity.get("source_validation"),
+        },
+        "game_dll_identity": game_identity,
+        "initial_state": {
+            "configured": initial_state,
+            "observed": observed_initial_state,
+        },
+        "seed": scenario.get("seed", launch_cfg.get("seed")),
+        "expected_behavior": scenario.get("expected_behavior") or
+            scenario.get("description", ""),
+        "observed_behavior": {
+            "assertions": results,
+            "step_failures": step_failures,
+            "execution_complete": execution_ok,
+        },
+        "verdict": verdict,
+        "supporting_journal_references": supporting_refs,
+        "first_detected_divergence": first_divergence,
+        "journal_paths": {
+            "dev_loop": events_path,
+            "client": current.get("client_journal_path"),
+            "server": current.get("server_journal_path"),
+        },
+    }
+    # Contract aliases requested by the RL handoff. Keep the richer keys above
+    # so existing readers do not break; these are additive and map directly to
+    # the compact result contract.
+    scenario_file = str(getattr(args, "scenario_file", "") or "")
+    result["build_id"] = result["build_identity"].get("build_id")
+    result["game_generation"] = (
+        result["game_dll_identity"].get("loaded_generation")
+        or result["game_dll_identity"].get("generation")
+    )
+    result["source_revision"] = result["build_identity"].get("source_generation")
+    result["result"] = verdict
+    result["expected"] = {
+        "behavior": result["expected_behavior"],
+        "assertions": [r.get("expected") for r in results],
+    }
+    result["observed"] = result["observed_behavior"]
+    result["first_divergence"] = first_divergence
+    result["evidence"] = supporting_refs
+    result["reproduction"] = {
+        "scenario_file": scenario_file,
+        "run_id": result["run_id"],
+        "map": result["map"],
+        "command": (f"python devscripts/dev-loop.py --scenario-file {scenario_file}"
+                    if scenario_file else ""),
+    }
+    result["map_requirement"] = map_requirement
+    if isolated_test_run is not None:
+        result["cleanup"] = isolated_cleanup.get("result")
+        if isolated_cleanup.get("registered"):
+            cleanup_owned_test_run()
+            import atexit as _atexit_cleanup
+            _atexit_cleanup.unregister(cleanup_owned_test_run)
+            result["cleanup"] = isolated_cleanup.get("result")
+    perf_gate = None
+    if perf_cfg is not None:
+        stop_visible_sampler(sampler_process)
+        perf_gate = run_perf_gate_hook(run_dir, str(perf_cfg["scene"]),
+                                       events_path, request_id, scenario_id)
+        result["perf_gate"] = perf_gate
+        print(f"[DEV PERF GATE] status={perf_gate['status']} "
+              f"report={perf_gate.get('report_path') or '-'}")
+        print(f"[DEV PERF GATE] {perf_gate.get('line', '')}")
+    result_dir = run_dir / "scenario-results"
+    safe_test_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", scenario_id).strip("._") or "scenario"
+    result_path = result_dir / f"{safe_test_id}-{request_id}.json"
+    try:
+        result_dir.mkdir(parents=True, exist_ok=True)
+        temporary_result = result_path.with_suffix(result_path.suffix + ".tmp")
+        temporary_result.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary_result, result_path)
+    except OSError as error:
+        result["result_write_error"] = str(error)
+        print("[DEV SCENARIO RESULT] " + json.dumps(result, separators=(",", ":")))
+        print(f"[DEV SCENARIO] unable to write compact result: {error}", file=sys.stderr)
+        return 1
+
     print(f"[DEV SCENARIO] id={scenario_id} passed={final_passed} "
-          f"execution_complete={execution_ok} assertions={len(results)}")
+          f"execution_complete={execution_ok} assertions={len(results)}"
+          + (f" perf_gate={perf_gate['status']}" if perf_gate else ""))
     print(f"[DEV SCENARIO] events={_terminal_file_link(events_path)}")
+    print(f"[DEV SCENARIO RESULT] verdict={verdict} result={result_path}")
     if args.json:
-        print(json.dumps({"scenario_id": scenario_id, "request_id": request_id,
-                          "passed": final_passed, "results": results,
-                          "step_failures": step_failures, "events_path": events_path}, indent=2))
-    return 0 if final_passed else 1
+        print(json.dumps(result, indent=2))
+    exit_code = 0 if final_passed else 1
+    if perf_gate is not None:
+        if perf_gate["status"] == "FAIL":
+            exit_code = 1
+        elif perf_gate["status"] == "INCONCLUSIVE" and exit_code == 0:
+            exit_code = 2
+    return exit_code
 
 
 # ── Process identity, watchdog/daemon ensure, and the visible dashboard ───────

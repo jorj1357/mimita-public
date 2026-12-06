@@ -231,7 +231,7 @@ described here. A vehicle chassis is not a second physics world; a ball is not a
 mode-specific collision solver.
 
 - The server owns authoritative motion and replication.
-- Clients interpolate authoritative bodies and do not run a competing solver.
+- Clients interpolate authoritative bodies and do not run a competing solver. The one presented pose, actor contact, carry, and correction contract are owned by `docs/specs/networking/replicated-entity-pose.md`.
 - Authored map placement and the in-game builder create data for these shared
   bodies; they do not bypass this owner.
 - See `docs/specs/vehicles/vehicles.md` and

@@ -1,0 +1,91 @@
+# issue-601b415c9ecc: Dashboard launch failed while dev-loop control RPC was unresponsive
+
+## Human report (verbatim, immutable)
+
+> can u  launch mimita thru the dashboard on screen and trace why itsn ot working and when u figure it out  add to accumulatd knowledge somehow  exaactl what why brkoe  how u fixed it  and then a test that we run each time afterawrd to prove that it isnt broken whewn we do gui tests
+
+
+## Agent suggestion
+
+### 2026-12-06T18:22:30.782Z — dashboard-launch-investigation
+
+Evidence from 2026-12-06: daemon PID 28496 failed authenticated status RPC 45 times while watcher recovery was blocked by an active run/build; after its normal exit the watcher replaced a loaded-source-hash mismatch and dashboard launch completed in 16.06 s. Proposal for follow-up review: expose daemon health and the watcher preservation reason directly in the dashboard launch result, and distinguish RPC failure from executable/client startup failure. Metric: after a GUI launch request, show accepted/rejected plus failure stage/code within 2 s; when unhealthy, preserve the live game pair and make the recovery blocker visible. The trigger for the original RPC failure remains unknown.
+
+## Review (pass)
+
+### 2026-12-06T18:26:07.451Z — dashboard-launch-investigation
+
+Reviewer: dashboard-launch-investigation
+
+Operational recovery check passed once at 2026-12-06T18:13Z: the fresh dashboard request was accepted in 68.9 ms and reached complete/succeeded in 16,057.8 ms; run 20261206_181335_01 recorded matching server/client build identities, client snapshot application, and the game scene was directly observed on screen. This does not close the issue: the original daemon RPC failure cause remains unknown, and later evidence-watch/PowerShell process discovery could not independently corroborate the PIDs in this environment. Follow the repeat check in docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md after each GUI test.
+
+## Attempt
+
+### 2026-12-06T18:28:55.334Z — dashboard-launch-investigation
+
+Hypothesis: Check whether the successful dashboard run remains live after the visual pass; distinguish an exited client/server from stale dashboard state or failed process discovery.
+Result: unknown
+Build:  generation=0
+Run: 20261206_181335_01
+First error: Later CUA window inventory had no MiMITA window; evidence-watch returned no process, while .dev/state.json retained the old PIDs as alive. CIM/tasklist access was denied, so cause is unknown.
+Evidence: logs/2026-12-06/20261206_181335_01/run.json; .dev/state.json; CUA window inventory; evidence-watch output
+Next: Rerun the post-GUI dashboard launch check when no unrelated run/build is active; investigate any fresh failure at the owning daemon/process observer.
+Lesson: A successful launch timeline and an old online manifest do not prove sustained liveness; require a current visible window and fresh live process rows.
+
+## Assignment
+
+### 2026-12-06T18:45:11.027Z — rl-physics-handoff
+
+Owner: rl-physics-handoff
+
+## Agent suggestion
+
+### 2026-12-06T18:49:26.982Z — rl-physics-handoff
+
+Follow-up trace and repeatable check (rl-physics-handoff, 2026-12-06T18:50Z).
+
+OBSERVED
+1. `authenticated status request failed` is the watcher's 1 s authenticated socket probe (dev-loop-watch.py probe_daemon_status timeout=1.0), not proof the daemon is dead. For daemon 22996 the watcher logged 152 consecutive unresponsive rows while the same daemon still wrote compile results with queue waits up to 782 s. It logged `blocked ... active game run or build; preserved` beside each row by policy.
+2. Daemon exits during/after long saturated builds: 28496 exit 0 at 18:12:19Z (caller unknown); 22996 exit 1 at 18:31:04Z right after a coherence-validation failure (sources changed during build); 11352 exit 1 at 18:43:00Z right after a compile failure (src/audio/music-manager.cpp). The game client also exited code 1 at 18:43:00.931Z with no fatal journal event and no crash artifact. All daemon exit reports say cause unknown.
+3. Recovery: the watcher restarted the daemon. A fresh dashboard `build-or-launch` at 18:46:57Z succeeded: launch 2026-12-06T18:46:57.275Z, server 30740 reused, client 27436 started, visible mimita.exe window, snapshot events present in logs/2026-12-06/20261206_184657/client-01/events.jsonl.
+4. Process scans also failed with [WinError 31] in the same window.
+
+INFERRED, NOT PROVEN
+Host saturation (CPU ~100%, low RAM) during whole-game builds makes the 1 s status probe time out. The low-level starvation/lock trigger is still unknown; the daemon exit causes are unknown.
+
+REPEATABLE CHECK (implemented)
+- devscripts/check-dashboard-launch.py sends the dashboard's own build-or-launch action and fails closed unless: terminal complete/succeeded report; required stages (server start/readiness or server_reuse); online server+client sharing one build ID; fresh network.client.snapshot.applied for that launch; visible top-level MiMITA window owned by the client.
+- Modes: default launch+verify, --check-only (newest report), --force (allow replacing live clients), --json, --timeout.
+- Unit tests: devscripts/quality/test_check_dashboard_launch.py (11 cases, passing).
+- Verified live: --check-only passed on the 18:46:57 launch; it failed closed correctly on the previous half-dead run (client gone) before the launch.
+
+KNOWLEDGE
+Durable record: docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md. A disjoint patch with this evidence was proposed to the current lease owner (proposal-30d3e65c2330); the spec patch is proposal-86ae1551aed9.
+
+## Agent suggestion
+
+### 2026-12-06T18:53:10.348Z — rl-physics-handoff
+
+Follow-up liveness after the 18:46:57 verified launch (rl-physics-handoff).
+
+- The launch passed the complete evidence chain at 18:46-18:48Z (server 30740 reused, client 27436 visible, snapshot events).
+- Client 27436 then exited code 1 at 2026-12-06T18:50:07.919Z, observed_by=watchdog, last event runtime.thread.stopped at 18:50:03.082Z, no crash artifacts, cause unknown. A later --check-only correctly FAILS closed (client window absent), so the pass is point-in-time, not sustained.
+- Daemon 9664 stayed alive but kept failing the 1 s authenticated status probe (52+ rows) during the same saturated-build window; direct probes with timeout=1 timed out 6/6, while the same daemon answered in ~40 ms earlier when idle. This is direct evidence that the 1 s probe is below the busy-daemon status latency, not that authentication is broken.
+- Daemon code path: main() returns 0 after DevLoop.run(); a code-1 exit therefore means an unhandled exception in the daemon. The retained daemon console log (last written 2026-12-04) contains an earlier unhandled PermissionError on build/game/progress.json in print_status, so this crash class is real. Today's tracebacks are not in that log.
+- Smallest next diagnostic: install a daemon excepthook/faulthandler that appends exception type, message, traceback, run_id, and PID to the run-scoped dev-loop journal (or a dedicated daemon-crash file), then reproduce. That converts every future code-1 exit from "cause unknown" into a named cause.
+
+## Agent suggestion
+
+### 2026-12-06T19:00:53.583Z — plan-payload-npc-vertical
+
+Recurrence traced 2026-12-06T18:39-18:55Z. Direct observations: launch 2026-12-06T18:39:01.411Z reached complete/succeeded (run 20261206_183901, build 18:38:57:825327c9, server PID 30740, client PID 29224, visible mimita.exe window, network.client.snapshot.applied). Concurrently game-DLL build build-request-46de88d41507 saturated host CPU at 98-100% (minimum available memory 596 MB). Watcher PID 22564 logged 23 consecutive authenticated status-RPC failures for daemon PID 11352 from 18:40:35 to 18:42:55, each followed by 'blocked ... active game run or build; preserved'. The build failed 18:42:56 compiling src/audio/music-manager.cpp:603 (std::string has no member named string). Client last journal event 18:42:56.452Z; exit code 1 observed 18:43:00.931Z with no crash artifacts. Daemon PID 11352 exited code 1 at 18:43:00.938Z and was restarted as 9664; 9664 reached 64 RPC failures and exited code 1 at 18:55:00Z, restarted as 28136. Three daemon code-1 exits in 24 minutes. Cause gap: the watcher started these daemons with stdout/stderr DEVNULL, so no traceback was kept. Change in progress: dev-loop-watch.py now appends daemon output to .dev/dev-loop-console.log. Added executable post-GUI check devscripts/verify-launch.py (fail-closed daemon RPC, fresh terminal stages, live manifest with matching build, live PIDs, visible window, post-launch snapshot, fresh server journal). Unknowns: the daemon exception cause, whether the client exit follows from the daemon exit, and why the status RPC starves under build load. Also observed stale .dev/state.json run_alive/online rows after the game processes stopped, which kept the watcher preserving the unresponsive daemon.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:02:04.579Z — plan-payload-npc-vertical
+
+Message: `msg-eaa0c2660bc0` (message)
+
+Subject: issue-601b415c9ecc evidence and shared files
+
+You own issue-601b415c9ecc. I traced a recurrence on 2026-12-06T18:39-18:55Z and appended the evidence to the issue. Summary: launch run 20261206_183901 succeeded with a visible window, then during a saturated game-DLL build the daemon had 23 consecutive authenticated status-RPC failures and exited code 1 at 18:43:00.938Z; the client exited code 1 in the same second. Daemon 9664 repeated this (64 failures, exit code 1 at 18:55:00Z). Three daemon code-1 exits in 24 minutes. I hold edit leases on devscripts/dev-loop-watch.py (now appends daemon stdout/stderr to .dev/dev-loop-console.log instead of DEVNULL), devscripts/verify-launch.py (new executable post-GUI check), and the regression doc. Please do not revert those edits; adopt them if you continue. Unknowns remain the daemon exception cause and whether the client exit follows the daemon exit. Ask if you want me to hand off the leases.

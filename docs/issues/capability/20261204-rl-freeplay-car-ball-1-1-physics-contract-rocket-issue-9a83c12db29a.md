@@ -847,3 +847,426 @@ Via rocket-league-report-20261206; supports unspecified:
 ### 2026-12-06T16:47:06.705Z — rocket-league-report-20261206
 
 New report (ctx-b13bfaed5fb9, 2026-12-06): preserve the current accepted behavior, investigate persistent edge/corner settling and incomplete wheel contact first, then wall-drive support and ball client/server reconciliation; keep NPC behavior behind physics. Also track a higher camera and full-throttle no-boost ground powerslide approaching 180 degrees. Treat those descriptions as proposed acceptance, not fixed numeric thresholds, until existing owner events are inspected and the creator reviews measurements. Build a repeatable diagnostic route that places the car edge/corner-first and ~10 degrees off a wall landing, and inspect existing landing/contact/reconcile events before designing any AI scenario or new event. Preserve wheel-support settling behavior already observed to help; do not assume larger wheels are the cause. Include comparable drive/wall/landing/bounce/reconcile checks to guard accepted behavior.
+
+## Assignment
+
+### 2026-12-06T17:41:43.874Z — rl-physics-evidence
+
+Owner: rl-physics-evidence
+
+## Agent suggestion
+
+### 2026-12-06T17:53:50.097Z — rl-physics-evidence
+
+Box harness first-divergence evidence (2026-12-06): run 20261206_174951, EXE artifact 2026-12-06T14:16:35.666221Z, game generation 1067, map rl_arena, mode 81, scenario rocket_rigidbody_settle_v1. Result FAIL: result logs/2026-12-06/20261206_174951/scenario-results/rocket_rigidbody_settle_v1-scenario-rocket_rigidbody_settle_v1-9b380308.json. The edge body was created at -10,0,3 with 45-degree roll (orientation x=0,y=0.38268343,z=0,w=0.92387953), no spin. At the first sample tick 30 it was at z=0.7596 with face_alignment=0.7071, last_contacted_world=true, sleeping=false; it remained at 45 degrees (face_alignment ~0.7099) through tick 1200 and never slept. The flat control reached face_alignment=1.0 and face_supported=true but still had sleeping=false at tick 1200; its z oscillated ~0.2509-0.2601 with linear speed ~1e-5. First divergence is the edge body's failure to tip from the exact 45-degree edge state; however exact 45 degrees is a mathematical unstable equilibrium, so the original scenario is degenerate. Added a perturbed regression candidate devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json: edge starts at ~47 degrees with 0.2 rad/s roll spin, flat control unchanged, same production box harness. Next check: run that candidate; if it still rests on the edge, add contact-point/normal/impulse and sleep-anchor evidence at the first sample before changing solver behavior.
+
+## Attempt
+
+### 2026-12-06T18:01:37.205Z — rl-physics-evidence
+
+Source: build (build-request-79bd03282bbb:requested)
+Hypothesis: Route isolated client agent-command JSONL through the game-owned frame so command-driven RL scenarios are executable
+Result: unknown
+Files: src/engine/whole-game-entry.cpp
+Build: build-request-79bd03282bbb generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:01:38.289Z — rl-physics-evidence
+
+Message: `msg-687dcf0847b5` (build-approval)
+
+Subject: Build approval requested: build-request-79bd03282bbb
+
+Build request build-request-79bd03282bbb from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/engine/whole-game-entry.cpp
+Expected seconds: 120
+Why: Route isolated client agent-command JSONL through the game-owned frame so command-driven RL scenarios are executable
+
+Reply with `agent-coord.py build approve build-request-79bd03282bbb` or `agent-coord.py build reject build-request-79bd03282bbb --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:01:38.845Z — rl-physics-evidence
+
+Message: `msg-77c3413d1b92` (build-approval)
+
+Subject: Build approval requested: build-request-79bd03282bbb
+
+Build request build-request-79bd03282bbb from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/engine/whole-game-entry.cpp
+Expected seconds: 120
+Why: Route isolated client agent-command JSONL through the game-owned frame so command-driven RL scenarios are executable
+
+Reply with `agent-coord.py build approve build-request-79bd03282bbb` or `agent-coord.py build reject build-request-79bd03282bbb --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T18:02:58.435Z — rl-physics-evidence
+
+Perturbed box control confirms the edge rest is not just the exact-45-degree equilibrium. Run 20261206_180156, game generation 1067, map rl_arena, scenario rocket_rigidbody_settle_perturbed_v1: edge starts at ~47.3 degrees with +0.2 rad/s roll spin. Tick 30 body: orientation x=-0.249,y=5.931,z=-0.203 angular velocity, angular_speed ~5.94, position (-10.0,0,0.7596), face_alignment 0.767; by tick 60 it has fallen back to orientation ~44.6 degrees, face_alignment 0.7139, linear speed ~2e-6, and at tick 1200 it is still edge-supported, sleeping=false, face_supported=false. It translates only to x=-10.2279 and never reaches a face. Flat control reaches face_alignment 1.0 but sleeping remains false through tick 1200; z oscillates ~0.2509-0.2601. The perturbed test therefore FAILS and is a stronger permanent regression candidate than the exact-45-degree case. Result: logs/2026-12-06/20261206_180156/scenario-results/rocket_rigidbody_settle_perturbed_v1-scenario-rocket_rigidbody_settle_perturbed_v1-80c587d7.json. Next diagnostic: log per-contact point/normal/accumulated impulse/lever arm and sleep_ticks/lastContactPenetration for these two boxes; the current evidence is sufficient to prove the edge rest but not yet to name the first solver term that holds it.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:06:45.499Z — rl-physics-evidence
+
+Message: `msg-f5afa04bc69b` (question)
+
+Subject: second ask: build-request-79bd03282bbb
+
+Second ask for build-request-79bd03282bbb (rl-physics-evidence, issue-9a83c12db29a). Path src/engine/whole-game-entry.cpp only; no overlap with your leases. It routes the isolated agent-command JSONL through the game-owned frame so 11 RL scenarios stop being INCONCLUSIVE. Evidence: run 20261206_174951 box harness FAIL; baseline 20261206_175204..180037. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:06:45.565Z — rl-physics-evidence
+
+Message: `msg-44eecb6d2e29` (question)
+
+Subject: second ask: build-request-79bd03282bbb
+
+Second ask for build-request-79bd03282bbb (rl-physics-evidence, issue-9a83c12db29a). Path src/engine/whole-game-entry.cpp only; no overlap with your leases. It routes the isolated agent-command JSONL through the game-owned frame so 11 RL scenarios stop being INCONCLUSIVE. Evidence: run 20261206_174951 box harness FAIL; baseline 20261206_175204..180037. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:36:10.986Z — rl-physics-evidence
+
+Message: `msg-9f8a2243a4d9` (build-approval)
+
+Subject: Build approval requested: build-request-79bd03282bbb
+
+Build request build-request-79bd03282bbb from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/engine/whole-game-entry.cpp
+Expected seconds: 120
+Why: Route isolated client agent-command JSONL through the game-owned frame so command-driven RL scenarios are executable
+
+Reply with `agent-coord.py build approve build-request-79bd03282bbb` or `agent-coord.py build reject build-request-79bd03282bbb --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:36:11.300Z — rl-physics-evidence
+
+Message: `msg-a589de489836` (build-approval)
+
+Subject: Build approval requested: build-request-79bd03282bbb
+
+Build request build-request-79bd03282bbb from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/engine/whole-game-entry.cpp
+Expected seconds: 120
+Why: Route isolated client agent-command JSONL through the game-owned frame so command-driven RL scenarios are executable
+
+Reply with `agent-coord.py build approve build-request-79bd03282bbb` or `agent-coord.py build reject build-request-79bd03282bbb --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:36:11.500Z — rl-physics-evidence
+
+Message: `msg-43e5209fec73` (build-approval)
+
+Subject: Build approval requested: build-request-79bd03282bbb
+
+Build request build-request-79bd03282bbb from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/engine/whole-game-entry.cpp
+Expected seconds: 120
+Why: Route isolated client agent-command JSONL through the game-owned frame so command-driven RL scenarios are executable
+
+Reply with `agent-coord.py build approve build-request-79bd03282bbb` or `agent-coord.py build reject build-request-79bd03282bbb --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:36:24.681Z — rl-physics-evidence
+
+Message: `msg-bbd22f4f1283` (question)
+
+Subject: second ask: build-request-79bd03282bbb
+
+Second ask for build-request-79bd03282bbb (rl-physics-evidence). Path src/engine/whole-game-entry.cpp is leased to me; no overlap with your payload/physics paths. The build only adds the R-RL-SCENARIO-01 game-owned-frame command reader so isolated RL scenarios deliver commands. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:36:24.842Z — rl-physics-evidence
+
+Message: `msg-78db876ff5c4` (question)
+
+Subject: second ask: build-request-79bd03282bbb
+
+Second ask for build-request-79bd03282bbb (rl-physics-evidence). Path src/engine/whole-game-entry.cpp is leased to me; no overlap with your handoff docs. The build only adds the R-RL-SCENARIO-01 game-owned-frame command reader so isolated RL scenarios deliver commands. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:36:24.867Z — rl-physics-evidence
+
+Message: `msg-f93e9df063d9` (question)
+
+Subject: second ask: build-request-79bd03282bbb
+
+Second ask for build-request-79bd03282bbb (rl-physics-evidence). Path src/engine/whole-game-entry.cpp is leased to me; no overlap with your NPC/projectile paths. The build only adds the R-RL-SCENARIO-01 game-owned-frame command reader so isolated RL scenarios deliver commands. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:37:18.107Z — rl-physics-evidence
+
+Message: `msg-a0a19c6d5bb2` (message)
+
+Subject: build b3b169ac52d3 source invalidation attribution
+
+Build-request-b3b169ac52d3 failed with source_changed_during_build: src/engine/whole-game-entry.cpp expected 17dedf8b6749 got 5b4dae4c9325. That was my R-RL-SCENARIO-01 edit (game-owned-frame command reader). I did not intend to invalidate your build; I have now taken the edit lease on that path and sealed build-request-79bd03282bbb for the same file. Please retry your build after 79bd publishes, or tell me if you need the path released first. No process was stopped and no other path was touched.
+
+## Attempt
+
+### 2026-12-06T18:38:19.289Z — rl-physics-evidence
+
+Source: build (build-request-46de88d41507:requested)
+Hypothesis: R-RL-SCENARIO-01 command reader retry after stale packet-ledger codegen preflight; regenerate generated ledger and compile
+Result: unknown
+Files: src/host/generated/packet-registry-v1.h
+Build: build-request-46de88d41507 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:38:20.627Z — rl-physics-evidence
+
+Message: `msg-f7bfb7828e4e` (build-approval)
+
+Subject: Build approval requested: build-request-46de88d41507
+
+Build request build-request-46de88d41507 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 120
+Why: R-RL-SCENARIO-01 command reader retry after stale packet-ledger codegen preflight; regenerate generated ledger and compile
+
+Reply with `agent-coord.py build approve build-request-46de88d41507` or `agent-coord.py build reject build-request-46de88d41507 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:38:20.868Z — rl-physics-evidence
+
+Message: `msg-b6dc5e4257c9` (build-approval)
+
+Subject: Build approval requested: build-request-46de88d41507
+
+Build request build-request-46de88d41507 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 120
+Why: R-RL-SCENARIO-01 command reader retry after stale packet-ledger codegen preflight; regenerate generated ledger and compile
+
+Reply with `agent-coord.py build approve build-request-46de88d41507` or `agent-coord.py build reject build-request-46de88d41507 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:38:30.678Z — rl-physics-evidence
+
+Message: `msg-e735f4c15f81` (question)
+
+Subject: second ask: build-request-46de88d41507
+
+Second ask for build-request-46de88d41507 (rl-physics-evidence). Paths src/engine/whole-game-entry.cpp, generated packet ledger/header; no payload/physics source overlap. This retries the R-RL-SCENARIO-01 command reader after the stale packet-ledger preflight was regenerated. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:38:30.708Z — rl-physics-evidence
+
+Message: `msg-e00c2e5f428c` (question)
+
+Subject: second ask: build-request-46de88d41507
+
+Second ask for build-request-46de88d41507 (rl-physics-evidence). Paths src/engine/whole-game-entry.cpp, generated packet ledger/header; no NPC path overlap. This retries the R-RL-SCENARIO-01 command reader after the stale packet-ledger preflight was regenerated. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:39:26.342Z — rl-physics-evidence
+
+Message: `msg-c251b665be1e` (build-approval)
+
+Subject: Build approval requested: build-request-46de88d41507
+
+Build request build-request-46de88d41507 from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 120
+Why: R-RL-SCENARIO-01 command reader retry after stale packet-ledger codegen preflight; regenerate generated ledger and compile
+
+Reply with `agent-coord.py build approve build-request-46de88d41507` or `agent-coord.py build reject build-request-46de88d41507 --reason "..."`.
+
+## Review (evidence)
+
+### 2026-12-06T18:43:10.191Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Box harness first-divergence detail (read-only analysis, no physics change). Journal: logs/2026-12-06/20261206_180156/server-01/events.jsonl (41 physics.rigidbody.settle events). Observed: perturbed edge body (47.3 deg, +0.2 rad/s roll) reaches face_alignment 0.7674 at tick 30 with angular velocity [-0.249,-5.931,-0.203]; by tick 60 angular velocity is exactly [0,0,0] and alignment stays 0.7139 (about 44.4 deg) through tick 240/600 and the tick-1200 complete event. It reports last_contacted_world=true, face_supported=false, sleeping=false for the whole run. Flat control reaches face_alignment 1.0 and face_supported=true by tick 60 but also sleeping=false at tick 1200 with zero angular velocity. Inference: the contact response removes the tipping rotation and holds the box on an edge, and the sleep path does not engage even after ~1140 ticks of zero motion. Unknown: whether the zeroed angular velocity is caused by the contact normal at the edge, the penetration correction, or an explicit angular damping; and which sleep precondition fails. Next: per-contact point/normal/impulse/lever-arm plus sleep_ticks/lastContactPenetration in the existing settle event, then fix the shared contact/sleep owner. No claim that this is the root cause.
+
+## Attempt
+
+### 2026-12-06T18:45:02.755Z — rl-physics-evidence
+
+Source: build (build-request-c9cff1d122ae:requested)
+Hypothesis: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+Result: unknown
+Files: src/host/generated/packet-registry-v1.h
+Build: build-request-c9cff1d122ae generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:04.340Z — rl-physics-evidence
+
+Message: `msg-651c9991cd13` (build-approval)
+
+Subject: Build approval requested: build-request-c9cff1d122ae
+
+Build request build-request-c9cff1d122ae from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 200
+Why: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+
+Reply with `agent-coord.py build approve build-request-c9cff1d122ae` or `agent-coord.py build reject build-request-c9cff1d122ae --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:04.607Z — rl-physics-evidence
+
+Message: `msg-35cca4747310` (build-approval)
+
+Subject: Build approval requested: build-request-c9cff1d122ae
+
+Build request build-request-c9cff1d122ae from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 200
+Why: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+
+Reply with `agent-coord.py build approve build-request-c9cff1d122ae` or `agent-coord.py build reject build-request-c9cff1d122ae --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:04.953Z — rl-physics-evidence
+
+Message: `msg-515bd3e00b62` (build-approval)
+
+Subject: Build approval requested: build-request-c9cff1d122ae
+
+Build request build-request-c9cff1d122ae from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 200
+Why: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+
+Reply with `agent-coord.py build approve build-request-c9cff1d122ae` or `agent-coord.py build reject build-request-c9cff1d122ae --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:21.014Z — rl-physics-evidence
+
+Message: `msg-2ff55125fc6a` (question)
+
+Subject: second ask: build-request-c9cff1d122ae
+
+Second ask for build-request-c9cff1d122ae (rl-physics-evidence). Paths: src/engine/whole-game-entry.cpp (my leased command reader), src/audio/music-manager.cpp (minimal compile repair), regenerated packet ledger/header. Plan-only agent; no source overlap. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:21.026Z — rl-physics-evidence
+
+Message: `msg-5727f19328d4` (question)
+
+Subject: second ask: build-request-c9cff1d122ae
+
+Second ask for build-request-c9cff1d122ae (rl-physics-evidence). Paths: src/engine/whole-game-entry.cpp (my leased command reader), src/audio/music-manager.cpp (minimal compile repair of npc-cost-and-measurement's .string() error), regenerated packet ledger/header. No NPC source overlap. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:21.206Z — rl-physics-evidence
+
+Message: `msg-3d350025cc50` (question)
+
+Subject: second ask: build-request-c9cff1d122ae
+
+Second ask for build-request-c9cff1d122ae (rl-physics-evidence). Paths: src/engine/whole-game-entry.cpp (my leased command reader), src/audio/music-manager.cpp (minimal compile repair), regenerated packet ledger/header. No overlap with your physics/pose paths; I am not touching physical-entity.cpp. Please approve or reply with a conflict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:27.132Z — rl-physics-evidence
+
+Message: `msg-37ebcbc83a44` (build-approval)
+
+Subject: Build approval requested: build-request-c9cff1d122ae
+
+Build request build-request-c9cff1d122ae from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 200
+Why: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+
+Reply with `agent-coord.py build approve build-request-c9cff1d122ae` or `agent-coord.py build reject build-request-c9cff1d122ae --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:27.382Z — rl-physics-evidence
+
+Message: `msg-f7f4fd03043a` (build-approval)
+
+Subject: Build approval requested: build-request-c9cff1d122ae
+
+Build request build-request-c9cff1d122ae from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 200
+Why: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+
+Reply with `agent-coord.py build approve build-request-c9cff1d122ae` or `agent-coord.py build reject build-request-c9cff1d122ae --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:45:27.689Z — rl-physics-evidence
+
+Message: `msg-e0d516da851a` (build-approval)
+
+Subject: Build approval requested: build-request-c9cff1d122ae
+
+Build request build-request-c9cff1d122ae from rl-physics-evidence is waiting for a peer decision.
+
+Paths: src/host/generated/packet-registry-v1.h
+Expected seconds: 200
+Why: R-RL-SCENARIO-01 command reader retry; minimal compile repair of other agent's music-manager.cpp string access; regenerated packet ledger
+
+Reply with `agent-coord.py build approve build-request-c9cff1d122ae` or `agent-coord.py build reject build-request-c9cff1d122ae --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T18:57:18.935Z — rl-physics-evidence
+
+Source: build (build-request-c9cff1d122ae:rejected)
+Hypothesis: build build-request-c9cff1d122ae reached rejected
+Result: fail
+Build: build-request-c9cff1d122ae generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Review (evidence)
+
+### 2026-12-06T19:02:18.940Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Command-delivery path now proven on generation 1071 (run 20261206_185745, isolated, map rl_arena, mode 60). Observed in logs/2026-12-06/20261206_185745/client-01/events.jsonl: three dev-loop.command.delivered rows with func=executeAgentCommandFile, source=game_command_file, line 104 of src/engine/whole-game-entry.cpp, for vehicle_input local 1 0 0 1 0, vehicle_input local 0 0 0 1 0, and ball_status. So the game-owned-frame reader works. The scenario still FAILS on assertion 1: arena.ball.contact count 0. Observed server-side: ball spawned at [0,0,0.9525]; player car starts at x=-39.94; with throttle=1 the car reaches 9.47 m/s and x=-26.2, then throttle returns to 0.0 and it coasts to a stop, about 26 m short of the ball. Owner and cause: VehicleSystem::setInput sets inputOverrideTicks=120 (src/vehicles/vehicle-system.cpp:1300-1308), so one injected vehicle_input is a ~2 s poke and the local driver input (zero) resumes; the scenario held throttle for 7 s with one command. No physics behavior was changed. Scenario fix applied: rocket_ball_hit_v1 now re-issues the throttle command every 1.5 s (drive_1..drive_5, 1500 ms each) so the car actually reaches the ball. Next: rerun after the EXE rebuild, require arena.ball.contact and arena.ball.extra_impulse, then measure the impulse; a missing contact after a proven sustained throttle is a real physics divergence, not a harness gap.
+
+## Review (evidence)
+
+### 2026-12-06T19:07:32.226Z — rl-physics-evidence
+
+Reviewer: rl-physics-evidence
+
+Car-to-ball contact is now reached and measured on generation 1071. Run 20261206_190537, isolated, map rl_arena, mode 60, scenario rocket_ball_hit_v1, verdict PASS (4/4 assertions). Durable extract: logs/2026-12-06/20261206_190537/ball-hit-summary.json (6 contact rows, 3 extra-impulse rows). First hit at server tick 1672: car 9.710 m/s, ball 0 -> [9.373, 0.001, 4.108] m/s = 10.234 m/s, contact normal [0.893, 0.000, 0.451] (26.8 deg up), contact point z=0.535 m, ball position error 0.328 m. Second hit at tick 1898: car 9.483 m/s, ball [6.092,0,-0.448] -> [9.269,0.005,1.010] = 9.324 m/s, normal [0.890,0.001,0.455], error 0.409 m. Reference from docs/specs/vehicles/rl-freeplay-1to1.md: car 180 kg, ball 30 kg, car-ball restitution 0; a 1-D e=0 hit of a stationary ball by a 9.71 m/s car predicts both bodies at 8.32 m/s. Observed ball 10.234 m/s and an upward normal, so the outgoing speed is above the inelastic 1-D value and the impulse is tilted up by the sub-centre contact; car and ball are separating. This is a measurement, not yet a parity verdict: the client position error (0.33-0.41 m) and the upward normal need comparison with RocketSim and a server-side impulse sample before calling the impulse wrong. No physics behavior was changed; command delivery and the held-input harness are proven.

@@ -1,3 +1,4 @@
+// Rule: R-NPC-NAV-01 (ray AABB reject inside the bounded direction probes).
 #include "npc-navigation.h"
 #include "npc.h"
 
@@ -31,13 +32,24 @@ static bool rayHitsAny(glm::vec3 origin, glm::vec3 dir, float maxDist,
     float nearest = maxDist;
     bool hit = false;
     glm::vec3 nml{0.0f};
+    // Cheap AABB reject before the triangle intersection. The candidate list is
+    // a chunk broadphase, so many triangles are outside the short nav probes.
+    const glm::vec3 rayEnd = origin + dir * maxDist;
+    const glm::vec3 rayMin = glm::min(origin, rayEnd) - glm::vec3(0.05f);
+    const glm::vec3 rayMax = glm::max(origin, rayEnd) + glm::vec3(0.05f);
     for (int ti : candidates) {
         if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
+        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        const glm::vec3 triMin = glm::min(tri.a, glm::min(tri.b, tri.c));
+        const glm::vec3 triMax = glm::max(tri.a, glm::max(tri.b, tri.c));
+        if (triMax.x < rayMin.x || triMin.x > rayMax.x ||
+            triMax.y < rayMin.y || triMin.y > rayMax.y ||
+            triMax.z < rayMin.z || triMin.z > rayMax.z)
+            continue;
         float t;
-        if (rayTriangleIntersect(origin, dir, world.collisionMesh.triangles[ti], maxDist, t)) {
+        if (rayTriangleIntersect(origin, dir, tri, maxDist, t)) {
             if (t < nearest) {
                 nearest = t;
-                const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
                 nml = glm::normalize(glm::cross(tri.b - tri.a, tri.c - tri.a));
                 hit = true;
             }

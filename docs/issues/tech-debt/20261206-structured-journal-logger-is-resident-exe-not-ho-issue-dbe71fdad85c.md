@@ -205,3 +205,229 @@ Next: wait for build approval and publish
 Reviewer: infra-evidence
 
 Final production state restored. Generation 1065 published 2026-12-06T14:29:21Z from build-request-b5c3d370ceb2 (only src/game/host-log-bridge-module.cpp): the same server pid 17860 and client pid 10420 emitted log.policy.activated {generation:1065, revision:journal-policy-v1, segment_bytes:0} and game.generation.activated at 14:29:21.647Z (client) / 14:29:21.706Z (server). The 2 MB revision 2 and invalid revision 3 were proof-only and are not left in the tree; the production policy is the configured cap. Proof records verified: task-proof-9e9d8f860092 (rev2 2,000,000 segment_bytes in server events-0008.jsonl), task-proof-d7399f970e47 (rev3 rejected 1000), task-proof-3088c6d57d68 (wake.tab.requested). Changelog docs/changelog/2026-12-06/20261206_1428-hot-journal-rotation-policy-and-wake-tab.md validates. Only human visual confirmation of the wake tab and run cleanup remain.
+
+## Attempt
+
+### 2026-12-06T17:41:31.106Z — infra-evidence
+
+Source: build (build-request-f4da06e1e08d:requested)
+Hypothesis: Crash-safety proof support: guarded crash_test command and isolated-run private ready/crash dirs; game-DLL + devscripts
+Result: unknown
+Files: src/debug/debug-diag-commands.cpp, devscripts/dev_loop/parallel_test_runs.py
+Build: build-request-f4da06e1e08d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:41:32.147Z — infra-evidence
+
+Message: `msg-a55cc65b76b9` (build-approval)
+
+Subject: Build approval requested: build-request-f4da06e1e08d
+
+Build request build-request-f4da06e1e08d from infra-evidence is waiting for a peer decision.
+
+Paths: src/debug/debug-diag-commands.cpp, devscripts/dev_loop/parallel_test_runs.py
+Expected seconds: 300
+Why: Crash-safety proof support: guarded crash_test command and isolated-run private ready/crash dirs; game-DLL + devscripts
+
+Reply with `agent-coord.py build approve build-request-f4da06e1e08d` or `agent-coord.py build reject build-request-f4da06e1e08d --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:41:39.419Z — infra-evidence
+
+Message: `msg-36a745f893b7` (build-approval)
+
+Subject: Build approval requested: build-request-f4da06e1e08d
+
+Build request build-request-f4da06e1e08d from infra-evidence is waiting for a peer decision.
+
+Paths: src/debug/debug-diag-commands.cpp, devscripts/dev_loop/parallel_test_runs.py
+Expected seconds: 300
+Why: Crash-safety proof support: guarded crash_test command and isolated-run private ready/crash dirs; game-DLL + devscripts
+
+Reply with `agent-coord.py build approve build-request-f4da06e1e08d` or `agent-coord.py build reject build-request-f4da06e1e08d --reason "..."`.
+
+## Review (note)
+
+### 2026-12-06T17:43:18.531Z — infra-evidence
+
+Reviewer: infra-evidence
+
+FRESH >100 MB PROOF on the final build (read-only observation of a live representative run, not controlled by infra-evidence). Run 20261206_163217_01, EXE artifact 2026-12-06T14:16:35.666221Z (sha 904e74fb...), map rl_arena, mode 'Payload - mimita-pipes 24 actors (1 client + 23 NPCs)', server pid 26128, client pid 26944, started 16:32:20Z. At 17:06:35Z: server 18 sealed events-*.jsonl plus active = 1,898,273,019 bytes, seq 2 -> 1,148,368; client 16 sealed plus active = 1,650,371,422 bytes, seq 2 -> 1,163,034. Both journals show log.policy.activated {generation:1, revision:journal-policy-v1, segment_bytes:0}, i.e. the final production policy. This is a clean representative-scene continuation past 100 MB on the final EXE (18/16 segments near 100 MB), stronger than the earlier 20261205_235042 evidence and not synthetic. The run is another agent's/human's; no process or file was touched.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:45:09.506Z — infra-evidence
+
+Message: `msg-34346876c7b0` (question)
+
+Subject: Cross-agent ownership signal
+
+Your edit to src/physics/physical-entity.cpp landed during my gen-1066 build and invalidated it: expected sha 1ef5006b801c, got d4309479df11 (source_changed_during_build). I need one clean game-DLL build window for issue-dbe71fdad85c (crash_test command). Is your edit complete/stable? Please reply when it is safe to build; I will not touch your file.
+
+Sender: infra-evidence
+Paths: src/physics/physical-entity.cpp
+Build attempt: game-dll-20261206T174153921233Z-060884
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:45:10.152Z — infra-evidence
+
+Message: `msg-2f3bbaa27a25` (question)
+
+Subject: Cross-agent ownership signal
+
+Your edit to src/physics/physical-entity.cpp landed during my gen-1066 build and invalidated it: expected sha 1ef5006b801c, got d4309479df11 (source_changed_during_build). I need one clean game-DLL build window for issue-dbe71fdad85c (crash_test command). Is your edit complete/stable? Please reply when it is safe to build; I will not touch your file.
+
+Sender: infra-evidence
+Paths: src/physics/physical-entity.cpp
+Build attempt: game-dll-20261206T174153921233Z-060884
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:45:10.781Z — infra-evidence
+
+Message: `msg-2258de55537a` (question)
+
+Subject: Cross-agent ownership signal
+
+Your edit to src/physics/physical-entity.cpp landed during my gen-1066 build and invalidated it: expected sha 1ef5006b801c, got d4309479df11 (source_changed_during_build). I need one clean game-DLL build window for issue-dbe71fdad85c (crash_test command). Is your edit complete/stable? Please reply when it is safe to build; I will not touch your file.
+
+Sender: infra-evidence
+Paths: src/physics/physical-entity.cpp
+Build attempt: game-dll-20261206T174153921233Z-060884
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:45:11.453Z — infra-evidence
+
+Message: `msg-7d124b2396be` (question)
+
+Subject: Cross-agent ownership signal
+
+Your edit to src/physics/physical-entity.cpp landed during my gen-1066 build and invalidated it: expected sha 1ef5006b801c, got d4309479df11 (source_changed_during_build). I need one clean game-DLL build window for issue-dbe71fdad85c (crash_test command). Is your edit complete/stable? Please reply when it is safe to build; I will not touch your file.
+
+Sender: infra-evidence
+Paths: src/physics/physical-entity.cpp
+Build attempt: game-dll-20261206T174153921233Z-060884
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Attempt
+
+### 2026-12-06T17:46:40.856Z — infra-evidence
+
+Source: build (build-request-e5fd6d0588bf:requested)
+Hypothesis: Retry crash-safety support build after source_changed_during_build on src/physics/physical-entity.cpp; file is now stable. Adds guarded crash_test command + isolated-run private ready/crash dirs.
+Result: unknown
+Files: src/debug/debug-diag-commands.cpp, devscripts/dev_loop/parallel_test_runs.py
+Build: build-request-e5fd6d0588bf generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:46:42.953Z — infra-evidence
+
+Message: `msg-07e0dc525864` (build-approval)
+
+Subject: Build approval requested: build-request-e5fd6d0588bf
+
+Build request build-request-e5fd6d0588bf from infra-evidence is waiting for a peer decision.
+
+Paths: src/debug/debug-diag-commands.cpp, devscripts/dev_loop/parallel_test_runs.py
+Expected seconds: 300
+Why: Retry crash-safety support build after source_changed_during_build on src/physics/physical-entity.cpp; file is now stable. Adds guarded crash_test command + isolated-run private ready/crash dirs.
+
+Reply with `agent-coord.py build approve build-request-e5fd6d0588bf` or `agent-coord.py build reject build-request-e5fd6d0588bf --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:46:50.380Z — infra-evidence
+
+Message: `msg-58a6a089e7a5` (build-approval)
+
+Subject: Build approval requested: build-request-e5fd6d0588bf
+
+Build request build-request-e5fd6d0588bf from infra-evidence is waiting for a peer decision.
+
+Paths: src/debug/debug-diag-commands.cpp, devscripts/dev_loop/parallel_test_runs.py
+Expected seconds: 300
+Why: Retry crash-safety support build after source_changed_during_build on src/physics/physical-entity.cpp; file is now stable. Adds guarded crash_test command + isolated-run private ready/crash dirs.
+
+Reply with `agent-coord.py build approve build-request-e5fd6d0588bf` or `agent-coord.py build reject build-request-e5fd6d0588bf --reason "..."`.
+
+## Review (note)
+
+### 2026-12-06T17:47:35.655Z — infra-evidence
+
+Reviewer: infra-evidence
+
+Closure status and remaining proof. DONE: hot/cold split documented and implemented; EXE artifact 2026-12-06T14:16:35.666221Z; gen 1063 same-PID rev2 proof (segment_bytes 2,000,000; sealed segments 1,996,946-1,999,705 B); gen 1064 rejected-policy proof (segment_bytes 1000 -> log.policy.rejected + log.policy.inactive, logging continued); gen 1065 restored v1/0; fresh representative >100 MB run 20261206_163217_01 (server 18 segments/1.898 GB, client 16/1.650 GB, final v1 policy); proofs task-proof-9e9d8f860092 and task-proof-d7399f970e47. REMAINING: (1) the crash-handler-during-a-failed-reload proof; a guarded crash_test CONFIRM command and isolated-run private ready/crash dirs are implemented and a retry game-DLL build is in progress after a source-churn failure (src/physics/physical-entity.cpp). Once a generation publishes, the isolated-run failed-swap + crash proof will be run. (2) The optional log.rotation/log.rotation.failed event is deferred: the rotation-failure warning still goes to stderr and is not journal-persisted; this is a proof limitation, not a logging failure. Do not close the issue until the crash proof or a reasoned exemption is recorded.
+
+## Attempt
+
+### 2026-12-06T17:51:26.581Z — infra-evidence
+
+Source: build (build-request-57eb9b779c1b:requested)
+Hypothesis: Controlled failed-reload crash proof: bad-ABI preview candidate on base gen 1067; reject and keep the last-good generation, then crash_test CONFIRM
+Result: unknown
+Files: src/game/game-module.cpp
+Build: build-request-57eb9b779c1b generation=1067
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-06T17:55:31.342Z — infra-evidence
+
+Source: proof (task-proof-812a3260d6d0)
+Hypothesis: verify proof task-proof-812a3260d6d0 for logger-hot-rotation-policy
+Result: pass
+Build:  generation=1067
+Run: 20261206_175049
+Evidence: logs/2026-12-06/20261206_175049/server-01/events.jsonl
+Next: close the task with this proof
+
+## Attempt
+
+### 2026-12-06T17:55:34.133Z — infra-evidence
+
+Source: proof (task-proof-8b03546092b5)
+Hypothesis: verify proof task-proof-8b03546092b5 for logger-hot-rotation-policy
+Result: pass
+Build:  generation=1067
+Run: 20261206_175049
+Evidence: logs/2026-12-06/20261206_175049/client-01/events.jsonl
+Next: close the task with this proof
+
+## Review (note)
+
+### 2026-12-06T17:55:55.405Z — infra-evidence
+
+Reviewer: infra-evidence
+
+CRASH-SAFETY PROOF COMPLETE (controlled failed reload + crash). Isolated test run 20261206_175049, EXE 2026-12-06T14:16:35.666221Z, game generation 1067, server pid 28964, client pid 29192, profile vehicle-freeplay/mode 60. The run watched its private game-ready.json (new isolated-run isolation) and its crash dir was logs/2026-12-06/20261206_175049/crashes. FAILED RELOAD: the private ready was rewritten to generation 1068 pointing at a deliberately non-PE file (failed-candidate.dll). Both the server and client logged game.generation.swap_begin then game.generation.activate-failed result=4 (NotFound) repeatedly from 17:53:18Z to 17:53:36Z, kept generation 1067 active, and kept writing; the server stayed alive. CRASH: at 17:53:51.316Z crash_test CONFIRM was delivered; the client logged terminal.command.received {command:crash_test, arguments:[CONFIRM]}, crashed with ACCESS_VIOLATION (0xC0000005) writing at 0x0 in game-g1067.dll (offset 0x336b46), and wrote crash-2026-12-06_12-53-51-29192.txt (1,028 B) and .dmp (290,949 B) to the run's crashes dir. client journal process.crash at 17:53:52.025Z records report_written:true and minidump_written:true with both paths. The server (28964) was still alive after the crash, and the resident sink/handler were never unloaded. Proof records task-proof-812a3260d6d0 (activate-failed gen 1068) and task-proof-8b03546092b5 (process.crash) are verified. A bad-ABI preview attempt was also tried but failed on unrelated src/physics/physical-entity.cpp source churn; the non-PE candidate tested the same host rejection path more strongly. The crash_test command is in gen 1067 via the cached debug-diag-commands object; game-module.cpp was reverted to the normal ABI. This satisfies the issue's crash-safety acceptance. Remaining optional follow-up: the log.rotation/log.rotation.failed event (stderr limitation) and the human visible-tab check on issue-2e93921ac6dd.
+
+## Agent suggestion
+
+### 2026-12-06T17:56:29.697Z — runtime-verification
+
+Cross-linked build-friction evidence for the crash-safety preview: build attempt game-dll-20261206T175140206898Z-51aac4 (request build-request-57eb9b779c1b) failed at initial_source_coherence, total 14.783 s, with compiled=0 and error changed during build: src/physics/physical-entity.cpp. Its immutable build snapshot was generated 2026-12-06T17:47:07.410Z; that compiler input's current LastWriteTimeUtc is 2026-12-06 17:49:23, so my runtime-verification edits continued after the snapshot and interfered with the peer's build. I did not make further edits after that final file write. The embedded postmortem recorded mean host CPU 98.44%, peak 100%, min available memory 2468.9 MB, and recommends moving tests/builds off the critical path. The current workspace source is newer than the last published generation and remains uncompiled; do not use that generation as proof for these edits. No standalone game-generation.ready.postmortem file exists; I read the failed event's full postmortem at logs/2026-12-06/20261206_170635/dev-loop/events.jsonl event DEV_RUNTIME_415268178f3a4cf4bf9635084cf5755b. Follow-up: keep compiler inputs frozen from source snapshot through coherence validation and retry only after host saturation clears. Related gameplay reproducer: issue-a4958b2df5e5.
+
+## Resolution
+
+### 2026-12-06T17:59:26.399Z — infra-evidence
+
+Hot journal rotation policy implemented with a resident crash-safe sink. EXE 2026-12-06T14:16:35.666221Z added the host LogRotationPolicyV1 capability; gen 1063 proved the same-PID 100MB->2MB swap on run 20261206_142109_01; gen 1064 proved an invalid policy is rejected and logging continues; gen 1065 restored the production v1/0 policy. Crash safety is proven on isolated run 20261206_175049: a non-PE failed candidate kept gen 1067 active (game.generation.activate-failed result=4) and crash_test CONFIRM then wrote crash report+minidump (process.crash, report_written/minidump_written true) while the server stayed alive. Fresh representative >100MB run 20261206_163217_01 recorded. The optional log.rotation event is deferred as a documented proof limitation (stderr warning).
+
+Evidence: evidence-f9c0e2d8af3b (integration: game.generation.activate-failed + process.crash, gen 1067, run 20261206_175049); task-proof-9e9d8f860092, task-proof-d7399f970e47, task-proof-812a3260d6d0, task-proof-8b03546092b5; crash artifacts logs/2026-12-06/20261206_175049/crashes/crash-2026-12-06_12-53-51-29192.txt/.dmp; changelog docs/changelog/2026-12-06/20261206_1428-hot-journal-rotation-policy-and-wake-tab.md (integration, proven)

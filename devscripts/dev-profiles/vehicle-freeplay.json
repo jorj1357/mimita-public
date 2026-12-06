@@ -2,7 +2,7 @@
   "name": "vehicle-freeplay",
   "launch_mode": 60,
   "launch_visibility": "visible",
-  "map": "arena2",
+  "map": "rl_arena",
   "map_selection": "configured",
   "allowed_maps_file": "config/gamemode-good-maps.json",
   "mode": "vehicle_freeplay",

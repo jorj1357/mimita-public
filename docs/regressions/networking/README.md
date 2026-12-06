@@ -2,7 +2,7 @@
 
 Domain regression index. Each linked record owns its chronology and evidence.
 
-Entries: 18
+Entries: 19
 ---
 
 ## Evidence-backed recurring problems and fixes
@@ -11,6 +11,7 @@ Entries: 18
 |---|---|
 | Packets are rejected, misrouted, truncated, or tied to the wrong session. | Trace construction, transport, validation, and apply with full per-instance identity. |
 | Snapshots stop while a client shows stale state or fails to reconnect. | Log snapshot age and session transitions; make snapshot starvation trigger reconnect independently. |
+| A visible quantity (pose, position, state) has several code owners that disagree. | One presentation/contact rule, one sampled source, and an event that compares the consumers; a second owner is a spec gap. |
 
 ---
 
@@ -139,3 +140,10 @@ Entries: 18
 - Status: ATTEMPTED FIX; build and pinned runtime proof pending
 - Summary: A focused human client emitted melee contact ticks far ahead of the replacement server; its authoritative future-contact validation rejected the claims before damage could apply.
 - Detail: [melee-contact-tick-epoch-REG-2026-11-21.md](melee-contact-tick-epoch-REG-2026-11-21.md)
+
+## Entry 19 — Payload cart pose contract drift (drawn pose vs contact pose vs push rule)
+
+- Recorded: 2026-12-06
+- Status: SPEC + REGRESSION RECORDED; IMPLEMENTATION PHASES PENDING
+- Summary: The cart was drawn at the interpolated pose, blocked actors at the newest received pose, and pushed by a third server axis-snap rule; the legacy sweep and the triangle solver also ran together with different poses. No rule owned a replicated entity pose, so the drift was invisible.
+- Detail: [entity-pose-contract-drift-REG-2026-12-06.md](entity-pose-contract-drift-REG-2026-12-06.md)

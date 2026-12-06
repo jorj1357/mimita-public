@@ -495,6 +495,15 @@ struct ServerGamemodeState
 // Singleton gamemode state for the current server process.
 ServerGamemodeState& serverGamemodeState();
 
+// ── Payload NPC observation telemetry (npc-behavior §19,
+// R-NPC-TELEMETRY-02/03). Read-only helpers so the batched npc.window writer in
+// server-npcs.cpp reuses the payload route projection and return latch instead
+// of duplicating them. routeTotal receives PayloadRuntime::totalDistance;
+// returns the route distance at the nearest authored route point, or -1 when
+// the active mode has no payload route.
+float serverPayloadRouteDistance(const glm::vec3& position, float& routeTotal);
+bool serverPayloadReturnActive(uint32_t actorId);
+
 // Select the active mode's spawn for a newly joining actor when its map
 // spawns are assigned. Returns false until mode spawn setup is ready so the
 // caller can use the generic world spawn picker during startup.

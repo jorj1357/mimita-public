@@ -3,6 +3,8 @@
 * Authoritative server projectile spawn, simulation, damage, and replication.
 * Validates projectile fire requests and owns server-created projectile state.
 * Bridges server projectiles into the shared deterministic physics kernel.
+* Rule: R-SERVER-PROJECTILE-01 (per-tick capsule snapshot, chunk wall-decay,
+* pass-through fast-path telemetry).
 * Does NOT implement client prediction, render interpolation, or input capture.
 * Does NOT own weapon definitions, ammo data, or packet schema definitions.
 * Does NOT create a separate local-play projectile simulation path.
@@ -450,6 +452,15 @@ glm::vec3 playerDamageCenter(const ServerPlayer& player)
     return player.pos + glm::vec3(0.0f, 0.0f, PLAYER_HEIGHT * 0.25f);
 }
 
+// One per-tick actor capsule snapshot shared by every projectile step. Actor
+// positions change once per server tick, so rebuilding them per projectile per
+// substep was pure repetition (24 actors x 12 steps).
+struct CachedActorCapsule {
+    SweptPlayerCapsule cap;
+    int team = -1;
+    bool isPlayer = false;
+};
+
 class ServerProjectileWorldView final : public CollisionWorldView
 {
 public:
@@ -497,6 +508,16 @@ public:
         return (int)mWorld.triangles.size();
     }
 
+    bool pointInsideSolidCell(const glm::vec3& point) const override
+    {
+        if (mWorld.collisionChunkSize <= 0.001f)
+            return false;
+        const glm::ivec3 cell =
+            collisionChunkCoord(point, mWorld.collisionChunkSize);
+        auto it = mWorld.collisionChunks.find(cell);
+        return it != mWorld.collisionChunks.end() && !it->second.empty();
+    }
+
     void queryPlayerCapsulesSwept(const glm::vec3& from,
                                   const glm::vec3& to,
                                   float radius,
@@ -506,66 +527,141 @@ public:
         projectileBounds.min = glm::min(from, to) - glm::vec3(radius);
         projectileBounds.max = glm::max(from, to) + glm::vec3(radius);
 
-        for (const auto& entry : mPlayers)
+        const auto capsuleBoundsOf = [](const SweptPlayerCapsule& cap) {
+            AABB b;
+            b.min = glm::min(cap.a, cap.b) - glm::vec3(cap.radius);
+            b.max = glm::max(cap.a, cap.b) + glm::vec3(cap.radius);
+            return b;
+        };
+
+        // Build the per-tick snapshot once. Key 0 means "current positions" and
+        // is not cached because the caller may be client prediction.
+        static thread_local uint32_t cachedTick = 0xFFFFFFFFu;
+        static thread_local const void* cachedPlayers = nullptr;
+        static thread_local const void* cachedNpcs = nullptr;
+        static thread_local std::vector<CachedActorCapsule> cachedCapsules;
+        if (mTargetTick != 0 &&
+            (cachedTick != mTargetTick || cachedPlayers != &mPlayers ||
+             cachedNpcs != &mNpcs))
         {
-            const ServerPlayer& player = entry.second;
-            if (player.dead)
-                continue;
-            if (mSkipOwner && player.id == mOwnerPlayerId)
-                continue;
-            // Team-based friendly fire filtering: skip friendly players
-            if (!serverFriendlyFireEnabled() && mOwnerTeam >= 0 && player.matchTeam >= 0 && mOwnerTeam == player.matchTeam)
-                continue;
+            cachedTick = mTargetTick;
+            cachedPlayers = &mPlayers;
+            cachedNpcs = &mNpcs;
+            cachedCapsules.clear();
+            cachedCapsules.reserve(mPlayers.size() + mNpcs.size());
 
-            SweptPlayerCapsule cap;
-            cap.playerId = player.id;
-            cap.spawnGeneration = player.spawnGeneration;
-            glm::vec3 targetPos = player.pos;
-            if (mTargetTick != 0)
+            for (const auto& entry : mPlayers)
+            {
+                const ServerPlayer& player = entry.second;
+                if (player.dead)
+                    continue;
+                CachedActorCapsule cached{};
+                cached.isPlayer = true;
+                cached.team = player.matchTeam;
+                cached.cap.playerId = player.id;
+                cached.cap.spawnGeneration = player.spawnGeneration;
+                glm::vec3 targetPos = player.pos;
                 getPositionAtTick(player, mTargetTick, targetPos);
-            const float crouchScale =
-                (player.inputStateFlags & NET_STATE_CROUCHING) != 0
-                    ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
-                    : 1.0f;
-            const float hitHeight = PLAYER_HEIGHT * crouchScale;
-            cap.a = targetPos + glm::vec3(0.0f, 0.0f,
-                                           -hitHeight * 0.5f + PLAYER_RADIUS);
-            cap.b = targetPos + glm::vec3(0.0f, 0.0f,
-                                           hitHeight * 0.5f - PLAYER_RADIUS);
-            cap.radius = PLAYER_RADIUS;
+                const float crouchScale =
+                    (player.inputStateFlags & NET_STATE_CROUCHING) != 0
+                        ? std::clamp(animationRuntimeSettings().crouchHeightScale,
+                                     0.1f, 1.0f)
+                        : 1.0f;
+                const float hitHeight = PLAYER_HEIGHT * crouchScale;
+                cached.cap.a = targetPos + glm::vec3(
+                    0.0f, 0.0f, -hitHeight * 0.5f + PLAYER_RADIUS);
+                cached.cap.b = targetPos + glm::vec3(
+                    0.0f, 0.0f, hitHeight * 0.5f - PLAYER_RADIUS);
+                cached.cap.radius = PLAYER_RADIUS;
+                cachedCapsules.push_back(cached);
+            }
 
-            AABB capsuleBounds;
-            capsuleBounds.min = glm::min(cap.a, cap.b) - glm::vec3(cap.radius);
-            capsuleBounds.max = glm::max(cap.a, cap.b) + glm::vec3(cap.radius);
-            if (overlaps(projectileBounds, capsuleBounds))
-                out.push_back(cap);
+            for (const auto& entry : mNpcs)
+            {
+                const ServerNpc& npc = entry.second;
+                if (npc.health <= 0)
+                    continue;
+                CachedActorCapsule cached{};
+                cached.isPlayer = false;
+                cached.team = npc.matchTeam;
+                cached.cap.playerId = npc.entityId;
+                cached.cap.spawnGeneration = 0;
+                glm::vec3 targetPos = npc.pos;
+                getNpcPositionAtTick(npc, mTargetTick, targetPos);
+                cached.cap.a = targetPos + glm::vec3(
+                    0.0f, 0.0f, -PLAYER_HEIGHT * 0.5f + PLAYER_RADIUS);
+                cached.cap.b = targetPos + glm::vec3(
+                    0.0f, 0.0f, PLAYER_HEIGHT * 0.5f - PLAYER_RADIUS);
+                cached.cap.radius = PLAYER_RADIUS;
+                cachedCapsules.push_back(cached);
+            }
         }
 
-        for (const auto& entry : mNpcs)
+        const auto appendIfEligible = [&](const CachedActorCapsule& cached) {
+            if (cached.isPlayer)
+            {
+                if (mSkipOwner && cached.cap.playerId == mOwnerPlayerId)
+                    return;
+                // Team-based friendly fire filtering: skip friendly players.
+                if (!serverFriendlyFireEnabled() && mOwnerTeam >= 0 &&
+                    cached.team >= 0 && mOwnerTeam == cached.team)
+                    return;
+            }
+            else if (mSkipOwner && cached.cap.playerId == mOwnerNpcId)
+            {
+                return;
+            }
+            if (overlaps(projectileBounds, capsuleBoundsOf(cached.cap)))
+                out.push_back(cached.cap);
+        };
+
+        if (mTargetTick != 0)
         {
-            const ServerNpc& npc = entry.second;
-            if (npc.health <= 0)
-                continue;
-            if (mSkipOwner && npc.entityId == mOwnerNpcId)
-                continue;
-
-            SweptPlayerCapsule cap;
-            cap.playerId = npc.entityId;
-            cap.spawnGeneration = 0;
-            glm::vec3 targetPos = npc.pos;
-            if (mTargetTick != 0)
-                getNpcPositionAtTick(npc, mTargetTick, targetPos);
-            cap.a = targetPos + glm::vec3(0.0f, 0.0f,
-                                        -PLAYER_HEIGHT * 0.5f + PLAYER_RADIUS);
-            cap.b = targetPos + glm::vec3(0.0f, 0.0f,
-                                        PLAYER_HEIGHT * 0.5f - PLAYER_RADIUS);
-            cap.radius = PLAYER_RADIUS;
-
-            AABB capsuleBounds;
-            capsuleBounds.min = glm::min(cap.a, cap.b) - glm::vec3(cap.radius);
-            capsuleBounds.max = glm::max(cap.a, cap.b) + glm::vec3(cap.radius);
-            if (overlaps(projectileBounds, capsuleBounds))
-                out.push_back(cap);
+            for (const CachedActorCapsule& cached : cachedCapsules)
+                appendIfEligible(cached);
+        }
+        else
+        {
+            // Client/prediction path: no tick key, build current capsules.
+            for (const auto& entry : mPlayers)
+            {
+                const ServerPlayer& player = entry.second;
+                if (player.dead)
+                    continue;
+                CachedActorCapsule cached{};
+                cached.isPlayer = true;
+                cached.team = player.matchTeam;
+                cached.cap.playerId = player.id;
+                cached.cap.spawnGeneration = player.spawnGeneration;
+                const float crouchScale =
+                    (player.inputStateFlags & NET_STATE_CROUCHING) != 0
+                        ? std::clamp(animationRuntimeSettings().crouchHeightScale,
+                                     0.1f, 1.0f)
+                        : 1.0f;
+                const float hitHeight = PLAYER_HEIGHT * crouchScale;
+                cached.cap.a = player.pos + glm::vec3(
+                    0.0f, 0.0f, -hitHeight * 0.5f + PLAYER_RADIUS);
+                cached.cap.b = player.pos + glm::vec3(
+                    0.0f, 0.0f, hitHeight * 0.5f - PLAYER_RADIUS);
+                cached.cap.radius = PLAYER_RADIUS;
+                appendIfEligible(cached);
+            }
+            for (const auto& entry : mNpcs)
+            {
+                const ServerNpc& npc = entry.second;
+                if (npc.health <= 0)
+                    continue;
+                CachedActorCapsule cached{};
+                cached.isPlayer = false;
+                cached.team = npc.matchTeam;
+                cached.cap.playerId = npc.entityId;
+                cached.cap.a = npc.pos + glm::vec3(
+                    0.0f, 0.0f, -PLAYER_HEIGHT * 0.5f + PLAYER_RADIUS);
+                cached.cap.b = npc.pos + glm::vec3(
+                    0.0f, 0.0f, PLAYER_HEIGHT * 0.5f - PLAYER_RADIUS);
+                cached.cap.radius = PLAYER_RADIUS;
+                appendIfEligible(cached);
+            }
         }
 
         std::sort(out.begin(), out.end(),
@@ -1808,6 +1904,7 @@ void tickServerProjectiles(SOCKET sock,
     uint64_t playerCapsuleCandidates = 0;
     uint64_t entityCandidates = 0;
     uint32_t entityCandidateMax = 0;
+    uint64_t passThroughFastPath = 0;
     double worstProjectileMs = 0.0;
     double worstSimulationStepMs = 0.0;
     double worstExplosionMs = 0.0;
@@ -1933,6 +2030,8 @@ void tickServerProjectiles(SOCKET sock,
                 playerCapsuleCandidates += step.playerCapsuleCandidateTotal;
                 entityCandidates += step.entityCandidateTotal;
                 entityCandidateMax = std::max(entityCandidateMax, step.entityCandidateMax);
+                if (step.passThroughFastPath)
+                    ++passThroughFastPath;
                 gProjectilePerf.projectileSimUs += (uint64_t)(stepSimMs * 1000.0);
                 gProjectilePerf.triangleQueryCount += step.triangleQueryCount;
                 gProjectilePerf.triangleCandidateTotal += step.triangleCandidateTotal;
@@ -2340,6 +2439,7 @@ void tickServerProjectiles(SOCKET sock,
                            {"player_capsule_candidates", playerCapsuleCandidates},
                            {"entity_candidates", entityCandidates},
                            {"entity_candidate_max", entityCandidateMax},
+                           {"pass_through_fast_path", passThroughFastPath},
                            {"explosion_count", explosions},
                            {"explosion_ms", explosionMs},
                            {"worst_explosion_ms", worstExplosionMs},

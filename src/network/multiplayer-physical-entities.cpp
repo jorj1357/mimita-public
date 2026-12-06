@@ -516,17 +516,23 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
         e->angularVelocity = glm::vec3(entry.angularVelocity[0],
                                        entry.angularVelocity[1],
                                        entry.angularVelocity[2]);
-        // Remote bodies arrive at 20-30 Hz. Render them over the next expected
-        // interval so they move continuously instead of stepping between two
-        // poses, and extrapolate briefly if a packet is late.
+        // Remote bodies arrive at 30 Hz. Render the incoming pose over the
+        // NEXT measured interval so the drawn body trails the newest state by
+        // one interval and moves continuously at the real speed. Deriving the
+        // window from the previous window (which stayed at the 20 ms clamp)
+        // made the body run fast for 20 ms, extrapolate, then snap.
         {
             const double now = physicalStateNowMs();
+            const double measured = e->lastNetworkPoseMs > 0.0
+                ? now - e->lastNetworkPoseMs
+                : 0.0;
             const double span = std::clamp(
-                e->renderPoseEndMs - e->renderPoseStartMs, 20.0, 100.0);
+                measured > 0.0 ? measured : 33.3, 20.0, 100.0);
             e->renderPoseTimed = true;
             e->renderPoseStartMs = now;
             e->renderPoseEndMs = now + span;
             e->lastNetworkPoseMs = now;
+            e->lastStateTick = event->header.tick;
         }
     }
 }

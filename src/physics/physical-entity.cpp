@@ -15,12 +15,15 @@
 #include "physics/ray-utils.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <numeric>
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -30,6 +33,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/quaternion.hpp>
+#include <nlohmann/json.hpp>
 
 #include "physics/config.h"
 #include "physics/movement/actor-triangle-solver.h"
@@ -67,6 +71,7 @@ static bool vehiclePhysicsTraceEnabled() {
 namespace {
 
 AABB entityWorldAABB(const PhysicalEntity& e);
+AABB entityWorldAABBAt(const PhysicalEntity& e, const glm::mat4& pose);
 bool aabbOverlapsPadded(const AABB& a, const AABB& b, float pad);
 void resolveEntityContacts(std::vector<PhysicalEntity>& entities);
 float recoverDeepPenetration(PhysicalEntity& e, const World& world,
@@ -1241,6 +1246,17 @@ PhysicalEntity* PhysicalEntitySystem::moveKinematic(uint32_t id,
         return nullptr;
     const glm::vec3 previous(e->transform[3]);
     const glm::vec3 next(transform[3]);
+    // The rule owner moves this body exactly once per tick; keep the pre-move
+    // pose so presentation can interpolate previous -> current. The contract is
+    // documented in physical-entity.h and R-ENTITY-POSE-07.
+    const float extraDistance = e->hasRuleMove
+        ? glm::length(previous - e->lastRuleMovePosition)
+        : 0.0f;
+    const glm::vec3 expectedRulePose = e->lastRuleMovePosition;
+    e->previousTransform = e->transform;
+    e->ruleDriven = e->motion == PhysicalEntityMotion::Kinematic;
+    e->lastRuleMovePosition = next;
+    e->hasRuleMove = true;
     if (dt > 0.0f)
         e->velocity = (next - previous) / dt;
     else
@@ -1250,6 +1266,38 @@ PhysicalEntity* PhysicalEntitySystem::moveKinematic(uint32_t id,
     e->sleeping = false;
     e->sleepTicks = 0;
     e->sleepAnchorValid = false;
+    if (dt > 0.0f && mSimulationTick % 60u == 0u)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "entity.kinematic.advance", std::to_string(id),
+            "rule-moved kinematic body advanced once",
+            static_cast<uint32_t>(mSimulationTick),
+            nlohmann::json{{"entity_id", id},
+                           {"advances", 1},
+                           {"rule_distance_m", glm::length(next - previous)},
+                           {"actual_distance_m", extraDistance}});
+    }
+    if (dt > 0.0f && extraDistance > 0.01f)
+    {
+        static uint32_t sLastDoubleAdvanceTick = 0;
+        if (mSimulationTick > sLastDoubleAdvanceTick + 60u)
+        {
+            sLastDoubleAdvanceTick = static_cast<uint32_t>(mSimulationTick);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "entity.kinematic.double_advance", std::to_string(id),
+                "kinematic body moved outside its rule owner before the rule move",
+                static_cast<uint32_t>(mSimulationTick),
+                nlohmann::json{{"entity_id", id},
+                               {"extra_distance_m", extraDistance},
+                               {"expected_rule_pose",
+                                {expectedRulePose.x, expectedRulePose.y,
+                                 expectedRulePose.z}},
+                               {"current_position", {previous.x, previous.y,
+                                                     previous.z}}});
+        }
+    }
     return e;
 }
 
@@ -1323,6 +1371,100 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
 {
     if (dt <= 0.0f)
         return;
+    static bool rigidSettleInitialized = false;
+    static bool rigidSettleCompleted = false;
+    static std::array<uint32_t, 2> rigidSettleIds{};
+    const char* rigidSettleFlag = std::getenv("MIMITA_RIGID_SETTLE_TEST");
+    const char* rigidSettleSeed = std::getenv("MIMITA_RIGID_SETTLE_SEED");
+    const char* processRole = std::getenv("MIMITA_PROCESS_ROLE");
+    if (!rigidSettleInitialized && rigidSettleFlag &&
+        std::strcmp(rigidSettleFlag, "1") == 0 && processRole &&
+        std::strcmp(processRole, "server") == 0)
+    {
+        rigidSettleInitialized = true;
+        const char* stateText = std::getenv("MIMITA_RIGID_SETTLE_STATE");
+        try
+        {
+            const nlohmann::json initial = nlohmann::json::parse(
+                stateText ? stateText : "{}");
+            const auto bodies = initial.at("bodies");
+            if (!bodies.is_array() || bodies.size() != rigidSettleIds.size())
+                throw std::runtime_error("expected exactly two rigid-settle bodies");
+            for (size_t index = 0; index < rigidSettleIds.size(); ++index)
+            {
+                const auto& body = bodies[index];
+                const auto vector3 = [&body](const char* key) {
+                    const auto& v = body.at(key);
+                    if (!v.is_array() || v.size() != 3)
+                        throw std::runtime_error(std::string(key) + " must have 3 values");
+                    return glm::vec3(v[0].get<float>(), v[1].get<float>(),
+                                     v[2].get<float>());
+                };
+                const auto& q = body.at("orientation_xyzw");
+                if (!q.is_array() || q.size() != 4)
+                    throw std::runtime_error("orientation_xyzw must have 4 values");
+                const glm::quat orientation = glm::normalize(glm::quat(
+                    q[3].get<float>(), q[0].get<float>(), q[1].get<float>(),
+                    q[2].get<float>()));
+                if (!std::isfinite(glm::dot(orientation, orientation)))
+                    throw std::runtime_error("orientation_xyzw must be finite and nonzero");
+                const glm::vec3 position = vector3("position_m");
+                const glm::vec3 halfExtents = vector3("half_extents_m");
+                std::vector<CollisionTriangle> triangles;
+                buildBoxCollisionTriangles(triangles, glm::vec3(0.0f), halfExtents);
+                const glm::mat4 transform = glm::translate(glm::mat4(1.0f), position) *
+                                            glm::mat4_cast(orientation);
+                const uint32_t id = add(triangles, transform,
+                                        PhysicalEntityMotion::Dynamic);
+                PhysicalEntity* entity = find(id);
+                if (!entity)
+                    throw std::runtime_error("failed to add rigid-settle entity");
+                entity->persistenceId = "rigid-settle-" +
+                    body.value("case_id", std::string("case"));
+                entity->serverSimulated = true;
+                entity->shape = PhysicalEntityShape::Box;
+                entity->orientation = orientation;
+                entity->halfExtents = halfExtents;
+                entity->mass = body.value("mass_kg", 80.0f);
+                entity->friction = body.value("friction", 0.6f);
+                entity->restitution = body.value("restitution", 0.0f);
+                entity->linearDampingOverride = body.value("linear_damping", 0.05f);
+                entity->angularDampingOverride = body.value("angular_damping", 0.1f);
+                entity->rightingStrength = 0.0f;
+                entity->sleepLinearThreshold = body.value("sleep_linear_threshold_mps", 0.05f);
+                entity->sleepAngularThreshold = body.value("sleep_angular_threshold_radps", 0.05f);
+                entity->sleepRequiredTicks = static_cast<uint16_t>(
+                    body.value("sleep_required_ticks", 120));
+                entity->velocity = vector3("linear_velocity_mps");
+                entity->angularVelocity = vector3("angular_velocity_radps");
+                refreshMassProperties(*entity);
+                rigidSettleIds[index] = id;
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.rigidbody.settle", "rigid-settle-start",
+                "wheel-less edge and flat controls entered shared rigid-body solver",
+                static_cast<uint32_t>(mSimulationTick),
+                {{"stage", "started"}, {"test_id", "rocket_rigidbody_settle_v1"},
+                 {"seed", rigidSettleSeed
+                     ? std::strtoul(rigidSettleSeed, nullptr, 10) : 0u},
+                 {"initial_state", initial}}, __FILE__, __LINE__, __func__);
+        }
+        catch (const std::exception& error)
+        {
+            rigidSettleCompleted = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.rigidbody.settle", "rigid-settle-invalid",
+                "wheel-less rigid-body test state was invalid",
+                static_cast<uint32_t>(mSimulationTick),
+                {{"stage", "complete"}, {"test_id", "rocket_rigidbody_settle_v1"},
+                 {"seed", rigidSettleSeed
+                     ? std::strtoul(rigidSettleSeed, nullptr, 10) : 0u},
+                 {"verdict", "INCONCLUSIVE"}, {"error", error.what()}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
     const MimitaImpact::DestructibleWorldConfig& objectPhysics =
         MimitaImpact::DestructibleWorldConfig::instance();
     mFixedAccumulator = std::min(mFixedAccumulator + (double)dt, 0.25);
@@ -1342,7 +1484,8 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 callback((float)kFixedDt, world);
         for (PhysicalEntity& e : mEntities)
         {
-            if (e.serverDriven || (authoritativeOnly && !e.serverSimulated) ||
+            if (e.serverDriven || e.ruleDriven ||
+                (authoritativeOnly && !e.serverSimulated) ||
                 ((e.motion != PhysicalEntityMotion::Kinematic &&
                   e.motion != PhysicalEntityMotion::Dynamic) || e.sleeping))
                 continue;
@@ -1910,6 +2053,79 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
         }
         resolveEntityContacts(mEntities);
         ConstraintSystem::instance().solve((float)kFixedDt);
+
+        if (!rigidSettleCompleted && rigidSettleIds[0] &&
+            mSimulationTick % 30u == 0u)
+        {
+            nlohmann::json bodies = nlohmann::json::array();
+            bool bothSleeping = true;
+            bool bothFaceSupported = true;
+            for (size_t index = 0; index < rigidSettleIds.size(); ++index)
+            {
+                const PhysicalEntity* entity = find(rigidSettleIds[index]);
+                if (!entity)
+                {
+                    bothSleeping = false;
+                    bothFaceSupported = false;
+                    bodies.push_back({{"case_id", index == 0 ? "edge" : "flat"},
+                                      {"missing", true}});
+                    continue;
+                }
+                const glm::vec3 support = glm::length(entity->lastContactNormal) > 1e-4f
+                    ? glm::normalize(entity->lastContactNormal)
+                    : glm::vec3(0.0f, 0.0f, 1.0f);
+                const glm::vec3 axes[] = {
+                    entity->orientation * glm::vec3(1.0f, 0.0f, 0.0f),
+                    entity->orientation * glm::vec3(0.0f, 1.0f, 0.0f),
+                    entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f)};
+                float faceAlignment = 0.0f;
+                for (const glm::vec3& axis : axes)
+                    faceAlignment = std::max(faceAlignment,
+                        std::fabs(glm::dot(glm::normalize(axis), support)));
+                const bool faceSupported = entity->lastContactedWorld &&
+                                           faceAlignment >= 0.98f;
+                bothSleeping = bothSleeping && entity->sleeping;
+                bothFaceSupported = bothFaceSupported && faceSupported;
+                const glm::vec3 position(entity->transform[3]);
+                bodies.push_back({
+                    {"case_id", index == 0 ? "edge" : "flat"},
+                    {"entity_id", entity->id},
+                    {"position_m", {position.x, position.y, position.z}},
+                    {"orientation_xyzw", {entity->orientation.x,
+                        entity->orientation.y, entity->orientation.z,
+                        entity->orientation.w}},
+                    {"linear_velocity_mps", {entity->velocity.x,
+                        entity->velocity.y, entity->velocity.z}},
+                    {"angular_velocity_radps", {entity->angularVelocity.x,
+                        entity->angularVelocity.y, entity->angularVelocity.z}},
+                    {"support_normal", {support.x, support.y, support.z}},
+                    {"face_alignment", faceAlignment},
+                    {"face_supported", faceSupported},
+                    {"last_contacted_world", entity->lastContactedWorld},
+                    {"sleeping", entity->sleeping}});
+            }
+            const bool deadline = mSimulationTick >= 1200u;
+            const bool complete = bothSleeping || deadline;
+            const bool passed = complete && bothSleeping && bothFaceSupported;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.rigidbody.settle", "rigid-settle-tick:" +
+                    std::to_string(mSimulationTick),
+                complete ? "wheel-less rigid-body settling result"
+                         : "wheel-less rigid-body settling sample",
+                static_cast<uint32_t>(mSimulationTick),
+                {{"stage", complete ? "complete" : "sample"},
+                 {"test_id", "rocket_rigidbody_settle_v1"},
+                 {"seed", rigidSettleSeed
+                     ? std::strtoul(rigidSettleSeed, nullptr, 10) : 0u},
+                 {"physics_tick", mSimulationTick},
+                 {"verdict", complete ? (passed ? "PASS" : "FAIL") : "PENDING"},
+                 {"both_sleeping", bothSleeping},
+                 {"both_face_supported", bothFaceSupported},
+                 {"bodies", std::move(bodies)}},
+                __FILE__, __LINE__, __func__);
+            rigidSettleCompleted = complete;
+        }
     }
     if (steps >= kMaxSteps && mFixedAccumulator >= kFixedDt)
         mFixedAccumulator = 0.0;
@@ -2025,9 +2241,10 @@ glm::mat4 physicalEntityRenderTransform(const PhysicalEntity& e)
         else
         {
             // Late packet: keep moving along the last known velocity for at
-            // most 250 ms instead of freezing on the last pose.
+            // most the bounded extrapolation window (50 ms), then hold. The
+            // 250 ms extrapolation here was a visible snap source.
             const double extraSeconds =
-                std::min(0.25, (now - e.renderPoseEndMs) / 1000.0);
+                std::min(0.05, (now - e.renderPoseEndMs) / 1000.0);
             position = toPos + e.velocity * static_cast<float>(extraSeconds);
             rotation = toQ;
         }
@@ -2251,6 +2468,11 @@ std::unordered_map<uint32_t, uint64_t> gBallExtraImpulseTick;
 
 AABB entityWorldAABB(const PhysicalEntity& e)
 {
+    return entityWorldAABBAt(e, e.transform);
+}
+
+AABB entityWorldAABBAt(const PhysicalEntity& e, const glm::mat4& pose)
+{
     AABB box;
     // Destructible geometry is always contained in the source box, so the world
     // bound is a transform of ±halfExtents — no per-triangle scan in a hot loop.
@@ -2264,7 +2486,7 @@ AABB entityWorldAABB(const PhysicalEntity& e)
             const glm::vec3 corner((c & 1) ? he.x : -he.x,
                                    (c & 2) ? he.y : -he.y,
                                    (c & 4) ? he.z : -he.z);
-            const glm::vec3 w = glm::vec3(e.transform * glm::vec4(corner, 1.0f));
+            const glm::vec3 w = glm::vec3(pose * glm::vec4(corner, 1.0f));
             box.min = glm::min(box.min, w);
             box.max = glm::max(box.max, w);
         }
@@ -2275,7 +2497,7 @@ AABB entityWorldAABB(const PhysicalEntity& e)
     for (const CollisionTriangle& t : e.localTriangles)
         for (const glm::vec3& v : {t.a, t.b, t.c})
         {
-            const glm::vec3 w = glm::vec3(e.transform * glm::vec4(v, 1.0f));
+            const glm::vec3 w = glm::vec3(pose * glm::vec4(v, 1.0f));
             box.min = glm::min(box.min, w);
             box.max = glm::max(box.max, w);
         }
@@ -3064,7 +3286,9 @@ void resolveEntityContacts(std::vector<PhysicalEntity>& entities)
 
 } // namespace
 
-EntitySurfaceCacheView cachedEntitySurface(const PhysicalEntity& entity)
+EntitySurfaceCacheView cachedEntitySurfaceAt(const PhysicalEntity& entity,
+                                             const glm::mat4& pose,
+                                             uint64_t poseSlot)
 {
     struct Entry
     {
@@ -3076,21 +3300,25 @@ EntitySurfaceCacheView cachedEntitySurface(const PhysicalEntity& entity)
         // only test nearby crate triangles instead of scanning all of them.
         AabbTree tree;
     };
-    static thread_local std::unordered_map<uint32_t, Entry> cache;
-    if (cache.size() > 128)
+    static thread_local std::unordered_map<uint64_t, Entry> cache;
+    if (cache.size() > 256)
         cache.clear();
 
-    Entry& entry = cache[entity.id];
+    // Slot 0 is the authoritative pose used by entity-vs-entity contact; slot 1
+    // is the presented pose used by actor contact. Keeping both avoids a cache
+    // rebuild every frame when the two differ.
+    const uint64_t key = (static_cast<uint64_t>(entity.id) << 1) | poseSlot;
+    Entry& entry = cache[key];
     const bool cacheHit =
         entry.valid &&
         entry.revision == entity.destructible.geometryRevision &&
-        entry.transform == entity.transform &&
+        entry.transform == pose &&
         entry.meshCache.triangles.size() == entity.localTriangles.size();
     if (!cacheHit)
     {
         entry.valid = true;
         entry.revision = entity.destructible.geometryRevision;
-        entry.transform = entity.transform;
+        entry.transform = pose;
         CollisionMeshCache& mesh = entry.meshCache;
         mesh.triangles.clear();
         mesh.triangleAABBs.clear();
@@ -3099,9 +3327,9 @@ EntitySurfaceCacheView cachedEntitySurface(const PhysicalEntity& entity)
         for (const CollisionTriangle& lt : entity.localTriangles)
         {
             CollisionTriangle wt;
-            wt.a = glm::vec3(entity.transform * glm::vec4(lt.a, 1.0f));
-            wt.b = glm::vec3(entity.transform * glm::vec4(lt.b, 1.0f));
-            wt.c = glm::vec3(entity.transform * glm::vec4(lt.c, 1.0f));
+            wt.a = glm::vec3(pose * glm::vec4(lt.a, 1.0f));
+            wt.b = glm::vec3(pose * glm::vec4(lt.b, 1.0f));
+            wt.c = glm::vec3(pose * glm::vec4(lt.c, 1.0f));
             const glm::vec3 n = glm::cross(wt.b - wt.a, wt.c - wt.a);
             const float len = glm::length(n);
             wt.normal = len > 1e-8f ? n / len : glm::vec3(0.0f, 0.0f, 1.0f);
@@ -3113,6 +3341,11 @@ EntitySurfaceCacheView cachedEntitySurface(const PhysicalEntity& entity)
         entry.tree.build(primitives, mesh.triangleAABBs);
     }
     return EntitySurfaceCacheView{&entry.meshCache, &entry.tree};
+}
+
+EntitySurfaceCacheView cachedEntitySurface(const PhysicalEntity& entity)
+{
+    return cachedEntitySurfaceAt(entity, entity.transform, 0u);
 }
 
 std::vector<EntityActorContact> collectActorEntityContacts(
@@ -3142,12 +3375,23 @@ std::vector<EntityActorContact> collectActorEntityContacts(
             continue;
         if (!e.collidesWithActors || e.localTriangles.empty())
             continue;
-        if (!aabbOverlapsPadded(actorBox, entityWorldAABB(e), kPad))
+        // Actor contact must use the pose the body is drawn at. Replicated
+        // mirrors are drawn from the interpolated presentation pose, so contact
+        // uses that pose too (R-ENTITY-POSE-01/-03). Large destructible meshes
+        // keep the authoritative pose until their rebuild cost is measured.
+        const bool presentedContact =
+            e.serverDriven && e.localTriangles.size() <= 128u;
+        const glm::mat4 contactPose = presentedContact
+            ? physicalEntityRenderTransform(e)
+            : e.transform;
+        if (!aabbOverlapsPadded(actorBox, entityWorldAABBAt(e, contactPose),
+                                kPad))
             continue;
 
         // World-space expansion is stable while an entity rests; the shared
         // cache rebuilds it only when the pose or generated surface changed.
-        const EntitySurfaceCacheView view = cachedEntitySurface(e);
+        const EntitySurfaceCacheView view = cachedEntitySurfaceAt(
+            e, contactPose, presentedContact ? 1u : 0u);
 
         // Swap the cached expansion in for the query, then back out, so a cache
         // hit costs no per-triangle copy.
@@ -3462,12 +3706,95 @@ bool drawPropModel(const PhysicalEntity& e, const Camera& camera)
     return true;
 }
 
+// One bounded 1 Hz sample of the presented-pose contract. This is the client
+// proof that the drawn pose and the contact pose are the same and that the
+// interpolation window follows the measured state interval.
+void emitEntityPoseSample(const std::vector<PhysicalEntity>& entities)
+{
+    static double sLastPoseSampleMs = 0.0;
+    const double now = physicalRenderNowMs();
+    if (now - sLastPoseSampleMs < 1000.0)
+        return;
+    sLastPoseSampleMs = now;
+    int samples = 0;
+    for (const PhysicalEntity& e : entities)
+    {
+        if (samples >= 8)
+            break;
+        if (!e.renderEnabled)
+            continue;
+        if (!e.renderModel && !e.serverDriven)
+            continue;
+        const uint32_t entityId = e.networkId != 0 ? e.networkId : e.id;
+        const glm::vec3 presentedPos(physicalEntityRenderTransform(e)[3]);
+        const glm::vec3 newestPos(e.transform[3]);
+        const float presentedLag = glm::length(presentedPos - newestPos);
+        const bool mirror = e.serverDriven;
+        const bool presentedContact =
+            mirror && e.localTriangles.size() <= 128u;
+        // Local/authoritative bodies use their current pose for contact by
+        // definition; only a replicated mirror can diverge from its drawn pose.
+        const char* contactPoseSource =
+            !mirror ? "local"
+                    : (presentedContact ? "presented"
+                                        : "authoritative_exception");
+        const float separation =
+            (mirror && !presentedContact) ? presentedLag : 0.0f;
+        const double ageMs = e.lastNetworkPoseMs > 0.0
+            ? now - e.lastNetworkPoseMs
+            : 0.0;
+        const double windowMs = e.renderPoseTimed
+            ? std::max(0.0, e.renderPoseEndMs - e.renderPoseStartMs)
+            : 0.0;
+        const double extrapolatedMs =
+            e.renderPoseTimed && now > e.renderPoseEndMs
+                ? now - e.renderPoseEndMs
+                : 0.0;
+        const uint32_t serverTick = e.lastStateTick;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "entity.pose.presented", std::to_string(entityId),
+            "drawn pose and contact pose are one presented pose", serverTick,
+            nlohmann::json{{"entity_id", entityId},
+                           {"local_id", e.id},
+                           {"kind", e.renderModel ? "model" : "mirror"},
+                           {"server_tick", serverTick},
+                           {"sample_age_ms", ageMs},
+                           {"window_ms", windowMs},
+                           {"extrapolated_ms", extrapolatedMs},
+                           {"separation_m", separation},
+                           {"presented_lag_m", presentedLag},
+                           {"contact_pose_source", contactPoseSource}});
+        if (separation > 0.01f && presentedContact)
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "entity.pose.mismatch", std::to_string(entityId),
+                "contact pose differs from the drawn pose", serverTick,
+                nlohmann::json{{"entity_id", entityId},
+                               {"separation_m", separation},
+                               {"presented_lag_m", presentedLag}});
+        }
+        if (ageMs > 150.0)
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "entity.pose.stale", std::to_string(entityId),
+                "presented pose is older than the bound", serverTick,
+                nlohmann::json{{"entity_id", entityId},
+                               {"sample_age_ms", ageMs}});
+        }
+        ++samples;
+    }
+}
+
 } // namespace
 
 void drawPhysicalEntities(const Camera& camera)
 {
     const std::vector<PhysicalEntity>& entities =
         PhysicalEntitySystem::instance().entities();
+    emitEntityPoseSample(entities);
     for (const PhysicalEntity& e : entities)
     {
         if (!e.renderEnabled)

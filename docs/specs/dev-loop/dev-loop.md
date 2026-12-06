@@ -1421,6 +1421,13 @@ contain:
   aligned. A reference must identify the first missing or incorrect transition,
   not only repeat the final failed assertion.
 
+When an event name represents multiple stages, an assertion MUST filter to the
+stage it evaluates with `where`; the first-divergence reference must point to
+that same selected record. A failed `event_field_equals` assertion reports the
+observed value from its first selected record. Scenario execution remains
+explicit and opt-in. Every verdict other than `PASS`, including `INCONCLUSIVE`,
+returns a nonzero process status; missing evidence must never become a pass.
+
 `PASS` requires all declared assertions and identity/readiness gates to pass.
 `FAIL` means a valid pinned run observed a declared behavior violation.
 `BLOCKED` means the requested run could not be started or prerequisites were
@@ -3536,3 +3543,16 @@ metric delta is recorded in the issue.
   verdict, event references, and first divergence, while a separately active
   primary run retains its PID and run ID. Evidence/context: user goal
   (2026-12-06); `issue-dad84e4e7c50`; `issue-82719c273086`.
+
+- 2026-12-06 — Keep full-suite scenario execution opt-in and make every
+  non-`PASS` verdict return nonzero. A scenario that cannot prove its expected
+  behavior must retain `INCONCLUSIVE` in its result; it must not look green to
+  automation. For event names with multiple stages, filter assertions to the
+  expected stage and report the observed field value on failure. Rationale:
+  the suite has not yet demonstrated a measured runtime/resource cost that
+  supports automatic execution, and the current Rocket League sidecars include
+  both genuine physics failures and command-delivery gaps. Falsifiable check:
+  a command-delivery timeout produces an `INCONCLUSIVE` sidecar and nonzero
+  exit; a failed staged event assertion reports the terminal event reference
+  and observed value. Context `ctx-cf662e722261`; issues
+  `issue-dad84e4e7c50`, `issue-a4958b2df5e5`.

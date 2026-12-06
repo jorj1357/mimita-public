@@ -925,10 +925,74 @@ void StructuredLogger::loadConfig() {
                     "storage_limits.per_segment_bytes must not exceed total_log_tree_bytes");
         }
 
+        if (j.contains("telemetry")) {
+            const auto& tel = j["telemetry"];
+            if (!tel.is_object())
+                throw std::runtime_error("telemetry must be an object");
+            auto readInt = [&](const char* key, int fallback, int lo, int hi) {
+                if (!tel.contains(key))
+                    return fallback;
+                const auto& value = tel[key];
+                if (!value.is_number_integer())
+                    throw std::runtime_error(std::string("telemetry.") + key +
+                                             " must be an integer");
+                const int parsed = value.get<int>();
+                if (parsed < lo || parsed > hi)
+                    throw std::runtime_error(std::string("telemetry.") + key +
+                                             " is out of range");
+                return parsed;
+            };
+            cfg.telemetry.npcWindowHz =
+                readInt("npc_window_hz", cfg.telemetry.npcWindowHz, 1, 10);
+            cfg.telemetry.ringSeconds =
+                readInt("npc_ring_seconds", cfg.telemetry.ringSeconds, 5, 300);
+            cfg.telemetry.deepSliceSeconds = readInt(
+                "npc_deep_slice_seconds", cfg.telemetry.deepSliceSeconds, 1, 120);
+            cfg.telemetry.reversalWindowS = readInt(
+                "npc_reversal_window_s", cfg.telemetry.reversalWindowS, 2, 60);
+            if (tel.contains("npc_reversal_net_m")) {
+                const auto& value = tel["npc_reversal_net_m"];
+                if (!value.is_number())
+                    throw std::runtime_error(
+                        "telemetry.npc_reversal_net_m must be a number");
+                const double parsed = value.get<double>();
+                if (!(parsed >= 0.0) || parsed > 100.0)
+                    throw std::runtime_error(
+                        "telemetry.npc_reversal_net_m is out of range");
+                cfg.telemetry.reversalNetM = parsed;
+            }
+            if (tel.contains("npc_stuck_progress_m")) {
+                const auto& value = tel["npc_stuck_progress_m"];
+                if (!value.is_number())
+                    throw std::runtime_error(
+                        "telemetry.npc_stuck_progress_m must be a number");
+                const double parsed = value.get<double>();
+                if (!(parsed >= 0.0) || parsed > 100.0)
+                    throw std::runtime_error(
+                        "telemetry.npc_stuck_progress_m is out of range");
+                cfg.telemetry.stuckProgressM = parsed;
+            }
+            if (tel.contains("npc_journal_mb_per_minute")) {
+                const auto& value = tel["npc_journal_mb_per_minute"];
+                if (!value.is_number())
+                    throw std::runtime_error(
+                        "telemetry.npc_journal_mb_per_minute must be a number");
+                const double parsed = value.get<double>();
+                if (!(parsed > 0.0) || parsed > 10000.0)
+                    throw std::runtime_error(
+                        "telemetry.npc_journal_mb_per_minute is out of range");
+                cfg.telemetry.journalMbPerMinute = parsed;
+            }
+        }
+
         // Limits are launch-time policy. Hot reload may change categories but
-        // must not silently change the active journal ceiling.
+        // must not silently change the active journal ceiling. The NPC journal
+        // budget (R-NPC-TELEMETRY-01) is the same class of run policy; the
+        // window/ring rates remain hot-reloadable.
         if (mInitialized) {
             cfg.storageLimits = mConfig.storageLimits;
+            cfg.telemetry.journalMbPerMinute =
+                mConfig.telemetry.journalMbPerMinute;
         }
         bool vehicleTraceEnabled = false;
         if (j.contains("categories") && j["categories"].is_object() &&
@@ -1792,6 +1856,30 @@ uint64_t StructuredLogger::eventsBytes() const
 
 static std::mutex gEventsWriteMutex;
 
+// Per-event-type accepted bytes/count for the telemetry budget window
+// (npc-behavior §19, R-NPC-TELEMETRY-01/03). Guarded by gEventsWriteMutex and
+// bounded so a dynamic event name cannot grow it without limit.
+struct EventTypeCounter {
+    uint64_t count = 0;
+    uint64_t bytes = 0;
+};
+static std::unordered_map<std::string, EventTypeCounter> gEventTypeStats;
+static constexpr size_t kMaxTrackedEventTypes = 512;
+
+static void recordEventTypeBytes(const nlohmann::json& record,
+                                 uint64_t lineBytes) {
+    const auto it = record.find("event");
+    if (it == record.end() || !it->is_string()) return;
+    const std::string& name = it->get_ref<const std::string&>();
+    auto found = gEventTypeStats.find(name);
+    if (found == gEventTypeStats.end()) {
+        if (gEventTypeStats.size() >= kMaxTrackedEventTypes) return;
+        found = gEventTypeStats.emplace(name, EventTypeCounter{}).first;
+    }
+    ++found->second.count;
+    found->second.bytes += lineBytes;
+}
+
 void StructuredLogger::flushEvents()
 {
     if (!mInitialized || !mEventsFile) return;
@@ -1880,6 +1968,7 @@ bool StructuredLogger::writeJsonLine(const nlohmann::json& record, bool flush)
         mQuotaDroppedRecords.fetch_sub(previouslyDropped, std::memory_order_relaxed);
     mEventsWritten.fetch_add(1, std::memory_order_relaxed);
     mBytesWritten.fetch_add(static_cast<uint64_t>(line.size()), std::memory_order_relaxed);
+    recordEventTypeBytes(record, static_cast<uint64_t>(line.size()));
     journalLock.unlock();
     if (flush) {
         traceAppend("flush_begin");
@@ -1944,6 +2033,7 @@ bool StructuredLogger::tryWriteJsonLine(const nlohmann::json& record, bool flush
         mQuotaDroppedRecords.fetch_sub(previouslyDropped, std::memory_order_relaxed);
     mEventsWritten.fetch_add(1, std::memory_order_relaxed);
     mBytesWritten.fetch_add(static_cast<uint64_t>(line.size()), std::memory_order_relaxed);
+    recordEventTypeBytes(record, static_cast<uint64_t>(line.size()));
     if (flush) {
         std::fflush(mEventsFile);
         mFlushCount.fetch_add(1, std::memory_order_relaxed);
@@ -1951,8 +2041,25 @@ bool StructuredLogger::tryWriteJsonLine(const nlohmann::json& record, bool flush
     return true;
 }
 
-void StructuredLogger::flushThrottled(int catIdx) {
-    auto it = mThrottledBuffers.find(catIdx);
+std::vector<StructuredLogger::EventTypeStat> StructuredLogger::eventTypeStats()
+    const
+{
+    std::vector<EventTypeStat> out;
+    {
+        std::lock_guard<std::mutex> lock(gEventsWriteMutex);
+        out.reserve(gEventTypeStats.size());
+        for (const auto& kv : gEventTypeStats) {
+            EventTypeStat stat;
+            stat.name = kv.first;
+            stat.count = kv.second.count;
+            stat.bytes = kv.second.bytes;
+            out.push_back(std::move(stat));
+        }
+    }
+    return out;
+}
+
+void StructuredLogger::flushThrottled(int catIdx) {    auto it = mThrottledBuffers.find(catIdx);
     if (it == mThrottledBuffers.end() || it->second.lines.empty())
         return;
 

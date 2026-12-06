@@ -4613,20 +4613,25 @@ static void serverPayloadTick(ServerGamemodeState& d,
             d.payloadRuntime.metricsElapsedSeconds;
         emitPayloadTeamMetrics(d, tick, false);
     }
+    float maxCartPenetrationM = 0.0f;
+    int cartContactResolutionCount = 0;
     for (auto& kv : players) {
         ServerPlayer& player = kv.second;
         if (player.dead) continue;
         glm::vec3 resolvedPos;
         glm::vec3 resolvedVel;
         bool resolvedGround = player.onGround;
+        float penetrationM = 0.0f;
         if (MimitaGamemode::payloadResolveActorAgainstCart(
                 d.payloadRuntime, player.pos, player.vel, player.onGround,
                 PLAYER_RADIUS, PLAYER_HEIGHT, resolvedPos, resolvedVel,
-                resolvedGround)) {
+                resolvedGround, &penetrationM)) {
             player.pos = resolvedPos;
             player.vel = resolvedVel;
             player.onGround = resolvedGround;
             player.actorCollisionChanged = true;
+            maxCartPenetrationM = std::max(maxCartPenetrationM, penetrationM);
+            ++cartContactResolutionCount;
         }
     }
     for (Npc& npc : npcSystem.all()) {
@@ -4635,13 +4640,16 @@ static void serverPayloadTick(ServerGamemodeState& d,
         glm::vec3 resolvedPos;
         glm::vec3 resolvedVel;
         bool resolvedGround = npc.body.ground.onGround;
+        float penetrationM = 0.0f;
         if (!MimitaGamemode::payloadResolveActorAgainstCart(
                 d.payloadRuntime, npc.body.pos, npc.body.vel,
                 npc.body.ground.onGround, PLAYER_RADIUS * scale,
                 PLAYER_HEIGHT * scale, resolvedPos, resolvedVel,
-                resolvedGround)) {
+                resolvedGround, &penetrationM)) {
             continue;
         }
+        maxCartPenetrationM = std::max(maxCartPenetrationM, penetrationM);
+        ++cartContactResolutionCount;
         npc.body.pos = resolvedPos;
         npc.body.vel = resolvedVel;
         npc.body.ground.onGround = resolvedGround;
@@ -4651,6 +4659,32 @@ static void serverPayloadTick(ServerGamemodeState& d,
             snapshot->second.pos = resolvedPos;
             snapshot->second.vel = resolvedVel;
             snapshot->second.onGround = resolvedGround;
+        }
+    }
+
+    // Bounded contact proof: one 1 Hz row while the cart objective resolver is
+    // resolving actors. Pose source is the server's authoritative cart pose;
+    // strict penetration means a resting actor is not re-grabbed.
+    {
+        static uint64_t lastEntityContactMs = 0;
+        const uint64_t entityContactNow = nowMs();
+        if (cartContactResolutionCount > 0 &&
+            (lastEntityContactMs == 0 ||
+             entityContactNow - lastEntityContactMs >= 1000)) {
+            lastEntityContactMs = entityContactNow;
+            const glm::vec3 cartVelocity = d.payloadRuntime.cartDelta * 60.0f;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Duel, StructuredLevel::Important,
+                "entity.pose.contact", std::to_string(d.payloadCartEntityId),
+                "actor resolved against the authoritative cart pose",
+                d.currentServerTick,
+                nlohmann::json{
+                    {"entity_id", d.payloadCartEntityId},
+                    {"actor_contacts", cartContactResolutionCount},
+                    {"max_separation_m", maxCartPenetrationM},
+                    {"surface_velocity_mps", {cartVelocity.x, cartVelocity.y,
+                                              cartVelocity.z}},
+                    {"pose_source", "authoritative"}});
         }
     }
 
@@ -4664,18 +4698,12 @@ static void serverPayloadTick(ServerGamemodeState& d,
         lastPayloadTraceMs = payloadTraceNowMs;
         const nlohmann::json cartMatrix =
             payloadTransformColumns(d.payloadRuntime.cartTransform);
-        const glm::mat4 inverseCartTransform =
-            glm::inverse(d.payloadRuntime.cartTransform);
         nlohmann::json actors = nlohmann::json::array();
         constexpr std::size_t kPayloadTraceActorLimit = 64;
         std::size_t sampledActors = 0;
         for (const Npc& npc : npcSystem.all()) {
             if (sampledActors >= kPayloadTraceActorLimit) break;
             ++sampledActors;
-            const glm::vec3 relative = npc.body.pos - d.payloadRuntime.cartPosition;
-            const glm::vec3 cartLocal = glm::vec3(
-                inverseCartTransform * glm::vec4(npc.body.pos, 1.0f));
-            const float actorScale = std::max(0.05f, npc.body.sizeScale);
             const Capsule traceCapsule = npc.body.getCapsule();
             const float traceHeight =
                 glm::length(traceCapsule.b - traceCapsule.a) +
@@ -4699,24 +4727,18 @@ static void serverPayloadTick(ServerGamemodeState& d,
             const bool traceInVolume = traceOnLevel &&
                 MimitaGamemode::payloadActorIntersectsInteractionBox(
                     d.payloadRuntime, traceView);
+            // R-NPC-TELEMETRY-05: keep only the compact per-actor summary.
+            // Position/velocity moved to the batched npc.window; grounding,
+            // cart-local pose and capsule detail belong to npc.window or the
+            // verbose tier, not the default 1 Hz cart trace.
+            uint32_t traceFlags = 0;
+            if (traceInVolume) traceFlags |= 1u;
+            if (!traceOnLevel) traceFlags |= 2u;
             actors.push_back(nlohmann::json{
                 {"id", npc.id},
-                {"role", npc.actorPresetId},
-                {"origin_position", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}},
-                {"cart_relative_world", {relative.x, relative.y, relative.z}},
-                {"cart_local_position", {cartLocal.x, cartLocal.y, cartLocal.z}},
-                {"velocity", {npc.body.vel.x, npc.body.vel.y, npc.body.vel.z}},
-                {"size_scale", npc.body.sizeScale},
-                {"capsule_radius_m", PLAYER_RADIUS * actorScale},
-                {"capsule_height_m", PLAYER_HEIGHT * actorScale},
-                {"payload_in_volume", traceInVolume},
-                {"payload_level_delta_m", traceLevelDelta},
-                {"payload_returning", !traceOnLevel},
-                {"grounded", npc.body.ground.onGround},
-                {"stable_grounded", npc.body.ground.stableOnGround},
-                {"world_contact", npc.body.ground.hasWorldContact},
-                {"support_entity", npc.body.collision.supportEntityId},
-                {"health", npc.body.currentHp}});
+                {"dz", traceLevelDelta},
+                {"in_volume", traceInVolume},
+                {"flags", traceFlags}});
         }
         const glm::vec3 cartVelocity = d.payloadRuntime.cartDelta * 60.0f;
         StructuredLogger::instance().writeEvent(
@@ -4750,6 +4772,31 @@ static void serverPayloadTick(ServerGamemodeState& d,
                            {"npc_samples_truncated",
                             npcSystem.all().size() > kPayloadTraceActorLimit},
                            {"npcs", std::move(actors)}},
+            __FILE__, __LINE__, __FUNCTION__);
+        // R-NPC-TELEMETRY-03: one-second cart summary. This is the payload
+        // semantic tier; per-actor detail stays in npc.window and the trimmed
+        // cart trace above.
+        const float routeTotal = d.payloadRuntime.totalDistance;
+        const float routeDistance = d.payloadRuntime.distanceTravelled;
+        const float routePercent = routeTotal > 0.0f
+            ? 100.0f * routeDistance / routeTotal
+            : 0.0f;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "payload.cart-summary", std::to_string(d.duelId),
+            "one-second payload cart state", tick,
+            nlohmann::json{
+                {"cart", {d.payloadRuntime.cartPosition.x,
+                          d.payloadRuntime.cartPosition.y,
+                          d.payloadRuntime.cartPosition.z}},
+                {"speed_mps", glm::length(cartVelocity)},
+                {"distance_m", routeDistance},
+                {"route_total_m", routeTotal},
+                {"percent", routePercent},
+                {"attackers", d.payloadRuntime.attackers},
+                {"defenders", d.payloadRuntime.defenders},
+                {"in_box", d.payloadRuntime.checkpointReached},
+                {"blocked", d.payloadRuntime.blocked}},
             __FILE__, __LINE__, __FUNCTION__);
     }
 
@@ -8614,6 +8661,26 @@ void refreshPayloadGuardPlan(const World& world,
 
 } // namespace
 
+// ── Payload NPC observation telemetry (npc-behavior §19,
+// R-NPC-TELEMETRY-02/03). One owner for the route projection and the return
+// latch so the npc.window writer does not repeat either formula.
+float serverPayloadRouteDistance(const glm::vec3& position, float& routeTotal)
+{
+    const auto& rt = serverGamemodeState().payloadRuntime;
+    routeTotal = rt.totalDistance;
+    const int index = nearestPayloadRouteIndex(rt, position);
+    if (index < 0 ||
+        static_cast<std::size_t>(index) >= rt.cumulativeDistances.size())
+        return -1.0f;
+    return rt.cumulativeDistances[static_cast<std::size_t>(index)];
+}
+
+bool serverPayloadReturnActive(uint32_t actorId)
+{
+    const auto it = gPayloadReturnActive.find(actorId);
+    return it != gPayloadReturnActive.end() && it->second;
+}
+
 // ── TeamBrain tick ─────────────────────────────────────────────────────
 // Advances the two team brains from the authoritative objective/site state and
 // pushes objective context onto each NPC so its utility brain can choose
@@ -9730,39 +9797,9 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                 glm::length(glm::vec2(objPos.x - npc.body.pos.x,
                                       objPos.y - npc.body.pos.y)) <= 3.0f;
         }
-        if (payloadObjective && (tick % 60u == npc.id % 60u)) {
-            const char* contact = "none";
-            if (npc.body.collision.supportEntityId != 0) {
-                contact = npc.body.collision.supportEntityId ==
-                        d.payloadCartEntityId
-                    ? "cart" : "actor";
-            }
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::NpcMovement, StructuredLevel::Important,
-                "payload.npc-home", std::to_string(npc.id), "sampled_home",
-                tick,
-                nlohmann::json{
-                    {"actor", npc.id},
-                    {"team", team},
-                    {"position", {npc.body.pos.x, npc.body.pos.y,
-                                  npc.body.pos.z}},
-                    {"cart", {d.payloadRuntime.cartPosition.x,
-                              d.payloadRuntime.cartPosition.y,
-                              d.payloadRuntime.cartPosition.z}},
-                    {"distance3d_m",
-                     glm::length(npc.body.pos -
-                                 d.payloadRuntime.cartPosition)},
-                    {"in_volume", ctx.atObjective},
-                    {"level_delta_m", payloadLevelDelta},
-                    {"home_target", {d.payloadRuntime.cartPosition.x,
-                                     d.payloadRuntime.cartPosition.y,
-                                     d.payloadRuntime.cartPosition.z}},
-                    {"travel_slot", {ctx.travelSlot.x, ctx.travelSlot.y,
-                                     ctx.travelSlot.z}},
-                    {"returning", payloadReturning},
-                    {"contact", contact},
-                    {"engage_target", npc.serverTargetId}});
-        }
+        // R-NPC-TELEMETRY-05: payload.npc-home is folded into the batched
+        // npc.window writer (src/network/server-npcs.cpp). Do not emit a second
+        // per-actor per-second record for the same quantities.
         // A Terrorist carrying the bomb can plant inside a site.
         const int actorSiteIndex = MapConfigRegistry::instance().siteIndexAt(npc.body.pos);
         const glm::vec3 objectiveAnchor =

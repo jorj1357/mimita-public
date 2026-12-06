@@ -4,30 +4,93 @@
   "description": "Infinite-boost drive into the orange goal back. The goal back is a curved profile (floor -> inward bulge -> ceiling), so the car must be able to drive up it instead of stopping on a box corner. Acceptance: at least one goal-interior wall/transition sample, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held.",
   "launch": {
     "launch_mode": 60,
-    "map": "arena2",
-    "visibility": "visible",
-    "reuse_matching_run": true
+    "map": "rl_arena",
+    "visibility": "headless",
+    "reuse_matching_run": true,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
   },
   "setup": [
-    {"id": "profile", "wait_for_event": "vehicle.profile.applied", "timeout_seconds": 60},
-    {"id": "seated", "wait_for_event": "vehicle.entered", "timeout_seconds": 60},
-    {"id": "settle", "wait_seconds": 1}
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
   ],
   "steps": [
-    {"id": "goal-test", "command": "va_goal_test", "delay_ms_after": 1000},
-    {"id": "probe", "command": "jitter_probe", "args": ["8"], "delay_ms_after": 500},
-    {"id": "drive", "wait_seconds": 6},
-    {"id": "stop", "command": "va_boost_hold", "args": ["off"], "delay_ms_after": 500},
-    {"id": "verdict", "wait_for_event": "jitter.verdict", "timeout_seconds": 20}
+    {
+      "id": "goal-test",
+      "command": "va_goal_test",
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "probe",
+      "command": "jitter_probe",
+      "args": [
+        "8"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "drive",
+      "wait_seconds": 6
+    },
+    {
+      "id": "stop",
+      "command": "va_boost_hold",
+      "args": [
+        "off"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "verdict",
+      "wait_for_event": "jitter.verdict",
+      "timeout_seconds": 20
+    }
   ],
   "assertions": [
-    {"type": "event_present", "event": "jitter.verdict"},
-    {"type": "event_present", "event": "vehicle.testrun"},
-    {"type": "event_absent", "event": "vehicle.jitter"},
-    {"type": "event_absent", "event": "vehicle.penetration"},
-    {"type": "event_absent", "event": "vehicle.out_of_world"},
-    {"type": "event_absent", "event": "vehicle.rest.tilted"},
-    {"type": "event_field_count_at_least", "event": "vehicle.state", "field": "boost_input", "equals": 1, "minimum": 20}
+    {
+      "type": "event_present",
+      "event": "jitter.verdict"
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.testrun"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.jitter"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.penetration"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.out_of_world"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.rest.edge"
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.state",
+      "field": "boost_input",
+      "equals": 1,
+      "minimum": 20
+    }
   ],
-  "timeout_seconds": 120
+  "timeout_seconds": 120,
+  "expected_behavior": "Infinite-boost drive into the orange goal back. The goal back is a curved profile (floor -> inward bulge -> ceiling), so the car must be able to drive up it instead of stopping on a box corner. Acceptance: at least one goal-interior wall/transition sample, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held."
 }

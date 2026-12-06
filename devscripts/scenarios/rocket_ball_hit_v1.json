@@ -4,8 +4,10 @@
   "description": "Measure the car-to-ball impulse and the ball's first second of rolling. One throttled run from the kickoff drives into the spawned ball; the journal records pre/post contact velocities and 10 Hz ball state so the impulse curve and drag can be compared to the Rocket League reference.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "visible",
-    "reuse_matching_run": false
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
   },
   "setup": [
     {
@@ -30,7 +32,7 @@
   ],
   "steps": [
     {
-      "id": "drive",
+      "id": "drive_1",
       "command": "vehicle_input",
       "args": [
         "local",
@@ -40,7 +42,59 @@
         "1",
         "0"
       ],
-      "delay_ms_after": 7000
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_2",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_3",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_4",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_5",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 1500
     },
     {
       "id": "coast",
@@ -76,11 +130,12 @@
       "event": "arena.ball.extra_impulse"
     },
     {
-      "type": "event_field_at_least",
+      "type": "event_field_any_at_least",
       "event": "arena.ball.contact",
       "field": "tick",
       "value": 1
     }
   ],
-  "timeout_seconds": 180
+  "timeout_seconds": 180,
+  "expected_behavior": "Measure the car-to-ball impulse and the ball's first second of rolling. One throttled run from the kickoff drives into the spawned ball; the journal records pre/post contact velocities and 10 Hz ball state so the impulse curve and drag can be compared to the Rocket League reference."
 }

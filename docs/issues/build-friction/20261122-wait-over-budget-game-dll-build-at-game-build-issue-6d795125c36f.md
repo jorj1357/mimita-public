@@ -37,3 +37,9 @@ Verdict: not-wedged-policy-miscalibrated. No code fix claimed here. Recommended 
 
 related_build: game-dll-20261122T055224056464Z-80d87f
 evidence: {'text': 'Attribution: in-flight attempt generation 462 succeeded in 101.696s (worker 73.37s); evidence recorded generation 459/build_id 2026-11-22T02:37:06.972018Z was stale. Timing corpus n=199 p50=131.9s; 63.8% over 60s. 75 non-closed duplicate-title wait issues.'}
+
+## Scheduled independent review
+
+### 2026-12-06T18:58:22.744Z — wait-build-1071
+
+A bounded independent review was queued as wake wake-96320a9a4c0d after 1559 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

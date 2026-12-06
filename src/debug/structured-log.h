@@ -106,6 +106,21 @@ struct StructuredLogConfig {
         uint64_t perSegmentBytes = 100000000ULL;
         uint64_t totalLogTreeBytes = 1000000000ULL;
     } storageLimits;
+
+    // NPC observation telemetry contract (npc-behavior §19,
+    // R-NPC-TELEMETRY-01). The journal budget is launch-time policy like the
+    // storage limits; the window/ring rates may hot-reload.
+    struct Telemetry {
+        int npcWindowHz = 1;
+        double journalMbPerMinute = 1.5;
+        int ringSeconds = 20;
+        int deepSliceSeconds = 10;
+        // R-NPC-TELEMETRY-02/03 thresholds. The spec names these as proposed
+        // numbers; the values live here so no behavior source hides a literal.
+        double reversalNetM = 1.0;
+        int reversalWindowS = 10;
+        double stuckProgressM = 0.5;
+    } telemetry;
 };
 
 enum class StructuredCategory {
@@ -273,6 +288,21 @@ public:
     // Returns and optionally clears write-path counters so performance windows
     // can show whether logging itself consumed the frame budget.
     IoStats ioStats(bool reset = false);
+
+    // One accepted journal event type's contribution to the current process
+    // journal. Used by the 1 Hz npc.telemetry-window budget event
+    // (R-NPC-TELEMETRY-01/03) so the top journal families are visible without
+    // a second reader or a C++-side full scan.
+    struct EventTypeStat {
+        std::string name;
+        uint64_t count = 0;
+        uint64_t bytes = 0;
+    };
+
+    // Snapshot of every accepted event type's cumulative count and bytes in
+    // this process. The caller computes per-window deltas; used by the 1 Hz
+    // npc.telemetry-window budget event (R-NPC-TELEMETRY-01/03).
+    std::vector<EventTypeStat> eventTypeStats() const;
 
 private:
     StructuredLogger() = default;

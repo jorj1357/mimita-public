@@ -40,6 +40,7 @@ from devscripts.game_build_worker import (  # noqa: E402
     dependency_relative,
     identity_provider_text,
     identity_text,
+    live_source_drift,
     remember_dependency_tokens,
     verify_live_sources,
     write_identity_if_changed,
@@ -543,6 +544,22 @@ class LiveSourceCoherenceTests(unittest.TestCase):
         errors = verify_live_sources(self.root, [self.entry])
         self.assertEqual(len(errors), 1)
         self.assertIn("live source missing", errors[0])
+
+    def test_drift_is_structured_for_snapshot_publish(self) -> None:
+        self.path.write_bytes(b"two\n")
+        drift = live_source_drift(self.root, [self.entry])
+        self.assertEqual(len(drift), 1)
+        self.assertEqual(drift[0]["path"], "src/a.cpp")
+        self.assertEqual(drift[0]["reason"], "changed")
+        self.assertEqual(drift[0]["expected_sha256"], self.entry["sha256"])
+        self.assertEqual(drift[0]["actual_sha256"],
+                         hashlib.sha256(b"two\n").hexdigest())
+
+    def test_missing_drift_is_structured(self) -> None:
+        self.path.unlink()
+        drift = live_source_drift(self.root, [self.entry])
+        self.assertEqual(len(drift), 1)
+        self.assertEqual(drift[0]["reason"], "missing")
 
 
 if __name__ == "__main__":

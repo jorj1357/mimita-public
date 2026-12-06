@@ -99,7 +99,105 @@ above 50 ms; `npc.budget.window` with `deferred > 0` for authoritative actors.
 Falsifier: a 24-actor payload run whose `server.tick.rate` stays below 59 Hz
 while every emitted window reports `reconciles=true`.
 
+### R-NPC-RELEVANCE-01 - Per-actor relevance cadence
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | server NPC simulation | npc-server-perf; `src/npc/npc.cpp`, `src/npc/npc-navigator.cpp` | - | 2026-12-06 |
+
+The server MUST classify each living actor into a relevance tier and simulate it
+at that tier's cadence. Hot actors (near a human player, in combat, recently
+damaged, or contesting the group objective) MUST run full authoritative
+movement, collision, and damage at 60 Hz. Warm actors MAY run AI at a reduced
+cadence with cheap collision. Cold actors (outside the wake radius, not in
+combat) MUST run AI and collision at 1-2 Hz but MUST advance along their cached
+path every tick so snapshots stay smooth. A cold actor MUST NOT deal damage;
+damage, player proximity, an objective change, or route end MUST wake it before
+it can interact. A wake MUST blend from the path position, never teleport a
+visible actor.
+
+Numbers: proposed: `hot_radius_m`, `warm_radius_m`, `wake_radius_m`,
+`warm_hz`, `cold_hz` (`config/npc-lod.json`).
+Good events: `npc.lod.window` with hot/warm/cold counts and updates per second;
+`server.world-phase-window` with `npc_sim_ms` inside the tick budget.
+Bad events: a cold actor damages a player; a hot actor misses a 60 Hz
+collision; `npc.slow-update` on a hot actor.
+Falsifier: a cold actor lands a hit before waking.
+Pending: issue-067bf728d818
+
+### R-NPC-NAV-01 - Event-driven, bounded navigation
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | server NPC local navigation | npc-server-perf; `src/npc/npc.cpp`, `src/npc/npc-navigator.cpp` | - | 2026-12-06 |
+
+The local direction fan MUST NOT run every decision tick. It MUST run only when
+the committed route or direction is blocked, or the actor is stuck, and MUST be
+bounded by a fixed per-tick budget: a capped number of sample directions, a
+capped number of probes per sample, and ray probes that reject candidates
+outside the ray AABB. If the budget is exhausted, the search MUST keep its
+best-so-far and continue on a later tick. It MUST NOT block movement, collision,
+damage, or the fixed tick. The chosen direction MUST be held for a short
+commitment window and reused until blocked.
+
+Numbers: `nav_budget_ms`, `nav_fan_samples`, `nav_probe_count`,
+`nav_candidate_radius_m` (`config/npc-lod.json`), plus the existing
+candidateDistanceMeters and wallCastDistance navigation settings.
+Good events: `npc.nav-budget` with `samples_run`, `probes_run`, `candidates`,
+`max_ms`, `slices`, `deferred_this_tick`; `npc.phase-window` navigator inside
+budget.
+Bad events: `npc.slow-update` with `navigator_ms` or `decision_nav_ms` over the
+budget; a direction fan run on every think.
+Falsifier: any single actor navigation step exceeds `nav_budget_ms`.
+
+### R-NPC-COLLISION-01 - Batched actor broadphase
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | server NPC collision | npc-server-perf; `src/npc/npc.cpp`, `src/network/server-npcs.cpp` | - | 2026-12-06 |
+
+A single per-tick actor broadphase pass SHOULD gather candidate triangles for
+all actors, cache per-cell lists per geometry revision, and share them across
+actors; the narrowphase stays per actor. Numbers: proposed:
+`broadphase_batch`, `broadphase_cache_revision`. Good events:
+`npc.collision.window` with `broadphase_queries`, `cache_hits`,
+`narrowphase_count`. Bad events: per-actor full-chunk rescans over budget.
+Falsifier: broadphase query count scales with actors instead of cells.
+
+### R-SERVER-PROJECTILE-01 - Pass-through projectile fast path
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | server projectile simulation | npc-server-perf; `src/combat/projectile-simulation.cpp`, `src/network/server-projectiles.cpp` | - | 2026-12-06 |
+
+A projectile that passes through world geometry and actors (no bounce, no
+collision) MUST NOT run the exact world or entity triangle narrowphase. It
+MUST still run the actor capsule pass-through test for damage and MUST get a
+cheap wall-decay signal. Actor capsule candidates SHOULD be built once per tick
+and reused by every projectile step. Non-pass-through projectiles MUST keep the
+exact narrowphase.
+
+Numbers: `-` (the predicate is `passThroughWorld` + `passThroughActors` +
+`maxBounceCount == 0`; the per-tick step cap is in
+`src/network/server-projectiles.cpp`).
+Good events: `server.world-phase-window` with `projectiles_ms` under the
+per-tick budget; `server.projectile.tick-cost` with
+`pass_through_fast_path > 0`.
+Bad events: lost actor pass-through damage; `server.world-phase-window` with
+`projectiles_ms` over budget.
+Falsifier: an actor pass-through hit disappears after the fast path.
+
 ## Decision log
+
+- 2026-12-06: User decision (this chat, `issue-067bf728d818`): far/off-screen
+  actors may simulate at a lower cadence (about 1 Hz cold, about 15 Hz warm)
+  while still advancing along their cached path; close/on-screen/combat actors
+  stay at 60 Hz. Navigation planning must be event-driven, bounded, and
+  time-sliced, and must never block a tick. This amends "authoritative
+  movement/collision every tick" to "authoritative per-actor cadence with cheap
+  path integration"; hot actors remain full 60 Hz and cold actors cannot deal
+  damage until woken. The projectile pass-through fast path is approved
+  regardless of host noise.
 
 - 2026-12-06: The shared boundary is stateful:
   `decide(NpcBrainState&, ActorView, Perception, Objective, WorldQuery&, dt)`.

@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "id": "rocket_rigidbody_settle_v1",
+  "description": "Exercise two wheel-less PhysicalEntity boxes through the shared fixed-step integrator: one edge-biased drop and one flat-face positive control. Both must settle with stable face support.",
+  "launch": {
+    "launch_mode": 81,
+    "profile": "vehicle-freeplay",
+    "map": "rl_arena",
+    "visibility": "headless",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "initial_state": {
+    "kind": "shared_physical_entity_edge_and_flat_control",
+    "bodies": [
+      {
+        "case_id": "edge",
+        "support_surface": "arena_floor",
+        "position_m": [
+          -10.0,
+          0.0,
+          3.0
+        ],
+        "orientation_xyzw": [
+          0.0,
+          0.38268343,
+          0.0,
+          0.92387953
+        ],
+        "linear_velocity_mps": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angular_velocity_radps": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "half_extents_m": [
+          0.9,
+          0.45,
+          0.25
+        ],
+        "mass_kg": 80.0,
+        "friction": 0.6,
+        "restitution": 0.0,
+        "sleep_required_ticks": 120
+      },
+      {
+        "case_id": "flat",
+        "support_surface": "arena_floor",
+        "position_m": [
+          10.0,
+          0.0,
+          3.0
+        ],
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "linear_velocity_mps": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "angular_velocity_radps": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "half_extents_m": [
+          0.9,
+          0.45,
+          0.25
+        ],
+        "mass_kg": 80.0,
+        "friction": 0.6,
+        "restitution": 0.0,
+        "sleep_required_ticks": 120
+      }
+    ]
+  },
+  "expected_behavior": "Both bodies are simulated by PhysicalEntitySystem without VehicleState, wheels, suspension, or recovery. The edge-biased body and flat-face control settle to sleep on a face; neither sleeps on an edge/corner nor retains motion.",
+  "setup": [
+    {
+      "id": "probe_started",
+      "wait_for_event": "physics.rigidbody.settle",
+      "where": {
+        "stage": "started"
+      },
+      "timeout_seconds": 30
+    }
+  ],
+  "steps": [
+    {
+      "id": "settling_result",
+      "wait_for_event": "physics.rigidbody.settle",
+      "where": {
+        "stage": "complete"
+      },
+      "timeout_seconds": 30
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_field_equals",
+      "event": "physics.rigidbody.settle",
+      "where": {"stage": "complete"},
+      "field": "stage",
+      "equals": "complete"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "physics.rigidbody.settle",
+      "where": {"stage": "complete"},
+      "field": "both_sleeping",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "physics.rigidbody.settle",
+      "where": {"stage": "complete"},
+      "field": "both_face_supported",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "physics.rigidbody.settle",
+      "where": {"stage": "complete"},
+      "field": "verdict",
+      "equals": "PASS"
+    },
+    {
+      "type": "event_present",
+      "event": "physics.rigidbody.settle"
+    }
+  ],
+  "timeout_seconds": 60,
+  "seed": 0
+}

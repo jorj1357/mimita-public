@@ -506,6 +506,28 @@ test ID, seed, build, DLL generation, map/collision revision, and initial state
 must reproduce the same fixed-tick input sequence. A trial must begin from its
 declared state; it must not inherit the previous trial's pose or velocity.
 
+`rocket_settle_fuzz_v1` accepts top-level `seed` and `initial_state` fields.
+The root dev-loop sends the state to launch mode 65 through
+`MIMITA_VEHICLE_FUZZ_STATE`, in the order position XYZ, orientation XYZW,
+linear velocity XYZ, and angular velocity XYZ. The existing
+`vehicle.drop.fuzz` event records the resolved state and seed for each kick.
+When the controlled state is present, it replaces the randomized pose and
+velocities at every kick; the seed still fixes the generated air-control input.
+
+The wheel-less control is `rocket_rigidbody_settle_v1`, launch mode 81. It
+creates two server-only dynamic `PhysicalEntity` boxes: an edge-biased case and
+a level flat-face positive control. Neither owns a `VehicleState` or wheel
+forces. `physics.rigidbody.settle` records `stage` (`started`, `sample`, or
+`complete`), both bodies' initial and observed state, contact support, sleep,
+and face-support classification. The complete verdict passes only when both
+bodies reach sleep on a face; a missing start/sample/completion is
+`INCONCLUSIVE`.
+
+Because all three phases share the `physics.rigidbody.settle` event name, each
+result assertion MUST select `where: {"stage":"complete"}`. The first
+divergence must reference that completed record and report its observed value;
+the `started` event alone is setup evidence, never a settling verdict.
+
 For the car case, preserve the existing settling classification: after the
 supported low-motion hold, the final pose is either upright on its declared
 wheel support or roof-supported; a side, nose, tail, edge, or corner rest is a
@@ -743,3 +765,29 @@ Evidence/context: current user goal (2026-12-06); `issue-a4958b2df5e5`;
 `src/vehicles/vehicle-system.cpp` and mode 65 in
 `devscripts/dev-launch-modes.json`. No new runtime run was executed in this
 specification pass.
+
+### 2026-12-06 — bounded shared-solver control event
+
+Decision: use the canonical `physics.rigidbody.settle` event with explicit
+stage values for the opt-in server-only pair of test bodies, and preserve every
+sample in the existing run's `events.jsonl` journal.
+Rationale: an edge case and flat-face positive control must exercise the exact
+same shared `PhysicalEntity` integrator without adding a second solver, game
+mode, or test runner.
+Evidence/context: user goal (2026-12-06); §11.4; canonical name added in
+`docs/architecture/naming/canonical-names.md`.
+
+### 2026-12-06 — select the completed rigid-body settling result
+
+Decision: filter every `physics.rigidbody.settle` result assertion to
+`stage=complete` and preserve the selected field value in a failed assertion.
+Rationale: the event also emits `stage=started`; the old equality assertion
+matched the startup event and reported `observed=null`, even though the final
+tick-1200 record contained `verdict=FAIL`, `both_face_supported=false`, and
+`both_sleeping=false`. The edge body failed in both the baseline and perturbed
+cases while the flat control was face-supported. Falsifiable check: rerunning
+either scenario references the terminal `stage=complete` event as the first
+divergence, reports `both_sleeping=false` as the first failed selected field,
+and retains `verdict=FAIL` in the same result. Evidence:
+generation 1067; runs `20261206_174951` (`PHYSICS_3883`) and
+`20261206_180156` (`PHYSICS_3886`); issue `issue-a4958b2df5e5`.

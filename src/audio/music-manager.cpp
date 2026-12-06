@@ -577,19 +577,32 @@ void MusicManager::shutdown()
     mInitialized = false;
 }
 
+// rule: R-MUSIC-HOTRELOAD-01 - config change detection is rate limited to 1 Hz
+// so the gameplay frame never stats the music config every frame.
 void MusicManager::update(float dt)
 {
     MIMITA_PERF_SCOPE("Audio::MusicUpdate");
     if (!mInitialized) {
         init();
     }
-    // Hot reload: check if config file changed on disk
-    {
+    // Hot reload: stat the config at most once per second. A per-frame
+    // filesystem stat was measurable as Audio::MusicConfigPoll in the frame.
+    static float sConfigPollAccum = 0.0f;
+    sConfigPollAccum += dt > 0.0f ? dt : 0.0f;
+    if (sConfigPollAccum >= 1.0f) {
+        sConfigPollAccum = 0.0f;
         MIMITA_PERF_SCOPE("Audio::MusicConfigPoll");
         std::error_code ec;
         auto wt = std::filesystem::last_write_time(mConfigPath, ec);
         if (!ec && wt != mConfigLastWrite) {
             Debug::log(Debug::Category::Audio, "[MUSIC] config changed on disk, reloading\n");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Audio, StructuredLevel::Important,
+                "audio.music.config_reload", "music-config",
+                "music settings changed on disk and were reloaded", 0,
+                nlohmann::json{{"path", mConfigPath},
+                               {"reason", "file_changed"}},
+                __FILE__, __LINE__, __FUNCTION__);
             loadConfig();
         }
     }

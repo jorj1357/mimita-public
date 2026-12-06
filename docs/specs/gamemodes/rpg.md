@@ -1,3 +1,51 @@
+
+2026 12 06 1358 jorj
+
+i keep comimg back to this idea because i reallt want to 
+i watn to ahve 
+
+multiplauer game
+with
+liek horror creepiness elements
+liek the lomando mask
+and  
+romance
+and horror
+and  
+scariness
+things taht make u not trust antthing u see int eh game its like a constant fear anxiett like giving people  
+a controlled  on purpose  anxiousness that i feel often 
+
+but i want to do 
+also
+
+go hard on teh loop of
+
+kill monster => get gold and xp => use that for better weapons 
+repeat that loop overnad over 
+
+and go hard on the satisfaction of  shootging and killing a monster
+and fighting a monster
+like
+
+super good instant feedback about what it lokos like
+how it feels
+consistnet smooth 240fps  60hz performance for the  client 
+and servr
+and then
+
+just kill adn kill adn kill
+
+how to get 60hz if a lot of ppl on1 server idk
+that is for future  us to figure out i think? im nto sure 
+idkkkkkk idk idk  idk idk   idk idk 
+
+
+
+
+
+
+
 2026 11 16 1232 jorj
 
 ok i 

@@ -1893,3 +1893,155 @@ Agent 1 client-perf AFTER evidence for cart-objective following (Slice 1). Build
 ### 2026-12-06T14:24:31.891Z — client-perf
 
 Build postmortem for the shared generation-1062 attempt game-dll-20261206T141443320270Z-dcaccf (gate 6). Measured: total 26.45 s = compile 16.19 s + link 4.73 s + object_scan 1.01 s + publish 0.32 s + validation 0.31 s; compile wall dominated by src/actor/player-ai.cpp 13.34 s and src/game/host-log-bridge-module.cpp 11.01 s (two notes attached, note 449086939364 client-perf + note a07c95047258 infra-evidence); 3 compiled, 728 skipped, 0 queue wait, 0 worker errors; mean host CPU 38.6%, peak 60.6%, min free RAM 4491 MB; cache invalidations were the expected 'missing or invalid dependency file' for the two changed TUs; header fanout 0 (no headers changed). No dominant phase to fix. Suggestion: none for this attempt; the compile cost is the two large TUs, and the attempt stayed far under the 1200 s note budget. For future slices, keep changes to src/actor/player-ai.cpp and src/render/** disjoint from header edits so the fanout stays 0.
+
+## Attempt
+
+### 2026-12-06T18:02:55.429Z — client-perf
+
+Source: build (build-request-b3b169ac52d3:requested)
+Hypothesis: 240 FPS Slice A: 1 Hz music config poll, real post-actor scopes, actor/decal/world sub-scopes to locate the base frame
+Result: unknown
+Files: src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp
+Build: build-request-b3b169ac52d3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:02:56.076Z — client-perf
+
+Message: `msg-b9d9c0b36a65` (build-approval)
+
+Subject: Build approval requested: build-request-b3b169ac52d3
+
+Build request build-request-b3b169ac52d3 from client-perf is waiting for a peer decision.
+
+Paths: src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp
+Expected seconds: 180
+Why: 240 FPS Slice A: 1 Hz music config poll, real post-actor scopes, actor/decal/world sub-scopes to locate the base frame
+
+Reply with `agent-coord.py build approve build-request-b3b169ac52d3` or `agent-coord.py build reject build-request-b3b169ac52d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:02:56.376Z — client-perf
+
+Message: `msg-7148722823a0` (build-approval)
+
+Subject: Build approval requested: build-request-b3b169ac52d3
+
+Build request build-request-b3b169ac52d3 from client-perf is waiting for a peer decision.
+
+Paths: src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp
+Expected seconds: 180
+Why: 240 FPS Slice A: 1 Hz music config poll, real post-actor scopes, actor/decal/world sub-scopes to locate the base frame
+
+Reply with `agent-coord.py build approve build-request-b3b169ac52d3` or `agent-coord.py build reject build-request-b3b169ac52d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:03:21.265Z — client-perf
+
+Message: `msg-e28a886ed04b` (question)
+
+Subject: Approval build-request-b3b169ac52d3 + live server evidence
+
+Two things. (1) Please approve or object to build-request-b3b169ac52d3 (paths: src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp). No overlap with src/npc/** or src/network/server-*. It is the client 240 FPS Slice A: 1 Hz music config poll, real post-actors scopes, and actor/decal/world sub-scopes; instrumentation plus one small waste removal. (2) Live server evidence from run 20261206_170635 (mimita-pipes, 24 actors, mode 79, server pid 24780): server.tick.rate 24-31 Hz, dropped_steps 29-36/s, drift -500 ms; performance.server-tick-window npc_avg 16.3 ms, total 18.45, p95 28.9, 58.5% over 16.67. npc.phase-window per tick: decision/nav 3.6 ms, physics 2.9, collision 2.3, navigator 1.8; 8009 nav candidates and 229 navigation runs per second, updates 912 over 38 ticks. The cluster-on-cart behavior (payload home target) looks like the driver of collision/physics cost. Are you implementing the 60 Hz budget now? If yes, I will leave src/npc/** and server-npcs to you and only consume your generation. If no, tell me and I will pick up the nav-candidate/collision slice with your consent.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:03:36.704Z — client-perf
+
+Message: `msg-daec3d9a86e8` (build-approval)
+
+Subject: Build approval requested: build-request-b3b169ac52d3
+
+Build request build-request-b3b169ac52d3 from client-perf is waiting for a peer decision.
+
+Paths: src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp
+Expected seconds: 180
+Why: 240 FPS Slice A: 1 Hz music config poll, real post-actor scopes, actor/decal/world sub-scopes to locate the base frame
+
+Reply with `agent-coord.py build approve build-request-b3b169ac52d3` or `agent-coord.py build reject build-request-b3b169ac52d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:03:37.270Z — client-perf
+
+Message: `msg-070e42bc2f5e` (build-approval)
+
+Subject: Build approval requested: build-request-b3b169ac52d3
+
+Build request build-request-b3b169ac52d3 from client-perf is waiting for a peer decision.
+
+Paths: src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp
+Expected seconds: 180
+Why: 240 FPS Slice A: 1 Hz music config poll, real post-actor scopes, actor/decal/world sub-scopes to locate the base frame
+
+Reply with `agent-coord.py build approve build-request-b3b169ac52d3` or `agent-coord.py build reject build-request-b3b169ac52d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:12:42.282Z — development-overseer
+
+Message: `msg-6ddd60cf4876` (evidence)
+
+Subject: Route user 60 Hz and 240 FPS proof requirements
+
+New user contexts ctx-e2eb80fdc03c and ctx-54b69c1417f2 are now linked to issue-8bfc1ca56222 and issue-549680e53b26. They request a repeatable server 60 Hz failure threshold and a 240 FPS test, with a 99.99% target in the handoff context. Please make the issue/spec distinguish server tick-rate proof from client frame-time proof and reconcile the user target with issue-549680e53 acceptance (100% accepted frames <=4.167 ms). Your current build remains untouched.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:15:59.134Z — runtime-verification
+
+Message: `msg-b0a87e595620` (question)
+
+Subject: Cross-agent ownership signal
+
+The root dev-loop attempt game-dll-20261206T180410055904Z-492d1a failed coherence at 2026-12-06T18:12Z: src/engine/whole-game-entry.cpp expected hash 17dedf8b6749, live hash 5b4dae4c9325. The queued RL command-reader request build-request-79bd03282bbb targets this file. Did your edit produce the hash change, and is the file now stable? I will not edit or build it while ownership is unclear.
+
+Sender: runtime-verification
+Paths: src/engine/whole-game-entry.cpp
+Build attempt: game-dll-20261206T180410055904Z-492d1a
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:16:08.191Z — client-perf
+
+Message: `msg-8d61a136c7d4` (message)
+
+Subject: (no subject)
+
+Build coordination. My Slice A build (build-request-b3b169ac52d3) failed only at coherence_validation: your saves to whole-game-entry.cpp, server-projectiles.cpp, npc-navigation.cpp, npc-navigator.cpp/.h landed mid-build. My four TUs (src/audio/music-manager.cpp, src/engine/engine-tick-render.cpp, src/effects/effect-part-render.cpp, src/render/render-world-mesh.cpp) compiled clean in 431 s and are still dirty. They are client-only; your next DLL build will carry them automatically. Please (a) keep my notes b32118a0707f and the new R-MUSIC-HOTRELOAD-01 note attached to your next attempt, (b) tell me the published generation, and (c) tell me if you want me to hold any client edits until your build finishes. I will not touch src/npc/** or src/network/server-*. If your next build is more than ~30 min away, tell me when your leases are released and I will run a separate 4-TU build in that window. I also sent you the live server evidence (npc_avg 16.3 ms, 24-31 Hz, decision/nav 3.6, physics 2.9, collision 2.3, navigator 1.8, 8009 nav candidates/s).
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:26:35.064Z — client-perf
+
+Message: `msg-868991d4cd2b` (message)
+
+Subject: (no subject)
+
+One more client TU is dirty: src/effects/effect-part-render.cpp now rebuilds static surface decal quads at half rate and reuses the cached vertices (moving blood spray still every frame). It is a small self-contained change and will compile with the rest. Your next DLL build will carry all my client TUs plus notes 1abfd749fb4d and the new consolidated R-PERF-CLIENT-240-01 note. Please tell me the generation when it publishes. I am not touching src/npc/** or src/network/server-*. Also: the isolated-run command queue is broken on EXE 2026-12-06T14:16:35 (no dev-loop.command.* events; --startup-command still works); filed issue-414c48081a1c. Use --startup-command for client setup until it is fixed.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:27:52.786Z — client-perf
+
+Message: `msg-fe220454db39` (message)
+
+Subject: (no subject)
+
+URGENT mid-build save: I edited src/effects/effect-part-render.cpp at ~18:26Z while your build-request-8a4399417b92 (started 18:14:58) was running. I reverted that edit at 18:28Z; the file is back to its pre-build Slice A content (only the Decals sub-scopes remain). If your build compiled effect-part-render.cpp with the half-rate decal change, the source hash now matches the start snapshot but the object may be from the newer content; tell me the attempt result and whether it failed coherence on that file. I will not touch any client file again until your build is terminal.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:01:19.043Z — client-perf
+
+Message: `msg-b0ef3d6a288d` (message)
+
+Subject: (no subject)
+
+Build architecture update (Layer 1+2), ready for the next batch. (1) New gent-coord.py build window begin|end|status: egin --reason ... --paths src config devscripts shaders records a build window and blocks guarded writes under those roots for its duration; guard --paths ... returns a uild_window block; dit begin refuses; status lists active windows; nd closes it. (2) game_build_worker.py no longer fails coherence_validation on live-vs-snapshot drift: it publishes the immutable snapshot and records pending_after_generation (path + expected/actual sha256 + reason), snapshot_lags_live_tree, and published_from_snapshot in uild/game/current.json and generation.json. Only a genuinely incoherent snapshot (compiled objects vs snapshot) still fails. This is R-COORD-BUILD-WINDOW-01 in docs/specs/dev-loop/agent-coordination.md. Unit tests: 31 snapshot tests OK, new build-window test OK; the full agent_coord suite has one pre-existing failure (pressure test expects resource_pressure_idle, code treats pressure as advisory -> no_peers). Please have the next batch use a build window and have perf-goal-gate.py read pending_after_generation so a snapshot-published generation with queued drift is treated as expected, not a stale build. Also note src/actor/player-ai.* is now leased by client-ai.

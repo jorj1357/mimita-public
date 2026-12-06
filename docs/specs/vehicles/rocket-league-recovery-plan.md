@@ -23,6 +23,7 @@ Give an agent a single path that turns the creator's reported Rocket League prob
 
 In scope:
 
+- use `rl_arena` for every Rocket League baseline, scenario, and proof run; `arena1`/`arena2` are not RL physics proof maps;
 - reproduce and diagnose the reported ground driving, wheel support, landing/rest, seam/corner collision, wall contact, and throttle recovery behavior;
 - inspect the real visible game session with the creator using a controller while the agent observes bounded `events.jsonl` evidence;
 - compare each proposed behavior change to the creator-approved contract in `rocketsim-parity.md`;

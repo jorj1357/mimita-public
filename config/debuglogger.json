@@ -12,6 +12,16 @@
     "total_log_tree_bytes": 7000000000
   },
 
+  "telemetry": {
+    "npc_window_hz": 1,
+    "npc_journal_mb_per_minute": 1.5,
+    "npc_ring_seconds": 20,
+    "npc_deep_slice_seconds": 10,
+    "npc_reversal_net_m": 1.0,
+    "npc_reversal_window_s": 10,
+    "npc_stuck_progress_m": 0.5
+  },
+
   "categories": {
     "general": { "level": "important", "file_output": false },
     "glb": { "level": "off", "file_output": false },

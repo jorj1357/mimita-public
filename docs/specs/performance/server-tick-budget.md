@@ -1,6 +1,7 @@
 # Server tick budget and tail determinism
 
-Status: **DRAFT — for review. No implementation is authorized by this document.**
+Status: **ACTIVE (implementation authorized 2026-12-06; section 9 records the
+relevance-cadence amendment). The older sections remain the target contract.**
 Owner (proposed): server fixed-tick simulation/scheduling. Companions:
 [performance](../performance/performance.md),
 [culling and work avoidance](../performance/culling-and-work-avoidance.md),
@@ -308,11 +309,61 @@ pool is mis-sized and must be corrected, not the behavior.
 - Deterministic two-phase parallel NPC update (parallel per-actor simulate,
   serial contacts) only with per-thread evidence and fixed ordering.
 
+### 9. Actor relevance cadence and bounded navigation (2026-12-06)
+
+Measured on the live 24-actor `mimita-pipes` payload run `20261206_170635`
+(23 NPCs + 1 client): 44.3 Hz mean / 47.4 p50; world phase ~20 ms/tick;
+projectiles 7.6 ms, NPC 7.5 ms, contact 3.1 ms; per-tick max world time p50
+54.9 ms, p95 102.9 ms, max 200 ms; `npc.slow-update` decision/navigator 18.7 ms
+mean and 44.7 ms max. The tail is a few actors doing an unbounded navigation
+direction fan, not the average.
+
+Rules:
+
+- **Hot** actors (near a human, in combat, recently damaged, or contesting the
+  objective) run full authoritative movement, collision, and damage at 60 Hz.
+- **Warm** actors run AI at a reduced cadence (~15 Hz) with cheap collision.
+- **Cold** actors (outside the wake radius, not in combat) run AI/collision at
+  1-2 Hz but advance along their cached path every tick so snapshots stay
+  smooth. A cold actor MUST NOT deal damage; damage, player proximity, objective,
+  or route events wake it before interaction.
+- A wake MUST blend from the path position; it MUST NOT teleport a visible actor.
+- This changes "authority runs every tick" to **authoritative per-actor
+  cadence**: hot actors keep the full 60 Hz gate; cold actors keep authoritative
+  path progress, not collision/damage.
+- The local navigation direction fan MUST be event-driven (blocked/stuck only),
+  capped (samples, probes, candidate triangles), and time-sliced under
+  `nav_budget_ms`. It MUST NOT block movement, collision, damage, or the tick.
+- Pure pass-through projectiles MUST skip world/entity exact narrowphase and
+  reuse a per-tick actor capsule snapshot; non-pass-through projectiles keep the
+  exact narrowphase.
+
+Evidence: `npc.lod.window` (hot/warm/cold counts and updates/s), `npc.nav-budget`
+(samples, probes, candidates, max_ms, slices, deferred), and the existing
+`server.world-phase-window`, `server.projectile.tick-cost`, `npc.slow-update`,
+`server.tick.rate`, and `server.tick.catchup`. Acceptance is the distribution:
+p99 under 16.667 ms, zero catch-up, zero `npc.slow-update` over the per-actor
+budget on the representative scene.
+
+## Decision log
+
+- 2026-12-06: User decision (this chat, `issue-067bf728d818`): far/off-screen
+  actors may simulate less often (about 1 Hz cold, about 15 Hz warm) while
+  still advancing along the cached path; close/on-screen/combat actors stay at
+  60 Hz. Navigation planning must be event-driven, bounded, and time-sliced and
+  must never block a tick. This is an explicit amendment to the earlier
+  "authority every tick" wording: hot actors keep full 60 Hz; cold actors keep
+  authoritative path progress only and cannot deal damage until woken. The
+  projectile pass-through fast path is approved regardless of host noise.
+
 ## Ordering and authority rules
 
 - The fixed tick order is preserved; catch-up cannot reorder or run contacts
   twice.
-- Authority always runs every tick. Deferral is only for presentation.
+- Authority for **hot** actors always runs every tick. Warm/cold actors follow
+  the relevance cadence in section 9; cold actors keep path progress only and
+  cannot deal damage until woken. Deferral of unrelated presentation is still
+  the only other allowed deferral.
 - No state may depend on a specific wall-clock arrival; all timing is tick-based.
 - Every cap/drop is explicit in an event and bounded.
 

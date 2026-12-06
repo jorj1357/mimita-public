@@ -57,6 +57,14 @@ struct PhysicalEntity {
     // physical tick advances only flagged bodies (vehicles, arena ball), so
     // enabling authoritative physics does not activate unrelated props.
     bool serverSimulated = false;
+    // Moved by a rule owner through moveKinematic each tick. Such a body is
+    // never velocity-integrated by advanceKinematics; that would double-advance
+    // it on a listen host and overwrite the pre-move pose used for rendering.
+    bool ruleDriven = false;
+    // Pose written by the last rule move. A different current pose means another
+    // integrator moved the body between rule calls (double-advance evidence).
+    glm::vec3 lastRuleMovePosition{0.0f};
+    bool hasRuleMove = false;
     // Non-destructible gameplay bodies (the Payload cart) opt into replication
     // explicitly. Destruction replication remains gated by destructible.enabled.
     bool replicate = false;
@@ -82,6 +90,9 @@ struct PhysicalEntity {
     // Last time an authoritative network pose arrived. Used to surface a stale
     // ghost ball/car without changing its local simulation.
     double lastNetworkPoseMs = 0.0;
+    // Last authoritative server tick applied to this replicated body. Used by
+    // presentation telemetry and future tick-keyed pose sampling.
+    uint32_t lastStateTick = 0;
     // Remote car whose pose is relayed directly by its owner. The physical
     // entity state packet must not overwrite this pose.
     bool poseRelay = false;

@@ -145,3 +145,27 @@ state, and next probe.
 - Safe transient failures may retry once and record the attempt.
 - No generic “failed” status is accepted when a stage/code is available.
 - A successful launch includes connection, map, mode, first frame, and events.
+
+### GUI launch regression check
+
+After each GUI test that exercises MiMITA, run the dashboard launch check in
+[`dashboard-control-rpc-REG-2026-12-06.md`](../../regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md)
+before calling the GUI test complete. The check MUST verify a fresh terminal
+`dev-loop.launch.stage` result of `complete/succeeded`, a currently online
+server/client pair with matching build identity and fresh journals, and a
+visible rendered MiMITA window. A previous successful report, stale process
+rows, a queued request, or a request-acceptance event alone is not a pass.
+Authenticated status/launch RPC timeouts MUST be recorded as failed checks with
+the daemon PID and the launch failure stage/code; they must not be inferred as
+game startup failures. The executable form is
+`python devscripts/verify-launch.py` (exit code 0 only when every check
+passes); the manual steps remain for the visual and interactive part.
+
+## Decision log
+
+- 2026-12-06 — Add one dashboard launch check after every GUI test that
+  exercises MiMITA. A user-visible launch failed while the dashboard's daemon
+  control RPC was unresponsive, and the screen did not distinguish that control
+  failure from a client that had not started. The repeat check requires fresh
+  launch-stage, process, journal, build-identity, and visible-window evidence.
+  Context: `ctx-cd53166bd84a`; issue `issue-601b415c9ecc`.

@@ -404,3 +404,46 @@ Message: `msg-fcb6bf23bff8` (message)
 Subject: Active run journal changed; client journal absent for live PID
 
 New live evidence for issue-3f776ce60511 from read-only evidence-watch/show and filesystem inspection at 2026-12-06T04:58Z.\n\nRun 20261206_020520: server PID 10596 is alive on build 2026-12-06T01:10:15.187977Z:b0129739..., map rl_arena, vehicle_freeplay. evidence-watch reports last event ehicle.physics.tick at 04:58:21.162Z, age ~10 ms, journal ~4.60 GB. The actual server journal directory contains 46 rotated segments (~4.60 GB) plus a 35.6 MB active events.jsonl, confirming the server is actively writing now; the earlier description of this run as idle is stale. I will not stop or move it.\n\nThe same run's client PID 23676 is also still alive in evidence-watch, but its manifest marks client-01 state=stale and its referenced journal path and all segment files are absent (0 bytes reported by evidence-watch). The server PID remains online in run.json. This is a preservation/ownership discrepancy; cause is unknown. Please inspect the retention/pruning record for this run and reconcile the live client with its removed journal before any cleanup proposal. No cleanup was performed.
+
+## Agent suggestion
+
+### 2026-12-06T17:13:14.976Z — development-overseer
+
+Fresh storage measurement (direct, current check on 2026-12-06):
+- python devscripts/journal-status.py --run 20261206_170635 --top 15 reports logs_root total_logs=10.03 GB, 143.3% of the configured 7.0 GB cap, with free_disk=28.73 GB.
+- The selected live run 20261206_170635 accounts for 52.3 MB so far (client 17.4 MB, server 34.9 MB); it is a mimita-pipes 24-actor payload performance run and is retained while active.
+- The report says older non-pinned runs are pruned when over cap. This current total is direct evidence that the observed tree remains above the configured cap; the exact retained/pinned directories and whether cleanup is still in progress are unknown. Free disk is ample in this sample, so this is a log-tree quota/retention finding, not proof of low physical disk.
+
+Please inspect the current inventory and retention ownership/protection for the largest log roots and report why the total remains above the configured cap, while preserving active runs and issue-referenced evidence. Cross-reference the journal-quota startup issue if the over-cap blocks logger startup. No directories were deleted and no process was controlled.
+
+## Agent suggestion
+
+### 2026-12-06T17:15:41.117Z — development-overseer
+
+Follow-up inventory at approximately 2026-12-06T17:14:41Z (direct, using journal-status.py):
+- logs_root total_logs=10.23 GB, or 146.2% of the configured 7.0 GB cap; free_disk=28.45 GB.
+- Selected active run 20261206_170635 totals 243.4 MB so far (client 71.7 MB, server 171.7 MB, plus a negligible dev-loop journal). The live run is a 24-actor Payload performance run.
+- Top event families in this run: npc.technique 31.6 MB / 42,586 rows; npc.movement-metric 17.1 MB / 5,672; anim.state.changed 16.6 MB / 18,766; server.projectile.tick-cost 15.6 MB / 14,170; collision.capsule-world.solve 10.0 MB / 7,604.
+
+Compared with the prior journal-status sample in this activation (10.03 GB tree and 52.3 MB selected run), the tree is now 10.23 GB and the run 243.4 MB while the run remains live. This demonstrates continued growth during this capture, but the samples are not a controlled write-rate measurement. The configured 7 GB cap is exceeded by about 3.23 GB; exact retained/pinned roots and the reason cleanup has not brought the tree under cap remain unknown. Preserve active and issue-referenced evidence while diagnosing.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:15:42.562Z — development-overseer
+
+Message: `msg-4a93e728ffa0` (evidence)
+
+Subject: Current logs tree remains above the configured cap
+
+Fresh journal-status evidence at about 2026-12-06T17:14:41Z: logs_root is 10.23 GB (146.2% of the 7 GB cap), free disk is 28.45 GB, and live run 20261206_170635 is 243.4 MB so far. I appended the exact run breakdown and top event-family sizes to issue-3f776ce60511. Please inspect retention/pinned roots and identify why the tree remains over cap; do not delete active or issue-referenced evidence.
+
+## Agent suggestion
+
+### 2026-12-06T17:20:02.817Z — development-overseer
+
+Latest repeat inventory at approximately 2026-12-06T17:18:35Z:
+- journal-status.py reports logs_root total_logs=10.44 GB (149.2% of the configured 7.0 GB cap); free_disk=27.99 GB.
+- Live run 20261206_170635 has reached 448.2 MB (client 119.8 MB across 2 segments; server 328.3 MB across 4 segments).
+- At the earlier sample around 17:14:41, the same run was 243.4 MB and the tree 10.23 GB. The later sample is 204.8 MB larger and the tree is 0.21 GB larger roughly four minutes later. The approximate run growth is 52.5 MB/min; this is a rough interval because the measurements were not taken as synchronized snapshots.
+
+Direct observation confirms the tree remains above the configured cap while active-run bytes continue to grow; it does not identify why old-run pruning has not reduced the total. Free disk remains ample in these samples, so distinguish log quota overflow from physical disk exhaustion. Retain active and issue-referenced evidence while locating the protected/oversized roots.

@@ -763,6 +763,8 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                     throw;
                 }
             }
+            {
+            MIMITA_PERF_SCOPE("Rendering::Actors::NetworkEntities::Loop");
             for (auto& kv : mpContext.remoteNpcs) {
                 Perf::state().renderPerf.actorRemoteNpcs++;
                 if (kv.second.dead) continue;
@@ -778,6 +780,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                 if (replicatedTeam != 0xFF)
                     remoteTeam = static_cast<int>(replicatedTeam);
                 try {
+                    MIMITA_PERF_SCOPE("Rendering::Actors::NetworkEntities::Draw");
                     renderNetworkPlayer(kv.second, camera, kv.first, false,
                                         localOutlineTeam, remoteTeam);
                     const int lodBand = remoteLodBand(kv.second);
@@ -799,6 +802,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                         "entity=%u unknown exception", kv.first);
                     throw;
                 }
+            }
             }
             // Actor budget evidence, 1 Hz: how many replicated actors exist,
             // how many passed the frustum test and were drawn this second.
@@ -1089,13 +1093,16 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
       HitEffects::renderHitBursts(camera); }
     { MIMITA_PERF_SCOPE("Rendering::Effects::ObjectivePulse");
       renderObjectivePulse(camera); }
-    { MIMITA_PERF_SCOPE("Rendering::Debug::Visuals");
-    drawPhysicalEntities(camera);
+    { MIMITA_PERF_SCOPE("Rendering::Gameplay::PostActors");
+    { MIMITA_PERF_SCOPE("Rendering::Gameplay::PhysicalEntities");
+      drawPhysicalEntities(camera); }
     { MIMITA_PERF_SCOPE("Rendering::VehicleWheels");
       drawVehicleWheels(camera); }
-    drawArenaBoostPads(camera);
+    { MIMITA_PERF_SCOPE("Rendering::Vehicle::BoostPads");
+      drawArenaBoostPads(camera); }
     if (vehicleAxesEnabled() && VehicleSystem::instance().hasLocalDriver())
     {
+        MIMITA_PERF_SCOPE("Rendering::Debug::VehicleAxes");
         const uint32_t localId = VehicleSystem::instance().localVehicleId();
         const VehicleState* local = VehicleSystem::instance().find(localId);
         if (local)
@@ -1134,7 +1141,8 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     RainSystem::instance().setEnabled(resolvedEnv.authored
         ? resolvedEnv.rainEnabled
         : (fx.enabled() && fx.rainEnabled()));
-    RainSystem::instance().updateAndRender(camera, dt);
+    { MIMITA_PERF_SCOPE("Rendering::Environment::Rain");
+      RainSystem::instance().updateAndRender(camera, dt); }
     if (fx.enabled() && fx.torchEnabled()) {
         const float flicker = 0.85f + 0.15f * std::sin((float)glfwGetTime() * 9.0f);
         for (const auto& light : gGLBDebug.lights) {
@@ -1151,6 +1159,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         }
     }
     if (PostFX::instance().presentationPatternFrames() > 0) {
+        MIMITA_PERF_SCOPE("Rendering::Debug::TestPattern");
         // Deterministic shader test pattern in the world pass. Every tile is
         // achromatic (equal R/G/B), so its own colours contribute zero channel
         // misalignment; any score in the probe therefore comes from the
@@ -1172,8 +1181,9 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
             }
         }
     }
-    DebugVis::flushTris(camera);
-    DebugVis::flushWeaponLines(camera);
+    { MIMITA_PERF_SCOPE("Rendering::Debug::Flush");
+      DebugVis::flushTris(camera);
+      DebugVis::flushWeaponLines(camera); }
     }
     diagRenderStage(5);
     } // MIMITA_PERF_SCOPE Rendering

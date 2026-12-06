@@ -1,0 +1,23 @@
+{
+  "//": "Proposed relevance-cadence and bounded-navigation numbers. Not yet read by the runtime; see docs/specs/npc-behavior/npc-brain.md R-NPC-RELEVANCE-01 / R-NPC-NAV-01 and docs/specs/performance/server-tick-budget.md section 9.",
+  "schema_version": 1,
+  "status": "proposed",
+  "relevance": {
+    "hot_radius_m": 60.0,
+    "warm_radius_m": 150.0,
+    "wake_radius_m": 75.0,
+    "warm_hz": 15.0,
+    "cold_hz": 1.5
+  },
+  "navigation": {
+    "nav_budget_ms": 2.0,
+    "nav_max_slices": 4,
+    "nav_fan_samples": 8,
+    "nav_probe_count": 2,
+    "nav_candidate_radius_m": 12.0
+  },
+  "collision": {
+    "broadphase_batch": true,
+    "broadphase_cache_revision": "geometry"
+  }
+}

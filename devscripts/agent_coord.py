@@ -391,6 +391,15 @@ class CoordStore:
                 created_utc TEXT NOT NULL,
                 released_utc TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS build_windows (
+                id TEXT PRIMARY KEY,
+                reason TEXT NOT NULL DEFAULT '',
+                paths TEXT NOT NULL DEFAULT '[]',
+                request_id TEXT NOT NULL DEFAULT '',
+                opened_by TEXT NOT NULL DEFAULT '',
+                opened_utc TEXT NOT NULL,
+                closed_utc TEXT NOT NULL DEFAULT ''
+            );
             CREATE TABLE IF NOT EXISTS halt (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 active INTEGER NOT NULL DEFAULT 0,
@@ -944,6 +953,11 @@ class CoordStore:
         if frozen:
             raise CoordError(
                 f"path is frozen: {path} ({frozen['reason'] or 'no reason'})", 2)
+        window = self._build_window_for_path(path)
+        if window:
+            raise CoordError(
+                f"build window is open: {path} "
+                f"({window['reason'] or 'batch build'})", 2)
 
     # ── agents and sync ──────────────────────────────────────────────────
     def ensure_agent(self, agent: str, task: str = "system") -> dict:
@@ -5438,6 +5452,79 @@ class CoordStore:
         self.event("coord.freeze.cleared", agent, path=relative, session=agent)
         return {"path": relative, "frozen": False}
 
+    # ── build window ────────────────────────────────────────────────────
+    def _active_build_window(self) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM build_windows WHERE closed_utc='' "
+            "ORDER BY opened_utc DESC LIMIT 1").fetchone()
+
+    def build_windows_active(self) -> list[dict]:
+        return [dict(row) for row in self.conn.execute(
+            "SELECT * FROM build_windows WHERE closed_utc='' "
+            "ORDER BY opened_utc")]
+
+    def _build_window_for_path(self, path: str) -> sqlite3.Row | None:
+        for row in self.conn.execute(
+                "SELECT * FROM build_windows WHERE closed_utc='' "
+                "ORDER BY opened_utc"):
+            try:
+                paths = json.loads(row["paths"] or "[]")
+            except (TypeError, json.JSONDecodeError):
+                continue
+            for frozen in paths:
+                if path == frozen or path.startswith(str(frozen).rstrip("/") + "/"):
+                    return row
+        return None
+
+    def build_window_begin(self, agent: str, reason: str,
+                           paths: list[str] | None = None,
+                           request_id: str = "") -> dict:
+        self.require_agent(agent)
+        existing = self._active_build_window()
+        if existing:
+            return {"id": existing["id"], "active": True, "existing": True,
+                    "reason": existing["reason"],
+                    "paths": json.loads(existing["paths"] or "[]")}
+        candidates = list(paths or ["src", "include", "config", "devscripts",
+                                    "shaders", "external"])
+        roots: list[str] = []
+        for raw in candidates:
+            relative = self._resolve_path(raw)
+            if (ROOT / relative).exists() and relative not in roots:
+                roots.append(relative)
+        if not roots:
+            raise CoordError(
+                "build window has no existing source roots to block", 2)
+        window_id = f"build-window-{uuid.uuid4().hex[:12]}"
+        stamp = utc_now()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO build_windows(id,reason,paths,request_id,"
+                "opened_by,opened_utc) VALUES (?,?,?,?,?,?)",
+                (window_id, reason, json.dumps(roots), request_id, agent, stamp))
+        self.event("coord.build_window.opened", agent, window=window_id,
+                   paths=roots, reason=reason, request_id=request_id)
+        return {"id": window_id, "active": True, "existing": False,
+                "reason": reason, "paths": roots,
+                "request_id": request_id, "opened_utc": stamp}
+
+    def build_window_end(self, agent: str, window_id: str = "") -> dict:
+        self.require_agent(agent)
+        row = self._active_build_window()
+        if row is None:
+            return {"active": False, "released": 0}
+        if window_id and str(row["id"]) != window_id:
+            raise CoordError(
+                f"build window {window_id} is not the active window {row['id']}", 2)
+        roots = json.loads(row["paths"] or "[]")
+        with self.conn:
+            self.conn.execute(
+                "UPDATE build_windows SET closed_utc=? WHERE id=?",
+                (utc_now(), row["id"]))
+        self.event("coord.build_window.closed", agent, window=row["id"],
+                   paths=roots)
+        return {"id": row["id"], "active": False, "released": len(roots)}
+
     def guard(self, agent: str, staged: bool = False,
               paths: list[str] | None = None) -> dict:
         targets = list(paths or [])
@@ -5455,6 +5542,11 @@ class CoordStore:
             blocked.append({"kind": "halt", "reason": halted["reason"]})
         for raw in targets:
             relative = self._resolve_path(raw)
+            window = self._build_window_for_path(relative)
+            if window:
+                blocked.append({"kind": "build_window", "path": relative,
+                                "id": window["id"],
+                                "reason": window["reason"]})
             frozen = self._frozen(relative)
             if frozen:
                 blocked.append({"kind": "freeze", "path": relative,
@@ -5476,6 +5568,7 @@ class CoordStore:
             "halt": dict(halt) if halt else None,
             "freezes": [dict(row) for row in self.conn.execute(
                 "SELECT * FROM freezes WHERE released_utc='' ORDER BY path")],
+            "build_windows": self.build_windows_active(),
             "agents": [dict(row) for row in self.conn.execute(
                 "SELECT agent,task,status,pid,last_seen_utc,parent,cohort,capabilities FROM agents ORDER BY agent")],
             "leases": [dict(row) for row in self.conn.execute(
@@ -6040,6 +6133,12 @@ def create_parser() -> argparse.ArgumentParser:
     b.add_argument("request_id")
     b.add_argument("--reason", required=True)
     b.add_argument("--seconds", type=float, default=0.0)
+    b = bsub.add_parser("window")
+    b.add_argument("action", choices=("begin", "end", "status"))
+    b.add_argument("--reason", default="")
+    b.add_argument("--paths", nargs="*", default=[])
+    b.add_argument("--request-id", default="")
+    b.add_argument("--id", default="")
     p = sub.add_parser("runtime")
     rsub = p.add_subparsers(dest="runtime_command", required=True)
     r = rsub.add_parser("register")
@@ -6514,6 +6613,13 @@ def run(args: argparse.Namespace) -> object:
                     stale_minutes=args.stale_minutes,
                     max_cpu=args.max_cpu, min_ram_mb=args.min_ram_mb,
                     simulate=args.simulate)
+            if args.build_command == "window":
+                if args.action == "begin":
+                    return store.build_window_begin(
+                        agent, args.reason, args.paths, args.request_id)
+                if args.action == "end":
+                    return store.build_window_end(agent, args.id)
+                return {"windows": store.build_windows_active()}
             return store.build_wait(
                 agent, args.request_id, args.reason, args.seconds)
         if command == "runtime":

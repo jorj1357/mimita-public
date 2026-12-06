@@ -859,6 +859,22 @@ class AgentCoordTests(unittest.TestCase):
         self.assertEqual(policy["decision"], "approve")
         self.assertEqual(policy["reason"], "resource_pressure_idle")
 
+    def test_build_window_freezes_and_blocks_guard(self) -> None:
+        self.begin("solo")
+        window = self.store.build_window_begin(
+            "solo", "batch window test", paths=["AGENTS.md"])
+        self.assertTrue(window["active"])
+        self.assertFalse(window["existing"])
+        blocked = self.store.guard("solo", paths=["AGENTS.md"])
+        self.assertFalse(blocked["ok"])
+        kinds = {item["kind"] for item in blocked["blocked"]}
+        self.assertIn("build_window", kinds)
+        self.assertNotIn("freeze", kinds)
+        ended = self.store.build_window_end("solo", window["id"])
+        self.assertFalse(ended["active"])
+        self.assertEqual(ended["released"], 1)
+        self.assertTrue(self.store.guard("solo", paths=["AGENTS.md"])["ok"])
+
     def test_build_auto_approves_idle_peer(self) -> None:
         self.begin("solo")
         self.begin("idle")

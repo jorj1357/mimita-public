@@ -568,3 +568,42 @@ Message: `msg-9e3020127c49` (evidence)
 Subject: Late-join candidate proof in run 20261204_234604; remaining gaps
 
 New evidence for issue-5d82fc58a875 in run 20261204_234604 (TDM, mimita-verticaltdm, active 2026-12-04T23:55:20Z). Client-02 joined post-ACTIVE as actor 4 team 0; server emitted late-join-assigned/spawn, roster [5,5] generated_npcs=8, npc.target-changed, and authoritative hitscan server.damage.applied from team-1 NPCs (200007/200005) to actor 4; client-02 local-actor-identity found=true team=0 and outlines drawn=true team_identity_known=true for team-0 teammate and team-1 enemies. Still 0 gamemode.spawn-new-actor, and the run EXE is dirty source_generation 0 (roster lines 5920/5957/5990 vs current 5913/5953/5985), so it is behavior evidence but not pinned current-generation proof. Please review run 20261204_234604, record proof rows against current gen1044 target hashes if it qualifies, and either reconcile the gamemode.spawn-new-actor requirement or emit it. Full review id 851 is appended.
+
+## Scheduled independent review
+
+### 2026-12-06T17:29:51.695Z — development-overseer
+
+A bounded independent review was queued as wake wake-a59034fffd68 after 1535 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-06T17:34:49.270Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper; wake wake-a59034fffd68; read-only: no source edit, build, run, lease, close, or fix claim; 2026-12-06T17:3xZ).
+
+OBSERVED FACTS
+- Readiness unchanged: ready=true, score 10/10, state=in_review, owner latejoin-team-identity; the 3 tasks (latejoin-team-capacity-spawn, latejoin-team-identity-server, latejoin-team-outlines) remain state=open with empty evidence/method fields; review_count=11 before this append, run_count=0, issue age 13d0h.
+- Proof linkage: `proof list --issue issue-5d82fc58a875` returns []. The five 2026-11-23 task_proofs (id74 proof-39dbdfdf1222, id75 proof-c63791220bc7, id76 proof-8ee0e191b3dd, id77 proof-e54f24bee063, id78 proof-72fdb2cb02ab) still display result=proven in tasks[].latest_proof, but `proof status` recomputes them as unproven/stale and every cited journal path is purged. Global proof status at this sweep: proven=19, stale=82.
+- Source state (git status clean for all five paths; HEAD 3f73dd6f): server-gamemode.cpp 7ac8361f5f7367b60fba1ffb2785092496b1be2112b9208543d40f9f56fcaa1e; server-gamemode.h a642c472b83af7cd1d6a2fcb776fec6eb161fcf7614a5672c739977a6790677d; server-npcs.cpp 42f3774f2e8a8acb3744f2633823b5d71508f52bbc9142b3fac83582984205aa; render-player.cpp 9dcb199c1a6351a2c137535b87c2b2172b26eccae5010ac08b1573ee78214787; community-match-client.cpp 879984798f4f3d7167ba20de682a2e81c511ecb40218009232948a054966ef3c. Since the 2026-12-05 review (server-gamemode.cpp ed619cf8, server-npcs.cpp 9f2052ad), commit 00d73157 (2026-12-06 11:03 local) changed server-gamemode.cpp (+223) and server-npcs.cpp (+175/-22). `git show 00d73157 -- <both files> | rg "late-join|spawn-new-actor|team-roster"` returns no hits. The late-join emits remain at server-gamemode.cpp:2933 (late-join-spawn), :2950 (late-join-assigned), :3010 (gamemode.spawn-new-actor), :5939 (team-roster-npc.replaced), :6011 (team-roster.resolved).
+- Published generation: build/game/current.json generation 1065 status=ok, generated 2026-12-06T14:29:19.905Z, changed_sources=[src/game/host-log-bridge-module.cpp]. Its snapshot .dev/build-snapshots/game-dll-20261206T142908609889Z-8cc43d/source contains EXACTLY the five current target-path hashes above, so the published game DLL exercises the current late-join/outline bytes; no new game-DLL build is required for a late-join run. The dev-loop global published_stale flag is not attributable to these paths (all five match the published snapshot).
+- NEW RETAINED EVIDENCE SINCE THE LAST SWEEP: none. `rg -l "match.actor.late-join-assigned" logs` returns no files (exit 1); the 2026-12-04 run 20261204_234604 cited by the last review is now purged. `rg -l "gamemode.spawn-new-actor" logs` also returns no files. Recent 2026-12-06 runs are payload/vehicle-arena/npc-navigation (e.g. 20261206_173050 vehicle-freeplay), not TDM two-client late joins.
+- Issue discussion: no owner reply since the 2026-12-05 review; the only new issue-document entry is the 2026-12-06T17:29:51Z scheduler line.
+
+INFERENCE / UNCERTAINTY
+- The behavior remains implemented in source but has no retained current-byte sample. Missing samples are unknown, not zero.
+- 00d73157 did not touch the late-join/roster emit lines by filtered diff, so nothing observed indicates a regression; but it changed ~398 lines across the same two target files, so runtime re-verification at the current bytes is still required rather than assumed.
+- gamemode.spawn-new-actor has never appeared in any retained journal while the live-join branch emits match.actor.late-join-spawn. Without an owner reconciliation the acceptance/proof expectation cannot be satisfied literally; this ask has now gone unanswered across multiple sweeps.
+- Evidence decay is the dominant blocker: every discriminating late-join run (gen565/569, 2026-12-02, 2026-12-04) was pruned before proof rows were recorded, so each sweep restarts from records alone.
+
+CONTRARY EVIDENCE
+- Owner review id 290 (2026-11-23, gen565/gen569) recorded full server+client proof, but those journals are purged and the rows are stale, so it cannot be independently re-verified.
+- The 2026-12-04 run reviewed last sweep did show the joining-client identity/outlines and authoritative opposing-team NPC damage, but it was a dirty source_generation 0 build and its journals are now purged; it remains a credible contemporaneous record, not re-verifiable proof.
+
+NEXT DISCRIMINATING CHECK (smallest; executable now)
+- On generation 1065 (already contains every current target byte; no new build), run one deliberate tdm-validation or tdm two-client late join where client B connects only after network.mode.start stage=active. Immediately copy and SHA-256 server-01 and BOTH client events*.jsonl into a retained proof artifact before rotation.
+- Verify: match.actor.late-join-assigned team>0; match.actor.late-join-spawn; gamemode.team-roster-npc.replaced; gamemode.team-roster.resolved [5,5]; gamemode.spawn-new-actor (or an owner-accepted reason it is replaced by match.actor.late-join-spawn, with the acceptance amended); npc.target-changed target=<joiner>; server.damage.applied target=<joiner> with attacker_team != joiner team AND attacker_type=npc; joining client local-actor-identity found=true team; joining client player_visuals.outline team_identity_known=true for a teammate and an enemy; client-01 sees the joiner. Then run one FFA/teamless late join to confirm no assignment.
+- Record fresh proof rows against the five hashes above; a reviewer must not self-approve runtime proof, the owner records them.
+
+VERDICT: needs-evidence (no retained late-join sample exists at this sweep; the published generation already contains the current target bytes; the required gamemode.spawn-new-actor event or an owner reconciliation is still absent; the FFA/teamless check and proof rows remain undone; and submitted evidence keeps decaying before proof is recorded. This is the eleventh consecutive independent sweep.)

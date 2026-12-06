@@ -960,3 +960,50 @@ Cold handoff
 - Proof: `agent-coord proof list --issue issue-55bd775c8026` returns []; no verified proof record was added or changed by this reviewer.
 
 Process review: the measurable costs this sweep are the same recurring items already proposed elsewhere, so I add no duplicate proposal. Journal volume again forced per-run scoping (~2.55 GB of 12-05 client+server journals; ~776 MB in one run), matching the scaling proposal already filed on issue-1bb242d61fb0; and the run-status asymmetry persists (20261204_230651 logged logger.stopped but run.json still says online; 20261205_162814 has null run.json status after game.generation.old_shutdown), matching the detection proposal already filed on issue-91e3384b219b. No new process improvement beyond those was found in this sweep. No source, build, runtime, or proof record was changed by this reviewer.
+
+## Scheduled independent review
+
+### 2026-12-06T18:35:01.584Z — agent-mimita-overseer
+
+A bounded independent review was queued as wake wake-c6989fdea0e3 after 1552 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive - NEW: 2 mimita.exe+0xf5d24 join-window AVs (gen1058 vehicle freeplay, gen1060 Payload; ~16-19s after launch) with journals pruned; offset is 0x1140 from the gen1011 focus-loss cluster, same owner unproven; only retained 12-06 crash is a deliberate crash_test in game-g1067.dll; every retained connect joined and no terminal reconnect; proof unlinked)
+
+### 2026-12-06T18:50:07.162Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (independent, read-only; no source edit, build, runtime mutation, close, or fix claimed). This review is appended after all prior reviews above and preserves them unchanged. It covers the evidence window after the 2026-12-05T18:33Z review through this 2026-12-06T18:35Z wake.
+
+Scope and readiness: readiness ready=true score=10 missing=[] state=in_review with the same 3 open tasks (new-mode-connect-crash-trace owned by juggernaut-npc-stuck-shooting; welcome-delivery-trace and welcome-transport-label owned by launch-latest-stable-fix). `agent-coord proof list --issue issue-55bd775c8026` still returns []; the brief still carries only the old unproven welcome-delivery-trace record (verified_utc empty). No completion claim is supported. Inspected the OS crash-report directory, all .dev/crashes dirs, run.json for the crashed runs, every retained client-01 journal on 2026-12-05 late plus 2026-12-06 (~2.77 GB; pattern scans), the 20261206_175049 dev-loop journal, and per-run connect/join counts. No compiler or build was invoked.
+
+Observed facts
+1. NEW and strongest recurrence since gen1011: two mimita.exe ACCESS_VIOLATIONs at offset 0xf5d24, both in the join window. OS crash reports `%LOCALAPPDATA%\MiMITA\crashes\crash-2026-12-05_20-51-23-3284.txt` (pid 3284, run 20261206_015104, EXE build b0129739 / 2026-12-06T01:10:15, game gen1058, vehicle freeplay, launch 01:51:04.623Z, crash 01:51:23Z, ~19 s later, read at a wild address) and `crash-2026-12-06_00-02-58-19568.txt` (pid 19568, run 20261206_050242, same EXE build, game gen1060, Payload mimita-pipes 24 actors, launch 05:02:42.224Z, crash 05:02:58Z, ~16 s later). Both stacks start mimita.exe+0xf5d24 -> 0x93cd3 -> 0x337c0 -> GetMimitaGameModuleHostQueryV1+0x53c4 -> GetGameAPI. Their run dirs retain only run.json (no client/server journal); all checked .dev/crashes dirs are empty; the crash .txt files contain only a process-identity activity line. 015104 ended status=stopped/client offline; 050242 ended status=failed/client failed. These AVs predate the `crash_test` capability: the changelog records `crash_test CONFIRM` added in the 2026-12-06T14:16:35 EXE/gen1067 build, and its one retained use crashed in game-g1067.dll+0x336b46, not mimita.exe. So the two 0xf5d24 AVs are most likely organic, but intent is inferred, not observed, because no journal survives.
+2. Offset relation: the gen1011 focus-loss cluster was mimita.exe+0xf4be4; these are mimita.exe+0xf5d24, 0x1140 higher in the same module. No PDB or .map is retained under .dev, so neither function can be named; same-owner is NOT established.
+3. The only retained client process.crash in this window is deliberate: run 20261206_175049 (EXE 904e74fb, gen1067) logged game-g1067.dll+0x336b46 write at 0x0 at 17:53:51Z, immediately after the dev-loop queued `crash_test` (17:51:03) and `crash_test CONFIRM` (17:53:51). This was the crash-safety proof for issue-dbe71fdad85c. The dev-loop had reported the pair "connected and entered active mode" at 17:50:55Z. Crash report and minidump were written; run.json ended status=stopped/client offline after an explicit stop at 17:55:18, not status=failed.
+4. Every retained run in the window with a client journal reached network.client.join.accepted (all 11 runs on 12-05 late that retained events, and all 27 connect attempts across 12-06, including the ~30 s vehicle-probe series 175204..180156); 235042 shows spawn.applied without a retained join.accepted. No network.client.reconnect.terminal or .failed appears anywhere in the window. Latest gen1067 TDM/Payload runs 181806 and 182126 reached network.mode.active (active_mode_tick 343 and 446); 170635 has 5 active rows. So every retained connect attempt in this window succeeded.
+5. map-required-missing still logs once per connect with required_map_id empty at the client event, then join.accepted carries required_map_id (rl_arena, etc.). It is non-terminal in every retained run; the client-side gate condition behind it is still not named (read-only).
+6. Journal volume: 2026-12-06 client-01 ~2.77 GB and server-01 ~2.87 GB; single runs reach ~1.7 GB. The 175xxx series is vehicle-physics probes, not connect stress: the dev-loop reported 175049 entered active mode even though its client journal has no network.mode.active, so that absence is an event gap for freeplay, not a connect failure.
+7. Focus-loss: the prior review's 23 focus-loss events without a crash on newer builds remain the sample. The one retained 12-06 crash (175049) was not preceded by focus loss (only focused=1 at 17:50:52; crash at 17:53:51 during gameplay). Focus state for the two 0xf5d24 crashes is unknown because their journals are gone.
+
+Inference and uncertainty
+- The two 0xf5d24 AVs are the first retained join-window mimita.exe crashes since the gen1011 cluster and match the issue title ("client crashes while connecting") better than the long-idle ReconnectFailed. But without journals the connect stage, focus precondition, and exact trigger are unknown; gen1058/1060 are also older than the current gen1067 build.
+- The nearby same-module offset is suggestive but not identity; 0x1140 apart can be different functions.
+- All retained current connects join and TDM/Payload reaches active, so no current connect failure is proven. Conversely the journal scan undercounts crashes: the two OS reports produced no retained journal events at all.
+- The literal user GUI sequence (start mode A, leave the room, start a second server in another mode, connect a fresh client) is still not exercised; all samples are managed loopback runs. The HUD "Disconnected" label remains unproven by journals.
+
+Contrary evidence
+- The single retained 12-06 client crash was deliberate and in the game DLL, not a connect crash.
+- Every retained connect attempt in the window reached join.accepted, gen1067 TDM/Payload reached active, and no terminal reconnect was logged.
+- The two mimita.exe AVs are on the 01:10 EXE build (gen1058/1060), not on the current 14:16/gen1067 build.
+
+Next discriminating check (one, not performed by this reviewer)
+On a pinned root-dev-loop run at current gen1067, launch a single TDM client and deliberately change focus (a) in the join window Connected -> before mode.active and (b) 15 s into active play, capturing every focus transition and, on any AV, the crash report's module+offset. Acceptance: exactly one of (i) an AV at 0xf5d24 or 0xf4be4 occurs with a single client, so the focus-handler owner is still present; (ii) no AV with one client but an AV returns when a second MiMITA window steals focus, so multi-instance focus contention is the owner; or (iii) no AV across 10 focus changes, so the two OS reports are not reproducible on gen1067 and their intent should be classified from any retained command log. Record the first divergence and owner before any fix.
+
+Cold handoff
+- Join-window AVs: C:\Users\guita\AppData\Local\MiMITA\crashes\crash-2026-12-05_20-51-23-3284.txt/.dmp and crash-2026-12-06_00-02-58-19568.txt/.dmp; manifests only at logs/2026-12-06/20261206_015104/run.json and logs/2026-12-06/20261206_050242/run.json.
+- Deliberate crash control: logs/2026-12-06/20261206_175049/dev-loop/events.jsonl (crash_test 17:51:03, CONFIRM 17:53:51), crashes/crash-2026-12-06_12-53-51-29192.txt/.dmp, client-01/events.jsonl process.crash.
+- Connect-success sample: logs/2026-12-06/20261206_181806/run.json (active tick 343), 20261206_182126/run.json (active tick 446), and the 175049 dev-loop parallel-run.ready at 17:50:55Z.
+- Proof: `agent-coord proof list --issue issue-55bd775c8026` returns []; no verified proof record was added or changed by this reviewer.
+
+Process review: the repeated measurable gap this sweep is crash-evidence durability - two AV reports survive with no journal and only process-identity context. I append one proposal with a measurable target and smallest experiment to issue-91e3384b219b. The 3 build_resource_gaps in this sync are the already-tracked missing build-resource-sampling class (see issue-b9edd402e658 and issue-ca5eb16d9e21); I appended their exact gap_keys to issue-b9edd402e658 rather than filing duplicates. Journal volume matches the existing proposal on issue-1bb242d61fb0; no duplicate. No source, build, runtime, or proof record was changed by this reviewer.

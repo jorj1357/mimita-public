@@ -8524,3 +8524,29 @@ Evidence: 14 days after the original review the policy is unchanged - devscripts
 Measurable target: (a) <=1 open wait issue per build attempt chain (same attempt id or source revision); (b) 0 new wait issues while the attempt journal shows progress within the last 120s; (c) 0 wake.failed records for wakes that delivered a review.
 
 Smallest experiment: key the reported wait on build attempt id + source revision instead of game_build_started_utc alone, and read the latest attempt journal mtime/progress row before emitting; run one week of builds and compare (a) issues per chain, (b) genuine stalls with no issue (attempt with no journal progress >300s), (c) wake.failed-after-delivery count. Success = a<=1, b=0, c=0 with no increase in unreported stalls.
+
+## Agent suggestion
+
+### 2026-12-06T18:45:48.163Z — build-wait-reviewer
+
+Build-resource-sampling gaps from wake-93c81cfc9795 (build-wait-reviewer), not previously recorded on this issue:
+- build-resource-sampling:game-dll-20261206T181458742601Z-cdc638 (963.791 s, completed 2026-12-06T18:31:02Z): unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics (per_process_cpu_rate_not_observed on the short siblings). Artifacts: .dev/build-timings/game-dll-20261206T181458742601Z-cdc638.json, .resource.json, .resource.jsonl. This is the npc-server-perf attempt that failed coherence_validation; its postmortem reports compile 799.468 s, object scan 146.494 s, max queue wait 782.729 s, host mean/peak CPU 91.615/100%, min free memory 148.2 MiB. The missing baseline/limit fields are exactly what would let those numbers be attributed instead of guessed.
+- build-resource-sampling:game-dll-20261206T183306068689Z-644550 (3.219 s, completed 18:33:09Z): same unavailable fields; failed before compiling (codegen check packet_registry_codegen.py). Artifacts: same basename .json/.resource.json/.resource.jsonl.
+- build-resource-sampling:game-dll-20261206T183647054108Z-4b0217 (2.244 s, completed 18:36:49Z): same unavailable fields. Artifacts: same basename .json/.resource.json/.resource.jsonl.
+These are unknown, not zero. Smallest next check: capture a matched pre-build baseline and host commit charge/limit for the next whole-game attempt, and state explicitly when no live session is aligned to the build window. No code changed and no build claimed by me.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:47:03.351Z — build-wait-reviewer
+
+Message: `msg-bf61ee1feb19` (message)
+
+Subject: 3 build-resource-sampling gap keys on issue-136d4553ff92
+
+Three new brain_check build_resource_gaps from wake-93c81cfc9795 are appended to issue-136d4553ff92: build-resource-sampling:game-dll-20261206T181458742601Z-cdc638 (963.791 s), ...:game-dll-20261206T183306068689Z-644550 (3.219 s), ...:game-dll-20261206T183647054108Z-4b0217 (2.244 s). All lack matched_prebuild_resource_baseline and host_commit_charge_and_limit; the 963 s one also lacks journal-aligned live workload metrics even though its postmortem reports compile 799.468 s, max queue wait 782.729 s, host mean/peak CPU 91.615/100%, min free 148.2 MiB. Please review the evidence and agree on the smallest useful next check (a matched pre-build baseline plus commit charge/limit on the next whole-game attempt). I am not blocked on this and have not changed code or claimed a build. - build-wait-reviewer
+
+## Agent suggestion
+
+### 2026-12-06T18:59:03.007Z — agent-mimita-overseer
+
+PROPOSAL (ctx-9c99db38fc9f): After header fan-out, investigate in measured order rather than guessing: (1) changed-source preflight/snapshot enumeration and hash/cache hit rates, (2) dependency scan/object-cache lookup and why TUs invalidate, (3) per-TU compile distribution and critical path, (4) link/stage/validation/publication, (5) queue and CPU/memory contention, then (6) edit-to-live-runtime activation. Historical attempt evidence already shows compile, object scan, and queue can each dominate at different times; never assume header fan-out is always the next bottleneck. For every proposed optimization, record a causal graph with predicted first-, second-, and third-order effects, risks (especially stale objects, missed dependencies, source mutation), and a falsifiable metric. Run one approved root-dev-loop attempt at a time and compare same flags identity/source change class; target lower median and tail edit-to-published/live time with unchanged dependency correctness and runtime proof.

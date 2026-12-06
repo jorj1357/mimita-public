@@ -1,0 +1,22 @@
+{
+  "name": "payload-24-actors",
+  "launch_mode": 79,
+  "launch_visibility": "visible",
+  "map": "mimita-pipes",
+  "map_selection": "configured",
+  "allowed_maps_file": "config/gamemode-good-maps.json",
+  "mode": "payload",
+  "gamemode": "payload",
+  "weapon_set": "auto",
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "Perf Gate Client",
+  "server_name": "Perf Gate Server",
+  "server_bind": "127.0.0.1:0",
+  "join_via_room_code": true,
+  "require_client_connection": true,
+  "require_mode_start": true,
+  "max_mimita_processes": 1
+}

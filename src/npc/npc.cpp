@@ -4213,6 +4213,43 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
     }
 
+    // R-PAYLOAD-NPC-01 / R-NPC-OBJECTIVE-01: the cart is the movement home,
+    // not a combat preference. The navigator can return a zero direction when
+    // the cart centre is not a standable point, and combat may stop to aim.
+    // Keep the shared movement intent pressing toward the home/nav target while
+    // preserving any lateral dodge. Normal collision resolves the crowd; this
+    // supplies input, not a force.
+    if (npc.utilityContext.payloadObjective &&
+        npc.utilityContext.objectiveKnown) {
+        glm::vec3 homeDir{};
+        if (npc.utilityContext.atObjective) {
+            homeDir = npc.utilityContext.payloadCartPos - npc.body.pos;
+        } else if (npc.staggeredNavResult.valid &&
+                   glm::length(npc.staggeredNavResult.dir) >
+                       glm::epsilon<float>()) {
+            homeDir = npc.staggeredNavResult.dir;
+        } else {
+            homeDir = npc.utilityContext.travelSlot - npc.body.pos;
+        }
+        homeDir.z = 0;
+        const float homeLen = glm::length(homeDir);
+        if (homeLen > glm::epsilon<float>()) {
+            homeDir /= homeLen;
+            glm::vec3 planarMove(moveDir);
+            planarMove.z = 0;
+            const float inward = glm::dot(planarMove, homeDir);
+            if (glm::length(planarMove) <= glm::epsilon<float>() ||
+                inward < -glm::epsilon<float>()) {
+                // Drop the outward part, keep the lateral dodge, and add a
+                // positive press. A zero intent becomes the press.
+                const glm::vec3 lateral = planarMove - homeDir * inward;
+                const glm::vec3 pressed = homeDir + lateral;
+                moveDir = glm::length(pressed) > glm::epsilon<float>()
+                    ? glm::normalize(pressed) : homeDir;
+            }
+        }
+    }
+
     // One bounded technique record per actor. This is the evidence surface for
     // the profile numbers; it reports the action this tick actually chose.
     {

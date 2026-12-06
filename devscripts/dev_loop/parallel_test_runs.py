@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -39,6 +40,17 @@ _PROCESS_OUTPUT_SECRET = re.compile(
     r"room[_ -]?code|server[_ -]?code)\b\s*[:=]\s*)"
     r"(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
+
+
+class ParallelRunStartupError(RuntimeError):
+    """A failed isolated launch that still has durable run evidence."""
+
+    def __init__(self, message: str, *, run_id: str, run_dir: str,
+                 build_identity: dict):
+        super().__init__(message)
+        self.run_id = run_id
+        self.run_dir = run_dir
+        self.build_identity = build_identity
 
 
 def _read_json(path: Path) -> dict:
@@ -639,6 +651,8 @@ def _write_instance_record(layout: RunLayout, manifest: dict,
 def start_parallel_run(profile_name: str, launch_mode_id: str,
                        requested_map: str = "", *, build_id: str = "",
                        game_generation: int = 0,
+                       scenario_seed: int | None = None,
+                       scenario_initial_state: dict | None = None,
                        agent: str = "", visible: bool = True,
                        perf_report_mode: int = 2) -> dict:
     """Start a fresh, isolated server/client pair from a pinned artifact.
@@ -652,6 +666,35 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         build_id, game_generation, agent)
     profile = _profile(profile_name)
     mode = _launch_mode(launch_mode_id)
+    mode_env = mode.get("env") or {}
+    if scenario_seed is not None:
+        if int(scenario_seed) < 0 or int(scenario_seed) > 0xFFFFFFFF:
+            raise RuntimeError("scenario seed must be an unsigned 32-bit integer")
+        if not ({"MIMITA_VEHICLE_FUZZ", "MIMITA_RIGID_SETTLE_TEST"} & set(mode_env)):
+            raise RuntimeError(
+                f"launch mode {launch_mode_id} does not declare a deterministic seed owner")
+    state_values = None
+    rigid_state_json = None
+    if scenario_initial_state is not None:
+        if "MIMITA_VEHICLE_FUZZ" in mode_env:
+            expected_keys = ("position_m", "orientation_xyzw", "linear_velocity_mps",
+                             "angular_velocity_radps")
+            values = []
+            for key, length in zip(expected_keys, (3, 4, 3, 3)):
+                component = scenario_initial_state.get(key)
+                if (not isinstance(component, list) or len(component) != length or
+                        any(not isinstance(value, (int, float)) for value in component)):
+                    raise RuntimeError(f"scenario initial_state.{key} must contain {length} numbers")
+                values.extend(float(value) for value in component)
+            state_values = ",".join(format(value, ".9g") for value in values)
+        elif "MIMITA_RIGID_SETTLE_TEST" in mode_env:
+            bodies = scenario_initial_state.get("bodies")
+            if not isinstance(bodies, list) or len(bodies) != 2:
+                raise RuntimeError("rigid settle initial_state must define edge and flat bodies")
+            rigid_state_json = json.dumps(scenario_initial_state, separators=(",", ":"))
+        else:
+            raise RuntimeError(
+                f"launch mode {launch_mode_id} does not own a supported scenario state")
     map_name = _map_name(profile, mode, requested_map)
     layout = create_run_layout()
     run_lease = _open_run_log_lease(layout)
@@ -660,6 +703,21 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         timespec="milliseconds").replace("+00:00", "Z")
     queue_path = DEV_ROOT / f"agent-command-{run_id}-client-01.jsonl"
     room_file = layout.run_dir / "room-code.txt"
+    # Isolated runs get their own ready manifest so a controlled candidate can
+    # be tested without publishing it to the shared runtime. The launch copy
+    # keeps the currently published generation pinned at startup; a test may
+    # later rewrite this file to exercise a failed hot swap.
+    private_ready = layout.run_dir / "game-ready.json"
+    try:
+        if GAME_READY.is_file():
+            shutil.copyfile(GAME_READY, private_ready)
+    except OSError:
+        private_ready = None
+    crash_dir = layout.run_dir / "crashes"
+    try:
+        crash_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     metadata = {
         "run_id": run_id, "build_id": str(exe_identity.get("build_id") or ""),
         "artifact_id": str(exe_identity.get("artifact_id") or ""),
@@ -671,6 +729,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         "game_source_generation": game_identity.get("source_generation"),
         "game_dll": game_identity.get("game_dll", ""),
         "game_dll_sha256": game_identity.get("game_dll_sha256", ""),
+        "scenario_seed": int(scenario_seed) if scenario_seed is not None else None,
+        "scenario_initial_state": scenario_initial_state,
         "source_validation": game_identity.get("source_validation", {}),
         "agent": agent,
         "profile": profile_name, "launch_mode": str(launch_mode_id),
@@ -714,8 +774,19 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             "MIMITA_PROCESS_ROLE": "server",
             **({"MIMITA_GAME_DLL": str(metadata["game_dll"])}
                if metadata.get("game_dll") else {}),
+            **({"MIMITA_GAME_READY": str(private_ready)}
+               if private_ready else {}),
+            "MIMITA_CRASH_DIR": str(crash_dir),
             **{str(key): str(value)
                for key, value in (mode.get("env") or {}).items()},
+            **({"MIMITA_VEHICLE_FUZZ": str(int(scenario_seed))}
+               if scenario_seed is not None and "MIMITA_VEHICLE_FUZZ" in mode_env else {}),
+            **({"MIMITA_RIGID_SETTLE_SEED": str(int(scenario_seed))}
+               if scenario_seed is not None and "MIMITA_RIGID_SETTLE_TEST" in mode_env else {}),
+            **({"MIMITA_VEHICLE_FUZZ_STATE": state_values}
+               if state_values is not None else {}),
+            **({"MIMITA_RIGID_SETTLE_STATE": rigid_state_json}
+               if rigid_state_json is not None else {}),
         }
         server_start_monotonic = time.monotonic()
         server = subprocess.Popen(
@@ -767,8 +838,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         client_name = str(profile.get("client_name", "Melee Test Client"))
         client_args = [str(exe), "--connect", f"127.0.0.1:{port}",
                        "--room-code-file", str(room_file), "--map", map_name,
-                       "--name", client_name, "--unlock-cursor",
-                       "--agent-command-file", str(queue_path)]
+                       "--name", client_name, "--unlock-cursor"]
         client_args.extend(str(value) for value in mode.get("client_args", []))
         client_env = {
             **os.environ, "MIMITA_EVENTS_FILE": str(layout.client_journal),
@@ -780,10 +850,22 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             "MIMITA_BUILD_ID": metadata["build_id"],
             "MIMITA_RUN_METADATA": json.dumps(metadata, separators=(",", ":")),
             "MIMITA_PROCESS_ROLE": "client",
+            "MIMITA_GAME_AGENT_COMMAND_FILE": str(queue_path),
             **({"MIMITA_GAME_DLL": str(metadata["game_dll"])}
                if metadata.get("game_dll") else {}),
+            **({"MIMITA_GAME_READY": str(private_ready)}
+               if private_ready else {}),
+            "MIMITA_CRASH_DIR": str(crash_dir),
             **{str(key): str(value)
                for key, value in (mode.get("env") or {}).items()},
+            **({"MIMITA_VEHICLE_FUZZ": str(int(scenario_seed))}
+               if scenario_seed is not None and "MIMITA_VEHICLE_FUZZ" in mode_env else {}),
+            **({"MIMITA_RIGID_SETTLE_SEED": str(int(scenario_seed))}
+               if scenario_seed is not None and "MIMITA_RIGID_SETTLE_TEST" in mode_env else {}),
+            **({"MIMITA_VEHICLE_FUZZ_STATE": state_values}
+               if state_values is not None else {}),
+            **({"MIMITA_RIGID_SETTLE_STATE": rigid_state_json}
+               if rigid_state_json is not None else {}),
         }
         client = subprocess.Popen(client_args, cwd=ROOT, env=client_env,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -907,7 +989,9 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         if run_lease is not None:
             run_lease[0].CloseHandle(run_lease[1])
             run_lease = None
-        raise
+        raise ParallelRunStartupError(
+            str(error), run_id=run_id, run_dir=str(layout.run_dir),
+            build_identity=metadata) from error
 
 
 def start_second_client(run_id: str, client_name: str = "") -> dict:

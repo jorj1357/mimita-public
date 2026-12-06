@@ -4,6 +4,12 @@
 #include "engine/whole-game-entry.h"
 
 #include <new>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 #include <GLFW/glfw3.h>
 #include <nlohmann/json.hpp>
@@ -33,6 +39,80 @@ bool gWholeGameReady = false;
 bool gFirstTickEmitted = false;
 EngineFrameState gWholeGameFrameState;
 std::vector<std::string> gStartupCommands;
+
+// Rule: R-RL-SCENARIO-01 (docs/specs/vehicles/rl-freeplay-1to1.md).
+// The isolated test client is game-frame-owned, so the resident host's
+// --agent-command-file loop is not guaranteed to run. This bounded reader is
+// the same JSONL contract on the game-owned frame path; it is inert unless
+// MIMITA_GAME_AGENT_COMMAND_FILE is set by the root dev-loop.
+struct AgentCommandFileState {
+    std::string path;
+    std::streamoff offset = 0;
+    std::uintmax_t size = 0;
+    std::filesystem::file_time_type writeTime{};
+    bool initialized = false;
+};
+
+void executeAgentCommandFile() {
+    const char* path = std::getenv("MIMITA_GAME_AGENT_COMMAND_FILE");
+    if (!path || !*path)
+        return;
+    static AgentCommandFileState state;
+    if (state.path != path) {
+        state = AgentCommandFileState{};
+        state.path = path;
+    }
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    if (error)
+        return;
+    const auto writeTime = std::filesystem::last_write_time(path, error);
+    if (error)
+        return;
+    if (state.initialized && state.size == size && state.writeTime == writeTime)
+        return;
+    state.size = size;
+    state.writeTime = writeTime;
+    state.initialized = true;
+    if (state.offset > static_cast<std::streamoff>(size))
+        state.offset = 0;
+
+    std::ifstream file(path, std::ios::binary);
+    if (!file.is_open())
+        return;
+    file.seekg(state.offset);
+    std::string line;
+    while (std::getline(file, line)) {
+        const std::streampos next = file.tellg();
+        state.offset = next >= 0 ? static_cast<std::streamoff>(next)
+                                 : static_cast<std::streamoff>(size);
+        if (line.empty())
+            continue;
+        try {
+            const nlohmann::json request = nlohmann::json::parse(line);
+            const std::string command = request.value("command", "");
+            if (command.empty())
+                continue;
+            const std::string requestId = request.value("request_id", "");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "dev-loop.command.delivered", requestId,
+                "game-owned frame consumed queued agent command", 0,
+                {{"command", command},
+                 {"scenario_id", request.value("scenario_id", "")},
+                 {"source", "game_command_file"}},
+                __FILE__, __LINE__, __func__);
+            Terminal::instance().executeWithRequestId(command, requestId);
+        } catch (const std::exception& error) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Errors,
+                "dev-loop.command.invalid", "game-command-file",
+                "game-owned command file JSON parse failed", 0,
+                {{"path", path}, {"error", error.what()}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
+}
 
 void executePendingStartupCommands() {
     if (gStartupCommands.empty()) {
@@ -139,6 +219,8 @@ void tickWholeGame(double deltaSeconds) {
     engineTickSimulate(*gWholeGameEngine, gWholeGameFrameState);
     { MIMITA_PERF_SCOPE("EngineTick::StartupCommands");
       executePendingStartupCommands(); }
+    { MIMITA_PERF_SCOPE("EngineTick::AgentCommands");
+      executeAgentCommandFile(); }
 }
 
 void renderWholeGame(void* renderContext) {

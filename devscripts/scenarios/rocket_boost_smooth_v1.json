@@ -4,37 +4,142 @@
   "description": "Steady infinite-boost hard turn near the blue kickoff, away from the centre ball and walls. A 5 s pre-roll settles the turn before the probe. Acceptance is the strict smoothness verdict: every per-second vehicle acceleration <=0.05 m, raw lag <=0.25 m, camera angular acceleration <=2.0 deg, and no raw-normal jitter, penetration, out_of_world or tilted rest.",
   "launch": {
     "launch_mode": 60,
-    "map": "arena2",
-    "visibility": "visible",
-    "reuse_matching_run": true
+    "map": "rl_arena",
+    "visibility": "headless",
+    "reuse_matching_run": true,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
   },
   "setup": [
-    {"id": "profile", "wait_for_event": "vehicle.profile.applied", "timeout_seconds": 60},
-    {"id": "seated", "wait_for_event": "vehicle.entered", "timeout_seconds": 60},
-    {"id": "settle", "wait_seconds": 1}
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
   ],
   "steps": [
-    {"id": "spawn", "command": "va_spawn", "delay_ms_after": 500},
-    {"id": "reset", "command": "va_car_reset", "delay_ms_after": 500},
-    {"id": "pre-roll", "command": "va_boost_hold", "args": ["on", "0.8"], "delay_ms_after": 5000},
-    {"id": "probe", "command": "jitter_probe", "args": ["6"], "delay_ms_after": 500},
-    {"id": "hold", "command": "va_boost_hold", "args": ["on", "0.8"], "delay_ms_after": 6000},
-    {"id": "release", "command": "va_boost_hold", "args": ["off"], "delay_ms_after": 500},
-    {"id": "verdict", "wait_for_event": "jitter.verdict", "timeout_seconds": 20}
+    {
+      "id": "spawn",
+      "command": "va_spawn",
+      "delay_ms_after": 500
+    },
+    {
+      "id": "reset",
+      "command": "va_car_reset",
+      "delay_ms_after": 500
+    },
+    {
+      "id": "pre-roll",
+      "command": "va_boost_hold",
+      "args": [
+        "on",
+        "0.8"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "probe",
+      "command": "jitter_probe",
+      "args": [
+        "6"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "hold",
+      "command": "va_boost_hold",
+      "args": [
+        "on",
+        "0.8"
+      ],
+      "delay_ms_after": 6000
+    },
+    {
+      "id": "release",
+      "command": "va_boost_hold",
+      "args": [
+        "off"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "verdict",
+      "wait_for_event": "jitter.verdict",
+      "timeout_seconds": 20
+    }
   ],
   "assertions": [
-    {"type": "event_present", "event": "jitter.verdict"},
-    {"type": "event_field_equals", "event": "jitter.verdict", "field": "vehicle.matches", "equals": true},
-    {"type": "event_field_all_at_most", "event": "jitter.window", "field": "vehicle.accel_max_m", "value": 0.05},
-    {"type": "event_field_all_at_most", "event": "jitter.window", "field": "vehicle.raw_lag_max_m", "value": 0.25},
-    {"type": "event_field_all_at_most", "event": "jitter.window", "field": "camera.ang_accel_max_deg", "value": 2.0},
-    {"type": "event_absent", "event": "vehicle.jitter"},
-    {"type": "event_absent", "event": "vehicle.penetration"},
-    {"type": "event_absent", "event": "vehicle.out_of_world"},
-    {"type": "event_absent", "event": "vehicle.rest.tilted"},
-    {"type": "event_present", "event": "vehicle.boost_hold"},
-    {"type": "event_field_count_at_least", "event": "vehicle.state", "field": "boost_input", "equals": 1, "minimum": 30},
-    {"type": "event_field_all_at_least", "event": "vehicle.state", "field": "boost_charge", "value": 1.0}
+    {
+      "type": "event_present",
+      "event": "jitter.verdict"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "jitter.verdict",
+      "field": "vehicle.matches",
+      "equals": true
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "jitter.window",
+      "field": "vehicle.accel_max_m",
+      "value": 0.05
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "jitter.window",
+      "field": "vehicle.raw_lag_max_m",
+      "value": 0.25
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "jitter.window",
+      "field": "camera.ang_accel_max_deg",
+      "value": 2.0
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.jitter"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.penetration"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.out_of_world"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.rest.edge"
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.boost_hold"
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.state",
+      "field": "boost_input",
+      "equals": 1,
+      "minimum": 30
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "vehicle.state",
+      "field": "boost_charge",
+      "value": 1.0
+    }
   ],
-  "timeout_seconds": 120
+  "timeout_seconds": 120,
+  "expected_behavior": "Steady infinite-boost hard turn near the blue kickoff, away from the centre ball and walls. A 5 s pre-roll settles the turn before the probe. Acceptance is the strict smoothness verdict: every per-second vehicle acceleration <=0.05 m, raw lag <=0.25 m, camera angular acceleration <=2.0 deg, and no raw-normal jitter, penetration, out_of_world or tilted rest."
 }

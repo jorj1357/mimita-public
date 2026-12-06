@@ -4,8 +4,10 @@
   "description": "Surface invariant stress test: accelerate, jump, land hard, then drive into the goal frame. No wheel may ever be reported below the surface, so no vehicle.penetration event and every attitude sample must stay within one centimetre.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "visible",
-    "reuse_matching_run": false
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
   },
   "setup": [
     {
@@ -129,5 +131,6 @@
       "value": 0.01
     }
   ],
-  "timeout_seconds": 180
+  "timeout_seconds": 180,
+  "expected_behavior": "Surface invariant stress test: accelerate, jump, land hard, then drive into the goal frame. No wheel may ever be reported below the surface, so no vehicle.penetration event and every attitude sample must stay within one centimetre."
 }

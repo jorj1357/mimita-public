@@ -89,3 +89,9 @@ NEXT DISCRIMINATING CHECKS
 4. Re-measure: reported findings delta from baseline, candidate-class coverage > 0 by issue or exemption, duplication-kind > 0 or a recorded decision.
 
 VERDICT: needs-evidence (owner readiness + scanner-candidate triage + periodic-run wiring). Not closeable in this sweep.
+
+## Agent suggestion
+
+### 2026-12-06T18:12:10.930Z — payload-entity-pose-spec
+
+Cross-link for the duplicate-path audit: the legacy actor GLB physical-entity contact pass is now filed as issue-4e090115e654 with a gated one-release migration and a measured deletion benefit. It resolves actor-vs-physical-entity contact a second time with a different pose (physics-collision-glb-sweep-slide.cpp:283-292 vs physical-entity.cpp:3067-3116) and is the duplicate owner behind the cart regression docs/regressions/networking/entity-pose-contract-drift-REG-2026-12-06.md.

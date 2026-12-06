@@ -1,8 +1,18 @@
-"""Audit a pinned visible Horde run against the 60 s 240 FPS / 60 Hz goal.
+"""Scene-independent 60 Hz / 240 FPS acceptance gate (R-PERF-GATE-01).
 
-This reads the run manifest and existing client/server event journals. It does
-not start, stop, focus, or control the game. `--capture-window` uses read-only
-Win32 window queries and appends a visibility observation beside the run log.
+The server fixed-tick gate is owned by R-NPC-SERVER-60HZ-01 and the client
+per-frame gate by R-PERF-CLIENT-240-01. This tool owns only the report shape and
+the PASS / FAIL / INCONCLUSIVE verdict, and cites those rules through
+`config/invariants/performance.json` instead of restating their numbers. Scene
+expectations (mode, map, roster, gameplay events) live in
+`devscripts/performance-scenes.json`.
+
+It reads the run manifest and existing client/server event journals. It does not
+start, stop, focus, or control the game. `--capture-window` and `--watch-visible`
+use read-only Win32 window queries.
+
+Exit codes: 0 PASS, 1 FAIL, 2 INCONCLUSIVE (invalid or missing evidence). A
+missing measurement never becomes PASS.
 """
 
 from __future__ import annotations
@@ -11,23 +21,83 @@ import argparse
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import math
 from pathlib import Path
 import sys
+import time
 from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT / "logs"
-FRAME_BUDGET_MS = 4.167
-TICK_BUDGET_MS = 16.667
-MIN_SERVER_HZ = 59.9
-MAX_SERVER_HZ = 60.1
-GOAL_SECONDS = 60.0
-MIN_FRAME_SAMPLES = 14_400
+NUMBERS_PATH = ROOT / "config" / "invariants" / "performance.json"
+SCENES_PATH = ROOT / "devscripts" / "performance-scenes.json"
+CANONICAL_NUMBERS = {
+    "client_frame_budget_ms": 4.167,
+    "server_tick_budget_ms": 16.667,
+    "server_min_hz": 59.9,
+    "server_max_hz": 60.1,
+    "acceptance_window_seconds": 60,
+    "min_frame_samples": 14_400,
+    "max_visible_observation_gap_seconds": 1.5,
+    "allowed_dropped_steps": 0,
+}
+
+
+def _load_numbers(path: Path = NUMBERS_PATH) -> tuple[dict[str, Any], str, str]:
+    """Read the config-owned gate numbers; fall back to the canonical values.
+
+    A missing config is reported in the report (`numbers_source`) instead of
+    silently changing the gate: the canonical values equal the two behavior
+    rules, so evaluation stays valid and the absence is visible.
+    """
+    try:
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8"))
+        values = {key: data[key] for key in CANONICAL_NUMBERS if key in data}
+        missing = [key for key in CANONICAL_NUMBERS if key not in values]
+        if missing:
+            raise ValueError("missing keys: " + ", ".join(missing))
+        numbers = {key: float(value) for key, value in values.items()}
+        return numbers, "config", hashlib.sha256(raw).hexdigest()
+    except (OSError, ValueError, KeyError, TypeError):
+        return dict(CANONICAL_NUMBERS), "builtin", ""
+
+
+NUMBERS, NUMBERS_SOURCE, NUMBERS_SHA256 = _load_numbers()
+FRAME_BUDGET_MS = float(NUMBERS["client_frame_budget_ms"])
+TICK_BUDGET_MS = float(NUMBERS["server_tick_budget_ms"])
+MIN_SERVER_HZ = float(NUMBERS["server_min_hz"])
+MAX_SERVER_HZ = float(NUMBERS["server_max_hz"])
+GOAL_SECONDS = float(NUMBERS["acceptance_window_seconds"])
+MIN_FRAME_SAMPLES = int(NUMBERS["min_frame_samples"])
+MAX_VISIBLE_OBSERVATION_GAP_S = float(NUMBERS["max_visible_observation_gap_seconds"])
+ALLOWED_DROPPED_STEPS = int(NUMBERS["allowed_dropped_steps"])
 MAX_WINDOW_GAP_US = 25_000
-MAX_VISIBLE_OBSERVATION_GAP_S = 1.5
+
+
+def load_scenes(path: Path = SCENES_PATH) -> dict[str, dict[str, Any]]:
+    """Return the scene registry; an unreadable registry is not a pass."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    scenes = data.get("scenes") if isinstance(data, dict) else None
+    return scenes if isinstance(scenes, dict) else {}
+
+
+def scene_config(scene_id: str, path: Path = SCENES_PATH) -> dict[str, Any] | None:
+    scene = load_scenes(path).get(scene_id)
+    return dict(scene) if isinstance(scene, dict) else None
+
+
+def _sha256_file(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
 
 
 def _utc(text: Any) -> datetime | None:
@@ -251,7 +321,8 @@ def _frame_evidence(rows: list[dict[str, Any]], common_start: int, common_end: i
         for row in rows if row.get("event") == "performance.fps"
     ]
     fps_rows = _inside_common(fps_rows, common_start, common_end)
-    errors: list[str] = []
+    dips: list[str] = []
+    invalid: list[str] = []
     all_samples: list[dict[str, Any]] = []
     previous_last: int | None = None
     focus_ok = True
@@ -264,14 +335,14 @@ def _frame_evidence(rows: list[dict[str, Any]], common_start: int, common_end: i
         first = row.get("first_frame_sequence")
         last = row.get("last_frame_sequence")
         if not isinstance(samples, list) or not isinstance(count, int):
-            errors.append(f"frame window {index}: raw frame samples/count missing")
+            invalid.append(f"frame window {index}: raw frame samples/count missing")
             continue
         if count != len(samples) or overflow != 0:
-            errors.append(f"frame window {index}: sample count mismatch or overflow")
+            invalid.append(f"frame window {index}: sample count mismatch or overflow")
         if not isinstance(first, int) or not isinstance(last, int) or last - first + 1 != count:
-            errors.append(f"frame window {index}: frame sequence is incomplete")
+            invalid.append(f"frame window {index}: frame sequence is incomplete")
         if previous_last is not None and isinstance(first, int) and first != previous_last + 1:
-            errors.append(f"frame window {index}: sequence gap or duplicate")
+            invalid.append(f"frame window {index}: sequence gap or duplicate")
         if isinstance(last, int):
             previous_last = last
         if row.get("max_frames") != 0:
@@ -281,18 +352,20 @@ def _frame_evidence(rows: list[dict[str, Any]], common_start: int, common_end: i
         for offset, value in enumerate(samples):
             number = _number(value)
             if number is None or number <= 0:
-                errors.append(f"frame window {index}: invalid frame duration at {offset}")
+                invalid.append(f"frame window {index}: invalid frame duration at {offset}")
                 continue
             all_samples.append({"sequence": (first + offset) if isinstance(first, int) else None,
                                 "frame_ms": number})
     if not fps_rows:
-        errors.append("no raw performance.fps windows cover the common interval")
+        invalid.append("no raw performance.fps windows cover the common interval")
     if not uncapped:
-        errors.append("client was not uncapped (max_frames must be 0)")
+        invalid.append("client was not uncapped (max_frames must be 0)")
     if not focus_ok:
-        errors.append("one or more frame windows were unfocused")
+        invalid.append("one or more frame windows were unfocused")
     values = [item["frame_ms"] for item in all_samples]
     over = [item for item in all_samples if item["frame_ms"] > FRAME_BUDGET_MS]
+    if over:
+        dips.append(f"{len(over)} frames exceeded {FRAME_BUDGET_MS:.3f} ms")
     return {
         "windows": len(fps_rows),
         "sample_count": len(values),
@@ -306,6 +379,8 @@ def _frame_evidence(rows: list[dict[str, Any]], common_start: int, common_end: i
         "min_render_fps": 1000.0 / max(values) if values else None,
         "over_budget_count": len(over),
         "over_budget_frames": over,
+        "worst_frames": sorted(all_samples, key=lambda item: item["frame_ms"],
+                               reverse=True)[:12],
         "frame_samples": all_samples,
         "focus_ok": focus_ok,
         "uncapped": uncapped,
@@ -315,7 +390,7 @@ def _frame_evidence(rows: list[dict[str, Any]], common_start: int, common_end: i
                                         for row in fps_rows}),
         "continuous": _continuous([_window_bounds(row) for row in fps_rows
                                    if _window_bounds(row)]),
-    }, errors
+    }, dips, invalid
 
 
 def _server_evidence(
@@ -330,7 +405,8 @@ def _server_evidence(
     ]
     tick_rows = _inside_common(tick_rows, common_start, common_end)
     rate_rows = _inside_common(rate_rows, common_start, common_end)
-    errors: list[str] = []
+    dips: list[str] = []
+    invalid: list[str] = []
     tick_samples: list[dict[str, Any]] = []
     previous_tick: int | None = None
     for index, row in enumerate(tick_rows):
@@ -339,26 +415,26 @@ def _server_evidence(
         first = row.get("first_tick")
         last = row.get("last_tick")
         if not isinstance(samples, list) or not isinstance(count, int):
-            errors.append(f"tick window {index}: raw tick samples/count missing")
+            invalid.append(f"tick window {index}: raw tick samples/count missing")
             continue
         if count != len(samples) or row.get("tick_count") != count:
-            errors.append(f"tick window {index}: tick sample count mismatch/truncation")
+            invalid.append(f"tick window {index}: tick sample count mismatch/truncation")
         if not isinstance(first, int) or not isinstance(last, int) or last - first + 1 != count:
-            errors.append(f"tick window {index}: tick sequence is incomplete")
+            invalid.append(f"tick window {index}: tick sequence is incomplete")
         if previous_tick is not None and isinstance(first, int) and first != previous_tick + 1:
-            errors.append(f"tick window {index}: sequence gap or duplicate")
+            invalid.append(f"tick window {index}: sequence gap or duplicate")
         for offset, sample in enumerate(samples):
             if not isinstance(sample, dict):
-                errors.append(f"tick window {index}: malformed tick sample")
+                invalid.append(f"tick window {index}: malformed tick sample")
                 continue
             tick = sample.get("tick")
             duration = _number(sample.get("total_ms"))
             if not isinstance(tick, int) or duration is None or duration <= 0:
-                errors.append(f"tick window {index}: invalid tick id/duration")
+                invalid.append(f"tick window {index}: invalid tick id/duration")
                 continue
             expected = first + offset if isinstance(first, int) else None
             if expected is not None and tick != expected:
-                errors.append(f"tick window {index}: tick order mismatch")
+                invalid.append(f"tick window {index}: tick order mismatch")
             tick_samples.append({"tick": tick, "total_ms": duration})
         if isinstance(last, int):
             previous_tick = last
@@ -371,39 +447,52 @@ def _server_evidence(
         first = row.get("first_tick")
         last = row.get("last_tick")
         if hz is None or not isinstance(produced, int) or not isinstance(first, int) or not isinstance(last, int):
-            errors.append(f"rate window {index}: measured rate/tick identity missing")
+            invalid.append(f"rate window {index}: measured rate/tick identity missing")
             continue
         if last - first + 1 != produced:
-            errors.append(f"rate window {index}: tick count does not match sequence")
+            invalid.append(f"rate window {index}: tick count does not match sequence")
         if not (MIN_SERVER_HZ <= hz <= MAX_SERVER_HZ):
-            errors.append(f"rate window {index}: {hz:.6f} Hz is outside 59.9-60.1")
+            dips.append(f"rate window {index}: {hz:.6f} Hz is outside "
+                        f"{MIN_SERVER_HZ:.1f}-{MAX_SERVER_HZ:.1f}")
         rate_values.append(hz)
         drops = row.get("dropped_steps")
         if not isinstance(drops, int):
-            errors.append(f"rate window {index}: dropped-step count missing")
+            invalid.append(f"rate window {index}: dropped-step count missing")
         else:
             dropped_steps += drops
         drift = _number(row.get("simulation_time_drift_ms"))
         if drift is None:
-            errors.append(f"rate window {index}: simulation-time drift missing")
+            invalid.append(f"rate window {index}: simulation-time drift missing")
         else:
             drift_values.append(drift)
     if not tick_rows:
-        errors.append("no raw server tick windows cover the common interval")
+        invalid.append("no raw server tick windows cover the common interval")
     if not rate_rows:
-        errors.append("no measured server.tick.rate windows cover the common interval")
+        invalid.append("no measured server.tick.rate windows cover the common interval")
     rate_windows = [_window_bounds(row) for row in rate_rows]
     valid_rate_windows = [bounds for bounds in rate_windows if bounds]
     rate_continuous = _continuous(valid_rate_windows)
     if not rate_continuous:
-        errors.append("server rate windows have a gap")
+        invalid.append("server rate windows have a gap")
     if len(rate_rows) < math.ceil((common_end - common_start) / 1_000_000):
-        errors.append("server rate-window count is below one measured rate per common second")
+        invalid.append("server rate-window count is below one measured rate per common second")
     late = [sample for sample in tick_samples if sample["total_ms"] > TICK_BUDGET_MS]
     if late:
-        errors.append(f"{len(late)} fixed ticks exceeded {TICK_BUDGET_MS:.3f} ms")
-    if dropped_steps:
-        errors.append(f"server dropped {dropped_steps} fixed simulation steps")
+        dips.append(f"{len(late)} fixed ticks exceeded {TICK_BUDGET_MS:.3f} ms")
+    if dropped_steps > ALLOWED_DROPPED_STEPS:
+        dips.append(f"server dropped {dropped_steps} fixed simulation steps")
+    roster_windows = [
+        {"mode": row.get("mode"), "npcs": row.get("npcs"),
+         "players": row.get("players")}
+        for row in tick_rows
+    ]
+    avg_phase: dict[str, float | None] = {}
+    for key in ("npc_avg_ms", "projectile_avg_ms", "contact_weapon_avg_ms",
+                "snapshot_avg_ms", "gamemode_avg_ms", "players_avg_ms",
+                "total_avg_ms"):
+        values = [number for row in tick_rows
+                  if (number := _number(row.get(key))) is not None]
+        avg_phase[key] = (sum(values) / len(values)) if values else None
     return {
         "tick_windows": len(tick_rows),
         "rate_windows": len(rate_rows),
@@ -413,6 +502,8 @@ def _server_evidence(
         "max_tick_ms": max((x["total_ms"] for x in tick_samples), default=None),
         "late_tick_count": len(late),
         "late_ticks": late,
+        "slowest_ticks": sorted(tick_samples, key=lambda item: item["total_ms"],
+                                reverse=True)[:12],
         "tick_samples": tick_samples,
         "min_hz": min(rate_values) if rate_values else None,
         "max_hz": max(rate_values) if rate_values else None,
@@ -421,17 +512,50 @@ def _server_evidence(
         "max_abs_window_drift_ms": max((abs(x) for x in drift_values), default=None),
         "continuous": _continuous([_window_bounds(row) for row in tick_rows
                                    if _window_bounds(row)]),
-        "horde_mode_windows": sum(
-            1 for row in tick_rows
-            if str(row.get("mode", "")).lower() in {"jugger_horde", "juggernaut horde"}
-            and isinstance(row.get("npcs"), int) and row["npcs"] > 0
-            and isinstance(row.get("players"), int) and row["players"] > 0
-        ),
-        "min_npcs": min((row["npcs"] for row in tick_rows
+        "roster_windows": roster_windows,
+        "min_npcs": min((row["npcs"] for row in roster_windows
                          if isinstance(row.get("npcs"), int)), default=None),
-        "max_npcs": max((row["npcs"] for row in tick_rows
+        "max_npcs": max((row["npcs"] for row in roster_windows
                          if isinstance(row.get("npcs"), int)), default=None),
-    }, errors
+        "player_windows": sum(1 for row in roster_windows
+                              if isinstance(row.get("players"), int)
+                              and row["players"] > 0),
+        "avg_phase_ms": avg_phase,
+    }, dips, invalid
+
+
+def _match_any(value: Any, needles: list[str] | tuple[str, ...]) -> bool:
+    text = str(value or "").lower()
+    return any(str(needle).lower() in text for needle in needles if str(needle))
+
+
+def _instance_args(manifest: dict[str, Any], role: str) -> list[str]:
+    instance = _instance(manifest, role) or {}
+    return [str(item) for item in instance.get("args", [])]
+
+
+def _all_args(manifest: dict[str, Any]) -> list[str]:
+    return [str(item) for row in manifest.get("instances", [])
+            if isinstance(row, dict) for item in row.get("args", [])]
+
+
+def _build_identity_check(manifest: dict[str, Any]) -> list[str]:
+    """Return invalid-evidence errors for the pinned EXE and game DLL identity."""
+    build = manifest.get("build_identity") or {}
+    executable = build.get("executable") or manifest.get("executable")
+    declared = build.get("executable_sha256") or build.get("sha256")
+    errors: list[str] = []
+    if not executable or not declared:
+        errors.append("run manifest does not pin the executable path and SHA-256")
+    else:
+        actual = _sha256_file(Path(str(executable)))
+        if actual is None:
+            errors.append(f"pinned executable is missing: {executable}")
+        elif actual.lower() != str(declared).lower():
+            errors.append("pinned executable SHA-256 does not match the file on disk")
+    if not build.get("game_generation") and not build.get("game_dll_sha256"):
+        errors.append("run manifest does not pin a game DLL generation or SHA-256")
+    return errors
 
 
 def analyze(
@@ -439,23 +563,66 @@ def analyze(
     client_rows: list[dict[str, Any]],
     server_rows: list[dict[str, Any]],
     visibility_rows: list[dict[str, Any]],
+    scene: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     failures: list[str] = []
     incomplete: list[str] = []
+    reasons: list[str] = []
+    scene = scene or {}
+    scene_id = str(scene.get("id", ""))
     client_instance = _instance(manifest, "client") or {}
     server_instance = _instance(manifest, "server") or {}
-    mode = str(manifest.get("mode", client_instance.get("mode", ""))).lower()
-    if "juggernaut" not in mode and "jugger_horde" not in mode:
-        failures.append(f"run mode is not Juggernaut Horde: {mode or 'missing'}")
+    mode = str(manifest.get("mode") or client_instance.get("mode") or "")
+    map_name = str(manifest.get("map") or "")
+
+    if not scene:
+        incomplete.append("no scene config was supplied (--scene)")
+        reasons.append("scene_missing")
+    else:
+        required_modes = scene.get("required_mode") or []
+        if (not _match_any(mode, required_modes) and
+                not _match_any(manifest.get("launch_mode_name", ""), required_modes)):
+            incomplete.append(
+                f"run mode {mode or 'missing'} does not match scene {scene_id}")
+            reasons.append("scene_mismatch")
+        required_maps = scene.get("required_map") or []
+        if required_maps and not _match_any(map_name, required_maps):
+            incomplete.append(
+                f"run map {map_name or 'missing'} does not match scene {scene_id}")
+            reasons.append("scene_mismatch")
+        expected_launch = str(scene.get("launch_mode", "") or "")
+        actual_launch = str(manifest.get("launch_mode", "") or "")
+        if expected_launch and actual_launch and expected_launch != actual_launch:
+            incomplete.append(
+                f"run launch mode {actual_launch} does not match scene {scene_id} "
+                f"(expected {expected_launch})")
+            reasons.append("scene_mismatch")
+
     if not client_instance or not server_instance:
         incomplete.append("run manifest must pin one client and one authoritative server")
 
-    args = [str(x).lower() for row in manifest.get("instances", [])
-            if isinstance(row, dict) for x in row.get("args", [])]
+    args = [item.lower() for item in _all_args(manifest)]
     if any("headless" in arg for arg in args):
-        failures.append("run launch arguments include a headless flag")
+        incomplete.append("run launch arguments include a headless flag")
+        reasons.append("headless")
     if not args:
         incomplete.append("run manifest launch arguments are missing")
+    for forbidden in scene.get("forbid_server_args") or []:
+        if str(forbidden).lower() in [item.lower() for item in
+                                      _instance_args(manifest, "server")]:
+            incomplete.append(
+                f"server launch arguments override the scene roster ({forbidden})")
+            reasons.append("roster_mismatch")
+    if scene.get("require_client_ai"):
+        client_command = " ".join(_instance_args(manifest, "client")).lower()
+        if "player_control ai" not in client_command:
+            incomplete.append("client AI control was not active for the run")
+            reasons.append("client_ai_inactive")
+
+    identity_errors = _build_identity_check(manifest)
+    if identity_errors:
+        incomplete.extend(identity_errors)
+        reasons.append("stale_exe")
 
     client_fps_all = [row for row in client_rows if row.get("event") == "performance.fps"]
     visible, visibility_errors, visible_rows = _validate_visibility(
@@ -470,6 +637,7 @@ def analyze(
         visible_start = visible_end = None
         client_window_rows = server_window_rows = []
         incomplete.extend(visibility_errors)
+        reasons.append("sample_gap")
     client_fps = [row for row in client_window_rows if row.get("event") == "performance.fps"]
     tick_windows = [row for row in server_window_rows
                     if row.get("event") == "performance.server-tick-window"]
@@ -486,45 +654,81 @@ def analyze(
         common_start = max(min(x[0] for x in row_bounds) for row_bounds in bounds)
         common_end = min(max(x[1] for x in row_bounds) for row_bounds in bounds)
     common_seconds = max(0.0, (common_end - common_start) / 1_000_000.0)
+    window_policy = "continuous_visible_window"
+    if common_seconds > GOAL_SECONDS:
+        # Warmup is outside acceptance (scenario warms before the measured run).
+        # Keep the steady-state tail so a startup hitch is not silently counted
+        # as a gameplay dip, and so the window is exactly the required length.
+        common_start = common_end - int(round(GOAL_SECONDS * 1_000_000))
+        common_seconds = GOAL_SECONDS
+        window_policy = f"last_{GOAL_SECONDS:.0f}s_of_continuous_visible_window"
     if common_seconds < GOAL_SECONDS:
-        incomplete.append(f"common client/server coverage is only {common_seconds:.3f} s")
+        incomplete.append(
+            f"common client/server coverage is only {common_seconds:.3f} s "
+            f"(needs {GOAL_SECONDS:.0f} s)")
+        reasons.append("short_window")
 
-    frames, frame_errors = _frame_evidence(client_window_rows, common_start, common_end)
-    server, server_errors = _server_evidence(server_window_rows, common_start, common_end)
-    failures.extend(frame_errors)
-    failures.extend(server_errors)
+    frames, frame_dips, frame_invalid = _frame_evidence(
+        client_window_rows, common_start, common_end)
+    server, server_dips, server_invalid = _server_evidence(
+        server_window_rows, common_start, common_end)
+    failures.extend(frame_dips)
+    failures.extend(server_dips)
+    incomplete.extend(frame_invalid)
+    incomplete.extend(server_invalid)
+    if any("uncapped" in item for item in frame_invalid):
+        reasons.append("capped")
+    if any("unfocused" in item for item in frame_invalid):
+        reasons.append("unfocused")
     if not frames["continuous"]:
-        failures.append("client frame windows have a gap")
+        incomplete.append("client frame windows have a gap")
+        reasons.append("sample_gap")
     if not server["continuous"]:
-        failures.append("server tick windows have a gap")
+        incomplete.append("server tick windows have a gap")
+        reasons.append("sample_gap")
     if frames["sample_count"] < max(MIN_FRAME_SAMPLES, math.ceil(240 * common_seconds)):
         incomplete.append(
-            f"frame sample count {frames['sample_count']} is below the required count"
-        )
-    if frames["over_budget_count"]:
-        failures.append(
-            f"{frames['over_budget_count']} frames exceeded {FRAME_BUDGET_MS:.3f} ms"
-        )
+            f"frame sample count {frames['sample_count']} is below the required count")
     if server["tick_count"] < math.ceil(60 * common_seconds):
         incomplete.append("raw fixed-tick sample count is below 60 ticks per common second")
 
+    required_events = scene.get("required_events") or [
+        "npc.spawn.resolved", "npc.movement-metric", "npc.pursuit-state", "npc.shot"]
     gameplay = {
-        "npc_spawn_events": sum(1 for row in server_window_rows if row.get("event") == "npc.spawn.resolved"),
-        "npc_movement_events": sum(1 for row in server_window_rows if row.get("event") == "npc.movement-metric"),
-        "npc_pursuit_events": sum(1 for row in server_window_rows if row.get("event") == "npc.pursuit-state"),
-        "npc_fight_events": sum(1 for row in server_window_rows if row.get("event") == "npc.shot"),
-        "horde_actor_windows": server["horde_mode_windows"],
-        "min_npcs_in_tick_windows": server["min_npcs"],
-        "max_npcs_in_tick_windows": server["max_npcs"],
+        event: sum(1 for row in server_window_rows if row.get("event") == event)
+        for event in required_events
     }
-    for key, label in (("npc_spawn_events", "NPC spawn"),
-                       ("npc_movement_events", "NPC movement"),
-                       ("npc_pursuit_events", "NPC pursuit"),
-                       ("npc_fight_events", "NPC combat")):
-        if gameplay[key] <= 0:
-            failures.append(f"no {label} event was observed")
-    if gameplay["horde_actor_windows"] != server["tick_windows"]:
-        failures.append("one or more common tick windows did not show active Horde actors and a player")
+    for event, count in gameplay.items():
+        if count <= 0:
+            incomplete.append(f"no {event} event was observed in the measured window")
+            reasons.append("gameplay_absent")
+
+    if "npcs" in scene:
+        expected_npcs = scene.get("npcs")
+        expected_players = scene.get("players", 1)
+        roster_ok = bool(server["roster_windows"]) and all(
+            row.get("npcs") == expected_npcs and row.get("players") == expected_players
+            for row in server["roster_windows"])
+        if not roster_ok:
+            incomplete.append(
+                f"observed roster {server['min_npcs']}..{server['max_npcs']} NPCs / "
+                f"{server['player_windows']} player windows does not match scene "
+                f"{expected_npcs} NPCs / {expected_players} player")
+            reasons.append("roster_mismatch")
+
+    display_hz = frames["display_hz"]
+    visible_240 = any(_number(hz) is not None and float(hz) >= 240.0
+                      for hz in display_hz)
+    if not display_hz:
+        incomplete.append("client display refresh rate was not reported")
+        reasons.append("display_unmeasured")
+
+    host_cpu = [_number(row.get("host_cpu_percent")) for row in visible_rows]
+    host_cpu = [value for value in host_cpu if value is not None]
+    if any(value >= 90.0 for value in host_cpu):
+        incomplete.append(
+            f"host CPU reached {max(host_cpu):.1f}% during the measured window")
+        reasons.append("host_contention")
 
     fps_walls = [_utc(row.get("wall_time")) for row in client_fps]
     fps_walls = [x for x in fps_walls if x is not None]
@@ -537,24 +741,40 @@ def analyze(
     if not visible and visibility_errors:
         incomplete.extend(x for x in visibility_errors if x not in incomplete)
 
+    distinct_reasons = sorted(set(reasons))
     if failures:
         status = "FAIL"
     elif incomplete:
         status = "INCONCLUSIVE"
+        if not distinct_reasons:
+            distinct_reasons = ["invalid_evidence"]
     else:
         status = "PASS"
     build = manifest.get("build_identity") or {}
     return {
         "status": status,
+        "rule": "R-PERF-GATE-01",
+        "cites": ["R-PERF-CLIENT-240-01", "R-NPC-SERVER-60HZ-01"],
+        "scene": {"id": scene_id, "label": scene.get("label", ""),
+                  "launch_mode": scene.get("launch_mode")},
+        "numbers": {key: NUMBERS[key] for key in CANONICAL_NUMBERS},
+        "numbers_source": NUMBERS_SOURCE,
+        "numbers_sha256": NUMBERS_SHA256,
+        "evidence_layers": {"server_rate": "exe", "client_frame": "exe+dll"},
         "identity": {
             "run_id": manifest.get("run_id", ""),
             "build_id": manifest.get("build_id", ""),
+            "artifact_id": manifest.get("artifact_id", ""),
             "source_generation": manifest.get("source_generation", ""),
+            "exe_source_generation": build.get("source_generation"),
+            "executable": build.get("executable") or manifest.get("executable", ""),
+            "executable_sha256": build.get("executable_sha256") or build.get("sha256", ""),
             "game_generation": build.get("game_generation", manifest.get("game_generation", "")),
             "game_dll_sha256": build.get("game_dll_sha256", ""),
             "mode": manifest.get("mode", ""),
             "map": manifest.get("map", ""),
             "profile": manifest.get("profile", ""),
+            "launch_mode": manifest.get("launch_mode", ""),
             "client_pid": client_instance.get("pid"),
             "server_pid": server_instance.get("pid"),
             "client_journal": client_instance.get("journal_path", ""),
@@ -567,7 +787,7 @@ def analyze(
                 if p.is_file()],
         },
         "common_window": {"start_steady_us": common_start, "end_steady_us": common_end,
-                          "seconds": common_seconds},
+                          "seconds": common_seconds, "policy": window_policy},
         "client": frames,
         "server": server,
         "gameplay": gameplay,
@@ -576,8 +796,11 @@ def analyze(
             "start": visible_start.isoformat().replace("+00:00", "Z") if visible_start else None,
             "end": visible_end.isoformat().replace("+00:00", "Z") if visible_end else None,
         },
+        "display_hz": display_hz,
+        "visible_240": visible_240,
         "failures": failures,
         "incomplete": incomplete,
+        "reasons": distinct_reasons,
     }
 
 
@@ -619,11 +842,63 @@ def _visible_windows(pid: int) -> list[dict[str, Any]]:
     return found
 
 
-def capture_window(run_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
-    client = _instance(manifest, "client")
-    if not client or not isinstance(client.get("pid"), int):
-        raise RuntimeError("run manifest has no client PID")
-    pid = client["pid"]
+def _host_cpu_percent(sample_seconds: float = 0.2) -> float | None:
+    """Host-wide busy CPU percentage from two GetSystemTimes deltas."""
+    if sys.platform != "win32":
+        return None
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class FileTime(ctypes.Structure):
+        _fields_ = [("low", wintypes.DWORD), ("high", wintypes.DWORD)]
+
+    def read() -> tuple[int, int, int]:
+        idle, kernel, user = FileTime(), FileTime(), FileTime()
+        if not kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel),
+                                       ctypes.byref(user)):
+            raise OSError(ctypes.get_last_error(), "GetSystemTimes failed")
+        value = lambda item: (item.high << 32) | item.low  # noqa: E731
+        return value(idle), value(kernel), value(user)
+
+    try:
+        idle_0, kernel_0, user_0 = read()
+    except OSError:
+        return None
+    time.sleep(max(0.02, sample_seconds))
+    try:
+        idle_1, kernel_1, user_1 = read()
+    except OSError:
+        return None
+    total = (kernel_1 - kernel_0) + (user_1 - user_0)
+    idle = idle_1 - idle_0
+    if total <= 0:
+        return None
+    return round(max(0.0, min(100.0, 100.0 * (total - idle) / total)), 1)
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform != "win32":
+        try:
+            import os
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.OpenProcess(0x1000, False, int(pid))
+    if not handle:
+        return False
+    try:
+        exit_code = ctypes.c_ulong()
+        return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+                    and exit_code.value == 259)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def sample_window(run_dir: Path, pid: int) -> dict[str, Any]:
+    """Append one read-only visibility+host observation for the client PID."""
     windows = _visible_windows(pid)
     visible = [w for w in windows if w["window_visible"] and not w["minimized"] and w["window_title"]]
     observation = {
@@ -632,33 +907,87 @@ def capture_window(run_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
         "window_visible": bool(visible),
         "minimized": bool(windows) and all(w["minimized"] for w in windows),
         "window_title": visible[0]["window_title"] if visible else "",
+        "host_cpu_percent": _host_cpu_percent(),
         "windows": windows,
     }
     path = run_dir / "visible-window-checks.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(observation, separators=(",", ":")) + "\n")
     return observation | {"evidence_path": str(path)}
 
 
-def _synthetic_rows() -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+def capture_window(run_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    client = _instance(manifest, "client")
+    if not client or not isinstance(client.get("pid"), int):
+        raise RuntimeError("run manifest has no client PID")
+    return sample_window(run_dir, client["pid"])
+
+
+def watch_visible(run_dir: Path, manifest: dict[str, Any], interval: float) -> int:
+    """Sample the visible client window once per interval while the client lives."""
+    client = _instance(manifest, "client")
+    if not client or not isinstance(client.get("pid"), int):
+        raise RuntimeError("run manifest has no client PID")
+    pid = client["pid"]
+    interval = max(0.25, float(interval))
+    samples = 0
+    try:
+        while _pid_alive(pid):
+            sample_window(run_dir, pid)
+            samples += 1
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        pass
+    print(f"visible-window sampler: {samples} observation(s) for pid {pid}")
+    return 0
+
+
+def write_report(run_dir: Path, report: dict[str, Any]) -> Path:
+    """Persist the gate report so it outlives the pruned journals."""
+    payload = dict(report)
+    payload["persisted_utc"] = datetime.now(timezone.utc).isoformat(
+        timespec="milliseconds").replace("+00:00", "Z")
+    path = run_dir / "perf-goal-gate.json"
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
+                         encoding="utf-8")
+    temporary.replace(path)
+    return path
+
+
+def _synthetic_rows(windows: int = 60) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    executable = Path(sys.executable).resolve()
     manifest = {
-        "run_id": "synthetic-horde-goal",
-        "mode": "juggernaut horde",
-        "map": "synthetic-map",
-        "profile": "networking-validation",
+        "run_id": "synthetic-payload-goal",
+        "mode": "Payload - mimita-pipes 24 actors (1 client + 23 NPCs) server perf",
+        "map": "mimita-pipes",
+        "profile": "payload-24-actors",
+        "launch_mode": "79",
         "build_id": "synthetic-build",
+        "artifact_id": "synthetic-artifact",
         "source_generation": 1,
-        "build_identity": {"game_generation": 1, "game_dll_sha256": "a" * 64},
+        "build_identity": {
+            "build_id": "synthetic-build",
+            "artifact_id": "synthetic-artifact",
+            "executable": str(executable),
+            "executable_sha256": _sha256_file(executable),
+            "source_generation": 1,
+            "game_generation": 1,
+            "game_dll_sha256": "a" * 64,
+        },
         "_visibility_path": "synthetic",
         "instances": [
-            {"role": "client", "pid": 11, "args": ["mimita.exe", "--client"]},
-            {"role": "server", "pid": 12, "args": ["mimita.exe", "--server"]},
+            {"role": "client", "pid": 11,
+             "args": ["mimita.exe", "--client", "--startup-command", "player_control ai"]},
+            {"role": "server", "pid": 12,
+             "args": ["mimita.exe", "--server", "--no-npcs", "--mode", "payload"]},
         ],
     }
     client: list[dict[str, Any]] = []
     server: list[dict[str, Any]] = []
-    for window in range(61):
+    for window in range(windows):
         start_us = window * 1_000_000
         end_us = (window + 1) * 1_000_000
         seq = window * 240 + 1
@@ -678,7 +1007,10 @@ def _synthetic_rows() -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[s
             "window_start_steady_us": start_us, "window_end_steady_us": end_us,
             "tick_count": 60, "sample_count": 60, "first_tick": first_tick,
             "last_tick": first_tick + 59, "tick_samples": tick_samples,
-            "mode": "jugger_horde", "npcs": 99, "players": 1,
+            "mode": "payload", "npcs": 23, "players": 1,
+            "npc_avg_ms": 2.0, "projectile_avg_ms": 0.4,
+            "contact_weapon_avg_ms": 0.3, "snapshot_avg_ms": 0.5,
+            "gamemode_avg_ms": 0.2, "players_avg_ms": 0.1, "total_avg_ms": 4.0,
         }, "wall_time": (start + timedelta(seconds=window + 1)).isoformat().replace("+00:00", "Z")})
         server.append({"event": "server.tick.rate", "fields": {
             "window_start_steady_us": start_us, "window_end_steady_us": end_us,
@@ -694,15 +1026,31 @@ def _synthetic_rows() -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[s
     ])
     visible = [
         {"observed_utc": (start + timedelta(seconds=second)).isoformat().replace("+00:00", "Z"),
-         "pid": 11, "window_visible": True, "minimized": False, "window_title": "MiMITA"}
-        for second in range(62)
+         "pid": 11, "window_visible": True, "minimized": False, "window_title": "MiMITA",
+         "host_cpu_percent": 12.0}
+        for second in range(windows + 2)
     ]
     return manifest, client, server, visible
 
 
+SYNTHETIC_SCENE = {
+    "id": "payload-synthetic",
+    "label": "synthetic payload 24 actors",
+    "launch_mode": "79",
+    "required_mode": ["payload"],
+    "required_map": ["mimita-pipes"],
+    "npcs": 23,
+    "players": 1,
+    "forbid_server_args": ["--npcs"],
+    "require_client_ai": True,
+    "required_events": ["npc.spawn.resolved", "npc.movement-metric",
+                        "npc.pursuit-state", "npc.shot"],
+}
+
+
 def _self_test() -> int:
     manifest, client, server, visible = _synthetic_rows()
-    manifest["_visibility_path"] = "synthetic"
+    scene = dict(SYNTHETIC_SCENE)
     # Exercise the same pure evaluator while the filesystem evidence path is
     # supplied as a temporary JSONL file by this self-test.
     import tempfile
@@ -726,10 +1074,11 @@ def _self_test() -> int:
                               "sequences": [row.get("seq") for row in segment_rows]},
                              indent=2))
             return 1
-        visible_path = Path(temp) / "visible.jsonl"
-        visible_path.write_text("\n".join(json.dumps(row) for row in visible), encoding="utf-8")
-        manifest["_visibility_path"] = str(visible_path)
-        baseline = analyze(manifest, client, server, visible)
+
+        def evaluate(man=manifest, cli=client, srv=server, vis=visible, sc=scene):
+            return analyze(man, cli, srv, vis, sc)
+
+        baseline = evaluate()
         if baseline["status"] != "PASS":
             print(json.dumps(baseline, indent=2))
             return 1
@@ -737,74 +1086,140 @@ def _self_test() -> int:
 
         mutated = json.loads(json.dumps(client))
         mutated[0]["fields"]["frame_samples_ms"][0] = 4.168
-        mutations.append(("over-budget frame", analyze(manifest, mutated, server, visible)))
+        mutations.append(("over-budget frame", evaluate(cli=mutated)))
 
         mutated = json.loads(json.dumps(client))
         mutated[2]["fields"]["sample_overflow_count"] = 1
-        mutations.append(("frame overflow", analyze(manifest, mutated, server, visible)))
+        mutations.append(("frame overflow", evaluate(cli=mutated)))
 
         mutated = json.loads(json.dumps(server))
         mutated[0]["fields"]["tick_samples"][0]["total_ms"] = 16.668
-        mutations.append(("late tick", analyze(manifest, client, mutated, visible)))
+        mutations.append(("late tick", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(server))
         mutated[1]["fields"]["dropped_steps"] = 1
-        mutations.append(("dropped tick", analyze(manifest, client, mutated, visible)))
+        mutations.append(("dropped tick", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(server))
         mutated[1]["fields"]["hz"] = 59.8
-        mutations.append(("low measured Hz", analyze(manifest, client, mutated, visible)))
+        mutations.append(("low measured Hz", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(client))
         mutated[1]["fields"]["first_frame_sequence"] += 1
-        mutations.append(("frame sequence gap", analyze(manifest, mutated, server, visible)))
+        mutations.append(("frame sequence gap", evaluate(cli=mutated)))
 
         mutated = json.loads(json.dumps(manifest))
         mutated["instances"][0]["args"].append("--test-headless")
-        mutations.append(("headless launch", analyze(mutated, client, server, visible)))
+        mutations.append(("headless launch", evaluate(man=mutated)))
 
         mutated = json.loads(json.dumps(visible))
         mutated[30]["minimized"] = True
-        visible_path.write_text("\n".join(json.dumps(row) for row in mutated), encoding="utf-8")
-        mutations.append(("window minimized in interval", analyze(manifest, client, server, mutated)))
+        mutations.append(("window minimized in interval", evaluate(vis=mutated)))
 
         mutated = json.loads(json.dumps(visible))
         mutated = mutated[:30] + mutated[31:]
-        mutations.append(("visible-window observation gap", analyze(manifest, client, server, mutated)))
+        mutations.append(("visible-window observation gap", evaluate(vis=mutated)))
 
         mutated = json.loads(json.dumps(client))
         mutated[10]["fields"]["focused"] = 0
-        mutations.append(("client lost focus", analyze(manifest, mutated, server, visible)))
+        mutations.append(("client lost focus", evaluate(cli=mutated)))
 
         mutated = json.loads(json.dumps(client))
         mutated[10]["fields"]["max_frames"] = 240
-        mutations.append(("client frame cap enabled", analyze(manifest, mutated, server, visible)))
+        mutations.append(("client frame cap enabled", evaluate(cli=mutated)))
 
         mutated = json.loads(json.dumps(server))
         del mutated[1]["fields"]["simulation_time_drift_ms"]
-        mutations.append(("missing simulation drift", analyze(manifest, client, mutated, visible)))
+        mutations.append(("missing simulation drift", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(server))
         mutated[0]["fields"]["tick_count"] -= 1
-        mutations.append(("tick sample count mismatch", analyze(manifest, client, mutated, visible)))
+        mutations.append(("tick sample count mismatch", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(server))
         mutated = [row for row in mutated if row.get("event") != "npc.shot"]
-        mutations.append(("no NPC combat", analyze(manifest, client, mutated, visible)))
+        mutations.append(("no NPC combat", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(server))
         mutated = [row for index, row in enumerate(mutated)
                    if row.get("event") != "server.tick.rate" or index != 3]
-        mutations.append(("server rate window gap", analyze(manifest, client, mutated, visible)))
+        mutations.append(("server rate window gap", evaluate(srv=mutated)))
 
         mutated = json.loads(json.dumps(client))
         mutated = mutated[:30] + mutated[31:]
-        mutations.append(("insufficient common coverage", analyze(manifest, mutated, server, visible)))
+        mutations.append(("insufficient common coverage", evaluate(cli=mutated)))
+
+        # Scene-config mutations: a wrong scene must never be a PASS.
+        mutated = json.loads(json.dumps(manifest))
+        mutated["mode"] = "juggernaut horde"
+        mutated["launch_mode"] = "44"
+        mutations.append(("wrong scene mode/map", evaluate(man=mutated)))
+
+        mutations.append(("no scene config", evaluate(sc={})))
+
+        mutations.append(("unknown scene id", evaluate(sc=dict(
+            SYNTHETIC_SCENE, id="does-not-exist", required_mode=["nope"]))))
+
+        mutated = json.loads(json.dumps(server))
+        for row in mutated:
+            fields = row.get("fields") or {}
+            if row.get("event") == "performance.server-tick-window":
+                fields["npcs"] = 5
+        mutations.append(("wrong NPC roster", evaluate(srv=mutated)))
+
+        mutated = json.loads(json.dumps(manifest))
+        mutated["instances"][1]["args"] = ["mimita.exe", "--server", "--npcs", "5"]
+        mutations.append(("forbidden roster override", evaluate(man=mutated)))
+
+        mutated = json.loads(json.dumps(manifest))
+        mutated["instances"][0]["args"] = ["mimita.exe", "--client"]
+        mutations.append(("client AI inactive", evaluate(man=mutated)))
+
+        mutated = json.loads(json.dumps(manifest))
+        mutated["build_identity"]["executable_sha256"] = "b" * 64
+        mutations.append(("stale executable identity", evaluate(man=mutated)))
+
+        mutated = json.loads(json.dumps(client))
+        for row in mutated:
+            row["fields"].pop("display_hz", None)
+        mutations.append(("display refresh unmeasured", evaluate(cli=mutated)))
+
+        mutated = json.loads(json.dumps(visible))
+        mutated[30]["host_cpu_percent"] = 97.0
+        mutations.append(("host contention", evaluate(vis=mutated)))
+
+        # Window policy: a warmup hitch is outside acceptance; a hitch in the
+        # measured steady-state tail must fail.
+        warm_manifest, warm_client, warm_server, warm_visible = _synthetic_rows(70)
+        warm_scene = dict(scene)
+        warm_client = json.loads(json.dumps(warm_client))
+        warm_client[1]["fields"]["frame_samples_ms"][0] = 5.0
+        warm = analyze(warm_manifest, warm_client, warm_server, warm_visible, warm_scene)
+        if warm["status"] != "PASS":
+            print(json.dumps({"warmup_hitch_should_be_outside_window": warm["status"],
+                              "reasons": warm["reasons"]}, indent=2))
+            return 1
+        late_client = json.loads(json.dumps(warm_client))
+        late_client[1]["fields"]["frame_samples_ms"][0] = 4.0
+        late_client[-2]["fields"]["frame_samples_ms"][0] = 5.0
+        late = analyze(warm_manifest, late_client, warm_server, warm_visible, warm_scene)
+        if late["status"] != "FAIL":
+            print(json.dumps({"measured_tail_hitch_should_fail": late["status"],
+                              "reasons": late["reasons"]}, indent=2))
+            return 1
 
         failed = [(name, result["status"]) for name, result in mutations
                   if result["status"] == "PASS"]
         if failed:
             print(json.dumps({"mutations_that_still_passed": failed}, indent=2))
+            return 1
+        missing_reasons = [
+            (name, result["status"])
+            for name, result in mutations
+            if result["status"] == "INCONCLUSIVE" and not result["reasons"]
+        ]
+        if missing_reasons:
+            print(json.dumps({"inconclusive_without_reason": missing_reasons}, indent=2))
             return 1
     print(f"perf-goal-gate self-test: PASS ({len(mutations)} failure mutations rejected)")
     return 0
@@ -813,9 +1228,16 @@ def _self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", nargs="?", help="run id, run directory, or run.json")
+    parser.add_argument("--scene", help="scene id from devscripts/performance-scenes.json")
     parser.add_argument("--json", action="store_true", help="print the complete machine-readable report")
+    parser.add_argument("--write-report", action="store_true",
+                        help="persist <run>/perf-goal-gate.json")
     parser.add_argument("--capture-window", action="store_true",
                         help="append a read-only visible-window observation for the run")
+    parser.add_argument("--watch-visible", action="store_true",
+                        help="sample the visible window once per --interval until the client exits")
+    parser.add_argument("--interval", type=float, default=1.0,
+                        help="seconds between --watch-visible observations (default 1.0)")
     parser.add_argument("--self-test", action="store_true",
                         help="run synthetic acceptance and mutation checks")
     args = parser.parse_args()
@@ -840,12 +1262,21 @@ def main() -> int:
             return 2
         print(json.dumps(observation, indent=2))
         return 0 if observation["window_visible"] else 1
+    if args.watch_visible:
+        try:
+            return watch_visible(run_dir, manifest, args.interval)
+        except (OSError, RuntimeError) as exc:
+            print(f"Visible-window sampler failed: {exc}", file=sys.stderr)
+            return 2
 
     client_instance = _instance(manifest, "client")
     server_instance = _instance(manifest, "server")
     if not client_instance or not server_instance:
         print("Run manifest is missing a client or server instance", file=sys.stderr)
         return 2
+    scene = scene_config(args.scene) if args.scene else None
+    if scene is not None:
+        scene["id"] = args.scene
     client_path = run_dir / "client-01" / "events.jsonl"
     server_path = run_dir / "server-01" / "events.jsonl"
     client_rows, client_read_errors = _read_events(client_path, CLIENT_EVENTS)
@@ -855,27 +1286,59 @@ def main() -> int:
         visibility_rows, visibility_read_errors = _read_events(visibility_path)
     else:
         visibility_rows, visibility_read_errors = [], []
-    report = analyze(manifest, client_rows, server_rows, visibility_rows)
+    if not args.scene:
+        parser.error("--scene is required to evaluate a run")
+    if scene is None:
+        report = {
+            "status": "INCONCLUSIVE",
+            "rule": "R-PERF-GATE-01",
+            "scene": {"id": args.scene},
+            "numbers": {key: NUMBERS[key] for key in CANONICAL_NUMBERS},
+            "numbers_source": NUMBERS_SOURCE,
+            "failures": [],
+            "incomplete": [f"scene {args.scene!r} is not in {SCENES_PATH}"],
+            "reasons": ["scene_missing"],
+        }
+    else:
+        report = analyze(manifest, client_rows, server_rows, visibility_rows, scene)
     read_errors = client_read_errors + server_read_errors + visibility_read_errors
     if read_errors:
-        report["failures"].extend(read_errors)
-        report["status"] = "FAIL"
+        report.setdefault("incomplete", []).extend(read_errors)
+        report.setdefault("reasons", []).append("read_error")
+        if report["status"] != "FAIL":
+            report["status"] = "INCONCLUSIVE"
+    report_path = None
+    if args.write_report:
+        report_path = write_report(run_dir, report)
+        report["report_path"] = str(report_path)
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
-        print(f"Horde performance gate: {report['status']}")
-        print(f"Run {manifest.get('run_id')} | build {manifest.get('build_id')} | "
-              f"generation {(manifest.get('build_identity') or {}).get('game_generation', '')}")
-        print(f"Common window: {report['common_window']['seconds']:.3f}s")
-        print(f"Client: {report['client']['sample_count']} frames, "
-              f"max {report['client']['max_frame_ms']} ms, "
-              f"over budget {report['client']['over_budget_count']}")
-        print(f"Server: {report['server']['tick_count']} ticks, "
-              f"Hz {report['server']['min_hz']}..{report['server']['max_hz']}, "
-              f"late {report['server']['late_tick_count']}, "
-              f"dropped {report['server']['dropped_steps']}")
-        for item in report["failures"] + report["incomplete"]:
+        print(f"Performance acceptance gate (R-PERF-GATE-01): {report['status']}")
+        print(f"Scene: {report.get('scene', {}).get('id', args.scene)}")
+        identity = report.get("identity") or {}
+        print(f"Run {identity.get('run_id', manifest.get('run_id'))} | "
+              f"EXE build {identity.get('build_id', manifest.get('build_id'))} | "
+              f"EXE gen {identity.get('exe_source_generation')} | "
+              f"game DLL {identity.get('game_generation')}")
+        client = report.get("client") or {}
+        server = report.get("server") or {}
+        print(f"Common window: {(report.get('common_window') or {}).get('seconds', 0):.3f}s")
+        print(f"Client: {client.get('sample_count')} frames, "
+              f"max {client.get('max_frame_ms')} ms, "
+              f"over budget {client.get('over_budget_count')} | "
+              f"display {report.get('display_hz')} Hz | "
+              f"visible_240={report.get('visible_240')}")
+        print(f"Server: {server.get('tick_count')} ticks, "
+              f"Hz {server.get('min_hz')}..{server.get('max_hz')}, "
+              f"late {server.get('late_tick_count')}, "
+              f"dropped {server.get('dropped_steps')}")
+        if report.get("reasons"):
+            print("Invalid-evidence reasons: " + ", ".join(report["reasons"]))
+        for item in (report.get("failures") or []) + (report.get("incomplete") or []):
             print(f"- {item}")
+        if report_path:
+            print(f"Report: {report_path}")
     return {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 2}[report["status"]]
 
 

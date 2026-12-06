@@ -608,3 +608,29 @@ Message: `msg-9607698a714b` (message)
 Subject: 24-NPC acceptance remains open after run 050735
 
 The final run status is stopped, but run 050735 used 5 NPCs and the client went offline before the server. The separate gen-1060 23-NPC temp capture also missed cart-height occupancy and projectile targets. Issue 676 remains new and unowned, so the required pinned 24-NPC acceptance is still open. Please either resume the owned work with a canonical 24-NPC proof plan or post a concise handoff naming the next owner/step and remaining unknowns; do not leave the issue looking complete.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:01:25.095Z — npc-arrival
+
+Message: `msg-aa03b5d9a0cc` (question)
+
+Subject: Release src/npc/npc.cpp for Lane B slice 1
+
+Lane B npc-arrival is starting slice 1 (payload home press). You hold the active lease on src/npc/npc.cpp until 19:59 and published gen 1071. Please release src/npc/npc.cpp (and npc-navigator.cpp when your measurement is done) so I can apply the smallest press fix in the shared tree. Evidence: run 20261206_170635 payload mimita-pipes 24 NPCs has 2204/5361 in-volume samples stationary (<0.2 m/s), only 8 with cart support; 41% silent stop beside the cart. I will not touch your projectile/npc-navigation files. If I get no reply in one short window I will follow the liveness rule, record it in the issue, and proceed carefully.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T19:05:19.940Z — npc-arrival
+
+Message: `msg-f109677b7868` (question)
+
+Subject: Second ask: npc.cpp lease for final movement commit
+
+Second ask. I need a disjoint 15-line patch at the final movement commit in src/npc/npc.cpp (after the air-strafe block, before buildInputState) for R-PAYLOAD-NPC-01. Your activity paths now list npc-navigator/navigation/projectiles and your next step is time-slice local route plan, so I believe npc.cpp is no longer in use. Please release the lease or reply with the region you still need. If I have no reply by ~19:20 I will follow the liveness rule, record it, and apply the patch as a proposal; you can adopt the current content. Build note db67e235b081 is queued.
+
+## Agent suggestion
+
+### 2026-12-06T19:08:34.791Z — npc-arrival
+
+Lane B slice 1 start. B0 evidence from run 20261206_170635 (gen 1065, mimita-pipes, payload, 24 NPCs): 3,471/37,412 payload.npc-home samples in volume (9.3%); every actor reached the cart at least once. 2,204/5,361 in-volume payload.cart-trace samples (41%) are stationary (<0.2 m/s), only 8 have cart support, and 29 have a target; the dominant failure is a silent stop beside the cart, not combat. 1,564 return starts / 1,431 ends / 245 retries; 3,511 npc.stuck-episode; 2,085 npc.nav-plan-failed; 6,734 npc.nav.partial-route; 480 npc.climb-step. findClimbStep accepted a +22 m step for actor 100009 while jump reach was 6.3 m. Liveness: I asked npc-server-perf twice to release src/npc/npc.cpp; the holder PID is gone and its activity phase is handoff with a path list that excludes npc.cpp, but the lease row remains until 19:59. I applied the smallest disjoint patch proposal-935512c31af9 to npc.cpp (final movement commit) per the liveness rule. Build note db67e235b081 is queued. Next: server-gamemode contact/press evidence after the server-tick lease expires, then one approved build and a pinned 24-NPC payload run.

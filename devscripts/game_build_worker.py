@@ -1063,17 +1063,18 @@ def verify_coherent(root: Path, sources: list[dict]) -> list[str]:
     return errors
 
 
-def verify_live_sources(root: Path, sources: list[dict],
-                        headers: list[dict] | None = None,
-                        limit: int = 20) -> list[str]:
-    """Fail closed when a live save postdates the snapshot the build compiled.
+def live_source_drift(root: Path, sources: list[dict],
+                      headers: list[dict] | None = None,
+                      limit: int = 20) -> list[dict]:
+    """Return structured live-vs-snapshot drift for snapshot publishing.
 
-    The snapshot is intentionally frozen, so a save after the manifest scan is
-    not in the compiled DLL. Publishing that generation would silently omit the
-    edit and its change report. Compare the live tree to the manifest instead;
-    the caller reports `source_changed_during_build` and the agent retries.
+    The build compiles an immutable snapshot. A save after the manifest scan is
+    not in that snapshot, so the published generation must name those paths.
+    The caller publishes the snapshot and records these paths as
+    `pending_after_generation`; the next batch picks them up. This is the
+    structural guarantee that a mid-build save cannot interrupt a build.
     """
-    errors: list[str] = []
+    drift: list[dict] = []
     for item in [*sources, *(headers or [])]:
         rel = str(item.get("path") or "")
         expected = str(item.get("sha256") or "")
@@ -1081,15 +1082,15 @@ def verify_live_sources(root: Path, sources: list[dict],
             continue
         path = root / rel
         # Fast path: an unchanged size+mtime cannot have been replaced by a
-        # normal editor save. Hash only when the stat differs so the check is
-        # cheap on a clean tree and still catches a content change.
+        # normal editor save. Hash only when the stat differs.
         expected_size = item.get("size")
         expected_mtime = item.get("mtime_ns")
         try:
             stat = path.stat()
         except OSError:
-            errors.append(f"live source missing: {rel}")
-            if len(errors) >= limit:
+            drift.append({"path": rel, "expected_sha256": expected,
+                          "actual_sha256": "", "reason": "missing"})
+            if len(drift) >= limit:
                 break
             continue
         if (expected_size is not None and expected_mtime is not None
@@ -1099,14 +1100,34 @@ def verify_live_sources(root: Path, sources: list[dict],
         try:
             actual = sha256_file(path)
         except OSError:
-            errors.append(f"live source missing: {rel}")
+            drift.append({"path": rel, "expected_sha256": expected,
+                          "actual_sha256": "", "reason": "missing"})
         else:
             if actual != expected:
-                errors.append(
-                    f"live source changed during build: {rel} "
-                    f"(expected {expected[:12]} got {actual[:12]})")
-        if len(errors) >= limit:
+                drift.append({"path": rel, "expected_sha256": expected,
+                              "actual_sha256": actual, "reason": "changed"})
+        if len(drift) >= limit:
             break
+    return drift
+
+
+def verify_live_sources(root: Path, sources: list[dict],
+                        headers: list[dict] | None = None,
+                        limit: int = 20) -> list[str]:
+    """Compatibility wrapper that renders drift as human-readable errors.
+
+    Publishing now uses `live_source_drift`; this wrapper remains for callers
+    and tests that only need a pass/fail string list.
+    """
+    errors: list[str] = []
+    for item in live_source_drift(root, sources, headers, limit):
+        if item.get("reason") == "missing":
+            errors.append(f"live source missing: {item['path']}")
+        else:
+            errors.append(
+                f"live source changed during build: {item['path']} "
+                f"(expected {str(item['expected_sha256'])[:12]} "
+                f"got {str(item['actual_sha256'])[:12]})")
     return errors
 
 
@@ -3298,31 +3319,17 @@ def build(args: argparse.Namespace) -> int:
         print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
         return 2
 
-    live_errors = verify_live_sources(
+    live_drift = live_source_drift(
         ROOT, sources, manifest.get("headers", []))
-    if live_errors:
-        message = f"source_changed_during_build: {live_errors[0]}"
-        for error in live_errors:
-            progress.log(f"[GAME BUILD] {error}")
-        try:
-            staging.unlink()
-        except OSError:
-            pass
-        progress.finish(
-            "coherence_failed", compile_s=compile_seconds,
-            link_s=link_seconds,
-            validation_seconds=round(time.monotonic() - validation_started, 3),
-            failed_phase="coherence_validation", error=message,
-            errors=live_errors[:20])
-        write_last_attempt("failed", "coherence_validation", error=message,
-                           errors=live_errors[:20],
-                           compile_seconds=compile_seconds,
-                           link_seconds=link_seconds)
-        emit_result({"status": "failed", "phase": "coherence_validation",
-                     "error": message, "build_attempt_id": attempt_id,
-                     "revision": revision, "paths": live_errors[:20]})
-        print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
-        return 2
+    if live_drift:
+        # Snapshot publish policy: the compiled snapshot is coherent and is
+        # published. Saves that landed after the scan are not in this
+        # generation; they are dirty in the live tree and the next batch picks
+        # them up. A save can no longer interrupt or invalidate a build.
+        for item in live_drift:
+            progress.log(
+                f"[GAME BUILD] snapshot publish: {item['path']} changed "
+                f"during build; queued for the next batch")
 
     progress.set_phase("publish")
     publish_started = time.monotonic()
@@ -3388,6 +3395,9 @@ def build(args: argparse.Namespace) -> int:
         "scan_unique_dependencies": scan_unique_dependencies,
         "build_cause": build_cause,
         "changed_sources": changed_sources,
+        "published_from_snapshot": True,
+        "snapshot_lags_live_tree": bool(live_drift),
+        "pending_after_generation": live_drift,
         "changed_headers": changed_headers,
         "changed_header_fanout": changed_header_fanout,
         "compile_priority": compile_priority,
@@ -3454,6 +3464,7 @@ def build(args: argparse.Namespace) -> int:
                     changed_header_fanout=changed_header_fanout,
                     header_fanout_top=fanout_top,
                     changed_source_preflight_s=preflight_seconds,
+                    pending_after_generation=len(live_drift),
                     phase="done")
     write_last_attempt(
         "ok", "done", no_op=False, generation=generation,
@@ -3478,11 +3489,16 @@ def build(args: argparse.Namespace) -> int:
                  "compile_seconds": compile_seconds,
                  "link_seconds": link_seconds,
                  "total_seconds": total_seconds,
-                 "worker_total_seconds": worker_seconds})
+                 "worker_total_seconds": worker_seconds,
+                 "pending_after_generation": len(live_drift)})
     print(f"[GAME BUILD] generation={generation} revision={revision} "
           f"compiled={current['compiled']} skipped={current['skipped']} "
           f"compile={compile_seconds}s link={link_seconds}s total={total_seconds}s "
           f"worker={worker_seconds}s dll={current['dll']}", flush=True)
+    if live_drift:
+        print(f"[GAME BUILD] published from snapshot; {len(live_drift)} live "
+              f"source(s) queued for the next batch: "
+              + ", ".join(item["path"] for item in live_drift[:5]), flush=True)
     for entry in current["slowest_compiles"][:5]:
         print(f"[GAME BUILD] slow {entry['seconds']:.2f}s {entry['path']}", flush=True)
     if change_report is not None:

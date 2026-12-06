@@ -86,3 +86,22 @@ Runtime evidence must show 999-round clip behavior, 1.0 second fire delay,
 edge/center damage, outward knockback, and the cyan-to-dark fade. Measure the
 visual and collision scale before tuning it. Build success alone is not
 acceptance.
+
+
+## Decision log
+
+### 2026-12-06 — Keep Deathball projectile cost as an independent target
+
+Decision: Continue reducing authoritative Deathball projectile simulation CPU
+cost as its own measured target, even when NPC, collision, or overall tick-rate
+improvements also occur. Preserve actor contact/damage and world pass-through
+lifetime behavior while optimizing.
+
+Rationale: the user said “i think we should cut projecitle cost regardless”
+(context ctx-416e03b712b1, linked to issue-2be3a893dc5e). In run
+20261206_170635, three one-second samples measured projectile phase at about
+6.31, 7.28, and 7.71 ms per simulated tick while server tick rate was 46-51 Hz.
+These miss the issue's current <=3 ms/tick and >=59 Hz targets. The issue owns
+mechanism and proof details; this decision records priority and does not claim
+an optimization is complete.
+

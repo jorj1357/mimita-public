@@ -118,3 +118,72 @@ Open `issue-dbe71fdad85c`, map the resident logger pieces and their owners, and 
 - Human review still needed: the OpenCode tab for `wake-40fba39a8ec0` is
   `awaiting-send`; after the human sends, `agent-wake.py reconcile` will record
   the session id and `tab-linked`.
+
+### Leftovers 1-6 — 17:50Z
+
+- **5 fresh >100 MB: done.** READ-ONLY observation of live representative run
+  `20261206_163217_01` (final EXE 14:16, Payload mimita-pipes 24 actors, server
+  26128, client 26944): at 17:06Z server 18 segments / 1,898,273,019 B (seq
+  2→1,148,368), client 16 / 1,650,371,422 B (seq 2→1,163,034), final policy v1.
+  Recorded on `issue-dbe71fdad85c`; not our process, not touched.
+- **2 crash proof: in progress.** Added guarded `crash_test CONFIRM`
+  (`src/debug/debug-diag-commands.cpp`) and isolated-run private
+  `<run>/game-ready.json` + `MIMITA_CRASH_DIR=<run>/crashes`
+  (`devscripts/dev_loop/parallel_test_runs.py`, which also carries
+  runtime-verification's uncommitted scenario changes; preserved). A gen-1066
+  attempt failed only on `source_changed_during_build:
+  src/physics/physical-entity.cpp` (expected 1ef5006b801c, got d4309479df11);
+  signals were sent to melee-parity, payload-cart-contact-probe,
+  rocket-pads-timer-collision, rocket-rl-parity. The file is stable at
+  d4309479df11; retry `build-request-e5fd6d0588bf` is building with new note
+  `a62b9ce535b3`. The bad-ABI preview note is held at
+  `.dev/build-notes/held/...5126fb836448.json` so it does not attach to the
+  wrong attempt.
+- **4 rotation event: deferred** (stderr-only warning is a proof limitation,
+  not a logging failure); recorded on the issue.
+- **1 tab: awaiting human Send** (`wake-40fba39a8ec0`, re-opened 17:45Z).
+- **6 commit: intentionally not committed.** The tree is shared and
+  `parallel_test_runs.py` contains another agent's uncommitted work; a partial
+  commit would either omit or claim it. Handoff and changelog are updated.
+
+### Crash-safety proof — complete (17:54Z)
+
+- Isolated run `20261206_175049` (EXE 14:16, gen 1067, server 28964, client
+  29192) used the new private `game-ready.json` + `crashes/` dir.
+- Failed reload: private ready generation 1068 pointed at a non-PE
+  `failed-candidate.dll`; server/client `game.generation.activate-failed`
+  result=4 at 17:53:18-36Z, old gen 1067 stayed active, server stayed alive.
+- Crash: `crash_test CONFIRM` at 17:53:51.316Z; client `ACCESS_VIOLATION
+  0xC0000005 write at 0x0` in `game-g1067.dll+0x336b46`; wrote
+  `crashes/crash-2026-12-06_12-53-51-29192.txt` (1,028 B) and `.dmp`
+  (290,949 B); journal `process.crash` with report_written/minidump_written
+  true. Server survived; resident sink/handler never unloaded.
+- Proofs `task-proof-812a3260d6d0` (activate-failed) and
+  `task-proof-8b03546092b5` (process.crash) verified. The bad-ABI preview
+  attempt failed on unrelated `physical-entity.cpp` source churn; the non-PE
+  candidate tested the same rejection path. `game-module.cpp` was reverted;
+  gen 1067 is the final global game generation.
+- #4 log.rotation event remains deferred (stderr limitation). #1 visible tab
+  still awaits the human Send. #6 handoff done; no commit because
+  `parallel_test_runs.py` also contains runtime-verification's uncommitted
+  scenario changes.
+
+### Closeout 17:56Z
+
+- `issue-dbe71fdad85c` is **done** (closed with integration evidence
+  `evidence-f9c0e2d8af3b`: activate-failed + process.crash on gen 1067/run
+  20261206_175049) and task `logger-hot-rotation-policy` is done.
+- `issue-2e93921ac6dd` remains **in_review**: code, tests, spec, and the
+  `wake.tab.requested` proof are done; the human still needs to click Open then
+  Send on `wake-40fba39a8ec0`. After Send, run
+  `python devscripts/agent-wake.py reconcile` to record the session id and
+  `tab-linked`.
+- #4 `log.rotation`/`log.rotation.failed` is deferred (stderr-only warning is a
+  documented proof limitation; adding it needs an EXE build and is not required
+  by the closed acceptance).
+- #6 no commit: `devscripts/dev_loop/parallel_test_runs.py` also contains
+  runtime-verification's uncommitted scenario work, and the shared tree has
+  unrelated agent edits. The handoff and changelog are the durable record.
+- Isolated run stopped; crash artifacts preserved; shared run
+  `20261206_170635` left untouched. The dev-loop reports stale only because
+  another agent's `src/physics/physical-entity.cpp` changed after gen 1067.

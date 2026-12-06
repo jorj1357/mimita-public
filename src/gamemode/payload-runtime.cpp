@@ -283,11 +283,14 @@ bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
                                     float height,
                                     glm::vec3& outPos,
                                     glm::vec3& outVel,
-                                    bool& outOnGround)
+                                    bool& outOnGround,
+                                    float* penetrationMeters)
 {
     outPos = actorPos;
     outVel = actorVel;
     outOnGround = onGround;
+    if (penetrationMeters)
+        *penetrationMeters = 0.0f;
     if (!runtime.active)
         return false;
     if (runtime.cartSize.x <= 0.0f || runtime.cartSize.y <= 0.0f ||
@@ -338,22 +341,38 @@ bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
     glm::vec3 local = glm::vec3(inverse * glm::vec4(actorPos, 1.0f));
     const float foot = local.z - height * 0.5f;
     const float head = local.z + height * 0.5f;
-    const bool overlapsX = std::abs(local.x) <= half.x + radius;
-    const bool overlapsY = std::abs(local.y) <= half.y + radius;
-    const bool overlapsZ = foot <= half.z && head >= -half.z;
+    // Strict penetration: an actor resting exactly on the surface is touching,
+    // not overlapping. The old inclusive test grabbed it and zeroed the chosen
+    // axis velocity every tick, which pinned actors to the cart side.
+    constexpr float kContactEpsilon = 0.001f;
+    const bool overlapsX =
+        std::abs(local.x) < half.x + radius - kContactEpsilon;
+    const bool overlapsY =
+        std::abs(local.y) < half.y + radius - kContactEpsilon;
+    const bool overlapsZ = foot < half.z - kContactEpsilon &&
+                           head > -half.z + kContactEpsilon;
     if (!overlapsX || !overlapsY || !overlapsZ)
         return false;
 
     const float pushX = (half.x + radius) - std::abs(local.x);
     const float pushY = (half.y + radius) - std::abs(local.y);
+    if (pushX <= kContactEpsilon && pushY <= kContactEpsilon)
+        return false;
     if (pushX < pushY) {
         const float sign = local.x < 0.0f ? -1.0f : 1.0f;
         local.x = sign * (half.x + radius);
-        outVel.x = 0.0f;
+        // Only cancel motion into the cart; an actor moving away keeps it.
+        if (outVel.x * sign < 0.0f)
+            outVel.x = 0.0f;
+        if (penetrationMeters)
+            *penetrationMeters = pushX;
     } else {
         const float sign = local.y < 0.0f ? -1.0f : 1.0f;
         local.y = sign * (half.y + radius);
-        outVel.y = 0.0f;
+        if (outVel.y * sign < 0.0f)
+            outVel.y = 0.0f;
+        if (penetrationMeters)
+            *penetrationMeters = pushY;
     }
     outPos = glm::vec3(runtime.cartTransform * glm::vec4(local, 1.0f));
     return true;

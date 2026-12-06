@@ -50,6 +50,8 @@ PRESETS = {
         "npc.reversal",
         "npc.corner-stuck",
         "npc.nav.result",
+        "npc.telemetry-window",
+        "payload.cart-summary",
         "performance.server-tick-window",
         "performance.server.tick-stall",
     },
@@ -186,6 +188,10 @@ def print_stats(scan_result: RunScan, top: int) -> None:
             f"rate: {scan_result.total_events / duration:.1f} events/s  "
             f"{human_bytes(int(scan_result.total_bytes / duration))}/s"
         )
+        print(
+            f"journal rate: "
+            f"{scan_result.total_bytes * 60.0 / duration / (1024.0 * 1024.0):.2f} MB/min"
+        )
     if scan_result.bad_lines:
         print(f"bad json lines: {scan_result.bad_lines}")
     if not scan_result.stats:
@@ -207,16 +213,25 @@ def print_stats(scan_result: RunScan, top: int) -> None:
             f"{rate:>12.2f}"
         )
     print(f"\nTop {min(top, len(by_bytes))} by bytes:")
-    print(f"  {'event':<44}{'bytes':>14}{'count':>10}{'share':>9}")
+    print(
+        f"  {'event':<44}{'bytes':>14}{'count':>10}{'events/s':>10}"
+        f"{'MB/min':>9}{'share':>8}"
+    )
     for name, stat in by_bytes[:top]:
         share = (
             100.0 * stat.bytes / scan_result.total_bytes
             if scan_result.total_bytes
             else 0.0
         )
+        rate = stat.count / duration if duration > 0.0 else 0.0
+        mb_per_min = (
+            stat.bytes * 60.0 / duration / (1024.0 * 1024.0)
+            if duration > 0.0
+            else 0.0
+        )
         print(
             f"  {name:<44}{human_bytes(stat.bytes):>14}"
-            f"{stat.count:>10}{share:>8.1f}%"
+            f"{stat.count:>10}{rate:>10.2f}{mb_per_min:>9.2f}{share:>7.1f}%"
         )
     retired = [
         name
@@ -253,12 +268,23 @@ def to_json(scan_result: RunScan) -> dict:
         "events_per_second": (
             scan_result.total_events / duration if duration > 0.0 else 0.0
         ),
+        "bytes_per_minute": (
+            scan_result.total_bytes * 60.0 / duration if duration > 0.0 else 0.0
+        ),
+        "bytes_per_minute_mib": (
+            scan_result.total_bytes * 60.0 / duration / (1024.0 * 1024.0)
+            if duration > 0.0
+            else 0.0
+        ),
         "events": {
             name: {
                 "count": stat.count,
                 "bytes": stat.bytes,
                 "events_per_second": (
                     stat.count / duration if duration > 0.0 else 0.0
+                ),
+                "bytes_per_minute": (
+                    stat.bytes * 60.0 / duration if duration > 0.0 else 0.0
                 ),
             }
             for name, stat in scan_result.stats.items()

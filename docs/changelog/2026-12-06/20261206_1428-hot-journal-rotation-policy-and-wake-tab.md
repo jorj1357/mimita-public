@@ -206,6 +206,26 @@ CLI/shared service. This session extended that work without reverting it.
   tab dry-run non-mutation, session reconciliation, and delivered status.
   16/16 focused tests pass.
 
+## File: `src/debug/debug-diag-commands.cpp`
+
+- Added `crash_test CONFIRM`: a guarded diagnostic command that raises a
+  controlled access violation so the resident crash handler can be verified.
+  The literal `CONFIRM` token prevents an accidental invocation.
+
+## File: `devscripts/dev_loop/parallel_test_runs.py`
+
+- Isolated test runs now copy the published `ready.json` to a private
+  `<run>/game-ready.json` and watch it through `MIMITA_GAME_READY`, so a global
+  publish cannot silently swap a pinned isolated run.
+- Isolated runs set `MIMITA_CRASH_DIR` to `<run>/crashes`; crash reports and
+  minidumps stay with the run instead of the user profile.
+
+## File: `docs/specs/dev-loop/agent-runtime-registry.md`
+
+- Documented the private ready manifest and project-local crash directory for
+  isolated runs, and that a deliberate private-manifest rewrite is how a
+  controlled failed swap is tested.
+
 # Evidence
 
 ## Source
@@ -245,6 +265,17 @@ CLI/shared service. This session extended that work without reverting it.
   `log.policy.activated {generation:1065, revision:journal-policy-v1,
   segment_bytes:0}` is the final active state. The 2 MB and invalid revisions
   were proof-only and are not left in the tree.
+- Game generation 1067 (guarded `crash_test` diagnostic command) from
+  `build-request-e5fd6d0588bf`, `game-dll-20261206T174703267557Z-02c2e1`,
+  published 2026-12-06T17:48:42.312Z: 99.085 s (compile 72.219 s, link 10.265 s;
+  2 compiled / 729 skipped); the `debug-diag-commands.cpp` object was compiled
+  in the preceding failed attempt and is linked into 1067. The attempt was over
+  budget because of the unrelated `src/physics/physical-entity.cpp` TU
+  (70.318 s); the first 1066 attempt failed with
+  `source_changed_during_build` on that same file. A bad-ABI preview attempt
+  (`build-request-57eb9b779c1b`) then failed before compiling with the same
+  source-churn reason; no bad candidate was published. The failed-reload proof
+  used a non-PE candidate in the isolated run's private ready file instead.
 
 ## Runtime
 
@@ -279,6 +310,26 @@ mode `vehicle_freeplay`, server pid `17860`, client pid `10420`:
   `log.policy.activated {generation:1065, revision:journal-policy-v1,
   segment_bytes:0}` and `game.generation.activated` with the unchanged PIDs
   17860/10420. This is the final production policy state.
+- Crash-safety proof (controlled failed reload + crash), isolated test run
+  `20261206_175049`, EXE `2026-12-06T14:16:35.666221Z`, gen 1067, server pid
+  28964, client pid 29192:
+  - The run used its private `game-ready.json` and `crashes/` dir (new
+    isolated-run isolation). The private ready was rewritten to generation 1068
+    pointing at a deliberately non-PE `failed-candidate.dll`; server and client
+    emitted `game.generation.activate-failed` result=4 from 17:53:18Z to
+    17:53:36Z, kept generation 1067 active, and kept writing; the server stayed
+    alive.
+  - `crash_test CONFIRM` was delivered at 17:53:51.316Z; the client logged
+    `terminal.command.received {command:crash_test, arguments:[CONFIRM]}` and
+    crashed with `ACCESS_VIOLATION (0xC0000005)` writing at `0x0` in
+    `game-g1067.dll+0x336b46`. It wrote
+    `crash-2026-12-06_12-53-51-29192.txt` (1,028 B) and `.dmp` (290,949 B) to
+    `logs/2026-12-06/20261206_175049/crashes/`; the client journal
+    `process.crash` at 17:53:52.025Z records `report_written:true`,
+    `minidump_written:true`, and both paths.
+  - The server survived; the resident sink and crash handler were never
+    unloaded. Proof records `task-proof-812a3260d6d0` (activate-failed) and
+    `task-proof-8b03546092b5` (process.crash) are verified.
 
 >100 MB proof (`issue-dbe71fdad85c`, measured 2026-12-06T04:03Z, run
 `20261206_020520`, EXE `2026-12-06T01:10:15.187977Z`, source gen 52, server
@@ -288,6 +339,15 @@ no rotation-failure line; the run then hit the configured 7,000,000,000-byte
 tree cap at 02:57:08Z and the client's last accepted record carried
 `quota_dropped_records_before_this=25`. Rotation is proven past 100 MB; the
 tree-cap stop is the size problem in `issue-879697346dab`.
+
+Fresh >100 MB proof on the final build (read-only observation, not controlled by
+this session): run `20261206_163217_01`, EXE
+`2026-12-06T14:16:35.666221Z`, Payload `mimita-pipes` with 24 actors, server pid
+26128, client pid 26944. At 17:06:35Z: server 18 sealed + active =
+1,898,273,019 B (seq 2→1,148,368); client 16 sealed + active = 1,650,371,422 B
+(seq 2→1,163,034); both journals have `log.policy.activated
+{revision:journal-policy-v1, segment_bytes:0}`. This is the clean
+representative-scene continuation on the final EXE.
 
 ## Human review still needed
 

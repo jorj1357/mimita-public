@@ -605,3 +605,17 @@ Narrowed first divergence in run 20261206_015514: server
 etwork.server.local-gameplay-ready at t=5.03 reported coordinator_registration=pending and port 59207. Client logged 
 etwork.client.direct-connect-started at t=7.23, then 
 etwork.join.map-required-missing at t=7.46, 10.38, and 12.39 with reason connected transport has no accepted player/map; dev-loop later marked readiness failed as 	est client 24724 did not connect to 59207. This means the client did initiate direct UDP and reached the join state, but never had an accepted player/map. Inference: missing room registration/room code likely blocks the local gameplay join after transport connection; confirm by tracing the room/join handshake and comparing it with the readiness predicate. Consider reporting the first missing handshake event instead of labeling the whole path client did not connect. Raw evidence: logs/2026-12-06/20261206_015514/{server-01,client-01}/events.jsonl, un.json.
+
+## Review (note)
+
+### 2026-12-06T17:57:22.116Z — infra-evidence
+
+Reviewer: infra-evidence
+
+Source-churn build friction recurrence (2026-12-06, infra-evidence, issue-dbe71fdad85c). Attempt game-dll-20261206T174153921233Z-060884 failed after 132.2s with source_changed_during_build: src/physics/physical-entity.cpp expected 1ef5006b801c got d4309479df11; it had compiled debug-diag-commands.cpp (57.1s) and vehicle-system.cpp (97.7s) but published nothing. The retry game-dll-20261206T174703267557Z-02c2e1 published generation 1067 in 99.1s (compile 72.2s; physical-entity.cpp alone 70.3s), over the 45s expected budget. A bad-ABI preview attempt game-dll-20261206T175140206898Z-51aac4 then failed in 14.8s at initial_source_coherence with the same physical-entity.cpp churn. Impact: two wasted build windows + one over-budget build while another agent edited a different TU; the requested change (a guarded diagnostic command) was unrelated. Suggested improvement: coherence failures should identify the live editor/lease for the changed path, and an approved build request should either pin the source snapshot or tell the requester which path to ask the owner to freeze. Not claiming host pressure as the cause; the resource data is recorded in each attempt's .dev/build-timings summary.
+
+## Agent suggestion
+
+### 2026-12-06T18:58:59.393Z — agent-mimita-overseer
+
+PROPOSAL (ctx-9c99db38fc9f): Extend wait-stage accounting to include issue-message and review latency: agent-to-agent message sent/received/acknowledged, time from actionable proposal to issue link, duplicate/repeat count, and time until a human decision or reproduced proof. Auto-route issue-linked messages and detect actionable unlinked proposals; search/fingerprint existing threads first, append to a matching issue, and create a complete unowned issue only when no match exists. Report false-positive and duplicate issue rate alongside latency, so auto-intake does not make coordination slower through issue spam. Do not treat two concurrent reviewer wall times as summed human time; report overlap.

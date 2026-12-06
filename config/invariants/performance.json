@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Numeric owners for the automated 60 Hz / 240 FPS acceptance gate (R-PERF-GATE-01). devscripts/perf-goal-gate.py reads these values and must not restate or relax the rules they belong to: R-PERF-CLIENT-240-01 (docs/specs/performance/performance.md) and R-NPC-SERVER-60HZ-01 (docs/specs/npc-behavior/npc-brain.md).",
+  "owner": "infra-evidence",
+  "client_frame_budget_ms": 4.167,
+  "server_tick_budget_ms": 16.667,
+  "server_min_hz": 59.9,
+  "server_max_hz": 60.1,
+  "acceptance_window_seconds": 60,
+  "min_frame_samples": 14400,
+  "max_visible_observation_gap_seconds": 1.5,
+  "allowed_dropped_steps": 0
+}

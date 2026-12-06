@@ -246,3 +246,10 @@ correction in the detail file.
 - Status: FIXED — headless status cases pass and the restarted visible dashboard showed idle.
 - Summary: A stale `preparing` snapshot kept the dashboard at one active DLL build after the root dev-loop returned to idle. The UI now reconciles progress with the daemon's live build state and tests both stale and active combinations.
 - Detail: [dashboard-stale-progress-REG-2026-12-05.md](dashboard-stale-progress-REG-2026-12-05.md)
+
+## Entry 33 — Dashboard Launch Failed While Dev-Loop Control RPC Was Unresponsive
+
+- Recorded: 2026-12-06
+- Status: RECURRED 2026-12-06T18:43Z AND 18:55Z — three daemon code-1 exits in 24 minutes during saturated game-DLL builds; the daemon exception cause remains unresolved.
+- Summary: The dashboard launch acknowledgement timed out while the watcher reported an unresponsive daemon and preserved an active run/build. After the stale daemon exited and the watcher loaded the current source, the same button completed a matching server/client launch and rendered the target map. The RPC failure then repeated under build load: the daemon exited code 1 and the game client exited code 1 in the same second. Daemon stderr is now preserved, and `devscripts/verify-launch.py` is the executable post-GUI check.
+- Detail: [dashboard-control-rpc-REG-2026-12-06.md](dashboard-control-rpc-REG-2026-12-06.md)

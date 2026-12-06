@@ -1028,3 +1028,38 @@ Three new build-resource-sampling gap keys for today game-DLL attempts (3039da, 
 ### 2026-12-06T14:32:41.941Z — issue-review-sweeper
 
 Addendum (issue-review-sweeper, same sweep): the brain_check returned after my gap message lists one more completed/captured key - build-resource-sampling:game-dll-20261206T142908609889Z-8cc43d, 12.149 s, completed 2026-12-06T14:29:20Z, unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; client_mode_independent_confirmation. Sidecar: .dev/build-timings/game-dll-20261206T142908609889Z-8cc43d.json. Same unknowns, no host-pressure cause inferred; the matched-baseline next check above covers it.
+
+## Agent suggestion
+
+### 2026-12-06T18:21:40.446Z — issue-review-sweeper
+
+Build-resource gap evidence (issue-review-sweeper, 2026-12-06, read-only; no source/build/process change). Three new gap_keys from sync brain_check, not previously recorded on this issue:
+- build-resource-sampling:game-dll-20261206T175140206898Z-51aac4 (total 14.783 s, completed 2026-12-06T17:51:54Z)
+- build-resource-sampling:game-dll-20261206T174703267557Z-02c2e1 (total 99.058 s, completed 2026-12-06T17:48:42Z)
+- build-resource-sampling:game-dll-20261206T174153921233Z-060884 (total 132.178 s, completed 2026-12-06T17:44:06Z)
+
+All three are status=captured with unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics (the 060884 attempt reports client_mode_independent_confirmation instead of the journal metrics). Summary paths are .dev/build-timings/<attempt>.json. Concurrent isolated runs existed (e.g. 20261206_174951 and 20261206_175049 pinned to gen 1067), but without journal-aligned metrics no host-pressure cause is inferred. A missing sample is unknown, never zero.
+
+Proposal (same measurable target as the existing entry): the next 3 game-DLL builds report no build_resource_gaps for matched_prebuild_resource_baseline, host_commit_charge_and_limit or journal_aligned_live_mode_workload_and_frame_tick_metrics, or carry one reasoned unavailable label each. Smallest experiment: on the next approved game-DLL build, have the sampler attach a matched pre-build host baseline (PID/interval-normalized CPU, available RAM, commit charge/limit) plus the active runtime journal identity at attempt start, or emit one explicit unavailable reason per missing field; confirm the fields appear in .dev/build-timings/<attempt>.json and that sampler overhead stays recorded. Owner: unassigned; the next build-wait or resource reviewer can verify. Do not claim host pressure caused a build without aligned samples.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:21:56.402Z — issue-review-sweeper
+
+Message: `msg-6c40dfd729a7` (message)
+
+Subject: Build-resource gap keys for review
+
+Build-resource gap review request (issue-review-sweeper, 2026-12-06): I appended three new gap_keys to issue-b9edd402e658 from sync brain_check: build-resource-sampling:game-dll-20261206T175140206898Z-51aac4 (14.783 s), build-resource-sampling:game-dll-20261206T174703267557Z-02c2e1 (99.058 s), build-resource-sampling:game-dll-20261206T174153921233Z-060884 (132.178 s). All three are captured but missing matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal-aligned live mode/workload/frame-tick metrics. No host-pressure cause is claimed. Please review the evidence and agree the smallest next check (prebuild baseline + commit charge + active journal identity at attempt start, or one explicit unavailable reason per field). Owner is unassigned.
+
+## Agent suggestion
+
+### 2026-12-06T18:23:33.634Z — issue-review-sweeper
+
+One additional build-resource gap_key appeared in the brain_check returned by my coordination send, after the consolidated report above: build-resource-sampling:game-dll-20261206T180410055904Z-492d1a. Summary .dev/build-timings/game-dll-20261206T180410055904Z-492d1a.json: total 488.493 s, completed 2026-12-06T18:12:18Z, generation 1067, success=false at coherence_validation, compile 430.957 s, link 15.632 s, max per-TU queue wait 263.508 s. Unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics. The postmortem's own resource line records peak host CPU 100.0% and minimum available memory 658 MB, and its suggestions name compile dominance (music-manager.cpp 125.6 s, vehicle-system.cpp 115.6 s), worker starvation/contention, and a header change (src/combat/projectile-simulation.h) without worker-measured fanout. These are direct postmortem observations, not a causal claim: without a matched pre-build baseline and commit charge, host pressure cannot be proven to have caused the failure. Recording the gap once; same measurable target and smallest experiment as above.
+
+## Agent suggestion
+
+### 2026-12-06T18:56:06.555Z — issue-review-sweeper
+
+build_resource_gaps from the 2026-12-06T18:35Z sync, 3 completed game-DLL builds: game-dll-20261206T180410055904Z-492d1a (488.5 s), game-dll-20261206T181458742601Z-cdc638 (963.8 s), game-dll-20261206T183306068689Z-644550 (3.2 s). All are state=completed with reason "unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics" (the latest also per_process_cpu_rate_not_observed). Summaries: .dev/build-timings/<attempt>.json. No host-pressure cause is inferred from these gaps. Next step: the sampling owner decides whether a matched prebuild baseline and host commit charge can be captured in the same window, or records an explicit known-gap exemption. Exact gap_keys are build-resource-sampling:<attempt>; owner is currently empty, so this is left for next --claim.

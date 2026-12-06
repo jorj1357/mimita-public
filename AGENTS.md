@@ -284,8 +284,9 @@ Read these gates before doing anything else:
    workflow. Prefer the existing generic owner. File duplicate, hardcoded,
    misleading-name, unused-file, disk/build-waste, or inefficient-workflow
    findings as `tech-debt`/`duplication` issues with evidence and a suggested
-   fix; leave them for review. Do not silently refactor a shared path. The
-   target nodes/connections knowledge contract is
+   fix; leave them for review. Do not silently refactor a shared path. Two code
+   owners computing the same visible quantity is a spec gap, not a tuning
+   problem. The target nodes/connections knowledge contract is
    `docs/specs/architecture/nodes-and-connections.md`.
 
 0e. SPEC-FIRST FOR MULTI-PASS WORK: Any change that spans more than one pass,
@@ -307,6 +308,14 @@ Read these gates before doing anything else:
    relevant spec's Decision log (date, decision, rationale, and the context id
    or issue reference) when a spec exists, or file/append an issue when none
    fits. Do not leave a design decision only in the conversation.
+
+   BEHAVIOR -> RULE TRACE (mandatory): Before editing behavior, name the rule id
+   that owns it (for example `R-PAYLOAD-NPC-01`) and read that rule's evidence
+   contract. A behavior that no rule owns is spec work first: write or amend the
+   rule, its good/bad events, and its numbers before touching code. Every build
+   note, changelog, and behavior source header carries the rule id. If the
+   rule's good events cannot be observed, the behavior is not done. One visible
+   quantity (pose, position, state, score) has one sampled source and one owner.
 
    SPECS ARE MAGIC WANDS WITH EVENTS: A spec states the desired behavior and
    the bounded events that prove it: good events for expected behavior, bad

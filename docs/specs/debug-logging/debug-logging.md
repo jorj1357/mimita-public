@@ -2415,6 +2415,14 @@ failed generation load leaves the last-good value active. The run ID,
 generation, PIDs, segment sizes, and `log.policy.*` records are recorded in the
 issue and changelog.
 
+Crash-safety proof: the bounded diagnostic command `crash_test CONFIRM` raises
+a controlled access violation on the client; the resident crash handler must
+write its report and minidump through the same resident sink after a controlled
+failed hot reload. Isolated test runs own a private `game-ready.json` copy and a
+project-local `crashes/` directory, so the failed candidate and the crash
+artifacts do not touch the shared runtime. The command is diagnostic-only and
+requires the literal `CONFIRM` argument.
+
 ### Decision log
 
 - 2026-12-06 — chosen: resident sink + hot sampled rotation policy (full

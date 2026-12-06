@@ -3,6 +3,8 @@
 * Shared deterministic projectile physics implementation.
 * Advances projectile movement, rotation, swept collision, and bounce results.
 * Provides caller-owned facts for server authority and future client prediction.
+* Rule: R-SERVER-PROJECTILE-01 (pure pass-through skips exact world/entity
+* narrowphase; actor pass-through damage stays exact).
 * Does NOT send packets, apply damage, spawn effects, or own weapon policy.
 * Does NOT read weapon names, ammo, cooldowns, or networking state.
 * Does NOT decide whether an impact becomes an explosion.
@@ -461,27 +463,21 @@ ProjectileStepResult simulateProjectileTick(
             best.t = 2.0f;
             bool worldContactThisStep = false;
 
-            triCandidates.clear();
-            world.queryTrianglesSwept(state.position, proposedPos, config.radius, triCandidates);
-            ++result.triangleQueryCount;
-            result.triangleCandidateTotal += (uint32_t)triCandidates.size();
-            result.triangleCandidateMax = std::max(result.triangleCandidateMax, (uint32_t)triCandidates.size());
-            // A pure pass-through projectile (deathball: passThroughWorld with
-            // no bounce) cannot collide with world geometry, but the exact swept
-            // sphere-vs-triangle test dominated the fixed tick when ~240 balls
-            // were live. The broadphase candidate set is enough to report a
-            // world pass-through; actor and entity pass-through still use exact
-            // narrowphase below.
             const bool cheapWorldPassThrough =
                 config.passThroughWorld && !config.bounceEnabled &&
                 config.maxBounceCount <= 0;
             if (cheapWorldPassThrough)
             {
-                if (!triCandidates.empty())
+                // Pure pass-through projectiles cannot collide with world or
+                // entity geometry. Skip the candidate gather and the exact
+                // narrowphase entirely; the O(1) chunk test keeps the cosmetic
+                // wall-decay signal without scanning triangles.
+                result.passThroughFastPath = true;
+                result.passedThroughWorld =
+                    world.pointInsideSolidCell(state.position);
+                if (result.passedThroughWorld)
                 {
-                    result.passedThroughWorld = true;
-                    result.hitWorldTriangleIndex = triCandidates.front();
-                    result.hitPosition = proposedPos;
+                    result.hitPosition = state.position;
                     const float speed = glm::length(state.velocity);
                     result.hitNormal = speed > 1.0e-6f
                         ? -state.velocity / speed
@@ -490,11 +486,21 @@ ProjectileStepResult simulateProjectileTick(
             }
             else
             {
+                triCandidates.clear();
+                world.queryTrianglesSwept(state.position, proposedPos,
+                                          config.radius, triCandidates);
+                ++result.triangleQueryCount;
+                result.triangleCandidateTotal +=
+                    (uint32_t)triCandidates.size();
+                result.triangleCandidateMax = std::max(
+                    result.triangleCandidateMax,
+                    (uint32_t)triCandidates.size());
                 for (int triIdx : triCandidates)
                 {
                     const CollisionTriangle& tri = world.triangleAt(triIdx);
                     float t; glm::vec3 hp, hn;
-                    if (sweepSphereTriangle(prevPos, proposedPos, config.radius, tri, t, hp, hn))
+                    if (sweepSphereTriangle(prevPos, proposedPos, config.radius,
+                                            tri, t, hp, hn))
                     {
                         if (t <= 1.0f) worldContactThisStep = true;
                         CollisionCandidate c{};
@@ -530,22 +536,16 @@ ProjectileStepResult simulateProjectileTick(
                 }
             }
 
-            entityCandidates.clear();
-            world.queryEntityTrianglesSwept(state.position, proposedPos, config.radius,
-                                            entityCandidates);
-            result.entityCandidateTotal += (uint32_t)entityCandidates.size();
-            result.entityCandidateMax = std::max(
-                result.entityCandidateMax, (uint32_t)entityCandidates.size());
-            if (cheapWorldPassThrough)
+            if (!cheapWorldPassThrough)
             {
-                // Physical-entity surfaces are world-like for a pass-through
-                // ball. Skip the exact entity narrowphase as well; actor
-                // pass-through damage still uses the capsule sweep above.
-                if (!entityCandidates.empty())
-                    result.passedThroughWorld = true;
-            }
-            else
-            {
+                entityCandidates.clear();
+                world.queryEntityTrianglesSwept(state.position, proposedPos,
+                                                config.radius, entityCandidates);
+                result.entityCandidateTotal +=
+                    (uint32_t)entityCandidates.size();
+                result.entityCandidateMax = std::max(
+                    result.entityCandidateMax,
+                    (uint32_t)entityCandidates.size());
                 for (int ei = 0; ei < (int)entityCandidates.size(); ++ei)
                 {
                     const SweptEntityTriangle& et = entityCandidates[ei];

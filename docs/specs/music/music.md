@@ -135,6 +135,24 @@ Music settings and world-sound settings are separate:
 behavior. See the full [spatial world-sound contract](music-sounds.md) for
 field descriptions and editing rules.
 
+### R-MUSIC-HOTRELOAD-01 — Config change detection cadence
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | in-game music config hot reload | client-perf (temporary; audio lane inactive); `src/audio/music-manager.cpp` | - | 2026-12-06 |
+
+`config/audio/music-settings.json` MUST be checked for change at most once per
+second on the gameplay thread. The explicit `music_reload` command stays
+immediate. The gameplay frame MUST NOT perform a filesystem stat every frame.
+
+Numbers: detection latency <= 1 s; filesystem stats <= 1/s.
+Good events: `audio.music.config_reload` with `path` and `reason=file_changed`
+when the file changes.
+Bad events: `Audio::MusicConfigPoll` with more than 60 calls in a 60-frame
+window, or more than one `last_write_time` per second.
+Falsifier: a per-frame `std::filesystem::last_write_time` call in
+`MusicManager::update` at frame rates above 60 Hz.
+
 ## Related records
 
 - [Music-player format audit](../../changelog/2026-10-31/20261031_025404-music-player-format-audit.md)

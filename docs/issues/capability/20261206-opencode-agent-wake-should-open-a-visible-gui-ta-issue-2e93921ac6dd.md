@@ -40,3 +40,11 @@ Build:  generation=0
 Run: 
 Evidence: .dev/agent-wake/events.jsonl
 Next: close the task with this proof
+
+## Review (note)
+
+### 2026-12-06T17:47:27.810Z — infra-evidence
+
+Reviewer: infra-evidence
+
+Final status for the visible-tab work. Implementation: devscripts/agent-wake.py --surface tab (opencode adapter) writes the full prompt to <log>.prompt.txt and opens opencode://new-session?directory=C:\mimita-v9&prompt=<bounded short prompt>; status is awaiting-send; no child starts; the scheduler never relaunches or fails a waiting tab. Session reconciliation via opencode-cli.exe session list --format json records the real session id for tab and headless wakes; a completed headless wake with a session id is delivered, not retried. 16/16 focused tests pass; task-proof-3088c6d57d68 is proven for wake.tab.requested. The request wake-40fba39a8ec0 was dispatched (tab_opened_utc 2026-12-06T14:14:42.962Z) and its deep link was re-opened at 17:xx; it is still awaiting-send. The desktop app requires the human to click Open then Send; until then the visual acceptance is not claimed. Acceptance wording should be read as the opt-in --surface tab surface (headless remains the default), not the old --adapter opencode default. No issue closure until the human confirms the visible tab and reconcile records the session id.

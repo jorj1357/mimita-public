@@ -814,6 +814,7 @@ void EffectPartSystem::render(const Camera& camera) const {
     float worldCrackStampAspectMin = std::numeric_limits<float>::max();
     float worldCrackStampAspectMax = 0.0f;
 
+    { MIMITA_PERF_SCOPE("EffectPartSystem::Decals::Particles");
     for (const BloodParticle& particle : mBloodParticles) {
         const float dist = glm::length(particle.position - camera.pos);
         if (dist > bloodRenderDistance) {
@@ -842,10 +843,12 @@ void EffectPartSystem::render(const Camera& camera) const {
                 particle.rotation, particle.size, particle.size * particle.stretch, color);
         }
     }
+    }
 
     // The `decals` diagnostic switch must hide already-spawned stamps too.
     // Keep their lifetime state so turning it back on restores the same scene.
     if (mDecalsEnabled) {
+    MIMITA_PERF_SCOPE("EffectPartSystem::Decals::Surface");
     for (const SurfaceDecal& decal : mSurfaceDecals) {
         const float dist = glm::length(decal.position - camera.pos);
         const auto& groupCfg = decal.kind == SurfaceDecalKind::Blood
@@ -954,6 +957,7 @@ void EffectPartSystem::render(const Camera& camera) const {
     }
     }
 
+    { MIMITA_PERF_SCOPE("EffectPartSystem::Decals::Draw");
     if (!bloodSprayVerts.empty() && !bloodTexture.empty())
         drawTexturedHitParticles(camera, bloodSprayVerts, bloodTexture);
     if (!bloodDecalVerts.empty())
@@ -964,6 +968,7 @@ void EffectPartSystem::render(const Camera& camera) const {
         drawTexturedHitParticles(camera, crackDecalVerts, decalCfg.worldCracks.texture);
     if (!explosionDecalVerts.empty())
         drawTexturedHitParticles(camera, explosionDecalVerts, decalCfg.explosionMarks.texture);
+    }
 
     static auto lastPresentationReport = std::chrono::steady_clock::now() -
         std::chrono::seconds(2);

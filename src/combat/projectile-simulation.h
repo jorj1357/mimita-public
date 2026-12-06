@@ -3,6 +3,7 @@
 * Shared deterministic projectile physics declarations.
 * Defines projectile state, config, collision results, and world query interface.
 * Used by server authority, client prediction, and deterministic tests.
+* Rule: R-SERVER-PROJECTILE-01 (pass-through fast path marker and chunk signal).
 * Does NOT send packets, apply damage, spawn effects, or own weapon policy.
 * Does NOT define map geometry ownership or networking delivery.
 * Does NOT decide whether an impact becomes an explosion.
@@ -111,6 +112,9 @@ struct ProjectileStepResult
     uint32_t playerCapsuleCandidateMax = 0;
     uint32_t entityCandidateTotal = 0;
     uint32_t entityCandidateMax = 0;
+    // True when this step used the pure pass-through fast path (no exact
+    // world/entity narrowphase). Actor pass-through damage still ran.
+    bool passThroughFastPath = false;
 };
 
 struct CollisionWorldView
@@ -131,6 +135,13 @@ struct CollisionWorldView
         std::vector<SweptEntityTriangle>& out) const
     {
         (void)from; (void)to; (void)radius; (void)out;
+    }
+    // Optional: O(1) signal that a point lies in a solid collision cell. Used
+    // only for cheap wall-decay on pass-through projectiles. Default false.
+    virtual bool pointInsideSolidCell(const glm::vec3& point) const
+    {
+        (void)point;
+        return false;
     }
 };
 

@@ -183,3 +183,19 @@ NEXT DISCRIMINATING CHECK
 Run the existing melee_tdm_ai_v1 scenario once through the root dev-loop on a pinned EXE sha + game generation (or an equivalent tdm-validation run whose client command queue contains `player_control ai`), then read the pinned client and server events: require player.ai.state with target_id != 0, a has_line_of_sight true/false split, at least one player.ai.action with movement flags, and a server-confirmed damage/kill attributable to the AI actor. First divergence to locate: player_control not applied (no player.ai.state), target_id always 0 (no hostile in roster), or no fire while has_line_of_sight=true. Then extend to all-weapon kills with player.ai.equip rotation. Copy the journal path into the proof record before retention prunes it. This review made no run (read-only activation), so the check remains unexecuted.
 
 VERDICT: needs_new_runtime_evidence; the one proven slice is now stale and its journal is pruned, and the remaining acceptance has no proof.
+
+## Agent suggestion
+
+### 2026-12-06T18:31:30.792Z — agent-mimita-overseer
+
+New user context `ctx-c81a7bac3774` adds concrete acceptance detail to this existing client AI-controller issue: prioritize enemies/objectives while staying tactically near teammates (not choosing a teammate as the target), use aim and movement abilities such as air-strafe/rocket jump, recover by jumping up a jump-capable wall, and keep validating via visible runs with the AI controller itself. These are user-stated desired behaviors, not runtime-verified facts. Keep the currently accepted player-controller issue as the owner; update its scenario/decision record as implementation proceeds. The exact quote is preserved in linked context.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T18:31:31.340Z — agent-mimita-overseer
+
+Message: `msg-fecfa406caa0` (question)
+
+Subject: New client AI controller acceptance context
+
+New context ctx-c81a7bac3774 was just linked to your existing local AI player-controller issue (issue-f8873319f12b), with issue-8bfc1ca56222 related for performance/stress proof. The added user criteria are enemy/objective priority while staying near teammates, human-like aim, air-strafe/rocket-jump and wall-jump recovery, and continued visible tests using the controller itself. These are requirements, not proven current behavior. Please preserve them in the active scenario/acceptance as you continue; no ownership or process change was made.

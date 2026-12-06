@@ -462,4 +462,25 @@ void registerDiagnosticCommands()
         "debug_everything",
         cmdDebugEverything
     });
+
+    // Controlled crash for crash-handler verification. The explicit CONFIRM
+    // token prevents an accidental invocation; the crash handler writes the
+    // report/minidump through the resident sink.
+    t.registerCommand({
+        "crash_test",
+        "Raise a controlled access violation to verify the crash handler; requires CONFIRM",
+        "crash_test CONFIRM",
+        [](const std::vector<std::string>& args) {
+            if (args.size() != 1 || args[0] != "CONFIRM") {
+                Terminal::instance().addLog(
+                    "[CRASH_TEST] usage: crash_test CONFIRM");
+                return;
+            }
+            Terminal::instance().addLog(
+                "[CRASH_TEST] raising controlled access violation");
+            std::fflush(nullptr);
+            volatile int* pointer = nullptr;
+            *pointer = 1;
+        }
+    });
 }

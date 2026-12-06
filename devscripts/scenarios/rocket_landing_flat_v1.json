@@ -4,8 +4,10 @@
   "description": "Prove a plain jump lands on all four wheels: the landing sample must be upright, all four wheels in contact, and no wheel may be below the surface.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "visible",
-    "reuse_matching_run": false
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
   },
   "setup": [
     {
@@ -113,5 +115,6 @@
       "value": 0.01
     }
   ],
-  "timeout_seconds": 180
+  "timeout_seconds": 180,
+  "expected_behavior": "Prove a plain jump lands on all four wheels: the landing sample must be upright, all four wheels in contact, and no wheel may be below the surface."
 }

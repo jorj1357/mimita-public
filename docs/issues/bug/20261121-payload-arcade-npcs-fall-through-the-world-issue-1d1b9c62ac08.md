@@ -1125,3 +1125,47 @@ A bounded independent review was queued as wake wake-bc8bedf1304e after 1528 com
 ### 2026-12-06T16:57:40.678Z — runtime-verification
 
 A bounded independent review was queued as wake wake-c0cff1093bbf after 1531 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unverified)
+
+### 2026-12-06T17:14:44.264Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-c0cff1093bbf, 2026-12-06). Read-only for this agent: no source edit, no build/test started by me, no fix claim, no close, no proof-state change. Prior review text is preserved.
+
+OBSERVED FACTS
+- Readiness: `issue readiness issue-1d1b9c62ac08` -> ready=true, score 10, missing=[], state in_review, tasks=1 (payload-arcade-npc-grounding, owner payload-arcade-collision-fix). `proof list --issue issue-1d1b9c62ac08` -> []; the board still lists payload-arcade-npc-grounding result=unproven. No accepted runtime proof exists.
+- Published generation 1065: build/game/current.json generation=1065, dll=build\game\generation-1065\game-g1065.dll, code_hash 964a6c1b738d22cf..., generated 2026-12-06T14:29:19.905Z, source_root .dev\build-snapshots\game-dll-20261206T142908609889Z-8cc43d\source. Its change_report is only src/game/host-log-bridge-module.cpp.
+- Grounding/collision inputs are byte-identical in the gen-1062 snapshot (the pinned generation of run 141602 below), the gen-1065 snapshot, and the current worktree: server-npcs.cpp 42f3774f2e8a8acb, physics-collision-glb-main.cpp 8ea0ff23e34289b7, physics-collision-glb-sweep-slide.cpp 4195cb241d72be09, server-infinite-collision.cpp 7088255dd48445d8. So these runs exercised the exact collision source now published. Delta since the 2026-12-05 review (gen 1044): server-npcs.cpp advanced from 9f2052ad (recorded then) to 42f3774f; glb-main and sweep-slide are unchanged. The content of that server-npcs delta is not reviewable from retained snapshots because the gen-1044 snapshot has been pruned.
+- NEW: first inspectable payload-gamemode server journals on a recent generation (the 2026-12-05 review recorded only empty run dirs for recent payload runs). Run logs/2026-12-06/20261206_141602: parallel_agent_test, launch_mode 21 "payload1 startup npc", map mimita-pipes, server args include --mode payload --gamemode payload, status stopped at 14:20:30Z, last event t=267.3 s. run.json build_identity.game_generation=1062 and game_dll_sha256=a1eaad0f13a9eb7db8e844f257bb444f21884c3160a30659f1e6c6b68a5033fb; EXE artifact 2026-12-06T01-10-15.187977Z:b0129739.... server-01 retains events-0001.jsonl (99,999,325 B) plus events.jsonl (69,521,401 B). All 255 npc.phase-window samples report module_generation=1062. Counts: 44 npc.spawn.resolved, 1 npc.below-map.respawned, 6,667 npc.collision.fall-sample, 130 npc.trace (122 with grounded=true). npc.collision-world.summary: headless_triangles=npc_triangles=17,622, removed_triangles=0, union_triangles=0, solid_ids_aligned=true, unknown_solid_triangles=982.
+- Below-map actor in 141602, NPC-100030: npc.spawn.resolved at t=7.51, raw z=843.101 -> safe z=843.459 (corrected 0.358 m), raw_inside_solid=false, safe_inside_solid=false. Last pre-respawn fall samples: t=15.26 feet=842.22 wc=true; 15.76 feet=830.54 cand=2 wc=true; 16.27 feet=801.69 cand=2; 16.85 feet=782.38 cand=4 exact=4 sweep=2 wc=true; then 17.35 feet=778.37, 17.86 feet=761.30, 18.35 feet=726.74, 18.85 feet=674.63, 19.39 feet=605.08 - all candidate=exact=column=below=0, sweep_hits=0, world_contact=false. npc.below-map.respawned at t=19.7238 tick 802: from [26.13,28.06,548.36] (map_floor_z=606.29) to [26.02,-1.05,843.46].
+- Run logs/2026-12-06/20261206_140531 (same profile/mode/map, stopped 14:09:04Z, last t=212.8 s): run.json game_generation=1059, game_dll_sha256=6ded5087606d3bb5...; server-01 events-0001.jsonl 99,999,890 B plus events.jsonl 35,457,541 B; 201 phase-window samples all module_generation=1059; 41 spawn.resolved, 1 below-map, 5,234 fall-sample, 102 trace (97 grounded), same 17,622-triangle collision summary. Below-map NPC-100035 at t=18.595 tick 199: from [-261.73,277.96,598.63] to [-120.21,215.37,903.50]. Spawn at t=10.97: raw z=904.0 -> safe z=903.497 (corrected 0.503, raw/safe inside=false). Its 6 pre-respawn fall samples (t=15.87 feet=913.16 through t=18.38 feet=637.35) are all candidate=exact=column=below=0.
+- Still missing: five more payload runs on 2026-12-06 reached client active mode but retained zero events files - 20261206_014629 (active_mode_tick 327), _015110_01 (450), _015905 (567), _020021 (330), _050735 (394). Cause unknown (never written vs retention vs cleanup); do not infer.
+- Exact issue scenario still unrun: a scan of every retained run.json under logs/ finds no launch_mode 57 and no funworld3+payload journal; the only 2026-12-06 funworld3 run is 20261206_015110 mode=current status=failed.
+
+INFERENCE / UNCERTAINTY
+- The reported failure class (an NPC ends below collisionMesh.boundsMin.z and is respawned) still occurs in the exact payload gamemode with features.arcade_collision=true and world_streaming.enabled=false, on grounding source byte-identical to current gen 1065. It is not fixed; the issue stays open/unverified.
+- Both new below-map events occur within ~20 s of the first spawn batch and none occur in the remaining ~200-250 s. On payload/mimita-pipes the current failure is an early spawn/placement episode, not sustained run-wide falling.
+- Whether the spawn point itself is over a void or the actor left an edge afterwards is not fully determined: NPC-100030 had world contact for ~1.6 s after spawn before falling; NPC-100035's first fall sample is at z=913, above its spawn z=903.5, consistent with a jump/launch after spawn.
+- For both actors the descent class is off-edge/unauthored void by the available discriminators: candidate=exact=column=below=0 for the final 50-270 m. That is not a capsule gather miss for these two events; it points to spawn/navigation placement or missing catch geometry.
+- Spawn validation only proves not-inside-solid. safe_inside_solid=false does not assert a supporting floor under the spawn, which is consistent with placing an NPC above a void, but no single event proves the placement was unsupported at spawn time.
+
+CONTRARY EVIDENCE
+- Most NPCs are held: 122/130 and 97/102 npc.trace samples are grounded=true in these two runs.
+- The below-map rate is far lower than the 2026-11-28 payload run (87 below-map across 21 actors, gen 808, same mimita-pipes payload): 1 per run here. Generation, config and NPC count differ, so this is not a clean before/after.
+- payload/mimita-pipes is not funworld3; no funworld3 payload journal exists, and no proof record exists for this issue.
+
+NEXT DISCRIMINATING CHECK (pinned; this reviewer stays read-only)
+1. Owner runs the exact scenario on gen 1065: `python devscripts/dev-loop.py --start-test-run --test-profile npc-navigation --test-launch-mode 57 --test-game-generation 1065`. Require a real active mode AND a retained server journal. Record run_id, EXE sha256, run.json game_generation/game_dll_sha256, journal path.
+2. In that exact journal require npc.phase-window.module_generation=1065 (not game.hotness.summary.generation), npc.spawn.resolved after start, npc.collision-world.summary, and positive npc.trace grounded/world_contact.
+3. Classify every npc.below-map.respawned actor with the existing fall-sample fields: candidate=exact=column=below=0 through the descent -> off-edge/void (route to spawn/nav/catch geometry); column/below>0 with candidate=0 and exact_aabb_count>0 -> gather/broadphase gap; initial_candidates>0 but sweep_hits=0 -> sweep/TOI stage.
+4. Cheap read-only discriminator on the retained runs above: query the installed mimita-pipes collision along NPC-100030 (x~26, y~-1, z 780->548) and NPC-100035 (x~-261..-120, y~278..215, z 913->598) to confirm no authored triangles exist between the ledge and boundsMin. If confirmed, close the gather line for these actors and route the residual to map/placement.
+5. Do not reuse these mimita-pipes numbers as funworld3 proof.
+
+CONFIDENCE
+- Facts (readiness, empty proof list, gen-1065 identity, four-file hash equality, run identities, counts, descent series, mode-57 unrun, empty-journal runs): high.
+- Failure class persists in payload gamemode on current collision source (mimita-pipes): high for these runs.
+- Exact issue scenario funworld3+payload: still unproven.
+- Gather/broadphase miss as first divergence for these two actors: low.
+- Spawn-over-void vs post-spawn walk/jump off an edge: medium, not separated.

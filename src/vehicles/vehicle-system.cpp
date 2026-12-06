@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -5931,6 +5932,32 @@ void VehicleSystem::update(float dt, const World& world)
     // Randomized settling probe: MIMITA_VEHICLE_FUZZ seeds repeated kicks so a
     // run can prove "lands on wheels most of the time" across many drops.
     static const char* sFuzzEnv = std::getenv("MIMITA_VEHICLE_FUZZ");
+    static const char* sFuzzStateEnv =
+        std::getenv("MIMITA_VEHICLE_FUZZ_STATE");
+    static std::array<float, 13> sFuzzInitialState{};
+    static bool sFuzzInitialStateValid = false;
+    static bool sFuzzInitialStateParsed = false;
+    if (sFuzzStateEnv && !sFuzzInitialStateParsed)
+    {
+        sFuzzInitialStateParsed = true;
+        const int parsed = std::sscanf(
+            sFuzzStateEnv,
+            "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f",
+            &sFuzzInitialState[0], &sFuzzInitialState[1],
+            &sFuzzInitialState[2], &sFuzzInitialState[3],
+            &sFuzzInitialState[4], &sFuzzInitialState[5],
+            &sFuzzInitialState[6], &sFuzzInitialState[7],
+            &sFuzzInitialState[8], &sFuzzInitialState[9],
+            &sFuzzInitialState[10], &sFuzzInitialState[11],
+            &sFuzzInitialState[12]);
+        sFuzzInitialStateValid = parsed == static_cast<int>(sFuzzInitialState.size()) &&
+            std::all_of(sFuzzInitialState.begin(), sFuzzInitialState.end(),
+                        [](float value) { return std::isfinite(value); });
+        const glm::quat q(sFuzzInitialState[6], sFuzzInitialState[3],
+                          sFuzzInitialState[4], sFuzzInitialState[5]);
+        sFuzzInitialStateValid = sFuzzInitialStateValid &&
+                                  glm::dot(q, q) > 1e-6f;
+    }
     static std::mt19937 sFuzzRng(
         sFuzzEnv ? static_cast<uint32_t>(std::strtoul(sFuzzEnv, nullptr, 10))
                  : 0u);
@@ -6221,6 +6248,44 @@ void VehicleSystem::update(float dt, const World& world)
                 sFuzzWasWheelContact = false;
                 entity->velocity = kick;
                 entity->angularVelocity = spinVel;
+                if (sFuzzInitialStateValid)
+                {
+                    const glm::vec3 position(sFuzzInitialState[0],
+                                             sFuzzInitialState[1],
+                                             sFuzzInitialState[2]);
+                    const glm::quat initialOrientation = glm::normalize(glm::quat(
+                        sFuzzInitialState[6], sFuzzInitialState[3],
+                        sFuzzInitialState[4], sFuzzInitialState[5]));
+                    entity->orientation = initialOrientation;
+                    entity->transform = glm::mat4_cast(initialOrientation);
+                    entity->transform[3] = glm::vec4(position, 1.0f);
+                    entity->previousTransform = entity->transform;
+                    entity->velocity = glm::vec3(sFuzzInitialState[7],
+                                                 sFuzzInitialState[8],
+                                                 sFuzzInitialState[9]);
+                    entity->angularVelocity = glm::vec3(
+                        sFuzzInitialState[10], sFuzzInitialState[11],
+                        sFuzzInitialState[12]);
+                    entity->sleeping = false;
+                    entity->sleepTicks = 0;
+                    entity->sleepAnchorValid = false;
+                    entity->lastContactedWorld = false;
+                    entity->lastContactNormal = glm::vec3(0.0f, 0.0f, 1.0f);
+                    entity->lastContactPenetration = 0.0f;
+                    entity->supportGraceTicks = 0;
+                    entity->vehicleWheelContacts = 0;
+                    state.origin = position;
+                    state.originVelocity = entity->velocity;
+                    state.originAngularVelocity = entity->angularVelocity;
+                    state.orientation = initialOrientation;
+                    state.wheelMask = 0;
+                    state.sideRestTicks = 0;
+                    std::fill(state.wheels.begin(), state.wheels.end(),
+                              VehicleWheelState{});
+                }
+                const glm::vec3 dropPosition(entity->transform[3]);
+                const glm::quat dropOrientation = glm::normalize(
+                    entity->orientation);
                 entity->sleeping = false;
                 entity->sleepTicks = 0;
                 StructuredLogger::instance().writeEvent(
@@ -6229,9 +6294,18 @@ void VehicleSystem::update(float dt, const World& world)
                     "random settling probe kick",
                     static_cast<uint32_t>(simulationTick),
                     {{"vehicle_id", state.id},
-                     {"velocity", {kick.x, kick.y, kick.z}},
+                     {"seed", sFuzzEnv ? std::strtoul(sFuzzEnv, nullptr, 10) : 0u},
+                     {"kick_index", sFuzzKicks + 1},
+                     {"controlled_initial_state", sFuzzInitialStateValid},
+                     {"position", {dropPosition.x, dropPosition.y,
+                                    dropPosition.z}},
+                     {"orientation_xyzw", {dropOrientation.x, dropOrientation.y,
+                                           dropOrientation.z, dropOrientation.w}},
+                     {"velocity", {entity->velocity.x, entity->velocity.y,
+                                   entity->velocity.z}},
                      {"angular_velocity",
-                      {spinVel.x, spinVel.y, spinVel.z}},
+                      {entity->angularVelocity.x, entity->angularVelocity.y,
+                       entity->angularVelocity.z}},
                      {"boost_on", sFuzzBoostOn},
                      {"throttle_on", sFuzzThrottleOn},
                      {"jump_at_tick", sFuzzJumpAtTick},

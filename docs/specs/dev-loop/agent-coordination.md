@@ -815,6 +815,31 @@ Halt is coordination-only. It does not stop the human dev-loop, build, game
 processes, or an already-running server/client. Those remain controlled by the
 existing dev-loop and process-ownership rules.
 
+## Build window and snapshot publish
+
+### R-COORD-BUILD-WINDOW-01 — One build, frozen snapshot, queued drift
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | batch integration builds | dev-loop/infra; `devscripts/agent_coord.py`, `devscripts/game_build_worker.py` | - | 2026-12-06 |
+
+A batch build MUST run inside a declared build window. `build window begin`
+blocks writes under every existing dirty source root (a build-window block,
+separate from an explicit `freeze`), `guard` refuses those writes while the
+window is open, and `build window end` closes the window. The
+build compiles an immutable source snapshot. If live sources change during the
+build, the snapshot MUST still publish and the changed paths MUST be recorded as
+`pending_after_generation` for the next batch; the attempt MUST NOT fail
+`coherence_validation` only because of a mid-build save. Only the dev-loop may
+build; the build-authority token is the single builder.
+
+Numbers: one active integration build; zero `coherence_validation` failures
+caused only by a mid-build save.
+Good events: `coord.build_window.opened`; `generation.json`
+`pending_after_generation` empty on a clean window; `coord.build_window.closed`.
+Bad events: a second build accepted during a window; a guarded write accepted
+during a window; a `pending_after_generation` path missing from the next batch.
+
 ## Persistence and events
 
 ```text
@@ -844,6 +869,7 @@ Required coordination events include:
 - `coord.decision.recorded` / `coord.decision.stale`
 - `coord.halt.set` / `coord.halt.cleared`
 - `coord.freeze.set` / `coord.freeze.cleared`
+- `coord.build_window.opened` / `coord.build_window.closed`
 
 ## Dev-loop integration
 
@@ -937,3 +963,12 @@ same brain and does not create a second issue system.
   does not revert it. Larger or behavior-changing edits still require the lease
   holder or a proposal. Context: user directive 2026-12-06; issue
   `issue-8bfc1ca56222`; proposal `proposal-af7742caf777`.
+- 2026-12-06 — Batch integration builds run inside a declared build window
+  (`build window begin/end`) and publish the immutable source snapshot even if
+  live sources change during the build; the changed paths are recorded as
+  `pending_after_generation` for the next batch instead of failing the attempt.
+  Rationale: two consecutive builds were discarded only because a peer saved
+  mid-build, wasting ~8 minutes each. The window blocks writes and gives
+  visibility to the one-build window; snapshot publish makes a bypass harmless.
+  Context: user directive 2026-12-06; `issue-8bfc1ca56222`;
+  `R-COORD-BUILD-WINDOW-01`.

@@ -61,6 +61,10 @@ WATCH_LOCK_PATH = DEV_ROOT / "dev-loop-watch.lock"
 WATCH_STATE_PATH = DEV_ROOT / "dev-loop-watch.json"
 WATCH_LOG_PATH = DEV_ROOT / "dev-loop-watch.log"
 WATCH_LOG_MAX_BYTES = 2_000_000
+# Same sink dev-loop.py uses for detached daemons. The watcher must preserve it
+# too: a daemon that exits with an unhandled exception otherwise loses its
+# traceback to DEVNULL and leaves only "nonzero process exit; cause unknown".
+DAEMON_LOG_PATH = DEV_ROOT / "dev-loop-console.log"
 LAST_GAME_CLIENT_EXIT_PATH = DEV_ROOT / "last-game-client-exit.json"
 LAST_DEV_LOOP_EXIT_PATH = DEV_ROOT / "last-dev-loop-exit.json"
 DASHBOARD_POLICY_PATH = DEV_ROOT / "dashboard-policy.json"
@@ -612,14 +616,21 @@ def start_daemon(profile: str, launch_mode: str, visibility: str) -> int:
     if os.name == "nt":
         creationflags = (getattr(subprocess, "DETACHED_PROCESS", 0)
                          | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    sink = None
     try:
+        DEV_ROOT.mkdir(parents=True, exist_ok=True)
+        sink = open(DAEMON_LOG_PATH, "a", encoding="utf-8")
         process = subprocess.Popen(
-            args, cwd=str(ROOT), stdout=subprocess.DEVNULL,
+            args, cwd=str(ROOT), stdout=sink,
             stderr=subprocess.STDOUT, creationflags=creationflags,
             close_fds=True)
     except OSError as error:
         log(f"VISIBLE ERROR: unable to start dev-loop daemon: {error}")
         return 0
+    finally:
+        # The child owns its inherited handle; the watcher must not keep it.
+        if sink is not None:
+            sink.close()
     _WATCHED_DAEMONS[process.pid] = process
     return process.pid
 

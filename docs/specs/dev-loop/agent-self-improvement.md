@@ -394,3 +394,13 @@ The target is to reduce queue waits, DLL build time, EXE requirements, and
 - A human can see the proposed solution, evidence for and against, tradeoffs,
   and the exact metric target.
 - No proposal changes authority or production without human approval.
+
+## Decision log
+
+### 2026-12-06 — Record observable messages and user decisions
+
+Decision: The shared brain should retain each exact outward human, agent, or contributor message once, with source identity and reference, and separately record interpreted recommendations, their evidence, the human's accept/reject/defer/modify decision, and the observed outcome. Repeated recommendations should point back to that decision and be raised again only when evidence or conditions change. Record tool/action events and explicit phase summaries; do not attempt to capture or reconstruct hidden model chain-of-thought. Provider/model and inference-time fields are optional and must be marked unavailable when the runtime does not expose reliable measurements.
+
+Rationale: The user reports recurring advice that is not retained as a decision (for example, requiring an idle PC before testing), so later agents repeat it without showing whether it was followed or why. A durable ledger can make prior advice discoverable while preserving exact quotes and distinguishing evidence from an agent's recommendation. For game behavior, user-visible code-and-play checks establish whether the feature works; quiet, controlled runs are reserved for performance comparisons where host noise would confound measurements. Stable accepted behavior can then gain automated regression coverage to reduce repeated manual work.
+
+Evidence/context: User context `ctx-d91b67620409`; related issues `issue-91e3384b219b` and `issue-89c11130189a`.

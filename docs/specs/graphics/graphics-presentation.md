@@ -254,6 +254,9 @@ not just this
   `playerRenderPartTransform()` (previous→current at `animationRenderAlpha()`).
   A combined path that uses raw `part.worldTransform` makes the outline trail
   the body by one interpolation fraction, which reads as tick-rate jitter.
+  This is the actor-only case of the general rule: render, outline, contact,
+  carry, and markers consume one presented pose per replicated entity
+  (`docs/specs/networking/replicated-entity-pose.md#R-ENTITY-POSE-01`).
 - **Diagnostics:** `hud.crosshair.center`, `hud.crosshair.verdict`,
   `player_visuals.outline_pose`, and `player_visuals.outline_pose_verdict`.
   `player_combined_pose <0|1>` is a dev-only A/B switch; 1 is the production

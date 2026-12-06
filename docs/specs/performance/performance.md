@@ -93,7 +93,16 @@ frame-pacing limited.
 current gate, support promise, or reason to change gameplay tick rate. It does
 not need to be measured for 240 FPS acceptance.
 
-### Performance acceptance goals
+### R-PERF-CLIENT-240-01 — Client 240 FPS per-frame gate
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | rendered local client on the canonical 24-actor payload scene | client-perf; `src/perf/perf-frame.cpp` | the prior p99.99 wording | 2026-12-06 |
+
+Good events: `client.frame.gate` over >=10,000 complete frames with
+`p99_99_ms <= gate_ms`, `over_budget_percent = 0`, and `max_ms <= gate_ms`; zero
+`client.frame.hitch` events. Bad events: any `over_budget` frame, any
+`client.frame.hitch`, or a `p99_99_ms` above the gate.
 
 Client frame acceptance is per-frame and stricter than the prior p99.99 gate:
 

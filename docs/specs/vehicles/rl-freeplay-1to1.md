@@ -10,6 +10,14 @@ collides with the zero-velocity server-mirror car. See §12a/§12b.
 **Scope:** one car vs the ball on `rl_arena`, freeplay, including scoring.
 Not in scope: NPC cars, >1 player, mutators, other maps.
 
+**Canonical test map (2026-12-06):** every Rocket League physics scenario,
+baseline, and proof run uses `rl_arena`. `arena1` and `arena2` are not RL proof
+maps; a pass there does not answer RL behavior and must not be reported as one.
+Generic vehicle-arena probes may use another map only when the scenario states
+that it is testing generic arena geometry and does not claim RL parity. The
+scenario runner must reject a `rocket_*` scenario that resolves to any map other
+than `rl_arena`, and the result must record the actual `run.json` map.
+
 ## 1. Definition of 1:1
 
 This spec does **not** claim to reverse-engineer Psyonix. It targets
@@ -564,6 +572,84 @@ Bad events:
 - car event airtime/phase timers that are 2× wall time (60 Hz math on a 120 tick);
 - ball out of bounds without `arena.ball.reset`.
 
+### 14a. Scenario assertion and result contract (2026-12-06)
+
+`rocket_*` scenarios use explicit numeric assertion modes; the legacy
+`event_field_at_least` / `event_field_at_most` aliases are rejected because
+their any/all meaning was ambiguous:
+
+| Mode | Meaning |
+|---|---|
+| `event_field_any_at_least` / `event_field_any_at_most` | at least one matching sample satisfies the bound |
+| `event_field_all_at_least` / `event_field_all_at_most` | every matching sample satisfies the bound; zero samples fail |
+| `event_field_last_at_least` / `event_field_last_at_most` | the last matching sample satisfies the bound |
+| `event_field_any_between` / `event_field_all_between` / `event_field_last_between` | inclusive `minimum`/`maximum` range with the corresponding mode |
+
+Scenario load also rejects a `rocket_*` event name or `wait_for_event` that is
+not emitted by source, and rejects a non-`rl_arena` launch map. The runner
+records both the requested and actual run map; a `rocket_*` result on any other
+map is `INCONCLUSIVE`.
+
+The compact result is a JSON file under the run's `scenario-results/`
+directory. It must include:
+
+- `test_id`, `build_id`, `game_generation`, `source_revision`, `run_id`, `map`;
+- `seed`, `initial_state` (configured and observed);
+- `expected`, `observed`, `result` (`PASS`/`FAIL`/`INCONCLUSIVE`);
+- `first_divergence` with the first failed assertion/step and journal refs;
+- `evidence` journal references;
+- `reproduction` command/scenario/run/map;
+- `expected_behavior` and the full assertion results.
+
+The baseline on 2026-12-06 used generation 1067 and `rl_arena`:
+
+- `rocket_settle_fuzz_v1`: FAIL (33 kicks, 14 reports, side/tilted rest
+  observed, 19 timeouts).
+- `rocket_rigidbody_settle_v1`: FAIL; the exact-45° edge box remains on an
+  edge, and the flat control is face-supported but not sleeping at tick 1200.
+- `rocket_rigidbody_settle_perturbed_v1`: FAIL; a 47.3° edge with 0.2 rad/s
+  roll spin falls back to a ~44.6° edge and never reaches a face.
+- `rocket_ball_hit_v1`: FAIL/INCONCLUSIVE because isolated command delivery
+  did not execute (no `arena.ball.contact`).
+- `rocket_goal_curve_v1`: FAIL on two `vehicle.out_of_world` rows after the
+  map retarget.
+- The other 11 command-driven scenarios were `INCONCLUSIVE` because the
+  isolated `agent-command-file` was not consumed by the current client frame
+  owner. A game-owned-frame command reader is now queued for build; see the
+  2026-12-06 handoff.
+- No command-driven pass is accepted until the command is delivered and the
+  required event is observed.
+
+### R-RL-SCENARIO-01 - Isolated RL scenario command and evidence contract
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | `rocket_*` scenarios on `rl_arena` | dev-loop scenario runner; `devscripts/dev-loop.py`, `devscripts/dev_loop/parallel_test_runs.py`, `src/engine/whole-game-entry.cpp` | - | 2026-12-06 |
+
+Every isolated `rocket_*` scenario MUST deliver its queued command to the
+game-owned frame that executes the scenario, MUST record the actual
+`run.json` map, and MUST emit a compact result even when a command or wait
+fails. A missing command delivery or a missing observation is
+`INCONCLUSIVE`, never `PASS`.
+
+Numbers: none; assertion modes and result fields are fixed, not tuned.
+
+Good events: `dev-loop.command.delivered`; `scenario.finished` with
+`verdict=PASS`; `physics.rigidbody.settle` with `stage=complete` and
+`verdict=PASS` for the box control; a `scenario-results/*.json` file containing
+`test_id`, `build_id`, `game_generation`, `run_id`, `map`, `seed`,
+`initial_state`, `expected`, `observed`, `result`, `first_divergence`,
+`evidence`, and `reproduction`.
+
+Bad events: `scenario.step` with `result=failed` and a command timeout;
+`scenario.finished` with `failure_kind=step`; `dev-loop.command.invalid`;
+`physics.rigidbody.settle` with `verdict=FAIL`; a compact result whose `map` is
+not `rl_arena`.
+
+Falsifier: a command-driven `rocket_*` scenario reaches its required event
+without `dev-loop.command.delivered`, or a result has no actual run map and
+still reports `PASS`.
+
 Baseline run `20261204_030120` (gen 1017, visible, client+server):
 
 - 109 `vehicle.flip`; completed rotations 228.6°, 229.9°, 142.2° at cap 5.5 —
@@ -738,6 +824,14 @@ linear+angular sleep. These already run inside the 120 Hz island; the
   wants the detailed evidence available. Falsifiable check: the status tool
   reports per-run bytes, segment count, total vs cap, free disk, and top
   events without changing the journal.
+- **2026-12-06 — canonical RL test map is `rl_arena`.** Every RL physics
+  scenario, baseline, and proof run uses `rl_arena`; `arena1`/`arena2` results
+  are not RL proof. Generic vehicle-arena probes may use another map only when
+  they state that they test generic arena geometry and do not claim RL parity.
+  The dev-loop scenario path rejects a `rocket_*` scenario that resolves to any
+  other map, and the result records the actual run map. Falsifiable check: a
+  `rocket_*` scenario launched on `arena2` is rejected; every accepted result
+  has `map=rl_arena` from `run.json`. Context: user request 2026-12-06.
 
 ## 17. Path to accepted 1:1
 

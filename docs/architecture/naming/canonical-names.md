@@ -130,6 +130,21 @@ migration. It does not own behavior; each feature spec still owns behavior.
 |---|---|---|
 | TDM elite NPC role | `tdm_elite_npc` / "TDM Elite NPC" | TDM-only role; leaves weapon selection to the mode or explicit host override. |
 
+## Canonical names for Rocket League runtime verification
+
+| Concept | Canonical id / name | Notes |
+|---|---|---|
+| Wheel-less rigid-body settle telemetry | `physics.rigidbody.settle` | `stage` is `started`, `sample`, or `complete`; complete rows carry edge and flat control verdicts. See `docs/specs/vehicles/rocket-league-physics-and-glb.md` §11.4. |
+
+## Moving entity poses
+
+| Concept | Canonical id / name | Notes |
+|---|---|---|
+| One sampled pose consumed by render, outline, contact, carry, and markers | `presentation pose` | one pose per entity per frame; never a separate render pose and contact pose |
+| One authoritative pose record | `pose sample` | `(server_tick, transform, velocity, angular_velocity)` |
+| How far presented time trails the newest sample | `buffer delay` | configured, bounded; shown as `sample_age_ms`/`window_ms` in events |
+| Owner that resolves actor-vs-entity contact | `contact owner` | exactly one per actor/entity pair per tick |
+
 ## Deprecated aliases (do not use in new work)
 
 | Alias | Use instead |
@@ -141,6 +156,8 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | disaster mode | `survive_disasters` |
 | pack catalog / catalog pack | disaster catalog (`survive`) or mode pack, whichever is meant |
 | primitive "touched" event | `disaster.contact.begin` |
+| render pose (as a transform separate from contact) | `presentation pose` |
+| contact pose (as a transform separate from render) | `presentation pose` |
 
 ## Adding a name
 

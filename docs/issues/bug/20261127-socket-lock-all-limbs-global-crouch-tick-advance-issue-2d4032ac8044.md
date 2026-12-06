@@ -659,3 +659,45 @@ NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-m4-rpg with animation-
 
 PROCESS REVIEW
 No new process proposal is filed in this sweep. The two process/evidence gaps this review reconfirms are already recorded and still unimplemented on issue-91e3384b219b: (1) the 2026-12-03T03:59 proposal to add an explicit NPC-actor aim probe/emitter and emit aim activation + step/error outside any truncated payload (measurable target: >=100 anim.pose.aim rows for a named NPC and 0 required proof fields only inside a truncated payload); and (2) the 2026-12-04 entry noting the committed lead-foot fix has sat unproven across many generations with no follow-up proof run. The gen-1044 run 20261205_160249 reconfirms both (538/538 truncated AIMBODY, 0 aim/foot events), so appending a duplicate is unnecessary; the existing targets and smallest experiments still stand.
+
+## Scheduled independent review
+
+### 2026-12-06T18:00:17.000Z — infra-evidence
+
+A bounded independent review was queued as wake wake-1dba36b5ea6e after 1540 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-camera-dominant-unproven-no-aim-foot-evidence-gen1067)
+
+### 2026-12-06T18:20:46.170Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), 2026-12-06. Read-only: no source edit, build, run, issue close, or fix claim. Fresh pass after review 852 (2026-12-05T16:44Z); re-checked readiness, proof records, source history, config, and every 2026-12-05/06 journal.
+
+OBSERVED FACTS
+- Issue state in_review, readiness ready=true score=10 missing=[] tasks=0, proof_expectation=runtime_proven. The issue `evidence` pointer is still evidence-d908d7fc1536 (gen-880 weapon-pose load/preview/save/reload), not aim or foot proof. The 22 linked evidence records end at 2026-11-29.
+- Current published generation is 1067 (build/game/current.json, revision 787ec5760359ac9434614d52fc898dbced5e9c7c3020b47453c6773c30248e50, code_hash 4b5974f947f55c00e7771136bc1ef03f9d9d38e64e80d414bd41f3b6add6a11a, status ok, generated 2026-12-06T17:48:41Z); its change report changed only src/physics/physical-entity.cpp. HEAD is 3f73dd6f. The source snapshot was taken 2026-12-06T17:47Z, so gen 1067 contains the two animation commits that landed after review 852: 7a156d0a (2026-12-05 20:01 -0500; animation-gait.cpp, player-animation.cpp, animations.md) and 00d73157 (2026-12-06 11:03 -0500; player-animation.cpp 184 lines, player-render.cpp, npc-brain/npc-combat/npc, animations.md). Working tree is clean for src/entities, src/animation, src/npc, config/aimbody.json and docs/specs/animations.
+- 00d73157 adds the spec section "Camera-dominant upper-body pose (2026-12-06)" (head and both arms blended 0.99 to camera forward, 0.01 procedural; good evidence: anim.pose.aim reports the camera blend weight and camera-to-head/arm angular errors for unarmed idle, unarmed walking and armed walking; residual <= 1% of pre-blend error + 0.25 deg; each joint pivot translation change <= 0.001 m) plus a matching Decision-log entry. The code exists (src/entities/player-animation.cpp:1755 cameraPoseWeight=0.99f; :2158 emits camera_pose_weight 0.99f). The spec section carries no rule id (animations.md currently has no R-... rule ids), so under the new AGENTS.md behavior->rule trace gate this behavior is not yet rule-owned.
+- Proof record for that behavior: task-proof-52aa65082862 (task camera-dominant-upper-body-visible-runtime, agent animation-aim-camera-weight, gen 1057, event anim.pose.aim, predicate camera_pose_weight=0.99; head/left/right residual <= 1% pre-error + 0.25 deg; pivot delta <= 0.001 m; unarmed idle, unarmed walking, armed walking) has result=unproven, journal_path="", run_id="", verified_utc="". No pinned run has exercised it.
+- Journals: no 2026-12-06 journal anywhere emits anim.pose.aim, anim.gait.lead, anim.gait.lead_violation, anim.ik.foot or AIMBODY_LIVE_SAMPLE. 2026-12-06 animation events are anim.state.changed 147076, anim.melee.pose_probe 8585, anim.npc.ticklocked 8274, anim.dash.clip_missing 1437, anim.set.bound 692, anim.set.loaded 160, anim.settings.loaded 25, anim.weapon_poses.loaded 25, anim.set.reload_rejected 24, anim.pose.weapon_blocked 6, anim.rig.parts 1.
+- The newest journals carrying AIMBODY are the 2026-12-05 evening horde runs pinned to the gen-1048 artifact (build 2026-12-05T18:06:42Z, dll sha256 92267d470f9cd847a9f8fabc1e622cc38b85cd834ad032631194965c402e3218): 20261205_193222 (254 rows), 193453 (441), 205641 (425+824), 211256 (684+860+1317). All 4805 AIMBODY rows are truncated (fields only event/original_bytes/truncated; original_bytes ~18 KB), and none of these runs emits aim, foot or lead events.
+- anim.npc.ticklocked still advances (e.g., run 20261206_170635: NPC-100023 falling clip_tick 4->16, NPC-100026 jump 4), so the tick-advanced NPC animation item holds on recent generations. This is not aim or foot proof.
+- anim.settings.loaded on gen 1067 (run 20261206_175235, Vehicle Arena - Rocket League Free Play, rl_arena) reports animation_advance_mode=2, crouch_height_scale=0.5, crouch_leg_socket_lift_m=0.35, all six tether budgets 0.01, render_pose_interpolation=true, root_translation_mode=2, arm_aim_follow_response_seconds=0.08. Config delivery works; the run is not an animation scenario.
+- config/aimbody.json is still mode "default", arms_mode "hybrid", with the unresolved TODO in the limbs block ("for hybrid mode todo just make the logic actually aim it wher i want it to look no json tricks"). anim.pose.aim is still emitted only from Player::updateProceduralAnimation (src/entities/player-animation.cpp:2149, actor=username), and anim_tether_probe/anim_lead_probe still default their actor to THE_PLAYER.username (src/entities/aim-commands.cpp:197,226), so no NPC-actor aim row can be produced today.
+
+INFERENCE / UNCERTAINTY
+- The two new animation commits are implemented but unproven. 00d73157's own message says "untested performance changes might be broken"; the camera-dominant proof task is unproven with no run id. The lead-foot correction from 41b6b4e0 also remains unexercised (no anim.gait.lead or anim.gait.lead_violation in any 2026-12-05/06 client journal), now across gen 1044 -> 1067.
+- The NPC-aim acceptance is still not shown; the player-only emitter and the truncated AIMBODY payload are the same blockers as before, not new regressions.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- anim.npc.ticklocked and anim.settings.loaded are corroboration, not aim or foot proof.
+- The truncated AIMBODY rows are UNKNOWN, not zero: aim may or may not have been active in those runs.
+- evidence-d908d7fc1536 (weapon pose) and the 2026-12-05 gen-1048 AIMBODY rows are not NPC aim or foot proof.
+- The 147076 anim.state.changed rows do not sample pose accuracy.
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-aim-camera-weight with animation-m4-rpg)
+- Re-prove task-proof-52aa65082862 on current gen 1067: one pinned client run sampling unarmed idle, unarmed walking and armed walking, requiring anim.pose.aim rows with camera_pose_weight=0.99, residual camera-to-head/left/right error <= 1% of pre-error + 0.25 deg, and each shoulder/neck pivot local translation shift <= 0.001 m; persist with measure-events.py and record the run id. Success updates the proof record; failure names the first divergent joint. The older lead-foot re-prove (anim_lead_probe + walkforward_ticks 180, >=20 anim.gait.lead, contact_ok true) remains unexecuted.
+
+PROCESS REVIEW
+- New build-resource gap keys this sweep: build-resource-sampling:game-dll-20261206T175140206898Z-51aac4 (14.783 s), build-resource-sampling:game-dll-20261206T174703267557Z-02c2e1 (99.058 s), build-resource-sampling:game-dll-20261206T174153921233Z-060884 (132.178 s). Each is status captured but unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics (the 060884 attempt reports client_mode_independent_confirmation instead of the journal metrics). They are not recorded on the canonical capability issue, so one consolidated evidence-gap suggestion is appended to issue-b9edd402e658 with the existing measurable target (next 3 game-DLL builds report no gap for these fields, or one reasoned unavailable label) and smallest experiment (prebuild baseline + commit charge + active journal identity at attempt start). No host-pressure cause is inferred.
+- No new animation process proposal: issue-91e3384b219b already carries the NPC-actor aim emitter/truncated-AIMBODY proposal and the lead-foot unproven entry; the new camera-dominant unproven task strengthens those targets but does not change them. Appending a duplicate would be status chatter.

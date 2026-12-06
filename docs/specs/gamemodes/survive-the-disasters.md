@@ -205,6 +205,63 @@ lava starts to raise
 just a big damage volume with effects like make it loko liek lava 
 
 
+2026 12 06 1316 jorj more  disasters ideas
+
+ummmmm
+
+#### giant gun
+fires like 1 per sec
+huge bulleth
+huge sound
+go ahrd on presenaton here
+
+we coudl do like madness combat mega grunt
+like super big  and somewhat slow and heavy
+but makes craters in the world and shake when it walks i think
+
+giant revovler that shoots a giant projectile and its super utlra fast and destros the world like it should mkae liek a crater in the world when it hits the worl dtht aoul b e weosme
+
+#### math 
+idk
+a popip that works for mobile  console pc  etc kbm
+wahteverinput
+that is liek baldis basics
+s 
+
+teleport all to a roomm adn put a math problem on teh sceren 
+or a board in the game
+like  21 * 2
+A B C D answers
+
+it just get more and more difficult over time liek more and more like ok how am i even supposed to  do this idk 
+
+#### giant controllers falling from the sky
+bounce and proving phsicsl entit sstem is good
+
+
+#### crates fall from teh sky
+like gmod
+crates fall and splinter and break
+
+more damage based on 
+corner hitting = most dmg bc the sharp point
+edge hittin g= more dmg but not max
+face hitting = some dmg
+
+and ranges between each thing too
+
+#### flood
+put water that rises that u can swim in but it has like pirhanas or squids or sharks in it
+we could o a lot morew ater based modes taht woudlb e fun 
+
+#### squid survive
+a giant squid or
+multiple giant squids are attacking actors and u ahve to  like swim awa from them and  juke them smoeohow 
+but suqids are super quick adn fast and stuff
+andu cant reallt even see 
+
+voic chat shoulb e like radio filtered bc u are ogna be  underwarer 
+
 
 
 # Survive the Disasters

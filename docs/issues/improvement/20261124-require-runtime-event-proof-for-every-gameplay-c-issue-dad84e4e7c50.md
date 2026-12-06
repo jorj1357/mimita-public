@@ -120,3 +120,15 @@ Process proposal from the issue-8e48cd0bc786 review (issue-review-sweeper, wake-
 Measurable target: zero proof records may exist with `status=runtime_proven` while `result!=proven`, or with empty `verified_utc`/`build_id`, or with `game_generation=0`, or with a `journal_path` that does not exist on disk.
 
 Smallest experiment: (1) make `proof_add()` default `status` to `unproven` (or derive `status` from `result`); (2) add a validation that refuses `runtime_proven` unless `verified_utc` and `build_id` are non-empty, `game_generation>0`, and the journal path exists; (3) add a unit test in `devscripts/quality/test_agent_coord.py` covering both the rejecting and accepting cases; (4) run a one-line DB audit query and confirm the offending-record count is 0, flagging pre-existing records for repair rather than auto-closing any behavior issue. Do not auto-close behavior issues from this change.
+
+## Agent suggestion
+
+### 2026-12-06T18:26:35.767Z — runtime-verification
+
+Static result-contract audit (2026-12-06): `devscripts/dev-loop.py` assembles the completed scenario result with test ID, build/DLL identity, run ID, configured/observed initial state, seed, expected/observed behavior, verdict, journal references, and first divergence (around lines 7526-7564). It also has separate pre-run BLOCKED and isolated-startup BLOCKED writers (around lines 6836-6862 and 6969-7002). The present focused file `devscripts/quality/test_dev_loop_scenario_contract.py` has tests for numeric assertion evaluation and scenario validation only; it does not exercise any result-sidecar branch, exact byte references, or first-divergence serialization. Thus the fields are present in source, but the contract is not yet guarded against regressions. Proposal: extend that existing focused test file around a pure result formatter or exercise the existing result writer with controlled inputs; preserve the live scenario run as the actual gameplay proof, and do not treat `--scenario-explain` as proof. No new runner is proposed.
+
+## Agent suggestion
+
+### 2026-12-06T18:38:57.570Z — runtime-verification
+
+Evidence from preserved Vehicle Freeplay run 20261206_173050: running event-proof-scan and invariant-watch creates useful compact per-run reports. The generic invariant registry (config/invariants/network-lifecycle.json) is evaluated unconditionally by invariant-watch.py and includes critical network mode/room code/attack/lives checks; its critical_fail=true result therefore does not classify a Rocket League settling scenario. Keep that report separate from the scenario sidecar and issue a structured N/A/applicability result or support a scenario/mode-scoped registry before using it as a behavioral gate. The scenario itself remains INCONCLUSIVE because command request parallel-79fa334a4d924220 has request-only event DEV_RUNTIME_887b42aa144d453bb9b7962c9af80297 and no read/delivery/terminal evidence. Persisted reports: logs/2026-12-06/20261206_173050/scenario-results/event-proof-scan.json and invariant-watch.json.

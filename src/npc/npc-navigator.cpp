@@ -4,6 +4,7 @@
 * Builds a small multi-level ground grid around the actor, paths to the goal
 * with walk/jump/drop traversal rules (gated by the actor's MovementConfig),
 * caches the route, and returns a steering direction + traversal requirements.
+* Rule: R-NPC-NAV-01 (bounded, time-sliced open-direction fan).
 * Does NOT decide goals, apply combat, or generate physical input.
 * Does NOT add a global graph/navmesh (maps here are far too large for this slice).
 */
@@ -916,7 +917,13 @@ glm::vec3 NpcNavigator::updateAreaEscape(const Npc& npc, const World& world,
     const float probeBlock = std::max(
         2.0f, NpcDifficultyConfig::instance().settings().wallCastDistance);
     const float maxDist = std::max(6.0f, settings.candidateDistanceMeters);
-    constexpr int SAMPLES = 16;
+    // Trap escape is rare, but it must also be bounded: 8 samples and three
+    // probes instead of 16 samples with a 2 m stepping loop.
+    constexpr int SAMPLES = 8;
+    const float probeDistances[3] = {
+        probeBlock,
+        std::max(probeBlock, maxDist * 0.5f),
+        maxDist};
     glm::vec3 best = away;
     float bestScore = -1e9f;
     const float escapeBias = std::max(0.5f, settings.forwardBias);
@@ -924,14 +931,19 @@ glm::vec3 NpcNavigator::updateAreaEscape(const Npc& npc, const World& world,
     for (int i = 0; i < SAMPLES; ++i) {
         const float ang = (float)i * (6.2831853f / (float)SAMPLES);
         const glm::vec3 dir(std::cos(ang), std::sin(ang), 0.0f);
-        if (NpcNavigation::obstacleInDirection(npc, dir, probeBlock, world, candidates))
-            continue;
+        bool blocked = false;
         float open = 0.0f;
-        for (float d = 2.0f; d <= maxDist; d += 2.0f) {
-            if (NpcNavigation::obstacleInDirection(npc, dir, d, world, candidates))
+        for (int p = 0; p < 3; ++p) {
+            const float d = probeDistances[p];
+            if (NpcNavigation::obstacleInDirection(npc, dir, d, world, candidates)) {
+                if (p == 0)
+                    blocked = true;
                 break;
+            }
             open = d;
         }
+        if (blocked)
+            continue;
         const float score = open
                           + glm::dot(dir, away) * escapeBias
                           + (glm::length(toGoal) > 0.001f
@@ -985,10 +997,42 @@ float NpcNavigator::nearestRecentDistance(const glm::vec3& point, float now,
     return best;
 }
 
+namespace {
+
+void emitNavBudget(const Npc& npc, const NpcNavigator::OpenDirectionSearch& search,
+                   std::size_t candidateCount, uint32_t deferredThisTick,
+                   double maxMs, float budgetMs, bool complete)
+{
+    const uint32_t tick = static_cast<uint32_t>(npc.sensors.time * 60.0f);
+    static std::unordered_map<uint32_t, uint32_t> lastTick;
+    if (lastTick.size() > 256)
+        lastTick.clear();
+    auto it = lastTick.find(npc.id);
+    if (it != lastTick.end() && tick < it->second + 60u)
+        return;
+    lastTick[npc.id] = tick;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.nav-budget", std::to_string(npc.id),
+        complete ? "bounded_search_complete" : "bounded_search_deferred", tick,
+        nlohmann::json{{"actor", npc.id},
+                       {"samples_run", search.samplesRun},
+                       {"probes_run", search.probesRun},
+                       {"candidates", candidateCount},
+                       {"slices", search.slices},
+                       {"deferred_this_tick", deferredThisTick},
+                       {"max_ms", maxMs},
+                       {"budget_ms", budgetMs},
+                       {"complete", complete}});
+}
+
+} // namespace
+
 glm::vec3 NpcNavigator::chooseBestOpenDirection(
     const Npc& npc, const glm::vec3& forwardDir, const glm::vec3& targetDir,
     const World& world, const std::vector<int>& candidates,
-    const MovementCommitmentSettings& settings, float now, float memorySeconds) const
+    const MovementCommitmentSettings& settings, float now, float memorySeconds,
+    float budgetMs)
 {
     glm::vec3 fwd(forwardDir.x, forwardDir.y, 0.0f);
     if (glm::length(fwd) > 0.001f) fwd = glm::normalize(fwd);
@@ -1000,29 +1044,92 @@ glm::vec3 NpcNavigator::chooseBestOpenDirection(
         2.0f, NpcDifficultyConfig::instance().settings().wallCastDistance);
     const float maxDist = std::max(2.0f, settings.candidateDistanceMeters);
 
-    constexpr int SAMPLES = 16;
-    // Per-actor tiebreak rotation instead of rotating the whole sample grid
-    // (rotating the grid biased the chosen direction toward a diagonal and
-    // degraded route following). This only decides between otherwise-equal
-    // candidates, so a squad does not share one preferred direction while the
-    // geometry-based score still dominates.
-    const int tiebreakPhase = (int)(npc.id % (uint32_t)SAMPLES);
-    glm::vec3 best{0.0f};
-    float bestScore = -std::numeric_limits<float>::max();
-    for (int i = 0; i < SAMPLES; ++i) {
-        const float ang = (float)i * (6.2831853f / (float)SAMPLES);
-        const glm::vec3 dir(std::cos(ang), std::sin(ang), 0.0f);
-        // Never choose a direction that is immediately blocked.
-        if (NpcNavigation::obstacleInDirection(npc, dir, probeBlock, world, candidates))
-            continue;
+    // Per-actor, per-tick budget. Every caller of this fan shares the budget so
+    // several fallback queries cannot add up to one long stall.
+    const uint32_t tick = static_cast<uint32_t>(npc.sensors.time * 60.0f);
+    if (navBudgetTick != tick)
+    {
+        navBudgetTick = tick;
+        navBudgetSpentMs = 0.0;
+        navBudgetSlices = 0;
+        navBudgetDeferred = 0;
+        navBudgetMaxMs = 0.0;
+    }
 
-        // Usable open distance: step outward until the ray hits a wall.
+    const bool hasHeld =
+        glm::length(heldOpenDirection) > 0.001f && now < heldOpenDirectionUntil;
+    const bool neverRun =
+        glm::length(openDirectionSearch.forwardDir) < 0.001f &&
+        glm::length(openDirectionSearch.targetDir) < 0.001f;
+    // Forward can turn while a sliced search is in progress; do not restart on
+    // it. A materially different target or probe distance starts a new query.
+    const bool targetChanged =
+        haveTarget && glm::dot(openDirectionSearch.targetDir, tgt) < 0.9f;
+    const bool maxDistChanged =
+        std::fabs(openDirectionSearch.maxDist - maxDist) > 0.01f;
+    const bool needNewSearch = neverRun || targetChanged || maxDistChanged ||
+        (!openDirectionSearch.active && !hasHeld);
+    if (needNewSearch)
+    {
+        openDirectionSearch = OpenDirectionSearch{};
+        openDirectionSearch.active = true;
+        openDirectionSearch.forwardDir = fwd;
+        openDirectionSearch.targetDir = tgt;
+        openDirectionSearch.maxDist = maxDist;
+        heldOpenDirection = glm::vec3(0.0f);
+    }
+    else if (!openDirectionSearch.active && hasHeld)
+    {
+        return heldOpenDirection;
+    }
+
+    const double remainingMs = budgetMs - navBudgetSpentMs;
+    if (remainingMs <= 0.05)
+    {
+        ++navBudgetDeferred;
+        emitNavBudget(npc, openDirectionSearch, candidates.size(),
+                      navBudgetDeferred, navBudgetMaxMs, budgetMs, false);
+        return glm::length(openDirectionSearch.best) > 0.001f
+            ? openDirectionSearch.best
+            : (hasHeld ? heldOpenDirection : glm::vec3(0.0f));
+    }
+
+    const auto started = std::chrono::steady_clock::now();
+    constexpr int kSamples = 8;
+    // Two to three probes per sample instead of stepping every 2 m. The score
+    // only needs a usable open distance, not an exact contact point.
+    const float probeDistances[3] = {
+        probeBlock,
+        std::max(probeBlock, maxDist * 0.5f),
+        maxDist};
+    constexpr int kProbeCount = 3;
+    const int tiebreakPhase = (int)(npc.id % (uint32_t)kSamples);
+
+    while (openDirectionSearch.active &&
+           openDirectionSearch.nextSample < kSamples)
+    {
+        const int i = openDirectionSearch.nextSample;
+        const float ang = (float)i * (6.2831853f / (float)kSamples);
+        const glm::vec3 dir(std::cos(ang), std::sin(ang), 0.0f);
+        ++openDirectionSearch.nextSample;
+        ++openDirectionSearch.samplesRun;
+
+        bool blocked = false;
         float openDist = 0.0f;
-        for (float d = 2.0f; d <= maxDist; d += 2.0f) {
+        for (int p = 0; p < kProbeCount; ++p)
+        {
+            const float d = probeDistances[p];
+            ++openDirectionSearch.probesRun;
             if (NpcNavigation::obstacleInDirection(npc, dir, d, world, candidates))
+            {
+                if (p == 0)
+                    blocked = true;
                 break;
+            }
             openDist = d;
         }
+        if (blocked)
+            continue;
 
         const float forwardDot = glm::dot(dir, fwd);
         const float targetDot = haveTarget ? glm::dot(dir, tgt) : 0.0f;
@@ -1031,20 +1138,50 @@ glm::vec3 NpcNavigator::chooseBestOpenDirection(
                     + targetDot * settings.targetProgressBias;
         if (!settings.allowReverse && forwardDot < -0.25f)
             score -= settings.reversePenalty;
-        if (settings.avoidRecentPath) {
+        if (settings.avoidRecentPath)
+        {
             const glm::vec3 look = npc.body.pos + dir * std::min(maxDist, 5.0f);
             const float memDist = nearestRecentDistance(look, now, memorySeconds);
             if (memDist < settings.recentPathAvoidRadius)
                 score -= (settings.recentPathAvoidRadius - memDist) * 4.0f;
         }
-        // Per-actor tiebreak (rotated by actor id) instead of a fixed +x bias.
-        score += (float)((i + tiebreakPhase) % SAMPLES) * 1e-3f;
-        if (score > bestScore) {
-            bestScore = score;
-            best = dir;
+        score += (float)((i + tiebreakPhase) % kSamples) * 1e-3f;
+        if (score > openDirectionSearch.bestScore)
+        {
+            openDirectionSearch.bestScore = score;
+            openDirectionSearch.best = dir;
+        }
+
+        const double elapsed = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started).count();
+        navBudgetMaxMs = std::max(navBudgetMaxMs, elapsed);
+        if (navBudgetSpentMs + elapsed >= (double)budgetMs)
+        {
+            navBudgetSpentMs += elapsed;
+            ++openDirectionSearch.slices;
+            ++navBudgetDeferred;
+            emitNavBudget(npc, openDirectionSearch, candidates.size(),
+                          navBudgetDeferred, navBudgetMaxMs, budgetMs, false);
+            return openDirectionSearch.best;
         }
     }
-    return best;
+
+    const double elapsed = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    navBudgetSpentMs += elapsed;
+    navBudgetMaxMs = std::max(navBudgetMaxMs, elapsed);
+    const bool complete = openDirectionSearch.nextSample >= kSamples;
+    if (complete)
+    {
+        heldOpenDirection = openDirectionSearch.best;
+        heldOpenDirectionUntil = now + 0.5f;
+        emitNavBudget(npc, openDirectionSearch, candidates.size(),
+                      navBudgetDeferred, navBudgetMaxMs, budgetMs, true);
+        openDirectionSearch.active = false;
+        return heldOpenDirection;
+    }
+    ++openDirectionSearch.slices;
+    return openDirectionSearch.best;
 }
 
 NpcCommitmentUpdate NpcNavigator::updateCommitment(

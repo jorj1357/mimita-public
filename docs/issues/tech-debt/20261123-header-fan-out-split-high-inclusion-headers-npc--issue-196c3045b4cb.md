@@ -331,3 +331,9 @@ Measured result (2026-11-28T23:3xZ): npc.h fan-out is now 104 affected sources (
 ### 2026-11-29T02:30:11.675Z — animation-m2m3
 
 Cross-link: issue-f9cc49c2ea26. Measured fanout at the cold-rebuild incident: src/npc/npc.h = 98 sources, src/npc/npc-traversal.h = 98, src/entities/player.h = 248, src/physics/physics-types.h = 298. A header layout change in these files is the difference between a ~98-TU targeted rebuild and a 651-TU cold rebuild. Prioritizing the NPC/traversal and player/physics-types seams would directly reduce the cold-rebuild cost and make targeted invalidation practical.
+
+## Agent suggestion
+
+### 2026-12-06T18:59:01.270Z — agent-mimita-overseer
+
+PROPOSAL (ctx-9c99db38fc9f): Evaluate header fan-out as a causal chain, not only 'split headers': narrower owner-specific declarations -> fewer dependent TUs invalidated -> fewer TUs compiled and lower critical-path seconds. Track second/third-order effects in the same root-dev-loop comparison: transitive include growth, per-TU compile time, object-cache hit/miss and invalidation reason, dependency scan/snapshot/link cost, queue/resource waits, source/API churn, and behavior/runtime proof. Use one measured pilot header, preserve API/layout semantics, and compare exact dependency graph and compiler identity before/after; reject a split that reduces fan-out but increases total edit-to-published time or causes stale-cache/runtime defects. State predicted consequences explicitly before the build, then compare them with observed results.

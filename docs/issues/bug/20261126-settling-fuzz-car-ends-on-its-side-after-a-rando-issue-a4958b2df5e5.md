@@ -97,3 +97,52 @@ Via issue-intake; supports unspecified:
 ### 2026-12-01T16:38:33.900Z — codex-vehicle-playtest-20261201
 
 2026-12-01 human playtest addendum (not independently reproduced): user reports the car does not consistently settle on its wheels, may float or rest on the front/edge, and can take roughly 2–3 s to approach a partial rest; wheel-over-body is described as spawn-only. Current live run `20261201_162405` is a one-player Free Play run and recent client input samples are idle/unfocused, so it does not prove the landing report. Keep this separate from the 2026-11-26 randomized high-spin settling fuzz, which tested a different tumbling case. Next human baseline should capture a controlled drop/landing with pose/up vector, wheel mask, support/contact normals, bounce, penetration and settled duration. No code change or physics cause claimed.
+
+## Attempt
+
+### 2026-12-06T17:36:33.610Z — runtime-verification
+
+Source: build (build-request-e2578288b951:requested)
+Hypothesis: Compile the deterministic settling state injector and capture exact state inputs in the existing Rocket League fuzz scenario
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, devscripts/dev-loop.py, devscripts/dev_loop/parallel_test_runs.py
+Build: build-request-e2578288b951 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-06T17:37:22.564Z — runtime-verification
+
+Source: build (build-request-e2578288b951:superseded)
+Hypothesis: build build-request-e2578288b951 reached superseded
+Result: blocked
+Build: build-request-e2578288b951 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-06T17:39:10.187Z — runtime-verification
+
+Resource-gated build evidence, UTC 2026-12-06 17:36:33–17:36:40: 6.6 s psutil sample, 12 logical CPUs, machine CPU 89.1%. User-owned root run 20261206_170635 remains untouched; run.json shows server PID 24780, client PID 29064, map mimita-pipes, launch mode label Payload 24 actors (1 client + 23 NPCs), EXE build 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4. CPU normalized per logical CPU / whole-machine capacity: client 79.6% / 6.63%, server 72.5% / 6.04%; top competitors dwm.exe 74.8% / 6.24%, MsMpEng.exe 71.3% / 5.94%, System 55.7% / 4.64%, pythonw.exe 42.4% / 3.53%, Firefox 38.6% / 3.22%. Coordinator build request build-request-e2578288b951 reported 2991.7 MB available RAM and resource over_limit=true; policy still auto-approved peers_idle, so I released it before build per resource-pressure gate. Bounded FPS record in logs/2026-12-06/20261206_170635/client-01/events.jsonl: 82 frames / 1.008 s, 81.31 FPS, p50 11.50 ms, p95 16.93 ms, p99 24.38 ms; all 82 over 4.167 ms. That event reports npcs_active=0, conflicting with the launch label; exact live workload is unknown. No server tick-rate row or memory sample was captured during the CPU sample. Retake evidence before another build request.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T17:45:08.586Z — infra-evidence
+
+Message: `msg-bbb44619fc59` (message)
+
+Subject: parallel_test_runs.py: I added private ready + crash dir
+
+Heads-up: infra-evidence (issue-dbe71fdad85c) just edited devscripts/dev_loop/parallel_test_runs.py to give isolated test runs a private <run>/game-ready.json (MIMITA_GAME_READY) and a project-local MIMITA_CRASH_DIR=<run>/crashes. The board lists that file in your implementation paths. I preserved the current content and only added the import/env/setup lines. If you have concurrent edits, please adopt the current content or tell me the conflicting region; I will not overwrite your work. The change is documented in docs/specs/dev-loop/agent-runtime-registry.md.
+
+## Review (evidence-update)
+
+### 2026-12-06T18:51:35.696Z — runtime-verification
+
+Reviewer: runtime-verification
+
+Runtime scenario audit from the authoritative 2026-12-06 sidecars: 17 Rocket League scenarios ran on EXE build 2026-12-06T14:16:35.666221Z / SHA-256 904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4 and DLL generation 1067. Results: 5 FAIL, 12 INCONCLUSIVE, 0 PASS. Eleven inconclusives have scenario.finished failure_kind=step and first_failed_step detail “isolated command delivery timeout”; the twelfth is wall-ceiling with same failure. (Run IDs: 175204, 175313, 175347, 175422, 175458, 175609, 175641, 175714, 175746, 175814, 175849, 180037.) These are command queue/proof gaps, not gameplay verdicts.
+Valid observed failures include rocket_settle_fuzz_v1 run 20261206_175919, seed 7 and configured pose position [0,0,3], orientation [0,0.38268343,0,0.92387953], zero initial linear/angular velocity: 19 vehicle.fuzz.timeout events; side/tilted rest observed at first failing report tick 269, and first timeout at tick 1100 with supported=false, wheel_mask=0, up_dot_world_up=0.60194. The permanent wheel-less control fails twice: run 20261206_174951 baseline and 20261206_180156 perturbed. In both `physics.rigidbody.settle` stage=complete at tick 1200 reports `both_face_supported=false`, `both_sleeping=false`, while flat control face_supported=true; exact refs are server PHYSICS_3883 bytes 14259445–14261142 and PHYSICS_3886 bytes 14309786–14311476 respectively. The scenario assertion currently matches the first event (stage=started), so the sidecar’s first divergence points to setup and observed=null instead of the final event verdict=FAIL; fix assertions to `where: {stage: complete}` and preserve actual selected field value.
+Other completed failures: rocket_goal_curve_v1 run 20261206_175534 observed two `vehicle.out_of_world` events (client PHYSICS_3628 tick1220 and PHYSICS_4168 tick1437, goal_recess and field); rocket_ball_hit_v1 run 20261206_175235 completed its steps and spawned the ball but had zero `arena.ball.contact` and `arena.ball.extra_impulse`; investigate setup/action before calling it a solver defect. Evidence sidecars are under each `logs/2026-12-06/<run>/scenario-results/rocket_*.json`; the original journals remain preserved. No current bug is claimed fixed.

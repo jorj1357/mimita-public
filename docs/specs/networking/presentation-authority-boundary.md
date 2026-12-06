@@ -6,6 +6,7 @@ Owner (proposed): server replication/authority + client presentation. Companions
 [networking](../networking/networking.md),
 [network-event-contract](../networking/network-event-contract.md),
 [contact-authority](../networking/contact-authority.md),
+[replicated-entity-pose](../networking/replicated-entity-pose.md),
 [performance](../performance/performance.md).
 
 ## Purpose

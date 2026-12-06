@@ -51,6 +51,7 @@
 #include "debug/debug-log.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -2309,6 +2310,30 @@ uint32_t gNpcWindowDeferred = 0;
 uint32_t gNpcWindowTicks = 0;
 float gNpcWindowSpentMs = 0.0f;
 float gNpcWindowMaxThinkMs = 0.0f;
+
+// ── NPC observation telemetry (npc-behavior §19, R-NPC-TELEMETRY-01..03) ──
+// Telemetry-only history kept beside the think budget so the Npc layout and the
+// simulation stay untouched. 12 one-second samples cover the 10 s reversal
+// window with one sample of margin.
+struct NpcTelemetryHistory
+{
+    std::array<glm::vec3, 12> pos{};
+    uint8_t head = 0;
+    uint8_t count = 0;
+    float lastRoute = -1.0f;
+    uint32_t stuckSinceTick = 0;
+    uint32_t lastStuckEventTick = 0;
+    uint32_t lastReversalEventTick = 0;
+    uint8_t lastReversals = 0;
+    int32_t lastPathIndex = -1;
+    uint8_t lastPathFlags = 0;
+};
+std::unordered_map<uint32_t, NpcTelemetryHistory> gNpcTelemetryHistory;
+uint32_t gNpcTelemetryBudgetExceededTick = 0;
+double gNpcTelemetryLastWindowTime = 0.0;
+uint64_t gNpcTelemetryLastBytes = 0;
+uint64_t gNpcTelemetryLastEvents = 0;
+std::vector<std::pair<std::string, uint64_t>> gNpcTelemetryPrevTypeBytes;
 
 } // namespace
 

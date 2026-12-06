@@ -115,9 +115,113 @@ A performance claim requires:
 - server RX Hz and, when available, actual local server Hz;
 - separate build, runtime, and human-review claims.
 
+## Acceptance gate rule
+
+### R-PERF-GATE-01 — Automated 60 Hz / 240 FPS acceptance gate
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | opt-in dev-loop scenario `payload_npc_perf_gate_v1`; any run dir evaluated with `devscripts/perf-goal-gate.py --scene` | infra-evidence (`perf-gate` lane); `devscripts/perf-goal-gate.py`, `devscripts/perf-attribution.py` | - | 2026-12-06 |
+
+One command answers whether a run held the client per-frame gate and the server
+fixed-tick gate on the canonical payload scene, and, when it did not, which
+owner phase failed. The command is the dev-loop scenario file; the evaluator is
+`devscripts/perf-goal-gate.py`. It returns exactly `PASS` (0), `FAIL` (1), or
+`INCONCLUSIVE` (2). `FAIL` and `INCONCLUSIVE` are both non-zero: missing,
+capped, unfocused, minimized, stale, or gapped evidence is `INCONCLUSIVE`, never
+`PASS`.
+
+This rule owns the report shape and the three verdicts only. The numeric client
+and server acceptance belongs to `R-PERF-CLIENT-240-01`
+(`docs/specs/performance/performance.md`) and `R-NPC-SERVER-60HZ-01`
+(`docs/specs/npc-behavior/npc-brain.md`). This rule cites those numbers through
+the config keys below and must not restate, relax, or override them.
+
+Evidence layers:
+
+- The server fixed-tick rate is EXE-owned: it is produced by the host loop in
+  `src/network/server.cpp` and can only change in an EXE build. A DLL-only
+  publish is never new 60 Hz evidence; a gate report records the pinned EXE
+  build id, executable SHA-256, and EXE source generation alongside the game
+  DLL generation and SHA-256.
+- The client per-frame cost is EXE+DLL-owned: a new DLL generation invalidates
+  earlier client FPS evidence and requires a new measured run.
+- A run whose executable identity cannot be re-verified as the pinned published
+  artifact is `INCONCLUSIVE` with reason `stale_exe`.
+
+One sampled source per quantity: server rate only from
+`performance.server-tick-window` raw `tick_samples` plus `server.tick.rate`;
+client FPS only from `performance.fps` raw `frame_samples_ms`. The gate never
+recomputes FPS or Hz from wall-clock loops, `PERFORMANCE_FRAME`, or
+`performance.resource-window`.
+
+The canonical payload scene is launch mode 79 (`mimita-pipes`, payload, one
+client plus 23 roster NPCs, client AI active). It is the only accepted payload
+scene. A run that launches a different roster (for example a `--npcs` override)
+is `INCONCLUSIVE` with reason `roster_mismatch`; there is no silent fallback to
+a smaller scene.
+
+The measured window is the last `acceptance_window_seconds` of the continuous
+visible-sampler interval. The scenario warmup (match active, 240 FPS target,
+uncapped frame pacer, client AI) sits outside acceptance, so a startup hitch is
+not scored as a gameplay dip; any over-budget frame or late tick inside the
+measured window still fails.
+
+The gate is opt-in per scenario for now: a scenario JSON declares
+`perf_gate: {"scene": "<scene id>"}` and only then does the dev-loop post-run
+hook evaluate, persist, and report. Automatic evaluation of every run returns
+later, when the measured cost of the test is small enough.
+
+Numbers: `client_frame_budget_ms`, `server_tick_budget_ms`, `server_min_hz`,
+`server_max_hz`, `acceptance_window_seconds`, `min_frame_samples`,
+`max_visible_observation_gap_seconds`, `allowed_dropped_steps`
+(`config/invariants/performance.json`).
+
+Good events: `perf.gate.pass` once per evaluated run with `scene`, `run_id`,
+`exe_build_id`, `exe_source_generation`, `game_generation`, `game_dll_sha256`,
+`window_s`, `min_hz`, `max_hz`, `max_tick_ms`, `max_frame_ms`, `frames`,
+`ticks`, `dropped_steps`, `measurement_class`, and `visible_240`; and
+`dev-loop.perf-gate.pass` with the persisted report path.
+
+Bad events: `perf.gate.fail` with `owner_phase`, `owner_function`, and up to 12
+slowest ticks/frames; `perf.gate.invalid` with `reason` in {`headless`,
+`capped`, `unfocused`, `minimized`, `stale_exe`, `host_contention`,
+`sample_gap`, `scene_mismatch`, `roster_mismatch`, `display_unmeasured`,
+`client_ai_inactive`, `gameplay_absent`, `short_window`, `scene_missing`,
+`read_error`, `invalid_evidence`}; `dev-loop.perf-gate.fail` or
+`dev-loop.perf-gate.invalid`; any scenario run that exits 0 without a
+`perf.gate.pass` when it declared a `perf_gate` scene.
+
+Falsifier: a `perf.gate.pass` while a human or an independent clock observes a
+dip inside the measured window, or a `PASS` produced from fewer samples than
+`min_frame_samples` or a shorter window than `acceptance_window_seconds`.
+
 ## Non-goals
 
 - Per-frame logging or per-frame journal flushes.
 - Hiding unaccounted time inside an "other" bucket.
 - Treating a synthetic self-test as user-visible performance evidence.
 - Using the overlay as gameplay acceptance.
+
+## Decision log
+
+- 2026-12-06 — The post-run acceptance gate is **opt-in per scenario**
+  (`perf_gate` block in the scenario JSON), not automatic for every dev-loop
+  run. Rationale: a full 60 s visible payload run plus evaluation is too
+  expensive to pay on every unrelated scenario today; the user asked for it to
+  become automatic only once the test is quick and efficient enough. Agreed by
+  the user in `ctx-cf662e722261`; tracked in `issue-e69d9b2c3837`.
+- 2026-12-06 — `INCONCLUSIVE` exits non-zero (2) and can never be reported as a
+  pass, because "we did not measure" and "we measured and it held" must stay
+  distinguishable in an automated loop. User decision in
+  `ctx-cf662e722261`; tracked in `issue-e69d9b2c3837`.
+- 2026-12-06 — Evidence is layered (EXE owns 60 Hz, EXE+DLL owns client frame
+  cost) and launch mode 79 is the only canonical payload scene; a smaller
+  `--npcs` roster is `INCONCLUSIVE`, not a fallback. User agreed in
+  `ctx-cf662e722261`; tracked in `issue-e69d9b2c3837`.
+- 2026-12-06 — Acceptance scores the last 60 s of the continuous visible
+  window, after the scenario's 10 s warmup, instead of the whole run. Rationale:
+  startup shader/asset work is not steady-state gameplay, and the scenario
+  already warms before measuring; a hitch inside the measured tail still fails.
+  Implemented as `common_window.policy` in `perf-goal-gate.py` and proven by the
+  warmup/tail self-test pair; tracked in `issue-e69d9b2c3837`.

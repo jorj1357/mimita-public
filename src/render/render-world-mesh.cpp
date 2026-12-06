@@ -375,6 +375,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
     // Destructible map nodes are hidden without touching the VBO. Build the
     // merged hidden vertex ranges once per frame and split affected batches.
     static thread_local std::vector<std::pair<size_t, size_t>> hiddenRanges;
+    { MIMITA_PERF_SCOPE("Rendering::World::HiddenRanges");
     hiddenRanges.clear();
     for (const MapGLBObject& object : mesh.objects)
     {
@@ -404,10 +405,12 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
         }
     }
     hiddenRanges.resize(merged);
+    }
 
     // Ensure texture unit 0 is active before binding world textures
     r::activeTexture(0);
 
+    { MIMITA_PERF_SCOPE("Rendering::World::BatchLoop");
     for (const auto& batch : mesh.batches)
     {
         if (!batchVisible(batch, viewProjection)) {
@@ -499,6 +502,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
             r::depthMask(true);
             r::disable(r::Capability::Blend);
         }
+    }
     }
     diagRenderWorldCounts(mesh.batches.size(), mesh.verts.size(), drawCalls);
 

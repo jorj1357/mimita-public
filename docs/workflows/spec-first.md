@@ -22,6 +22,19 @@ specs it touches.
 
 ## Steps
 
+0. **Trace the behavior to a rule**
+   - Name the behavior and the rule id that owns it. Read that rule's good/bad
+     events, numbers, and falsifier before touching code.
+   - If no rule owns it, the work starts as spec work: write or amend the rule
+     first. Record the rule id in the build note, changelog, and behavior source
+     header. One visible quantity has one sampled source; a second code owner
+     computing the same quantity is a spec gap, not a tuning problem.
+   - Worked example (2026-12-06): the Payload cart was drawn at one pose,
+     blocked actors at the newest pose, and was pushed by a third server rule.
+     No rule owned the pose, so three plausible local decisions survived. The
+     fix started with `docs/specs/networking/replicated-entity-pose.md`, not with
+     code.
+
 1. **Capture**
    - The user message is already in the shared brain with a context id.
    - In the same activation, write the decision into the relevant spec's
@@ -98,6 +111,8 @@ A good spec is "beyond unlikely" to be interpreted two ways:
 
 ## Anti-patterns
 
+- A behavior change with no owning rule id or evidence contract.
+- Two code owners computing the same visible quantity.
 - A design decision that exists only in chat or a prompt.
 - Implementing a multi-pass change before the spec is agreed.
 - A spec that describes a different thing than the code does.

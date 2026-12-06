@@ -44,6 +44,20 @@ The answer belongs in the spec (Decision log or a rule block) and in the
 changelog Decision record. Chat alone is not the record. The first implementation
 of the lint and index is tracked by `issue-b40f1851af88`.
 
+### Rule trace (mandatory)
+
+Before editing behavior, name the rule id that owns it and read that rule's
+evidence contract. A behavior that no rule owns is spec work first. Every build
+note, changelog, and behavior source header carries the rule id; a source change
+with no rule id is incomplete. One visible quantity (pose, position, state,
+score) has one sampled source and one owner: two code owners computing the same
+visible quantity is a spec gap, not a tuning problem.
+
+When a quantity (for example a replicated entity pose) is consumed by several
+features, the rule states which single sampled value they all consume. The proof
+is an event that compares the consumers; if no such event exists, the rule is not
+implementable as written.
+
 ## Rule format and lint contract
 
 A normative rule MUST have a stable id and a machine-readable header. Prose stays

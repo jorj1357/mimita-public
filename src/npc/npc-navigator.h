@@ -5,6 +5,7 @@
 * Uses a bounded rolling-horizon ground grid around the actor (the maps are far
 * too large for a global graph in this slice) and repaths on a timer, on
 * significant goal movement, or when stuck.
+* Rule: R-NPC-NAV-01 (bounded, time-sliced open-direction fan).
 * Does NOT decide combat, pick goals, or apply physics/input. Movement execution
 * stays in npc.cpp through the shared kernel.
 * Does NOT own world collision or movement configuration.
@@ -206,6 +207,30 @@ struct NpcNavigator
     uint32_t planCount = 0;
     uint32_t repathCount = 0;
 
+    // Bounded, resumable open-direction search. The fan is event-driven (only
+    // when the caller needs a new direction), capped (samples/probes), and
+    // time-sliced under a per-actor per-tick budget so one actor cannot stall
+    // the fixed tick.
+    struct OpenDirectionSearch {
+        bool active = false;
+        int nextSample = 0;
+        int samplesRun = 0;
+        int probesRun = 0;
+        glm::vec3 best{0.0f};
+        float bestScore = -1.0e30f;
+        glm::vec3 forwardDir{0.0f};
+        glm::vec3 targetDir{0.0f};
+        float maxDist = 0.0f;
+        uint32_t slices = 0;
+    } openDirectionSearch;
+    glm::vec3 heldOpenDirection{0.0f};
+    float heldOpenDirectionUntil = 0.0f;
+    uint32_t navBudgetTick = 0xFFFFFFFFu;
+    double navBudgetSpentMs = 0.0;
+    uint32_t navBudgetSlices = 0;
+    uint32_t navBudgetDeferred = 0;
+    double navBudgetMaxMs = 0.0;
+
     // Called from the NPC update after sensing and goal selection. `settings`
     // and `policy` are the actor-preset navigation/movement configuration
     // (nullptr = shared navigator defaults / legacy brain). `commitment`
@@ -232,13 +257,16 @@ struct NpcNavigator
 
     // Score and pick the open direction that best continues forward, closes on
     // the target, and avoids reversing or retracing. Never returns an
-    // immediately blocked direction; zero when boxed in.
+    // immediately blocked direction; zero when boxed in. The fan is capped and
+    // time-sliced under a per-actor per-tick budget (`budgetMs`), resuming on a
+    // later tick when incomplete.
     glm::vec3 chooseBestOpenDirection(const Npc& npc, const glm::vec3& forwardDir,
                                       const glm::vec3& targetDir,
                                       const World& world,
                                       const std::vector<int>& candidates,
                                       const MovementCommitmentSettings& settings,
-                                      float now, float memorySeconds) const;
+                                      float now, float memorySeconds,
+                                      float budgetMs = 2.0f);
 
     void pushVisited(const glm::vec3& pos, float now);
     void pushBlocked(const glm::vec3& pos, float now);

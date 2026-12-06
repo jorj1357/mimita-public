@@ -224,6 +224,30 @@ void doGLBTriangleCollisions(
 ) {
     const bool arcadeCollision =
         CollisionConfig::instance().arcadeCollision();
+    // Bounded ownership proof: one row per second naming the active
+    // actor-vs-entity contact owner. The owners are mode-exclusive.
+    {
+        static auto sNextOwnerLog = std::chrono::steady_clock::time_point{};
+        const auto ownerNow = std::chrono::steady_clock::now();
+        if (ownerNow >= sNextOwnerLog)
+        {
+            sNextOwnerLog = ownerNow + std::chrono::seconds(1);
+            const bool triangleOwner =
+                !arcadeCollision &&
+                CollisionConfig::instance().actorTriangleSolver();
+            const char* owner = arcadeCollision
+                ? "arcade_capsule"
+                : (triangleOwner ? "triangle_solver" : "legacy_glb");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Collision, StructuredLevel::Important,
+                "entity.contact.owner", owner,
+                "one actor-vs-entity contact owner for the current mode",
+                static_cast<uint32_t>(p.movementSimulationTick),
+                nlohmann::json{{"owner", owner},
+                               {"arcade", arcadeCollision},
+                               {"multi_owner", false}});
+        }
+    }
     // ── Single actor-triangle owner (opt-in, hot-reloadable) ─────────────
     // When enabled, every living actor that has a physical body uses the one
     // triangle solver. NPCs intentionally share this owner; their navigation

@@ -25,6 +25,25 @@
 
 Shared header: Agent 2 **owns** `src/npc/npc-brain.h`; Agent 1 consumes it.
 
+## Continuation lanes (2026-12-06, four handoffs)
+
+The three owners above remain. Four continuation lanes carry the current Payload NPC and performance work as file-level leases inside those owners. They do not replace the owners and do not create a second program or dev-loop.
+
+| Lane | Handoff | Owner lane | Leased files |
+|---|---|---|---|
+| **A `perf-gate`** | `docs/handoffs/2026-12-06-lane-a-perf-gate.md` | Agent 3 `infra-evidence` | `devscripts/perf-goal-gate.py`, `devscripts/performance-scenes.json`, `devscripts/scenarios/payload_npc_perf_gate_v1.json`, `devscripts/perf-attribution.py`, a minimal `devscripts/dev-loop.py` post-run hook, `config/invariants/performance.json` |
+| **B `npc-arrival`** | `docs/handoffs/2026-12-06-lane-b-npc-arrival.md` | Agent 2 `npc-server-perf` | `src/npc/npc.cpp`, `npc-navigator.cpp`, `npc-traversal.cpp`, `npc-combat.cpp`, `src/network/server-gamemode.cpp`, `server-npcs.cpp`, `config/npc-difficulty.json`, NPC behavior spec rules |
+| **C `server-tick`** | `docs/handoffs/2026-12-06-lane-c-server-tick.md` | Agent 2 `npc-server-perf` | `src/network/server.cpp`, `src/combat/projectile-simulation.cpp`, `server-projectiles.cpp`, `src/npc/recast-navigation.*`, `npc-nav-graph.*`, `src/debug/structured-log.cpp`, telemetry §19 |
+| **D `client-ai`** | `docs/handoffs/2026-12-06-lane-d-client-ai.md` | Agent 1 `client-perf` | `src/actor/player-ai.cpp`, `player-ai.h` |
+
+Lane rules:
+
+- B and C are one owner with two file sets; neither edits the other's files.
+- A and D are continuations of Agents 3 and 1; lease the named files and preserve the owners' work.
+- The rule trace is mandatory: `R-NPC-SERVER-60HZ-01`, `R-PERF-CLIENT-240-01`, `R-PAYLOAD-NPC-01..05`, `R-NPC-BRAIN-01`, `R-NPC-NAV-01`, `R-NPC-TELEMETRY-01..05`.
+- One shared build at a time still applies. Lane A produces the verdict; B/C/D fix only the owner the verdict names.
+- A change without the representative scene is code only, not done.
+
 ## Critical path (one shared build at a time)
 1. **Agent 2** extracts `NpcBrain::decide` behind `ActorIntent`; publishes the header; NPC behavior unchanged. Build #1.
 2. **Agent 1** wires `PlayerAiController` to the brain with the group objective; adds the third-person follow camera + dev-loop flag. Build #2.

@@ -75,6 +75,12 @@ second process owner.
   - build request/issue when present
 - Publishing a newer global generation does not change a running runtime.
 - Reloading a runtime is an explicit action; it is not implicit on build publish.
+- An isolated run receives a private `game-ready.json` copy and watches only
+  that path through `MIMITA_GAME_READY`; a global publish therefore cannot swap
+  its generation. A test may deliberately rewrite the private manifest to
+  exercise a controlled hot swap or a failed candidate.
+- An isolated run sets `MIMITA_CRASH_DIR` to `<run>/crashes` so crash reports and
+  minidumps stay with the run instead of the user profile.
 
 ## Health
 
