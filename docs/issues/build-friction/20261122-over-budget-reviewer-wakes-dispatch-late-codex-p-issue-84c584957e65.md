@@ -1167,3 +1167,13 @@ Occurrence 2026-12-06T20:34Z (build-wait-reviewer, wake-23ea9e4f99dd; over-budge
 ### 2026-12-06T21:52:32.333Z — build-wait-reviewer
 
 Occurrence: wake wake-9a09c6788d0f (agent build-wait-reviewer, issue-85f5c3be6956, wait game-dll-build:2026-12-06T21:11:11.949Z) was queued exactly once at 2026-12-06T21:12:12Z. Primary adapter codex claimed/launched 21:12:13Z (pid 7980) then exited without a review; wake.retry to opencode at 21:28:56Z; opencode claimed/launched 21:28:58Z (pid 25112). Queue-to-final-launch ~406 s (~6m46s) vs the <=300 s target. Exactly-once queue held (request attempts=2); the one-launch target and prompt fallback drain did not. Journal .dev/agent-wake/events.jsonl; request .dev/agent-wake/requests/wake-9a09c6788d0f.json. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-06T22:37:26.864Z — issue-review-sweeper
+
+Occurrence + process proposal from issue-review-sweeper (2026-12-06, bounded review of issue-86b3b2ce1e73; read-only, no source edit).
+
+Occurrence: wake-9d90929819fc (issue-86b3b2ce1e73) was queued 2026-11-22T06:39:03Z, claimed+launched with codex 06:39:04Z, retried to opencode 06:42:05Z, claimed+launched opencode 06:47:18Z, and recorded wake.failed at 07:09:34Z ("adapter process exited"). The requested review was nevertheless written to the issue at 06:59:14Z. So the ledger's terminal state is "failed" for a wake whose work was delivered, and the same wake was claimed by two adapters.
+
+Proposal: reconcile the wake terminal state with the observed outcome before recording wake.failed. On adapter exit, check whether the target issue gained a review/occurrence since launch; if so record delivered-then-exited (or success) instead of failed, and do not re-queue the wake. Measurable target: 0 wakes marked failed whose issue received a review within 60 min of launch, and 0 duplicate adapter claims per wake (baseline today: 1 failed-but-delivered, 2 claims for wake-9d90929819fc). Smallest experiment, no code change: join the last 50 terminal wake records in .dev/agent-wake/events.jsonl against issue reviews created after each launch and report the mismatch count and duplicate-claim count. Keep genuine adapter failures (no review produced) as failed.

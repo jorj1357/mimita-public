@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "rocket_settle_fuzz_v1",
-  "description": "Seeded controlled-state settling probe. Each attempt begins at the configured position, orientation, linear velocity, and angular velocity. The configured seed selects a reproducible recovery-control sequence (air roll, boost, jump, and dodge timing); the explicit initial state overrides sampled kick and spin vectors. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Four-wheel or roof rests are allowed; any side, edge, corner, or partial upright rest fails. Unsupported attempts time out after 480 ticks; out-of-arena attempts respawn and count as escapes.",
+  "description": "Seeded controlled-state settling regression. The first-update vehicle.fuzz.gate event records whether the seed, controlled initial state and profile reached the vehicle owner. Attempt 1 must start promptly from the configured position, orientation, linear velocity, and angular velocity; later attempts repeat that state with the same per-kick seeded recovery controls. The scenario observes attempt 18 only after proving attempt 1, avoiding long waits when the probe gate is absent. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail, or partial upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
   "launch": {
     "launch_mode": 65,
     "map": "rl_arena",
@@ -20,29 +20,111 @@
       "id": "seated",
       "wait_for_event": "vehicle.entered",
       "timeout_seconds": 60
-    },
-    {
-      "id": "fuzz",
-      "wait_seconds": 55
     }
   ],
   "steps": [
     {
+      "id": "probe_gate",
+      "wait_for_event": "vehicle.fuzz.gate",
+      "where": {
+        "vehicle_id": 1
+      },
+      "timeout_seconds": 15
+    },
+    {
+      "id": "first_attempt",
+      "wait_for_event": "vehicle.drop.fuzz",
+      "where": {
+        "attempt_index": 1
+      },
+      "timeout_seconds": 10
+    },
+    {
       "id": "observe",
       "wait_for_event": "vehicle.fuzz.report",
-      "timeout_seconds": 30
+      "where": {
+        "attempt_index": 18
+      },
+      "timeout_seconds": 180
     }
   ],
   "assertions": [
     {
       "type": "event_present",
+      "event": "vehicle.fuzz.gate"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.fuzz.gate",
+      "where": {
+        "vehicle_id": 1
+      },
+      "field": "enabled",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.fuzz.gate",
+      "where": {
+        "vehicle_id": 1
+      },
+      "field": "seed",
+      "equals": 7
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.fuzz.gate",
+      "where": {
+        "vehicle_id": 1
+      },
+      "field": "initial_state_valid",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.fuzz.gate",
+      "where": {
+        "vehicle_id": 1
+      },
+      "field": "profile_available",
+      "equals": true
+    },
+    {
+      "type": "event_present",
       "event": "vehicle.drop.fuzz"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.drop.fuzz",
+      "where": {
+        "attempt_index": 1
+      },
+      "field": "attempt_index",
+      "equals": 1
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.drop.fuzz",
+      "where": {
+        "attempt_index": 1
+      },
+      "field": "seed",
+      "equals": 7
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.drop.fuzz",
+      "where": {
+        "attempt_index": 1
+      },
+      "field": "controlled_initial_state",
+      "equals": true
     },
     {
       "type": "event_field_last_at_least",
       "event": "vehicle.fuzz.report",
-      "field": "kicks",
-      "value": 4
+      "field": "attempt_index",
+      "value": 18
     },
     {
       "type": "event_field_all_at_most",
@@ -84,16 +166,10 @@
       "event": "vehicle.fuzz.report",
       "field": "escapes",
       "value": 0
-    },
-    {
-      "type": "event_field_last_at_least",
-      "event": "vehicle.fuzz.report",
-      "field": "wheels_landings",
-      "value": 4
     }
   ],
   "timeout_seconds": 180,
-  "expected_behavior": "Seeded controlled-state settling probe. Each attempt begins at the configured position, orientation, linear velocity, and angular velocity. The configured seed selects a reproducible recovery-control sequence (air roll, boost, jump, and dodge timing); the explicit initial state overrides sampled kick and spin vectors. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Four-wheel or roof rests are allowed; any side, edge, corner, or partial upright rest fails. Unsupported attempts time out after 480 ticks; out-of-arena attempts respawn and count as escapes.",
+  "expected_behavior": "Seeded controlled-state settling regression. The vehicle.fuzz.gate event must show the seed, controlled initial state and profile are available. Attempt 1 then starts from the configured position, orientation, linear velocity and angular velocity; later attempts repeat that state with the same per-kick seeded recovery controls. The scenario observes attempt 18 only after the first controlled drop is proven. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail or partial-upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
   "seed": 7,
   "initial_state": {
     "kind": "controlled_edge_settling",

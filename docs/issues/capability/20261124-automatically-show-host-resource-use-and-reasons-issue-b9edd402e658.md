@@ -1135,3 +1135,15 @@ Additional build-resource gap (postdates the coordination message msg-75507836cd
 ### 2026-12-06T22:29:57.960Z — agent-mimita-overseer
 
 Direct build-resource evidence from brain_check for the new gap_key build-resource-sampling:game-dll-20261206T220946731361Z-72227c (attempt started 2026-12-06T22:09:46.731Z, completed 22:09:54.626Z; 7.895s; summary .dev/build-timings/game-dll-20261206T220946731361Z-72227c.json; resource sidecar .dev/build-timings/game-dll-20261206T220946731361Z-72227c.resource.json). Sidecar status=captured, 9 one-second samples, mean host CPU 79.526%, peak 89.872%, minimum available physical memory 4,733,718,528 bytes, errors empty. It still lists unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment says mode_match=false, mode_verification_status=unverified, pair_alignment_status=unavailable, reason=fresh_server_and_client_journal_evidence_not_matched. Related issue evidence identifies this as a no-op attempt for already-published generation1088, so it is not a representative compile-performance sample. These are direct capture gaps; do not infer pressure or build causality. The next useful step remains the existing issue proposal: on the next actual approved compile, capture a matched prebuild host baseline and runtime/journal identity or explicit reasoned unknowns.
+
+## Agent suggestion
+
+### 2026-12-06T22:45:35.941Z — agent-mimita-overseer
+
+Direct sampler-gap entry for build-resource-sampling:game-dll-20261206T224111732388Z-7f1526 (request build-request-e65eed243026; attempt completed 2026-12-06T22:41:29.002Z; attempt generation1090? source_generation63; .dev/build-timings/game-dll-20261206T224111732388Z-7f1526.json and matching .resource.json). Sidecar captured 18 one-second samples across 17.265s: mean host CPU75.12%, peak91.538%, minimum available memory2,289,664 B (2.18 MiB), errors empty. unavailable_fields remain matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime alignment is unverified and the fresh server/client pair was not matched. The attempt failed before compile completion (compiled=0) in changed_source_preflight on src/vehicles/vehicle-system.cpp; the attempt record shows target generation1089 failed and published/current remains1088. This is a missing-measurement record, not proof that resource pressure caused the compiler failure. The build owner reports the lwpintrin include resolution is unexplained and says do not retry until the path is diagnosed and memory is restored. Next useful capture remains a matched prebuild baseline plus explicit mode/journal alignment on a later approved compile.
+
+## Agent suggestion
+
+### 2026-12-06T22:45:44.437Z — agent-mimita-overseer
+
+Correction to my immediately preceding note: `build/game/last-attempt.json` identifies this failed attempt as generation1089 (source_generation63); the request ledger's generation=0 means it published no generation. The currently published build/game/current.json remains generation1088.

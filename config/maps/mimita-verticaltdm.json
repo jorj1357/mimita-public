@@ -1,0 +1,88 @@
+{
+  "attachments": [],
+  "blocks": [],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boost_pads": [],
+  "chunks": [],
+  "entities": [
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_1",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        82.26625061035156,
+        -61.45783233642578,
+        178.1063690185547
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    }
+  ],
+  "environment": {
+    "ambient_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ambient_intensity": 1.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "daynight_enabled": false,
+    "fog_color": [
+      0.699999988079071,
+      0.800000011920929,
+      1.0
+    ],
+    "fog_density": 0.0020000000949949026,
+    "fog_density_mode": false,
+    "fog_enabled": false,
+    "fog_end_m": 600.0,
+    "fog_start_m": 80.0,
+    "night_intensity": 0.25,
+    "present": true,
+    "rain_enabled": false,
+    "skybox_enabled": false,
+    "skybox_folder": "",
+    "start_hour": 12.0
+  },
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [],
+  "interactions": [],
+  "npc_presets": [],
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

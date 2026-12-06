@@ -1423,6 +1423,16 @@ contain:
   aligned. A reference must identify the first missing or incorrect transition,
   not only repeat the final failed assertion.
 
+For runtime load identity, use the explicit `game.host.probe.started` record
+for initial DLL load and `game.generation.activated` for a live replacement.
+`game.generation.first_tick` proves only that gameplay ticked; it is not a DLL
+load record. Store loaded path and generation evidence separately for each
+participating process, and mark the load `unknown` when an explicit event is
+missing or its path does not match the pinned DLL. When a scenario configures
+an initial state, populate `initial_state.observed` only from a matching
+owner-specific state event; leave it `null` when no such event exists instead
+of substituting an unrelated first physics tick.
+
 When an event name represents multiple stages, an assertion MUST filter to the
 stage it evaluates with `where`; the first-divergence reference must point to
 that same selected record. A failed `event_field_equals` assertion reports the
@@ -3667,3 +3677,7 @@ metric delta is recorded in the issue.
 - 2026-12-06 — Verify rigid-body scenario state reporting against the actual solver start event. Run `20261206_220337` exposed that the first patch attempt returned `initial_state.observed=null` because `_field_path` already starts at `record.fields` and was given an extra `fields.` prefix. Correct the lookup, then rerun: `20261206_220438` returns `PASS`; its two `initial_state.observed.bodies` exactly equal the `initial_state` in `physics.rigidbody.settle` stage `started`, `PHYSICS_20`. The result contains eight exact references and eight embedded raw events in a 30,818-byte sidecar. EXE source generation 5 is stale; this proves the result writer only, not gameplay. Evidence: run `20261206_220438`; issue `issue-dad84e4e7c50`.
 
 - 2026-12-06 — Define settling seeds as deterministic control-sequence selectors, while treating full physics trajectory determinism as a separate property that must be measured. Evidence: same-seed runs `20261206_221213` and `20261206_221400` shared boost and jump/dodge offsets by kick index through their common prefix; client kick ticks shifted by 60 after kick 3 and timeout states differed. Falsifiable check: equal seed and initial state reproduce the per-kick action tuple (boost, jump offset, dodge offset) for every common kick index; tick-exact trajectory is claimed only if positions, velocities, contacts, and divergence ticks also match under identical pinned build identities. User context: `issue-dad84e4e7c50`.
+
+- 2026-12-06 — A seeded settling probe attempt begins at its first controlled `vehicle.drop.fuzz`, not at process startup or the pre-existing spawned car. It must use an independent monotonically increasing attempt index; pre-attempt state cannot count as a settle or timeout. A settled result records pose, position, linear/angular speed, support and wheel mask at classification; timeout records the active attempt index and state at its deadline. A scenario that targets a particular kick waits for that index instead of a wall-clock delay. Rationale: runs `20261206_221213` and `20261206_221400` show server pre-probe classification at tick 269, and client timeout at tick 480 immediately before first controlled drop; actual side-rest classification is separately recorded later. Falsifiable check: both process journals show first drop as attempt 1 before any report or timeout, no pre-attempt result is asserted, and the first violating settled report references the exact state that crosses the strict rest rule. User context: `issue-dad84e4e7c50`.
+
+- 2026-12-06 — Scenario results must prove each process's loaded DLL with an explicit host load/activation event and must not label `game.generation.first_tick` as a DLL-load event. A configured initial state without a matching owner event has `observed: null`; a generic physics snapshot is not a substitute. For the seeded fuzz probe, emit one bounded `vehicle.fuzz.gate` record per process with enabled/seed/state/profile/tick fields, and wait for that gate and attempt 1 before the long attempt target. Rationale: run `20261206_225247` pinned DLL1090 and carried both expected environment variables, yet produced no fuzz drop in 180 s; the result used an ordinary spawn physics tick as observed initial state. `game.host.probe.started` named the pinned DLL, while the writer pointed at `game.generation.first_tick` as the load event. Falsifiable check: result `loaded_by_process` points at each process's exact `game.host.probe.started` or `game.generation.activated` event; absent initial-state events serialize as null; missing first-drop behavior terminates within 15 s with a bounded sidecar and the first gate/drop divergence. Issue: `issue-dad84e4e7c50`.

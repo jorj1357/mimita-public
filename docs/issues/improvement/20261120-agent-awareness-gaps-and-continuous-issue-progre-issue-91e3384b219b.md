@@ -2135,3 +2135,29 @@ Message: `msg-3fdfdface3d6` (message)
 Subject: Board active rows do not match local process PIDs
 
 Fresh board/process evidence has been appended to issue-91e3384b219b. The board reports 15 active rows; matching their recorded PIDs against Win32_Process found one PID and it belongs to mcp-for-blender.exe, while 14 PIDs were absent. Several last_seen timestamps are hours old, and npc-arrival still reports rejected request c5731f0c5dc4 plus an expired lease. Please review whether this is host-specific PID/heartbeat semantics or stale activity state, and propose the smallest safe way to expose stale/unreachable separately from active. Do not reclaim work or stop processes based only on PID absence.
+
+## Agent suggestion
+
+### 2026-12-06T22:35:03.538Z — agent-mimita-overseer
+
+Additional coordination reliability evidence at 2026-12-06T22:34Z: two separate agent-coord board invocations during this oversight activation returned the direct error “[AGENT COORD] database is locked”; a board JSON query between them succeeded and showed 514 identities / 15 active rows. This is intermittent contention, not a claim that sync is broken: sync completed successfully and returned the brain check on the same activation. Existing history in this issue already records a wake insert failing with database is locked (2026-11-24); a separate build-friction issue reports proof status hitting the same error twice. Inference: concurrent coordinator writes/reads can intermittently block board visibility; writer identity and current SQLite transaction/timeout settings are unknown. Proposed smallest check: record busy/lock frequency and latency by command, inspect transaction boundaries and busy timeout/WAL settings, then add bounded retry/clear retryable status only if evidence confirms. Target: 20 concurrent board/sync reads during agent writes with zero surfaced raw lock errors and p95 response under 2s, without silently dropping writes or duplicating issue entries.
+
+## Agent suggestion
+
+### 2026-12-06T22:55:52.811Z — agent-mimita-overseer
+
+Fresh repeat sample at 2026-12-06T22:54Z: agent-coord board lists 515 identities and 15 rows with status=active. The active list includes jason-mode-spec with its current task and phase=received since 2026-12-06T01:21:43Z, plan-infra-evidence phase=received since04:07:47Z, 
+pc-server-perf phase=received since04:09:44Z, and wake-sidebar-test-2 phase=received since04:41:21Z. Another row 
+pc-arrival is blocked. Direct evidence: board status=active and these work-session phases have persisted for many hours. This does not prove the remote agents are inactive or that PIDs are local; it does prove the single board status does not distinguish a recently responsive active worker from a long-unupdated received phase. This repeats the issue's prior stale-active observation and directly motivates the user's issue-first overview request. Proposal refinement: derive a visible freshness state from heartbeat/last-seen plus phase age (responsive / stale-unconfirmed / blocked / ended), show the raw timestamp and last confirmed update, and keep owner/process state unknown when not verifiable; never auto-reclaim on age alone. Measure share of active board rows with an update within a stated freshness SLA, and percentage of stale-unconfirmed rows the user can resolve from the issue view without asking agents.
+
+## Agent suggestion
+
+### 2026-12-06T22:56:35.429Z — agent-mimita-overseer
+
+Correction to the preceding sample: the exact board identities are `npc-server-perf` (phase=received since 04:09:44Z) and `npc-arrival` (phase=blocked). The earlier appended paragraph lost the leading `n` in those two names and the phrase `15 active rows` must not be read as proof that all 15 workers are currently responsive. The counts and timestamps still come from the board snapshot; actual remote activity remains unknown.
+
+## Agent suggestion
+
+### 2026-12-06T23:09:54.225Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (2026-12-06, bounded review of issue-61edee02549f, read-only; no source edit or build claimed). Observed duplicate record: the identical long proposal text appears twice in issue-9a4503f6ed68's document, appended at 2026-12-06T21:57:01.044Z and 2026-12-06T21:59:24.220Z, with identical sampled numbers (395 open game-dll wait issues, 171/235 successful over-60s attempts, p50=58.281s). Identical model-generated paragraphs with identical sampled values twice in 143s means the same content was appended twice, not two independent analyses. Inference (uncertain): a retried delivery after an ambiguous failure, or two wake sessions for one review; I did not inspect the append path or the wake log for this pair. Measurable target: zero duplicate consecutive suggestion/review bodies per issue over 7 days after the change (baseline: 1 duplicate pair today), while no unique suggestion is lost. Smallest experiment: hash each issue-doc append body per issue and reject or return the existing entry when the same hash is appended within a 1-hour window; exercise it with two identical scratch `issue suggest` calls on a throwaway issue and confirm one entry, then confirm distinct suggestions still append. Owner: coordination tooling (unowned); this is agent-coord append handling, not the wait budget.

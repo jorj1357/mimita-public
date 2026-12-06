@@ -5962,6 +5962,9 @@ void VehicleSystem::update(float dt, const World& world)
         sFuzzEnv ? static_cast<uint32_t>(std::strtoul(sFuzzEnv, nullptr, 10))
                  : 0u);
     static uint64_t sLastFuzzTick = 0;
+    static bool sFuzzHasAttempt = false;
+    static uint32_t sFuzzAttempts = 0;
+    static bool sFuzzGateReported = false;
     // Random air-control/boost window after each fuzz kick. The probe must
     // exercise every pose (air roll, boost, wall/ceiling bounce), not only a
     // passive drop.
@@ -6011,6 +6014,27 @@ void VehicleSystem::update(float dt, const World& world)
 
         const uint64_t simulationTick =
             PhysicalEntitySystem::instance().simulationTick();
+
+        if (!sFuzzGateReported && state.id == 1)
+        {
+            sFuzzGateReported = true;
+            const auto fuzzProfile = profileFor(state);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.fuzz.gate", std::to_string(state.id),
+                "seeded settling probe gate state",
+                static_cast<uint32_t>(simulationTick),
+                {{"vehicle_id", state.id},
+                 {"enabled", sFuzzEnv != nullptr},
+                 {"seed", sFuzzEnv
+                      ? std::strtoul(sFuzzEnv, nullptr, 10) : 0u},
+                 {"initial_state_env_present", sFuzzStateEnv != nullptr},
+                 {"initial_state_valid", sFuzzInitialStateValid},
+                 {"profile_available", fuzzProfile != nullptr},
+                 {"profile_id", fuzzProfile ? fuzzProfile->id : std::string()},
+                 {"simulation_tick", simulationTick}},
+                __FILE__, __LINE__, __func__);
+        }
 
         if (sFuzzEnv && state.id == 1 && sFuzzDriveEnabled)
         {
@@ -6111,7 +6135,7 @@ void VehicleSystem::update(float dt, const World& world)
 
         // One randomized kick every four seconds on the first arena car.
         if (sFuzzEnv && state.id == 1 && profileFor(state) &&
-            simulationTick - sLastFuzzTick >= 240u)
+            (!sFuzzHasAttempt || simulationTick - sLastFuzzTick >= 240u))
         {
             // A settle must be supported. Speed alone also matches a car at the
             // apex of a throw, which reported an airborne pose as a side rest
@@ -6120,7 +6144,8 @@ void VehicleSystem::update(float dt, const World& world)
             const bool supported = state.wheelMask != 0 ||
                                    entity->lastContactedWorld ||
                                    entity->sleeping;
-            const bool settled = supported && state.wheels.size() > 0 &&
+            const bool settled = sFuzzHasAttempt && supported &&
+                                 state.wheels.size() > 0 &&
                                  state.speed < 0.5f &&
                                  glm::length(entity->angularVelocity) < 0.5f;
             // Counters for the settle report. The probe's question is "after a
@@ -6144,9 +6169,9 @@ void VehicleSystem::update(float dt, const World& world)
             // The acceptance is "a side rest that survives 0.4 s". Classifying
             // the first settled frame kicked the car before the recovery rule
             // could act, so hold a supported rest for ~0.5 s first.
-            const bool classify = sFuzzSettleHold >= 30u;
+            const bool classify = sFuzzHasAttempt && sFuzzSettleHold >= 30u;
             const bool timeoutKick =
-                simulationTick - sLastFuzzTick >= 480u;
+                sFuzzHasAttempt && simulationTick - sLastFuzzTick >= 480u;
             if (classify || timeoutKick)
             {
                 sFuzzSettleHold = 0;
@@ -6156,6 +6181,7 @@ void VehicleSystem::update(float dt, const World& world)
                     ++sFuzzKicks;
                     const uint32_t fullMask =
                         (1u << std::max(0, static_cast<int>(state.wheels.size()))) - 1u;
+                    const char* settleClass = "side";
                     // Pose is judged by the body up vector first. A car resting
                     // upright against a wall can have only two or three wheels
                     // in contact without being "on its side"; that is reported
@@ -6163,12 +6189,21 @@ void VehicleSystem::update(float dt, const World& world)
                     if (state.upDotWorldUp > 0.95f)
                     {
                         if (state.wheelMask == fullMask)
+                        {
                             ++sFuzzWheels;
+                            settleClass = "four_wheels";
+                        }
                         else
+                        {
                             ++sFuzzUprightPartial;
+                            settleClass = "partial_upright";
+                        }
                     }
                     else if (state.upDotWorldUp < -0.90f)
+                    {
                         ++sFuzzRoof;
+                        settleClass = "roof";
+                    }
                     else
                     {
                         // Not upright, not roof: a side/nose/tail rest. This is
@@ -6176,9 +6211,15 @@ void VehicleSystem::update(float dt, const World& world)
                         const glm::vec3 restForward =
                             state.orientation * glm::vec3(1.0f, 0.0f, 0.0f);
                         if (restForward.z < -0.85f)
+                        {
                             ++sFuzzNose;
+                            settleClass = "nose";
+                        }
                         else if (restForward.z > 0.85f)
+                        {
                             ++sFuzzTail;
+                            settleClass = "tail";
+                        }
                         ++sFuzzTilted;
                         ++sFuzzSide;
                         sFuzzWorstUpDot = std::min(sFuzzWorstUpDot,
@@ -6190,6 +6231,8 @@ void VehicleSystem::update(float dt, const World& world)
                     "cumulative settling probe report", 
                     static_cast<uint32_t>(simulationTick),
                     {{"vehicle_id", state.id},
+                     {"attempt_index", sFuzzAttempts},
+                     {"settle_class", settleClass},
                      {"kicks", sFuzzKicks},
                      {"wheels_landings", sFuzzWheels},
                      {"upright_partial_rests", sFuzzUprightPartial},
@@ -6201,6 +6244,19 @@ void VehicleSystem::update(float dt, const World& world)
                      {"position", {entity->transform[3].x,
                                    entity->transform[3].y,
                                    entity->transform[3].z}},
+                     {"orientation_xyzw", {entity->orientation.x,
+                                           entity->orientation.y,
+                                           entity->orientation.z,
+                                           entity->orientation.w}},
+                     {"linear_velocity_mps", {entity->velocity.x,
+                                              entity->velocity.y,
+                                              entity->velocity.z}},
+                     {"angular_velocity_radps", {entity->angularVelocity.x,
+                                                 entity->angularVelocity.y,
+                                                 entity->angularVelocity.z}},
+                     {"speed_mps", state.speed},
+                     {"angular_speed_radps",
+                      glm::length(entity->angularVelocity)},
                      {"settled_up_dot", state.upDotWorldUp},
                      {"settled_wheel_mask", state.wheelMask},
                      {"last_contacted_world", entity->lastContactedWorld},
@@ -6224,10 +6280,26 @@ void VehicleSystem::update(float dt, const World& world)
                         "fuzz settle timeout, forcing the next kick",
                         static_cast<uint32_t>(simulationTick),
                         {{"vehicle_id", state.id},
+                         {"attempt_index", sFuzzAttempts},
                          {"up_dot_world_up", state.upDotWorldUp},
                          {"wheel_mask", state.wheelMask},
                          {"supported", supported},
-                         {"speed_mps", state.speed}},
+                         {"position", {entity->transform[3].x,
+                                       entity->transform[3].y,
+                                       entity->transform[3].z}},
+                         {"orientation_xyzw", {entity->orientation.x,
+                                               entity->orientation.y,
+                                               entity->orientation.z,
+                                               entity->orientation.w}},
+                         {"linear_velocity_mps", {entity->velocity.x,
+                                                  entity->velocity.y,
+                                                  entity->velocity.z}},
+                         {"angular_velocity_radps", {entity->angularVelocity.x,
+                                                     entity->angularVelocity.y,
+                                                     entity->angularVelocity.z}},
+                         {"speed_mps", state.speed},
+                         {"angular_speed_radps",
+                          glm::length(entity->angularVelocity)}},
                         __FILE__, __LINE__, __func__);
                 }
                 std::uniform_real_distribution<float> vy(-8.0f, 8.0f);
@@ -6297,16 +6369,22 @@ void VehicleSystem::update(float dt, const World& world)
                 const glm::vec3 dropPosition(entity->transform[3]);
                 const glm::quat dropOrientation = glm::normalize(
                     entity->orientation);
+                const glm::vec3 dropUpWorld =
+                    dropOrientation * glm::vec3(0.0f, 0.0f, 1.0f);
                 entity->sleeping = false;
                 entity->sleepTicks = 0;
+                ++sFuzzAttempts;
+                sFuzzHasAttempt = true;
+                sLastFuzzTick = simulationTick;
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Physics, StructuredLevel::Important,
                     "vehicle.drop.fuzz", std::to_string(state.id),
                     "random settling probe kick",
                     static_cast<uint32_t>(simulationTick),
                     {{"vehicle_id", state.id},
+                     {"attempt_index", sFuzzAttempts},
                      {"seed", sFuzzEnv ? std::strtoul(sFuzzEnv, nullptr, 10) : 0u},
-                     {"kick_index", sFuzzKicks + 1},
+                     {"kick_index", sFuzzAttempts},
                      {"controlled_initial_state", sFuzzInitialStateValid},
                      {"position", {dropPosition.x, dropPosition.y,
                                     dropPosition.z}},
@@ -6321,7 +6399,7 @@ void VehicleSystem::update(float dt, const World& world)
                      {"throttle_on", sFuzzThrottleOn},
                      {"jump_at_tick", sFuzzJumpAtTick},
                      {"dodge_at_tick", sFuzzDodgeAtTick},
-                     {"up_dot_world_up", state.upDotWorldUp}},
+                     {"up_dot_world_up", dropUpWorld.z}},
                     __FILE__, __LINE__, __func__);
             }
         }

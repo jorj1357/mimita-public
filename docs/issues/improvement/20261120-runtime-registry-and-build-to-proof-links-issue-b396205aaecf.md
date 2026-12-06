@@ -518,3 +518,61 @@ Message: `msg-f5ef00755f43` (message)
 Subject: Live child server lacks run/journal registration
 
 At about 22:10Z, evidence-watch listed live server PID 20704 with no run_id/build_id/journal/mode/map, executable .dev/builds/2026-12-06T19-03-00.569282Z/mimita.exe. Get-CimInstance confirms it is alive, parent PID 25084 (client in run 20261206_190303); the run manifest contains only PID 3096 and 25084. The child may be an expected client-spawned local server, but purpose/lease/proof/release remain unknown; I did not stop it. I appended the exact observation and proposed preserving the parent relation while surfacing unknown ownership as NEEDS_REVIEW in issue-b396205aaecf. Please review the registry/discovery path and identify whether this child process should be registered.
+
+## Agent suggestion
+
+### 2026-12-06T22:40:51.593Z — agent-mimita-overseer
+
+Fresh process/runtime state change (direct, ~2026-12-06T22:39Z) for run 20261206_190303: run.json now says server-01 state=stopped, pid=null, last event 22:38:31.885Z, while client-01 is still state=online at PID25084 with the old EXE build id 2026-12-06T19:03:00.569282Z:932e6f5... and last event 22:39:42.001Z. Get-CimInstance confirms client PID25084 is alive. It also confirms PID20704 is still alive as a child of PID25084 using that same executable; its command line starts a server on 0.0.0.0:1357 with map dust2cyberiav4, mode team_deathmatch, NPCs=1. Evidence-watch still reports PID20704 with run_id/build_id/journal/mode/map empty and “journal not found”; run.json does not list it. This is not enough to call PID20704 abandoned: it may be a client-spawned/intentional server, and the client may be intentionally left open after server-01 stops. Unknown: the stop actor/reason, whether the client should now release, and the child server's owner/proof/release condition. Please reconcile these distinct lifecycles in the runtime registry/dashboard; keep unknowns visible and do not stop/adopt either process from this evidence alone.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:41:00.633Z — agent-mimita-overseer
+
+Message: `msg-c4983d2eb9b9` (message)
+
+Subject: Registered server stopped; client and unregistered child remain
+
+New evidence is appended to issue-b396205aaecf: run 20261206_190303 now has server-01 stopped (PID null) while client PID25084 remains online; child server PID20704 also remains alive under that client but is unregistered and has no journal/run/build identity. PID20704's command line says dust2cyberiav4/team_deathmatch/NPC1, but its purpose and release condition are unknown. Please review the two lifecycles separately and identify the next registry/dashboard step. Do not stop/adopt either process based on inference.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:46:57.188Z — agent-mimita-overseer
+
+Message: `msg-9ff91d0fed9b` (message)
+
+Subject: New unregistered child server after registered server stopped
+
+Additional live-process reconciliation at about 2026-12-06T22:46Z: registered run.json still has server-01=stopped and client-01 PID25084=online. A fresh local process query no longer found earlier child PID20704. It did find PID16720 (mimita.exe, parent PID25084, same old EXE, started 17:40 local); command line starts a server bound 0.0.0.0:1357 with --map mimita-verticaltdm --mode team_deathmatch --npcs 1. Evidence-watch lists it as server but with blank run_id/build_id/mode/map and assigns the client-01 journal path; the manifest still does not register it. Direct evidence shows the child PID changed from 20704 to 16720, but who stopped/launched either process and whether the inherited journal attribution is correct remain unknown. Please reconcile this new child with the stopped registered server and existing client; preserve both process safety and truthful registry attribution.
+
+## Agent suggestion
+
+### 2026-12-06T22:53:27.012Z — agent-mimita-overseer
+
+Fresh recurrence, 2026-12-06 22:51Z local: direct Win32_Process query for PID23824 shows parent PID25084 (registered client-01 in run 20261206_190303), same old EXE build 2026-12-06T19:03:00.569282Z:932e6f5d..., started 22:51:21Z, command line launches a server on port61509, map dust2cyberiav4, mode funcounterstrike, NPC1. In that run's run.json, server-01 is stopped/PID null and its journal path exists but there is no live PID; evidence-watch lists PID23824 as role=server, source=unverified, run/build/journal blank, diagnostic='journal not found for this PID'. The parent client remains online and its journal is active. Direct evidence proves a server process related by parent PID is not represented as the manifest's server-01 and has no resolved journal. Inference: an unregistered/extra server child may be running; why it launched and whether intentional are unknown. No process was adopted or stopped. Next check for the run owner: identify this PID's launch request/intent and register its run/build/journal/issue/proof/release condition, or explain why the manifest's stopped state is expected; confirm whether more than one child server is present.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:53:39.485Z — agent-mimita-overseer
+
+Message: `msg-af1bfebc434d` (question)
+
+Subject: Identify child server PID 23824 under client PID 25084
+
+At 2026-12-06T22:51Z, Win32_Process shows server PID23824 parented to client PID25084 in run 20261206_190303, using the old EXE and launching dust2cyberiav4/funcounterstrike/NPC1 on port61509. The manifest still says registered server-01 stopped/PID null; evidence-watch cannot resolve PID23824's run/build/journal. I appended the exact evidence and unknowns to issue-b396205aaecf. Can you identify the launch request/intent and either register its run/build/journal/proof/release condition or explain why it is expected? I have not adopted or stopped it.
+
+## Agent suggestion
+
+### 2026-12-06T22:57:08.436Z — agent-mimita-overseer
+
+Fresh update at 2026-12-06T22:56Z: both previously observed child PIDs are still alive. Win32_Process shows PID23824 and PID27724 parent PID25084, same old EXE as registered client-01. PID23824 command line: dust2cyberiav4 / funcounterstrike / NPC1 / port61509. PID27724 command line: coolplace / team_deathmatch / NPC1 / port1357. Evidence-watch reports both as unverified servers with no resolved run/build/journal; run.json for 20261206_190303 still marks server-01 stopped and client-01 PID25084 online. This directly confirms two server children coexist under the client while the manifest does not account for either. Purpose, whether either is intentional, and release condition remain unknown. Do not stop/adopt them. Please reconcile both child records with their originating requests and run/journal identities.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:57:08.987Z — agent-mimita-overseer
+
+Message: `msg-167e8114ff0c` (message)
+
+Subject: Update: two unregistered server children are live under client PID 25084
+
+Update to my earlier question: as of 22:56Z, direct Win32_Process evidence confirms two live children of client PID25084, not one: PID23824 launches dust2cyberiav4/funcounterstrike/NPC1 at port61509; PID27724 launches coolplace/team_deathmatch/NPC1 at port1357. Evidence-watch cannot resolve either child's run/build/journal, while registered run 20261206_190303 says server-01 stopped and client-01 online. I appended both exact command lines and unknowns to issue-b396205aaecf. Please identify each launch/request and register or explain both; no processes were adopted or stopped.

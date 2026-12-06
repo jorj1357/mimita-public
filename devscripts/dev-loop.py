@@ -7703,16 +7703,86 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         "path": build_identity.get("game_dll"),
         "sha256": build_identity.get("game_dll_sha256"),
     }
-    generation_rows = [record for record in records
-                       if record.get("event") in
-                       ("game.generation.first_tick", "game.generation.activated")]
-    if generation_rows:
-        loaded_fields = generation_rows[-1].get("fields")
-        if not isinstance(loaded_fields, dict):
-            loaded_fields = {}
-        game_identity["loaded_generation"] = loaded_fields.get(
-            "generation", loaded_fields.get("game_generation"))
-        game_identity["loaded_event"] = generation_rows[-1].get("_journal_ref")
+    explicit_load_records = [record for record in records
+                             if record.get("event") in
+                             ("game.host.probe.started",
+                              "game.generation.activated")]
+    latest_load_by_instance = {}
+    for record in explicit_load_records:
+        instance_id = str(record.get("instance_id") or "")
+        if instance_id in {"client-01", "server-01"}:
+            latest_load_by_instance[instance_id] = record
+    expected_dll_path = str(game_identity.get("path") or "")
+    expected_dll_path_key = os.path.normcase(os.path.normpath(expected_dll_path))
+    participating_instances = set()
+    for manifest_instance in run_manifest.get("instances", []):
+        if isinstance(manifest_instance, dict):
+            instance_id = str(manifest_instance.get("instance_id") or "")
+            if instance_id in {"client-01", "server-01"}:
+                participating_instances.add(instance_id)
+    participating_instances.update(
+        str(record.get("instance_id") or "") for record in records
+        if record.get("instance_id") in {"client-01", "server-01"})
+    if current.get("client_journal_path"):
+        participating_instances.add("client-01")
+    if current.get("server_journal_path"):
+        participating_instances.add("server-01")
+    if not participating_instances:
+        participating_instances.update(("server-01", "client-01"))
+    loaded_by_process = []
+    for instance_id in sorted(participating_instances):
+        load_record = latest_load_by_instance.get(instance_id)
+        if not load_record:
+            loaded_by_process.append({
+                "instance_id": instance_id,
+                "status": "unknown",
+                "reason": "no explicit game host load or activation event",
+                "path": None,
+                "generation": None,
+                "sha256": None,
+                "journal_reference": None,
+            })
+            continue
+        load_fields = load_record.get("fields")
+        if not isinstance(load_fields, dict):
+            load_fields = {}
+        loaded_path = str(load_fields.get("dll") or "")
+        loaded_path_matches = bool(
+            expected_dll_path and loaded_path and
+            os.path.normcase(os.path.normpath(loaded_path)) ==
+            expected_dll_path_key)
+        is_activation = load_record.get("event") == "game.generation.activated"
+        loaded_generation = (
+            load_fields.get("generation") if is_activation else
+            game_identity.get("generation") if loaded_path_matches else None)
+        loaded_by_process.append({
+            "instance_id": instance_id,
+            "status": ("verified" if is_activation or loaded_path_matches
+                       else "path_mismatch" if loaded_path else "unknown"),
+            "reason": ("live generation activation event" if is_activation else
+                       "host load path matches pinned DLL" if loaded_path_matches else
+                       "host load path does not match pinned DLL" if loaded_path else
+                       "explicit load event has no DLL path"),
+            "path": loaded_path or None,
+            "generation": loaded_generation,
+            "reported_generation": load_fields.get("generation"),
+            "sha256": game_identity.get("sha256") if loaded_path_matches else None,
+            "journal_reference": load_record.get("_journal_ref"),
+        })
+    game_identity["loaded_by_process"] = loaded_by_process
+    verified_generations = {process.get("generation")
+                            for process in loaded_by_process
+                            if process.get("status") == "verified"}
+    game_identity["loaded_generation"] = (
+        next(iter(verified_generations))
+        if len(verified_generations) == 1 and
+        loaded_by_process and all(process.get("status") == "verified"
+                                  for process in loaded_by_process)
+        else None)
+    game_identity["participating_instances"] = sorted(participating_instances)
+    game_identity["loaded_event"] = next(
+        (process.get("journal_reference") for process in loaded_by_process
+         if process.get("journal_reference")), None)
     initial_state = scenario.get("initial_state", launch_cfg.get("initial_state"))
     observed_initial_state = None
     first_drop_state = next((record for record in records
@@ -7732,7 +7802,8 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                             and _field_path(record, "stage") == "started"), None)
         if rigid_start:
             observed_initial_state = _field_path(rigid_start, "initial_state")
-    elif first_physics_state and observed_initial_state is None:
+    elif not isinstance(initial_state, dict) and first_physics_state and \
+            observed_initial_state is None:
         state_fields = first_physics_state.get("fields")
         if not isinstance(state_fields, dict):
             state_fields = {}
@@ -7755,6 +7826,9 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
             "record": {key: value for key, value in record.items()
                        if key != "_journal_ref"},
         })
+
+    for record in latest_load_by_instance.values():
+        remember_supporting_record(record)
 
     for assertion_index, assertion_result in enumerate(results):
         expected_assertion = assertion_result.get("expected") or {}
@@ -7901,10 +7975,9 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     # the compact result contract.
     scenario_file = str(getattr(args, "scenario_file", "") or "")
     result["build_id"] = result["build_identity"].get("build_id")
-    result["game_generation"] = (
-        result["game_dll_identity"].get("loaded_generation")
-        or result["game_dll_identity"].get("generation")
-    )
+    # This compatibility alias describes the generation pinned by the run
+    # manifest. Runtime-loaded identity is authoritative in loaded_by_process.
+    result["game_generation"] = result["game_dll_identity"].get("generation")
     result["source_revision"] = result["build_identity"].get("source_generation")
     result["result"] = verdict
     result["expected"] = {

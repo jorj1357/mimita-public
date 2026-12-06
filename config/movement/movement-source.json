@@ -225,9 +225,9 @@
     // ground friction.
     //
     // Matches the fast Source preset.
-    "dash_grace_seconds": 1.0,
+    // "dash_grace_seconds": 1.0,
     // "dash_grace_seconds": 0.01,
-    // "dash_grace_seconds": 0.2,
+    "dash_grace_seconds": 0.2,
     // "dash_grace_seconds": 99.0,
     // "dash_grace_seconds": 0.1,
 

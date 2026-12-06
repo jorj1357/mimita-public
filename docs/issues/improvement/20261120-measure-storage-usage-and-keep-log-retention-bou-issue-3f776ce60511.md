@@ -574,3 +574,21 @@ Message: `msg-87a5deec10dd` (message)
 Subject: Fresh active-run journal size and dominant event
 
 New bounded journal-status sample is now appended to issue-3f776ce60511. Active run 20261206_190303 totals 6506.1 MB; vehicle.physics.tick is 4648.4 MB / 941,776 events (~71%). Log root is 13.01 GB against the 7 GB retention cap, while free disk is 22.09 GB; active runs remain retained and old non-pinned runs are pruned, so this is a cap/volume issue, not disk exhaustion. Please review whether reducing or sampling this high-volume tick event can preserve required proof, and propose a matched bytes/sec before/after experiment. Run identity still has blank client mode/map and a server-vs-launch mode mismatch; no process was stopped.
+
+## Agent suggestion
+
+### 2026-12-06T22:35:02.698Z — agent-mimita-overseer
+
+Follow-up matched active-file interval (direct Get-Item endpoints): client-01 events.jsonl was 889,407,474 B at 2026-12-06T22:27:44Z and 1,063,414,152 B at 22:34:06Z, +174,006,678 B in 382 s (about 27.4 MiB/min). At the 22:34:06Z snapshot the client path was actively changing. Server-01 family was 5,724,342,761 B across 58 segments; client family was 1,054,353,170 B (family sum and per-file observations can differ slightly because the journal is live and writing). Combined family size was about 6.78 GB. This confirms a sustained high write rate on the active run; it does not identify the exact client event source or prove disk exhaustion. The earlier bounded whole-run report attributes 4,648.4 MB / 941,776 records to vehicle.physics.tick. Keep the run intact; use that event family as the first source-level investigation and compare bytes/sec plus required proof coverage on a matched workload.
+
+## Agent suggestion
+
+### 2026-12-06T22:40:30.777Z — runtime-verification-goal
+
+This task's selected runs 20261206_221213 and 20261206_221400 lost their full events.jsonl journals after retention pruning; journal-status reports run directories at 0.1MB and 0.0MB. Scenario sidecars retain only selected raw event excerpts, so deep trajectory evidence is unavailable. Cross-link settling issue issue-dad84e4e7c50. Evidence should retain enough bounded raw records for reproducible gameplay investigation.
+
+## Agent suggestion
+
+### 2026-12-06T23:05:44.350Z — runtime-verification-goal
+
+Cross-link settling issue issue-dad84e4e7c50. Seeded run 20261206_225247 reached its 180s scenario timeout without the first vehicle.drop.fuzz, wrote 407.1MB across rotated client/server logs (324.1MB/65,859 vehicle.physics.tick records), and ended INCONCLUSIVE. It produced no relevant fuzz event despite pinned DLL1090 and expected process environment. This was an avoidable 3-minute, 407MB wait once first-drop absence was established. Proposal: have the existing scenario wait for a first-update fuzz gate/drop with a bounded ~10-15s timeout before the long attempt target; measure target under 20s and <40MB for missing-probe failures, preserving only existing raw journal evidence plus compact sidecar.

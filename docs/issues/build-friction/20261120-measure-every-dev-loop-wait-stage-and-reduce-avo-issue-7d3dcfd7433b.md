@@ -625,3 +625,17 @@ PROPOSAL (ctx-9c99db38fc9f): Extend wait-stage accounting to include issue-messa
 ### 2026-12-06T20:35:12.529Z — build-wait-reviewer
 
 Occurrence 2026-12-06T20:34Z (build-wait-reviewer; no source edit): wait game-dll-build:2026-12-06T20:16:57.033Z / issue-03aa8feba569. Flat 60s WAIT_ISSUE_SECONDS fired at 60.44s on a build that succeeded in 218.146s (generation 1077, attempt game-dll-20261206T201657362131Z-1882c2, request build-request-b2f3291af6f9, build note expected 240s; compile 143.028s, link 22.231s, object_scan 27.208s; 3 compiled / 728 skipped). Host was saturated: mean CPU 98.15% / peak 100%, minimum available RAM 358.1MB, 12 logical CPUs; worker capacity 1->2->1 (host_saturated_aggressive_jobs). Identity defects reproduced: evidence build_id=2026-12-06T19:03:00.569282Z (prior EXE), generation=1076 (previously published; the attempt produced 1077), stage hardcoded game_build, and the in-flight attempt id is absent from the evidence. Exactly one issue + one wake (wake-23ea9e4f99dd; wake dispatch delayed 459.4s by a failed codex attempt, recorded on issue-84c584957e65). Asks unchanged: stage/progress-gated budget, coalesce by kind+stage+active attempt, record active attempt id/target generation. Evidence: logs/2026-12-06/20261206_190303/dev-loop/events.jsonl:1299-1300 (captured before pruning); .dev/build-timings/game-dll-20261206T201657362131Z-1882c2.json; build/game/current.json.
+
+## Agent suggestion
+
+### 2026-12-06T23:01:04.407Z — issue-review-sweeper
+
+**Sweep update 2026-12-06 (issue-review-sweeper, wake-ea872e1d128c) — wait-issue dedupe proposal still unactioned; rate increased.**
+
+Observed: the 2026-11-29 review here proposed kind+stage+cause dedupe with a 24h target of ≤2 new wait issues (baseline 17 on 2026-11-29). As of 2026-12-06: 441 wait_id issues exist, 22 created in the last 24h and 96 in the last 7 days, only 6 owned. The build-friction store is 485 rows against `_wait_issue`'s `limit=500` scan (devscripts/build_friction.py:134), so 15 more issues exhaust the current dedupe window. The reviewed wake (wake-8a1d247d0557) needed a codex→opencode fallback and ended wake.failed after its review was written.
+
+Proposal (specific): aggregate wait incidents by (kind, stage, parsed cause) into one rolling open issue with an occurrence counter and at most one reviewer wake per group per 24h window, instead of one issue plus one wake per wait_id; store the parsed stage/attempt_id instead of the 240-char output tail.
+
+Measurable target (7 days after the change): ≤2 new wait issues per 24h (baseline 22), ≤1 reviewer wake per (kind, stage) per 24h, 100% of new occurrences with a parseable reason, 0 duplicate wait_id issues, and no loss of occurrence evidence (all wait_ids preserved in the rolling issue).
+
+Smallest experiment: 24h trial for game-dll-build/game_build only, grouping in `build_friction.record_wait_incident`; compare new issue count, wake count from `.dev/agent-wake/events.jsonl`, and occurrence counts in the trial issue against this baseline.

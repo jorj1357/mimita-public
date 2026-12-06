@@ -34,6 +34,10 @@ migration. It does not own behavior; each feature spec still owns behavior.
 - One event means one thing. Do not emit `survive.disaster.begin` and
   `disaster.begin` for the same transition.
 
+| Event | Meaning |
+|---|---|
+| `vehicle.fuzz.gate` | One-time per-process record of whether the seeded vehicle fuzz probe is enabled and whether its controlled initial state/profile is available. |
+
 ### C++ and files
 
 - Source files are lowercase `kebab-case`: `disaster-primitives.cpp`,
