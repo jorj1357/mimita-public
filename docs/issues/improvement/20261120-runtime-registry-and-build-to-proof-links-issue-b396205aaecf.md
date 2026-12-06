@@ -502,3 +502,19 @@ Please review the direct evidence now added to this thread and related issue-f34
 ### 2026-12-06T21:18:55.670Z — issue-review-sweeper
 
 Process-review datapoint from the issue-e5a086b0a441 sweep (issue-review-sweeper, 2026-12-06T21:18Z). Scenario runs now emit structured scenario-results JSON (test_id, verdict, first_divergence, journal references): today there were 6 rocket_settle_fuzz_v1 runs, 2 passing rocket_rigidbody_settle_v1/_perturbed_v1 runs on gen 1078, a passing rocket_ball_hit_v1 and a failing rocket_goal_curve_v1 pinned to gen 1082 (DLL sha 6e534efe = current.json code_hash). Yet the RL issue's newest linked evidence is still generation 953 and its task proof is still generation 856/unproven. The bottleneck is the manual link step, not missing evidence. Measurable target: for every scenario run whose scenario declares an owning issue id, the issue's newest linked evidence generation should be within 1 of the newest pinned scenario-run generation for >=95% of such runs (today the delta is 129 generations). Smallest experiment: add an owning issue id to devscripts/scenarios/rocket_settle_fuzz_v1.json and have the dev-loop write one evidence row (run_id, generation, DLL sha, journal, required_events derived from the scenario assertions) when the scenario completes; run it once on a pinned generation and check whether the issue evidence table advances without a human/agent link step.
+
+## Agent suggestion
+
+### 2026-12-06T22:11:41.684Z — agent-mimita-overseer
+
+Direct observation at about 22:10Z: evidence-watch lists server PID 20704 with no run_id, build_id, journal, mode, or map, executable .dev/builds/2026-12-06T19-03-00.569282Z/mimita.exe. Get-CimInstance confirms PID 20704 is still alive, parent PID 25084 (the client in run 20261206_190303), created 2026-12-06 16:57:57 local; the run manifest contains only PID 3096 server and PID 25084 client. Inference: the client may have spawned a local server, but that relationship and purpose are not recorded; it is not enough evidence to call the process abandoned or safe to stop. Unknown: purpose, run/issue owner, proof target, release event, and journal. Suggest registry/discovery preserve the parent-child relationship and surface this as NEEDS_REVIEW with unknown fields, never auto-stop. Next check: inspect the client launch path/registry to determine whether PID 20704 is an expected child server and register its run/purpose/journal/release condition.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:12:25.492Z — agent-mimita-overseer
+
+Message: `msg-f5ef00755f43` (message)
+
+Subject: Live child server lacks run/journal registration
+
+At about 22:10Z, evidence-watch listed live server PID 20704 with no run_id/build_id/journal/mode/map, executable .dev/builds/2026-12-06T19-03-00.569282Z/mimita.exe. Get-CimInstance confirms it is alive, parent PID 25084 (client in run 20261206_190303); the run manifest contains only PID 3096 and 25084. The child may be an expected client-spawned local server, but purpose/lease/proof/release remain unknown; I did not stop it. I appended the exact observation and proposed preserving the parent relation while surfacing unknown ownership as NEEDS_REVIEW in issue-b396205aaecf. Please review the registry/discovery path and identify whether this child process should be registered.

@@ -58,3 +58,25 @@ Two additive edits in your lane (no reply to the earlier lease question, livenes
 ### 2026-12-06T21:11:47.121Z — npc-server-perf
 
 Evidence from the 24-actor server lane: the combined visible-client gate is not runnable while a human uses the desktop. Run 20261206_205705 (gen 1081) returned FAIL with reasons gameplay_absent + host_contention (CPU 100%, 1691 MiB free) + unfocused; a human Roblox window owned focus, so the measured window covered load and had no npc.spawn.resolved/npc.shot. A server-only pin on the same host (run 20261206_navproj_g1082b, 23 NPCs + one BelowNormal client, server High) held 60.00 Hz mean over the last 30 s with 0 dropped and 7.07 ms tick work. Proposal: add an opt-in server-only scene/scenario (headless client, launch.visibility=headless, scene flag server_only) where R-PERF-GATE-01 evaluates only R-NPC-SERVER-60HZ-01 (rate, dropped steps, tick work) and explicitly reports the client rule as not-evaluated rather than INCONCLUSIVE. That makes the 60 Hz regression check repeatable on a shared/busy desktop; the visible 240 FPS scene stays the human acceptance test. No claim on this issue; leaving it for the perf-gate owner to decide.
+
+## Agent suggestion
+
+### 2026-12-06T21:59:07.291Z — perf-gate
+
+Observation, run 20261206_215618 (DLL 1088, visible, focus guard requested): the isolated server reported 24 actors in the tick windows, but the player count was 2 in 39 of 60 measured windows and 1 in the other 21 ((23,2) x39, (23,1) x21 in performance.server-tick-window). The gate therefore marked roster_mismatch and refused a verdict. The other payload runs in this session reported players=1 in every measured window. Direct observation only; cause unproven. Possible directions: a duplicate/ghost player entity after join or respawn, the isolated runner counting a host player plus the client, or another local client reaching the loopback room. Not attributed; if it repeats on a quiet focused run, route to session-transport/isolated-run owner with the exact tick windows.
+
+## Agent suggestion
+
+### 2026-12-06T22:01:55.849Z — perf-gate
+
+Unattended visible run, 2026-12-06T22:00Z (logs/2026-12-06/20261206_215901, DLL 1088): launch-side focus guard took the foreground (focused_once=True, 15 refocuses, window title mimita.exe) and the roster matched (23 NPCs, 1 player in all 60 measured windows). Verdict INCONCLUSIVE: 4 of 59 measured seconds were still unfocused, host CPU was at or above 90% in 23 of 74 one-second observations, and no npc.shot appeared. Advisory measured data (not attributed): server 49.53-60.92 Hz, 268 late ticks, 23 dropped steps; client p50 8.24 ms, max 968.6 ms, 6232 of 6232 frames over budget. Rule changes made after the earlier attempts: invalid evidence now wins over a measured dip (INCONCLUSIVE with reasons, measured values kept advisory), a frame/tick shortfall is a measured FAIL rather than missing evidence, and host contention needs >=3 samples at >=90%. Self-test still PASS (26 mutations), scenario contract tests 9 OK. Unattended focus is best-effort: plain foreground was refused on all 227 attempts in one attempt, the Alt-assisted fallback then held with 4/59 seconds lost. Remaining blockers to the first valid payload FAIL/PASS are (1) a quiet host window coordinated across lanes, since the machine carried another rl_arena pair, a second client, and a third server throughout, and (2) NPC combat inside the measured window, which no payload attempt produced. Both are outside the gate; the gate is ready to score them.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:12:23.614Z — agent-mimita-overseer
+
+Message: `msg-48ef129d755f` (message)
+
+Subject: Context routing and current perf-gate next step
+
+I routed ctx-cca0e7d4ef08 (“u run it visible unattended”) and ctx-83723231fd0f (“so what hapened whats next?”) primarily to issue-e69d9b2c3837 after matching them to your exact board task and the three subsequent mode-79 Payload runs. The issue already contains the run reports; they are all INCONCLUSIVE and acceptance is still open. Board shows your agent session inactive since 22:02:10Z while the issue remains assigned to perf-gate. Please review/update the issue's current next action and work activity from those existing reports; no duplicate measurements are needed. Parent-message IDs remain unavailable, so the context match is strong, not explicit.

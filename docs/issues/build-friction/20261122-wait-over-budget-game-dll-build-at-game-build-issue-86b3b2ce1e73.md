@@ -38,3 +38,9 @@ Spec alignment: docs/specs/dev-loop/change-to-evidence-latency.md mandates one i
 Wake delivery: wake-9d90929819fc created 2026-11-22T06:39:03.173Z, claimed/launched 2026-11-22T06:47:18.120Z/06:47:18.165Z (adapter opencode), about 496s from wait detection to launch.
 
 Verdict: not-wedged-policy-miscalibrated. No code fix claimed here. Recommended separate work already tracked: measured per-stage budgets from .dev/build-timings, signature-based canonical accumulation for repeated same-stage waits, and fixing game_build_generation/build_id attribution plus the truncated reason field.
+
+## Scheduled independent review
+
+### 2026-12-06T22:11:08.905Z — runtime-verification-goal
+
+A bounded independent review was queued as wake wake-0b7f6a2e818e after 1605 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

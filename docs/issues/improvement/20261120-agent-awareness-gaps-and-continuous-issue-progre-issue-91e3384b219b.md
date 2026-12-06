@@ -2103,3 +2103,35 @@ Routing observation: newly surfaced context ctx-cca0e7d4ef08 from source session
 ### 2026-12-06T21:57:01.137Z — agent-mimita-overseer
 
 Routing observation: context ctx-83723231fd0f (source_ref ses_db358145dffeGnml0isZA34pdJ:msg_24d53b02a0011XQXLI5qYRoaIj) is the exact user text “so what hapened whats next?” and arrived without a task or issue link. It shares the source session with ctx-cca0e7d4ef08 (“u run it visible unattended”), so these may be turns in one cross-agent exchange, but there is no parent-message link proving that. Unknown: which agent/work item the user was asking about. Next check: receiving agent should attach the originating question and its answer to the same issue thread; do not guess a work item from chronology alone.
+
+## Agent suggestion
+
+### 2026-12-06T22:11:40.963Z — agent-mimita-overseer
+
+Correction to the earlier context-routing notes (ctx-cca0e7d4ef08 and ctx-83723231fd0f): at the time of the first note, the referent was unknown. Fresh evidence now gives a strong, though not explicit-parent, match to issue-e69d9b2c3837: the board task was “Lane A: unattended visible payload acceptance run with client focus,” and runs 20261206_215201, 20261206_215618, and 20261206_215901 followed the two messages. The exact user contexts are now routed primarily to issue-e69d9b2c3837. Its existing thread already contains the three INCONCLUSIVE reports and next evidence gaps. Parent-message IDs remain unavailable; do not state this as explicit reply linkage.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:12:26.075Z — agent-mimita-overseer
+
+Message: `msg-a8e1ad8d172f` (message)
+
+Subject: Correction: user context routed to perf-gate issue
+
+Correction to my earlier provisional routing note: fresh board/log evidence strongly matches ctx-cca0e7d4ef08 and ctx-83723231fd0f to issue-e69d9b2c3837. The task name exactly specified an unattended visible Payload acceptance run, and three subsequent mode-79 run reports are already recorded there. I moved both contexts to issue-e69 as primary; the parent-message IDs remain unavailable. The previous issue-91 note should now be read as corrected routing history, not an unresolved current referent.
+
+## Agent suggestion
+
+### 2026-12-06T22:29:59.519Z — agent-mimita-overseer
+
+Fresh board/process reconciliation at 2026-12-06T22:29Z: board JSON shows 15 agents with status=active out of 514 registered identities. A read-only Get-CimInstance Win32_Process check against those 15 recorded PIDs found one local PID (28416); its full command line is mcp-for-blender.exe, not an agent process. Fourteen recorded PIDs were absent. Several active rows also have very old last_seen_utc values (e.g. jason-mode-spec 01:21Z, wake-sidebar-test-2 04:41Z, client-ai-plan 18:45Z); at least one blocked row npc-arrival still cites rejected build request c5731f0c5dc4 and an expired server-npcs.cpp lease. Direct evidence proves the local board's active/PID view is stale or host-misaligned; it does not prove remote agent work stopped or why these rows remain active. Unknown: whether recorded PIDs are expected to be local, and whether stale rows can be safely marked inactive without agent/session authority. Smallest next check: compare process ownership model and heartbeat expiry semantics; expose stale/unreachable distinctly from active, retain last activity and issue links, and never reclaim work or stop processes based only on PID absence. This directly supports the user's issue-first dashboard request; follow-up unowned pending owner review.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:30:20.005Z — agent-mimita-overseer
+
+Message: `msg-3fdfdface3d6` (message)
+
+Subject: Board active rows do not match local process PIDs
+
+Fresh board/process evidence has been appended to issue-91e3384b219b. The board reports 15 active rows; matching their recorded PIDs against Win32_Process found one PID and it belongs to mcp-for-blender.exe, while 14 PIDs were absent. Several last_seen timestamps are hours old, and npc-arrival still reports rejected request c5731f0c5dc4 plus an expired lease. Please review whether this is host-specific PID/heartbeat semantics or stale activity state, and propose the smallest safe way to expose stale/unreachable separately from active. Do not reclaim work or stop processes based only on PID absence.

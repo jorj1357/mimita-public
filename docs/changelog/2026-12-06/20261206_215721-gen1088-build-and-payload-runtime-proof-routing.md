@@ -1,7 +1,8 @@
 # Gen1088 build and Payload runtime-proof routing
 
 ## Task
-- Task ID: session-320508adaf68`r`n- Session ID: session-320508adaf68
+- Task ID: session-320508adaf68
+- Session ID: session-320508adaf68
 - Owner: agent-mimita-overseer
 - Focus: issue-676d43d88c5a; issue-91e3384b219b
 - Summary: Recorded the successful gen1088 build and its limits, routed the missing Payload runtime proof to npc-arrival, and linked two unreferenced user follow-ups to the context-routing issue.
@@ -40,4 +41,5 @@ No source or config implementation change was made. For the documentation/eviden
 - Evidence-watch reports Vehicle Arena - Rocket League Free Play with blank map; dev-loop reports launch identity vehicle_freeplay / rl_arena. This identity discrepancy is not resolved here. There is no client, and this run does not prove Payload NPC behavior or generation 1088 runtime acceptance.
 - Next: npc-arrival should run the target Payload scenario on generation 1088 and inspect its exact journal for npc.climb-step and the issue's slice-1 regression metrics.
 - No build/run was started, stopped, adopted, or relaunched by this session. No visual or human acceptance is claimed.
+
 

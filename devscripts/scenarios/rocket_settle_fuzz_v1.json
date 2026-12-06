@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "rocket_settle_fuzz_v1",
-  "description": "Random settling probe: the car is thrown with random velocity, random spin, and a window of random air roll and boost. Every supported body that comes to rest must rest on all four wheels (up_dot > 0.95, full wheel mask) or its roof (up_dot < -0.90), never balanced on an edge, corner, or side for more than 0.5 s. Settled means speed < 0.5 m/s and angular speed < 0.5 rad/s. Out-of-arena throws are respawned and counted as escapes.",
+  "description": "Seeded controlled-state settling probe. Each attempt begins at the configured position, orientation, linear velocity, and angular velocity. The configured seed selects a reproducible recovery-control sequence (air roll, boost, jump, and dodge timing); the explicit initial state overrides sampled kick and spin vectors. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Four-wheel or roof rests are allowed; any side, edge, corner, or partial upright rest fails. Unsupported attempts time out after 480 ticks; out-of-arena attempts respawn and count as escapes.",
   "launch": {
     "launch_mode": 65,
     "map": "rl_arena",
@@ -93,7 +93,7 @@
     }
   ],
   "timeout_seconds": 180,
-  "expected_behavior": "Random settling probe: the car is thrown with random velocity, random spin, and a window of random air roll and boost. Every supported body that comes to rest must rest on all four wheels (up_dot > 0.95, full wheel mask) or its roof (up_dot < -0.90), never balanced on an edge, corner, or side for more than 0.5 s. Settled means speed < 0.5 m/s and angular speed < 0.5 rad/s. Out-of-arena throws are respawned and counted as escapes.",
+  "expected_behavior": "Seeded controlled-state settling probe. Each attempt begins at the configured position, orientation, linear velocity, and angular velocity. The configured seed selects a reproducible recovery-control sequence (air roll, boost, jump, and dodge timing); the explicit initial state overrides sampled kick and spin vectors. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Four-wheel or roof rests are allowed; any side, edge, corner, or partial upright rest fails. Unsupported attempts time out after 480 ticks; out-of-arena attempts respawn and count as escapes.",
   "seed": 7,
   "initial_state": {
     "kind": "controlled_edge_settling",

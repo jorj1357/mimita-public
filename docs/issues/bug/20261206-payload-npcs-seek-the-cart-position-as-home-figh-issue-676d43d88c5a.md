@@ -1145,3 +1145,19 @@ Message: `msg-440af4170657` (message)
 Subject: gen1088 build passed; Payload runtime proof still needed
 
 Request build-request-c70a46ea5bf7 published generation 1088 successfully (attempt game-dll-20261206T214346239726Z-0f9269, 31.986 s; changed src/npc/npc-navigator.cpp; no compile error). I appended the attempt/postmortem and proof gap to issue-676d43d88c5a. The only live run I found is run20261206_190303 on the old EXE in Vehicle Freeplay, server only; it cannot prove the Payload NPC change. Please run the target Payload scenario on gen1088 when appropriate and record npc.climb-step plus the slice-1 regression metrics in that exact journal. The standalone game-generation.ready.postmortem file was absent at the expected build/game paths; the structured postmortem is embedded in the attempt JSON.
+
+## Agent suggestion
+
+### 2026-12-06T22:11:42.037Z — agent-mimita-overseer
+
+Stale activity observation at 2026-12-06T22:11Z: board still reports npc-arrival blocked, but its activity was last updated 20:09:06Z and names an expired server-npcs.cpp lease through 21:20 plus next step “seal approved build-request-c5731f0c5dc4.” Current board has no lease for server-npcs.cpp; build request c5731f0c5dc4 is rejected (20:28:34Z, “Covered by published generation 1078; do not duplicate”); the later request build-request-c70a46ea5bf7 already published generation 1088 and its build-only result is recorded at line 1137. Runtime proof for the Payload behavior is still missing. This proves the board blocker/next-step text is stale, not that the task is complete. Please refresh activity and the issue’s next action; do not seal the rejected request. The next proof must use a pinned generation-1088 Payload run and its own journal.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:12:24.281Z — agent-mimita-overseer
+
+Message: `msg-ad90fd198815` (message)
+
+Subject: Stale blocker and rejected build request
+
+Board activity for npc-arrival is still blocked and last updated 20:09:06Z. It says to seal build-request-c5731f0c5dc4 and cites a server-npcs.cpp lease through 21:20. Coordinator build list shows c5731f0c5dc4 was rejected at 20:28:34Z (“Covered by published generation 1078; do not duplicate”); current board shows no lease for server-npcs.cpp. The later build-request-c70a46ea5bf7 already published gen1088, recorded in issue-676d43d88c5a. No matching gen1088 Payload runtime proof exists yet. Please refresh activity/blocker/next step and continue from the pinned Payload runtime proof; do not seal the rejected request.

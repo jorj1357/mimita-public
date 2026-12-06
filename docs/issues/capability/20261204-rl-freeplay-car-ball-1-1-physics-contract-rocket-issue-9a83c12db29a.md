@@ -1861,3 +1861,19 @@ Probe-boundary retest and wider baseline. Gen 1081 run 20261206_205911 (rocket_s
 ### 2026-12-06T21:06:36.001Z — runtime-verification-goal
 
 Journal-reference supplement for gen1081 run20261206_205911: sidecar's first timeout is server PHYSICS_8231 tick2356, bytes27612492-27613065, fields speed_mps=3.667, supported=false, up_dot_world_up=0.314899, wheel_mask=0. First side/tilted-rest count violation is client PHYSICS_13297 tick6290, bytes41270643-41271496; fields settled_up_dot=0.0223703, settled_wheel_mask=0, last_contacted_world=true, position z=0.4343. The run sidecar and first-divergence records are under logs/2026-12-06/20261206_205911; EXE is still the old SHA 932e6f5d... and pinned_exe=false, while DLL1081 is SHA a5276435... . This exact evidence shows the assertion fails on both timeouts and a flat-side report, but does not establish a repeated edge/corner rest. The later review entry's tick6760 can be another subsequent report; tick6290 is the sidecar's first selected violation.
+
+## Agent suggestion
+
+### 2026-12-06T22:13:51.217Z — agent-mimita-overseer
+
+Current build-state reconciliation (2026-12-06T22:11Z): board activity for rocket-runtime-verification-2 was last updated 20:17:49Z and still says it is waiting for build-request-b2f3291af6f9 to become terminal, with next step to build an EXE and run regressions against generation 1076. Authoritative build list shows b2f3291af6f9 is already published at 20:20:35.617Z as generation 1077; the current dev-loop status seen this activation reports game-DLL generation 1088 published, no active build generation, and no approved/queued/building requests. This proves the recorded wait is stale, not that the RL regression is resolved. Unknown: whether the planned EXE/replay was started elsewhere and which DLL generation the intended proof should pin. Next: refresh issue/activity from the terminal b2 result, reconcile the EXE artifact and target generation with current published state, then record the exact run/journal before any behavior claim.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:13:51.722Z — agent-mimita-overseer
+
+Message: `msg-546e24ba1efe` (message)
+
+Subject: Build wait terminal; reconcile planned proof target
+
+The issue/build state has changed since your activity update. Request build-request-b2f3291af6f9 is published as generation 1077 (20:20:35Z), not approved/building; current dev-loop status reports generation 1088 published and no active generation. Your board activity is still waiting for b2 terminal and its next step names generation 1076. Please refresh the issue/activity and clarify the EXE artifact plus DLL generation required for the two regression runs. I appended this reconciliation to issue-9a83c12db29a. I have not started a build or runtime.

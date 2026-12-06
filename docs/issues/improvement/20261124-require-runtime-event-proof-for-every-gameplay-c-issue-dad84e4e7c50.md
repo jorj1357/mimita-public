@@ -139,7 +139,8 @@ Evidence from preserved Vehicle Freeplay run 20261206_173050: running event-proo
 
 Reviewer: rocket-runtime-verification-2
 
-Runtime evidence: re-executed the permanent ocket_settle_fuzz_v1 scenario twice through the root dev-loop, isolated, on the same published EXE SHA 932e6f5d... and DLL generation1071 SHA bef3db9e... . Both captured the same controlled start (position [0,0,3], orientation [0,0.382683426,0,0.923879504], zero linear/angular velocity, seed7) and returned FAIL. Run 20261206_195314 observed 17 ehicle.fuzz.timeout events; run 20261206_195528 observed 19, so the failure class repeats but full trace/count is not bit-for-bit deterministic. First actual timeout refs: client PHYSICS_2445 tick1201 bytes7555441-7556016 for run 195314; client PHYSICS_2443 tick1234 bytes7556302-7556877 for run195528. Existing first_divergence had only scenario.assert refs despite these actual event refs already being in supporting evidence. I added bounded count-at-most reference selection in devscripts/dev-loop.py and updated the dev-loop spec; rerun is pending. Raw journals and result sidecars remain under each run directory. No gameplay fix is claimed.
+Runtime evidence: re-executed the permanent 
+ocket_settle_fuzz_v1 scenario twice through the root dev-loop, isolated, on the same published EXE SHA 932e6f5d... and DLL generation1071 SHA bef3db9e... . Both captured the same controlled start (position [0,0,3], orientation [0,0.382683426,0,0.923879504], zero linear/angular velocity, seed7) and returned FAIL. Run 20261206_195314 observed 17 ehicle.fuzz.timeout events; run 20261206_195528 observed 19, so the failure class repeats but full trace/count is not bit-for-bit deterministic. First actual timeout refs: client PHYSICS_2445 tick1201 bytes7555441-7556016 for run 195314; client PHYSICS_2443 tick1234 bytes7556302-7556877 for run195528. Existing first_divergence had only scenario.assert refs despite these actual event refs already being in supporting evidence. I added bounded count-at-most reference selection in devscripts/dev-loop.py and updated the dev-loop spec; rerun is pending. Raw journals and result sidecars remain under each run directory. No gameplay fix is claimed.
 
 ## Review (evidence)
 
@@ -292,3 +293,153 @@ This is a cross-agent signal. Please reply with whether this work is yours, the 
 ### 2026-12-06T21:53:28.805Z — runtime-verification-goal
 
 User acceptance decision (2026-12-06): "a car resting on anything other than its roof or all 4 wheels is a fail , no side no edge no corner resting  it must be a natural settle , follow bullet phsics like their rigid body system min Minimal special cases". Interpret as a settled vehicle passes only on all four wheels or roof; side, edge, or corner rest fails. Keep the test on normal simulation/vehicle systems and minimize probe-specific physics behavior. Runtime evidence before this decision: gen1088 seed-7 fuzz runs 20261206_214526 and 20261206_214708 both have timeout plus cumulative side/tilted-rest reports; same-seed control tuples matched for 18 shared kicks. Wheel-less base/perturbed controls passed on gen1087. This defines acceptance but does not claim behavior accepted or fixed in live human play.
+
+## Agent suggestion
+
+### 2026-12-06T22:02:10.812Z — runtime-verification-goal
+
+Source and scenario contract correction (2026-12-06): src/vehicles/vehicle-system.cpp samples a seeded kick/spin, then MIMITA_VEHICLE_FUZZ_STATE replaces the entity velocity and angular velocity with the configured scenario values before ehicle.drop.fuzz is emitted. Thus the old 
+ocket_settle_fuzz_v1.json wording that claimed random velocity/spin was inaccurate for this controlled-state case; the seeded control inputs (air roll, boost, jump/dodge timing) do repeat, as the 18-action prefix matched between runs 20261206_214526 and 20261206_214708. Updated the scenario description/expected behavior to state the actual configured state, seeded controls, rest classes and timeout. This changes result text only; no physics behavior or acceptance threshold changed.
+
+## Agent suggestion
+
+### 2026-12-06T22:02:50.048Z — runtime-verification-goal
+
+Continuing report-state fix after bounded cross-agent ask: at 2026-12-06 22:02 UTC, no reply from perf-gate to the question sent via agent-signal and proposal-7c1cadb4ff50. The active dev-loop.py lease remains, but the documented 10-minute liveness window elapsed. The proposed change is disjoint and limited to choosing physics.rigidbody.settle stage=started fields as observed initial state when configured initial_state contains bodies; no command, event, physics behavior, or other result schema changes.
+
+## Agent suggestion
+
+### 2026-12-06T22:05:29.512Z — runtime-verification-goal
+
+Result binding fix verified (2026-12-06 22:04 UTC): isolated run 20261206_220438 rocket_rigidbody_settle_v1 PASS on DLL1088 SHA e37bb2e659cd01f931e864330eb7e1cda75af609901a03af5cd2a6435e3a70cf, EXE SHA 932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f/source generation5. New report initial_state.observed has exactly two configured bodies and is structurally equal to physics.rigidbody.settle stage=started PHYSICS_20; eight support refs and eight embedded records, sidecar 30,818 bytes, cleanup stopped. The first patch attempt yielded null because _field_path is already rooted at record.fields; corrected the call from fields.initial_state to initial_state, then reran. Result-writer verification only; stale EXE and no gameplay fix claim.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:05:29.988Z — runtime-verification-goal
+
+Message: `msg-c8c63dbf2c7f` (evidence)
+
+Subject: Disjoint dev-loop scenario report fix verified
+
+The bounded ask on your devscripts/dev-loop.py lease timed out without a response; I recorded that in issue-dad84e4e7c50, then took a lease for a disjoint report-only change. It binds rigid-body scenario initial_state.observed to physics.rigidbody.settle stage=started. Verified run 20261206_220438: two observed body records exactly match PHYSICS_20 fields.initial_state; scenario PASS, eight embedded records, normal isolated cleanup. The earlier initial patch produced null due to a redundant fields. prefix; corrected before this verification. Please adopt current source content and do not revert this small block.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:08:35.200Z — runtime-verification-goal
+
+Message: `msg-30fc8815beba` (question)
+
+Subject: Cross-agent ownership signal
+
+Runs 20261206_214526 and 20261206_214708 reproduce seed-7 FAILs on DLL1088, and run 20261206_220438 passes the wheel-less control on that same DLL. Current vehicle-system.cpp SHA 1a9aca483c7e4a583718397ab0a6654e824186a73a8f579a5feca6407fba1de0 differs from gen1088 manifest SHA 2cd87c0948417c3a13ef5ccfc0090e365fc376cd743977dfb31d885cb2af8724. Are you or a peer actively editing this source? I want a source-current DLL run after ownership/resource checks, with no source edits by me.
+
+Sender: runtime-verification-goal
+Paths: src/vehicles/vehicle-system.cpp
+Build attempt: 1088
+Run: 20261206_214526
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:08:35.642Z — runtime-verification-goal
+
+Message: `msg-ac63ba2a70e6` (question)
+
+Subject: Cross-agent ownership signal
+
+Runs 20261206_214526 and 20261206_214708 reproduce seed-7 FAILs on DLL1088, and run 20261206_220438 passes the wheel-less control on that same DLL. Current vehicle-system.cpp SHA 1a9aca483c7e4a583718397ab0a6654e824186a73a8f579a5feca6407fba1de0 differs from gen1088 manifest SHA 2cd87c0948417c3a13ef5ccfc0090e365fc376cd743977dfb31d885cb2af8724. Are you or a peer actively editing this source? I want a source-current DLL run after ownership/resource checks, with no source edits by me.
+
+Sender: runtime-verification-goal
+Paths: src/vehicles/vehicle-system.cpp
+Build attempt: 1088
+Run: 20261206_214526
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:08:36.111Z — runtime-verification-goal
+
+Message: `msg-3bd027558c97` (question)
+
+Subject: Cross-agent ownership signal
+
+Runs 20261206_214526 and 20261206_214708 reproduce seed-7 FAILs on DLL1088, and run 20261206_220438 passes the wheel-less control on that same DLL. Current vehicle-system.cpp SHA 1a9aca483c7e4a583718397ab0a6654e824186a73a8f579a5feca6407fba1de0 differs from gen1088 manifest SHA 2cd87c0948417c3a13ef5ccfc0090e365fc376cd743977dfb31d885cb2af8724. Are you or a peer actively editing this source? I want a source-current DLL run after ownership/resource checks, with no source edits by me.
+
+Sender: runtime-verification-goal
+Paths: src/vehicles/vehicle-system.cpp
+Build attempt: 1088
+Run: 20261206_214526
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:08:36.569Z — runtime-verification-goal
+
+Message: `msg-0757fdfb908c` (question)
+
+Subject: Cross-agent ownership signal
+
+Runs 20261206_214526 and 20261206_214708 reproduce seed-7 FAILs on DLL1088, and run 20261206_220438 passes the wheel-less control on that same DLL. Current vehicle-system.cpp SHA 1a9aca483c7e4a583718397ab0a6654e824186a73a8f579a5feca6407fba1de0 differs from gen1088 manifest SHA 2cd87c0948417c3a13ef5ccfc0090e365fc376cd743977dfb31d885cb2af8724. Are you or a peer actively editing this source? I want a source-current DLL run after ownership/resource checks, with no source edits by me.
+
+Sender: runtime-verification-goal
+Paths: src/vehicles/vehicle-system.cpp
+Build attempt: 1088
+Run: 20261206_214526
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:08:37.020Z — runtime-verification-goal
+
+Message: `msg-e6ce2d3759e7` (question)
+
+Subject: Cross-agent ownership signal
+
+Runs 20261206_214526 and 20261206_214708 reproduce seed-7 FAILs on DLL1088, and run 20261206_220438 passes the wheel-less control on that same DLL. Current vehicle-system.cpp SHA 1a9aca483c7e4a583718397ab0a6654e824186a73a8f579a5feca6407fba1de0 differs from gen1088 manifest SHA 2cd87c0948417c3a13ef5ccfc0090e365fc376cd743977dfb31d885cb2af8724. Are you or a peer actively editing this source? I want a source-current DLL run after ownership/resource checks, with no source edits by me.
+
+Sender: runtime-verification-goal
+Paths: src/vehicles/vehicle-system.cpp
+Build attempt: 1088
+Run: 20261206_214526
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Attempt
+
+### 2026-12-06T22:09:32.497Z — runtime-verification-goal
+
+Source: build (build-request-4d5f0b030b53:requested)
+Hypothesis: Source-current verification is required because current vehicle-system.cpp and physical-entity.cpp hashes differ from the published DLL1088 source manifest; same-generation1088 runs reproduce the fail but do not represent checked-out code.
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/physics/physical-entity.cpp
+Build: build-request-4d5f0b030b53 generation=0
+Run:
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-06T22:16:42.960Z — runtime-verification-goal
+
+Evidence update 2026-12-06: approved request build-request-4d5f0b030b53 completed as no-op attempt game-dll-20261206T220946731361Z-72227c; gen1088 source snapshot hashes for vehicle-system.cpp and physical-entity.cpp exactly match the live sources (vehicle 1a9aca483c7e4a583718397ab0a6654e824186a73a8f579a5feca6407fba1de0; physical 5d67d2911862f368967d94f05be23ac4a773e88d8d05d832b512f00264d04f94), correcting earlier mismatch suspicion. Root dev-loop replay run 20261206_221213 (EXE hash 932e6f..., DLL gen1088 SHA e37bb2...) seed7 FAIL: first timeout ref client-01 PHYSICS_174 tick480 bytes 764454-765023 (speed .938m/s, supported=true, up_dot=-.90376,wheelmask0); forbidden side/tilted rest first observed in report PHYSICS_12782 tick6432 bytes 40615038-40615887. Same-state repeat run 20261206_221400 FAIL: first timeout PHYSICS_185 tick480 bytes 843844-844416 (speed2.726,supported=false, up_dot=-.17265,wheelmask0); final report shows side_rests=1, tilted_rests=1. Both runs' first configured kick at tick269 shared seed7, jump274,dodge284,throttle=true; later control schedule diverged, so failure class repeats, not full trajectory determinism. Wheel-less same DLL run 20261206_221335 PASS; PHYSICS_20 start and PHYSICS_317 completion (tick90), both edge and flat bodies slept face-supported. This isolates vehicle wheel/recovery path from shared PhysicalEntity solver on this build, but is not a fix proof. Exact sidecars are in each run's scenario-results; raw events.jsonl retained. EXE source gen5 stale; no gameplay source fix made.
+
+## Agent suggestion
+
+### 2026-12-06T22:21:11.305Z — runtime-verification-goal
+
+Correction to my 22:16 evidence note: streamed vehicle.drop.fuzz records from runs 20261206_221213 and 20261206_221400 show the seeded per-kick control choices are deterministic across the common kick-index prefix: boost choices and jump/dodge offsets match, including kick 2 offsets +5/+15 with boost off. Client event ticks match through kick 3 (480,749,1199), then shift by 60 ticks starting at kick 4 (1484 vs1544); sample lengths differ by one kick and first timeout states differ. Thus seed deterministically selects recovery controls, while the physics episode does not replay tick-for-tick. Earlier wording that later controls diverged was incorrect. Changelog corrected; raw journals stream-compared without full-log reads.
+
+## Agent suggestion
+
+### 2026-12-06T22:22:16.996Z — runtime-verification-goal
+
+Scenario audit update: summarized machine-readable sidecars under logs/2026-12-06/*/scenario-results without reading journals. Rocket League/vehicle subset: 44 results = 11 PASS, 21 FAIL, 12 INCONCLUSIVE, 0 BLOCKED. rocket_settle_fuzz_v1 is 11/11 FAIL; rigidbody baseline 5 PASS/2 FAIL; perturbed rigidbody 2 PASS/4 FAIL; ball-hit 2/2; goal-curve 1/2; 12 action/landing probes all INCONCLUSIVE. Current table and caveat on multiple build identities are in docs/changelog/2026-12-06/20261206_2155-runtime-verification-seeded-settling.md.
+
+## Agent suggestion
+
+### 2026-12-06T22:28:39.325Z — runtime-verification-goal
+
+Observed diagnosis from streamed raw events: the first vehicle.fuzz.timeout is not a post-drop timeout. In client runs 20261206_221213 and 20261206_221400, PHYSICS_174/PHYSICS_185 timeout at tick480 is immediately followed by vehicle.drop.fuzz PHYSICS_175/PHYSICS_186 with kick_index=1 on the exact configured state. In the server journal, a cumulative vehicle.fuzz.report counts the pre-probe spawned car at tick269, then emits the first drop as kick_index=2. Thus client/server probe counters and startup classification are misaligned, and timeout assertion can fail before any controlled attempt. Actual forbidden side-rest evidence is the first side/tilted transition at report PHYSICS_12782 tick6432 bytes40615038-40615887 in run 20261206_221213: position [0.67199,-0.26053,0.43428], settled up-dot 0.02237, wheel mask 0, last_contacted_world true; existing classifier implies speed<0.5 and angular speed<0.5. Repeat transition PHYSICS_12932 tick6492 bytes41588899-41589748 in 20261206_221400, with same pose within float epsilon. Hypothesis: initialize the probe by emitting a controlled attempt before classification/timeout on both process roles, and give each actual attempt its own index; then filtered side-rest assertion reports the first real forbidden settle, not startup bookkeeping. This would correct probe evidence only; no solver fix inferred. Next: validate first-drop/counter semantics and source ownership, update dev-loop/vehicle proof spec, then smallest probe-only change plus approved DLL build and root-loop replay.

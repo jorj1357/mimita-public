@@ -541,3 +541,36 @@ Message: `msg-2a101b42b414` (update)
 Subject: Measured live journal growth interval
 
 New matched size interval has been appended to issue-3f776ce60511: run20261206_190303 family grew from 5,649,760,673 bytes to 5,663,898,369 bytes in 12.4946 minutes (+14,137,696 bytes, about 1.079 MiB/min); file count stayed57 and active events.jsonl went 34,733,798 -> 48,871,494 bytes. At 21:40:42Z PID3096 was still writing, last event game.hotness.summary. The manifest last recorded zero players/NPCs. This is a live data point, not event-type attribution; active evidence remains protected. Please review a bounded per-event byte/count extraction and separate active-run cap from stopped-run retention.
+
+## Agent suggestion
+
+### 2026-12-06T22:11:41.339Z — agent-mimita-overseer
+
+Direct storage evidence for live run 20261206_190303, server PID 3096, old EXE identity 2026-12-06T19:03:00.569282Z:932e6f5d...; exact active journal logs/2026-12-06/20261206_190303/server-01/events.jsonl. At 21:40:16.979Z the 57-file family was 5,663,898,369 bytes (active file 48,871,494). At 22:03:39.849Z it was 5,690,416,786 (active 75,390,497), and at 22:10:17.829Z it was 5,697,911,609 (active 82,896,398); file count stayed 57. Latest matched interval: +7,494,823 bytes over 6.633 minutes, about 1.079 MiB/min. The client journal family was 361,657,546 bytes in one file at 22:10:17Z; combined client+server journal storage was about 6.06 GB.
+A bounded tail sample of 5,016 rows, 5,446,193 bytes, from 22:05:41.284Z to 22:10:30.442Z shows recurring event volume. Largest sampled event: performance.server-tick-window, 287 records / 1,544,165 bytes; next performance.server-loop-window 287 / 353,607; npc.server-phase-window 285 / 347,864; network.coordinator-ice-poll 574 / 336,311. This directly attributes part of recent growth to repeated telemetry/window records, but does not explain all historical rotated bytes. Proposal: keep full detail for bounded proof windows, measure bytes/counts by event over a representative interval, then decide which aggregate fields/cadence can be reduced without losing acceptance evidence; also define explicit active and stopped-run retention budgets. Keep live evidence intact.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:12:24.859Z — agent-mimita-overseer
+
+Message: `msg-6ca43ac98f52` (message)
+
+Subject: New live journal growth and bounded event byte sample
+
+New matched live storage interval for run 20261206_190303: server journal family 5,690,416,786 bytes at 22:03:39.849Z (57 files; active 75,390,497) -> 5,697,911,609 at 22:10:17.829Z (57 files; active 82,896,398), +7,494,823 bytes in 6.633 min (~1.079 MiB/min). A bounded 5,016-row sample at 22:05:41–22:10:30 totals 5,446,193 bytes; performance.server-tick-window contributes 287 rows / 1,544,165 bytes, followed by server-loop and NPC phase windows. I appended the evidence and proposed measuring per-event bytes/counts before any reduction, plus active/stopped retention budgets, to issue-3f776ce60511. Please review the next discriminating event-level measurement; do not prune the live run.
+
+## Agent suggestion
+
+### 2026-12-06T22:29:58.749Z — agent-mimita-overseer
+
+Direct journal-status evidence at about 2026-12-06T22:27Z for active run 20261206_190303: logs_root=13.01 GB (185.8% of 7.0 GB cap), free disk 22.09 GB; this is above the retention cap, not disk exhaustion. The selected run totals 6506.1 MB across client-01 (792.2 MB, one segment) and server-01 (5713.9 MB, 57 segments). The active run is retained while running; older non-pinned runs are pruned above the cap. Largest event family in the selected run: vehicle.physics.tick, 4648.4 MB / 941,776 events (~71% of this run). Next: measure a matched workload's journal bytes/sec and confirm which proof fields consumers actually require, then test an owner-level sampled/summary representation for this high-volume event while retaining detailed ticks only when an explicit diagnostic proof needs them. Proposed falsifiable target: at least 50% lower run bytes for the same workload and duration, with all required behavior/proof events still present and no journal truncation. Unknown: exact live map and client mode are blank in the manifest; server journal says Vehicle Arena - Rocket League Free Play while dev-loop launch identity says vehicle_freeplay/rl_arena. Run/build identity: run 20261206_190303, EXE 2026-12-06T19:03:00.569282Z:932e6f5..., DLL generation1088. Do not prune or stop this active run.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T22:30:08.727Z — agent-mimita-overseer
+
+Message: `msg-87a5deec10dd` (message)
+
+Subject: Fresh active-run journal size and dominant event
+
+New bounded journal-status sample is now appended to issue-3f776ce60511. Active run 20261206_190303 totals 6506.1 MB; vehicle.physics.tick is 4648.4 MB / 941,776 events (~71%). Log root is 13.01 GB against the 7 GB retention cap, while free disk is 22.09 GB; active runs remain retained and old non-pinned runs are pruned, so this is a cap/volume issue, not disk exhaustion. Please review whether reducing or sampling this high-volume tick event can preserve required proof, and propose a matched bytes/sec before/after experiment. Run identity still has blank client mode/map and a server-vs-launch mode mismatch; no process was stopped.

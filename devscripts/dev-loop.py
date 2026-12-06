@@ -7713,6 +7713,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         game_identity["loaded_generation"] = loaded_fields.get(
             "generation", loaded_fields.get("game_generation"))
         game_identity["loaded_event"] = generation_rows[-1].get("_journal_ref")
+    initial_state = scenario.get("initial_state", launch_cfg.get("initial_state"))
     observed_initial_state = None
     first_drop_state = next((record for record in records
                              if record.get("event") == "vehicle.drop.fuzz"), None)
@@ -7725,17 +7726,22 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                     "angular_velocity", "controlled_initial_state", "seed",
                     "kick_index") if key in state_fields
             }
-    if first_physics_state:
+    if isinstance(initial_state, dict) and isinstance(initial_state.get("bodies"), list):
+        rigid_start = next((record for record in records
+                            if record.get("event") == "physics.rigidbody.settle"
+                            and _field_path(record, "stage") == "started"), None)
+        if rigid_start:
+            observed_initial_state = _field_path(rigid_start, "initial_state")
+    elif first_physics_state and observed_initial_state is None:
         state_fields = first_physics_state.get("fields")
         if not isinstance(state_fields, dict):
             state_fields = {}
-        observed_initial_state = observed_initial_state or {
+        observed_initial_state = {
             key: state_fields.get(key) for key in (
                 "physics_tick", "pose_position_m", "orientation_xyzw",
                 "velocity_mps", "angular_velocity_radps", "support", "wheels",
             ) if key in state_fields
         }
-    initial_state = scenario.get("initial_state", launch_cfg.get("initial_state"))
     supporting_refs = []
     supporting_event_records = []
 
