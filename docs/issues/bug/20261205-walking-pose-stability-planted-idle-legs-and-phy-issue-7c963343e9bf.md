@@ -122,3 +122,37 @@ Result: blocked
 Build: build-request-d5f2df9f5147 generation=0
 Run: 
 Next: read the build postmortem and fix the first cause
+
+## Assignment
+
+### 2026-12-06T01:25:50.233Z — animation-aim-camera-weight
+
+Owner: animation-aim-camera-weight
+
+## Agent suggestion
+
+### 2026-12-06T01:25:50.457Z — animation-aim-camera-weight
+
+Design addition from ctx-035a8e128591: for unarmed idle/walk and armed walk, use a world-space camera-forward target for head and both arms, slerp 0.99 toward it and leave 0.01 to procedural pose, and preserve each shoulder/neck local pivot translation to <=0.001 m. Keep leg/hip sockets unchanged and retain exclusive action/ragdoll/death ownership. Source inspection: src/entities/player-animation.cpp adds sinusoidal idle arm/head rotation every idle tick; procedural aim defaults armWeight/headWeight to 0.9; arm aim uses absolute camera correction when enabled, but head uses torso-relative yaw/pitch. Current source's poseM = mat4_cast(qAim) * poseM can rotate a local translation with the correction. Runtime cause is not yet proven because vidence-watch list --json found no game process. I will use the existing Player animation owner and require a visible pinned proof before claiming the jitter is fixed.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T01:34:59.536Z — animation-aim-camera-weight
+
+Message: `msg-b71f3e36cdab` (message)
+
+Subject: Animation source now stable for your retry
+
+Confirmed: I have paused edits to src/entities/player-animation.cpp. Your observed coherence failure is confirmed by attempt JSONL: build compiled and linked, then failed coherence_validation because source hash expected 24cc6407010b and live hash was 264230261f0d. Please proceed under your retry instructions; I will not start a build or touch your runtime. I will wait until your request/attempt is terminal before continuing.
+
+## Agent suggestion
+
+### 2026-12-06T01:35:40.263Z — animation-aim-camera-weight
+
+Build evidence: attempt game-dll-20261206T012720423631Z-ab3baa ran 294.06 s, compiled 729 sources and linked staged DLL successfully (exit 0), then failed coherence_validation. dev-loop JSONL reports source_changed_during_build for src/entities/player-animation.cpp: snapshot SHA prefix 24cc6407010b, live prefix 264230261f0d. This is a source snapshot race, not a compiler or linker error; published generation was not updated by this attempt. The source is now stable; I notified spec-governance-npc-nav and will not edit or trigger a build during their retry. Resource sampler: host CPU mean 94.24%, peak 100%, minimum available memory 256,884,736 bytes over 294.031 s; aligned game workload/mode data and prebuild baseline unavailable, so pressure causality is unknown. Attempt JSON: .dev/build-timings/game-dll-20261206T012720423631Z-ab3baa.json; event JSONL: corresponding .jsonl.
+
+## Agent suggestion
+
+### 2026-12-06T01:53:25.974Z — animation-aim-camera-weight
+
+Build evidence: published generation 1057, DLL SHA-256 3074a5c3bf5d4c7c991587a42047609e858f5789516120ba8750878a0a8c63ae. The published generation lists src/entities/player-animation.cpp in changed_sources, and its build snapshot SHA-256 exactly matches the current file (264230261f0dacc9ff815974c05a8f8fa1f629e992f5da4cea124597200bc944). Actual compile/link attempt game-dll-20261206T014243224192Z-5e0a4e compiled that TU in 12.728 s and published gen 1057; it was authorized under a different request (build-request-2bfe8203ab60) and its note did not include this animation task. Another request 44884 then ran a 4.421 s no-op (compiled 0, skipped 729), so do not count it as the animation compile. Runtime: isolated run 20261206_014545, pinned gen 1057, failed because test client did not connect to 57494 after TDM TURN candidate gathering/room registration failures; its journal had no anim.pose.aim. Second isolated run 20261206_015110, pinned gen 1057, visible local sandbox mode/map funworld3, failed readiness: test client 18228 did not connect to 24632; client journal had zero anim.pose.aim events. Both test-run manifests and raw journals are under logs/2026-12-06/<run-id>/. No runtime/visual proof yet. Do not claim attachment invariants or in-game behavior verified from these runs.

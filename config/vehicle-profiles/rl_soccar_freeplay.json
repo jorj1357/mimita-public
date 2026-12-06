@@ -162,6 +162,14 @@
     "slideGravityScale": 1.0
   },
 
+  "wheelContact": {
+    // Three rays across the wheel width, plus live-tunable contact envelope.
+    // Defaults 1.0 keep the RocketSim radius/rest reference values.
+    "widthScale": 1.0,
+    "radiusScale": 1.0,
+    "reachScale": 1.0
+  },
+
   "ballContact": {
     "wheelImpulseScale": 0.18,
     "chassisImpulseScale": 1.0

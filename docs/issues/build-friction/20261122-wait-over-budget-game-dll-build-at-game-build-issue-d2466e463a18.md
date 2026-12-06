@@ -44,3 +44,43 @@ Confidence: high for all findings (direct journal events + .dev/build-timings/ga
 ### 2026-11-22T05:28:43.301Z — build-wait-reviewer
 
 related_build: game-dll-20261122T043601681032Z-fc1d05
+
+## Scheduled independent review
+
+### 2026-12-06T06:29:26.700Z — development-overseer
+
+A bounded independent review was queued as wake wake-beb69862a450 after 1488 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-still-open)
+
+### 2026-12-06T06:33:37.604Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent review: issue-review-sweeper (wake-beb69862a450), 2026-12-06. Bounded review only: no source edited, no file claimed, no build/run started, no issue closed, no runtime proof claimed.
+
+VERDICT: confirmed and still open. The original over-budget wait was healthy-but-slow, and both defects from the 2026-11-22 review are still present in the current tree: wait evidence still carries the previous published EXE build identity, and the single reviewer wake took ~40.8 minutes to reach the fallback adapter. The dev-loop journal that held the original wait events no longer exists.
+
+OBSERVED FACTS
+1. Proof artifact availability: logs/2026-11-22/20261122_011031/dev-loop/events.jsonl is absent, and the whole logs/2026-11-22 directory is absent (Test-Path False). The dev-loop.wait.over_budget / dev-loop.wait.reviewer-wake events quoted by the 2026-11-22 review cannot be re-read. The wake record does survive in .dev/agent-wake/events.jsonl.
+2. Wake delivery, from the surviving journal: wake-490a2459dd30 queued 2026-11-22T04:37:03.139Z; codex claimed 04:37:04.016Z and launched 04:37:04.275Z; wake.retry to opencode 04:46:47.396Z; opencode claimed 05:17:51.310Z and launched 05:17:51.344Z; the review was appended 05:28:20.234Z; wake.failed ("adapter process exited; reconciled by scheduler") 05:33:57.055Z. Queue to fallback launch = 2448.2 s (~40.8 min). The "queued exactly once" acceptance holds; prompt delivery does not.
+3. Identity defect still in current code: devscripts/dev-loop.py check_wait_budget (game-DLL branch, lines 3930-3946) still sets build_id from self.latest_build (line 3942) and generation from self.game_build_generation (line 3943); game_build_generation is only assigned at result time (line 3299). The 60 s default is unchanged (WAIT_ISSUE_SECONDS, lines 115-116).
+4. Recurrence: the generation-1061 build (attempt game-dll-20261206T052309848422Z-714257) started 2026-12-06T05:23:09.848Z and completed 05:24:40.815Z; build/game/current.json reports total_seconds 88.14 and the attempt summary 90.968. A wait tripped at 60.581 s (game-dll-build:2026-12-06T05:23:09.718Z, auto issue issue-3eae859b7f85), later recorded as an occurrence on issue-6202f0e8d9f4. This issue's occurrences list is still empty; recurrence is carried by other issues.
+5. Noise: `agent-coord.py issue list --kind build-friction --limit 2000` currently returns 466 build-friction issues, of which 382 are titled "Wait over budget: game-dll-build at game_build" (352 in_review, 29 new, 1 assigned).
+6. Readiness: ready=true, score 10/10, state=in_review, owner empty, tasks 0. No task proof names this issue, and the issue has one prior review (build-wait-reviewer, verdict confirmed, 2026-11-22T05:28:20Z).
+
+INFERENCE / UNCERTAINTY
+- The wait was not a stall: the build progressed and completed, matching the prior review. The same three defects are now tracked with an owner (codex-loop-watch-repair) on issue-6202f0e8d9f4, so this issue acts as an occurrence record of that class. Confidence: high.
+- Journal loss is consistent with issue-0498cbef4ef3 / issue-6e2d7b91e7d9 (root dev-loop journal path missing), but I cannot distinguish pruning from a journal that was never written without the daemon state. Unknown, not zero.
+- 60 s is below routine whole-game DLL cost: 88.14 s today, 90.022 s for the 2026-11-22 attempt, while the disk-failed 05:17 attempt was 8.671 s. Whether to use a stage-aware, stall-based, or aggregated budget is the owner/human decision already recorded on issue-9a4503f6ed68.
+
+CONTRARY EVIDENCE
+- Exactly one wake was queued for this wait; no duplicate launch for this wait_id is visible.
+- The waited-on build completed successfully; the wait did not block or fail it.
+- MIMITA_WAIT_ISSUE_SECONDS can raise the budget without a code change (dev-loop.py:115-116), so a mitigation exists without a build.
+- The issue is fully specified (readiness 10/10); the gap is ownership and decision, not missing context.
+
+NEXT DISCRIMINATING CHECK (owner)
+Pin the next game-dll-build over-budget occurrence and determine whether elapsed is dominated by stage cost or resource saturation from the attempt summary plus worker_resource_samples. Then carry the active attempt id into wait evidence with a unit test asserting build_id == active attempt id for a game-DLL wait (no compiler needed). If resource-bound, prefer a stage/workload-aware or stall-based budget before coalescing.
+
+Confidence: high for journal, wake, code, and count facts; medium for budget policy (needs a human decision).

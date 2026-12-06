@@ -28,6 +28,7 @@ Status: current first-version behavior
   loadout. The mode set applies automatically even when the launch UI still
   shows its default set; only an explicit host override or live command may
   replace it.
+
 - RED and BLUE use separate `red_spawn` and `blue_spawn` groups for initial
   placement, round reset, and every respawn. Authored team points must carry
   the matching group tag. If those groups are unavailable, the runtime uses
@@ -170,3 +171,16 @@ TDM uses the shared imported-map destruction rules in
 
 Human visual acceptance is still required for wall/door/corner cuts, physical
 chunks, and reset readability.
+
+## Shared actor loadout decision (2026-12-06)
+
+TDM assigns NPCs a TDM-specific elite role with no `weapon_set` or
+`starting_weapon`. This allows the shared actor-profile resolver to apply the
+configured TDM set, or an explicit host-selected set, to both humans and NPCs.
+The generic `elite_npc` role retains its `elite_arsenal` loadout for modes that
+intentionally use it.
+
+- Context: `issue-da3a9f92679f`.
+- Rationale: TDM's contract requires one shared loadout; changing generic
+  `elite_npc` would alter other modes, while forcing the mode set would block
+  explicit host weapon-set overrides.

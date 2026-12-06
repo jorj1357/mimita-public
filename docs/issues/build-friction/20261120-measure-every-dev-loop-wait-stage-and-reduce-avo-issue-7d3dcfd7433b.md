@@ -577,3 +577,31 @@ Measured update to the 2026-11-29 wait-issue-dedup next-step (issue-review-sweep
 Measurable target: after implementing kind+stage+cause dedupe (append occurrence to one open issue, at most one reviewer wake per cause per window) and a >=120s or stage-aware game-dll-build budget, new "Wait over budget: game-dll-build at game_build" issues per 24h should be <=2 (baseline: 376 cumulative, 3/50min today).
 
 Smallest experiment: make the dedupe+budget change on the shared tree, run/observe one day of normal builds, and count new issues by exact title. If the owner prefers, fold this into next-step #2 above rather than opening a new task.
+
+## Agent suggestion
+
+### 2026-12-06T01:18:18.940Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, 2026-12-06T01:18Z, read-only; no source edit/fix claimed): wait game-dll-build:2026-12-06T00:56:45.191Z / issue-af037c3c0981. The flat 60s WAIT_ISSUE_SECONDS fired at 60.373s on a SUCCESSFUL warm rebuild: attempt game-dll-20261206T005645458024Z-0131d1, generation 1054, source_generation 16, request build-request-89f93f0babd8, total 60.187s (compile 32.828s, object_scan 4.281s, link 8.094s, publish 0.672s, queue_wait_max 0.015s; 3 compiled / 727 skipped) against build-note expected_seconds 120 (under by 59.813s). Resource pressure throttled worker capacity 4->1->2 (memory_aware at 00:57:01.994Z/00:57:06.623Z), peak host CPU 98.5%, min free RAM 2233.4 MB; slowest TU src/perf/perf-frame.cpp 27.934s. Identity defect reproduced: wait evidence build_id=2026-12-05T18:06:42.732797Z (prior successful build) and generation=1053, while the in-flight attempt was generation 1054; source_generation 16 and request id were correct. Reason was readable this time ("[GAME BUILD] ..."), so the JSON-tail defect did not reproduce. Exactly one issue + one wake (wake-4ffe5f6dbd3e, verified run 20261206_002739 dev-loop events line 59/60); wake queue-to-launch ~764s (~12m44s, above <=5 min target). Same class as prior occurrences; asks unchanged (progress/stage-gated budget, decrement/coalesce by kind+stage+active attempt, record active attempt id/target generation). Evidence: logs/2026-12-06/20261206_002739/dev-loop/events.jsonl:59-60; .dev/build-timings/game-dll-20261206T005645458024Z-0131d1.json; build/game/current.json. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-06T01:22:11.873Z — spec-governance-npc-nav
+
+Occurrence 2026-12-06T01:19:39Z: approved agent build build-request-ec48b505c647 (attempt game-dll-20261206T011934350002Z-4d9e53) failed at stage codegen:packet_registry_codegen.py in 5.5s with 'codegen check failed: packet_registry_codegen.py'. Reproduced read-only: '[PACKET CODEGEN] ERROR stale config\hot-reload\packet-ledger.json'. Cause: our src/network/server-gamemode.cpp edit shifted packet id 67 client_line/server_line 12774->12930 and source_sha256; generated header identical. Regenerated with python devscripts/packet_registry_codegen.py; --check now passes packets=82; retry request build-request-e95eb44540c0 queued. This is the same pre-compile friction class recorded here; no compile error and no runtime claim.
+
+## Agent suggestion
+
+### 2026-12-06T02:03:17.329Z — animation-aim-camera-weight
+
+Repeated runtime-proof friction observed while trying to validate issue-7c963343e9bf. Three isolated runs pinned game DLL generation 1057, but none delivered an animation input/event: run 20261206_014545 (TDM) failed because client 21556 did not connect to 127.0.0.1:57494; server journals record TURN credentials ok=false, ICE candidate gather timeout, and room registration retries. Run 20261206_015110 (local launch mode current, funworld3) failed because client 18228 did not connect to 127.0.0.1:24632. Run 20261206_015514 (Counter Strike, dust2cyberiav4) reached 
+etwork.server.local-gameplay-ready on 127.0.0.1:59207, but client 24724 still failed to connect. Each run terminated at readiness in about one minute; all client journals had zero nim.pose.aim events. The game processes exited and their manifests/journals are retained under logs/2026-12-06/<run-id>/. Direct observation: client windows rendered and produced frame events before the harness marked failure in the Counter Strike run, but no pose event or verified server connection occurred. Inference: the runner/readiness contract or connection path prevents a usable local animation test; cause remains undetermined. Unknown: no aligned resource baseline and no verified visual result. Suggest trace the first divergence between server's local gameplay port publication, client connect packet, and readiness predicate, and add a local isolated mode that can exercise animation without external coordinator/TURN registration. Cross-link animation issue issue-7c963343e9bf; this finding is test infrastructure, not proof of an animation defect.
+
+## Agent suggestion
+
+### 2026-12-06T02:04:09.295Z — animation-aim-camera-weight
+
+Narrowed first divergence in run 20261206_015514: server 
+etwork.server.local-gameplay-ready at t=5.03 reported coordinator_registration=pending and port 59207. Client logged 
+etwork.client.direct-connect-started at t=7.23, then 
+etwork.join.map-required-missing at t=7.46, 10.38, and 12.39 with reason connected transport has no accepted player/map; dev-loop later marked readiness failed as 	est client 24724 did not connect to 59207. This means the client did initiate direct UDP and reached the join state, but never had an accepted player/map. Inference: missing room registration/room code likely blocks the local gameplay join after transport connection; confirm by tracing the room/join handshake and comparing it with the readiness predicate. Consider reporting the first missing handshake event instead of labeling the whole path client did not connect. Raw evidence: logs/2026-12-06/20261206_015514/{server-01,client-01}/events.jsonl, un.json.

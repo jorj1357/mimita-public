@@ -200,7 +200,11 @@ The desired resolution order is:
 
 All actors use the normal spawn and respawn lifecycle to apply the resolved setup. The server remains authoritative for team, health, inventory, attacks, and damage. Clients may apply the same selected preset for camera and presentation, but may not change server-owned gameplay by editing local JSON.
 
-The actor preset is not a second controller type. The same actor setup can be used by a player, an NPC, a remote replica, or a replay actor; input source and role determine who controls it. An NPC `behavior_profile` does not make a human use NPC decision logic.
+The actor preset is not a second controller type. The same actor setup can be used by a player, an NPC, a remote replica, or a replay actor; input source and role determine who controls it. An NPC `behavior_profile` does not silently make a human use NPC decision logic. However, any actor MAY explicitly select the shared NPC brain as its controller (`controller = npc_brain`), including a local client actor; the brain produces `ActorIntent` and the shared execution path still owns physics, weapons, and validation. This generalizes the controller, not the actor type.
+
+## Decision log
+
+- 2026-12-06 — Controller is a selectable input source. Any actor (player, NPC, remote replica, replay) MAY use the shared `NpcBrain` decision owner, including a local client actor, for observation, testing, and normal-play options. The follow objective is the **group objective (the payload cart)**, the client actor is a **full participant**, the camera is **third-person player**, and the mode is **generalized for normal play** (not test-only). Rationale: the user wants the client controlled by the same controller the NPCs use so it follows the group and performs the same actions, and so the real scene can be measured. Context: user directive 2026-12-06; `issue-8bfc1ca56222`.
 
 ## 6. Monster presets use the same actor model
 

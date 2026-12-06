@@ -402,6 +402,13 @@ authored route and movement techniques as fast as they can.
 **Numbers (proposed; add to `config/gamemodes/payload.json` with the
 implementation):**
 
+First slice reuses the existing hot-reloaded navigation tuning:
+`goal_arrival_vertical_m` owns the self/target level band,
+`vertical_step_search_radius_m` owns the engage leash, `plan_radius_m` owns the
+route lookahead, and the home target uses a float-epsilon seek tolerance. The
+dedicated payload keys below are the follow-up; hot-reloadability of the decision
+logic is `issue-02c435ab3913`.
+
 - `cart_seek_epsilon_m` = 0.0001
 - `cart_contact_slop_m` = tune
 - `cart_level_band_m` = tune, start 2.5
@@ -428,6 +435,10 @@ same-level entry, and advance toward a rendezvous ahead of the moving cart, not
 the cart's current point from below. Use the existing movement techniques
 (dash, bhop, air strafe, slope launch, down-dash, jump, dash-jump, rocket jump,
 ledge/actor bounce). Resume combat only when back inside the volume.
+
+There is no cart-relative respawn or redeploy in payload. NPCs always start
+from their map spawn and run back to the cart; long spawn-to-cart runs are
+accepted. Do not add a teleport or cart-side spawn shortcut.
 
 **Evidence contract:**
 
@@ -470,6 +481,29 @@ budget is met without skipping movement, collision, or damage.
   15-59 m below because target selection was X/Y-only and the old attacker ring
   was inside the cart hull. Context: `ctx-ebdc649f8ee8`,
   `issue-676d43d88c5a`. Agreed by: user request (2026-12-06).
+- 2026-12-06 (first slice): reuse `goal_arrival_vertical_m`,
+  `vertical_step_search_radius_m`, and `plan_radius_m` instead of adding new
+  payload keys before the behavior is proven. The decision logic is compiled
+  C++; live policy changes and dedicated keys are tracked by
+  `issue-02c435ab3913`.
+- 2026-12-06 (user decision): payload NPCs always run from their map spawn and
+  never respawn or redeploy at the cart. Rejoin must use the authored route and
+  movement techniques; long spawn-to-cart runs are accepted. No cart-relative
+  spawn shortcut is authorized. Context: user request (2026-12-06); issue
+  `issue-676d43d88c5a`.
+- 2026-12-06 (behavior slice A-C, pending visible proof): the attack/fire path,
+  not only the goal, is gated on the cart level band and the
+  `vertical_step_search_radius_m` engage leash (`npc.fire-gate`,
+  `npc.fire-blocked`); Return is a latched episode with 1.25x/1.5x hysteresis and
+  a 90 s route re-plan, not a per-tick level-band bit; and the finally-selected
+  aim target is filtered to the same cart leash/band so focus, retaliation,
+  module, and proximity selection cannot aim far from the cart. Numbers reuse
+  `goal_arrival_vertical_m`, `vertical_step_search_radius_m`, and `plan_radius_m`.
+  Rationale: run `20261206_015110_01` had 711/788 shots fired from >2 m below
+  the cart, 378 start / 379 end Return events, and a target median 119 m from
+  the cart. Context `ctx-f5fea0a676ca`; issue `issue-676d43d88c5a`. Owners:
+  `src/npc/npc-combat.cpp` (fire gate), `src/network/server-gamemode.cpp`
+  (latched Return), `src/network/server-npcs.cpp` (target filter).
 
 ---
 
@@ -1642,6 +1676,21 @@ covers every profile. The numeric values behind those rules live in
 
 ### Currently working (with evidence)
 
+- **Off-level fire gate and latched Return (gen 1060, run `20261206_050735`).**
+  Generation 1060, `mimita-pipes`, 24 NPCs, visible. 5 `npc.shot` total (previous
+  run `20261206_015110_01`: 711, of which 711/788 were from >2 m below the cart).
+  Every `npc.fire-gate` allow sample had `in_volume=true`, self level delta within
+  the 2 m band, and target cart distance <= 15.3 m; denials were self_off_level
+  74, target_off_level 56, self_out_of_leash 17, target_out_of_leash 1, no_los 4.
+  `payload.npc-return` was 149 starts / 126 clean `arrived` ends / 34 timeout
+  re-plans over the run versus 378/379 toggles in the previous run, so Return is
+  latched. This proves slices A-B. Occupancy is still open: `payload.npc-home`
+  in_volume 4.4%, last `payload.cart-trace` 1/24 in volume, 21/24 returning,
+  level-delta median -9.6 m, with 351 `npc.stuck-episode`. Run identity:
+  request `build-request-7ac786927a19`, attempt
+  `game-dll-20261206T044829718243Z-0092ff`, DLL SHA
+  `3bff71e20f2e728fc84dcb2e781380f3aed76a16c00930a1791f9c92e118f96d`.
+
 - Net push + all-team contest: generation 900, runs `20261129_203806` and
   `20261129_205522`; up to 10 attackers and 10 defenders in the box, 314-446 s
   of both-team box time.
@@ -1690,6 +1739,25 @@ the cart, and bisect the gen-900 -> gen-935 navigation changes (shortcut
 heuristic, wall jump, objective lock) for the defender path.
 
 ### Open gaps
+
+- **Final arrival/occupancy (gen 1060, run `20261206_050735`).** With the fire
+  gate and Return latch active, only 1/24 NPCs were in the cart volume at tick
+  11456; 21/24 were returning, level-delta median -9.6 m, and 351
+  `npc.stuck-episode` occurred. The authored route brings NPCs beside the cart,
+  but the final vertical approach to the cart surface does not complete. This is
+  the next slice (D/E): a near-cart rendezvous at the reachable cart surface plus
+  path-progress/reversal/corner-stuck telemetry and an unstick loop. It is not a
+  fire or Return regression.
+- **Target selection still global until slice C.** `npc.target-changed` reasons
+  were squad_focus 1089, retaliation 61, module_scored 13; the proposed
+  `server-npcs.cpp` filter (`proposal-015c3554fadc`) keeps the chosen target
+  within the cart leash/band. One spawn-phase `KillTarget` occurred while
+  `objective_known=false`; suppression until the payload objective is known
+  should accompany slice C.
+- **Client join on the 24-actor launch mode 79.** Two gen-1060 attempts failed
+  readiness (one client ACCESS_VIOLATION after first frame, one stuck join with
+  `local_player_id=0`), while launch mode 33 joined. Route to `client-perf`.
+
 
 - **Defenders stuck at spawn (gen 935, blocker).** Every defender stayed at
   `-120, 215, 903` with 100 HP; `defenders` was 0 all round, 802

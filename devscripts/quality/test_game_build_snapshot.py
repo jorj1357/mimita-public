@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -15,11 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from devscripts.build_cache import prune_object_caches, remove_tree  # noqa: E402
 from devscripts.dev_loop.game_build import (  # noqa: E402
     _copy_into_mirror,
     _create_junction_overlay_snapshot,
     _create_overlay_snapshot,
     _create_source_snapshot,
+    _disk_blocked_detail,
     _snapshot_for_revision,
     _snapshot_manifest,
     _write_snapshot_manifest,
@@ -28,6 +31,7 @@ from devscripts.dev_loop.game_build import (  # noqa: E402
     _SNAPSHOT_CLEANUP_QUEUE,
     _worker_metrics_summary,
 )
+from devscripts import build_cache as build_cache_module  # noqa: E402
 from devscripts.dev_loop import game_build as game_build_module  # noqa: E402
 from devscripts import game_build_worker as game_build_worker_module  # noqa: E402
 from devscripts.game_build_worker import (  # noqa: E402
@@ -243,6 +247,15 @@ class SourceSnapshotTests(unittest.TestCase):
         self.assertFalse((logs / "2026-01-01").exists())
         self.assertTrue((logs / "2026-01-03").exists())
 
+    def test_log_prune_clears_readonly_date_directory(self) -> None:
+        logs = self.root / "logs"
+        for name in ("2026-01-01", "2026-01-02", "2026-01-03"):
+            (logs / name).mkdir(parents=True)
+        os.chmod(logs / "2026-01-01", stat.S_IREAD)
+        self.assertEqual(_prune_logs(self.root, 2), 1)
+        self.assertFalse((logs / "2026-01-01").exists())
+        self.assertTrue((logs / "2026-01-03").exists())
+
     def test_old_snapshot_is_renamed_then_deleted_in_background(self) -> None:
         snapshots = self.root / ".dev" / "build-snapshots"
         old = snapshots / "attempt-old"
@@ -322,6 +335,97 @@ class SourceSnapshotTests(unittest.TestCase):
                 str(ROOT.parent / "outside" / "src" / "external.h")), "")
             self.assertEqual(dependency_relative(
                 "../outside/src/external.h"), "")
+
+
+class BuildCacheCleanupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+        self.temporary = tempfile.TemporaryDirectory(
+            prefix="build-cache-", dir=TEMP_ROOT)
+        self.root = Path(self.temporary.name) / "root"
+        self.root.mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        for path in self.root.rglob("*"):
+            try:
+                os.chmod(path, stat.S_IWRITE)
+            except OSError:
+                pass
+        self.temporary.cleanup()
+
+    def test_remove_tree_clears_readonly_directory(self) -> None:
+        target = self.root / "snapshot" / "source"
+        target.mkdir(parents=True)
+        (target / "a.cpp").write_text("x\n", encoding="utf-8")
+        os.chmod(target / "a.cpp", stat.S_IREAD)
+        os.chmod(target, stat.S_IREAD)
+
+        self.assertEqual(remove_tree(target), [])
+        self.assertFalse(target.exists())
+
+    @unittest.skipUnless(os.name == "nt", "ReadOnly deletion is Windows-specific")
+    def test_remove_tree_reports_blocked_path_and_attributes(self) -> None:
+        target = self.root / "snapshot"
+        target.mkdir()
+        blocked = target / "locked.cpp"
+        blocked.write_text("x\n", encoding="utf-8")
+        os.chmod(blocked, stat.S_IREAD)
+
+        with mock.patch.object(build_cache_module, "_make_writable",
+                               return_value=False):
+            errors = remove_tree(target)
+
+        self.assertTrue(errors)
+        self.assertIn("locked.cpp", errors[0])
+        self.assertIn("ReadOnly", errors[0])
+        self.assertTrue(target.exists())
+
+    def test_object_cache_prune_keeps_current_and_quarantine(self) -> None:
+        objects = self.root / "build" / "game" / "objects"
+        current = objects / "7c60d17ffcf193fb"
+        obsolete = objects / "06104a2c4b2411cf"
+        quarantine = objects / "06104a2c4b2411cf.bak-20261127-0400"
+        for path in (current, obsolete, quarantine):
+            path.mkdir(parents=True)
+            (path / "unit.o").write_text("obj", encoding="utf-8")
+        (self.root / "build" / "game" / "current.json").write_text(
+            json.dumps({"generation": 1, "flags_identity": current.name}),
+            encoding="utf-8")
+
+        report = prune_object_caches(self.root, dry_run=True)
+        self.assertEqual(report["removed"], [obsolete.name])
+        self.assertTrue(obsolete.exists())
+        self.assertGreater(report["freed_bytes"], 0)
+
+        report = prune_object_caches(self.root)
+        self.assertEqual(report["removed"], [obsolete.name])
+        self.assertFalse(obsolete.exists())
+        self.assertTrue(current.exists())
+        self.assertTrue(quarantine.exists())
+        self.assertIn(quarantine.name, report["quarantined"])
+
+    def test_synchronous_snapshot_prune_clears_readonly_trash(self) -> None:
+        stale = self.root / ".dev" / "build-snapshot-trash" / "stale-attempt"
+        (stale / "source" / "src").mkdir(parents=True)
+        (stale / "source" / "src" / "a.cpp").write_text("x\n", encoding="utf-8")
+        os.chmod(stale / "source" / "src", stat.S_IREAD)
+        blocked: list[str] = []
+
+        _prune_snapshots(
+            self.root, keep=1, synchronous=True, blocked=blocked,
+            attempt_id="readonly-prune",
+            timing_path=self.root / ".dev" / "build-timings" / "prune.jsonl")
+
+        self.assertFalse(stale.exists())
+        self.assertEqual(blocked, [])
+
+    def test_disk_blocked_detail_names_path_and_remedy(self) -> None:
+        detail = _disk_blocked_detail(
+            ["C:/mimita-v9/logs/2026-01-01 (ReadOnly, Directory): "
+             "[WinError 5] Access is denied"])
+        self.assertIn("C:/mimita-v9/logs/2026-01-01", detail)
+        self.assertIn("[System.IO.File]::SetAttributes", detail)
+        self.assertEqual(_disk_blocked_detail([]), "")
 
 
 class ModuleIdentityTests(unittest.TestCase):

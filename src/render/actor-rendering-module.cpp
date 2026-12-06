@@ -74,8 +74,11 @@ int drawPlan(mimita_actor_rendering::DrawPlanV1& p) {
         allSkin = allSkin && part.bodyLayer==0;
         allValid = allValid && part.nodeValid;
     }
-    p.combineAllowed=allSkin && allValid && !p.hideHead && !p.outlinePass &&
-        !p.whiteOverride && !p.debugCull;
+    // The outline is the solid-color path (whiteOverride) by design. Allow the
+    // combined mesh for it so the silhouette is one draw per texture batch
+    // instead of one per body part; other whiteOverride passes stay uncombined.
+    p.combineAllowed=allSkin && allValid && !p.hideHead && !p.debugCull &&
+        (p.outlinePass || !p.whiteOverride);
     std::uint32_t out=0;
     bool used[4]{};
     for (int i=0;i<8;++i) {

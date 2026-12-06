@@ -80,6 +80,42 @@ float effectiveRange(const WeaponDefinition& def)
     return 150.0f;
 }
 
+// R-NPC-TELEMETRY-03: the payload fire gate is separate from the goal gate.
+// The visible run proved an off-level NPC keeps its objective goal but still
+// fires, so this gate rejects a shot unless the shooter and target are both on
+// the cart level band, both inside the cart engage leash, and have LOS. The
+// event is change-edge per actor so a sustained deny does not flood the journal.
+static void emitPayloadFireGate(const Npc& npc, bool allow, const char* reason,
+                                bool inVolume, float selfLevelDelta,
+                                float targetLevelDelta, float leash,
+                                float band, float targetCartDistance) {
+    static std::unordered_map<uint32_t, std::string> sLast;
+    auto it = sLast.find(npc.id);
+    if (it != sLast.end() && it->second == reason)
+        return;
+    sLast[npc.id] = reason;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcCombat, StructuredLevel::Important,
+        "npc.fire-gate", std::to_string(npc.id), reason,
+        (uint32_t)(npc.sensors.time * 60.0f),
+        nlohmann::json{
+            {"actor", npc.id},
+            {"team", npc.body.matchTeam},
+            {"allow", allow},
+            {"reason", reason},
+            {"in_volume", inVolume},
+            {"self_level_delta_m", selfLevelDelta},
+            {"target_level_delta_m", targetLevelDelta},
+            {"leash_m", leash},
+            {"level_band_m", band},
+            {"target_cart_distance_m", targetCartDistance},
+            {"target_distance_m", npc.sensors.targetDistance},
+            {"target_id", npc.serverTargetId},
+            {"has_los", !npc.cachedLoSBlocked},
+            {"pos", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
 static void emitFireBlocked(const Npc& npc, const char* reason)
 {
     // Change-edge diagnostic: a sustained block does not flood the journal, but
@@ -311,6 +347,50 @@ bool NpcCombat::tryFire(Npc& npc, const World& world, Player& player, float dt)
     if (player.dead || player.currentHp <= 0) {
         emitFireBlocked(npc, "target_dead");
         return false;
+    }
+
+    // Payload combat is local to the cart (R-PAYLOAD-NPC-02). The goal gate in
+    // the utility brain did not stop fire in the visible run, so the fire path
+    // itself rejects a shot unless shooter and target are on the cart level band
+    // and inside the cart engage leash in X/Y. This is the authoritative gate.
+    if (npc.utilityContext.payloadObjective) {
+        const auto& payloadCapsule = npc.body.getCapsule();
+        const float payloadHeight =
+            glm::length(payloadCapsule.b - payloadCapsule.a) +
+            2.0f * payloadCapsule.r;
+        const glm::vec3& cart = npc.utilityContext.payloadCartPos;
+        const float band =
+            npc.behavior.techniques.navigation.goalArrivalVerticalM;
+        const float leash =
+            npc.behavior.techniques.navigation.verticalStepSearchRadiusM;
+        const float selfFeetZ = npc.body.pos.z - payloadHeight * 0.5f;
+        const float targetFeetZ = npc.sensors.targetPos.z - payloadHeight * 0.5f;
+        const float selfLevelDelta = selfFeetZ - cart.z;
+        const float targetLevelDelta = targetFeetZ - cart.z;
+        const float selfCartDistance = glm::length(glm::vec2(
+            npc.body.pos.x - cart.x, npc.body.pos.y - cart.y));
+        const float targetCartDistance = glm::length(glm::vec2(
+            npc.sensors.targetPos.x - cart.x, npc.sensors.targetPos.y - cart.y));
+        const bool los = npc.sensors.hasTarget && !npc.cachedLoSBlocked;
+        const bool selfOnLevel = std::fabs(selfLevelDelta) <= band;
+        const bool targetOnLevel = std::fabs(targetLevelDelta) <= band;
+        const bool selfInLeash = selfCartDistance <= leash;
+        const bool targetInLeash = targetCartDistance <= leash;
+        const bool inVolume = selfOnLevel && targetOnLevel &&
+            selfInLeash && targetInLeash;
+        const char* reason = !los ? "no_los"
+            : !selfOnLevel ? "self_off_level"
+            : !targetOnLevel ? "target_off_level"
+            : !selfInLeash ? "self_out_of_leash"
+            : !targetInLeash ? "target_out_of_leash"
+            : "allowed";
+        const bool allowed = inVolume && los;
+        emitPayloadFireGate(npc, allowed, reason, inVolume, selfLevelDelta,
+                            targetLevelDelta, leash, band, targetCartDistance);
+        if (!allowed) {
+            emitFireBlocked(npc, reason);
+            return false;
+        }
     }
 
     const int hpBeforeShot = player.currentHp;

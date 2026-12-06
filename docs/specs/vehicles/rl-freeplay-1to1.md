@@ -351,6 +351,19 @@ same simulation every tick and the server is the arbiter.
   ball pose. `arena.ball.pass` records position, velocity before/after, target,
   speed, lift, and spin. A single localhost client must be smooth; multi-client
   and NPC pass validation follows after ball parity.
+- **Freeplay car-ball contact request (2026-12-06).** The client predicts the
+  car-ball pair and sends one bounded contact request per hit: request tick,
+  request-time ball/car pose and velocity, contact point/normal, and the ball
+  velocity it applied. The server validates ball position, speed, and
+  same-contact tick (raw client/server tick age is recorded but not used: their
+  origins can differ by hundreds of ticks), applies the same ball velocity/spin
+  to its authoritative ball (never the pose), emits `arena.ball.contact` with
+  `source=client_request`, and acks. If
+  the server already resolved that pair within two ticks, it acks without
+  double-applying. This is the freeplay form of the same contract; multiplayer
+  keeps server validation and rewind, not client-owned state. Live evidence for
+  why it exists: run `20261206_002739` had 68 client contacts vs 13 server
+  contacts and 87 `arena.ball.soft_correct` rows with median 4.52 m error.
 - Single client on localhost should be effectively exact: there is no network
   delay, so the client and server use the same 120 Hz car and ball. Once the
   ball hits the local car and resets are server-only, a visible divergence is a
@@ -689,6 +702,42 @@ linear+angular sleep. These already run inside the 120 Hz island; the
   pinned run proving no penetration/bounce. The sweep ray remains as
   `vehicle.sweep.near` evidence. If a RocketSim-identical car still tips on a
   2–3-wheel wall landing, keep one explicit, logged wheel-priority deviation.
+- **2026-12-06 — ball contact request/replay.** The client may predict a
+  car-ball hit; the server must see the same hit through a bounded contact
+  request rather than a pose correction. Chosen because run `20261206_002739`
+  proved the server missed 55/68 predicted hits and the resulting soft
+  corrections (median 4.52 m) caused the beach-ball feel. Rejected
+  client-authoritative freeplay ball because it would break the multiplayer
+  authority contract; rejected server-only ball because it adds localhost
+  latency and loses the responsive prediction. Falsifiable check: a pinned
+  single-client run has comparable client/server `arena.ball.contact` counts
+  and no `arena.ball.soft_correct` above 0.25 m outside a reset.
+- **2026-12-06 — three-ray wheel envelope + profile scales.** A wheel is a
+  ray plus collision radius; one center ray cannot represent the 0.22 m visual
+  wheel width. Chosen: inner/center/outer rays across the width, plus
+  `wheelContactWidthScale` / `wheelContactRadiusScale` /
+  `wheelContactReachScale` profile knobs defaulting to 1.0, with the overlay
+  drawing the real scaled envelope. Two wheels on a wall or ceiling count as
+  support. Rejected changing RocketSim raw radius/rest because those are the
+  reference numbers; rejected a sphere proxy because the reference is a ray.
+  Falsifiable check: 2–3 wheel wall/ceiling landings count, all-four visual
+  roof contact arms the flip, and wall driving keeps contact.
+- **2026-12-06 — corner evidence before removing the last suppression.** Add
+  `vehicle.contact.manifold` per-point `r`/impulse/`r×J`, then remove
+  `wheel_floor_support_yield` in the same build. The debug chassis box must
+  draw the actual collision shape, not a centered `halfExtents` box. Rejected
+  adding recovery torque because the spec forbids hiding a contact defect.
+  Falsifiable check: a car/box dropped on a corner tips under COM;
+  `vehicle.rest.edge` stays 0; the overlay matches the resolved collision
+  center/half extents.
+- **2026-12-06 — journal visibility, not trace reduction.** Leave
+  `vehicle_physics` trace on by creator choice; add a read-only journal-status
+  tool instead. Evidence: run `20261206_002739` was 846 MB in 22 min, 523 MB
+  from `vehicle.physics.tick`, and total logs were 9.69 GB against the 7 GB
+  tree cap. Rejected silently lowering the trace level because the creator
+  wants the detailed evidence available. Falsifiable check: the status tool
+  reports per-run bytes, segment count, total vs cap, free disk, and top
+  events without changing the journal.
 
 ## 17. Path to accepted 1:1
 

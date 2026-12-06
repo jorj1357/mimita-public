@@ -55,6 +55,14 @@
       "behavior_profile": "elite_squad"
     },
     {
+      "id": "tdm_elite_npc",
+      "display_name": "TDM Elite NPC",
+      "team": 0,
+      "health": 100,
+      "movement_preset": "source",
+      "behavior_profile": "elite_squad"
+    },
+    {
       "id": "elite_npc",
       "display_name": "Elite NPC",
       "team": 0,

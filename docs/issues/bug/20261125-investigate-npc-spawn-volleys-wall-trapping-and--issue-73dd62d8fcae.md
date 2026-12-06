@@ -597,3 +597,52 @@ NEXT DISCRIMINATING CHECK (smallest)
 - After the in-flight NPC edits settle and one build publishes, run ONE pinned Juggernaut Horde 100-NPC acceptance run on the exact current generation (currently 1042 or newer) with the 100-NPC profile (not networking-validation). Immediately preserve the complete server + client journals (all rotated segments) or record ONE aggregate npc.horde.acceptance event before retention pruning, then record ONE proof for intake-73dd62d8fcae. Pass requires 100 living NPCs plus a recorded human count; objective_known with goal progress; 0 below-map respawns; 0 sub-0.5 m/10 s progress failures; bounded stuck actors/dwell; a stated first-fire spread; and the client frame/tick and jitter/outline events present in the same run. Do not self-approve.
 
 TASK/PROOF STATE: leave task intake-73dd62d8fcae open and unassigned; no valid proof exists on current source. No source, build, or runtime-control edits were made in this review.
+
+## Scheduled independent review
+
+### 2026-12-06T05:25:17.953Z — development-overseer
+
+A bounded independent review was queued as wake wake-58f48fbcb26e after 1429 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_fresh_proof)
+
+### 2026-12-06T05:30:50.584Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review (read-only; no source, build, close, or runtime control changes; no fix claimed). Wake wake-58f48fbcb26e, 2026-12-06.
+
+EVIDENCE READ
+- Issue readiness: ready=true, missing=[], state=in_review, task intake-73dd62d8fcae open and unassigned.
+- proof status for intake-73dd62d8fcae is unchanged: 3 rows, all run 20261129_190101 / game generation 893. task-proof-9e825d66e7a9 result=stale ("source changed: src/npc/recast-navigation.cpp, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp"); task-proof-b52b938306c6 and task-proof-37c80541eb95 result=unproven ("journal event predicate not found"). No proof row references generation >= 983 or any 2026-12-05/06 run.
+- Current published build: generation 1061, status ok, generated 2026-12-06T05:24:38Z; changed src/combat/projectile-simulation.cpp, src/network/server-npcs.cpp, src/network/server-projectiles.cpp. HEAD 7a156d0a. Working tree has uncommitted NPC edits: src/npc/npc.cpp mtime 2026-12-06T04:16Z, src/network/server-npcs.cpp 2026-12-06T05:17Z, plus untracked src/npc/npc-brain.cpp/.h and other modified NPC files. No Juggernaut Horde run exists on 2026-12-06.
+- New Horde evidence since the last review: six run directories on 2026-12-05 (20261205_160249, 165613, 181356, 193453, 205641, 211256), all mode "juggernaut horde", map dust2cyberiav4, profile npc-navigation, launch_mode 44. The two checked run.json files (205641, 211256) pin game generation 1048 and executable sha256 c35c94ba..., with 99 roster NPCs + 1 human. I fully scanned run 20261205_205641 (server journal to t=709.86 s, all rotated segments; all client segments) and did a targeted event-count scan of run 20261205_211256 (server journal to t=1570.61 s). 211256 run.json still says status "online", but its PIDs (22828, 8476) are not running, so that status is stale. Neither run is linked as proof.
+- No new issue timeline entries after the 2026-12-04 review.
+
+OBSERVED FACTS - run 20261205_205641, generation 1048, server unless noted
+1. Spawn/round arming volley reproduced at full roster: npc.weapon-cycle=6961. At t=18 s exactly 99 distinct actors each emitted reason=cycle_start inside one second (95 juggernaut_swarm, 4 juggernaut_limited). Later 1 s buckets: 57 actors at t=142, 54 at t=236, 45 at t=516, with mixed visit_complete/cycle_start/not_equipped. npc.projectile-created=2775; max projectile creations on one tick = 1. So the arming/scheduling is synchronized, while projectile spawn within a tick is serialized.
+2. NPCs are not literally frozen, but goal progress is not demonstrated: last npc.movement-metric per actor over 100 actors - freeze_count p50 0 / p90 5 / max 12; life_average_planar_speed_mps p50 14.99 / p90 20.71 / max 37.85; max_local_dwell_seconds p50 8.08 / p90 15.32 / max 28.95; life_path_efficiency p50 0.035 / max 0.744; objective_known=false for 100/100.
+3. Wall/floor trapping persists: npc.below-map.respawned=70, all from npc_id 200082, e.g. from z=2290.60 with map_floor_z=2295.31; npc.stuck-episode=1693 across 98 actors.
+4. Movement-progress failures persist: npc.movement-progress-failed=73 across 50 actors, commit_seconds 10.0 or 12.0, progress_distance p50 0.383 / max 0.494 m.
+5. Navigation backend is healthy: npc.nav.result=20775 (sample: backend_authoritative=recast_detour, complete=true); npc.nav-plan-failed=313; npc.nav.no-route-progress=0.
+6. Server tick health is poor: performance.server-tick-stall=1392, total_ms p50 132.98 / p95 337.78 / max 2028.65; npc_ms is 95.6% of total_ms at p50 in those over-budget ticks (association by the event's own fields, not a causal profile).
+7. Roster: gamemode.team-roster-npc.created=99 (95 team 0 + 4 team 1), each with human_count=1. With 100 metric actors this is 99 NPCs + 1 human, so the issue's "100 active NPCs plus recorded human count" workload is not met even as a test workload.
+8. Client (same run): actor.replica.trace=22023 but only 1 entity (not the NPCs); 2 target_server_tick regressions among 22022 consecutive pairs. player_visuals.outline_pose_verdict 21979/21979 matches=true, max_mismatch_m=0.0. actor.pose.interpolation=20371, all used_previous=false (only the >8 m rejection path emits this, so it is not evidence interpolation is off). performance.frame-slice=2943 slices; frame_p50_ms p50 34.37 / p90 97.02 / max 1003.02; frames_over_budget 19907 of 19984. This does not demonstrate a 240 FPS target, and the client journal does not measure NPC-body jitter.
+9. Targeted scan of the longer run 20261205_211256 (same generation 1048, server t=1570.61 s): npc.movement-metric=49602, npc.weapon-cycle=14687, npc.projectile-created=6071, npc.movement-progress-failed=440, npc.below-map.respawned=188, roster created=99, npc.horde.acceptance=0. Counts only; I did not compute full distributions for this run.
+
+INFERENCE / UNCERTAINTY
+- All 2026-12-05 runs predate generation 1061 and the uncommitted 2026-12-06 NPC edits, so they prove neither fixed nor regressed on current source. They are much newer than the linked proof and show the reported symptoms still present on generation 1048.
+- The 99-actor cycle_start second is consistent with the user's "all shoot at once" report, but whether it is a deliberate round-start cadence or a defect is not decided by this data; per-actor first-fire reason/visit timing is needed. Same-tick projectile spawn is bounded at 1, so do not describe it as 99 simultaneous projectile events.
+- objective_known=false for all actors is either an instrumentation gap or a real missing objective; unresolved. Low path efficiency plus high local dwell is consistent with circling/loitering, and below-map respawns plus stuck episodes are consistent with wall trapping, but none of this proves goal progress or its absence without objective-relative ground truth.
+- Client NPC jitter and outline mismatch cannot be confirmed or denied from this run because the replica trace covers only one entity. The 100% outline verdict is contrary evidence for the specific outline mechanism, with the caveat that the verdict may compare the same source.
+
+CONTRARY EVIDENCE (do not overstate failure)
+- NPCs move (speed p50 ~15 m/s, freeze p50 0), navigation succeeds on recast_detour with 0 no-route-progress, the one traced entity shows no sustained server-tick rubber-band (2 regressions in 22022 pairs), and all outline verdicts match.
+- Projectile creation is serialized to at most 1 per tick, so the volley is in arming/scheduling, not simultaneous projectile spawn.
+
+NEXT DISCRIMINATING CHECK (smallest)
+- Before the next Horde run, add/confirm ONE aggregate npc.horde.acceptance event with fields: active_npcs, human_count, objective_known_ratio, progress_failed_actors, below_map_respawns, stuck_actor_count, max_local_dwell_p90_s, first_fire_spread_s, path_efficiency_p50, client_frame_p50_ms, server_tick_p95_ms, pass. Then run ONE pinned 100-NPC Juggernaut Horde acceptance run on the exact current generation and record ONE proof for intake-73dd62d8fcae. Pass requires: 100 living NPCs plus a recorded human count; no 99-actor cycle_start second (or a stated first-fire spread); 0 below-map respawns; 0 progress failures below 0.5 m per 10 s; objective_known with goal progress; bounded stuck actors and dwell; a client frame p50 target (or an explicit human-accepted lower target); server p95 within budget. Preserve all journal segments before retention pruning. Do not self-approve.
+
+TASK/PROOF STATE: leave task intake-73dd62d8fcae open and unassigned; no valid proof exists on current source. No source, build, or runtime-control edits were made in this review.

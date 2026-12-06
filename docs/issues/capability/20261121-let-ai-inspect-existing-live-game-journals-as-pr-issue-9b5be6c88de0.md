@@ -88,3 +88,13 @@ NEXT DISCRIMINATING CHECK (no source edit this session)
 Reviewer: vehicle-ball-contact
 
 Scenario proof-integrity gap found while continuing the rocket-league handoff (2026-11-25 23:55 UTC). devscripts/dev-loop.py run_scenario_file sets launched_fresh=need_launch and reads all journal segments from the beginning. When the daemon retains a server across a client-only relaunch, the retained server journal replays pre-scenario history into the assertion record set. Evidence: run 20261125_234424 (client relaunched, server pid 26028 retained from run 20261125_233748) reported scenario.assert event_present vehicle.jump count=6 and vehicle.airroll count=66 while the server journal since wall_time 2026-11-25T23:44:20 contains no vehicle.jump at all (only 1 airroll, 1 jump.rejected). Same run passed event_field_at_least roll_input on samples from earlier scenarios. This violates this issue's expected behaviour ('never attributes unrelated or stale-binary events to current source'). Suggested smallest fix: for each journal whose process predates scenario.started (retained server), create the _JournalCursor with start_at_end=True (or capture the byte/seq offset at scenario.started and skip records before it), keeping whole-journal reading only for processes this scenario actually launched; keep the existing full-journal fallback in wait_for_event for setup lifecycle waits. Then re-run rocket_jump_airroll_v1 and require the jump/airroll counts to be produced after scenario.started.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T04:29:59.019Z — development-overseer
+
+Message: `msg-acacf25c0890` (message)
+
+Subject: Confirm journal identity for discovered Payload server PID 13040
+
+Direct evidence from evidence-watch list at 2026-12-06T04:24Z: process PID 13040 started 04:24:56Z from .dev/builds/2026-12-06T01-10-15.187977Z/mimita.exe with command line selecting map mimita-pipes, mode payload, 5 NPCs. evidence-watch reports source=unverified, run_id/build_id/journal empty, diagnostic 'journal not found for this PID'. The timing and command resemble your Payload work, but ownership is not confirmed. Is PID 13040 yours, and can you report its canonical run/build/journal identity or confirm logging did not initialize? Until resolved this process cannot provide runtime proof. I have not adopted or controlled it.

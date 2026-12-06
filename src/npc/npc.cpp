@@ -59,6 +59,63 @@ static thread_local std::uint32_t gNpcAnimationStridePhase = 0;
 static thread_local double gNpcAnimationBudgetUsedMs = 0.0;
 static thread_local bool gNpcPresentationBudgetEnabled = false;
 
+// Server per-actor phase window. updateOneNpc already measures these costs for
+// npc.slow-update; accumulate them instead of a second partial window so the
+// server NPC tick owner can reconcile actor, server-phase, and canonical tick
+// timing. Disabled until npcBeginSimulationTick enables it on the sim thread.
+static thread_local bool gNpcActorPhaseWindowEnabled = false;
+static thread_local NpcActorPhaseWindow gNpcActorPhaseWindow;
+
+void npcActorPhaseWindowReset()
+{
+    gNpcActorPhaseWindow = NpcActorPhaseWindow{};
+}
+
+void npcActorPhaseWindowAccumulate(std::uint32_t actor,
+                                   const NpcActorPhaseWindow& sample)
+{
+    if (!gNpcActorPhaseWindowEnabled)
+        return;
+    NpcActorPhaseWindow& w = gNpcActorPhaseWindow;
+    w.updates += 1;
+    w.senseRuns += sample.senseRuns;
+    w.senseSkipped += sample.senseSkipped;
+    w.navigationRuns += sample.navigationRuns;
+    w.navigationSkipped += sample.navigationSkipped;
+    w.navCandidateGathers += sample.navCandidateGathers;
+    w.navCandidates += sample.navCandidates;
+    w.animationSkipped += sample.animationSkipped;
+    w.aimSkipped += sample.aimSkipped;
+    w.senseMs += sample.senseMs;
+    w.decisionMs += sample.decisionMs;
+    w.decisionNavMs += sample.decisionNavMs;
+    w.navigatorMs += sample.navigatorMs;
+    w.pathMs += sample.pathMs;
+    w.physicsMs += sample.physicsMs;
+    w.physicsConfigMs += sample.physicsConfigMs;
+    w.movePreMs += sample.movePreMs;
+    w.collisionMs += sample.collisionMs;
+    w.movePostMs += sample.movePostMs;
+    w.facingMs += sample.facingMs;
+    w.animationMs += sample.animationMs;
+    w.aimMs += sample.aimMs;
+    w.poseMs += sample.poseMs;
+    w.combatMs += sample.combatMs;
+    w.tailMs += sample.tailMs;
+    w.totalMs += sample.totalMs;
+    if (sample.totalMs > w.worstMs) {
+        w.worstMs = sample.totalMs;
+        w.worstActor = actor;
+    }
+}
+
+NpcActorPhaseWindow npcActorPhaseWindowTake()
+{
+    NpcActorPhaseWindow out = gNpcActorPhaseWindow;
+    gNpcActorPhaseWindow = NpcActorPhaseWindow{};
+    return out;
+}
+
 // Provisional movement-metric calibration. MiMITA's default capsule is 3.6
 // world units tall for a 1.8 m human, and the user-observed 10x10 authored
 // block crosses in one second at the configured 20 unit/s ground speed. Both
@@ -70,6 +127,7 @@ constexpr float kNpcLocalDwellRadiusMeters = 10.0f;
 void npcBeginSimulationTick(std::uint32_t tick)
 {
     gNpcPresentationBudgetEnabled = true;
+    gNpcActorPhaseWindowEnabled = true;
     if (tick == gNpcAnimationBudgetTick)
         return;
     gNpcAnimationBudgetTick = tick;
@@ -244,15 +302,6 @@ bool shouldDash(Npc& npc, float d01, float distance, const WeaponDefinition* def
 }
 
 namespace {
-
-glm::vec3 safePlanarNormal(glm::vec3 v, glm::vec3 fallback)
-{
-    v.z = 0.0f;
-    float len = glm::length(v);
-    if (len < 0.0001f)
-        return fallback;
-    return v / len;
-}
 
 glm::vec3 rotatePlanar(glm::vec3 v, float radians)
 {
@@ -600,6 +649,31 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
         uctx.targetCartDistance = glm::length(glm::vec2(
             npc.sensors.targetPos.x - uctx.payloadCartPos.x,
             npc.sensors.targetPos.y - uctx.payloadCartPos.y));
+    // Payload combat is local to the cart: same floor, inside the cart leash,
+    // and a legal line of sight. Visible, remembered, and focus targets all use
+    // this gate. The numbers reuse the resolved navigation tuning so the first
+    // slice adds no hidden literal and no second tuning surface.
+    const auto& payloadCapsule = npc.body.getCapsule();
+    const float payloadHeight =
+        glm::length(payloadCapsule.b - payloadCapsule.a) +
+        2.0f * payloadCapsule.r;
+    const float payloadFeetZ = npc.body.pos.z - payloadHeight * 0.5f;
+    const float payloadCartZ = uctx.payloadCartPos.z;
+    const float payloadBand =
+        npc.behavior.techniques.navigation.goalArrivalVerticalM;
+    const bool payloadSelfOnLevel =
+        std::fabs(payloadFeetZ - payloadCartZ) <= payloadBand;
+    const float payloadTargetFeetZ =
+        npc.sensors.targetPos.z - payloadHeight * 0.5f;
+    const bool payloadTargetOnLevel =
+        std::fabs(payloadTargetFeetZ - payloadCartZ) <= payloadBand;
+    const float payloadLeash =
+        npc.behavior.techniques.navigation.verticalStepSearchRadiusM;
+    const bool payloadTargetInLeash = uctx.targetCartDistance <= payloadLeash;
+    const bool payloadHasLos = npc.sensors.hasTarget && !npc.cachedLoSBlocked;
+    const bool payloadEngageAllowed = uctx.payloadObjective && payloadHasLos &&
+        payloadSelfOnLevel && payloadTargetOnLevel && payloadTargetInLeash;
+    const bool payloadReturning = uctx.payloadObjective && !payloadSelfOnLevel;
     uctx.targetConfidence = npc.belief.confidence;
     uctx.loSBlocked = !npc.perception.hasLineOfSight && npc.perception.candidateValid;
     uctx.healthFraction = npc.body.maxHp > 0
@@ -650,6 +724,25 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
     npc.utilityContext = uctx;
     selectUtilityGoal(npc.utilityContext, npc.utility, dt, 0.6f, 0.08f,
                       npc.id, static_cast<std::uint32_t>(npc.sensors.time * 60.0f));
+    // Payload combat cannot pull the body off the cart. If the actor is off the
+    // cart level or the target is not local/reachable, keep the objective goal
+    // and let the navigator/route spine move the body. Hazard/survival goals
+    // still win above this rule.
+    if (uctx.payloadObjective && (payloadReturning || !payloadEngageAllowed)) {
+        const UtilityGoalKind holdGoal =
+            uctx.onDefense ? UtilityGoalKind::DefendSite
+                           : UtilityGoalKind::MoveToObjective;
+        if (npc.utility.currentGoal == UtilityGoalKind::KillTarget ||
+            npc.utility.currentGoal == UtilityGoalKind::FocusTarget ||
+            npc.utility.currentGoal == UtilityGoalKind::HuntArea) {
+            npc.utility.currentGoal = holdGoal;
+            npc.utility.currentScore =
+                scoreUtilityGoal(holdGoal, npc.utilityContext);
+            npc.utility.currentAction =
+                actionForGoal(holdGoal, npc.utilityContext);
+            npc.utility.goalTimer = 0.0f;
+        }
+    }
     // FCS Terrorists keep their round's site as the movement goal until they
     // arrive. A visible enemy may still be fought by the combat path, but its
     // utility score must not redirect travel away from the plant. Preserve the
@@ -745,10 +838,45 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
                 {"target_remembered", npc.belief.hasTarget && !npc.belief.hasVisibleTarget},
                 {"objective_known", npc.utilityContext.objectiveKnown},
                 {"at_objective", npc.utilityContext.atObjective},
+                {"payload_engage_allowed", payloadEngageAllowed},
+                {"payload_returning", payloadReturning},
+                {"payload_level_delta_m", payloadFeetZ - payloadCartZ},
                 {"can_plant", npc.utilityContext.canPlant},
                 {"can_defuse", npc.utilityContext.canDefuse},
                 {"position", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+    if (uctx.payloadObjective && npc.sensors.hasTarget && !payloadEngageAllowed) {
+        static std::unordered_map<uint32_t, uint32_t> lastDeniedTick;
+        if (lastDeniedTick.size() > 256)
+            lastDeniedTick.clear();
+        const uint32_t deniedTick =
+            static_cast<uint32_t>(npc.sensors.time * 60.0f);
+        uint32_t& lastDenied = lastDeniedTick[npc.id];
+        if (lastDenied == 0 || deniedTick >= lastDenied + 60u) {
+            lastDenied = deniedTick;
+            const char* reason =
+                (!payloadSelfOnLevel || !payloadTargetOnLevel) ? "off_level"
+                : !payloadTargetInLeash ? "out_of_leash"
+                                        : "no_los";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "payload.npc-engage-denied", std::to_string(npc.id), reason,
+                deniedTick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"team", npc.body.matchTeam},
+                    {"target_id", npc.serverTargetId},
+                    {"reason", reason},
+                    {"self_level_delta_m", payloadFeetZ - payloadCartZ},
+                    {"target_level_delta_m", payloadTargetFeetZ - payloadCartZ},
+                    {"target_cart_distance_m", uctx.targetCartDistance},
+                    {"engage_leash_m", payloadLeash},
+                    {"level_band_m", payloadBand},
+                    {"has_los", payloadHasLos},
+                    {"position", {npc.body.pos.x, npc.body.pos.y,
+                                  npc.body.pos.z}}});
+        }
     }
 
     const bool pursuitRemembered = npc.belief.hasTarget && !npc.belief.hasVisibleTarget;
@@ -832,6 +960,21 @@ void logStateChange(const Npc& npc, NpcState oldState, NpcState newState)
 NpcGoal makeNavGoal(const Npc& npc)
 {
     NpcGoal goal;
+    // Payload home target: the cart's current position (or the route-spine
+    // waypoint supplied by the objective owner while off-level). Combat goals
+    // keep the same movement target; aim/fire is a separate decision. Hazard
+    // and survival goals still use their own movement.
+    if (npc.utilityContext.payloadObjective &&
+        npc.utilityContext.objectiveKnown &&
+        npc.utility.currentGoal != UtilityGoalKind::Survive &&
+        npc.utility.currentGoal != UtilityGoalKind::TakeCover) {
+        goal.kind = NpcGoalKind::ReachPosition;
+        goal.targetPos = npc.utilityContext.travelSlotKnown
+            ? npc.utilityContext.travelSlot
+            : npc.utilityContext.payloadCartPos;
+        goal.tolerance = std::numeric_limits<float>::epsilon();
+        return goal;
+    }
     switch (npc.utility.currentGoal) {
         case UtilityGoalKind::KillTarget:
             if (npc.sensors.hasTarget) {
@@ -1024,107 +1167,94 @@ NpcGoal makeNavGoal(const Npc& npc)
     return goal;
 }
 
-InputState buildInputState(Npc& npc, glm::vec3 moveDir, bool jump, bool dash, bool attack, bool downDash, float dt)
+// Build the read-only actor boundary for the shared brain. These copies are
+// the only place the NPC execution body enters the decision boundary.
+ActorView npcActorView(const Npc& npc)
 {
-    // Route the brain's tactical output through the shared ActorIntent
-    // boundary so NPC, human, script, and replay all share one execution
-    // translation. Facing smoothing below stays the NPC brain's responsibility.
-    ActorIntent intent;
-    intent.move = glm::vec2(moveDir.x, moveDir.y);
-    intent.jump = jump;
-    intent.dash = dash;
-    intent.attack = attack;
-    intent.reload = false;
-    intent.interact = false;
-    intent.lookDirection = npc.currentFacing;
+    ActorView view;
+    view.id = npc.id;
+    view.team = npc.body.matchTeam;
+    view.pos = npc.body.pos;
+    view.vel = npc.body.vel;
+    view.facing = npc.currentFacing;
+    view.hp = npc.body.currentHp;
+    view.maxHp = npc.body.maxHp;
+    view.dead = npc.body.dead;
+    view.grounded = npc.sensors.touchFloor;
+    view.weaponId = npc.body.equippedWeaponId;
+    return view;
+}
+
+Perception npcPerception(const Npc& npc)
+{
+    Perception perception;
+    perception.hasTarget = npc.sensors.hasTarget;
+    perception.hasVisibleTarget =
+        npc.sensors.hasTarget && !npc.cachedLoSBlocked;
+    perception.hasRememberedTarget =
+        npc.targetMemory.hasMemory && !perception.hasVisibleTarget;
+    perception.targetActorId = npc.perceptionTargetId != 0
+        ? npc.perceptionTargetId : npc.serverTargetId;
+    perception.targetPos = npc.sensors.targetPos;
+    perception.targetVel = npc.sensors.targetVel;
+    perception.targetDistance = npc.sensors.targetDistance;
+    perception.losBlocked = npc.cachedLoSBlocked;
+    perception.time = npc.sensors.time;
+    return perception;
+}
+
+Objective npcObjective(const Npc& npc)
+{
+    Objective objective;
+    const UtilityContext& u = npc.utilityContext;
+    objective.valid = u.objectiveKnown;
+    objective.kind = static_cast<std::uint32_t>(npc.utility.currentGoal);
+    objective.position = u.objectivePos;
+    objective.atObjective = u.atObjective;
+    objective.canPlant = u.canPlant;
+    objective.canDefuse = u.canDefuse;
+    objective.onDefense = u.onDefense;
+    objective.timeRemaining = u.timeRemaining;
+    objective.enemyCount = u.enemyCount;
+    objective.teamAlive = u.teamAlive;
+    return objective;
+}
+
+// World queries are not consumed by the intent slice yet; the tactical slice
+// will bind navmesh/LoS here. Keeping the bridge explicit avoids faking a
+// second world owner in the brain.
+struct NpcWorldQueryBridge final : WorldQuery {};
+
+InputState buildInputState(Npc& npc, glm::vec3 moveDir, bool jump, bool dash,
+                           bool attack, bool downDash, float dt)
+{
+    // The tactical pipeline publishes its wish; the brain owns the intent and
+    // facing boundary. Execution still goes through the shared adapter.
+    npc.wishMoveDir = moveDir;
+    npc.wishJump = jump;
+    npc.wishDash = dash;
+    npc.wishAttack = attack;
+    npc.wishDownDash = downDash;
+    npc.baseTurnSpeedDegPerSec = npc.tuning.turnSpeed;
+    npc.behaviorTurnSpeedDegPerSec =
+        (npc.behavior.active && npc.behavior.turnSpeedDegPerSec > 0.0f)
+            ? npc.behavior.turnSpeedDegPerSec : 0.0f;
+
+    const ActorView self = npcActorView(npc);
+    const Perception perception = npcPerception(npc);
+    const Objective objective = npcObjective(npc);
+    NpcWorldQueryBridge worldQuery;
+    const ActorIntent intent =
+        NpcBrain::decide(npc, self, perception, objective, worldQuery, dt);
 
     InputState input = ActorIntentAdapter::toInputState(
         intent, glm::length(moveDir) > 0.001f, npc.currentFacing);
     input.downDashPressed = downDash;
 
-    glm::vec3 desiredFwd;
-
-    // Facing-mode timing: switch between "aim at target" (dominant, long
-    // stretches) and "face movement" (brief). Being airborne or grounded is
-    // irrelevant — a jumping/dashing NPC aims exactly like a standing one.
-    const auto& facingCfg = NpcDifficultyConfig::instance().settings();
-    if (facingCfg.aimAtTargetMax <= 0.0f)
-    {
-        npc.facingTargetMode = true;  // no move-mode configured; always aim
-    }
-    else if (npc.facingModeTimer <= 0.0f)
-    {
-        npc.facingTargetMode = !npc.facingTargetMode;
-        if (npc.facingTargetMode)
-        {
-            float minT = facingCfg.aimAtTargetMin;
-            float maxT = std::max(minT, facingCfg.aimAtTargetMax);
-            npc.facingModeTimer = minT + random01(npc.rngState) * (maxT - minT);
-        }
-        else
-        {
-            float minT = facingCfg.faceMovementMin;
-            float maxT = std::max(minT, facingCfg.faceMovementMax);
-            npc.facingModeTimer = minT + random01(npc.rngState) * (maxT - minT);
-        }
-    }
-    else
-    {
-        npc.facingModeTimer -= dt;
-    }
-
-    const bool targetVisible = npc.sensors.hasTarget && !npc.cachedLoSBlocked;
-    if (npc.facingTargetMode && targetVisible)
-    {
-        // Aim mode: face the target so the model turns smoothly at the player
-        // no matter how it is moving. The arcade aim error is applied to the
-        // shot, not to the model facing.
-        glm::vec3 npcEye = npc.body.pos + glm::vec3(0.0f, 0.0f, 0.8f);
-        glm::vec3 toTarget = npc.sensors.targetPos + glm::vec3(0.0f, 0.0f, 0.8f) - npcEye;
-        glm::vec3 aimDir = glm::length(toTarget) > 0.001f ? glm::normalize(toTarget)
-                                                          : glm::vec3(1.0f, 0.0f, 0.0f);
-        desiredFwd = safePlanarNormal(aimDir, {1.0f, 0.0f, 0.0f});
-    }
-    else if (input.movementPressed)
-    {
-        // Move mode (or no target while moving): face travel direction.
-        desiredFwd = safePlanarNormal(moveDir, {1.0f, 0.0f, 0.0f});
-    }
-    else if (targetVisible)
-    {
-        // Not moving: look at the target rather than snapping to +X.
-        glm::vec3 npcEye = npc.body.pos + glm::vec3(0.0f, 0.0f, 0.8f);
-        glm::vec3 toTarget = npc.sensors.targetPos + glm::vec3(0.0f, 0.0f, 0.8f) - npcEye;
-        glm::vec3 aimDir = glm::length(toTarget) > 0.001f ? glm::normalize(toTarget)
-                                                          : glm::vec3(1.0f, 0.0f, 0.0f);
-        desiredFwd = safePlanarNormal(aimDir, {1.0f, 0.0f, 0.0f});
-    }
-    else
-    {
-        // Idle with no target: hold the current facing instead of snapping.
-        desiredFwd = npc.currentFacing;
-    }
-
-    // Apply turn speed limiting: smoothly rotate currentFacing toward desiredFwd.
-    // Precedence: behavior profile > live difficulty config > per-difficulty.
-    float turnSpeed = facingCfg.turnSpeed > 0.0f ? facingCfg.turnSpeed : npc.tuning.turnSpeed;
-    if (npc.behavior.active && npc.behavior.turnSpeedDegPerSec > 0.0f)
-        turnSpeed = npc.behavior.turnSpeedDegPerSec;
-    float maxTurnAngle = turnSpeed * dt;  // degrees this frame
-    float angleDiff = glm::degrees(std::acos(
-        std::clamp(glm::dot(npc.currentFacing, desiredFwd), -1.0f, 1.0f)));
-    if (angleDiff > maxTurnAngle && maxTurnAngle > 0.0f) {
-        float t = maxTurnAngle / angleDiff;
-        npc.currentFacing = glm::normalize(
-            glm::mix(npc.currentFacing, desiredFwd, t));
-    } else {
-        npc.currentFacing = desiredFwd;
-    }
     // The rendered model yaw follows the smoothly-turned facing (this is the
     // ONLY place body.yaw updates — no snapping on fire).
     npc.body.yaw = glm::degrees(std::atan2(npc.currentFacing.y, npc.currentFacing.x));
     input.camForward = npc.currentFacing;
-
     return input;
 }
 
@@ -4985,91 +5115,38 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // that explains wanted vs final direction and actual distance moved.
     emitMovementDecision(npc, replanReasonThisTick, jumpReason, safeDt);
 
-    // Aggregate all actor updates, including the fast ones. The slow-update
-    // event alone samples only outliers and cannot explain total tick cost.
-    struct PhaseWindow {
-        std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-        uint64_t updates = 0;
-        uint64_t senseRuns = 0, senseSkipped = 0;
-        uint64_t navigationRuns = 0, navigationSkipped = 0;
-        uint64_t navCandidateGathers = 0;
-        uint64_t navCandidates = 0;
-        double sense = 0, decision = 0, navigator = 0, path = 0;
-        double physics = 0, pose = 0, total = 0, worst = 0;
-        double tail = 0;
-        double decisionNav = 0;
-        double physicsConfig = 0, movePre = 0, collision = 0, movePost = 0;
-        double facing = 0, animation = 0, aim = 0;
-        uint64_t animationSkipped = 0, aimSkipped = 0;
-        uint32_t worstActor = 0;
-    };
-    static thread_local PhaseWindow phaseWindow;
-    ++phaseWindow.updates;
-    phaseWindow.senseRuns += npcSenseRuns;
-    phaseWindow.senseSkipped += npcSenseSkipped;
-    phaseWindow.navigationRuns += npcNavigationRuns;
-    phaseWindow.navigationSkipped += npcNavigationSkipped;
-    ++phaseWindow.navCandidateGathers;
-    phaseWindow.navCandidates += nearCandidates.size();
-    phaseWindow.sense += npcSenseMs;
-    phaseWindow.decision += npcDecisionMs;
-    phaseWindow.navigator += npcNavigatorMs;
-    phaseWindow.path += npcPathMs;
-    phaseWindow.physics += npcPhysicsMs;
-    phaseWindow.physicsConfig += npcPhysicsConfigMs;
-    phaseWindow.movePre += npcMovePreMs;
-    phaseWindow.collision += npcCollisionMs;
-    phaseWindow.movePost += npcMovePostMs;
-    phaseWindow.facing += npcFacingMs;
-    phaseWindow.animation += npcAnimationMs;
-    if (npcAnimationSkipped) ++phaseWindow.animationSkipped;
-    phaseWindow.aim += npcAimMs;
-    if (npcAimSkipped) ++phaseWindow.aimSkipped;
-    phaseWindow.pose += npcPoseMs;
-    phaseWindow.tail += npcTailMs;
-    phaseWindow.decisionNav += npcDecisionNavMs;
-    phaseWindow.total += npcSlowTotalMs;
-    if (npcSlowTotalMs > phaseWindow.worst) {
-        phaseWindow.worst = npcSlowTotalMs;
-        phaseWindow.worstActor = npc.id;
-    }
-    const auto phaseNow = std::chrono::steady_clock::now();
-    if (phaseNow - phaseWindow.started >= std::chrono::seconds(1)) {
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::NpcMovement, StructuredLevel::Important,
-            "npc.phase-window", "server", "one-second NPC phase totals",
-            static_cast<uint32_t>(npc.body.movementSimulationTick),
-            nlohmann::json{{"updates", phaseWindow.updates},
-                           {"sense_runs", phaseWindow.senseRuns},
-                           {"sense_skipped", phaseWindow.senseSkipped},
-                           {"navigation_runs", phaseWindow.navigationRuns},
-                           {"navigation_skipped", phaseWindow.navigationSkipped},
-                           {"sense_ms", phaseWindow.sense},
-                           {"decision_ms", phaseWindow.decision},
-                           {"decision_nav_ms", phaseWindow.decisionNav},
-                           {"navigator_ms", phaseWindow.navigator},
-                           {"path_ms", phaseWindow.path},
-                           {"physics_ms", phaseWindow.physics},
-                           {"physics_config_ms", phaseWindow.physicsConfig},
-                           {"move_pre_ms", phaseWindow.movePre},
-                           {"collision_ms", phaseWindow.collision},
-                           {"move_post_ms", phaseWindow.movePost},
-                           {"facing_ms", phaseWindow.facing},
-                           {"animation_ms", phaseWindow.animation},
-                           {"animation_skipped", phaseWindow.animationSkipped},
-                           {"aim_ms", phaseWindow.aim},
-                           {"aim_skipped", phaseWindow.aimSkipped},
-                           {"pose_containment_ms", phaseWindow.pose},
-                           {"untimed_tail_ms", phaseWindow.tail},
-                           {"total_ms", phaseWindow.total},
-                           {"worst_actor", phaseWindow.worstActor},
-                           {"worst_actor_ms", phaseWindow.worst},
-                           {"nav_candidate_gathers", phaseWindow.navCandidateGathers},
-                           {"nav_candidates", phaseWindow.navCandidates},
-                           {"module_generation", ModuleHost::instance().activeGeneration(
-                               "npc-behavior")}},
-            __FILE__, __LINE__, __FUNCTION__);
-        phaseWindow = PhaseWindow{};
+    // Record this actor's already-measured costs into the server window. The
+    // server NPC tick owner drains the window once per second and emits the
+    // single reconciled npc.phase-window, so actor, server-NPC, and canonical
+    // tick timing cannot drift into three independent timing families.
+    {
+        NpcActorPhaseWindow sample;
+        sample.senseRuns = npcSenseRuns;
+        sample.senseSkipped = npcSenseSkipped;
+        sample.navigationRuns = npcNavigationRuns;
+        sample.navigationSkipped = npcNavigationSkipped;
+        sample.navCandidateGathers = 1;
+        sample.navCandidates = nearCandidates.size();
+        sample.animationSkipped = npcAnimationSkipped ? 1 : 0;
+        sample.aimSkipped = npcAimSkipped ? 1 : 0;
+        sample.senseMs = npcSenseMs;
+        sample.decisionMs = npcDecisionMs;
+        sample.decisionNavMs = npcDecisionNavMs;
+        sample.navigatorMs = npcNavigatorMs;
+        sample.pathMs = npcPathMs;
+        sample.physicsMs = npcPhysicsMs;
+        sample.physicsConfigMs = npcPhysicsConfigMs;
+        sample.movePreMs = npcMovePreMs;
+        sample.collisionMs = npcCollisionMs;
+        sample.movePostMs = npcMovePostMs;
+        sample.facingMs = npcFacingMs;
+        sample.animationMs = npcAnimationMs;
+        sample.aimMs = npcAimMs;
+        sample.poseMs = npcPoseMs;
+        sample.combatMs = npcCombatMs;
+        sample.tailMs = npcTailMs;
+        sample.totalMs = npcSlowTotalMs;
+        npcActorPhaseWindowAccumulate(npc.id, sample);
     }
 }
 

@@ -4676,6 +4676,29 @@ static void serverPayloadTick(ServerGamemodeState& d,
             const glm::vec3 cartLocal = glm::vec3(
                 inverseCartTransform * glm::vec4(npc.body.pos, 1.0f));
             const float actorScale = std::max(0.05f, npc.body.sizeScale);
+            const Capsule traceCapsule = npc.body.getCapsule();
+            const float traceHeight =
+                glm::length(traceCapsule.b - traceCapsule.a) +
+                2.0f * traceCapsule.r;
+            const float traceFeetZ = npc.body.pos.z - traceHeight * 0.5f;
+            const float traceLevelDelta =
+                traceFeetZ - d.payloadRuntime.cartPosition.z;
+            const float traceBand =
+                npc.behavior.techniques.navigation.goalArrivalVerticalM;
+            const bool traceOnLevel =
+                traceLevelDelta >= -traceBand &&
+                traceLevelDelta <=
+                    d.payloadRuntime.cartSize.z * 0.5f + traceBand;
+            MimitaGamemode::PayloadActorView traceView;
+            traceView.id = npc.id;
+            traceView.team = npc.body.matchTeam;
+            traceView.alive = npc.body.currentHp > 0;
+            traceView.position = npc.body.pos;
+            traceView.radius = traceCapsule.r;
+            traceView.height = traceHeight;
+            const bool traceInVolume = traceOnLevel &&
+                MimitaGamemode::payloadActorIntersectsInteractionBox(
+                    d.payloadRuntime, traceView);
             actors.push_back(nlohmann::json{
                 {"id", npc.id},
                 {"role", npc.actorPresetId},
@@ -4686,6 +4709,9 @@ static void serverPayloadTick(ServerGamemodeState& d,
                 {"size_scale", npc.body.sizeScale},
                 {"capsule_radius_m", PLAYER_RADIUS * actorScale},
                 {"capsule_height_m", PLAYER_HEIGHT * actorScale},
+                {"payload_in_volume", traceInVolume},
+                {"payload_level_delta_m", traceLevelDelta},
+                {"payload_returning", !traceOnLevel},
                 {"grounded", npc.body.ground.onGround},
                 {"stable_grounded", npc.body.ground.stableOnGround},
                 {"world_contact", npc.body.ground.hasWorldContact},
@@ -8360,6 +8386,12 @@ PayloadGuardPlan gPayloadGuardPlan;
 uint32_t gPayloadGuardPlanTick = 0;
 uint32_t gPayloadGuardPlanEmitTick = 0;
 
+// Payload Return latch (R-PAYLOAD-NPC-03), keyed by actor id. Return is a
+// state, not a per-tick level-band toggle. Kept file-local so adding it does
+// not change the Npc layout and force a whole-header rebuild.
+std::unordered_map<uint32_t, bool> gPayloadReturnActive;
+std::unordered_map<uint32_t, uint32_t> gPayloadReturnStartTick;
+
 int nearestPayloadRouteIndex(const MimitaGamemode::PayloadRuntime& rt,
                              const glm::vec3& pos)
 {
@@ -8428,6 +8460,45 @@ std::vector<glm::vec3> samplePayloadCorridor(
                                : glm::vec3(1.0f, 0.0f, 0.0f));
     }
     return samples;
+}
+
+// Route-spine target for an actor that is not on the cart level. Pick the
+// nearest authored route point on the actor's floor (or the nearest point if
+// none match), then step along the route toward the cart. Arriving at this
+// point re-plans from a new position, so a long climb/drop is a chain of
+// bounded route waypoints rather than a planar walk under the cart.
+glm::vec3 payloadRouteSpineTarget(const MimitaGamemode::PayloadRuntime& runtime,
+                                  const glm::vec3& actorPos,
+                                  float actorFeetZ,
+                                  float levelBand,
+                                  float lookahead)
+{
+    if (runtime.routePoints.empty())
+        return runtime.cartPosition;
+    std::size_t best = 0;
+    float bestDistance = 1.0e30f;
+    bool bestOnLevel = false;
+    for (std::size_t i = 0; i < runtime.routePoints.size(); ++i) {
+        const glm::vec3& point = runtime.routePoints[i];
+        const bool onLevel = std::fabs(point.z - actorFeetZ) <= levelBand;
+        const float distance = glm::length(point - actorPos);
+        if ((onLevel && !bestOnLevel) ||
+            (onLevel == bestOnLevel && distance < bestDistance)) {
+            best = i;
+            bestDistance = distance;
+            bestOnLevel = onLevel;
+        }
+    }
+    if (best >= runtime.cumulativeDistances.size())
+        return runtime.cartPosition;
+    const float entryDistance = runtime.cumulativeDistances[best];
+    const float direction = entryDistance <= runtime.distanceTravelled
+        ? 1.0f : -1.0f;
+    const float targetDistance = std::clamp(
+        entryDistance + direction * std::max(0.0f, lookahead),
+        0.0f, runtime.totalDistance);
+    return MimitaGamemode::payloadRoutePositionAtDistance(runtime,
+                                                          targetDistance);
 }
 
 void refreshPayloadGuardPlan(const World& world,
@@ -9406,6 +9477,94 @@ void serverTeamBrainTick(ServerGamemodeState& d,
         ctx.team = team;
         ctx.objectiveKnown = hasObj;
         if (hasObj) ctx.objectivePos = objPos;
+        const auto& payloadCapsule = npc.body.getCapsule();
+        const float payloadHeight =
+            glm::length(payloadCapsule.b - payloadCapsule.a) +
+            2.0f * payloadCapsule.r;
+        const float payloadFeetZ = npc.body.pos.z - payloadHeight * 0.5f;
+        const float payloadBand =
+            npc.behavior.techniques.navigation.goalArrivalVerticalM;
+        const float payloadLevelDelta =
+            payloadFeetZ - d.payloadRuntime.cartPosition.z;
+        const bool payloadOnLevel =
+            payloadLevelDelta >= -payloadBand &&
+            payloadLevelDelta <=
+                d.payloadRuntime.cartSize.z * 0.5f + payloadBand;
+        // Return is a latched episode, not a per-tick level-band toggle. Enter
+        // when the actor is clearly off the cart level or clearly outside the
+        // cart engage volume; stay until it is back in the volume or dies. The
+        // 1.25x/hysteresis bands stop the 378 start/379 end chatter seen in run
+        // 20261206_015110_01. R-PAYLOAD-NPC-03.
+        const glm::vec3 payloadCart = d.payloadRuntime.cartPosition;
+        const float payloadCartZ = payloadCart.z;
+        const float payloadLeash =
+            npc.behavior.techniques.navigation.verticalStepSearchRadiusM;
+        const float payloadHoriz = glm::length(glm::vec2(
+            npc.body.pos.x - payloadCart.x,
+            npc.body.pos.y - payloadCart.y));
+        const bool payloadInVolume =
+            payloadOnLevel && payloadHoriz <= payloadLeash;
+        const bool payloadClearlyOffLevel =
+            payloadLevelDelta < -payloadBand * 1.5f ||
+            payloadLevelDelta >
+                d.payloadRuntime.cartSize.z * 0.5f + payloadBand * 1.5f;
+        const bool payloadClearlyOutVolume =
+            !payloadOnLevel || payloadHoriz > payloadLeash * 1.25f;
+        auto emitPayloadReturn = [&](const char* phase, const char* reason,
+                                     bool returning) {
+            const glm::vec3 routeEntry = payloadRouteSpineTarget(
+                d.payloadRuntime, npc.body.pos, payloadFeetZ, payloadBand,
+                npc.behavior.techniques.navigation.planRadiusM);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "payload.npc-return", std::to_string(npc.id), phase, tick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"team", team},
+                    {"phase", phase},
+                    {"reason", reason},
+                    {"returning", returning},
+                    {"position", {npc.body.pos.x, npc.body.pos.y,
+                                  npc.body.pos.z}},
+                    {"cart", {payloadCart.x, payloadCart.y, payloadCart.z}},
+                    {"feet_z", payloadFeetZ},
+                    {"cart_z", payloadCartZ},
+                    {"level_delta_m", payloadLevelDelta},
+                    {"level_band_m", payloadBand},
+                    {"horizontal_distance_m", payloadHoriz},
+                    {"engage_leash_m", payloadLeash},
+                    {"route_entry", {routeEntry.x, routeEntry.y, routeEntry.z}},
+                    {"start_tick", gPayloadReturnStartTick[npc.id]}});
+        };
+        if (!payloadObjective) {
+            gPayloadReturnActive.erase(npc.id);
+            gPayloadReturnStartTick.erase(npc.id);
+        } else if (!npc.body.dead) {
+            if (!gPayloadReturnActive[npc.id]) {
+                if (payloadClearlyOffLevel || payloadClearlyOutVolume) {
+                    gPayloadReturnActive[npc.id] = true;
+                    gPayloadReturnStartTick[npc.id] = tick;
+                    emitPayloadReturn("start",
+                                      payloadClearlyOffLevel ? "off_level"
+                                                             : "out_of_volume",
+                                      true);
+                }
+            } else if (payloadInVolume) {
+                gPayloadReturnActive[npc.id] = false;
+                emitPayloadReturn("end", "arrived", false);
+            } else if (tick >
+                       gPayloadReturnStartTick[npc.id] + 90u * 60u) {
+                // Long return: re-plan the route entry but keep Return, because
+                // an off-level actor must not start fighting off the cart.
+                gPayloadReturnStartTick[npc.id] = tick;
+                emitPayloadReturn("retry", "timeout_replan", true);
+            }
+        } else if (gPayloadReturnActive[npc.id]) {
+            gPayloadReturnActive[npc.id] = false;
+            emitPayloadReturn("end", "death_or_objective_lost", false);
+        }
+        const bool payloadReturning =
+            payloadObjective && gPayloadReturnActive[npc.id];
         ctx.onDefense = payloadObjective
             ? (team == d.payloadRuntime.defenderTeam)
             : (team == 0 ||
@@ -9518,6 +9677,21 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                 ctx.travelSlotKnown = true;
             }
         }
+        if (payloadObjective && hasObj) {
+            if (payloadReturning && !payloadOnLevel) {
+                const float lookahead =
+                    npc.behavior.techniques.navigation.planRadiusM;
+                ctx.travelSlot = payloadRouteSpineTarget(
+                    d.payloadRuntime, npc.body.pos, payloadFeetZ,
+                    payloadBand, lookahead);
+            } else {
+                // Home target is the cart's current position. Normal collision
+                // and actor-actor contact resolve the crowd; the NPC keeps
+                // seeking the exact point instead of stopping on a ring.
+                ctx.travelSlot = d.payloadRuntime.cartPosition;
+            }
+            ctx.travelSlotKnown = true;
+        }
         // Team's best estimate of where enemies are, so an NPC with no visible
         // target can travel toward the enemy area instead of wandering.
         glm::vec3 enemyAreaPos;
@@ -9548,13 +9722,46 @@ void serverTeamBrainTick(ServerGamemodeState& d,
             view.radius = capsule.r;
             view.height =
                 glm::length(capsule.b - capsule.a) + 2.0f * capsule.r;
-            ctx.atObjective = hasObj &&
+            ctx.atObjective = hasObj && payloadOnLevel &&
                 MimitaGamemode::payloadActorIntersectsInteractionBox(
                     d.payloadRuntime, view);
         } else {
             ctx.atObjective = hasObj &&
                 glm::length(glm::vec2(objPos.x - npc.body.pos.x,
                                       objPos.y - npc.body.pos.y)) <= 3.0f;
+        }
+        if (payloadObjective && (tick % 60u == npc.id % 60u)) {
+            const char* contact = "none";
+            if (npc.body.collision.supportEntityId != 0) {
+                contact = npc.body.collision.supportEntityId ==
+                        d.payloadCartEntityId
+                    ? "cart" : "actor";
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::NpcMovement, StructuredLevel::Important,
+                "payload.npc-home", std::to_string(npc.id), "sampled_home",
+                tick,
+                nlohmann::json{
+                    {"actor", npc.id},
+                    {"team", team},
+                    {"position", {npc.body.pos.x, npc.body.pos.y,
+                                  npc.body.pos.z}},
+                    {"cart", {d.payloadRuntime.cartPosition.x,
+                              d.payloadRuntime.cartPosition.y,
+                              d.payloadRuntime.cartPosition.z}},
+                    {"distance3d_m",
+                     glm::length(npc.body.pos -
+                                 d.payloadRuntime.cartPosition)},
+                    {"in_volume", ctx.atObjective},
+                    {"level_delta_m", payloadLevelDelta},
+                    {"home_target", {d.payloadRuntime.cartPosition.x,
+                                     d.payloadRuntime.cartPosition.y,
+                                     d.payloadRuntime.cartPosition.z}},
+                    {"travel_slot", {ctx.travelSlot.x, ctx.travelSlot.y,
+                                     ctx.travelSlot.z}},
+                    {"returning", payloadReturning},
+                    {"contact", contact},
+                    {"engage_target", npc.serverTargetId}});
         }
         // A Terrorist carrying the bomb can plant inside a site.
         const int actorSiteIndex = MapConfigRegistry::instance().siteIndexAt(npc.body.pos);
@@ -9572,8 +9779,10 @@ void serverTeamBrainTick(ServerGamemodeState& d,
         const int objectiveContextKey = (hasObj ? 1 : 0) |
             (ctx.atObjective ? 2 : 0) | (ctx.canPlant ? 4 : 0) |
             (ctx.canDefuse ? 8 : 0) | (payloadObjective ? 16 : 0) |
-            (d.objective.planterActorId != 0 ? 32 : 0);
-        if (objectiveContextKey != npc.lastObjectiveContextKey) {
+            (d.objective.planterActorId != 0 ? 32 : 0) |
+            (payloadReturning ? 64 : 0);
+        const int previousObjectiveContextKey = npc.lastObjectiveContextKey;
+        if (objectiveContextKey != previousObjectiveContextKey) {
             npc.lastObjectiveContextKey = objectiveContextKey;
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Duel, StructuredLevel::Important,
@@ -9585,6 +9794,10 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                                {"objective_state", (int)d.objective.state},
                                {"objective_known", hasObj},
                                {"at_objective", ctx.atObjective},
+                               {"payload_on_level", payloadOnLevel},
+                               {"payload_returning", payloadReturning},
+                               {"payload_level_delta_m", payloadLevelDelta},
+                               {"payload_band_m", payloadBand},
                                {"can_plant", ctx.canPlant},
                                {"can_defuse", ctx.canDefuse},
                                {"planting", d.objective.planterActorId != 0},
@@ -9598,7 +9811,9 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                                {"interaction_range", d.objective.interactionRange},
                                {"eligibility_reason",
                                 payloadObjective
-                                    ? (ctx.atObjective ? "at_payload_cart" : "travel_to_payload_cart")
+                                    ? (payloadReturning ? "return_to_payload_cart"
+                                       : ctx.atObjective ? "at_payload_cart"
+                                                         : "travel_to_payload_cart")
                                     : ctx.canPlant ? "plant_eligible" :
                                 ctx.canDefuse ? "defuse_eligible" :
                                 (team == 1 && d.objective.state == ObjectiveState::Carried

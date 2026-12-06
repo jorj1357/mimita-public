@@ -466,18 +466,43 @@ ProjectileStepResult simulateProjectileTick(
             ++result.triangleQueryCount;
             result.triangleCandidateTotal += (uint32_t)triCandidates.size();
             result.triangleCandidateMax = std::max(result.triangleCandidateMax, (uint32_t)triCandidates.size());
-            for (int triIdx : triCandidates)
+            // A pure pass-through projectile (deathball: passThroughWorld with
+            // no bounce) cannot collide with world geometry, but the exact swept
+            // sphere-vs-triangle test dominated the fixed tick when ~240 balls
+            // were live. The broadphase candidate set is enough to report a
+            // world pass-through; actor and entity pass-through still use exact
+            // narrowphase below.
+            const bool cheapWorldPassThrough =
+                config.passThroughWorld && !config.bounceEnabled &&
+                config.maxBounceCount <= 0;
+            if (cheapWorldPassThrough)
             {
-                const CollisionTriangle& tri = world.triangleAt(triIdx);
-                float t; glm::vec3 hp, hn;
-                if (sweepSphereTriangle(prevPos, proposedPos, config.radius, tri, t, hp, hn))
+                if (!triCandidates.empty())
                 {
-                    if (t <= 1.0f) worldContactThisStep = true;
-                    CollisionCandidate c{};
-                    c.t = t; c.type = 0; c.triIdx = triIdx;
-                    c.hitPos = hp; c.hitNormal = hn;
-                    c.impactSpeed = glm::dot(-state.velocity, hn);
-                    if (c < best) best = c;
+                    result.passedThroughWorld = true;
+                    result.hitWorldTriangleIndex = triCandidates.front();
+                    result.hitPosition = proposedPos;
+                    const float speed = glm::length(state.velocity);
+                    result.hitNormal = speed > 1.0e-6f
+                        ? -state.velocity / speed
+                        : glm::vec3(0.0f, 0.0f, 1.0f);
+                }
+            }
+            else
+            {
+                for (int triIdx : triCandidates)
+                {
+                    const CollisionTriangle& tri = world.triangleAt(triIdx);
+                    float t; glm::vec3 hp, hn;
+                    if (sweepSphereTriangle(prevPos, proposedPos, config.radius, tri, t, hp, hn))
+                    {
+                        if (t <= 1.0f) worldContactThisStep = true;
+                        CollisionCandidate c{};
+                        c.t = t; c.type = 0; c.triIdx = triIdx;
+                        c.hitPos = hp; c.hitNormal = hn;
+                        c.impactSpeed = glm::dot(-state.velocity, hn);
+                        if (c < best) best = c;
+                    }
                 }
             }
 
@@ -508,18 +533,32 @@ ProjectileStepResult simulateProjectileTick(
             entityCandidates.clear();
             world.queryEntityTrianglesSwept(state.position, proposedPos, config.radius,
                                             entityCandidates);
-            for (int ei = 0; ei < (int)entityCandidates.size(); ++ei)
+            result.entityCandidateTotal += (uint32_t)entityCandidates.size();
+            result.entityCandidateMax = std::max(
+                result.entityCandidateMax, (uint32_t)entityCandidates.size());
+            if (cheapWorldPassThrough)
             {
-                const SweptEntityTriangle& et = entityCandidates[ei];
-                float t; glm::vec3 hp, hn;
-                if (sweepSphereTriangle(prevPos, proposedPos, config.radius,
-                                        et.triangle, t, hp, hn))
+                // Physical-entity surfaces are world-like for a pass-through
+                // ball. Skip the exact entity narrowphase as well; actor
+                // pass-through damage still uses the capsule sweep above.
+                if (!entityCandidates.empty())
+                    result.passedThroughWorld = true;
+            }
+            else
+            {
+                for (int ei = 0; ei < (int)entityCandidates.size(); ++ei)
                 {
-                    CollisionCandidate c{};
-                    c.t = t; c.type = 2; c.entityTriIdx = ei; c.entityId = et.entityId;
-                    c.hitPos = hp; c.hitNormal = hn;
-                    c.impactSpeed = glm::dot(-state.velocity, hn);
-                    if (c < best) best = c;
+                    const SweptEntityTriangle& et = entityCandidates[ei];
+                    float t; glm::vec3 hp, hn;
+                    if (sweepSphereTriangle(prevPos, proposedPos, config.radius,
+                                            et.triangle, t, hp, hn))
+                    {
+                        CollisionCandidate c{};
+                        c.t = t; c.type = 2; c.entityTriIdx = ei; c.entityId = et.entityId;
+                        c.hitPos = hp; c.hitNormal = hn;
+                        c.impactSpeed = glm::dot(-state.velocity, hn);
+                        if (c < best) best = c;
+                    }
                 }
             }
 

@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from devscripts.build_cache import prune_object_caches, remove_tree
 from devscripts.build_scheduler import acquire as acquire_build_slot
 from devscripts.dev_loop.build_resource_sampler import BuildResourceSampler
 from devscripts.dev_loop.build_postmortem import build_postmortem
@@ -259,7 +260,22 @@ def _disk_free_bytes(root: Path) -> int | None:
         return None
 
 
-def _prune_generations(root: Path, keep: int = 5) -> int:
+def _disk_blocked_detail(blocked: list[str], limit: int = 4) -> str:
+    """Name the paths that survived auto-prune and the command that clears them."""
+    if not blocked:
+        return ""
+    shown = [entry[:240] for entry in blocked[:limit]]
+    text = "; blocked=" + " | ".join(shown)
+    if len(blocked) > len(shown):
+        text += f" | +{len(blocked) - len(shown)} more"
+    first_path = shown[0].split(" (", 1)[0].replace("'", "''")
+    text += ("; remedy: powershell \"[System.IO.File]::SetAttributes('"
+             + first_path + "', [System.IO.FileAttributes]::Directory)\"")
+    return text
+
+
+def _prune_generations(root: Path, keep: int = 5,
+                       blocked: list[str] | None = None) -> int:
     game = root / "build" / "game"
     dirs: list[tuple[int, Path]] = []
     for path in game.glob("generation-*"):
@@ -282,11 +298,12 @@ def _prune_generations(root: Path, keep: int = 5) -> int:
     for number, path in dirs:
         if number in protected:
             continue
-        try:
-            shutil.rmtree(path)
-            removed += 1
-        except OSError:
-            pass
+        errors = remove_tree(path)
+        if errors:
+            if blocked is not None:
+                blocked.extend(errors[:2])
+            continue
+        removed += 1
     return removed
 
 
@@ -772,7 +789,7 @@ def _snapshot_cleanup_worker() -> None:
         error = ""
         try:
             try:
-                shutil.rmtree(path)
+                error = "; ".join(remove_tree(path))[:500]
             except Exception as exc:  # cleanup must not kill the queue worker
                 error = str(exc)[:500]
             try:
@@ -842,7 +859,8 @@ def _prune_snapshots(root: Path, keep: int = 5,
                      protect_attempts: list[str] | None = None,
                      attempt_id: str = "snapshot-housekeeping",
                      timing_path: Path | None = None,
-                     synchronous: bool = False) -> int:
+                     synchronous: bool = False,
+                     blocked: list[str] | None = None) -> int:
     snapshots = root / ".dev" / "build-snapshots"
     trash = root / ".dev" / "build-snapshot-trash"
     timing_path = timing_path or (root / ".dev" / "build-timings"
@@ -856,10 +874,9 @@ def _prune_snapshots(root: Path, keep: int = 5,
         except OSError:
             trash_entries = []
         for stale in trash_entries:
-            try:
-                shutil.rmtree(stale)
-            except Exception:
-                pass
+            errors = remove_tree(stale)
+            if errors and blocked is not None:
+                blocked.extend(errors[:2])
     else:
         _queue_snapshot_trash(trash, attempt_id, timing_path)
     try:
@@ -921,12 +938,14 @@ def _prune_snapshots(root: Path, keep: int = 5,
         except OSError:
             continue
         if synchronous:
-            try:
-                shutil.rmtree(tombstone)
-                deferred += 1
-            except OSError:
+            errors = remove_tree(tombstone)
+            if errors:
+                if blocked is not None:
+                    blocked.extend(errors[:2])
                 _queue_snapshot_cleanup(tombstone, path.name, attempt_id,
                                         timing_path)
+            else:
+                deferred += 1
         else:
             _queue_snapshot_cleanup(tombstone, path.name, attempt_id,
                                     timing_path)
@@ -934,7 +953,8 @@ def _prune_snapshots(root: Path, keep: int = 5,
     return deferred
 
 
-def _prune_logs(root: Path, keep_days: int = 3) -> int:
+def _prune_logs(root: Path, keep_days: int = 3,
+                blocked: list[str] | None = None) -> int:
     logs = root / "logs"
     if not logs.is_dir() or keep_days <= 0:
         return 0
@@ -943,7 +963,11 @@ def _prune_logs(root: Path, keep_days: int = 3) -> int:
                    key=lambda path: path.name, reverse=True)
     removed = 0
     for path in dates[max(1, keep_days):]:
-        shutil.rmtree(path, ignore_errors=True)
+        errors = remove_tree(path)
+        if errors:
+            if blocked is not None:
+                blocked.extend(errors[:2])
+            continue
         removed += 1
     return removed
 
@@ -1605,16 +1629,20 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     _prune_snapshots(root, 5, attempt_id=attempt_id, timing_path=timing_path)
     min_free = _min_free_bytes()
     free = _disk_free_bytes(root)
+    blocked: list[str] = []
     if free is not None and free < min_free:
-        _prune_generations(root, 3)
+        _prune_generations(root, 3, blocked=blocked)
         _prune_snapshots(root, 2, attempt_id=attempt_id,
-                         timing_path=timing_path, synchronous=True)
-        _prune_logs(root, 2)
+                         timing_path=timing_path, synchronous=True,
+                         blocked=blocked)
+        _prune_logs(root, 2, blocked=blocked)
+        blocked.extend(prune_object_caches(root)["blocked"])
         free = _disk_free_bytes(root)
     if free is not None and free < min_free:
         return fail_attempt(
             f"disk_low: {free // (1024 * 1024)} MB free, "
-            f"need {min_free // (1024 * 1024)} MB after auto-prune")
+            f"need {min_free // (1024 * 1024)} MB after auto-prune"
+            + _disk_blocked_detail(blocked))
     timeout_failure = fail_if_attempt_expired("pre_manifest")
     if timeout_failure:
         return timeout_failure

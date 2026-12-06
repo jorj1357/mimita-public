@@ -2366,6 +2366,7 @@ void simulateSharedNpcs(SOCKET sock,
     double recoveryMs = 0.0;
     double traceMs = 0.0;
     double traceContainmentMs = 0.0;
+    double postMs = 0.0;
     double npcAiMs = 0.0;
     double npcClampMs = 0.0; // per-tick ground clamp world queries
     double pairMs = 0.0;
@@ -3089,6 +3090,30 @@ void simulateSharedNpcs(SOCKET sock,
                 std::chrono::steady_clock::now() - targetSelectionStart).count();
         }
 
+        // Payload local-combat filter (R-PAYLOAD-NPC-02 / issue-676d43d88c5a):
+        // the selected aim/fire target must be inside the cart engage leash in
+        // X/Y and inside the cart level band. Focus, retaliation, module, and
+        // proximity selection all funnel here, so filtering at this point keeps
+        // the body and the gun on the cart without touching each selection path.
+        if (n.utilityContext.payloadObjective) {
+            auto payloadTargetAllowed = [&](const glm::vec3& pos) {
+                const glm::vec3& cart = n.utilityContext.payloadCartPos;
+                const float leash = n.behavior.techniques.navigation
+                    .verticalStepSearchRadiusM;
+                const float band = n.behavior.techniques.navigation
+                    .goalArrivalVerticalM;
+                const float horiz = glm::length(glm::vec2(
+                    pos.x - cart.x, pos.y - cart.y));
+                // pos is the actor centre; band + 1 m covers the capsule half
+                // height so a target standing on the cart floor still passes.
+                return horiz <= leash &&
+                    std::fabs(pos.z - cart.z) <= band + 1.0f;
+            };
+            if (nearestPlayer && !payloadTargetAllowed(nearestPlayer->pos))
+                nearestPlayer = nullptr;
+            if (nearestNpc && !payloadTargetAllowed(nearestNpc->body.pos))
+                nearestNpc = nullptr;
+        }
         if (thinkingDue || !n.hasTargetScanSnapshot) {
             n.serverTargetId = nearestPlayer ? nearestPlayer->id
                             : (nearestNpc ? nearestNpc->id : 0);
@@ -3697,6 +3722,7 @@ void simulateSharedNpcs(SOCKET sock,
     // The NPC map is the authoritative lifecycle gate for its rockets. This
     // runs before the next NPC fire broadcast, so an NPC that died this tick
     // cannot leave a projectile alive or fire again while its body respawns.
+    const auto postStart = std::chrono::steady_clock::now();
     cancelDeadNpcProjectiles(sock, players, npcs, projectiles, tick, totalPacketsOut);
 
     // Broadcast NPC weapon fire so clients see/hear the shot.
@@ -3738,6 +3764,9 @@ void simulateSharedNpcs(SOCKET sock,
                 "[SERVER NPC FIRE-STATE] %s\n", summary.c_str());
         }
     }
+
+    postMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - postStart).count();
 
     {
         static uint64_t lastNpcTrace = 0;
@@ -3830,6 +3859,9 @@ void simulateSharedNpcs(SOCKET sock,
         uint64_t ticks = 0;
         double ai = 0, recovery = 0, pairs = 0, respawn = 0, rebuild = 0, total = 0;
         double clamp = 0;
+        double prelude = 0;
+        double post = 0;
+        double trace = 0;
         double worstActorMs = 0;
         uint32_t worstActor = 0;
         uint64_t targetScans = 0, targetScanSkipped = 0, targetForcedRefreshes = 0;
@@ -3837,6 +3869,13 @@ void simulateSharedNpcs(SOCKET sock,
         double targetSelectionMs = 0.0;
     };
     static NpcServerWindow phaseWindow;
+    static NpcActorPhaseWindow lastActorWindow;
+    static double lastAiLoopOverheadMs = 0.0;
+    static double lastOtherMs = 0.0;
+    const double preludeMs =
+        collisionConfigPollMs + npcDifficultyConfigPollMs + npcAdoptionMs +
+        damageSyncMs + modeProfileSyncMs + targetingPolicyMs +
+        beginSimulationTickMs;
     ++phaseWindow.ticks;
     phaseWindow.ai += npcAiMs;
     phaseWindow.recovery += recoveryMs;
@@ -3845,6 +3884,9 @@ void simulateSharedNpcs(SOCKET sock,
     phaseWindow.rebuild += rebuildMs;
     phaseWindow.clamp += npcClampMs;
     phaseWindow.total += totalMs;
+    phaseWindow.prelude += preludeMs;
+    phaseWindow.post += postMs;
+    phaseWindow.trace += traceMs;
     phaseWindow.targetScans += targetScans;
     phaseWindow.targetScanSkipped += targetScanSkipped;
     phaseWindow.targetForcedRefreshes += targetForcedRefreshes;
@@ -3857,27 +3899,105 @@ void simulateSharedNpcs(SOCKET sock,
     }
     if (std::chrono::steady_clock::now() - phaseWindow.started >=
         std::chrono::seconds(1)) {
+        // Drain the actor sub-phase window so every timing level in this
+        // second is compared over the same interval.
+        NpcActorPhaseWindow actor = npcActorPhaseWindowTake();
+        // `ground_clamp_ms` is measured inside the actor loop, so it is already
+        // part of npc_ai_ms; do not add it again or the reconciliation turns
+        // negative by the clamp cost.
+        const double knownMs = phaseWindow.prelude + phaseWindow.post +
+            phaseWindow.trace + phaseWindow.ai + phaseWindow.recovery +
+            phaseWindow.pairs + phaseWindow.respawn + phaseWindow.rebuild;
+        const double otherMs = phaseWindow.total - knownMs;
+        const double aiLoopOverheadMs = phaseWindow.ai - actor.totalMs -
+            phaseWindow.targetSelectionMs;
+        lastActorWindow = actor;
+        lastAiLoopOverheadMs = aiLoopOverheadMs;
+        lastOtherMs = otherMs;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::NpcMovement, StructuredLevel::Important,
-            "npc.server-phase-window", "server", "one-second server NPC phase totals",
+            "npc.server-phase-window", "server",
+            "one-second reconciled NPC tick totals",
             tick,
-            nlohmann::json{{"ticks", phaseWindow.ticks},
-                           {"npc_count", npcSystem.all().size()},
-                           {"ai_ms", phaseWindow.ai},
-                           {"recovery_ms", phaseWindow.recovery},
-                           {"pair_ms", phaseWindow.pairs},
-                           {"respawn_ms", phaseWindow.respawn},
-                           {"rebuild_ms", phaseWindow.rebuild},
-                           {"ground_clamp_ms", phaseWindow.clamp},
-                           {"total_ms", phaseWindow.total},
-                           {"target_scans", phaseWindow.targetScans},
-                           {"target_scan_skipped", phaseWindow.targetScanSkipped},
-                           {"target_forced_refreshes", phaseWindow.targetForcedRefreshes},
-                           {"target_player_candidates", phaseWindow.targetPlayerCandidates},
-                           {"target_npc_candidates", phaseWindow.targetNpcCandidates},
-                           {"target_selection_ms", phaseWindow.targetSelectionMs},
-                           {"worst_actor", phaseWindow.worstActor},
-                           {"worst_actor_ms", phaseWindow.worstActorMs}},
+            nlohmann::json{
+                {"ticks", phaseWindow.ticks},
+                {"npc_count", npcSystem.all().size()},
+                // Level 1: the whole caller-measured NPC simulation.
+                {"npc_sim_ms", phaseWindow.total},
+                {"total_ms", phaseWindow.total},
+                // Level 2: the server host's NPC decision loop.
+                {"npc_ai_ms", phaseWindow.ai},
+                {"ai_ms", phaseWindow.ai},
+                {"target_selection_ms", phaseWindow.targetSelectionMs},
+                {"actor_update_ms", actor.totalMs},
+                {"actor_updates", actor.updates},
+                {"ai_loop_overhead_ms", aiLoopOverheadMs},
+                {"pair_ms", phaseWindow.pairs},
+                {"respawn_ms", phaseWindow.respawn},
+                {"rebuild_ms", phaseWindow.rebuild},
+                {"ground_clamp_ms", phaseWindow.clamp},
+                {"recovery_ms", phaseWindow.recovery},
+                {"prelude_ms", phaseWindow.prelude},
+                {"post_ms", phaseWindow.post},
+                {"trace_ms", phaseWindow.trace},
+                {"worst_actor", phaseWindow.worstActor},
+                {"worst_actor_ms", phaseWindow.worstActorMs},
+                {"actor_worst_actor", actor.worstActor},
+                {"actor_worst_ms", actor.worstMs},
+                // Reconciliation: known stages must equal npc_sim_ms. A large
+                // other_ms means an unmarked stage is missing from this event.
+                {"known_ms", knownMs},
+                {"other_ms", otherMs},
+                {"reconciles", std::fabs(otherMs) <= 0.5},
+                {"target_scans", phaseWindow.targetScans},
+                {"target_scan_skipped", phaseWindow.targetScanSkipped},
+                {"target_forced_refreshes", phaseWindow.targetForcedRefreshes},
+                {"target_player_candidates", phaseWindow.targetPlayerCandidates},
+                {"target_npc_candidates", phaseWindow.targetNpcCandidates}},
+            __FILE__, __LINE__, __FUNCTION__);
+        // Level 3: the per-actor sub-phase view of the same drained window. It
+        // is not an independent timing family: window_ticks/npc_sim_ms/reconciles
+        // tie it to the server window emitted immediately above.
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::NpcMovement, StructuredLevel::Important,
+            "npc.phase-window", "server",
+            "one-second actor sub-phases for the same NPC window",
+            tick,
+            nlohmann::json{
+                {"window_ticks", phaseWindow.ticks},
+                {"updates", actor.updates},
+                {"npc_sim_ms", phaseWindow.total},
+                {"total_ms", actor.totalMs},
+                {"sense_ms", actor.senseMs},
+                {"decision_ms", actor.decisionMs},
+                {"decision_nav_ms", actor.decisionNavMs},
+                {"navigator_ms", actor.navigatorMs},
+                {"path_ms", actor.pathMs},
+                {"physics_ms", actor.physicsMs},
+                {"physics_config_ms", actor.physicsConfigMs},
+                {"move_pre_ms", actor.movePreMs},
+                {"collision_ms", actor.collisionMs},
+                {"move_post_ms", actor.movePostMs},
+                {"facing_ms", actor.facingMs},
+                {"animation_ms", actor.animationMs},
+                {"animation_skipped", actor.animationSkipped},
+                {"aim_ms", actor.aimMs},
+                {"aim_skipped", actor.aimSkipped},
+                {"pose_containment_ms", actor.poseMs},
+                {"combat_ms", actor.combatMs},
+                {"untimed_tail_ms", actor.tailMs},
+                {"sense_runs", actor.senseRuns},
+                {"sense_skipped", actor.senseSkipped},
+                {"navigation_runs", actor.navigationRuns},
+                {"navigation_skipped", actor.navigationSkipped},
+                {"nav_candidate_gathers", actor.navCandidateGathers},
+                {"nav_candidates", actor.navCandidates},
+                {"worst_actor", actor.worstActor},
+                {"worst_actor_ms", actor.worstMs},
+                {"other_ms", otherMs},
+                {"reconciles", std::fabs(otherMs) <= 0.5},
+                {"module_generation", ModuleHost::instance().activeGeneration(
+                    "npc-behavior")}},
             __FILE__, __LINE__, __FUNCTION__);
         phaseWindow = NpcServerWindow{};
     }
@@ -3914,6 +4034,25 @@ void simulateSharedNpcs(SOCKET sock,
                            {"pair_ms", pairMs},
                            {"respawn_ms", respawnMs},
                            {"rebuild_ms", rebuildMs},
+                           {"npc_sim_ms", totalMs},
+                           {"actor_update_ms", lastActorWindow.totalMs},
+                           {"actor_updates", lastActorWindow.updates},
+                           {"actor_worst_ms", lastActorWindow.worstMs},
+                           {"actor_worst_actor", lastActorWindow.worstActor},
+                           {"prelude_ms", preludeMs},
+                           {"post_ms", postMs},
+                           {"ai_loop_overhead_ms", lastAiLoopOverheadMs},
+                           {"untracked_ms", lastOtherMs},
+                           {"window_sense_ms", lastActorWindow.senseMs},
+                           {"window_decision_ms", lastActorWindow.decisionMs},
+                           {"window_navigator_ms", lastActorWindow.navigatorMs},
+                           {"window_path_ms", lastActorWindow.pathMs},
+                           {"window_physics_ms", lastActorWindow.physicsMs},
+                           {"window_collision_ms", lastActorWindow.collisionMs},
+                           {"window_animation_ms", lastActorWindow.animationMs},
+                           {"window_combat_ms", lastActorWindow.combatMs},
+                           {"window_pose_ms", lastActorWindow.poseMs},
+                           {"window_tail_ms", lastActorWindow.tailMs},
                            {"trace_ms", traceMs},
                            {"trace_containment_ms", traceContainmentMs},
                            {"logger_mutex_wait_ms", static_cast<double>(

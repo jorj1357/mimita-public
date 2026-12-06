@@ -907,6 +907,118 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
+    if (commandStr.rfind("va_ball_contact", 0) == 0)
+    {
+        unsigned long long requestTick = 0;
+        float values[21] = {};
+        const int parsed = std::sscanf(
+            commandStr.c_str(),
+            "va_ball_contact %llu %f %f %f %f %f %f %f %f %f %f %f %f %f %f "
+            "%f %f %f %f %f %f %f",
+            &requestTick, &values[0], &values[1], &values[2], &values[3],
+            &values[4], &values[5], &values[6], &values[7], &values[8],
+            &values[9], &values[10], &values[11], &values[12], &values[13],
+            &values[14], &values[15], &values[16], &values[17], &values[18],
+            &values[19], &values[20]);
+        PhysicalEntity* ball = ArenaBall::find();
+        if (!ball || parsed != 22)
+        {
+            ack(false, "rejected: malformed va_ball_contact");
+            return;
+        }
+        const glm::vec3 clientBallPosition(values[0], values[1], values[2]);
+        const glm::vec3 clientBallBefore(values[3], values[4], values[5]);
+        const glm::vec3 clientBallAfter(values[6], values[7], values[8]);
+        const glm::vec3 clientCarPosition(values[9], values[10], values[11]);
+        const glm::vec3 clientCarVelocity(values[12], values[13], values[14]);
+        const glm::vec3 contactPoint(values[15], values[16], values[17]);
+        const glm::vec3 normal(values[18], values[19], values[20]);
+        const uint64_t serverTick =
+            PhysicalEntitySystem::instance().simulationTick();
+        const float ballPositionError = glm::length(
+            clientBallPosition - glm::vec3(ball->transform[3]));
+        const float speed = glm::length(clientBallAfter);
+        // Client and server tick origins differ (the test run was ~467 ticks
+        // apart at the same wall time), so a raw tick-age window rejected every
+        // valid request as stale. Ball position, speed, and same-contact dedupe
+        // are the real validation; the tick delta is recorded.
+        const int64_t tickDelta = static_cast<int64_t>(serverTick) -
+                                  static_cast<int64_t>(requestTick);
+        const bool recent = true;
+        const bool nearBall = ballPositionError <= 20.0f;
+        const bool sane = std::isfinite(speed) && speed <= 60.0f;
+        const uint64_t contactDelta =
+            ball->lastInteractionTick > requestTick
+                ? ball->lastInteractionTick - requestTick
+                : requestTick - ball->lastInteractionTick;
+        const bool alreadyResolved =
+            ball->lastInteractionTick != 0 && contactDelta <= 2u;
+        const bool applied = recent && nearBall && sane && !alreadyResolved;
+        const char* reason = !recent       ? "stale_request"
+                             : !nearBall   ? "ball_position_error"
+                             : !sane       ? "implausible_speed"
+                             : alreadyResolved ? "server_already_resolved"
+                                               : "applied";
+        const glm::vec3 velocityBefore(ball->velocity);
+        if (applied)
+        {
+            ball->velocity = clientBallAfter;
+            ball->sleeping = false;
+            ball->sleepTicks = 0;
+            ball->sleepAnchorValid = false;
+            ball->lastInteractionTick = serverTick;
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.contact", std::to_string(ball->networkId),
+            "server applied a client request-time car-ball contact", serverTick,
+            {{"source", "client_request"},
+             {"applied", applied},
+             {"reason", reason},
+             {"request_tick", requestTick},
+             {"server_tick", serverTick},
+             {"tick_delta", tickDelta},
+             {"client_ball_position",
+              {clientBallPosition.x, clientBallPosition.y,
+               clientBallPosition.z}},
+             {"server_ball_position",
+              {ball->transform[3].x, ball->transform[3].y,
+               ball->transform[3].z}},
+             {"ball_position_error_m", ballPositionError},
+             {"client_ball_velocity_before",
+              {clientBallBefore.x, clientBallBefore.y, clientBallBefore.z}},
+             {"client_ball_velocity_after",
+              {clientBallAfter.x, clientBallAfter.y, clientBallAfter.z}},
+             {"server_ball_velocity_before",
+              {velocityBefore.x, velocityBefore.y, velocityBefore.z}},
+             {"server_ball_velocity_after",
+              {ball->velocity.x, ball->velocity.y, ball->velocity.z}},
+             {"client_car_position",
+              {clientCarPosition.x, clientCarPosition.y,
+               clientCarPosition.z}},
+             {"client_car_velocity",
+              {clientCarVelocity.x, clientCarVelocity.y,
+               clientCarVelocity.z}},
+             {"contact_point",
+              {contactPoint.x, contactPoint.y, contactPoint.z}},
+             {"normal", {normal.x, normal.y, normal.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.contact.ack", std::to_string(ball->networkId),
+            "server acknowledged the client contact request", serverTick,
+            {{"request_tick", requestTick},
+             {"applied", applied},
+             {"reason", reason},
+             {"ball_position_error_m", ballPositionError}},
+            __FILE__, __LINE__, __FUNCTION__);
+        const std::string contactAck =
+            std::string("applied: va_ball_contact ") +
+            (applied ? "true" : "false") + " reason=" + reason;
+        ack(applied, contactAck.c_str());
+        return;
+    }
+
     // Team commands are player actions, not host administration.  They must
     // be processed before the host gate so the server can validate and apply
     // them authoritatively for any connected player.

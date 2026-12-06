@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 #include <glm/glm.hpp>
@@ -55,9 +56,29 @@ void drawDebugCircle(const Camera& camera, const glm::vec3& center,
 void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity)
 {
     const glm::quat rotation = glm::normalize(entity.orientation);
+    // Draw the actual collision triangles' local AABB. The old box used
+    // centerOfMass + halfExtents, which is not the authored collision box
+    // (collisionCenter + collisionHalfExtents), so the overlay lied.
+    glm::vec3 lo(std::numeric_limits<float>::max());
+    glm::vec3 hi(-std::numeric_limits<float>::max());
+    for (const CollisionTriangle& triangle : entity.localTriangles)
+    {
+        for (const glm::vec3& vertex :
+             {triangle.a, triangle.b, triangle.c})
+        {
+            lo = glm::min(lo, vertex);
+            hi = glm::max(hi, vertex);
+        }
+    }
+    if (lo.x > hi.x)
+    {
+        lo = -entity.halfExtents;
+        hi = entity.halfExtents;
+    }
+    const glm::vec3 localCenter = 0.5f * (lo + hi);
+    const glm::vec3 h = 0.5f * (hi - lo);
     const glm::vec3 center =
-        glm::vec3(entity.transform[3]) + rotation * entity.centerOfMass;
-    const glm::vec3 h = entity.halfExtents;
+        glm::vec3(entity.transform[3]) + rotation * localCenter;
     glm::vec3 corners[8];
     int index = 0;
     for (int sx = -1; sx <= 1; sx += 2)
@@ -157,14 +178,22 @@ void drawVehicleWheels(const Camera& camera)
             spec->wheelTexture.empty() ? "assets/textureshq/dark1.png"
                                        : spec->wheelTexture);
 
+        // 2026-12-06: draw all three contact rays and the scaled wheel envelope;
+        // the debug chassis box below is the actual collision AABB.
         for (size_t i = 0; i < spec->wheels.size() &&
                            i < state.wheels.size();
              ++i)
         {
             const VehicleWheelSpec& wheelSpec = spec->wheels[i];
             const VehicleWheelState& wheel = state.wheels[i];
+            const float visualRadius =
+                wheel.contactRadius > 0.001f ? wheel.contactRadius
+                                             : wheelSpec.radius;
+            const float visualWidth =
+                wheel.contactWidth > 0.001f ? wheel.contactWidth
+                                            : wheelSpec.width;
             const TexturedCylinderMesh& mesh = getTexturedCylinderMesh(
-                wheelSpec.radius, wheelSpec.width,
+                visualRadius, visualWidth,
                 std::max(spec->wheelSegments, 8));
 
             const glm::vec3 hub = glm::vec3(
@@ -197,6 +226,11 @@ void drawVehicleWheels(const Camera& camera)
                 const glm::vec3 visualMinusContact =
                     wheel.rayHit ? center - wheel.contactPoint
                                  : glm::vec3(0.0f);
+                const float visualSurfaceClearance =
+                    wheel.rayHit
+                        ? glm::dot(visualMinusContact, wheel.contactNormal) -
+                              visualRadius
+                        : 0.0f;
                 if (std::chrono::duration<double>(now - sLastVisualLog)
                         .count() >= 1.0)
                 {
@@ -214,9 +248,14 @@ void drawVehicleWheels(const Camera& camera)
                            suspensionAxis.z}},
                          {"rest_length_m", wheelSpec.restLength},
                          {"travel_m", wheelSpec.travel},
-                         {"collision_radius_m", wheelSpec.radius},
-                         {"visual_radius_m", wheelSpec.radius},
-                         {"wheel_width_m", wheelSpec.width},
+                         {"collision_radius_m", visualRadius},
+                         {"visual_radius_m", visualRadius},
+                         {"wheel_width_m", visualWidth},
+                         {"contact_ray_count",
+                          VehicleWheelState::kContactRayCount},
+                         {"contact_ray_hits",
+                          {wheel.raySampleHit[0], wheel.raySampleHit[1],
+                           wheel.raySampleHit[2]}},
                          {"suspension_length_m", suspensionLength},
                          {"ray_hit", wheel.rayHit},
                          {"contact_point",
@@ -227,14 +266,10 @@ void drawVehicleWheels(const Camera& camera)
                          {"visual_minus_contact",
                           {visualMinusContact.x, visualMinusContact.y,
                            visualMinusContact.z}},
-                         {"visual_contact_distance_m",
+                         {"visual_center_distance_m",
                           wheel.rayHit ? glm::length(visualMinusContact)
                                        : 0.0f},
-                         {"visual_clearance_m",
-                          wheel.rayHit
-                              ? glm::length(visualMinusContact) -
-                                    wheelSpec.radius
-                              : 0.0f},
+                         {"visual_clearance_m", visualSurfaceClearance},
                          {"chassis_half_extents",
                           {entity->halfExtents.x, entity->halfExtents.y,
                            entity->halfExtents.z}}},
@@ -271,16 +306,23 @@ void drawVehicleWheels(const Camera& camera)
                 const glm::vec4 rayColor(0.2f, 0.8f, 1.0f, 1.0f);
                 const glm::vec4 contactColor(1.0f, 0.3f, 0.1f, 1.0f);
                 const glm::vec4 radiusColor(0.9f, 0.95f, 0.2f, 0.9f);
-                const glm::vec3 rayEnd =
-                    hub + suspensionAxis *
-                              (wheelSpec.restLength + wheelSpec.travel +
-                               wheelSpec.radius);
-                DebugVis::drawLine(camera, hub, rayEnd, rayColor);
-                DebugVis::drawLine(camera, hub, center, rayColor);
-                if (wheel.rayHit)
+                const float debugRayLength =
+                    wheel.rayMaxDistance > 0.01f
+                        ? wheel.rayMaxDistance
+                        : wheelSpec.restLength + wheelSpec.travel +
+                              visualRadius;
+                for (int ray = 0;
+                     ray < VehicleWheelState::kContactRayCount; ++ray)
                 {
-                    const glm::vec3 contact = wheel.contactPoint;
-                    const float marker = 0.08f;
+                    const glm::vec3 origin = wheel.raySampleOrigin[ray];
+                    DebugVis::drawLine(
+                        camera, origin, origin + suspensionAxis * debugRayLength,
+                        rayColor);
+                    if (!wheel.raySampleHit[ray])
+                        continue;
+                    const glm::vec3 contact =
+                        origin + suspensionAxis * wheel.raySampleDistance[ray];
+                    const float marker = 0.06f;
                     DebugVis::drawLine(camera, contact - glm::vec3(marker, 0, 0),
                                        contact + glm::vec3(marker, 0, 0),
                                        contactColor);
@@ -290,8 +332,11 @@ void drawVehicleWheels(const Camera& camera)
                     DebugVis::drawLine(camera, contact - glm::vec3(0, 0, marker),
                                        contact + glm::vec3(0, 0, marker),
                                        contactColor);
-                    DebugVis::drawLine(camera, contact, center, contactColor);
                 }
+                DebugVis::drawLine(camera, hub, center, rayColor);
+                if (wheel.rayHit)
+                    DebugVis::drawLine(camera, wheel.contactPoint, center,
+                                       contactColor);
                 const glm::vec3 axisX =
                     safeNormalize(chassisRotation * glm::vec3(1, 0, 0),
                                   glm::vec3(1, 0, 0));
@@ -302,11 +347,11 @@ void drawVehicleWheels(const Camera& camera)
                     safeNormalize(chassisRotation * glm::vec3(0, 0, 1),
                                   glm::vec3(0, 0, 1));
                 drawDebugCircle(camera, center, axisX, axisY,
-                                wheelSpec.radius, radiusColor);
+                                visualRadius, radiusColor);
                 drawDebugCircle(camera, center, axisY, axisZ,
-                                wheelSpec.radius, radiusColor);
+                                visualRadius, radiusColor);
                 drawDebugCircle(camera, center, axisZ, axisX,
-                                wheelSpec.radius, radiusColor);
+                                visualRadius, radiusColor);
             }
         }
 

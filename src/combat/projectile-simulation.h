@@ -109,6 +109,8 @@ struct ProjectileStepResult
     uint32_t triangleCandidateMax = 0;
     uint32_t playerCapsuleCandidateTotal = 0;
     uint32_t playerCapsuleCandidateMax = 0;
+    uint32_t entityCandidateTotal = 0;
+    uint32_t entityCandidateMax = 0;
 };
 
 struct CollisionWorldView

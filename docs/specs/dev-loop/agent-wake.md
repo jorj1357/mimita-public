@@ -88,8 +88,62 @@ Conditions may be:
 - timeout
 - manual
 
-The adapter creates a bounded prompt and starts one child process. It never
+The adapter creates a bounded prompt and normally starts one child process. The
+opt-in `--surface tab` opencode surface starts no child: it opens a visible
+desktop tab with the prompt prefilled (see "Visible tab surface"). It never
 starts a second dev-loop or compiler.
+
+### OpenCode GUI visibility
+
+An OpenCode wake MUST create its session on the same background service as the
+desktop GUI when that service is available. Otherwise the session exists only in
+a private CLI server and is invisible in the sidebar.
+
+- Prefer the desktop CLI at
+  `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\opencode-cli.exe`.
+- Run it with no `--server` and no `--standalone`; the default is the shared
+  background service, which owns the local auth.
+- If the desktop CLI is unavailable but a service URL is known, fall back to the
+  npm `opencode run --attach <url>`.
+- `--opencode-server` or `OPENCODE_SERVER` overrides the fallback URL.
+- If neither the desktop CLI nor a reachable service exists, the adapter may
+  still run headless/private, but it MUST emit `wake.adapter` with
+  `service=private` so the invisibility is explicit, never silent.
+- `--dry-run` MUST NOT claim, increment attempts, or otherwise mutate the
+  request. It only prints the command and prompt path.
+
+Acceptance: a wake dispatched through the opencode adapter appears in
+`opencode-cli.exe session list` and in the desktop sidebar with the
+`wake <id>` title; the session ID and log path are recorded. The current desktop
+service port is discoverable from the latest
+`%APPDATA%\ai.opencode.desktop\logs\*\main.log` `url:` entry or the listening
+`opencode-cli.exe` process.
+
+### Visible tab surface (2026-12-06)
+
+`--surface tab` on the opencode adapter opens a visible desktop session tab
+instead of starting a headless child:
+
+- The adapter writes the full wake prompt to `<log>.prompt.txt` and opens
+  `opencode://new-session?directory=<absolute repo>&prompt=<short>`.
+- The short prompt names the wake id, agent, and issue, and points at the prompt
+  file; the full prompt is not placed in the URL.
+- The desktop app owns the confirmation dialog. The prompt is prefilled, not
+  sent. The request status is `awaiting-send`; the scheduler and reconcile loop
+  MUST NOT relaunch it, mark it failed, or overwrite it while it waits.
+- The autonomous run starts only when the human sends the prefilled prompt.
+  Once the session exists, `wake.session` records its id/title.
+- Reconciliation lists `opencode-cli.exe session list --format json` (cached)
+  and matches the wake id in the session title. It also attaches session ids to
+  headless wakes.
+- No child process is started in tab mode. `wake.tab.requested` (with the link
+  and prompt path) and `wake.tab.failed` are the evidence.
+- Headless remains the default; tab mode is opt-in per wake.
+
+When an opencode adapter child exits and the request already has a reconciled
+`session_id`, the request becomes `delivered` with `wake.delivered`; it MUST NOT
+be retried as `failed` or relaunched. The session id proves delivery, not that
+the requested work succeeded.
 
 ## Safety
 

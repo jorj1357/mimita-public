@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include <glm/glm.hpp>
 #include "npc/npc.h"
 
@@ -7,6 +9,48 @@ struct World;
 struct WeaponDefinition;
 struct NpcMovementPolicy;
 struct NpcNavigationSettings;
+
+// One server window of per-actor decision/execution cost. updateOneNpc records
+// the costs it already measures; the server NPC tick owner drains the window
+// once per second so the actor, server-NPC, and canonical server tick timing
+// levels can be reconciled instead of drifting as independent families.
+struct NpcActorPhaseWindow {
+    std::uint64_t updates = 0;
+    std::uint64_t senseRuns = 0;
+    std::uint64_t senseSkipped = 0;
+    std::uint64_t navigationRuns = 0;
+    std::uint64_t navigationSkipped = 0;
+    std::uint64_t navCandidateGathers = 0;
+    std::uint64_t navCandidates = 0;
+    std::uint64_t animationSkipped = 0;
+    std::uint64_t aimSkipped = 0;
+    double senseMs = 0.0;
+    double decisionMs = 0.0;
+    double decisionNavMs = 0.0;
+    double navigatorMs = 0.0;
+    double pathMs = 0.0;
+    double physicsMs = 0.0;
+    double physicsConfigMs = 0.0;
+    double movePreMs = 0.0;
+    double collisionMs = 0.0;
+    double movePostMs = 0.0;
+    double facingMs = 0.0;
+    double animationMs = 0.0;
+    double aimMs = 0.0;
+    double poseMs = 0.0;
+    double combatMs = 0.0;
+    double tailMs = 0.0;
+    double totalMs = 0.0;
+    double worstMs = 0.0;
+    std::uint32_t worstActor = 0;
+};
+
+// Enabled by npcBeginSimulationTick (the server path), so the local client NPC
+// update never feeds the server window. Thread-local: one simulation thread.
+void npcActorPhaseWindowReset();
+void npcActorPhaseWindowAccumulate(std::uint32_t actor,
+                                   const NpcActorPhaseWindow& sample);
+NpcActorPhaseWindow npcActorPhaseWindowTake();
 
 float clamp01(float v);
 float difficulty01(float difficulty);

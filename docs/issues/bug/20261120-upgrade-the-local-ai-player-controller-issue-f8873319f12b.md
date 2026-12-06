@@ -143,3 +143,43 @@ NEXT DISCRIMINATING CHECK
 On the next published pinned artifact (record EXE sha + game generation), start one bounded tdm-ai-exploration run with opposing NPCs present on arena1 (not --no-npcs), exercise 2-3 minutes, and inspect the pinned client+server events: require player.ai.state/action with a nonzero hostile target plus has_line_of_sight true/false split, observed dash/down-dash/jump/freeze/air-strafe flags, and kill.reward attributable to the AI actor for at least one weapon (player.ai.equip shows rotation). First divergence to locate: no opposing NPCs in roster, target_id stays 0, or no fire while the target has LOS. Capture the journal path into the proof record before retention can prune it.
 
 VERDICT: not ready to close; one exploration slice proven and source-current, broader acceptance unproven and currently unverifiable due to missing journals.
+
+## Scheduled independent review
+
+### 2026-12-06T07:14:55.893Z — development-overseer
+
+A bounded independent review was queued as wake wake-21171937bf95 after 1499 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs_new_runtime_evidence)
+
+### 2026-12-06T07:19:48.549Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Bounded independent review (2026-12-06, wake wake-21171937bf95). Read-only: no source edit, build, run, lease, close, or proof claim.
+
+OBSERVED FACTS
+1. Readiness: issue-f8873319f12b is ready=true, missing=[], 5 tasks, state=in_review, owner=arcade-collision-elite-proof. The newest issue change is the 2026-12-06T07:14:55Z review-scheduling note; the owner's last recorded activity is 2026-11-21T14:09:59Z.
+2. Proof status (agent-coord proof status): the only row for an issue task is task-proof-851e73217692 (client-ai-exploration-rate-limited, event player.ai.explore, gen432, run 20261121_201749). It is now result=stale with reason "source changed: src/actor/player-ai.cpp" (verified 2026-11-21T20:20:13Z). The 2026-11-22 review recorded it as proven and source-matched; that is no longer true.
+3. Current source identity: src/actor/player-ai.cpp sha256 = 99f801ae39edf3f17478c3addaa6127040177016e502a845c37fcc8ace0bd80a. The proof recorded cead118584f1703f7603dd0fcd44f887dfd7429db825cae8ca738df2810fb46f. git log shows the last change is 5f7e08d3 (2026-11-28T22:58:46-05:00). Inspecting the two post-proof commits, 17c7a67d added one comment line ("build-cache recovery 2026-11-27...") and 5f7e08d3 added #include "npc/npc.h"; neither changed AI logic. The stale result is therefore a hash-mechanism consequence of non-behavioral text, not evidence that AI behavior changed.
+4. Journal missing: logs/2026-11-21/20261121_201749/client-01/events.jsonl no longer exists (Test-Path False). logs/ now holds only the 2026-12-05 and 2026-12-06 date roots (138 events*.jsonl files). A recursive rg "player\.ai\." logs --glob events*.jsonl returns zero matches, so no retained journal anywhere contains client-AI events. The proof artifact was pruned and the proof cannot be re-inspected.
+5. Other rows on issue paths: task-proof-716b28474f0c (arcade-client-ai-movement) and task-proof-911bf7bf470b (arcade-client-ai-weapon-kills) are result=unproven with empty journal_path. No proof rows exist for ai-all-weapon-kills, ai-elite-actions, ai-navigation-movement, ai-target-visibility.
+6. No client-AI run exists in retained manifests: the profiles present under logs/ are combat-funnel, networking-validation, npc-navigation, tdm-validation, vehicle-freeplay, zero-actor-floor. The tdm-ai-exploration profile used for the only proof has npc_count=0, so it cannot produce hostile targets, teammate interaction, or kills even if rerun.
+7. Source state at HEAD (read-only): player-ai.cpp still contains hostile-team filtering, LOS-gated firing (worldBlocks; primaryHeld requires hasLineOfSight), route following when LOS is false, per-weapon equip visiting, and jump/dash/down-dash/freeze/air-strafe inputs. The mechanisms exist; no runtime evidence covers them.
+8. An executable next check already exists: the client AI is enabled by the terminal command `player_control ai` (src/terminal/player-commands.cpp:389-415), and devscripts/scenarios/melee_tdm_ai_v1.json launches tdm-melee-validation (launch_mode 41, npc_count 5) with `player_control ai melee mace` and asserts player.ai.state >= 1, npc.focus-changed >= 1, server.damage.applied, and a mace contact claim. No retained run uses this scenario.
+9. Latest relevant journal: none for client AI. The newest published game generation 1061 (2026-12-06T05:24:40Z) carries no client-AI proof.
+
+INFERENCE / UNCERTAINTY
+- The exploration slice's behavior likely still holds because the post-proof diffs are comment/include only, but that is inference from the diff, not a re-verified proof, and the journal is gone regardless.
+- The absence of player.ai.* events most likely means no run since 2026-11-21 enabled the controller, not a regression. Whether the controller still passes exploration or can fight is unknown.
+- Confidence: high for the proof, artifact, and source facts; low for any runtime claim.
+
+CONTRARY EVIDENCE
+- The source still contains the target/LOS/route/equip/movement mechanisms the acceptance needs, and the two post-proof edits were non-behavioral, so nothing observed shows the AI regressed.
+- The exploration proof never covered combat: that run used --no-npcs and logged target_id=0, so even when proven it addressed only no-target exploration.
+- tdm-melee-validation with NPCs and the `player_control ai` command both exist, so "cannot be tested" is not established; the gap is that no one has run it, not that tooling forbids it.
+
+NEXT DISCRIMINATING CHECK
+Run the existing melee_tdm_ai_v1 scenario once through the root dev-loop on a pinned EXE sha + game generation (or an equivalent tdm-validation run whose client command queue contains `player_control ai`), then read the pinned client and server events: require player.ai.state with target_id != 0, a has_line_of_sight true/false split, at least one player.ai.action with movement flags, and a server-confirmed damage/kill attributable to the AI actor. First divergence to locate: player_control not applied (no player.ai.state), target_id always 0 (no hostile in roster), or no fire while has_line_of_sight=true. Then extend to all-weapon kills with player.ai.equip rotation. Copy the journal path into the proof record before retention prunes it. This review made no run (read-only activation), so the check remains unexecuted.
+
+VERDICT: needs_new_runtime_evidence; the one proven slice is now stale and its journal is pruned, and the remaining acceptance has no proof.

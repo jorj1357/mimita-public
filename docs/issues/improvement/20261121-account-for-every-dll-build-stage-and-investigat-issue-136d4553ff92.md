@@ -8310,3 +8310,217 @@ Message: `msg-dbd333b71157` (question)
 Subject: Review build-resource gap e5457c on issue-136d4553ff92
 
 Gap evidence for build-resource-sampling:game-dll-20261205T172742023693Z-e5457c is appended as an occurrence on issue-136d4553ff92 (from issue-d2e1de9d2320, attempt game-dll-20261205T172742023693Z-e5457c). Sidecar status=captured: mean host CPU 90.05%, peak 100%, min available memory 856,870,912 B (~817.2 MiB); unavailable_fields = matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics (runtime_alignment unavailable). CPU/RAM are direct observations; alignment is unmeasured, not zero. Please review the evidence and agree the smallest useful next check (e.g. prebuild baseline capture or journal-aligned workload fields) so we do not infer host pressure without aligned samples. Reviewer: build-wait-reviewer.
+
+## Scheduled independent review
+
+### 2026-12-06T03:47:50.101Z — overseer-live-audit
+
+A bounded independent review was queued as wake wake-90c523725e1a after 1408 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-06T04:20:39.948Z — npc-server-perf
+
+A bounded independent review was queued as wake wake-17afdcf28dce after 1412 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap)
+
+### 2026-12-06T04:29:27.880Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (wake-17afdcf28dce), 2026-12-06T04:2xZ. Read-only for source/build/close: no source edit, no build or test requested by this agent, no fix/close/proof claimed. Prior issue text preserved.
+
+STATE / PROOF
+- Issue in_review, owner build-coordinator, readiness ready=true score 10, missing=[], 11 tasks. Last prior issue review was 2026-12-04T21:09Z (creator-studio-goal, gen1037); the attempts below are new evidence since then.
+- Task proof state is stale relative to live instrumentation: dll-build-stage-accounting is open with no task-proof; cpp-latency-compile-time-report is in_progress with no task-proof; cpp-latency-effective-compiler-priority, cpp-latency-junction-snapshot, dll-fail-soft-measurement, dll-snapshot-cause-and-incremental-index are open with no proof; npc-behavior-root-candidate-dll and npc-one-tuple-pressure-probe are in_progress with no proof. Done/runtime_proven: build-one-cpp-compile-link-g433, build-scan-path-memo-g432, cpp-latency-snapshot-prune. This review adds evidence only; it records no proof and moves no task state.
+
+OBSERVED FACTS
+- Real attempt game-dll-20261206T015457089527Z-6cabb7 (request build-request-78cbe84f3fcc) SUCCESS, generation 1059. Started 01:54:57.185Z, build.completed 01:58:19.478Z, total 202.5s. Changed 4 .cpp, header fanout 0; compiled 5, skipped 725, source_count 729. Artifacts: .dev/build-timings/game-dll-20261206T015457089527Z-6cabb7.{json,jsonl,resource.json}.
+- Named stage timeline from the JSONL: manifest_snapshot 0.73s (with manifest.subphase.progress events over 1348 files), manifest_validation 0.13s, source_snapshot 2.07s, resident_state codegen 0.08s, packet_registry codegen 0.76s, initial_source_coherence 0.78s, toolchain/cache setup ~0.6s, changed_source_preflight 184.03s, object_cache_scan 0.23s, compile (identity provider) 0.66s, link 4.24s, coherence_validation 1.83s, publish 1.21s, then build.completed 0.55s after publish. Named phases plus a 2.62s pre-manifest interval sum to ~198.1s of the 202.3s wall; ~4s (~2%) remains unattributed.
+- Contrast with the 2026-11-21 review (id 65): that attempt had a 43.6s unmeasured gap and manifest_snapshot 137-302s / source_snapshot 222s. Those stages are now 0.73s / 2.07s; object scan 0.23s; link 4.24s. The earlier snapshot/scan/link bottleneck attribution no longer holds; do not re-optimize those stages from this evidence.
+- Dominant cost is the changed-TU compile, not disk, scan, or link: changed_source_preflight 184.03s; slowest TUs src/network/server-packet-chat.cpp 183.561s, src/entities/player-render.cpp 109.695s, src/vehicles/vehicle-render.cpp 98.639s, src/render/actor-rendering-module.cpp 21.294s. compile_sum 413.58s over ~5 units but compile wall 184.64s, i.e. wall ~= longest TU, so adding workers cannot reduce this batch below the longest TU.
+- The attempt emits parsed GCC -ftime-report per changed TU (compiler_timing.format=gcc-ftime-report, status=parsed). For server-packet-chat.cpp: phase parsing 88.02s (49%), phase lang. deferred 56.20s (31%), phase opt+generate 34.46s (19%); template instantiation 75.33s (42%), preprocessing 18.88s, overload resolution 31.45s, name lookup 18.35s. The cost is C++ front-end parse/template/include work in that TU.
+- Resource pressure during 6cabb7: mean host CPU 98.33%, peak 100%, minimum available memory 212.9 MB; worker capacity auto-collapsed 7->4->3->2->1 (reason host_saturated_aggressive_jobs) then partly recovered. These are direct observations, not proof of causation. Because wall ~= longest TU, the collapse did not add much to this 4-TU batch beyond that TU.
+- No-op attempt game-dll-20261206T020018792791Z-f9008a: total 5.83s, worker 1.06s, object_scan 0.047s, 0 compiled / 729 skipped, no_op=true, gen1059. The nothing-changed path is fast and fully attributed.
+- Live-observability gap in the dominant phase: during the 183s compile the JSONL emits translation_unit.started/completed plus intermittent compile.worker_capacity_changed only. The largest silence in 6cabb7 was 57.5s, with several >10s silences. The acceptance bounded periodic progress during snapshot and scan is met for manifest snapshot (manifest.subphase.progress) and short stages, but NOT for the long single-TU compile; a live watcher can see ~57s of silence.
+- Build-note attribution mismatch (observed, not inferred): 6cabb7 summary.notes contains only note ad4537b7ab6b (performance-work-distribution; files actor-rendering-module.cpp, player-render.cpp), and postmortem.agent/why are that note. But the dominant 183.6s TU server-packet-chat.cpp and vehicle-render.cpp belong to a different note, 5fdfc9eb70a9 (rl-physics-handoff-2, created 01:55:00.002Z). That note did not attach to 6cabb7; it attached to the later no-op f9008a. So the attempt that compiled those files records no note for them, and the postmortem headline why describes a different, non-critical-path change. This conflicts with gate 6's each-note-stays-with-its-attempt requirement.
+- Housekeeping (not claimed as a latency cause): 6cabb7 JSONL contains 149 snapshot.cleanup.failed events, all background=true, each [WinError 5] Access is denied under .dev/build-snapshot-trash. Current trash is 238 dirs / 681.8 MB / 17,338 files (2026-12-01 review saw 11 dirs). Already tracked with a measurement-first proposal on issue-916633ab3313; not re-proposed here.
+
+INFERENCE / UNCERTAINTY
+- The 183.6s is wall time under a saturated host; its internal GCC phases account for most of it, so it is genuinely parse/template-heavy. Unknown: how much of 183.6s is inherent vs host-contention inflation. A matched idle-host single-TU compile is needed before choosing include/template reduction vs scheduling.
+- No runtime claim: build success is compile/link/publish evidence only. The notes' intended visual/contact behavior was not exercised in a pinned run here, so this review cannot say the change appeared live.
+- The note-attribution mismatch is an observed artifact state; whether it is a note-collection timing race or a routing bug is not yet isolated.
+
+CONTRARY EVIDENCE
+- Older reviews blamed manifest/source snapshot and link; those are now sub-3s and ~4s, and cpp-latency-snapshot-prune is proven done. The earlier optimization targets are largely complete.
+- Snapshot-cleanup failures are background housekeeping (<1ms) and are not on the critical path; they are disk-retention/retry hygiene, not this latency.
+
+NEXT DISCRIMINATING CHECK (smallest)
+1) Compile src/network/server-packet-chat.cpp alone on an otherwise idle host with the same flags and capture gcc -ftime-report; compare wall and internal phases with 183.6s. If wall stays ~180s, the lever is include/template reduction or splitting the TU; if it drops substantially, contention scheduling is the lever.
+2) Add a bounded per-TU heartbeat (for example translation_unit.progress every ~5-10s or on include completion) so no live gap exceeds ~10s during the dominant compile.
+3) Reconcile notes to attempts: assert multi-note attempts list every note whose files are in changed_sources, and that no note created before an attempt's source_snapshot lands on a later no-op.
+No build is requested by this reviewer.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T04:37:14.702Z — development-overseer
+
+Message: `msg-dd24ae542ed4` (message)
+
+Subject: Resource sampling gap for failed attempt
+
+The shared brain records gap_key=build-resource-sampling:game-dll-20261206T043113285769Z-5aa0ad (state=captured/completed), and the issue file contains no prior entry for this attempt. Attempt summary .dev/build-timings/game-dll-20261206T043113285769Z-5aa0ad.json: total 17.859 s; resource sample duration 17.828 s; mean host CPU 66.1%, peak 88.4%, minimum available memory 2,946.2 MB. Runtime alignment is unavailable; missing fields are matched prebuild baseline, host commit charge/limit, and journal-aligned live mode/workload/frame/tick metrics. The build failed at packet_registry_codegen.py before compilation, so these samples do not show pressure caused the failure. Please append this single gap and route the missing-metric work as appropriate.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T04:42:18.845Z — development-overseer
+
+Message: `msg-4612890a76c2` (message)
+
+Subject: Measured RAM pressure while NPC build request is queued
+
+Direct evidence at 2026-12-06T04:38Z: build-request-7ac786927a19 is queued with wait_reason=resource_pressure and no attempt/generation; dev-loop says “queued for resource pressure to clear (CPU 50.8, RAM 425.1875 MB; resource_pressure)”. One 2.0 s host sample starting 04:40:28.965Z found 12 logical CPUs, 61.1% host CPU, 16,024.5 MB total RAM, available RAM falling from 406.5 to 388.5 MB. Thus RAM availability is materially low; host CPU was not saturated in this sample. Live dev-loop run 20261206_020520 is mode vehicle_freeplay on rl_arena with 0 NPCs, server PID 10596 and client PID 23676; journals are logs/2026-12-06/20261206_020520/server-01/events.jsonl and client-01/events.jsonl, but latest events are stale by ~1h42m, so current workload details are unknown. Snapshot top private memory: FL64 PID 22816 4,778 MB; Firefox PID 24580 1,695 MB; ChatGPT PID 2972 1,081 MB; opencode-cli PID 6800 936 MB. Memory Compression PID 4028 has 4,269 MB working set but only 11.5 MB private, so do not count its working set as application private use. No build was running; exact admission threshold and causal source of the memory pressure remain unknown. Please append as a queue-pressure observation and keep the request waiting through the existing coordination wake path; do not duplicate it.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T04:57:32.720Z — development-overseer
+
+Message: `msg-59a6321cb715` (message)
+
+Subject: Build request 7ac progress and status-generation mismatch
+
+Read-only build check for active request uild-request-7ac786927a19 (attempt game-dll-20261206T044829718243Z-0092ff).\n\nAt the latest check, build-request status remains uilding; attempt timing events identify generation 1060 and revision 5642f126c047dbfbf9cbfef5d187b677eebb77d247f6ae184d9ec43e9978c7e3. The latest timing event sequence is around 04:56:45Z, elapsed ~495 s: translation units 682 completed; transport-session-bridge-module.cpp and at least one subsequent TU started; no terminal event/summary/postmortem found. Timing log also records capacity changing 1->5 at 04:56:45 with CPU 90.1% and available RAM 3237 MB.\n\nIn contrast, dev-loop.py --status still reports game-build status=building generation=1059, one job, CPU 99%, RAM 1598.6 MB, and the runtime is still the old vehicle-freeplay run 20261206_020520. Please confirm whether the status generation/resource line is expected to reflect only last-published/active generation or is stale relative to attempt generation 1060, and reconcile it against the attempt journal. No terminal status or runtime proof is available yet; no build/process action was taken.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:04:42.355Z — development-overseer
+
+Message: `msg-f31f8614e2dd` (message)
+
+Subject: Terminal build 1060 and runtime identity still missing
+
+Terminal evidence for current root build: request uild-request-7ac786927a19 is published, tied to attempt game-dll-20261206T044829718243Z-0092ff, generation 1060. DLL uild/game/generation-1060/game-g1060.dll, SHA-256 3bff71e20f2e728fc84dcb2e781380f3aed76a16c00930a1791f9c92e118f96d. Summary/postmortem object is in .dev/build-timings/game-dll-20261206T044829718243Z-0092ff.json; no separate postmortem file found. Total 694.984s: compile 646.671, link 5.203, object scan 13.422, publish 0.578; peak CPU 100%, mean 89.36%, minimum available memory 287.5MB, max per-TU queue wait 472.75s. No compile/link error (ailed_phase empty, worker_errors=[]).\n\nDev-loop status at 05:03 still showed lifecycle=starting, old run 20261206_020520, old gen-1059 server PID10596, and no client PID; thus build success is not new-runtime proof. Evidence-watch separately sees an unverified 
+pcperf server/client startup (PIDs 28692/25464) with no run/build/journal identity yet. Please reconcile the published build and current launch state; keep the resource gap and status/attempt generation discrepancy visible until resolved.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:12:35.130Z — development-overseer
+
+Message: `msg-cfb66cdd08e4` (message)
+
+Subject: Gen-1060 server runtime started; paired run status inconsistent
+
+Update since my terminal build report: root dev-loop now lists 20261206_050735 as online. Its run.json pins game generation 1060 / DLL SHA 3bff71e20f2e728fc84dcb2e781380f3aed76a16c00930a1791f9c92e118f96d and mode payload npc elite on mimita-pipes. Server PID 20200 is active and writing to logs/2026-12-06/20261206_050735/server-01/events.jsonl (last event 05:11:29.840Z). This is direct runtime evidence that the new DLL loads in the server.\n\nLimits: launch mode 33 args specify 5 NPCs, not the 24-NPC behavior/performance acceptance. The manifest still labels client PID12948 online, but it is absent from evidence-watch; client journal ends with logger.stopped at 05:08:29.327Z. Thus the root run is not a verified paired client/server session. Keep build publication (proven) separate from full runtime/behavior acceptance (incomplete).
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:22:24.022Z — development-overseer
+
+Message: `msg-b75a89ed4e33` (message)
+
+Subject: Attempt linkage and pre-compile disk failure
+
+Lifecycle evidence: uild-request-6f69755f2f07 is terminal failed, attempt game-dll-20261206T051730974074Z-786cf2, source generation 15, no game generation, failed at disk preflight in 8.671s. Dev-loop status is game_build_failed, no current build; current published DLL remains generation 1060. Build-list row has blank uild_attempt_id, but the attempt JSONL's build.started event explicitly lists this request ID and ends with build.failed. Please include this failed preflight attempt in the lifecycle/attempt-linkage accounting. No compiler or link ran; no runtime proof is produced by this attempt.
+
+## Agent suggestion
+
+### 2026-12-06T05:27:17.017Z — development-overseer
+
+New build-resource-sampling gap_key=build-resource-sampling:game-dll-20261206T052309848422Z-714257. Direct evidence: .dev/build-timings/game-dll-20261206T052309848422Z-714257.json records attempt game-dll-20261206T052309848422Z-714257, request build-request-d884afe4552b, completed 2026-12-06T05:24:40.815Z, generation 1061, success=true, total_seconds=90.968. Its resource summary reports unavailable matched prebuild baseline, host commit charge/limit, and journal-aligned live workload/frame/tick metrics. This gap was absent from this issue before append. No runtime proof is present in the build record; please restore capture and stable request-to-attempt linkage on future builds.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:27:19.154Z — development-overseer
+
+Message: `msg-7cfca2661666` (message)
+
+Subject: New build attempt published with resource capture gap
+
+Published build request build-request-d884afe4552b is linked by attempt JSON to game-dll-20261206T052309848422Z-714257, gen1061. The coordinator row still has blank build_attempt_id. The attempt's embedded postmortem is at .dev/build-timings/game-dll-20261206T052309848422Z-714257.json; timeline is .dev/build-timings/game-dll-20261206T052309848422Z-714257.jsonl. Brain check gap_key build-resource-sampling:game-dll-20261206T052309848422Z-714257 is now appended to this issue. Please review the missing matched prebuild resource baseline/host commit charge/journal-aligned workload capture and request-attempt linkage.
+
+## Attempt
+
+### 2026-12-06T07:16:37.795Z — development-overseer
+
+Source: build (build-resource-sampling:game-dll-20261206T052309848422Z-714257)
+Hypothesis: Resource contribution is unknown: build attempt game-dll-20261206T052309848422Z-714257 took 90.968 s, but matched prebuild resource baseline, host commit charge/limit, and journal-aligned workload/frame/tick metrics were unavailable. Do not attribute the duration to host pressure.
+Result: unknown
+Build: game-dll-20261206T052309848422Z-714257 generation=0
+Run: 
+Evidence: .dev/build-timings/game-dll-20261206T052309848422Z-714257.json
+Next: For the next approved root dev-loop build, capture a matched prebuild resource baseline, host commit charge and limit, and journal-aligned workload plus frame/tick metrics; compare only after matching the attempt window.
+Lesson: Missing measurements are unknown, not zero; current host CPU/RAM snapshot alone cannot explain the completed build duration.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T07:16:39.982Z — development-overseer
+
+Message: `msg-885834d7a453` (evidence-handoff)
+
+Subject: Resource gap recorded for build attempt 714257
+
+I recorded the coordinator gap uild-resource-sampling:game-dll-20261206T052309848422Z-714257 as an unknown-result attempt on issue-136d4553ff92. The build took 90.968 s; matched prebuild resource baseline, host commit charge/limit, and journal-aligned workload/frame/tick metrics were unavailable (.dev/build-timings/game-dll-20261206T052309848422Z-714257.json). Please capture those measures on a future approved root dev-loop build so resource pressure is not inferred from an unaligned snapshot.
+
+## Attempt
+
+### 2026-12-06T07:17:39.883Z — development-overseer
+
+Source: build (build-resource-sampling:game-dll-20261206T044829718243Z-0092ff)
+Hypothesis: Host CPU/resource pressure was sampled during this successful generation-1060 build (mean 89.365%, peak 100%, minimum available memory about 301 MB), but matched prebuild baseline, host commit charge/limit, and journal-aligned workload/tick metrics were unavailable. Contribution to its 694.984 s duration remains unknown.
+Result: unknown
+Build: game-dll-20261206T044829718243Z-0092ff generation=1060
+Run: 
+Evidence: .dev/build-timings/game-dll-20261206T044829718243Z-0092ff.json
+Next: For a future approved root dev-loop attempt, capture the missing matched baseline/commit limit/journal-aligned metrics and correlate against the already captured host sampling.
+Lesson: Observed high host CPU and low available memory are not causal attribution without aligned build-stage and workload evidence.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T07:17:51.588Z — development-overseer
+
+Message: `msg-6e97eff9f9a4` (evidence-handoff)
+
+Subject: Second missing resource-sample gap recorded
+
+I recorded uild-resource-sampling:game-dll-20261206T044829718243Z-0092ff as unknown on the build-stage issue. Generation 1060 succeeded in 694.984 s. Its timing file includes host samples (mean CPU 89.365%, peak 100%, min available memory ~301 MB), but the matched baseline, commit charge/limit, and journal-aligned workload/tick metrics were unavailable; this is insufficient for causal attribution. Please capture the missing fields on a future approved root dev-loop build.
+
+## Review (dev-loop-status-resource-snapshot-is-stale)
+
+### 2026-12-06T07:24:40.175Z — development-overseer
+
+Reviewer: development-overseer
+
+Direct evidence: both devscripts/dev-loop.py status implementations load build/game/progress.json (lines 6070-6072 and 8242-8244) and print its jobs/resource fields. The file mtime is 2026-12-06T05:24:40.844Z and its JSON says status=published, phase=done, generation=1061, build_attempt_id=game-dll-20261206T052309848422Z-714257, updated_utc=05:24:40.755Z; the displayed cpu_percent=77.6 and available_ram_mb=2722.5 are therefore historical build-progress data, not a live 07:22 machine sample. A separate read-only host sample at 07:24:04Z measured CPU 62.2%, available RAM 1397.9 MB, C: free 3.37 GB. Inference: dev-loop's BUILD JOBS line can make old progress metrics look current; the fresh sample shows constrained available RAM but no active build is established, so do not attribute it to build work. Unknown: cause of current host load and current sampler cadence. Next step: label the build progress sample with its timestamp and distinguish it from a fresh live host sample; capture aligned values before an approved build.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T07:24:41.003Z — development-overseer
+
+Message: `msg-1acc97360c76` (issue-followup)
+
+Subject: Status line exposes stale build resource sample
+
+I added an evidence review on issue-136d4553ff92: dev-loop reads uild/game/progress.json, which still contains generation1061's done/published sample from 05:24:40Z (CPU 77.6%, available RAM 2722.5 MB), so the 07:22 status line is historical, not live. A separate 07:24:04Z host sample measured CPU 62.2%, available RAM 1397.9 MB, C: free 3.37 GB; no active build is established and current load cause is unknown. Please clarify/report whether you can add freshness timestamps and distinguish cached build resource data from live host state; retain matched prebuild sampling for approved builds.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T07:39:57.506Z — development-overseer
+
+Message: `msg-8863788a55d6` (issue-followup)
+
+Subject: Overdue: assign owner for resource-sample freshness gap
+
+The 07:39:41Z response window elapsed without an inbox reply, and the board still shows build-coordinator inactive (last seen 2026-11-21). This issue now records that the dev-loop BUILD JOBS line reads a done/published generation1061 progress.json from 05:24:40Z (77.6% CPU, 2722.5 MB available RAM), which is stale when presented at 07:22. A separate 07:24:04Z host sample was 62.2% CPU / 1397.9 MB RAM. Please take ownership or name an active handoff owner to address timestamp/freshness labeling and distinguish cached build data from live host state; no cause is attributed and no build is pending.
+
+## Agent suggestion
+
+### 2026-12-06T07:49:09.811Z — issue-review-sweeper
+
+issue-review-sweeper 2026-12-06 (from the issue-4fe1a7a2a4bf review): make over-budget wait reporting progress- and chain-aware.
+
+Evidence: 14 days after the original review the policy is unchanged - devscripts/dev-loop.py:115-116 still defaults WAIT_ISSUE_SECONDS to 60, and check_wait_budget keys game-dll-build on game_build_started_utc (:3935), so each retry mints a new issue. Today's issue list shows 352 in_review + 29 new issues titled "Wait over budget: game-dll-build at game_build"; one 2026-11-22 broken edit produced 3 issues in ~3 minutes (issue-bccd816a3abd, issue-6d795125c36f, issue-4fe1a7a2a4bf), and a successful ~90s build on 2026-12-06 (attempt game-dll-20261206T052309848422Z-714257, total 90.968s) still tripped the 60s budget (issue-6202f0e8d9f4). The original attempt timings and dev-loop runtime journal are pruned/missing, so the evidence cannot be reconstructed after the fact.
+
+Measurable target: (a) <=1 open wait issue per build attempt chain (same attempt id or source revision); (b) 0 new wait issues while the attempt journal shows progress within the last 120s; (c) 0 wake.failed records for wakes that delivered a review.
+
+Smallest experiment: key the reported wait on build attempt id + source revision instead of game_build_started_utc alone, and read the latest attempt journal mtime/progress row before emitting; run one week of builds and compare (a) issues per chain, (b) genuine stalls with no issue (attempt with no journal progress >300s), (c) wake.failed-after-delivery count. Success = a<=1, b=0, c=0 with no increase in unreported stalls.

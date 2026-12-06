@@ -477,9 +477,16 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 }
             }
         }
+        if (outlinePass && uColorLoc >= 0) {
+            // The outline is the solid-color path (uUseColor=1). The combined
+            // mesh sets uPartModels but not uColor, so set it once here.
+            r::uniform4f(uColorLoc, outlineColor.r, outlineColor.g,
+                         outlineColor.b, outlineColor.a);
+        }
         if (moduleDrawPlan && drawPlan.combineAllowed)
             combinedDrawn = drawCombinedBodyParts(*this, shader, outlinePass);
-        if (!moduleDrawPlan && allPartsSkin && !hideHead && !whiteOverride && !DebugConfig::DEBUG_CULL) {
+        if (!moduleDrawPlan && allPartsSkin && !hideHead &&
+            (!whiteOverride || outlinePass) && !DebugConfig::DEBUG_CULL) {
             bool validPartSet = true;
             for (const PhysicalBodyPart& part : physicalBody.parts) {
                 if (part.nodeIndex >= 0 &&

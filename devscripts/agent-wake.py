@@ -14,6 +14,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV_ROOT = ROOT / ".dev"
@@ -159,8 +160,10 @@ def add_request(args: argparse.Namespace) -> dict:
         "agent": args.agent,
         "issue": args.issue,
         "adapter": args.adapter,
+        "surface": getattr(args, "surface", "headless"),
         "model": args.model,
         "opencode_agent": args.opencode_agent,
+        "opencode_server": getattr(args, "opencode_server", ""),
         "command": args.adapter_command,
         "prompt": prompt,
         "dedupe_key": dedupe_key,
@@ -350,13 +353,112 @@ def _prompt(request: dict) -> str:
     )
 
 
+def _desktop_opencode_root() -> Path | None:
+    """Return the OpenCode desktop data root when it exists."""
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        return None
+    root = Path(appdata) / "ai.opencode.desktop"
+    return root if root.is_dir() else None
+
+
+def _desktop_opencode_cli() -> Path | None:
+    """Prefer the desktop app's CLI, which talks to the shared GUI service."""
+    root = _desktop_opencode_root()
+    if root is not None:
+        candidates = sorted(
+            (root / "cli").glob("*/opencode-cli.exe"),
+            key=lambda path: path.parent.name,
+        )
+        if candidates:
+            return candidates[-1]
+    found = shutil.which("opencode-cli")
+    return Path(found) if found else None
+
+
+def _desktop_opencode_server_from_log(root: Path) -> str:
+    logs = root / "logs"
+    if not logs.is_dir():
+        return ""
+    latest = max(
+        logs.glob("*/main.log"),
+        key=lambda path: path.stat().st_mtime,
+        default=None,
+    )
+    if latest is None:
+        return ""
+    try:
+        text = latest.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    matches = re.findall(r"url:\s*'?(http://127\.0\.0\.1:\d+)'?", text)
+    return matches[-1] if matches else ""
+
+
+def _desktop_opencode_server() -> str:
+    """Resolve the shared OpenCode GUI service URL, if available."""
+    explicit = os.environ.get("OPENCODE_SERVER", "").strip()
+    if explicit:
+        return explicit
+    root = _desktop_opencode_root()
+    return _desktop_opencode_server_from_log(root) if root is not None else ""
+
+
+def _opencode_server_for(request: dict) -> str:
+    return (str(request.get("opencode_server") or "").strip()
+            or _desktop_opencode_server())
+
+
+def _short_tab_prompt(request: dict, prompt_path: Path) -> str:
+    """Bounded prompt for the deep link; the full prompt stays on disk."""
+    issue = str(request.get("issue") or "(none)")
+    return (
+        f"MiMITA wake {request.get('id')} for {request.get('agent')} "
+        f"(issue {issue}). Full instructions: {prompt_path}. "
+        "Read that file, then run "
+        f"`python devscripts/agent-coord.py begin --agent "
+        f"{request.get('agent')} --task \"wake\"` and `sync` before acting."
+    )
+
+
+def _tab_url(request: dict, prompt_path: Path) -> str:
+    """Desktop deep link that opens a visible tab with the prompt prefilled."""
+    params = urlencode({
+        "directory": str(ROOT),
+        "prompt": _short_tab_prompt(request, prompt_path),
+    })
+    return f"opencode://new-session?{params}"
+
+
+def _open_url(url: str) -> None:
+    if os.name == "nt":
+        os.startfile(url)  # noqa: S606 - intentional shell-free protocol open
+        return
+    subprocess.Popen(["xdg-open", url],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def _adapter_command(request: dict, prompt: str, prompt_path: Path) -> list[str]:
     adapter = str(request.get("adapter") or "opencode")
     agent = str(request.get("agent") or "agent")
     if adapter == "opencode":
-        executable = shutil.which("opencode") or "opencode"
-        command = [executable, "run", "--dir", str(ROOT), "--format", "json",
-                   "--auto", "--title", f"wake {request.get('id')}"]
+        server = _opencode_server_for(request)
+        desktop_cli = _desktop_opencode_cli()
+        if desktop_cli is not None:
+            # The desktop CLI defaults to the same background service as the
+            # GUI, so the session appears in the sidebar. Do not pass --server
+            # or --standalone: the service owns the local auth and a --server
+            # URL triggers a password prompt. Popen already sets cwd=ROOT.
+            command = [str(desktop_cli), "run", "--format", "json", "--auto",
+                       "--title", f"wake {request.get('id')}"]
+        else:
+            executable = shutil.which("opencode") or "opencode"
+            command = [executable, "run", "--dir", str(ROOT), "--format", "json",
+                       "--auto", "--title", f"wake {request.get('id')}"]
+            if server:
+                # The npm CLI can attach to the GUI service when the desktop
+                # CLI binary is unavailable; auth comes from the environment.
+                command.extend(["--attach", server])
         if request.get("model"):
             command.extend(["--model", str(request["model"])])
         if request.get("opencode_agent"):
@@ -388,7 +490,56 @@ def launch(request: dict, *, dry_run: bool = False) -> dict:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     prompt_path = log_path.with_suffix(".prompt.txt")
     prompt_path.write_text(subject, encoding="utf-8")
+    surface = str(request.get("surface") or "headless")
+    if (str(request.get("adapter") or "") == "opencode" and surface == "tab"):
+        tab_url = _tab_url(request, prompt_path)
+        if dry_run:
+            return {"wake": request["id"], "tab_url": tab_url,
+                    "prompt_file": str(prompt_path), "dry_run": True}
+        try:
+            _open_url(tab_url)
+        except Exception as error:  # noqa: BLE001 - surface the protocol failure
+            request["status"] = "failed"
+            request["error"] = f"tab open failed: {error}"
+            request["updated_utc"] = utc_now()
+            write_json(Path(request["_path"]), request)
+            append_event("wake.tab.failed",
+                         {"wake": request.get("id"), "error": str(error)},
+                         "visible GUI tab could not be requested")
+            raise
+        request["attempts"] = int(request.get("attempts") or 0) + 1
+        request["status"] = "awaiting-send"
+        request["tab_url"] = tab_url
+        request["tab_opened_utc"] = utc_now()
+        request["updated_utc"] = utc_now()
+        write_json(Path(request["_path"]), request)
+        append_event("wake.tab.requested",
+                     {"wake": request.get("id"),
+                      "agent": request.get("agent"),
+                      "issue": request.get("issue"),
+                      "url": tab_url,
+                      "prompt_file": str(prompt_path)},
+                     "visible GUI tab requested; waiting for the human to send")
+        return {"wake": request["id"], "tab_url": tab_url,
+                "status": "awaiting-send", "prompt_file": str(prompt_path)}
     command = _adapter_command(request, subject, prompt_path)
+    if dry_run:
+        return {"wake": request["id"], "command": command,
+                "prompt_file": str(prompt_path), "dry_run": True}
+    if str(request.get("adapter") or "") == "opencode":
+        desktop_cli = _desktop_opencode_cli()
+        append_event(
+            "wake.adapter",
+            {
+                "wake": request.get("id"),
+                "executable": command[0] if command else "",
+                "server": _opencode_server_for(request),
+                "service": "desktop" if desktop_cli is not None else (
+                    "attach" if "--attach" in command else "private"),
+                "standalone": desktop_cli is None and "--attach" not in command,
+            },
+            "opencode adapter target selected for GUI visibility",
+        )
     request["attempts"] = int(request.get("attempts") or 0) + 1
     request["status"] = "claimed"
     request["claimed_utc"] = utc_now()
@@ -398,9 +549,6 @@ def launch(request: dict, *, dry_run: bool = False) -> dict:
                                   "agent": request.get("agent"),
                                   "adapter": request.get("adapter")},
                  "wake condition met")
-    if dry_run:
-        return {"wake": request["id"], "command": command,
-                "prompt_file": str(prompt_path), "dry_run": True}
     env = dict(os.environ)
     env["MIMITA_AGENT_ID"] = str(request.get("agent") or "agent")
     env["MIMITA_WAKE_ID"] = str(request.get("id") or "")
@@ -425,15 +573,30 @@ def launch(request: dict, *, dry_run: bool = False) -> dict:
             "command": command, "log": str(log_path)}
 
 
+def _mark_delivered(request: dict, reason: str) -> None:
+    request["status"] = "delivered"
+    request["delivered_utc"] = utc_now()
+    request["updated_utc"] = utc_now()
+    write_json(Path(request["_path"]), request)
+    append_event("wake.delivered",
+                 {"wake": request.get("id"),
+                  "session_id": request.get("session_id")},
+                 reason)
+
+
 def run_once(*, dry_run: bool = False) -> list[dict]:
     paused, reason = wake_state.is_paused()
     if paused:
         return [{"disabled": True, "reason": reason}]
-    results = []
+    results = [] if dry_run else reconcile_sessions()
     for request in load_requests():
         if request.get("status") == "launched":
             child = int(request.get("child_pid") or 0)
             if child and not pid_alive(child):
+                if request.get("session_id"):
+                    _mark_delivered(
+                        request, "adapter session exists and the child exited")
+                    continue
                 fallbacks = list(request.get("fallbacks") or [])
                 if fallbacks:
                     request["adapter"] = fallbacks.pop(0)
@@ -457,6 +620,15 @@ def run_once(*, dry_run: bool = False) -> list[dict]:
                                  "adapter process exited")
             continue
         if request.get("status") not in {"queued", "claimed"}:
+            continue
+        if request.get("session_id"):
+            # A prior reconcile already found the delivery session; do not
+            # start the same wake twice just because the adapter exited.
+            if not dry_run:
+                _mark_delivered(
+                    request, "queued wake already has a delivered session")
+                results.append({"wake": request["id"],
+                                "status": request["status"]})
             continue
         if request.get("status") == "claimed":
             claimed_at = str(request.get("claimed_utc") or "")
@@ -495,6 +667,12 @@ def reconcile_launched() -> list[dict]:
         child = int(request.get("child_pid") or 0)
         if not child or pid_alive(child):
             continue
+        if request.get("session_id"):
+            _mark_delivered(
+                request, "adapter session exists; stale launched request")
+            results.append({"wake": request["id"],
+                            "status": request["status"]})
+            continue
         fallbacks = list(request.get("fallbacks") or [])
         if fallbacks:
             request["adapter"] = fallbacks.pop(0)
@@ -518,6 +696,81 @@ def reconcile_launched() -> list[dict]:
     return results
 
 
+_SESSION_CACHE = {"at": 0.0, "rows": []}
+SESSION_CACHE_SECONDS = 10.0
+
+
+def _session_rows() -> list[dict]:
+    """List recent OpenCode sessions from the shared GUI service."""
+    executable = _desktop_opencode_cli()
+    if executable is None:
+        found = shutil.which("opencode")
+        executable = Path(found) if found else None
+    if executable is None:
+        return []
+    try:
+        result = subprocess.run(
+            [str(executable), "session", "list", "--format", "json", "-n", "30"],
+            cwd=ROOT, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, timeout=20, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return []
+    try:
+        rows = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return []
+    return rows if isinstance(rows, list) else []
+
+
+def _cached_session_rows() -> list[dict]:
+    now = time.monotonic()
+    if now - _SESSION_CACHE["at"] < SESSION_CACHE_SECONDS:
+        return _SESSION_CACHE["rows"]
+    rows = _session_rows()
+    _SESSION_CACHE["at"] = now
+    _SESSION_CACHE["rows"] = rows
+    return rows
+
+
+def reconcile_sessions() -> list[dict]:
+    """Attach the real OpenCode session id to headless and tab wakes."""
+    rows = None
+    results = []
+    for request in load_requests():
+        if request.get("session_id"):
+            continue
+        if str(request.get("status") or "") not in {
+                "launched", "awaiting-send", "tab-linked"}:
+            continue
+        if rows is None:
+            rows = _cached_session_rows()
+        wake_id = str(request.get("id") or "")
+        match = next(
+            (row for row in rows
+             if wake_id and wake_id in str(row.get("title") or "")),
+            None)
+        if not match:
+            continue
+        request["session_id"] = str(match.get("id") or "")
+        request["session_title"] = str(match.get("title") or "")
+        request["session_matched_utc"] = utc_now()
+        if str(request.get("status") or "") == "awaiting-send":
+            request["status"] = "tab-linked"
+        request["updated_utc"] = utc_now()
+        write_json(Path(request["_path"]), request)
+        append_event("wake.session",
+                     {"wake": wake_id,
+                      "session_id": request["session_id"],
+                      "title": request["session_title"],
+                      "directory": match.get("directory")},
+                     "wake session identified in the shared OpenCode service")
+        results.append({"wake": wake_id,
+                        "session_id": request["session_id"],
+                        "status": request["status"]})
+    return results
+
+
 def cancel_pending() -> list[str]:
     """Cancel queued/claimed requests. Launched children are left running."""
     cancelled = []
@@ -536,6 +789,7 @@ def cancel_pending() -> list[str]:
 def status() -> dict:
     paused, reason = wake_state.is_paused()
     counts = {"queued": 0, "claimed": 0, "launched": 0,
+              "awaiting-send": 0, "tab-linked": 0, "delivered": 0,
               "failed": 0, "cancelled": 0}
     for request in load_requests():
         key = str(request.get("status") or "unknown")
@@ -562,10 +816,15 @@ def main() -> int:
                               "journal-event", "timeout", "manual"))
     add.add_argument("--adapter", default="opencode",
                      choices=("opencode", "codex", "generic"))
+    add.add_argument("--surface", default="headless",
+                     choices=("headless", "tab"),
+                     help="opencode delivery: headless run (default) or a visible GUI tab with the prompt prefilled")
     add.add_argument("--fallback-adapter", action="append", default=[],
                      choices=("opencode", "codex", "generic"))
     add.add_argument("--model", default="")
     add.add_argument("--opencode-agent", default="")
+    add.add_argument("--opencode-server", default="",
+                     help="OpenCode GUI/service URL; auto-detected from the desktop app when omitted")
     add.add_argument("--command", dest="adapter_command", default="")
     add.add_argument("--prompt", default="")
     add.add_argument("--prompt-file", default="")
@@ -602,7 +861,9 @@ def main() -> int:
         print(json.dumps(load_requests(), indent=2, sort_keys=True))
         return 0
     if args.command == "reconcile":
-        print(json.dumps(reconcile_launched(), indent=2, sort_keys=True))
+        print(json.dumps({"launched": reconcile_launched(),
+                          "sessions": reconcile_sessions()},
+                         indent=2, sort_keys=True))
         return 0
     if args.command == "cancel":
         for path in request_paths():

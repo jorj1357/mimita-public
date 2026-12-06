@@ -210,6 +210,17 @@ struct VehicleWheelState {
     // origin/direction/reach rather than guessed.
     glm::vec3 rayOrigin{0.0f};
     glm::vec3 rayDirection{0.0f, 0.0f, -1.0f};
+    // Three-ray wheel envelope across the visual wheel width. The centre ray
+    // is index 1; indices 0/2 are the inner/outer edges.
+    static constexpr int kContactRayCount = 3;
+    bool raySampleHit[kContactRayCount] = {false, false, false};
+    float raySampleDistance[kContactRayCount] = {0.0f, 0.0f, 0.0f};
+    float contactRadius = 0.0f;
+    float contactWidth = 0.0f;
+    glm::vec3 raySampleOrigin[kContactRayCount] = {};
+    glm::vec3 raySampleNormal[kContactRayCount] = {
+        glm::vec3(0.0f, 0.0f, 1.0f), glm::vec3(0.0f, 0.0f, 1.0f),
+        glm::vec3(0.0f, 0.0f, 1.0f)};
     float suspensionLength = 0.0f;
     glm::vec3 contactPoint{0.0f};
     glm::vec3 contactNormal{0.0f, 0.0f, 1.0f};

@@ -3452,6 +3452,16 @@ metric delta is recorded in the issue.
 
 ## Decision log
 
+- 2026-12-06 — The low-disk auto-prune clears Windows `ReadOnly` attributes
+  before deleting and also removes object-cache identities that
+  `ready.json`/`current.json` do not name, while `.bak-*` quarantines stay.
+  Rationale: 73 snapshot cleanup failures (`WinError 5`) left snapshot trash,
+  old generations, and old log dates in place, so the build failed at the 2 GB
+  disk gate despite prunable data; attribute clearing was the only manual step
+  that worked, and obsolete flags identities held 4.1 GB. If deletion still
+  fails, `build.failed` names the blocked path, its attributes, and the
+  PowerShell remedy. Context `ctx-3fcfc20e19ac`, issue `issue-1198a47be544`.
+
 - 2026-12-05 — Make the simple watchdog check authenticated daemon health and
   reconcile the lock with the exact checkout process before starting or
   replacing a daemon. Rationale: PID-only checks can leave a live but

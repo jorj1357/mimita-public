@@ -19,6 +19,7 @@
 #include "physics/movement/actor-final-pose.h"
 #include "input/input-state.h"
 #include "input/input-frame.h"
+#include "npc/npc-brain.h"
 #include "npc/npc-state-machine.h"
 #include "npc/npc-navigator.h"
 #include "npc/npc-traversal.h"
@@ -55,7 +56,7 @@ struct NpcSensorContext {
     float time = 0.0f;
 };
 
-class Npc {
+class Npc : public NpcBrainState {
 public:
     std::uint32_t id = 0;
     // Lifecycle counter: increments once per respawn so clients can detect a
@@ -311,8 +312,6 @@ public:
     int posRingHead = 0;
     int posRingCount = 0;
 
-    unsigned int rngState = 1;
-
     // Aim timing
     float aimTimer = 0.0f;
     float reactionTimer = 0.0f;
@@ -334,14 +333,7 @@ public:
     bool cachedLoSBlocked = false;
     int losTickCounter = 0;
 
-    // Smoothed facing direction for turn speed limiting
-    glm::vec3 currentFacing{1.0f, 0.0f, 0.0f};
-
-    // Facing mode: which way the gun/model points. Aim mode (default, dominant)
-    // locks onto the target; move mode briefly faces travel direction. The mode
-    // timer decides when to switch, independent of grounded/airborne state.
-    bool facingTargetMode = true;
-    float facingModeTimer = 0.0f;
+    // Smoothed facing and its aim/face-movement mode live in NpcBrainState.
 
     // Mirror movement state
     float mirrorCycleTimer = 0.0f;

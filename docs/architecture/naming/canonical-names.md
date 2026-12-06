@@ -124,6 +124,12 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | Prompt | `DO ISSUE <id>` / `issue brief --prompt` | display phrase; the stored id is the issue id |
 | Spec | `docs/specs/dev-loop/agent-issue-contract.md` | kebab-case |
 
+## Canonical names for TDM actor roles
+
+| Concept | Canonical id / name | Notes |
+|---|---|---|
+| TDM elite NPC role | `tdm_elite_npc` / "TDM Elite NPC" | TDM-only role; leaves weapon selection to the mode or explicit host override. |
+
 ## Deprecated aliases (do not use in new work)
 
 | Alias | Use instead |

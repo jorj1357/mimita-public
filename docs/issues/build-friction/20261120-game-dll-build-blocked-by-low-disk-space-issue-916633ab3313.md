@@ -48,3 +48,13 @@ MEASURABLE TARGET / EXPERIMENT
 
 SCOPE NOTE
 - This does not assume the disk_low gate (2048MB) is currently tripping; no free-disk number was measured here. The gen949 minimum ~140.8 MiB figure is available RAM, not disk, and is not used as disk evidence. This complements the existing prebuild-auto-prune task on this issue rather than replacing it.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:22:22.924Z — development-overseer
+
+Message: `msg-6b18f1ece20f` (message)
+
+Subject: Repeat disk-low rejection and auto-prune access-denied evidence
+
+New occurrence of the existing build disk-space issue: request uild-request-6f69755f2f07, attempt game-dll-20261206T051730974074Z-786cf2, failed pre-compile at 05:17:39.624Z with 1,344 MB free versus 2,048 MB required after auto-prune. Total attempt 8.671s; no TU compilation and no DLL publication. Attempt summary/postmortem: .dev/build-timings/game-dll-20261206T051730974074Z-786cf2.json.\n\nThe attempt journal also records 73 snapshot.cleanup.failed events, each with WinError 5 Access denied on paths under .dev/build-snapshot-trash (example: ...\\game-dll-20261126T194842744688Z-78962a-a576a40699\\source\\external\\blink\\source). Directly observed: cleanup attempts failed and the disk guard still rejected the build. Whether those exact paths caused the remaining deficit is unknown. Please reconcile the recurring low-disk issue and the cleanup failures with a safe authorized plan. I did not delete or move anything.

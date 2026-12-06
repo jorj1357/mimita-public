@@ -607,6 +607,20 @@ int solveEntityWorldContacts(PhysicalEntity& e,
                                              e.angularVelocity.z}},
                  {"rows", rows}},
                 __FILE__, __LINE__, __func__);
+            // Compact manifold alias for the 2026-12-06 corner/edge proof.
+            // It carries the same per-point lever arm and impulse so a settle
+            // can be attributed to the contact that produced it.
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.contact.manifold", std::to_string(e.id),
+                "chassis manifold points and lever arms", contactTick,
+                {{"tick", contactTick},
+                 {"vehicle_entity_id", e.id},
+                 {"network_id", e.networkId},
+                 {"point_count", rows.size()},
+                 {"wheel_contacts", e.vehicleWheelContacts},
+                 {"rows", rows}},
+                __FILE__, __LINE__, __func__);
         }
     }
     return clusterCount;
@@ -1055,6 +1069,23 @@ float sampleBallHitCurve(float speed)
 void setPhysicalEntityBallHitParams(const PhysicalEntityBallHitParams& params)
 {
     gBallHitParams = params;
+}
+
+namespace {
+CarBallContactRequestFn gCarBallContactRequestFn = nullptr;
+} // namespace
+
+void setCarBallContactRequestFn(CarBallContactRequestFn fn)
+{
+    gCarBallContactRequestFn = fn;
+}
+
+bool physicalEntityInternalEdgeNormal(const CollisionMeshCache& mesh,
+                                      int triangleIndex,
+                                      const glm::vec3& point,
+                                      glm::vec3& outNormal)
+{
+    return internalEdgeResponseNormal(mesh, triangleIndex, point, outNormal);
 }
 
 void refreshEntityMassProperties(PhysicalEntity& e)
@@ -1594,79 +1625,12 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         glm::vec3(e.transform[3]), s_objectContacts, true, -1.0f,
                         worldTree, false, MOVEMENT_FEATURE_SMOOTHNESS, nullptr);
                 }
-                // One support owner on the ground: while a wheel is grounded,
-                // the suspension owns floor/slope support. Remove upward-normal
-                // chassis contacts so the box correction cannot fight it (the
-                // slope snap/oscillation). Walls, ceilings, corners and belly
-                // contacts (wheels not grounded) stay in the solve.
-                // Only yield upward support to the suspension when the wheels
-                // are actually on a floor-like surface. A wheel grounded on a
-                // wall/corner seam still reports support, but the chassis must
-                // keep its floor contact or the car is pushed under the floor.
-                const glm::vec3 wheelSupport =
-                    physicalEntityWheelSupportNormal(e.id);
-                if (e.vehicleChassis && physicalEntityWheelSupported(e.id) &&
-                    wheelSupport.z > 0.7f)
-                {
-                    // Keep the box contact when the chassis is already inside
-                    // the floor by more than suspension slop. A wall/ramp seam
-                    // can push the box down by 0.2 m even while a wheel still
-                    // reports floor-like support; yielding that contact lets the
-                    // car stay under the floor.
-                    float maxUpwardPenetration = 0.0f;
-                    for (const RecoveryContact& contact : s_objectContacts)
-                        if (contact.normal.z > 0.5f)
-                            maxUpwardPenetration =
-                                std::max(maxUpwardPenetration,
-                                         contact.penetration);
-                    if (maxUpwardPenetration <= 0.03f)
-                    {
-                        // This is the one remaining MiMITA contact-ownership
-                        // exception: the suspension owns floor support while a
-                        // wheel is grounded. Keep it visible until a pinned run
-                        // proves the real manifold can own the same contact
-                        // without fighting the wheels.
-                        static thread_local std::unordered_map<
-                            uint32_t, uint64_t> sLastSpecialTick;
-                        const uint64_t tick = mSimulationTick;
-                        uint64_t& last = sLastSpecialTick[e.id];
-                        if (last == 0 || tick - last >= 120u)
-                        {
-                            last = tick;
-                            StructuredLogger::instance().writeEvent(
-                                StructuredCategory::Physics,
-                                StructuredLevel::Important,
-                                "vehicle.special_case",
-                                std::to_string(e.networkId),
-                                "wheel floor support yields upward chassis contacts",
-                                static_cast<uint32_t>(tick),
-                                {{"name", "wheel_floor_support_yield"},
-                                 {"reason",
-                                  "suspension owns floor support"},
-                                 {"wheel_support_normal",
-                                  {wheelSupport.x, wheelSupport.y,
-                                   wheelSupport.z}},
-                                 {"max_upward_penetration_m",
-                                  maxUpwardPenetration},
-                                 {"removed_contacts",
-                                  std::count_if(
-                                      s_objectContacts.begin(),
-                                      s_objectContacts.end(),
-                                      [](const RecoveryContact& contact) {
-                                          return contact.normal.z > 0.5f;
-                                      })}},
-                                __FILE__, __LINE__, __func__);
-                        }
-                        s_objectContacts.erase(
-                            std::remove_if(
-                                s_objectContacts.begin(),
-                                s_objectContacts.end(),
-                                [](const RecoveryContact& contact) {
-                                    return contact.normal.z > 0.5f;
-                                }),
-                            s_objectContacts.end());
-                    }
-                }
+                // The old wheel_floor_support_yield erased upward chassis
+                // contacts while a wheel was grounded. Run 20261206_002739
+                // logged it 102 times while the creator still saw corner/edge
+                // settles, so the real manifold owns the contact now.
+                // vehicle.contact.manifold records the lever arm that proves
+                // whether a corner tips under COM.
                 // Bounded contact dump for a deeply buried vehicle chassis.
                 // It answers which authored triangle/normal owns the overlap
                 // instead of guessing between floor, ramp skirt, back face or
@@ -2691,6 +2655,22 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                 {"contact_point", {point.x, point.y, point.z}},
                 {"normal", {normal.x, normal.y, normal.z}}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+
+    if (carBall && gCarBallContactRequestFn)
+    {
+        const PhysicalEntity& requestBall = arenaBallA ? a : b;
+        const PhysicalEntity& requestCar = arenaBallA ? b : a;
+        if (requestBall.clientPredicted && requestCar.vehicleBallCollisionOwner)
+        {
+            const uint64_t requestTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            gCarBallContactRequestFn(
+                requestTick, glm::vec3(requestBall.transform[3]),
+                ballVelocityBefore, requestBall.velocity,
+                glm::vec3(requestCar.transform[3]), carVelocityBefore, point,
+                normal);
+        }
     }
 
     const glm::vec3 postA = a.velocity + glm::cross(a.angularVelocity, rA);

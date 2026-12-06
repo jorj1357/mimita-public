@@ -132,3 +132,12 @@ No projection is a second source of truth.
 - A question has a durable record and a reply event.
 - The taskbar and dashboard show the same run, owner, and issue as the brain.
 - No shared-work decision exists only in a private chat.
+
+## Decision log
+
+### 2026-12-06 — Keep canonical shared-brain history; rotate only Markdown projections
+
+- **Decision:** Preserve the shared brain's user-context records and append-only audit history. A separate generated Markdown conversation log may use a 100 MB rolling cap and remove its oldest complete Markdown shards; this rotation must never delete or rewrite canonical brain records, event audit, or durable issue/spec quotes.
+- **Rationale:** The user explicitly confirmed “hsared brain keeps its logs” (context `ctx-e642c70fe7e2`). The Markdown files are a readable projection; the shared brain remains the durable source of truth.
+- **Scope:** The 100 MB limit applies only to the dedicated generated Markdown conversation-log directory. It does not cap SQLite, JSONL audit history, or durable project records.
+- **Falsifiable check for a future implementation:** After a test rotation removes an oldest Markdown shard, verify its canonical `user_context` row and audit event remain present and unchanged, while the Markdown directory is at or below the configured cap and only whole oldest shards were removed.

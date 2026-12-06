@@ -1001,6 +1001,27 @@ void perfStopResourceWatchdog()
 
 // ── Capture current frame ───────────────────────────────────
 
+// Self-time of a named scope in the frame currently being captured. The
+// resource window already computes this from gPerfScopes; the frame gate needs
+// the same source because the Swap scope does not populate PerfTimes.swapTime.
+static double currentScopeSelfMs(const char* label) {
+    double childMs[MAX_SCOPES_PER_FRAME] = {};
+    for (int i = 0; i < gPerfScopeCount; ++i) {
+        const PerfScopeCapture& scope = gPerfScopes[i];
+        if (scope.parentIndex >= 0 && scope.parentIndex < gPerfScopeCount)
+            childMs[scope.parentIndex] +=
+                static_cast<double>(scope.cyclesInclusive) / 1000000.0;
+    }
+    double sum = 0.0;
+    for (int i = 0; i < gPerfScopeCount; ++i) {
+        if (std::strcmp(gPerfScopes[i].label, label) != 0) continue;
+        const double inclusive =
+            static_cast<double>(gPerfScopes[i].cyclesInclusive) / 1000000.0;
+        sum += std::max(0.0, inclusive - childMs[i]);
+    }
+    return sum;
+}
+
 void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
 {
     gResourceWatchdogMainThreadId.store(GetCurrentThreadId(),
@@ -1179,8 +1200,7 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
 
         {
             const PerfState& frameState = Perf::state();
-            sGateSwapSumMs += Perf::exclusive(
-                frameState.current, frameState.children, "Swap");
+            sGateSwapSumMs += currentScopeSelfMs("Swap");
             if (totalMs > 2.0 * gateMs) {
                 ++sGateHitches;
                 static uint64_t sLastHitchLogNs = 0;
@@ -1201,8 +1221,7 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
                                 {"over_ms", totalMs - gateMs},
                                 {"work_ms", gFramePacer.lastWorkMs()},
                                 {"sleep_ms", gFramePacer.lastSleepMs()},
-                                {"swap_ms", Perf::exclusive(
-                                    frameState.current, frameState.children, "Swap")},
+                                {"swap_ms", currentScopeSelfMs("Swap")},
                                 {"draw_calls", frameState.current.totalDrawCalls},
                                 {"visible_triangles", frameState.current.visibleTriangles},
                                 {"npc_count", frameState.npcCount},

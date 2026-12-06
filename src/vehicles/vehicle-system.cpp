@@ -58,6 +58,37 @@ static bool vehiclePhysicsTraceEnabled() {
         StructuredCategory::Physics, StructuredLevel::Trace);
 }
 
+// Client-only: send one bounded car-ball contact request so the server applies
+// the same hit. At most one request every two 120 Hz ticks; the server also
+// dedupes against its own contact.
+static void sendCarBallContactRequest(
+    uint64_t tick, const glm::vec3& ballPosition,
+    const glm::vec3& ballVelocityBefore, const glm::vec3& ballVelocityAfter,
+    const glm::vec3& carPosition, const glm::vec3& carVelocity,
+    const glm::vec3& contactPoint, const glm::vec3& normal)
+{
+    auto* mp = ::mimita::game::mpContextPtr();
+    if (!mp || !mp->active)
+        return;
+    static uint64_t sLastSentTick = 0;
+    if (tick <= sLastSentTick + 1)
+        return;
+    sLastSentTick = tick;
+    char command[512];
+    std::snprintf(
+        command, sizeof(command),
+        "va_ball_contact %llu %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f "
+        "%.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f",
+        static_cast<unsigned long long>(tick), ballPosition.x,
+        ballPosition.y, ballPosition.z, ballVelocityBefore.x,
+        ballVelocityBefore.y, ballVelocityBefore.z, ballVelocityAfter.x,
+        ballVelocityAfter.y, ballVelocityAfter.z, carPosition.x, carPosition.y,
+        carPosition.z, carVelocity.x, carVelocity.y, carVelocity.z,
+        contactPoint.x, contactPoint.y, contactPoint.z, normal.x, normal.y,
+        normal.z);
+    MimitaNet::mpSendServerCommand(*mp, command);
+}
+
 // Live playtest overrides. Negative/zero clears the override and falls back to
 // the hot-reloaded profile value. Commands live in vehicle-commands.cpp.
 static float gVehicleStickyScaleOverride = -1.0f;
@@ -335,8 +366,8 @@ bool groundedWheelWallSupport(const VehicleState& state, int minimumWheels = 2)
     if (length < 1.0e-5f)
         return false;
     const glm::vec3 average = normalSum / length;
-    if (std::fabs(average.z) >= 0.70f)
-        return false; // floor/ceiling already handled by the plane check
+    if (average.z >= 0.70f)
+        return false; // floor-like support already handled by the plane check
     for (const VehicleWheelState& wheel : state.wheels)
     {
         if (!wheel.grounded)
@@ -914,6 +945,7 @@ void applyVehicleEntitySpec(PhysicalEntity& entity, const VehicleSpec& spec)
 void VehicleSystem::registerFixedTick()
 {
     PhysicalEntitySystem::instance().addFixedTickCallback(&vehicleFixedTick);
+    setCarBallContactRequestFn(&sendCarBallContactRequest);
 }
 
 uint32_t VehicleSystem::spawn(const std::string& templateId,
@@ -2759,21 +2791,72 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // length before handing it to the raycast vehicle.
         const float rest = std::max(
             ws.restLength - mimita::rl::kSuspensionMaxTravelM, 0.01f);
-        const float radius = std::max(ws.radius, 0.01f);
-        const float rayLength =
-            rest + travel + radius - mimita::rl::kSuspensionSubtractionM;
-
-        float distance = 0.0f;
+        const float radius =
+            std::max(ws.radius * profile.wheelContact.radiusScale, 0.01f);
+        const float rayLength = std::max(
+            (rest + travel + radius) * profile.wheelContact.reachScale -
+                mimita::rl::kSuspensionSubtractionM,
+            0.01f);
+        // Three rays across the visual wheel width. One centre line cannot
+        // represent a 0.22 m wheel; the inner/outer rays make the collider
+        // match what the player sees without changing the RocketSim numbers.
+        const glm::vec3 widthAxis = glm::normalize(
+            entity->orientation * ws.spinAxis);
+        const float halfWidth =
+            0.5f * std::max(ws.width, 0.01f) *
+            profile.wheelContact.widthScale;
+        float distance = std::numeric_limits<float>::max();
         glm::vec3 normal(0.0f, 0.0f, 1.0f);
         int triangleId = -1;
-        const bool hit = raycastCandidates(world, hub, dir, rayLength,
-                                           candidates, distance, normal,
-                                           &triangleId);
+        bool hit = false;
+        glm::vec3 bestOrigin = hub;
+        for (int ray = 0; ray < VehicleWheelState::kContactRayCount; ++ray)
+        {
+            const float offset =
+                (static_cast<float>(ray) -
+                 static_cast<float>(VehicleWheelState::kContactRayCount / 2)) *
+                halfWidth;
+            const glm::vec3 origin = hub + widthAxis * offset;
+            float rayDistance = 0.0f;
+            glm::vec3 rayNormal(0.0f, 0.0f, 1.0f);
+            int rayTriangle = -1;
+            const bool rayHit = raycastCandidates(
+                world, origin, dir, rayLength, candidates, rayDistance,
+                rayNormal, &rayTriangle);
+            wheel.raySampleHit[ray] = rayHit;
+            wheel.raySampleOrigin[ray] = origin;
+            wheel.raySampleDistance[ray] = rayHit ? rayDistance : 0.0f;
+            if (!rayHit)
+            {
+                wheel.raySampleNormal[ray] = -dir;
+                continue;
+            }
+            const glm::vec3 rayPoint = origin + dir * rayDistance;
+            glm::vec3 seamNormal;
+            if (physicalEntityInternalEdgeNormal(world.collisionMesh,
+                                                 rayTriangle, rayPoint,
+                                                 seamNormal))
+                rayNormal = seamNormal;
+            if (glm::dot(rayNormal, dir) > 0.0f)
+                rayNormal = -rayNormal;
+            rayNormal = glm::normalize(rayNormal);
+            wheel.raySampleNormal[ray] = rayNormal;
+            if (!hit || rayDistance < distance)
+            {
+                hit = true;
+                distance = rayDistance;
+                normal = rayNormal;
+                triangleId = rayTriangle;
+                bestOrigin = origin;
+            }
+        }
 
         wheel.rayHit = hit;
         wheel.contactTriangleId = triangleId;
         wheel.rayDistance = hit ? distance : 0.0f;
         wheel.rayMaxDistance = rayLength;
+        wheel.contactRadius = radius;
+        wheel.contactWidth = halfWidth * 2.0f;
         wheel.previousCompression = wheel.compression;
         wheel.grounded = false;
         wheel.load = 0.0f;
@@ -2789,7 +2872,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             RlParityContact& c = contacts[i];
             c.contact = true;
             c.normal = normal;
-            c.point = hub + dir * distance;
+            c.point = bestOrigin + dir * distance;
 
             const float length =
                 glm::dot(hub - c.point, up) - radius;
@@ -2800,6 +2883,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 std::clamp(rest - suspension, 0.0f, travel);
             wheel.contactPoint = c.point;
             wheel.contactNormal = normal;
+            wheel.worldCenter = hub + dir * suspension;
 
             // RocketSim/Bullet pushback. When the ray is shorter than the
             // suspension's free length, the wheel envelope is already inside
@@ -3231,12 +3315,27 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // car in its air-control state, which is what makes air roll respond the
     // moment the car leaves the ground instead of only after a long hop.
     const int wheelCount = static_cast<int>(state.wheels.size());
-    // RocketSim treats three wheels as grounded; the legacy model required all
-    // four. A two-wheel stance is airborne (air control, no drive boost).
-    const bool onGround =
+    // RocketSim treats three floor wheels as grounded. A wall/ceiling landing
+    // often has only two rays on the surface; requiring three dropped the
+    // sticky force and drive support on exactly the imperfect landings the
+    // creator reported. Floor stays at three, wall/ceiling accepts two.
+    glm::vec3 groundedNormalSum(0.0f);
+    for (const VehicleWheelState& wheel : state.wheels)
+        if (wheel.grounded)
+            groundedNormalSum += wheel.contactNormal;
+    const float groundedNormalLength = glm::length(groundedNormalSum);
+    const float groundedNormalZ =
+        groundedNormalLength > 1e-5f
+            ? (groundedNormalSum / groundedNormalLength).z
+            : 0.0f;
+    const int requiredGrounded =
         profile.rocketsimModel
-            ? (wheelCount > 0 && grounded >= std::min(3, wheelCount))
-            : (wheelCount > 0 && grounded == wheelCount);
+            ? (groundedNormalZ > 0.70f
+                   ? std::min(3, wheelCount)
+                   : std::min(2, wheelCount))
+            : wheelCount;
+    const bool onGround =
+        wheelCount > 0 && grounded >= requiredGrounded;
     // "Supported" is any ground contact: wheels, or the chassis resting on its
     // side or roof. A car lying on two wheels is on the ground, not flying.
     // Landing/rest logic uses this; stick air control uses `wheelContact` so a

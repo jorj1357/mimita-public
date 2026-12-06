@@ -104,6 +104,13 @@ The lint MUST check, in order:
 An intentional exception MUST be written as `Exception: <reason>` in the rule.
 The lint accepts it and the index shows it. No silent exceptions.
 
+A rule that describes an agreed target before the event or config lands MAY
+declare `Pending: <issue-id>`. The lint reports the missing event/config as
+`pending`, not a failure, and the index shows the known gap. A `Numbers:` key
+prefixed `proposed:` follows the same rule. Pending is not a permanent
+exemption: the owning issue must land the event or config, then the `Pending:`
+line is removed.
+
 ### Authority, freshness, and the generated index
 
 Authority comes from `Status` and `Supersedes`, not from edit time. A newer edit
@@ -169,6 +176,14 @@ before completion.
 13. Review checklist naming the companion specs and code.
 14. Migration phases, each independently buildable and provable.
 15. Decision log (date, decision, rationale, context/issue id, agreed by).
+
+## Proof visibility
+
+A test that claims user-visible behavior MUST run with the client visible unless
+the user or the spec explicitly authorizes headless. Headless is for isolated
+logic, serialization, performance, or harness checks; it is not visual or
+behavior acceptance. Record the run's visibility and journal path. A headless run
+started by mistake is stopped and never cited as acceptance.
 
 ## Event standard
 

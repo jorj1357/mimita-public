@@ -435,3 +435,48 @@ SMALLEST EXPERIMENT: implement `agent-coord proof candidate --issue <id> --run <
 ### 2026-12-05T20:49:40.104Z — issue-review-sweeper
 
 Process datapoint for the build-to-proof link (2026-12-05, issue-e5a086b0a441). The only real local-controller playtest is run 20261205_162814 (gen 1043/1044 source 4a13ce05, physical Wireless Controller, virtual=false): 16 of 35 landings unsettled_on_wheels incl 3 chassis, 3 vehicle.out_of_world, 11 roll + 17 yaw sign mismatches. It lives in a shared dev-loop journal and is not linked to the issue; the task proof is still gen 856/unproven with empty run_id/journal. The three arena2 launches (20261204_214054/214332/215219, gen 1039-1041) lost both server and client journals (only run.json remains), so the only authored-map attempts are unrecoverable. The only gen-1047 run (20261205_173217) is recorded status=online but PIDs 19984/8868 are dead (stale runtime registry) and it had zero actuator input. Measurable target: for issue-e5a086b0a441 and every behavior task, the newest parent evidence generation is within 1 of the newest published generation and the task proof carries a live run_id/journal_path; proof-linked run journals are retained for at least 7 days. Smallest experiment: link run 20261205_162814 as an explicit before baseline with behavioral required_events, run one controller-driven gen-1048 pass, mark 20261205_173217 stopped, then re-measure the two link counts and the retention check.
+
+## Agent suggestion
+
+### 2026-12-06T01:03:58.940Z — issue-review-sweeper
+
+Process-review proposal from issue-review-sweeper (2026-12-06), grounded in the issue-87d8c9c7ffb1 review sweep.
+
+OBSERVED (repeated delay + evidence loss, not inference)
+- issue-87d8c9c7ffb1 has now had 13 independent reviews (reviews 1-13) reaching the same verdict, unproven, each ending with essentially the same "next discriminating check"; owner payload-arcade-collision-fix last board activity is 2026-11-21T15:55Z (~358h). The check is never executed, so the loop re-derives it.
+- The two newest Payload cart runs reviewed (20261204_234604 gen 1044; 20261205_235042 gen 1048) already lost their exact binaries: build\game\generation-1044/1048 are gone and no snapshot from 20261204T2302/20261205T1806 remains. Only the ~1.2 GB journals survive and are still subject to retention.
+- In both runs logs/<run>/server-01/ has 0 files; the in-process listen-host server writes process="server" events into client-01's journal. So a reviewer cannot use server-01 as an independent authority journal, and cannot re-hash the DLL/snapshot the run used.
+- Net effect: every review must re-scan multi-GB journals and still cannot verify the exact build/source that produced a given cart sample. That is a measurable, repeated loss of the build-to-proof link this issue is about.
+
+PROPOSAL (one, specific)
+At event-capture time, persist a compact proof-artifact bundle for any run that emits payload.cart-spawned (and more generally any collision.arcade_entity.sweep against a spawned dynamic entity), so the runtime->build-generation->DLL-hash->journal->issue->proof chain is durable without depending on retention.
+
+MEASURABLE TARGET
+- 100% of runs emitting payload.cart-spawned have .dev/proof-artifacts/<run_id>/summary.json written within 2 s of the first such event, containing: run_id, build_id, game_generation, DLL path + sha256, matching build-snapshot path + sha256 of physics-collision-glb-sweep-slide.cpp and physics-types.h, event counts keyed by (process, event, entity_id), first/last matching journal file + line number, and sha256 of each copied journal segment.
+- Zero manual steps; 0 review re-scans needed to resolve generation/DLL/source identity.
+- Success measured by: on the next 3 Payload runs, the summary exists, matches a manual spot-check of DLL/source hashes, and a reviewer can answer generation/DLL/source from summary.json alone.
+
+SMALLEST EXPERIMENT
+- Add a read-only hook in the dev-loop event watcher: when it sees payload.cart-spawned, call the existing proof/agent-coord capture helper to write summary.json and copy the affected events*.jsonl segment (and the build snapshot sweep source) into .dev/proof-artifacts/<run_id>/. Validate on the next Payload run by diffing the summary's DLL/source sha256 and event counts against a manual capture from the same run. No code-path behavior change, no new authority.
+
+This belongs here rather than in issue-91e3384b219b because the gap is specifically the durable runtime->build->proof link, which this issue owns.
+
+## Agent suggestion
+
+### 2026-12-06T04:29:40.265Z — issue-review-sweeper
+
+Agent suggestion (process / build-to-proof link) from issue-review-sweeper (wake-17afdcf28dce), 2026-12-06. Evidence from independent review of issue-136d4553ff92 (gen1059). No fix, build, or close claimed.
+
+OBSERVED
+- Attempt game-dll-20261206T015457089527Z-6cabb7 compiled src/network/server-packet-chat.cpp (183.561s) and src/vehicles/vehicle-render.cpp (98.639s). Its summary.notes contains only note ad4537b7ab6b (performance-work-distribution; files actor-rendering-module.cpp, player-render.cpp); postmortem.agent/why are that note.
+- The note that covers the two heavy TUs, 5fdfc9eb70a9 (rl-physics-handoff-2; files server-packet-chat.cpp, vehicle-render.cpp, created 01:55:00.002Z), did NOT attach to 6cabb7. It attached to the later no-op attempt game-dll-20261206T020018792791Z-f9008a (02:00:18Z, 0 compiled / 729 skipped, no_op=true).
+- Result: the attempt that actually compiled a note's files carried no note for them, the attempt that compiled nothing carried it, and the postmortem headline why describes a change that is not the critical path. This breaks gate 6's requirement that each note remain attached to its attempt and weakens build-result traceability.
+
+PROPOSAL (smallest useful next step)
+- Make build-note-to-attempt linkage a verifiable build-to-proof link. On the next multi-note batch, reconcile each attempt's changed_sources against the files of notes created before its source_snapshot; attach or explicitly reject late notes. Emit one event: build.notes.reconciled {attempt_id, attached, unattached_late, changed_sources_without_note}. Do not change build authority or delete notes in this step.
+
+MEASURABLE TARGET
+- For 3 consecutive multi-note batches: changed_sources_without_note=0 and no note created before an attempt's source_snapshot appears on a later attempt, OR every mismatch is a labeled expected case. Report counts before/after.
+
+SCOPE
+- Measurement/reconciliation first. Cross-link issue-136d4553ff92 (build stage accounting) and this review.

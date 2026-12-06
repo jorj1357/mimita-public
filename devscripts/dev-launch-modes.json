@@ -777,6 +777,18 @@
       "expect_gamemode": "survive_disasters",
       "require_client_connection": true,
       "require_mode_start": true
+    },
+    "79": {
+      "name": "Payload - mimita-pipes 24 actors (1 client + 23 NPCs) server perf",
+      "server_args": ["--mode", "payload", "--gamemode", "payload"],
+      "weapon_set": "auto",
+      "client_args": ["--startup-command", "start payload"],
+      "map": "mimita-pipes",
+      "expect_map": "mimita-pipes",
+      "expect_mode": "payload",
+      "expect_gamemode": "payload",
+      "require_client_connection": true,
+      "require_mode_start": true
     }
   }
 }

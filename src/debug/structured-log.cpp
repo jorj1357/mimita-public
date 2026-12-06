@@ -1,5 +1,7 @@
 #include "structured-log.h"
 #include "log-manager.h"
+#include "host/log-rotation-policy.h"
+#include "host/abi/log-capability.h"
 #include "../config.h"
 #include "../utils/path_utils.h"
 
@@ -300,6 +302,19 @@ bool quotaPruneAllowed() {
     return true;
 }
 
+// The hot generation may override the configured per-segment cap. The host
+// samples the value at generation activation and exposes it atomically, so the
+// resident write path never calls generation code and the cap survives an
+// unload. 0 (or an out-of-range value) keeps config/debuglogger.json.
+uint64_t effectiveSegmentLimit(uint64_t configured, uint64_t totalTreeLimit) {
+    const uint64_t policy = mimita::host::logRotationSegmentBytes();
+    if (policy >= mimita::host::kMinLogSegmentBytes &&
+        policy <= totalTreeLimit) {
+        return policy;
+    }
+    return configured;
+}
+
 uint64_t pruneCompletedRuns(const std::filesystem::path& root,
                             const std::filesystem::path& activeRunDir,
                             uint64_t targetBytes,
@@ -511,7 +526,9 @@ bool reserveEventLine(FILE*& file, const std::string& eventsPath,
         std::printf("[STRUCTURED_LOG] startup append stage=quota_mutex_acquired\n");
 
     SharedLogQuota& quota = sharedLogQuota(root);
-    if (!quota.state || lineBytes > perSegmentLimit || lineBytes > totalTreeLimit)
+    const uint64_t effectiveLimit =
+        effectiveSegmentLimit(perSegmentLimit, totalTreeLimit);
+    if (!quota.state || lineBytes > effectiveLimit || lineBytes > totalTreeLimit)
         return false;
     initializeQuotaState(*quota.state, root);
     if (traceStartup)
@@ -533,8 +550,8 @@ bool reserveEventLine(FILE*& file, const std::string& eventsPath,
     // segment grow past its per-segment cap so evidence is not lost. The
     // whole-tree cap still applies.
     const bool needsRotation = entry &&
-        (entry->bytes > perSegmentLimit ||
-         lineBytes > perSegmentLimit - entry->bytes);
+        (entry->bytes > effectiveLimit ||
+         lineBytes > effectiveLimit - entry->bytes);
     bool rotationFailed = false;
     if (needsRotation) {
         static auto sLastRotationAttempt = std::chrono::steady_clock::time_point{};
@@ -563,8 +580,8 @@ bool reserveEventLine(FILE*& file, const std::string& eventsPath,
 
     const auto fits = [&]() {
         const bool segmentOk = entry && (rotationFailed ||
-            (entry->bytes <= perSegmentLimit &&
-             lineBytes <= perSegmentLimit - entry->bytes));
+            (entry->bytes <= effectiveLimit &&
+             lineBytes <= effectiveLimit - entry->bytes));
         return segmentOk &&
             quota.state->totalBytes <= totalTreeLimit &&
             lineBytes <= totalTreeLimit - quota.state->totalBytes;
@@ -1813,7 +1830,9 @@ bool StructuredLogger::writeJsonLine(const nlohmann::json& record, bool flush)
         outputRecord["quota_dropped_records_before_this"] = previouslyDropped;
     const std::string serialized = outputRecord.dump();
     traceAppend("serialized");
-    if (serialized.size() + 32 > mConfig.storageLimits.perSegmentBytes ||
+    if (serialized.size() + 32 > effectiveSegmentLimit(
+            mConfig.storageLimits.perSegmentBytes,
+            mConfig.storageLimits.totalLogTreeBytes) ||
         serialized.size() + 32 > mConfig.storageLimits.totalLogTreeBytes) {
         mQuotaDroppedRecords.fetch_add(1, std::memory_order_relaxed);
         traceAppend("record_exceeds_quota");
@@ -1886,7 +1905,9 @@ bool StructuredLogger::tryWriteJsonLine(const nlohmann::json& record, bool flush
     if (previouslyDropped)
         outputRecord["quota_dropped_records_before_this"] = previouslyDropped;
     const std::string serialized = outputRecord.dump();
-    if (serialized.size() + 32 > mConfig.storageLimits.perSegmentBytes ||
+    if (serialized.size() + 32 > effectiveSegmentLimit(
+            mConfig.storageLimits.perSegmentBytes,
+            mConfig.storageLimits.totalLogTreeBytes) ||
         serialized.size() + 32 > mConfig.storageLimits.totalLogTreeBytes) {
         mQuotaDroppedRecords.fetch_add(1, std::memory_order_relaxed);
         return false;

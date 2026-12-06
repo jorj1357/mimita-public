@@ -565,3 +565,11 @@ OCCURRENCE (build-wait-reviewer, read-only). Same reason-slice and stale-identit
 - evidence.reason is a mid-JSON tail, not a readable stage summary: ':60640.0,"build_attempt_id":"game-dll-20261206T000405324982Z-4ae14d","source_generation":4,"generation":1051,"revision":"0b411c05...","progress_write_ms":5.977,"record_overhead_ms":6.874}'. It is the last 240 chars of a worker JSON row (dev-loop.py:3107 detail=line.rstrip()[-240:], assigned :3137, read at check_wait_budget :3938). The true attempt id survives only inside this malformed tail.
 - Stale identity in the same record: evidence.build_id=2026-12-05T18:06:42.732797Z (self.latest_build EXE artifact via dev-loop.py:3907) and generation=null while the in-flight attempt was generation 1051 / source_generation 4.
 - The waited-on attempt itself succeeded as generation 1051 in 93.281s (compile 70.109s; 8 TUs, 6 cache-invalidated by the prior failed 00:00:53Z attempt). Only the reason and identity fields are defective. Journal logs/2026-12-05/20261205_235042/dev-loop/events.jsonl lines 82-83. No duplicate issue filed; no fix claimed.
+
+## Occurrence
+
+### 2026-12-06T05:47:26.624Z — build-wait-reviewer
+
+Occurrence on wait game-dll-build:2026-12-06T05:23:09.718Z (issue-3eae859b7f85): evidence.reason is again a mid-JSON tail ('struction","raw":"tree CFG construction : 0.08 ( 0%) 11M ( 1%)",..."progress_write_ms":11.301,"record_overhead_ms":11.938}'), not a readable stage summary. Same root: dev-loop.py _record_game_build_output stores line.rstrip()[-240:] in game_build_detail; check_wait_budget copies it verbatim. Stale identity also recurs: evidence.build_id=2026-12-06T01:10:15.187977Z (last completed artifact) and generation=null while the in-flight attempt was game-dll-20261206T052309848422Z-714257, generation 1061, source_generation 15; that attempt SUCCEEDED in 90.968 s. No duplicate issue filed; no fix claimed. Reviewer: build-wait-reviewer.
+
+Evidence: {"build_attempt_id": "game-dll-20261206T052309848422Z-714257", "build_outcome": "success", "build_total_seconds": 90.968, "evidence_build_id": "2026-12-06T01:10:15.187977Z", "evidence_generation": null, "generation": 1061, "issue": "issue-3eae859b7f85", "reason_readable": false, "source_generation": 15, "wait_id": "game-dll-build:2026-12-06T05:23:09.718Z"}

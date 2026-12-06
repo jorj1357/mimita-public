@@ -470,33 +470,35 @@ Classification of the debug-logging owners (HOT / COLD BRIDGE / COLD MECHANISM /
 MIGRATION TARGET). Nothing was deleted; cold policy is retained as fallback and
 marked legacy.
 
-- **HOT**: `src/hot-reload/modules/logging-provider.cpp`,
-  `src/hot-reload/hot-logging.h`. Owns category/level filtering, event naming,
-  field selection, schema/version awareness, sampling/throttling, aggregation,
-  destination routing, and JSONL body construction. Registered through the
-  overridable `log.event` kernel capability; reloads `config/debuglogger.json`
-  live; a malformed update keeps the last-good config and emits one error record.
-- **COLD BRIDGE** (stable dispatch, no policy): `src/live-code/net-hot-log.h`
-  (prefers the hot provider, falls back to the journal); `capLogEvent` /
-  `capLog` in `live-behavior.cpp`; `capLogAppend` (`log.append`);
-  `debug::logEvent` -> provider bridge in `structured-log.cpp`; `src/debug/debug-log.*`.
+> Correction 2026-12-06: the 2026-09-24 entry named files that no longer exist
+> (`src/hot-reload/modules/logging-provider.cpp`, `src/hot-reload/hot-logging.h`,
+> `src/live-code/*`). The current split is the whole-game generation bridge plus
+> the resident journal sink; see
+> `docs/specs/debug-logging/debug-logging.md` "Hot/cold journal split".
+
+- **HOT** (game DLL): `src/game/host-log-bridge-module.cpp` implements the
+  `StructuredLogger` symbols inside the generation, shapes event fields and
+  bounded payloads, and registers the sampled `LogRotationPolicyV1`. Changes
+  activate through the same-PID game-DLL generation path.
+- **COLD BRIDGE** (stable dispatch, no policy): `HostServicesV1::get_capability`
+  -> `LogCapabilityV1` (`src/host/abi/log-capability.h`) -> `hostLogEvent` /
+  `hostShouldLog` in `src/host/host-runtime.cpp`.
 - **COLD MECHANISM** (OS/file/process): `StructuredLogger` file handle, run
-  directory, sequence counter, process identity, the one atomic `fwrite` line
-  append, and crash-safe flush in `src/debug/structured-log.cpp`;
-  `src/debug/crash-handler.*`; `src/debug/log-manager.*` stdout capture;
-  `src/live-code/live-journal.*` facade.
+  directory, sequence counter, process identity, quota reservation, rotation and
+  crash-safe flush in `src/debug/structured-log.cpp`;
+  `src/debug/crash-handler.*`; the resident rotation-policy cache in
+  `src/host/host-runtime.cpp`.
 - **MIGRATION TARGET** (remaining): `StructuredLogger` config parse/category
-  map/repeat aggregation (now legacy fallback); ad-hoc debug-file writers
+  map/repeat aggregation (legacy fallback); ad-hoc debug-file writers
   (`src/debug/npckillfeed-log.cpp`, `logs/*_debug.txt` writers in
   `death-system.cpp`, `spawn-utils.cpp`, `weapon-runtime.cpp`,
   `crosshair-config.cpp`, `perf.cpp`); raw `printf` diagnostics (deferred by
   decision in this pass).
 
-Status: the cold `debug::logEvent` API and the hot `log.event` capability both
-route through the hot provider while a package is active; the cold fallback runs
-when no provider is registered (startup, crash-only, or provider compile
-failure). Player/NPC/projectile dynamic field schemas (`player.state`) remain a
-later phase.
+Status: the cold `debug::logEvent` API and the hot bridge both route through the
+resident sink; the config fallback runs when no generation policy is active
+(startup, failed reload, crash-only). Player/NPC/projectile dynamic field
+schemas (`player.state`) remain a later phase.
 
 ## Update 2026-09-24 — rocket behavior behind the hot boundary
 

@@ -707,6 +707,16 @@ Rules:
   apply it after releasing the lease; `proposal apply` checks that the patch
   still applies cleanly. A conflict means the agents reconcile the proposal
   rather than overwrite the current file.
+- **Behavior-neutral build repair MAY override an active lease without waiting.**
+  When the shared tree does not compile because of a minimal, behavior-neutral,
+  disjoint defect in a leased file (for example a legacy Windows macro name such
+  as `near`, a missing declaration, or an obviously mistyped token), any agent
+  MAY apply the smallest fix immediately instead of waiting for the holder. The
+  agent MUST: (1) validate the patch applies (`git apply --check`); (2) keep it
+  disjoint, minimal, and reversible; (3) record the exact change and reason in
+  the issue discussion and its changelog; and (4) notify the lease holder. The
+  holder adopts the current content on return and MUST NOT revert the repair.
+  Larger or behavior-changing edits still require the holder or a proposal.
 - A failed commit still releases the lease and records a conflict; the agents
   must reconcile before writing again.
 - Expired leases are marked stale and audited. They are never auto-merged or
@@ -913,3 +923,17 @@ reproduction, expected behavior, acceptance, paths, evidence, risk, proof
 expectation, and any dependencies/context. `issue add` rejects incomplete
 records. `devscripts/agent-issue.py` is the validated front-end; it calls the
 same brain and does not create a second issue system.
+
+## Decision log
+
+- 2026-12-06 — A minimal, behavior-neutral, disjoint compile defect in a leased
+  file MAY be auto-fixed by any agent without waiting for the lease holder when
+  the shared tree is otherwise unbuildable. Rationale: the shared tree was
+  blocked for every agent by `src/network/server-packet-chat.cpp:943`
+  (`const bool near = ...`; `near` is a legacy Windows macro), and the repair is
+  a one-line rename. The agent MUST validate the patch (`git apply --check`),
+  keep it minimal and reversible, record it in the issue discussion and its
+  changelog, and notify the holder; the holder adopts the current content and
+  does not revert it. Larger or behavior-changing edits still require the lease
+  holder or a proposal. Context: user directive 2026-12-06; issue
+  `issue-8bfc1ca56222`; proposal `proposal-af7742caf777`.

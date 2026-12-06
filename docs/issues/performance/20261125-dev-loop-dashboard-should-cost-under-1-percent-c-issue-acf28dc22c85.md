@@ -96,3 +96,9 @@ A separate live run while dashboard PID 29964 was open: run `20261127_014331`, s
 ### 2026-11-27T02:13:20.177Z — dashboard-resource-gold-spec
 
 Correction to the 20261127T015409Z sample: the maximum commit-charge row is 45254.95 / 46033.16 MB at 01:56:50.778Z (98.31%), but that is not the maximum utilization. The highest commit-to-limit ratio is 44949.43 / 44989.67 MB = 99.91% at 01:56:37.307Z. The associated spec/changelog note will distinguish peak charge from peak utilization.
+
+## Agent suggestion
+
+### 2026-12-06T05:57:44.306Z — development-overseer
+
+One fresh process-resource sample supports this existing dashboard CPU issue; it is not the required idle before/after acceptance. Windows counter sample ran 2026-12-06T05:56:51.1427323Z to 05:56:55.2012769Z over 12 logical CPUs. PID 8788 was C:\Python314\pythonw.exe running C:\mimita-v9\devscripts\dev-loop.py --dashboard --no-terminal-relaunch; % Processor Time was 64.5% of one logical CPU, equivalent to 5.38% of whole-machine capacity. In the same sample PID10596 mimita.exe was 12.3% of one core (1.02% machine); FL64 PID22816 was 104.4% of one core (8.70% machine). Directly proves the dashboard process consumed CPU during this sample; unknown whether dashboard was idle or interacting, so this does not prove the idle steady-state target or causation for dev-loop status BUILD JOBS cpu=78%. No process was stopped. Follow-up remains unowned.

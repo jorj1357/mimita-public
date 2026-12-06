@@ -341,6 +341,17 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
             profile.ballContact.chassisImpulseScale, 0.0f, 10.0f);
     }
 
+    if (root.contains("wheelContact") && root["wheelContact"].is_object())
+    {
+        const json& wheel = root["wheelContact"];
+        profile.wheelContact.widthScale = readFloat(
+            wheel, "widthScale", profile.wheelContact.widthScale, 1.0f, 2.0f);
+        profile.wheelContact.radiusScale = readFloat(
+            wheel, "radiusScale", profile.wheelContact.radiusScale, 1.0f, 2.0f);
+        profile.wheelContact.reachScale = readFloat(
+            wheel, "reachScale", profile.wheelContact.reachScale, 1.0f, 2.0f);
+    }
+
     if (root.contains("ground") && root["ground"].is_object())
     {
         const json& ground = root["ground"];

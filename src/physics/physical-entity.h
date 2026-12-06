@@ -327,6 +327,23 @@ struct PhysicalEntityBallHitParams {
 };
 void setPhysicalEntityBallHitParams(const PhysicalEntityBallHitParams& params);
 
+// Optional client-only hook: a locally predicted car-ball contact sends one
+// bounded request to the server so the authoritative ball applies the same
+// hit. The physics owner does not know about sockets or commands.
+using CarBallContactRequestFn = void (*)(
+    uint64_t tick, const glm::vec3& ballPosition,
+    const glm::vec3& ballVelocityBefore, const glm::vec3& ballVelocityAfter,
+    const glm::vec3& carPosition, const glm::vec3& carVelocity,
+    const glm::vec3& contactPoint, const glm::vec3& normal);
+void setCarBallContactRequestFn(CarBallContactRequestFn fn);
+
+// Bullet-style internal-edge normal for a world contact point. Used by the
+// three-ray wheel envelope so a wheel does not catch on a shared triangle edge.
+bool physicalEntityInternalEdgeNormal(const CollisionMeshCache& mesh,
+                                      int triangleIndex,
+                                      const glm::vec3& point,
+                                      glm::vec3& outNormal);
+
 // Appends the 12 triangles of an axis-aligned box centered at `center` with half
 // extents `half`, in entity-local space, with outward normals.
 void buildBoxCollisionTriangles(std::vector<CollisionTriangle>& out,

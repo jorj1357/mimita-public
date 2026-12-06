@@ -462,8 +462,12 @@ configured values, not hard-coded constants, define the effective ceiling:
 
 1. The complete `logs` directory tree must never exceed its configured byte
    limit (default `1,000,000,000`) of regular-file content.
-2. No individual log segment may exceed its configured byte limit (default
-   `100,000,000`).
+2. No individual log segment may exceed its effective byte limit (default
+   `100,000,000`; the hot rotation policy may set a different effective cap, see
+   "Hot/cold journal split — 2026-12-06"). The single deliberate exception is a
+   failed rotation: the sink must keep writing past the cap rather than lose
+   evidence, and it must report the failure. The whole-tree ceiling is never
+   bypassed.
 3. The quota must hold while client and server processes write concurrently,
    not only at startup or shutdown.
 4. A write that would violate either limit must be rejected, summarized, or
@@ -2340,3 +2344,84 @@ must name its owner and be bounded; never per-tick per-actor spam.
 
 Acceptance: from one human run, the journal alone explains every eaten shot,
 every queued shot, and every correction larger than 0.5 m.
+
+## Hot/cold journal split — 2026-12-06
+
+Purpose: make the canonical journal logger's policy hot without moving the
+crash-safe sink out of the resident host. Context: issue `issue-dbe71fdad85c`
+(user direction 2026-12-05/06: the logger was resident/EXE and not
+hot-reloadable; make it hot over time). User decision on 2026-12-06 in the
+Agent 3 planning conversation: take the full hot-rotation-policy option with one
+EXE owner seal.
+
+### Owner map
+
+| Piece | Owner | Why |
+|---|---|---|
+| `src/host/abi/log-capability.h` `LogRotationPolicyV1` + registration capability | resident ABI | stable value contract between the host and one generation |
+| `src/host/host-runtime.cpp` registration, pending/active policy cache, `log.policy.*` events | resident mechanism | must outlive generation unload and serve startup/crash |
+| `src/debug/structured-log.cpp` file handle, named journal mutex, quota reservation, rotation/rename, crash-safe flush, run identity, universal envelope | resident mechanism | a failed generation or DLL unload must never disable logging |
+| `src/debug/crash-handler.*` | resident mechanism | writes during a crash with no generation guarantee |
+| `src/game/host-log-bridge-module.cpp` `LogRotationPolicyV1` implementation | game DLL (`game`) | hot policy; a same-PID generation swap activates a new policy |
+| `config/debuglogger.json` `storage_limits` | configuration | fallback when no generation policy is active |
+
+### Contract
+
+- The game generation registers a `LogRotationPolicyV1` during `initialize`.
+  The host validates `version`, `structSize`, and the callback, then **samples**
+  `segment_bytes` and copies the revision string immediately. The resident
+  write path never calls a generation function pointer, so an unload cannot
+  invalidate it.
+- The sample is a *pending* value. It becomes active only after the candidate
+  generation commits (`game.generation.swap_end` / successful initial load).
+  A failed **generation load** leaves the last-good active value untouched. A
+  generation that registers no policy, or registers an invalid one, is rejected
+  explicitly: the sink falls back to `config/debuglogger.json` and emits
+  `log.policy.rejected`/`log.policy.inactive`; logging is never disabled. A swap
+  clears the active policy before the old generation unloads, so no stale
+  policy survives.
+- `segment_bytes == 0` means "use `config/debuglogger.json`". Accepted values
+  are bounded (`64 KiB` floor, whole-tree ceiling); an out-of-range value is
+  rejected and reported, not applied.
+- Rotation failure continues past the effective cap (evidence preservation) and
+  is reported once per failure window. The whole-tree quota still applies.
+- No policy callback is allowed on the fixed-tick or render thread.
+
+### Events
+
+Good events:
+
+- `log.policy.activated` — `generation`, `segment_bytes`, `revision`, `pid`.
+  Emitted by the host when a pending policy becomes active.
+- `log.rotation` (optional follow-up) — sealed index, bytes, effective cap.
+
+Bad events:
+
+- `log.policy.rejected` — candidate generation, reason, attempted
+  `segment_bytes`.
+- `log.policy.inactive` after a swap that registered no policy (it is allowed
+  only when the config fallback is intended).
+- any rotation failure without the no-drop fallback, or a drop count that is
+  never reported.
+
+### Proof
+
+A pinned client/server pair keeps the same PIDs across a game-DLL generation
+swap. Generation A reports `segment_bytes=0` (config fallback, 100 MB).
+Generation B reports `segment_bytes=2000000`; subsequent `events-*.jsonl`
+segments seal near 2 MB in the same PIDs. A rejected policy emits
+`log.policy.rejected`, falls back to the configured cap, and keeps logging. A
+failed generation load leaves the last-good value active. The run ID,
+generation, PIDs, segment sizes, and `log.policy.*` records are recorded in the
+issue and changelog.
+
+### Decision log
+
+- 2026-12-06 — chosen: resident sink + hot sampled rotation policy (full
+  option, one EXE seal). Alternatives rejected: (a) documenting the split only,
+  because the user asked for the logger to become hot; (b) moving the file
+  handle/mutex/rotation into the game DLL, because a failed unload or crash
+  would disable logging and violate the crash-safety requirement; (c) hosting
+  the policy as a per-record callback, because generation unload could race the
+  resident write path. Falsifiable check: the proof above must show the new cap
+  active on the same PIDs; if it does not, this split is wrong.

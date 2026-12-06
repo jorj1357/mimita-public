@@ -24,6 +24,20 @@ const mimita::host::LogCapabilityV1* gLog = nullptr;
 void* gHostUserData = nullptr;
 char gFormatBuffer[mimita::host::kMaxLogPayloadBytes];
 
+// Hot journal rotation policy. 0 keeps config/debuglogger.json. Change the
+// value and revision in a later generation to prove that a same-PID swap
+// activates new rotation behavior; the resident sink only samples this once.
+constexpr std::uint64_t kJournalSegmentBytes = 0;
+constexpr const char* kJournalPolicyRevision = "journal-policy-v1";
+
+std::uint64_t journalSegmentBytes(void*) {
+    return kJournalSegmentBytes;
+}
+
+const char* journalPolicyRevision(void*) {
+    return kJournalPolicyRevision;
+}
+
 void emitEvent(std::int32_t category, std::int32_t level, const char* eventName,
                const char* correlationId, const char* reason, std::uint32_t tick,
                const nlohmann::json& fields, const char* sourceFile,
@@ -73,6 +87,32 @@ void initializeHostLog(const mimita::host::HostServicesV1* services) {
     if (capability && capability->version == mimita::host::kLogCapabilityVersion &&
         capability->structSize >= sizeof(mimita::host::LogCapabilityV1)) {
         mimita::game::log_bridge::gLog = capability;
+    }
+
+    // Optional hot rotation policy. The host copies the sampled value and does
+    // not retain this pointer; registration only happens during initialize.
+    auto* policyCapability =
+        static_cast<const mimita::host::LogRotationPolicyCapabilityV1*>(
+            services->get_capability(
+                services->hostUserData,
+                mimita::host::kLogRotationPolicyCapabilityId,
+                mimita::host::kLogRotationPolicyVersion));
+    if (policyCapability &&
+        policyCapability->version == mimita::host::kLogRotationPolicyVersion &&
+        policyCapability->structSize >=
+            sizeof(mimita::host::LogRotationPolicyCapabilityV1) &&
+        policyCapability->register_policy) {
+        mimita::host::LogRotationPolicyV1 policy{};
+        policy.version = mimita::host::kLogRotationPolicyVersion;
+        policy.structSize =
+            static_cast<std::uint32_t>(sizeof(mimita::host::LogRotationPolicyV1));
+        policy.generation = 0;
+        policy.user = nullptr;
+        policy.segment_bytes =
+            &mimita::game::log_bridge::journalSegmentBytes;
+        policy.revision =
+            &mimita::game::log_bridge::journalPolicyRevision;
+        policyCapability->register_policy(services->hostUserData, &policy);
     }
 }
 

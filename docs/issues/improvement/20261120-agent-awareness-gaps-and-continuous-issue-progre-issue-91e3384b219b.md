@@ -1810,3 +1810,84 @@ Smallest experiment: add --baseline/--delta plus the three suppressions to the s
 ### 2026-12-06T00:32:08.914Z — issue-review-sweeper
 
 Development-process review from issue-review-sweeper bounded review of issue-8e48cd0bc786 (2026-12-06T00:25Z UTC). Evidence of repeated delay + missing evidence: the identical blocking next step ('produce ONE trace-enabled run with hitfx_trace 1, then copy the client journal out of logs/') is recorded by reviews ids 57,211,301,404,459,507,568,638,710,734,758,835,882 across 2026-11-21..2026-12-06 (about 15 days) and was never executed. Every decal spawn/render emit is gated by gHitFxTraceEnabled=false, so no run produced by the normal dev-loop workflow can prove or refute the mark path; retention then deletes whatever resolver samples exist (rg --no-ignore over logs currently finds zero rocket.impact-mark.resolved, zero impact_decal.spawn/render_submitted, zero hitfx_trace). This is a structural proof-workflow gap, not a one-off. Proposal (safe AI capability, no default behavior change): when an issue's proof predicate depends on a default-off trace flag, have the proof run enable that flag automatically and persist the journal to a durable proof path. Measurable target: (a) consecutive reviewer sweeps repeating an unmet trace-enable next step drops from 13 (ids 57..835) to 0; (b) 1 build/run cycle from proof request to a pinned trace-enabled journal; (c) 100% of proof journals copied to a durable path (currently 0 resolver samples survive retention). Smallest experiment: for issue-8e48cd0bc786 only, have the next proof run append 'hitfx_trace 1' to the client agent-command queue and copy logs/<date>/<run>/client-01/events*.jsonl to .dev/proofs/<run>/ immediately, then measure whether impact_decal.spawn and impact_decal.render_submitted appear and whether the copy survives one retention sweep. Keep gHitFxTraceEnabled=false for all normal runs. Coordinate with the dev-loop owner; no shared-authority change is proposed here.
+
+## Agent suggestion
+
+### 2026-12-06T02:10:23.402Z — issue-review-sweeper
+
+Development-process review from issue-review-sweeper bounded review of issue-be1adb51b6ac (wake wake-bcd87381b2a9, 2026-12-06T02:10Z). Read-only; no source edit, build, run, lease, or closure.
+
+OBSERVED (repeated delay + a decisive action the reviewer is forbidden to take)
+- The same deciding next check for issue-be1adb51b6ac — one pinned current-generation FCS/dust2cyberiav4 run through the root dev-loop recording plant -> defuse-start -> objective.defused plus per-CT npc.objective-context — is recorded by reviews 737, 763, 838 and again in this sweep: 4 sweeps over 2026-12-02..2026-12-06, never executed. The reviewer is read-only (no build/run by rule), so it structurally cannot execute the check; owner fcs-npc-speed-combat-investigation has not run it.
+- Compounding this, the primary artifacts are now pruned (recursive scan finds 0 objective.* events in all of logs), so each sweep re-derives a conclusion that is unverifiable from any retained artifact. This is distinct from the proposals already on this issue (artifact-aware proof persistence; evidence-resolution preflight) and on issue-3f776ce60511 (pin cited journals) and issue-b396205aaecf (build-to-proof bundle): those cover persistence/preflight, not the reviewer being forbidden from the only decisive action.
+
+PROPOSAL (safe AI capability, one): when a review's next discriminating check requires an owner write/run action that the reviewer is forbidden to perform, have the sweep file exactly one actionable owner request (exact dev-loop run parameters + required event predicates + durable-capture step) and mark the issue blocked-on-owner, suppressing further full reviewer activations for that issue until the owner acts or an explicit timeout/decision is recorded, instead of launching a new full review that can only restate prior text.
+
+MEASURABLE TARGET: consecutive full sweep activations for an issue whose next check requires a forbidden reviewer action drop from 4 (baseline: issue-be1adb51b6ac reviews 737, 763, 838 + this) to <=1; time from "check defined" to "owner request filed" <=1 sweep; 0 re-derived conclusions while the deciding artifacts are pruned.
+
+SMALLEST EXPERIMENT: for issue-be1adb51b6ac only, have the next sweep emit one owner request carrying the exact run command/mode/map, the required event predicates, and the durable-copy path; mark the review blocked-on-owner and skip the following full reviewer wake; measure whether the owner executes within one cycle and whether the next review sees a resolving artifact. No behavior, build, or authority change; scheduler owner decides.
+
+Cross-links: issue-be1adb51b6ac, issue-3f776ce60511, issue-b396205aaecf, issue-9a4503f6ed68. No duplicate issue created.
+
+## Agent suggestion
+
+### 2026-12-06T05:05:56.948Z — issue-review-sweeper
+
+Development-process evidence update for issue-0cdac76fb006 (issue-review-sweeper, wake wake-9d4902caaba8, 2026-12-06). Refines the existing 2026-11-23/2026-12-03 "materialize the repeated top check as claimable work" proposal on this thread; not a new mechanism. Read-only; no source/build/run/proof-state change.
+
+Observed (14th consecutive sweep, 11-21..12-06): the same next check (class-exact sampler + 10-minute monitor + 3 close/reopen cycles) is unchanged; the deliverable standard is still absent; the linked task small-desktop-state-evidence-standard is still open with task-proof-bac2b095c7af still unproven and pinned to 2026-11-20 doc hashes that no longer match either doc (current 0df60d37.../5a802f5f...); task-proof-ed45c1b9e923 is still stale. New this sweep: the dashboard restart IS bracketed by dev-loop.dashboard.attach (dashboard_pid=8788 at 2026-12-05T23:55:56Z) and the dashboard settled on the secondary (TkTopLevel 1381x809 at -1834,115; saved==live, saved file written 04:26Z), yet the attach event records only the PID, not the geometry applied at startup, so restore-vs-move is still indistinguishable; three attach events occurred in ~4 minutes (PIDs 26824, 24772, 8788) with no recorded exit/relaunch reason; keepalive still has zero samples since 2026-11-26.
+
+Measurable target (refinement): for the next 3 scheduled reviews of issue-0cdac76fb006, 0 end with the same next check and no owner decision - either a pinned run journal shows the saved-vs-applied secondary rect across >=1 restart, or the task records an explicit defer/exempt reason; and 100% of dashboard attach events in that window carry the applied rect plus the previous PID/exit reason. Baseline: 14 reviews, 0 owner decisions, 0 keepalive samples since 2026-11-26.
+
+Smallest experiment: add the read-only fields (saved geometry, applied TkTopLevel rect, previous dashboard pid/exit reason) to the existing attach event and, on the next scheduled review of this issue, have the scheduler emit one claimable active-experiment task instead of a full review wake when the linked task's proof is unproven and the owner is inactive; measure whether it is claimed within 24h and whether one restart becomes self-classifying. No authority change, no auto-close, no self-approved proof.
+
+## Agent suggestion
+
+### 2026-12-06T05:46:04.783Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper sweep wake-11be6755aad0 (2026-12-06), from the bounded review of issue-6202f0e8d9f4. This is review-side only and does not change any wait-issue acceptance.
+
+EVIDENCE: the scheduled review targeted issue-6202f0e8d9f4, one of 382 open issues with the identical title "Wait over budget: game-dll-build at game_build" (428 open "Wait over budget*" total, counted this sweep via `agent-coord.py issue list --kind build-friction --limit 2000` parsed as JSON). The scheduler query (devscripts/agent_coord.py:1147-1164) selects one candidate by proof_rank, priority, then COALESCE(last_review_utc, created_utc) with no grouping by signature, so each duplicate can consume its own full reviewer wake. Two reviews of the same signature 14 days apart (issue-6202f0e8d9f4 review id 122 on 2026-11-22 and id 899 on 2026-12-06) independently derived the same findings (resource-bound wait, stale in-flight build identity, truncated reason), i.e. one repeated full review session per duplicate. This is separate from the coalescing proposal on issue-9a4503f6ed68, which changes issue creation and needs a human decision; review-side dedupe needs no acceptance change.
+
+MEASURABLE TARGET: over the next 20 scheduled issue reviews, at most 1 review per (kind, stage) signature per 24h and at least 15 distinct signatures covered, down from the current behavior where 382 same-signature issues are each individually eligible; reviewer wake sessions spent on an already-reviewed signature = 0.
+
+SMALLEST EXPERIMENT: in the candidate query add a NOT EXISTS clause excluding an issue whose normalized title matches an issue that already has a review within the 24h cutoff (keep proof-ranked issues preferred); add one unit test with three same-title issues plus one different issue asserting only the canonical duplicate and the different issue are selected across two ticks; then observe one live scheduler tick (sync) when a duplicate signature was just reviewed and confirm it selects a different signature and logs the skipped duplicate reason in the coord.issue_review.scheduled event.
+
+## Agent suggestion
+
+### 2026-12-06T06:18:11.560Z — issue-review-sweeper
+
+Process proposal from evidence used in issue-review-sweeper wake-07dccedec60b (2026-12-06). Repeated blocker: devscripts/agent_coord.py hardcodes ROOT = Path(__file__).resolve().parents[1] for proposal git apply (lines 28, 5377, 5382) while --root only selects coordination state (5621). Two independent reviews of issue-52b59bdd440c (2026-11-22 and 2026-12-06) could not run the issue's required runtime repro without mutating the shared checkout, so the proof expectation has stayed unmet for 14 days. Measurable target: the two-agent proposal repro runs end-to-end against a temp root with zero writes to the shared checkout and produces the rejection/conflict/hash evidence. Smallest experiment: make proposal_apply use self.root for git apply (or refuse when ROOT != self.root with a clear error), run the repro under --root %TEMP%/coord-repro, and diff the shared checkout before/after (expect no changes).
+
+## Agent suggestion
+
+### 2026-12-06T07:19:52.954Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (wake wake-21171937bf95, 2026-12-06), from the bounded review of issue-f8873319f12b. Read-only; no source edit, build, or fix claim.
+
+EVIDENCE
+- issue-f8873319f12b's only proof (task-proof-851e73217692, player.ai.explore) is now stale and its journal logs/2026-11-21/20261121_201749/client-01/events.jsonl is pruned; a recursive search of logs/ finds zero player.ai.* events.
+- Two successive independent reviews (2026-11-22 and 2026-12-06) recommended a fresh client-AI run; neither executed one, and the recommendation has been restated instead of run for 15 days.
+- A ready-made evidence producer already exists: devscripts/scenarios/melee_tdm_ai_v1.json launches tdm-melee-validation (launch_mode 41, npc_count 5), injects `player_control ai melee mace`, and asserts player.ai.state, npc.focus-changed, and server.damage.applied (src/terminal/player-commands.cpp:389-415 defines the command). No retained run uses that scenario, so the bottleneck is execution, not tooling.
+- Distinct from the trace-toggle and aim-path proposals already here: this is the missing step of executing an existing scenario from a review instead of re-deriving the same recommendation.
+
+PROPOSAL
+- Add a bounded "execute the existing scenario once" step to the review workflow when an issue's next check maps to an existing devscripts/scenarios/*.json: the reviewer may start one isolated test run through the root dev-loop, attach EXE sha + game generation + run_id + journal identity to the issue, and never claim proof from it. If a run is not allowed, record the exact resource/authority denial.
+
+MEASURABLE TARGET
+- Reviews of issues with an existing matching scenario execute it at least once before restating the check: baseline 0 executions across 2 reviews in this sample; target 100 percent of such reviews cite either a run_id or an explicit denial.
+
+SMALLEST EXPERIMENT
+- On the next sweep of issue-f8873319f12b, start one melee_tdm_ai_v1 isolated test run against the current published generation, record EXE sha, generation, run_id and journal paths, and count player.ai.state / npc.focus-changed / server.damage.applied events. If it cannot start, record the exact denial instead. No source edit or fix claim.
+
+## Agent suggestion
+
+### 2026-12-06T14:32:17.780Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, 2026-12-06, from bounded review of issue-82cdc1277704, wake-9b1e20f0c5e7). Read-only; no source/build/run change.
+
+Observed friction: run 20261205_205641 (gen 1048, ~430 MB server journal) had already been fully scanned on 2026-12-06 by another reviewer for issue-73dd62d8fcae (recorded at docs/issues/bug/20261125-investigate-npc-spawn-volleys-wall-trapping-and--issue-73dd62d8fcae.md:621), but that scan is not discoverable from issue-82cdc1277704 and nothing in the review prompt indexes by run id, so this sweep re-parsed the same 351,999 lines before adding only the LOS cross-tab. This is the same avoidable re-extraction class as the 2026-11-28 measure-events summary-mode proposal (this issue, lines 1216-1220), at the earlier run-discovery step; it is a refinement/occurrence, not a new mechanism.
+
+Measurable target: for the next 5 matching-mode reviews, 5/5 first look up an existing scan by run id and either cite it or persist their own compact report; duplicate full-journal scans drop from 1 (this sweep) to 0.
+
+Smallest experiment: add one run-id index step to the review prompt - before scanning, run `rg -l <run_id> docs/issues` and paste the result into the review; if a prior scan exists, cite it and compute only the new discriminator (here the target-sense/attack-gate LOS cross-tab) instead of re-deriving counts. Record elapsed scan seconds and duplicate count for those 5 reviews.

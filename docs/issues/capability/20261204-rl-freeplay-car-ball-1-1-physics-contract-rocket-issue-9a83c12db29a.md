@@ -704,3 +704,132 @@ Generation 1052 published from build-request-3462bb26c62b (attempt game-dll-2026
 ### 2026-12-06T00:24:44.448Z — rl-physics-handoff
 
 Generation 1053 published from build-request-b3a1dc857166 (attempt game-dll-20261206T001826582264Z-b76936, 29.9 s, DLL sha aaae1fcc5482842f1a9965dbdb42570a2e76a9fb372f053e76356944e8214d87). It moves vehicle.flip.used and the dark-green explosion to dodge start. Proof ledger: rl-car-ball-identity, rl-wheel-visual-collider, rl-request-time-pass, and rl-flip-available are runtime_proven on run 20261206_001617 gen 1052; rl-flip-use is still unproven because the terminal vehicle_input sequence did not produce a dodge in run 20261206_002143 gen 1053 (vehicle.flip events present there were a different up-vector event, not the dodge-finished owner). Remaining: creator visible drive for feel, client/server contact-count comparison, and visual/sound confirmation of the red dodge flash, dark-green availability/explosion, and bright-green ball reset. The isolated test runs 20261206_001617/002143 were stopped; the unrelated payload run 20261205_235042 was preserved; the watchdog/daemon are running again on Python312.
+
+## Attempt
+
+### 2026-12-06T01:13:12.094Z — rl-physics-handoff-2
+
+Source: build (build-request-aa274312c475:requested)
+Hypothesis: Slices A-D: client car-ball contact request/server apply, three-ray wheel envelope + scales + 2-wheel wall/ceiling, manifold/corner evidence and yield removal, exact hitbox overlay, journal status.
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/physics/physical-entity.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-render.cpp, src/network/server-packet-chat.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, config/vehicle-profiles/rl_soccar_freeplay.json, config/vehicle-profiles/rl_soccar.json, devscripts/journal-status.py
+Build: build-request-aa274312c475 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-06T01:16:18.998Z — rl-physics-handoff-2
+
+Creator report 2026-12-06 (verbatim in the current user context): the green flip sphere is useful; wheel/roof landings still miss when not perfectly flat; wall driving loses contact and catches on triangle seams; corner/edge landings do not fall; the square hitbox does not match contact; and the ball turns into a beach ball after fast hits. Evidence from live run 20261206_002739 (gen 1053): 68 client arena.ball.contact vs 13 server, all 87 arena.ball.soft_correct rows >0.25 m (median 4.52 m, max 15.88 m); 14 vehicle.landing.edge and 102 wheel_floor_support_yield events; wheel visual median clearance ~0; 66 vehicle.flip.used. Decisions: (A) client contact request with server apply/ack and dedupe; (B) three lateral wheel rays with width/radius/reach profile scales and 2-wheel wall/ceiling support; (C) add vehicle.contact.manifold and remove wheel_floor_support_yield, draw the actual collision AABB; (D) add read-only devscripts/journal-status.py, leave vehicle_physics trace on by creator choice. Implementation is in the working tree; build-request-aa274312c475 is queued behind build-request-ec48b505c647. Changelog docs/changelog/2026-12-06/20261206_0130-rl-physics-slices-a-d.md passes changelog.py --validate.
+
+## Attempt
+
+### 2026-12-06T01:42:25.451Z — spec-governance-npc-nav
+
+Source: build (build-request-aa274312c475:superseded)
+Hypothesis: build build-request-aa274312c475 reached superseded
+Result: blocked
+Build: build-request-aa274312c475 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-06T01:48:58.353Z — rl-physics-handoff-2
+
+Source: build (build-request-2220792aaa31:requested)
+Hypothesis: Coherent rebuild of RL slices A-D: fix va_ball_contact 21-float format and force a fresh vehicle-render object after gen 1057 mixed stale objects.
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/physics/physical-entity.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-render.cpp, src/network/server-packet-chat.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, config/vehicle-profiles/rl_soccar_freeplay.json, config/vehicle-profiles/rl_soccar.json, devscripts/journal-status.py
+Build: build-request-2220792aaa31 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-06T01:55:00.043Z — rl-physics-handoff-2
+
+Source: build (build-request-ea74aabd711e:requested)
+Hypothesis: Follow-up after gen 1058: contact request validation rejected valid hits due to tick-origin offset; visual clearance metric used center distance instead of normal distance.
+Result: unknown
+Files: src/network/server-packet-chat.cpp, src/vehicles/vehicle-render.cpp
+Build: build-request-ea74aabd711e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T01:59:35.591Z — rl-physics-handoff-2
+
+Message: `msg-4976b6c67058` (build-approval)
+
+Subject: Build approval requested: build-request-ea74aabd711e
+
+Build request build-request-ea74aabd711e from rl-physics-handoff-2 is waiting for a peer decision.
+
+Paths: src/network/server-packet-chat.cpp, src/vehicles/vehicle-render.cpp
+Expected seconds: 600
+Why: Follow-up after gen 1058: contact request validation rejected valid hits due to tick-origin offset; visual clearance metric used center distance instead of normal distance.
+
+Reply with `agent-coord.py build approve build-request-ea74aabd711e` or `agent-coord.py build reject build-request-ea74aabd711e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T01:59:35.769Z — rl-physics-handoff-2
+
+Message: `msg-e92ad42a44ba` (build-approval)
+
+Subject: Build approval requested: build-request-ea74aabd711e
+
+Build request build-request-ea74aabd711e from rl-physics-handoff-2 is waiting for a peer decision.
+
+Paths: src/network/server-packet-chat.cpp, src/vehicles/vehicle-render.cpp
+Expected seconds: 600
+Why: Follow-up after gen 1058: contact request validation rejected valid hits due to tick-origin offset; visual clearance metric used center distance instead of normal distance.
+
+Reply with `agent-coord.py build approve build-request-ea74aabd711e` or `agent-coord.py build reject build-request-ea74aabd711e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T01:59:41.396Z — rl-physics-handoff-2
+
+Message: `msg-5600c8961f23` (build-approval)
+
+Subject: Build approval requested: build-request-ea74aabd711e
+
+Build request build-request-ea74aabd711e from rl-physics-handoff-2 is waiting for a peer decision.
+
+Paths: src/network/server-packet-chat.cpp, src/vehicles/vehicle-render.cpp
+Expected seconds: 600
+Why: Follow-up after gen 1058: contact request validation rejected valid hits due to tick-origin offset; visual clearance metric used center distance instead of normal distance.
+
+Reply with `agent-coord.py build approve build-request-ea74aabd711e` or `agent-coord.py build reject build-request-ea74aabd711e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T01:59:41.663Z — rl-physics-handoff-2
+
+Message: `msg-588d5eba8416` (build-approval)
+
+Subject: Build approval requested: build-request-ea74aabd711e
+
+Build request build-request-ea74aabd711e from rl-physics-handoff-2 is waiting for a peer decision.
+
+Paths: src/network/server-packet-chat.cpp, src/vehicles/vehicle-render.cpp
+Expected seconds: 600
+Why: Follow-up after gen 1058: contact request validation rejected valid hits due to tick-origin offset; visual clearance metric used center distance instead of normal distance.
+
+Reply with `agent-coord.py build approve build-request-ea74aabd711e` or `agent-coord.py build reject build-request-ea74aabd711e --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-06T02:00:54.992Z — rl-physics-handoff-2
+
+Generation 1058 published from build-request-2220792aaa31 (attempt game-dll-20261206T014906058193Z-2aafa7, 52.7 s, changed_sources vehicle-system.cpp + vehicle-render.cpp). Pinned test run 20261206_015207 (gen 1058) proves the three-ray overlay is live (contact_ray_count=3, all three sample hits) and the client contact row carries car_velocity_before=[5.604,0,0]. The first va_ball_contact was rejected stale_request because client/server simulation-tick origins differed by ~467 at the same wall time; follow-up build-request-ea74aabd711e changes validation to ball position/speed/same-contact tick with tick_delta logging. vehicle.wheel.visual visual_clearance_m now projects onto the contact normal instead of measuring center-to-edge distance. One gen-1058 test client crashed once at mimita.exe+0xf5d24 after ~18 s (crash-2026-12-05_20-51-23-3284.txt); a second run on the same generation was stable for 20 s idle and while driving/hitting the ball, so it is recorded as a possible transient/hot-module issue, not claimed fixed. Live run 20261206_002739 remains untouched.
+
+## Agent suggestion
+
+### 2026-12-06T02:04:10.340Z — rl-physics-handoff-2
+
+Generation 1059 proof (run 20261206_020127, rl_arena, gen 1059): server arena.ball.contact source=client_request reason=applied tick_delta=300 ball_position_error=0.1707 m; arena.ball.contact.ack applied. Client/server contact rows carry real car velocity. vehicle.wheel.visual contact_ray_count=3, all three hits, visual_clearance_m=0.000128. vehicle.contact.manifold proven on gen 1058 run 20261206_014715. No vehicle.special_case rows; wheel_floor_support_yield is gone. Proof ledger now runtime_proven: rl-client-contact-request, rl-wheel-three-ray, rl-contact-manifold, rl-flip-use (live run 20261206_002739 client events-0001). Remaining: the deliberate va_ball_pass path still produced 14 soft corrections (median 2.4 m) in the test after a pass; that is the pass prediction/smoothing follow-up, not the normal contact path. Creator visible drive is still needed for wall/roof feel, corner fall, hitbox overlay, and ball mass feel. One gen-1058 test client crash at mimita.exe+0xf5d24 did not repeat on gen 1059. Live run 20261206_002739 untouched.

@@ -2351,3 +2351,57 @@ Development-process proposal from the 2026-12-05 independent review of issue-1d1
 Measurable target: (1) zero isolated runs with active_mode_tick>0 and zero retained journal bytes; (2) every isolated run writes a compact post-run evidence index (run_id, generation, game_dll sha256, exe sha256, journal paths, counts of required events such as npc.spawn.resolved / npc.below-map.respawned / npc.collision.fall-sample) next to run.json even if detailed logs are later pruned. Both are checkable read-only over logs/.
 
 Smallest experiment: for the five run IDs above, trace which path removed the journals by reading their run.json plus the dev-loop events journal for those launch IDs (retention/cleanup record vs absent write). Then add the one-file post-run evidence summary and verify it exists for the next isolated payload run while leaving shared-launch behavior unchanged. This links runtime -> build generation -> DLL hash -> journals -> issue -> proof, which is this issue's stated goal. Cross-link: issue-1d1b9c62ac08 (owner payload-arcade-collision-fix); if the trace shows log retention pruning, also append the finding to issue-3f776ce60511.
+
+## Scheduled independent review
+
+### 2026-12-06T04:43:52.971Z — development-overseer
+
+A bounded independent review was queued as wake wake-6642f8862fa4 after 1417 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap: newest pinned networking journals pruned (2026-12-05 .prune dirs); surviving current-build live run clean (1 connect, 0 reconnect/gap/chunk-timeout, 3021 snapshots, post-startup max 117 ms) but FCS/GUI reconnect and Payload proof remain unproven; proof unlinked, related_build gen446 stale)
+
+### 2026-12-06T04:53:02.208Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (read-only) - issue-review-sweeper - 2026-12-06T04:58Z, wake-6642f8862fa4. No source, config, build, stop, or runtime mutation by this reviewer. I read run manifests, journals, current.json, dev-loop status, and source only; the live run 20261206_020520 belongs to another owner and I only read its files. This is the 14th sweep.
+
+SCOPE AND READINESS (observed)
+- issue readiness issue-cf9cd77eb056: ready=true, score=10, missing=[], state=in_review, 12 tasks, owner root-connection-reliability.
+- `proof list --issue issue-cf9cd77eb056` returns [] (14th consecutive sweep); task latest_proof rows remain result=unproven for client-window-health-status and payload-cart-transform-telemetry.
+- related_build still names EXE 2026-11-22T02:37:06.972018Z / DLL gen 446; related_run is still 20261122_024031, 20261122_032953. Current published game generation is 1059 (build/game/current.json), so related_build is ~613 generations / ~14 days stale and cannot support a cold handoff.
+- The three newest tdm-validation runs (20261206_040640, 042142, 042410) failed with 0-byte server journals - this is the journal-quota startup stall already filed as issue-13e207f5b05a by npc-server-perf; I cross-reference it and do not re-report it.
+
+JOURNAL AVAILABILITY (observed; this is new since sweep 13)
+- Nine 2026-12-05/06 isolated runs still have run.json naming server-01/client-01 journal paths, but the journal directories are absent or empty: 20261205_160249, 165613, 181356 (networking-validation on dust2cyberiav4) and 20261206_011856, 014524, 014629, 015110_01, 015905, 020021.
+- Direct prune evidence: logs/2026-12-05/20261205_181356 contains only empty renamed dirs `.prune-client-01-20856`, `.prune-server-01-20856`, `.prune-dev-loop-20856` plus run.json/visible-window-checks/goal-gate files. Under logs/2026-12-05 there are 18 such .prune dirs; 6 under 2026-12-04, 9 each under 2026-12-01 and 2026-12-03. The journals were therefore removed by the retention mechanism (observed), not missing by accident.
+- Consequence: the newest pinned networking-validation runs from yesterday cannot be re-read. A cold handoff of this issue has no pinned networking journal from 2026-12-05/06 to start from, except the live run below.
+
+OBSERVED FACTS - newest surviving full server+client journal
+1. Run 20261206_020520 is still RUNNING per dev-loop status (server PID 10596, client PID 23676, rl_arena vehicle-freeplay, launch 2026-12-06T02:05:20Z, EXE build 2026-12-06T01:10:15.187977Z sha b0129739..., the same EXE as run 20261206_020021 whose manifest pins game generation 1059). I did not touch the processes.
+2. Over ~52 min of client journal (02:05-02:57Z): exactly 1 network.connection-state.changed (Connecting->Connected at 02:05:51, last_heard_age_ms=2), 0 network.client.reconnect.scheduled, 0 client disconnect/timeout events, 0 network.client.snapshot.gap, 0 client.snapshot.chunk-timeout, 3021 snapshot.received and 3021 snapshot.applied, 3041 network.metrics.window. The connection path stayed clean for the whole observed window.
+3. Duplicate welcome persists: 2 network.client.join.accepted records (reason_code=welcome, connection_id=1) 21 ms apart at 02:05:51, config_revision 0 then 1.
+4. No foreign process in the client journal: every pid field in client-01 (1,001,518 occurrences) is 23676. The provenance anomalies noted in sweeps 12-13 are not reproduced here.
+5. Frame timing: 15,107 performance.frame-slice windows; exactly 1 exceeds 250 ms - the map-setup frame at t=10.22 s, frame_max 7,089 ms (EngineTick::Simulate 6,481 ms, State 5,389 ms, Combat 460 ms, Audio 318 ms, Networking 280 ms). After t=20 s: 15,059 windows, max 117.3 ms, 5 over 100 ms, 0 over 250 ms. The steady-state >250 ms acceptance criterion is met in this run; the 7 s setup frame is load work, not steady-state networking.
+6. room_code and hud_room_code are empty in connection-state.changed; there is no run.json for this run, so the room-code metadata class cannot be checked here.
+7. Payload: no payload.cart-trace event exists in the newest surviving Payload/navigation runs 20261205_211256, 205641, 193453; no visual Payload check happened this sweep. Related issue-676d43d88c5a (NPCs pile under the cart) was filed from run 20261205_235042 - cross-referenced, not duplicated.
+
+INFERENCE AND UNCERTAINTY
+- One long vehicle-freeplay run with a clean connection is encouraging but not proof of the umbrella: no FCS in-game GUI JOIN/RECONNECT, no retained-server reopen, no mode switch, and no horde-scale chunking were exercised. The failure modes in the task list are mode- and scale-specific.
+- The retention pruning is observed via .prune dirs; whether a pin mechanism already exists in the quota configuration is unknown to me (I did not modify or deeply inspect that configuration).
+- The 7 s setup frame's owner is map/state/audio initialization; I do not claim it is networking.
+
+CONTRARY EVIDENCE
+- The long live connection had zero reconnect/disconnect/gap/chunk-timeout, and all post-startup frames were under 250 ms - contrary to a blanket "networking is broken" reading.
+- Non-horde chunking was clean in the sweep-13 TDM run; the horde chunk-timeout class remains the specific regression, and this vehicle run does not reproduce it.
+
+NEXT DISCRIMINATING CHECK (one, bounded)
+Owner root-connection-reliability: before the next prune cycle, pin one pinned networking-validation run's server+client journals to a durable proof path and run the FCS in-game GUI join -> leave -> reconnect -> reopen sequence through the agent console; then measure the >250 ms criterion and snapshot continuity from that exact run. If pinning is not yet supported, the first step is the retention proposal appended to issue-3f776ce60511 from this sweep.
+
+CONFIDENCE: high on the quoted counts/timings and on the prune evidence; medium on what the single live run implies for the umbrella; low on any cause for the startup frame.
+
+COLD HANDOFF
+- Live clean run: logs/2026-12-06/20261206_020520 (still running; server PID 10596, client PID 23676; EXE sha b0129739..., gen 1059). Client: 1 Connecting->Connected, 0 reconnect/gap/chunk-timeout, 3021 snapshots, 2 welcome records, post-20s frame max 117 ms.
+- Pruned evidence: logs/2026-12-05/20261205_181356 (and 160249, 165613) contain only .prune-* dirs plus metadata; 20261206_020021/015905 etc. have no journal dirs.
+- Failed newest runs: 20261206_040640, 042142, 042410 - 0-byte server journal, tracked in issue-13e207f5b05a.
+- proof list empty; related_build gen 446 is ~613 generations stale.

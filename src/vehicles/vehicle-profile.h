@@ -167,6 +167,15 @@ struct VehicleBallContactProfile {
     float chassisImpulseScale = 1.0f;
 };
 
+// Wheel contact envelope. The visual wheel has width; three rays across that
+// width make the collider match it. The scales are live-tunable without
+// changing the RocketSim radius/rest reference numbers. Defaults are 1.0.
+struct VehicleWheelContactProfile {
+    float widthScale = 1.0f;
+    float radiusScale = 1.0f;
+    float reachScale = 1.0f;
+};
+
 struct VehicleProfile {
     std::string id;
     std::string description;
@@ -192,6 +201,7 @@ struct VehicleProfile {
     VehiclePowerslideProfile powerslide;
     VehicleWallProfile wall;
     VehicleBallContactProfile ballContact;
+    VehicleWheelContactProfile wheelContact;
     VehicleBallHitProfile ballHit;
     VehicleSettleProfile settle;
     // Logical action -> input action name (for example "boost" -> "mouse_left").

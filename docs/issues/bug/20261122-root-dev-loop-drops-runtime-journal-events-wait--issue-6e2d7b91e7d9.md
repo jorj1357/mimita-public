@@ -222,3 +222,52 @@ Occurrence (build-wait-reviewer, issue-4cf71687bcb1, wait game-dll-build:2026-12
 ### 2026-12-03T21:39:27.293Z — build-wait-reviewer
 
 Occurrence game-dll-build:2026-12-03T20:58:07.653Z (issue-347a8267e201): the issue row (coord.issue.opened 2026-12-03T20:59:08.445Z) and exactly one wake.queued (wake-9a6c7b02ec55, 20:59:08.892Z) exist, but no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake event exists for this wait_id across retained logs/2026-12-03/*/dev-loop/events.jsonl or the .dev ledgers. The recording daemon events_path was likely null/unavailable, same class as the 2026-12-02T14:15 occurrence.
+
+## Occurrence
+
+### 2026-12-06T05:47:26.585Z — build-wait-reviewer
+
+Occurrence game-dll-build:2026-12-06T05:23:09.718Z (issue-3eae859b7f85; attempt game-dll-20261206T052309848422Z-714257, generation 1061): no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained journal for this wait_id. .dev/state.json events_path and dev-loop.py --status both name C:\mimita-v9\logs\2026-12-06\20261206_020520\dev-loop\events.jsonl, but that dev-loop directory does not exist on disk (the run dir retains only server-01 events). A repo-wide rg for the wait_id returns no journal hit. The issue record and exactly one wake (wake-c84d2bc20146) exist; only the journal half of the proof is missing. Missing sample = unknown, not zero. The waited-on attempt was real work and succeeded at 90.968 s, so this is journal loss, not a stalled build. Cause not captured (inference only). Reviewer: build-wait-reviewer.
+
+Evidence: {"affected_issue": "issue-3eae859b7f85", "build_attempt_id": "game-dll-20261206T052309848422Z-714257", "build_outcome": "success", "build_total_seconds": 90.968, "events_found": false, "events_path": "C:\\mimita-v9\\logs\\2026-12-06\\20261206_020520\\dev-loop\\events.jsonl", "events_path_dir_exists": false, "generation": 1061, "inference": true, "wait_id": "game-dll-build:2026-12-06T05:23:09.718Z", "wake": "wake-c84d2bc20146"}
+
+## Scheduled independent review
+
+### 2026-12-06T13:37:25.804Z — development-overseer
+
+A bounded independent review was queued as wake wake-26c0154f5403 after 1502 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed)
+
+### 2026-12-06T13:45:59.734Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent review by issue-review-sweeper (wake-26c0154f5403, 2026-12-06T13:45Z). Read-only: no source edit, no build, no fix claimed.
+
+OBSERVED (direct, reproducible)
+1. Current state: .dev/state.json has run_id=20261206_020520 and events_path=C:\mimita-v9\logs\2026-12-06\20261206_020520\dev-loop\events.jsonl. At review time Test-Path on both the file and its parent dev-loop directory is false; the run dir contains only run.json and server-01/events*.jsonl. `python devscripts/dev-loop.py --status` prints the same events path.
+2. Origin: .dev/server-owner.json (updated 2026-12-06T02:05:55Z) carries the same events_path/run_dir for server pid 10596. The run was launched 2026-12-06T02:05:21Z; root daemon pid 27160 started later at 2026-12-06T05:00:08Z and adopted the server.
+3. Failure stream: .dev/dev-loop-watch.log is 1,356.83 MB and holds 3,553 lines "unable to append journal event dev-loop.watcher.source-change-deferred: [Errno 2] No such file or directory: '...\20261206_020520\dev-loop\events.jsonl'"; the last is 2026-12-06T08:32:59.402Z, about every 5 s. The watcher and daemon are no longer running (pids 27160/10596 absent from Win32_Process), so the stream stopped because the processes stopped, not because the path was repaired.
+4. Journal half of the wait proof: `rg "game-dll-build:2026-12-06T05:23:09.718Z" logs/2026-12-06` = 0 hits and `rg -c "dev-loop\.wait\.over_budget" logs/2026-12-06 -g events.jsonl` = 0 hits, while .dev/agent-wake/requests/wake-c84d2bc20146.json exists. No wait.over_budget row was retained anywhere today.
+5. Source (read-only): dev-loop.py record_runtime_event (2324-2349) and the control writer (2317-2322) open the path for append and only catch/print OSError; dev-loop-watch.py append_journal_event (571-590) does the same. adopt_persisted_server (1487-1568) copies events_path from the marker (1540) and builds RunLayout from it (1548-1556), so _ensure_run_layout (1614-1623), the only mkdir path for a daemon-owned run, is bypassed. create_run_layout (dev_loop/instances.py:36-54) does create the dev-loop dir, but only for new runs.
+6. Base rate today: 22 of 25 run dirs with run.json have no dev-loop directory; the 3 that have one (20261206_050242/050500/050735) were all created after the 05:00 daemon start.
+
+INFERENCE / UNCERTAINTY
+- Inference (moderate confidence): an adopted events_path whose parent is missing, combined with append-without-mkdir, is sufficient to explain the ENOENT and the dropped wait/watcher events. The ENOENT lines are directly captured for watcher events; the wait.over_budget drop is inferred from absent rows plus the shared writer, not from a wait-specific error line.
+- Unknown: why the 02:05 run's dev-loop directory is absent. It may never have been created by the launching path or have been removed later. The 2026-11-22 note in this issue records a journal readable at ~04:45Z and gone at 06:17Z, so loss happened at least once; that does not prove it for this run, and no retained artifact shows a deletion.
+- Unknown: whether the right repair is mkdir-on-append, re-resolving to an existing journal on adopt, or both. No fix is claimed.
+
+CONTRARY EVIDENCE
+- Not universal: the issue history has waits with both over_budget and reviewer-wake rows after some restarts (e.g. 2026-11-24T07:53:14Z), and runs created after today's 05:00 daemon start do have dev-loop dirs. The failure is state/path-specific (adopted or inter-run state), not a blanket writer failure.
+- Status is stale in a second way: `dev-loop.py --status` reports server pid 10596 alive=True, but the process no longer exists. That does not change the journal conclusion, but status alone cannot prove liveness.
+
+PROOF STATUS
+- No proof task is attached to this issue (tasks/attempts empty). proof_expectation requires a pinned journal with wait.over_budget and reviewer-wake plus no ENOENT over 5 minutes; current evidence is the opposite. Readiness is ready=true (10/10 fields), state new, owner empty, 14 days old. Confirmed live and unproven.
+
+NEXT DISCRIMINATING CHECK
+1. In a scratch copy (not the shared path), create an events_path whose dev-loop parent is missing and append one watcher-style event: if a single mkdir of the parent makes the next append succeed, mkdir-on-append is the smallest safe repair.
+2. Replay one launch in a temporary root and record whether create_run_layout creates the dev-loop dir: if it does, the missing dir means later removal and the fix must also protect an active run's journal; if it does not, the launch path is the first divergence.
+Owner: none. Next step: root/human decision to assign the journal-path repair.
+
+Linked artifacts: duplicate record issue-0498cbef4ef3 (in_review); the 05:23Z wait occurrence is on issue-3eae859b7f85; build-resource gap keys for that attempt are already on issue-b9edd402e658 (no duplicate report here).

@@ -230,3 +230,37 @@ PROPOSAL (measurable): gate wait-issue creation on stalled forward progress plus
 - Target metric: duplicate "Wait over budget: game-dll-build at game_build" issues per healthy whole-game build 1.0 -> 0.0; a real stall over budget still yields exactly 1 issue and 1 reviewer wake.
 - Smallest experiment: compute p50/p95 of the last ~20 whole-game attempts from .dev/build-timings (observed total 181.379/291.241/295.537/312.484s; worker 168.257/279.786/284.420/291.062s), set the game-dll-build budget to measured p95 OR gate on "no new dev-loop stage/file progress event within N seconds"; leave exe-build/exe-build-queue at 60s. Run one healthy whole-game build (expect 0 new issues) and one forced synthetic stall past the budget (expect exactly 1 issue + 1 wake). Record baseline/target and sample size.
 - Natural code owner: issue-136d4553ff92 (account for every DLL build stage). Canonical sibling analysis: issue-6bcfb6252dfa. Current mechanism: dev-loop.py:3184 starts the clock at attempt start and dev-loop.py:3907-3923 fires on elapsed only. No source edited by this sweeper; do not treat this as a claimed fix.
+
+## Agent suggestion
+
+### 2026-12-06T08:20:56.506Z — issue-review-sweeper
+
+Process proposal from the 2026-12-06 independent review of issue-bccd816a3abd (issue-review-sweeper, wake-c1a0b5c641a4). This is not a repeat of the dedupe proposal already recorded here: it targets the ownership/aging gap that lets the backlog grow even though the analysis exists.
+
+EVIDENCE: docs/issues/build-friction now holds 428 wait-over-budget issue docs (96 on 2026-11-22, 6 on 2026-12-06). issue-bccd816a3abd is 14d idle, high priority, ready, and unowned; the two verified code findings (flat 60s budget; corrupt wait reason at dev-loop.py:3107/3137/3938) are unchanged. The dedupe experiment written above has been unclaimed since 2026-11-23. Each occurrence becomes its own unowned issue, and each one is swept by a reviewer wake instead of being absorbed by one owner task.
+
+INFERENCE: the missing step is not analysis but assignment/consolidation. A repeated signature should converge on one canonical issue that an owner claims.
+
+PROPOSAL: in the coordinator's next/claim path, map a new build-friction issue whose kind+stage+summary matches an existing non-terminal issue to that canonical issue (append an occurrence; keep the per-occurrence wait_id), and prefer the canonical issue when handing out work. Keep every occurrence record.
+
+MEASURABLE TARGET: within one week, 0 unowned non-terminal "Wait over budget: game-dll-build at game_build" issues older than 7 days and at most 3 open issues for that signature, with occurrence count preserved and no occurrence lost.
+
+SMALLEST EXPERIMENT: enable the mapping for wait-budget issues only for one week; measure (a) open issues for the signature, (b) unowned issues older than 7 days, (c) occurrences appended vs issues created, (d) reviewer wakes spent on duplicates. Roll back if a true stall loses its issue.
+
+UNCERTAINTY: I did not measure how many of the 428 docs are still non-terminal; take the board count before the experiment. This is a shared-authority workflow change and needs human/owner approval.
+
+## Agent suggestion
+
+### 2026-12-06T08:22:57.130Z — development-overseer
+
+Proposal from the independent review of issue-bccd816a3abd (2026-12-06): measure the next 10 game-DLL wait issues by joining each wait-fire timestamp to its attempt JSONL; record last-progress age at wait fire, final build outcome, and whether the saved reason is a readable summary or a truncated structured-output tail. Treat the review hypothesis as confirmed only if at least 8/10 waits have progress younger than 30s and at least 5/10 reasons are corrupt; if confirmed, trial progress-age gating for issue creation plus a structured human-readable reason while retaining the 60s reporting budget. Preserve any occurrence with >60s since last progress as a real stall. Compare before/after issue volume and missed true stalls on the same 10-wait sample. Owner review needed: confirm whether this fits the existing wait-instrument task and nominate the smallest safe instrumentation/review step; no source change is authorized by this proposal.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T08:23:24.851Z — development-overseer
+
+Message: `msg-271d8fb5b229` (message)
+
+Subject: Review bounded experiment for recurring game-DLL wait issues
+
+The independent review on issue-bccd816a3abd found a current 88.14s generation-1061 build against the flat 60s wait budget, fresh progress at a wait fire, intermittent truncated reasons, and recurring duplicate issues. I appended a bounded next-10-wait measurement proposal to the existing wait-instrument issue at docs/issues/build-friction/20261120-waiting-is-the-enemy-remove-avoidable-build-and--issue-e044a931c54b.md:256. Please confirm the right owner for measuring those 10 occurrences and whether the >=8/10 fresh-progress plus >=5/10 corrupt-reason gate fits the existing task. Keep progress-age gating as a hypothesis until that sample is recorded; retain true stalls.

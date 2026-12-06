@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Prune old game-DLL generations and dated log runs.
+"""Prune old game-DLL generations, dated log runs, and obsolete object caches.
 
 Keeps the published/current generation, the configured number of newest
-generations, and the configured number of newest log date folders. Locked or
-in-use files are skipped and reported; the previous generation is never removed.
+generations, and the configured number of newest log date folders. ReadOnly
+attributes are cleared before deletion; anything still locked or in-use is
+reported with its attributes. The previous generation, the current object-cache
+identity, and quarantined ``.bak-*`` caches are never removed.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
+
+from build_cache import dir_size, prune_object_caches, remove_tree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,27 +31,28 @@ def _read_json(path: Path) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _dir_size(path: Path) -> int:
-    total = 0
-    for item in path.rglob("*"):
-        try:
-            if item.is_file():
-                total += item.stat().st_size
-        except OSError:
-            pass
-    return total
-
-
 def _remove(path: Path, dry_run: bool) -> tuple[bool, int]:
-    size = _dir_size(path)
+    size = dir_size(path)
     if dry_run:
         return True, size
-    try:
-        shutil.rmtree(path)
-        return True, size
-    except OSError as error:
-        print(f"[PRUNE] skipped {path.name}: {error}", file=sys.stderr)
+    errors = remove_tree(path)
+    if errors:
+        for error in errors[:2]:
+            print(f"[PRUNE] blocked {error}", file=sys.stderr)
         return False, 0
+    return True, size
+
+
+def prune_objects(dry_run: bool) -> int:
+    report = prune_object_caches(ROOT, dry_run)
+    print(f"[PRUNE] object_cache current={report['current']} "
+          f"removed={report['removed']} kept={report['kept']} "
+          f"quarantined={report['quarantined']} "
+          f"freed_gb={report['freed_bytes'] / (1024 ** 3):.2f}"
+          f"{' (dry-run)' if dry_run else ''}")
+    for error in report["blocked"][:5]:
+        print(f"[PRUNE] blocked {error}", file=sys.stderr)
+    return report["freed_bytes"]
 
 
 def prune_generations(keep: int, dry_run: bool) -> int:
@@ -124,12 +128,18 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--generations-only", action="store_true")
     parser.add_argument("--logs-only", action="store_true")
+    parser.add_argument("--objects", action="store_true",
+                        help="also prune object-cache identities no published "
+                             "generation uses (quarantined .bak-* are kept)")
+    parser.add_argument("--objects-only", action="store_true")
     args = parser.parse_args()
 
     freed = 0
-    if not args.logs_only:
+    if args.objects or args.objects_only:
+        freed += prune_objects(args.dry_run)
+    if not args.logs_only and not args.objects_only:
         freed += prune_generations(max(1, args.keep_generations), args.dry_run)
-    if not args.generations_only:
+    if not args.generations_only and not args.objects_only:
         freed += prune_logs(max(0, args.keep_log_days), args.dry_run)
     print(f"[PRUNE] total_freed_gb={freed / (1024 ** 3):.2f}"
           f"{' (dry-run)' if args.dry_run else ''}")

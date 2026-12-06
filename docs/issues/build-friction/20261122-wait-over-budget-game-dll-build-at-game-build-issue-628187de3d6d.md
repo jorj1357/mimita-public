@@ -40,3 +40,43 @@ RECOMMENDATION (reported, not applied; shared build path, needs owner/human deci
 Existing generic owners: issue-9a4503f6ed68 (automatic wait issues), issue-7d3dcfd7433b (wait-stage measurement), issue-136d4553ff92 (build lifecycle observability), issue-e044a931c54b (avoidable waits).
 
 No source edited; no file claimed; no runtime behavior proof claimed. Confidence: high for wait timing, build identity, wake dedupe, and the reason-truncation cause (direct journal + timing JSON + code path); medium for policy intent (budget choice requires human decision).
+
+## Scheduled independent review
+
+### 2026-12-06T05:58:22.621Z — development-overseer
+
+A bounded independent review was queued as wake wake-ceddbcd31844 after 1449 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (confirmed-build-friction)
+
+### 2026-12-06T06:01:18.954Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (independent bounded review, wake-ceddbcd31844, 2026-12-06). Read-only: no source edit, no build, no close, no fix claimed.
+
+OBSERVED FACTS
+1. Record state: issue-628187de3d6d is ready (readiness score 10, no missing fields), state in_review, unowned, 0 tasks, 0 occurrences, one prior review (id 123, build-wait-reviewer, 2026-11-22T05:19:06Z, verdict confirmed-build-friction).
+2. Proof/artifacts: no proof records (issue brief proof_count=0). The two primary artifacts named in the prior review are now gone: logs/2026-11-22/20261122_011031/dev-loop/events.jsonl = False and .dev/build-timings/game-dll-20261122T042908986103Z-513026.json = False (Test-Path, this sweep). .dev/agent-wake/requests/wake-ba237b4585d3.json = True. The persisted review text is now the only durable evidence of this occurrence; its numbers cannot be independently re-derived from primary sources.
+3. Code path unchanged: devscripts/dev-loop.py:3107 still does detail = line.rstrip()[-240:] in _record_game_build_output; that detail becomes self.game_build_detail (:3137), and check_wait_budget still uses it as the wait reason (:3938, "reason": self.game_build_detail or self.last_message). A long [GAME_FILE]/[GAME_STAGE] JSON line can still be cut mid-field.
+4. Fresh production reproduction (journal logs/2026-12-05/20261205_235042/dev-loop/events.jsonl):
+   - lines 22-23: wait game-dll-build:2026-12-05T23:57:01.580Z, elapsed 60.915s / budget 60.0s, issue-ffdb55b95ae2 created=true, exactly one reviewer wake queued; reason = 9015.0,"build_attempt_id":"game-dll-20261205T235701725415Z-4a3224",... (mid-JSON).
+   - lines 82-83: wait game-dll-build:2026-12-06T00:04:05.127Z, elapsed 61.161s / 60.0s, issue-aee8cf9a2126 created=true, exactly one reviewer wake queued; reason = :60640.0,"build_attempt_id":"game-dll-20261206T000405324982Z-4ae14d",... (mid-JSON).
+   - Waited-on attempts: total_seconds 76.187 (success=false, generation 1048) and 93.281 (success=true, generation 1051) from their .dev/build-timings JSONs (both files exist). Both outlasted the 60s budget; the second was healthy and published.
+5. Recurrence handling: the two fresh occurrences became two more unowned issues (ffdb55b95ae2 in_review with 1 review; aee8cf9a2126 new, 0 reviews) instead of occurrences on a class tracker. issue-6202f0e8d9f4 (same title, owner codex-loop-watch-repair) still has 1 occurrence. The dedicated reason-tail tech-debt issue-6e08d89b55e3 is still new, unowned, 0 reviews, 1 occurrence, 14 days after the first review.
+
+INFERENCE / UNCERTAINTY
+- High confidence: the reason tail is corrupt in current production (direct journal), the code path that produces it is unchanged, and the 60s budget is below normal incremental cost (76s/93s attempts). The class defect the 2026-11-22 review found is not fixed; only its dedicated trackers exist.
+- Medium confidence: mapping each fresh tail to a specific TU line is inferred from the fragment shape (starts mid-number, contains build_attempt_id), not re-derived per line.
+- Unverifiable now: the exact 2026-11-22 phase seconds (preflight 28.176s, compile 29.217s, link 14.824s) are only in the pruned journal; they survive in review id 123's text. Treat them as quoted, not re-checked.
+
+CONTRARY EVIDENCE
+- Wait record validity and wake dedupe hold: exactly one reviewer-wake event per wait_id in both fresh occurrences, matching the prior review's finding for 2026-11-22.
+- The reason is not always corrupt: other occurrences had clean reasons (e.g. 2026-11-23T22:09:45.196Z per issue-9a4503f6ed68). A single clean sample does not disprove the defect; corruption depends on which worker line last set game_build_detail.
+- Neither fresh build was a stall; one succeeded. This is a budget/evidence-quality defect, not a wedged loop.
+
+NEXT DISCRIMINATING CHECK
+After the reason-composition fix lands (parsed stage/last-action summary instead of the 240-char tail), classify the next 20 over-budget occurrences: reason must contain a stage or [FILE] token and must never match a mid-JSON tail (leading digits/colon plus "build_attempt_id"), and the record must carry the in-flight build_attempt_id/generation. Smallest guard: the 2-assertion unit test already proposed on issue-9a4503f6ed68 (identity + readable reason) in devscripts/quality/test_build_friction.py. Owners: reason = issue-6e08d89b55e3; identity = issue-7d3dcfd7433b; budget/coalescing = issue-9a4503f6ed68.
+
+PROCESS REVIEW
+The evidence shows a repeated delay (reason defect open 14 days, still unowned) and continued duplicate issue creation. The review-side dedupe proposal is already recorded with a metric on issue-91e3384b219b (2026-12-06T05:46Z), so no new mechanism is proposed there. One refinement (ownership/latency metric for the existing reason-fix proposal) is appended to issue-9a4503f6ed68; no other process improvement is supported by this sweep.

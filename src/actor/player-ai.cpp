@@ -261,32 +261,31 @@ NpcNavGraphSettings playerNavGraphSettings()
     return settings;
 }
 
-void planRoute(const Player& player, const TargetView& target,
-               const World& world)
+// Shared route planning for a hostile target or the group objective. One owner
+// so both callers keep the same nav-graph settings, replan cadence, and
+// evidence shape.
+void planRouteTo(const Player& player, const glm::vec3& goalPos, uint32_t goalId,
+                 float goalDistance, bool objectiveGoal, const World& world)
 {
-    if (!target.valid) {
-        resetRoute();
-        return;
-    }
     const uint32_t tick = (uint32_t)player.movementSimulationTick;
     const bool goalMoved =
-        glm::length(glm::vec2(target.pos.x - gRouteGoal.x,
-                              target.pos.y - gRouteGoal.y)) > 2.5f;
-    const bool need = gRouteTargetId != target.id || goalMoved ||
+        glm::length(glm::vec2(goalPos.x - gRouteGoal.x,
+                              goalPos.y - gRouteGoal.y)) > 2.5f;
+    const bool need = gRouteTargetId != goalId || goalMoved ||
         tick >= gRoutePlanTick;
     if (!need) return;
 
     const auto start = std::chrono::steady_clock::now();
     const std::vector<NpcNavRoute> routes = NpcNavGraph::instance().findRoutes(
-        world, player.pos, target.pos, playerNavGraphSettings(),
+        world, player.pos, goalPos, playerNavGraphSettings(),
         MP_CONTEXT.localPlayerId, tick);
     const double milliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start).count();
 
     gRoute.clear();
     gRouteIndex = 0;
-    gRouteTargetId = target.id;
-    gRouteGoal = target.pos;
+    gRouteTargetId = goalId;
+    gRouteGoal = goalPos;
     gRoutePlanTick = tick + 30u;
     if (!routes.empty() && routes.front().valid()) {
         gRoute = routes.front().points;
@@ -299,12 +298,52 @@ void planRoute(const Player& player, const TargetView& target,
         StructuredCategory::General, StructuredLevel::Important,
         "player.ai.navplan", "player-ai",
         gRoute.empty() ? "no route; using local steering" : "route planned",
-        tick, {{"target_id", target.id},
-               {"target_distance", target.distance},
+        tick, {{"target_id", goalId},
+               {"objective_goal", objectiveGoal},
+               {"target_distance", goalDistance},
                {"points", gRoute.size()},
                {"plan_ms", milliseconds},
                {"route_index", gRouteIndex}},
         __FILE__, __LINE__, __FUNCTION__);
+}
+
+void planRoute(const Player& player, const TargetView& target,
+               const World& world)
+{
+    if (!target.valid) {
+        resetRoute();
+        return;
+    }
+    planRouteTo(player, target.pos, target.id, target.distance, false, world);
+}
+
+// The group objective (payload cart, or any replicated objective) is a route
+// goal like a target, but it is not an actor and it moves. A reserved route id
+// keeps replans from thrashing between the cart and a nearby hostile.
+constexpr uint32_t kObjectiveRouteId = 0xFFFFFFFEu;
+
+void planObjectiveRoute(const Player& player, const glm::vec3& goalPos,
+                        float goalDistance, const World& world)
+{
+    planRouteTo(player, goalPos, kObjectiveRouteId, goalDistance, true, world);
+}
+
+// The client already replicates the objective position for the HUD. Payload
+// exposes the cart; other modes expose the generic objective item.
+bool playerObjectivePoint(const Player& player, glm::vec3& outPoint,
+                          float& outDistance)
+{
+    const auto& client = MimitaNet::CommunityMatchClient::instance();
+    const auto& hud = client.payloadHud();
+    if (hud.active) {
+        outPoint = hud.cartPosition;
+    } else {
+        const auto& objective = client.objective();
+        if (!objective.active) return false;
+        outPoint = objective.position;
+    }
+    outDistance = glm::length(outPoint - player.pos);
+    return true;
 }
 
 bool chooseExploreGoal(const Player& player, const World& world,
@@ -694,6 +733,16 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     const glm::vec3 aimPoint = target.pos + glm::vec3(0.0f, 0.0f, 0.85f);
     bool hasLineOfSight = target.valid && !worldBlocks(world, eye, aimPoint);
 
+    glm::vec3 objectivePos(0.0f);
+    float objectiveDistance = 0.0f;
+    const bool objectiveKnown = playerObjectivePoint(player, objectivePos,
+                                                     objectiveDistance);
+    // The group objective outranks a distant or unseen hostile: the client is a
+    // full participant that should move with the group, not duel alone away
+    // from it. A close visible fight still owns steering (see the blend below).
+    const bool objectiveIsGoal = objectiveKnown && objectiveDistance > 12.0f &&
+        (!target.valid || !hasLineOfSight || target.distance > 18.0f);
+
     float desiredYaw = camera.yaw;
     float desiredPitch = camera.pitch;
     glm::vec3 aimDirection(std::cos(glm::radians(camera.yaw)),
@@ -702,8 +751,10 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     bool followingRoute = false;
     bool requestJump = false;
 
-    if (target.valid && target.distance > 2.5f &&
-        (meleeMode || !hasLineOfSight))
+    if (objectiveIsGoal)
+        planObjectiveRoute(player, objectivePos, objectiveDistance, world);
+    else if (target.valid && target.distance > 2.5f &&
+             (meleeMode || !hasLineOfSight))
         planRoute(player, target, world);
 
     // Pursuit may use a known hostile position to route around cover, but the
@@ -749,16 +800,40 @@ InputFrame buildFrame(const Player& player, Camera& camera,
                 worldMove = glm::normalize(worldMove);
         }
 
-        if (meleeMode || !hasLineOfSight) {
+        if (objectiveIsGoal || meleeMode || !hasLineOfSight) {
             glm::vec2 routeDirection(0.0f);
             followingRoute = followRoute(player, routeDirection, requestJump);
             if (followingRoute)
                 worldMove = routeDirection;
         }
+        // Close visible engagement: keep closing on the group instead of
+        // dueling in place far from the cart.
+        if (!objectiveIsGoal && objectiveKnown && hasLineOfSight &&
+            objectiveDistance > 10.0f && glm::length(worldMove) > 0.001f) {
+            glm::vec2 toObjective(objectivePos.x - player.pos.x,
+                                  objectivePos.y - player.pos.y);
+            if (glm::length(toObjective) > 0.001f) {
+                toObjective = glm::normalize(toObjective);
+                worldMove = glm::normalize(worldMove * 0.55f +
+                                           toObjective * 0.45f);
+            }
+        }
+    } else if (objectiveKnown && objectiveDistance > 8.0f) {
+        // No hostile: walk the route to the replicated group objective. The
+        // route plan was requested above when the objective was out of range.
+        glm::vec2 routeDirection(0.0f);
+        followingRoute = followRoute(player, routeDirection, requestJump);
+        if (followingRoute) {
+            worldMove = routeDirection;
+        } else {
+            worldMove = glm::vec2(objectivePos.x - player.pos.x,
+                                  objectivePos.y - player.pos.y);
+            if (glm::length(worldMove) > 0.001f)
+                worldMove = glm::normalize(worldMove);
+        }
     } else {
-        // No known hostile: cover ground toward the farthest reachable region
-        // instead of walking into the same wall forever. This is exploration,
-        // not combat authority; weapons stay disarmed by the missing target.
+        // No known hostile or objective: cover ground toward the farthest
+        // reachable region instead of walking into the same wall forever.
         planExploreRoute(player, world);
         glm::vec2 routeDirection(0.0f);
         followingRoute = followRoute(player, routeDirection, requestJump);
@@ -901,8 +976,43 @@ InputFrame buildFrame(const Player& player, Camera& camera,
     // front from the stale yaw and syncPlayerYawFromCamera pulls the body back.
     if (target.valid)
         applySmoothAim(camera, desiredYaw, desiredPitch);
+    else if (glm::length(worldMove) > 0.001f) {
+        // No hostile: look where the objective route is taking us so the
+        // third-person camera faces the group instead of a stale heading.
+        desiredYaw = glm::degrees(std::atan2(worldMove.y, worldMove.x));
+        desiredPitch = -4.0f;
+        applySmoothAim(camera, desiredYaw, desiredPitch);
+    }
 
-    const bool exploring = !target.valid && followingRoute;
+    const bool objectiveFollowing = objectiveKnown && followingRoute &&
+        (objectiveIsGoal || (!target.valid && objectiveDistance > 8.0f));
+    const bool exploring = !target.valid && followingRoute &&
+        !objectiveFollowing;
+
+    // Bounded objective-following evidence: one record per change, then 1 Hz.
+    static bool sLastObjectiveFollowing = false;
+    if (objectiveFollowing != sLastObjectiveFollowing ||
+        (objectiveFollowing && ((tick + playerId) % 60u) == 0u)) {
+        sLastObjectiveFollowing = objectiveFollowing;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "player.ai.objective", "player-ai",
+            objectiveFollowing ? "following the group objective"
+                               : "not following the group objective",
+            tick,
+            {{"player_id", playerId},
+             {"known", objectiveKnown},
+             {"distance", objectiveKnown ? objectiveDistance : -1.0f},
+             {"following", objectiveFollowing},
+             {"route_nodes", gRoute.size() > gRouteIndex
+                                 ? gRoute.size() - gRouteIndex : 0},
+             {"target_id", target.id},
+             {"target_distance", target.distance},
+             {"pos", {player.pos.x, player.pos.y, player.pos.z}},
+             {"objective_pos", {objectivePos.x, objectivePos.y,
+                                objectivePos.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
 
     if (((tick + playerId) % 60u) == 0u) {
         StructuredLogger::instance().writeEvent(
@@ -925,6 +1035,9 @@ InputFrame buildFrame(const Player& player, Camera& camera,
              {"melee_weapon", gMeleeWeapon},
              {"following_route", followingRoute},
              {"exploring", exploring},
+             {"objective_known", objectiveKnown},
+             {"objective_distance", objectiveKnown ? objectiveDistance : -1.0f},
+             {"objective_following", objectiveFollowing},
              {"explore_goal", {gExploreGoal.x, gExploreGoal.y, gExploreGoal.z}},
              {"route_nodes", gRoute.size() > gRouteIndex
                                  ? gRoute.size() - gRouteIndex : 0},

@@ -170,6 +170,13 @@ Read these gates before doing anything else:
    4. Verify the publish: `build/game/current.json` `generation`, `status` and
       `changed_sources` must contain the work you intended, and a runtime event
       unique to the change must appear in the run journal.
+   A minimal, behavior-neutral, disjoint compile defect in a leased file (for
+   example a legacy Windows macro collision such as `near`) MAY be auto-fixed by
+   any agent without waiting for the lease holder when the shared tree is
+   otherwise unbuildable. Validate the patch (`git apply --check`), keep it
+   minimal and reversible, record it in the issue and changelog, and notify the
+   holder; the holder adopts the current content and does not revert it. Larger
+   or behavior-changing edits still follow the lease.
    Quarantining an object cache is a shared-build action: say so in the issue
    discussion and in your activity entry, with the directory moved and why.
    The recorded occurrence is

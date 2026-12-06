@@ -157,7 +157,15 @@ rules. Owner: npc-behavior. Supersedes the payload role/travel text in the
 2026-11-08 "Payload hot behavior boundary" note and the payload exception to
 section 15. Implementation and runtime proof are tracked by
 `issue-676d43d88c5a`; the navigation spine and fastest rejoin are tracked by
-`issue-a2f28921218c`.
+`issue-a2f28921218c`; hot-reloadability of the decision logic is tracked by
+`issue-02c435ab3913`.
+
+First slice: the behavior logic lives in compiled C++ (`src/npc/npc.cpp`,
+`src/network/server-gamemode.cpp`). The numeric thresholds reuse the existing
+hot-reloaded navigation tuning (`goal_arrival_vertical_m`,
+`vertical_step_search_radius_m`, `plan_radius_m`); the dedicated payload keys
+are a follow-up and the code is not hot-reloadable yet. Do not claim a live
+policy edit until `issue-02c435ab3913` proves it.
 
 The movement objective and the combat target are separate decisions. An NPC
 MUST NOT change its movement objective because an enemy is visible, remembered,
@@ -245,7 +253,9 @@ down-dash, jump, dash-jump, rocket jump, ledge/actor bounce) to reach a
 rendezvous with the moving cart as fast as possible. It resumes combat only when
 back inside the volume. The route is the vertical spine on payload: project onto
 the route, choose the nearest same-level entry, and advance toward a rendezvous
-ahead of the cart, not the cart's current point from below.
+ahead of the cart, not the cart's current point from below. Return MUST NOT
+teleport, respawn, or redeploy the actor at the cart; NPCs always start from
+their map spawn and run back. Long spawn-to-cart runs are accepted.
 
 Numbers: `proposed: return_lookahead_m`, `proposed: return_replan_s`;
 technique chances in `config/behavior-profiles.json` and
@@ -1837,6 +1847,219 @@ Acceptance:
 - `npc.nav.level-mismatch` appears only when no legal route exists.
 - Client and server agree on the resolved surface and the actor's level.
 
+## 19. NPC observation telemetry and journal budget (2026-12-06)
+
+Status: active target contract. Applies to NPC observation in every mode;
+payload adds cart/route fields. Owner: npc-behavior; host writer in
+`src/network/server-npcs.cpp` and `src/network/server-gamemode.cpp`.
+Implementation and proof: `issue-879697346dab`. Behavior proof remains
+`issue-676d43d88c5a`.
+
+The visible payload run `20261206_015110_01` produced 100 MB-class journals in
+seven minutes for 24 NPCs. The facts needed to explain the behavior were present
+but unreadable: 22/24 NPCs were 2-60 m below the cart at the end, 711/788 shots
+were fired from below it, target median was 119 m from the cart, 109 return-end
+events were >50 m from it, and tick p50/p95/p99 were 30.3/65.2/80.7 ms. The
+journal was dominated by repeated per-tick, per-query, per-shot, per-technique,
+and per-collision records with repeated JSON keys.
+
+The contract is a three-tier journal:
+
+1. **Semantic tier** - 1 Hz or change-edge facts that answer where, what goal,
+   what target, what path state, and why it failed.
+2. **Batch tier** - one `npc.window` event per second with a fixed column list
+   and one row per living NPC, so keys are not repeated per actor.
+3. **Debug tier** - per-tick/per-shot/per-pellet/verbose traces are off by
+   default and kept only in a short per-actor ring buffer, dumped on a
+   reversal/corner-stuck/crash or an explicit deep-dive query.
+
+### R-NPC-TELEMETRY-01 - Tiered journal and size budget
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | all NPC modes | npc-behavior; `src/network/server-npcs.cpp` | - | 2026-12-06 |
+
+The default journal MUST contain only the semantic tier, the batch tier, and
+failure-window dumps. Per-tick movement/collision traces, per-shot/per-pellet
+records, and per-query route dumps MUST be verbose-only and MUST NOT be emitted
+by default. Keep a ring buffer of the last `npc_ring_seconds` per actor and dump
+it only when a reversal/corner-stuck/crash event fires or a deep-dive command
+asks for it. Every run MUST report its journal bytes/minute, events/second, and
+top event types by count and bytes.
+
+Numbers: `proposed: npc_journal_mb_per_minute` = 1.5,
+`proposed: npc_window_hz` = 1, `proposed: npc_ring_seconds` = 20,
+`proposed: npc_deep_slice_seconds` = 10
+(`config/npc-difficulty.json` or `config/debuglogger.json`).
+
+Good events: `npc.telemetry.window` with bytes_in/out, events_per_second,
+window_bytes, top_types; `npc.window` row count equals living NPC count.
+Bad events: `npc.telemetry.budget-exceeded`; a per-shot or per-tick flood in the
+default profile; a 5-minute run that exceeds the budget; a missing `npc.window`.
+Falsifier: a 5-minute, 24-NPC, visible run exceeds 1.5 MB/min or an agent cannot
+answer where each NPC is from the journal.
+
+Pending: issue-879697346dab
+
+### R-NPC-TELEMETRY-02 - Batched `npc.window`
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | all NPC modes | npc-behavior; `src/network/server-npcs.cpp` | payload.npc-home as a separate per-actor sample | 2026-12-06 |
+
+Emit one `npc.window` event per second. The event carries a fixed `cols` header
+once and one row per living NPC for that tick. Payload fills the route/cart/dz
+columns; non-payload modes use sentinels. Rows MUST NOT repeat field names.
+Required columns:
+
+`tick,id,team,x,y,z,vx,vy,vz,route,route_total,cart,dz,in_volume,goal,target,target_distance,path_nodes,path_index,blocked,replan,reversals_10s,net_2s,flags`
+
+`route`/`route_total`/`cart`/`dz`/`in_volume` are payload fields; use `-1` or `0`
+when not applicable. `reversals_10s` counts direction reversals with net
+displacement under `proposed: npc_reversal_net_m` in a 10 s window.
+`net_2s` is net displacement over 2 s. `flags` is a bitmask for at-cart,
+returning, path-blocked, target-visible, and target-in-leash.
+
+Numbers: schema only; the rate is `proposed: npc_window_hz` from
+R-NPC-TELEMETRY-01. No per-actor numeric literal is added.
+
+Good events: `npc.window` at 1 Hz with one row per living NPC and a stable
+column header; the table can be rendered without parsing per-actor objects.
+Bad events: 24 separate per-actor objects with repeated keys; a missing or
+duplicated actor row; more than one window per second; a column order change
+without a schema version.
+Falsifier: a 60 s window does not contain one row per living NPC per second.
+
+Pending: issue-879697346dab
+
+### R-NPC-TELEMETRY-03 - Change-edge failure and decision events
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | all NPC modes; payload fields where present | npc-behavior; `src/npc/npc.cpp`, `src/network/server-gamemode.cpp` | per-shot/per-query analysis records | 2026-12-06 |
+
+Add the following bounded events. They explain the batch table; they do not
+repeat it.
+
+- `npc.target-decision` (change-edge when the target changes, or 1 Hz while a
+  target exists): actor, tick, target, reason, candidate_count,
+  target_cart_distance, target_level_delta, rejected_off_level,
+  rejected_out_of_leash, rejected_no_los. This is the record that explains why a
+  target 119 m from the cart was chosen.
+- `npc.path-progress` (1 Hz): actor, tick, route, route_delta, cart, dz,
+  waypoint_index, path_nodes, progress_mps, blocked_reason, replan_reason.
+- `npc.reversal` (change-edge): actor, tick, position, route, cart, dz,
+  reversals_10s, net_2s, previous_direction, new_direction, blocker.
+- `npc.corner-stuck` (change-edge): actor, tick, position, route, cart, dz,
+  path_waypoint, blocker, seconds_without_progress, last_10s_positions[].
+- `npc.engage-summary` (1 Hz): actor, tick, shots, hits, shots_from_below,
+  denied_shots, denied_reason, target_distance, target_level_delta.
+- `npc.telemetry-window` (1 Hz): bytes, events_per_second, window_bytes,
+  top_types[], budget_exceeded.
+- `payload.cart-summary` (1 Hz): cart position, speed, distance, attackers,
+  defenders, in_box, blocked, percent.
+- Extend `npc.fire-gate` with `in_volume`, `self_level_delta`,
+  `target_level_delta`, `leash`, and a single `reason`. This is required because
+  the visible run proved the goal gate did not stop fire from below the cart.
+
+Numbers: each event's rate is declared above; thresholds reuse
+`proposed: npc_reversal_net_m`, `proposed: npc_reversal_window_s`, and
+`proposed: npc_stuck_progress_m` from the telemetry contract.
+
+Good events: each event at its declared rate; `npc.corner-stuck` identifies the
+actor, route distance, cart distance, level delta, and blocker; `npc.reversal`
+and `npc.engage-summary` explain the observed back-and-forth and shots from
+below.
+Bad events: `npc.corner-stuck` without a blocker or route distance; a reversal
+without previous/new direction; `npc.engage-summary` missing `shots_from_below`;
+`npc.target-decision` omitting rejected reasons.
+Falsifier: a run with 7 reversals/10 s has no `npc.reversal` or
+`npc.corner-stuck` record.
+
+Pending: issue-879697346dab
+
+### R-NPC-TELEMETRY-04 - Observer bundle and query tools
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | agent/human observation | npc-behavior; `devscripts/events-query.py`, `devscripts/npc-observe.py` | raw-journal grep as the primary workflow | 2026-12-06 |
+
+`events-query.py --run <id> --stats` reports event counts and bytes by type,
+events/second, and the top event types. `npc-observe.py --run <id> --preset
+<payload-cart|npc-targeting|npc-stuck|npc-combat> --bundle <dir>` writes:
+
+- `summary.md` - the story: per-actor route, cart distance, level delta, goal,
+  target, path state, reversals, stuck reason.
+- `actors.csv` - one row per NPC for the selected window.
+- `topdown.txt` and `topdown.html` - X/Y map with route, cart, NPC dots, trails.
+- `route-profile.txt` - route distance vs height, showing who is above/below.
+- `events-10s.jsonl` - only the failure window.
+- optional `screenshot.png` captured at the same tick.
+
+The bundle MUST answer, for every living actor: where it is, what it is trying
+to do, whether it is at/above/below the cart, whether it is reversing, and the
+first blocker/reason. A visible-behavior test remains visible; headless is not
+visual acceptance (see `docs/specs/README.md`).
+
+Numbers: the bundle keeps `proposed: npc_deep_slice_seconds` from
+R-NPC-TELEMETRY-01; no new numeric literal is added.
+
+Good events: bundle files exist; `summary.md` and the actors table agree with
+`npc.window`; the route profile shows the off-level actors; an agent can name the
+stuck actor from the bundle.
+Bad events: missing bundle; summary disagrees with the event table; no stuck
+actor named when `reversals_10s` is high; the agent must read the raw 100 MB
+journal to answer.
+Falsifier: an agent cannot answer "where is each NPC and why is it stuck" from
+the bundle alone.
+
+Pending: issue-879697346dab
+
+### R-NPC-TELEMETRY-05 - Retire duplicate and noisy records
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | all NPC modes | npc-behavior; `src/network/server-npcs.cpp`, `src/network/server-gamemode.cpp` | separate `payload.npc-home` samples and full per-NPC cart traces | 2026-12-06 |
+
+Fold duplicate and noisy records into the tiered journal:
+
+- `payload.npc-home` folds into `npc.window`; do not emit both per actor per
+  second.
+- `payload.cart-trace` keeps the cart summary and a compact per-NPC array
+  (`id`, `dz`, `in_volume`, flags); detailed capsule/grounding/velocity moves to
+  `npc.window` or the verbose tier.
+- `npc.technique`, `npc.nav.result`, `npc.movement-commitment-created`,
+  `npc.collision.fall-sample`, `npc.slope-probe`, `npc.payload-role`,
+  `npc.attack-gate`, and `npc.pursuit-state` are change-edge/1 Hz or verbose-only.
+  They must not dominate the default journal.
+- No per-shot/per-pellet records; use `npc.engage-summary`.
+- No per-tick movement trace in the default profile; use the ring buffer.
+
+Numbers: no new numbers; the budget and rates come from R-NPC-TELEMETRY-01.
+
+Good events: `events-query --stats` shows no retired type in the top five by
+bytes; `npc.window` is the largest recurring semantic record.
+Bad events: a retired type still dominates; duplicate `payload.npc-home` and
+`npc.window`; a per-shot flood in the default profile.
+Falsifier: `events-query --stats` shows a retired type as the largest source.
+
+Pending: issue-879697346dab
+
+### Acceptance
+
+- A 5-minute, 24-NPC, visible `mimita-pipes` payload run stays within the
+  journal budget.
+- `npc.window` has one row per living NPC per second.
+- `npc.target-decision`, `npc.path-progress`, `npc.reversal`,
+  `npc.corner-stuck`, `npc.engage-summary`, and `npc.telemetry-window` are
+  present at their declared rates.
+- `events-query.py --stats` lists the top event types by count and bytes.
+- `npc-observe.py --bundle` produces the summary, actors table, top-down map,
+  route profile, and 10 s slice.
+- The summary identifies a stuck actor with route distance, cart distance, level
+  delta, reversal count, and blocker.
+- No per-shot/per-pellet/per-tick flood appears in the default profile.
+
 ## Whole-map static navigation and route completeness (2026-12-04)
 
 Measured failure: run `20261204_023526`, game DLL generation 1017, map
@@ -1929,6 +2152,28 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
 
 ## Decision log
 
+- 2026-12-06 — Payload NPCs always run from their map spawn and never respawn
+  or redeploy at the cart. Rejoin uses the authored route and movement
+  techniques; long spawn-to-cart runs are accepted. Context: user request
+  (2026-12-06); issue `issue-676d43d88c5a`.
+- 2026-12-06 — Payload combat gating is authoritative at the fire path, not only
+  at the utility goal. `NpcCombat::tryFire` requires the shooter and target to be
+  on the cart level band and inside the engage leash with LOS; denials emit
+  `npc.fire-gate` and `npc.fire-blocked`. R-PAYLOAD-NPC-02. Return is a latched
+  episode in `server-gamemode.cpp` (enter clearly off-level/out-of-volume, end on
+  arrival or death, 90 s route re-plan) so it no longer toggles on the level
+  band. R-PAYLOAD-NPC-03. The finally-selected aim target is filtered to the same
+  cart leash/band, so focus/retaliation/module/proximity cannot aim far from the
+  cart. Implemented by `issue-676d43d88c5a`; visible proof pending. Context
+  `ctx-f5fea0a676ca`.
+- 2026-12-06 — NPC observation uses a tiered journal: a 1 Hz `npc.window`
+  batch with one row per living NPC, change-edge decision/failure events, a
+  20 s per-actor ring buffer for verbose detail, and a 1.5 MB/min budget.
+  `payload.npc-home` folds into `npc.window`; per-shot/per-pellet/per-tick and
+  per-query detail is verbose-only. An observer bundle (`events-query.py`,
+  `npc-observe.py`) turns a run into a summary, actors table, top-down map,
+  route profile, and 10 s slice so an agent can answer where each NPC is and why
+  it is stuck. Context `ctx-c2919b677fdb`; issue `issue-879697346dab`.
 - 2026-12-06 — Objective commitment owns movement; combat owns aim. In payload,
   the cart's current position is every living NPC's home target with a nominal
   0.0001 m epsilon; normal physics resolves the crowd; there is no press force or

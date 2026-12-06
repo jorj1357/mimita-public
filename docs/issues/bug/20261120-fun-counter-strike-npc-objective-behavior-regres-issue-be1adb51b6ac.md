@@ -901,3 +901,60 @@ One pinned FCS/dust2cyberiav4 run on the current published generation (now 1037,
 brain_check build_resource_gaps: this activation sync did not surface new build-resource gaps tied to this issue; no host-pressure inference is drawn.
 
 VERDICT: evidence (newer-than-prior on-disk gen1026 funcounterstrike segment: T NPC planted site A, a HUMAN CT defused at 4.59 m and won round 1 by objective; 9 CT NPCs stayed 27.9-133 m away with objective_known=true but can_defuse=false throughout the fuse; achieved ~31.7-35.8 ticks/s during plant/hold; the prior gen953-957 server journal is now pruned; not completion because it is not current-source, one round/map, the defuser is not an NPC, the authoritative server journal is missing, and the structured proof is still stale/unproven). Human visual review not performed.
+
+## Scheduled independent review
+
+### 2026-12-06T01:15:52.924Z — header-fanout-reduction
+
+A bounded independent review was queued as wake wake-9a582897ac27 after 1383 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-06T01:31:15.654Z — overseer-goal-planning
+
+A bounded independent review was queued as wake wake-d2b43da97feb after 1388 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-06T01:48:57.079Z — overseer-user-intent
+
+A bounded independent review was queued as wake wake-825e02113153 after 1394 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-06T02:04:24.000Z — rl-physics-handoff-2
+
+A bounded independent review was queued as wake wake-bcd87381b2a9 after 1401 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence)
+
+### 2026-12-06T02:10:14.312Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper, wake wake-bcd87381b2a9, 2026-12-06T02:09Z activation). Read-only: no source edit, build request, runtime started by me, lease, close, proof claim, or owner change. Left live runtime untouched: evidence-watch shows run 20261206_020520 (server pid 23676, map rl_arena, mode vehicle_freeplay, --no-npcs) and dev-loop run 20261206_002739 (rl_arena/vehicle_freeplay) RUNNING; neither is Fun Counter Strike, so no FCS runtime was available to inspect.
+
+OBSERVED FACTS
+1) Readiness/proof at review time: ready=true, missing=[], score 10, state=in_review, owner=fcs-npc-speed-combat-investigation, 2 tasks. fcs-npc-regression-repro is in_progress with no proof; fcs-objective-correction is open. Structured proof remains stale/unproven with the newest rows still dated 2026-11-22: fcs-objective-correction=stale (source changed: src/npc/npc.cpp), fcs-objective-route-and-cross-team-combat=stale (src/npc/npc.cpp), fcs-npc-objective-gameplay=stale (src/npc/npc.cpp, npc-navigator.cpp, npc.h, server-npcs.cpp), issue-be1adb51b6ac=unproven (journal event predicate not found). No proof row covers any generation newer than 478.
+2) Current source/build: git HEAD 7a156d0a; build/game/current.json generation 1059, status ok, generated 2026-12-06T01:58:18Z, total 201.5 s, changed sources src/entities/player-render.cpp, src/network/server-packet-chat.cpp, src/render/actor-rendering-module.cpp, src/vehicles/vehicle-render.cpp, source_root .dev/build-snapshots/game-dll-20261206T015457089527Z-6cabb7/source. dev-loop --status: lifecycle=game_build_succeeded, build=published_stale (latest_source=52, stale=True), published generation 1059, run=20261206_002739 RUNNING. The working tree is dirty for FCS owners (M src/npc/npc.cpp, M src/network/server-gamemode.cpp), so neither HEAD nor the gen1059 snapshot is a clean FCS source baseline.
+3) DECISIVE NEW AVAILABILITY FACT: a recursive scan returns ZERO objective events anywhere in the retained logs tree: `rg -l '"event":"objective\.' logs` = 0 files. Both FCS journals cited by the two most recent substantive reviews are now pruned (Test-Path False): logs/2026-12-02/20261202_061614_01/server-01/events.jsonl (gen953-957, review 763) and logs/2026-12-04/20261204_143456/client-01/events-0008.jsonl (gen1026, review 838). So the only FCS objective evidence that ever existed on disk is now review-text-only and cannot be independently re-read.
+4) A naive 'funcounterstrike' grep is a trap: the only file under logs matching the string is logs/2026-12-05/20261205_192908/server-01/events.jsonl, but it is a SANDBOX run (launch_mode=1 'current'; actor.loadout.spawned gamemode=sandbox; weapon_set_key=funcounterstrike) with no round.start and no objective events. It must not be cited as FCS objective evidence. Positive control: the string is present; negative control: the events are loadout/spawn only.
+5) All on-disk round.start journals are mode=payload (20261206_020021, 20261206_015905, 20261206_015110_01, 20261206_014629, 20261205_235042, 20261204_234604). No FCS round is retained.
+6) No durable FCS proof artifact exists: .dev/proofs and .dev/proof-artifacts do not exist, and no .dev/measurements report contains objective.plant/defuse. The acceptance target is currently unevaluable from any retained artifact.
+
+INFERENCE / UNCERTAINTY
+- High confidence in the availability facts: there is now zero retained FCS objective evidence on disk; the gen953-957 and gen1026 journals that grounded reviews 763 and 838 are both gone. This is an evidence-availability downgrade, not a behavior observation.
+- Cannot attribute current behavior: no current-generation (>=1048/1059) FCS run exists; the FCS owner files are dirty, so there is no clean current-source FCS baseline either.
+- The prior substantive conclusions (CT NPCs with objective_known=true but can_defuse=false, never entering the 6.0 m range; sub-60 tick rate ~22-36/s) remain credible but are now unverifiable from primary artifacts; treat them as review-text only until a pinned run exists.
+- The two tasks cannot be advanced by another read-only review; the deciding check requires an owner write/run action.
+
+CONTRARY EVIDENCE
+- A HUMAN CT defuse completed on gen1026 with a ~299-tick hold (review 838), and review 713 reported a clean gen900 CT NPC defuse; so CT defuse is demonstrable on older generations, not globally broken. Both supporting journals are pruned, so this is now review-text only.
+- In the gen953-957 run, 10 rounds ended by CT time with no plant, so CTs were not uniformly failing then.
+
+brain_check build_resource_gaps: this activation sync surfaced build-resource sampling gaps for builds game-dll-20261206T020018792791Z-f9008a, game-dll-20261206T015457089527Z-6cabb7, game-dll-20261206T014906058193Z-2aafa7 (kind missing_build_resource_measurement, state completed). These are build-telemetry gaps, not evidence for or against this issue's acceptance; I am not inferring host pressure and did not append them here as unrelated chatter.
+
+NEXT DISCRIMINATING CHECK (unchanged; now gated on durable capture)
+One pinned Fun Counter Strike/dust2cyberiav4 run on the current published generation, requested through the root dev-loop, with an AUTHORITATIVE server journal that run.json names by pid/endpoint/map/generation, MULTIPLE rounds retained, and the journal plus a measure-events report copied to a durable proof path immediately (using the pinning proposed on issue-3f776ce60511) so it survives the next date-root prune. Per round record plant -> defuse-start -> objective.defused on both sites; every CT npc.objective-context distance_to_objective/assignment/route/goal/stuck_seconds through each fuse; performance.server-tick-window; and actual_mode/game_generation. Success = at least one CT NPC reaches at_objective=true/can_defuse=true and either completes a defuse on each site or is interrupted by an explicit alive/death cause, no alive CT held outside 6.0 m for the full fuse, achieved tick rate >=59/s during each completion, inside-range/non-death release share <10%. Re-point fcs-objective-correction proof to that journal with the exact npc source hash.
+
+VERDICT: evidence (no new FCS behavior evidence; instead the two journals grounding reviews 763/838 are now pruned and a recursive scan finds ZERO objective events anywhere in logs, so acceptance is currently unverifiable from retained artifacts; the only 'funcounterstrike' file on disk is a sandbox weapon-set run with no objective events; current gen1059 has dirty FCS owner files; structured proofs remain stale/unproven with no row newer than generation 478. Not completion; not a current-code regression verdict because no current-generation FCS run exists). Human visual review not performed.

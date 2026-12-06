@@ -1428,6 +1428,32 @@ Migration phases:
 2. Add the bounded `anim.arm.oscillation`, `anim.arm.snap`, and
    `anim.arm.target_stale` detectors and run their acceptance scenario.
 
+## Camera-dominant upper-body pose (2026-12-06)
+
+For normal locomotion and idle, with camera aim data available and no exclusive
+action pose selected, orient the head and both arms in world space toward camera
+forward. Blend by spherical interpolation from the current procedural pose to
+the camera-facing pose at `0.99`; the remaining `0.01` is the procedural pose.
+Apply the same rule when no weapon is equipped, so idle arm sway cannot become
+the dominant orientation. The torso's animation yaw must not be added again
+after the world-space target is solved.
+
+Apply orientation around each existing joint pivot. Preserve the local
+translation for both shoulder origins and the neck origin; keep the arm roots
+at the shoulders, the legs at the hips, and the head at the neck. This rule
+changes orientation only. Keep fixed-tick pose ownership and existing
+exclusive action, death, and ragdoll overrides.
+
+Good evidence: `anim.pose.aim` records the camera blend weight and camera-to-
+head/arm angular errors for unarmed idle, unarmed walking, and armed walking.
+At the end of the blend, the remaining angular error is no more than `0.01`
+times the pre-blend pose-to-camera error (plus 0.25 degrees of numeric
+tolerance), and each joint pivot's local translation changes by at most
+0.001 m due to aiming. Bad evidence: an unarmed arm keeps its full idle swing,
+head/arm orientation changes when only torso animation yaw changes, or any
+shoulder/neck/hip attachment origin moves because of the aim correction.
+Runtime proof must use the exact published build and a visible run.
+
 ## Visual and hit-pose parity
 
 The visible limb pose is the damage/hit pose. A separate invisible limb hitbox is
@@ -1856,4 +1882,32 @@ of a 515.9 ms NPC-second; collision and physics dominate.
 Evidence/context: `issue-c752fd0da291`; user contexts `ctx-486257f1c16b` and
 `ctx-888e96f872bd`; run `20261203_172446` (`server.tick.rate` 12.2-28.9 Hz,
 `npc.phase-window` animation 1.55 ms vs collision 159.8 ms and physics 192.2 ms).
+
+### 2026-12-06 — Camera owns 99% of head and arm orientation
+
+Decision: During normal idle and locomotion, blend the head and arm world
+orientation 99% toward camera forward and leave 1% to procedural pose. Use the
+same weight while unarmed. Solve against world-space camera forward so torso
+animation orientation does not rotate the final look direction again. Preserve
+local joint translations at both shoulders and the neck; hip attachment points
+remain unchanged because the gait is outside this orientation-only change.
+
+Rationale: The user reports unarmed arm jitter and asks for head and arms to
+face camera forward with a 99/1 camera/procedural split while keeping the
+existing shoulder, hip, and neck attachments. Source inspection found the
+existing idle arms and head receive sinusoidal rotation in `player-animation.cpp`
+and the normal arm/head camera weights default to 0.9; the relative-yaw layer is
+applied after the torso-space pose. The resulting weighted relative rotation
+does not meet the requested 99/1 world-space rule. Runtime jitter remains to be
+confirmed in a pinned visible run.
+
+Evidence/context: `ctx-035a8e128591`, linked to `issue-7c963343e9bf`;
+`src/entities/player-animation.cpp` idle sway and AimBody layers.
+
+Falsifiable check: in unarmed idle and walk and armed walk, compare camera-to-
+head/arm angular error before/after the aim layer and log the three joint local
+translations. Pass only when residual direction error is at most 1% of the
+pre-blend error plus 0.25 degrees, each pivot translation shifts at most
+0.001 m from aiming, and a visible runtime sample shows no unarmed oscillation
+beyond the 1% procedural contribution.
 

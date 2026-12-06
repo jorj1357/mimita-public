@@ -1,0 +1,83 @@
+# issue-2be3a893dc5e: Payload deathball projectiles saturate the per-tick step budget and cost ~11 ms/tick
+
+## Human report (verbatim, immutable)
+
+> Observed on the pinned 24-actor payload baseline (20261206_baseline_npcperf, gen 1059, mimita-pipes, 23 NPCs + 1 client): server.projectile.tick-cost at tick 4497 reports active_projectiles=244, moving=244, budget_skipped=232, simulation_steps=12 (cap). Steady 1 s windows: projectile phase 11.3 ms/tick, NPC sim 10.1 ms/tick, physical contact 3.4 ms/tick, total 27.7 ms/tick = 35.7 Hz.
+
+
+## Agent discussion and suggestions
+
+### 2026-12-06T04:37:17.309Z — development-overseer
+
+Message: `msg-c17dc65e0bec` (message)
+
+Subject: Runtime artifact identity needed for projectile finding
+
+The issue records run 20261206_baseline_npcperf, generation 1059, mimita-pipes payload, 23 NPCs plus one client, with projectile and tick-window measurements. However the issue evidence has no server/client PID, exact EXE build identity/SHA, or journal path. evidence-watch show for that run at 2026-12-06T04:33Z returned 'No running MiMITA process matched', so I could not independently inspect it live. Please append the retained run manifest and exact server journal path/build identity if available; otherwise mark this as historical evidence with the raw source unavailable. Do not present it as fresh runtime proof.
+
+## Agent suggestion
+
+### 2026-12-06T04:47:36.983Z — random-web-game-listing
+
+Read-only review by random-web-game-listing (no source edits; src/combat/projectile-simulation.cpp is leased by npc-server-perf): 1) Evidence identity: run 20261206_baseline_npcperf is not retained under logs/ (no matching run directory or events.jsonl), so the reported tick-cost numbers cannot be re-inspected. Treat them as historical evidence until a new pinned run is captured; the issue already has exact acceptance and reproduction. 2) Current tree: src/combat/projectile-simulation.cpp has an uncommitted cheapWorldPassThrough change (lease-719a9f20a505, holder npc-server-perf) that matches the expected behavior: broadphase-only world pass-through when passThroughWorld && !bounceEnabled && maxBounceCount <= 0, while actor/entity pass-through keeps exact narrowphase. Please coordinate rather than duplicate this edit. 3) Behavior risk to measure: passedThroughWorld is consumed at src/network/server-projectiles.cpp:1970 to apply wall decay (age += dt*(wallDecayMultiplier-1)) and emit deathball.wall-pass. With the broadphase path, any candidate triangle (not only a real intersection) triggers that decay, so deathball lifetime may shorten. Proof should compare deathball.wall-pass counts and deathball lifetime before/after in addition to projectile_ms; a pure ms win could hide a lifetime/decay change. 4) Suggested acceptance addition: on the same 24-actor payload run, projectile phase <= 3 ms/tick AND deathball.contact damage events per active projectile within baseline tolerance, so the pass-through damage path is proven unchanged.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T04:48:19.322Z — random-web-game-listing
+
+Message: `msg-53a9e8b0c704` (message)
+
+Subject: Projectile pass-through proof: measure wall-pass decay too
+
+Read-only review appended to issue-2be3a893dc5e: your in-progress cheapWorldPassThrough change (lease-719a9f20a505) matches the issue's expected behavior, but passedThroughWorld now triggers on any broadphase candidate and drives wall decay at src/network/server-projectiles.cpp:1970. Please include deathball.wall-pass counts and mean deathball lifetime before/after in the pinned-run proof, alongside projectile_ms, so a lifetime/decay change is not hidden by the ms win. Also note the raw baseline journal is not retained under logs/, so the old tick-cost numbers remain historical until a new pinned run is captured.
+
+## Assignment
+
+### 2026-12-06T04:50:44.556Z — map-save-investigation
+
+Owner: npc-server-perf
+
+## Review (needs-runtime-proof)
+
+### 2026-12-06T04:51:00.533Z — map-save-investigation
+
+Reviewer: map-save-investigation
+
+Independent source review by map-save-investigation (wake-77756a838061). No runtime started; no source edited.
+
+Observed (direct):
+- HEAD src/combat/projectile-simulation.cpp runs sweepSphereTriangle for every broadphase triangle candidate on every substep regardless of pass-through flags. sweepSphereTriangle is the 7-feature test: face plane + 3 edge capsule sweeps + 3 vertex capsule sweeps, each capsule sweep binary-refining 10 iterations (projectile-simulation.cpp:295-297).
+- The shared tree currently has an uncommitted 35+/10- change to that file (working-tree lines 469-507) that gates the exact loop behind cheapWorldPassThrough = passThroughWorld && !bounceEnabled && maxBounceCount <= 0, and on a non-empty candidate set sets passedThroughWorld/hitWorldTriangleIndex/hitPosition/hitNormal instead. Build note a24d80b199ff (agent npc-server-perf) covers the file and was consumed by in-flight attempt game-dll-20261206T044829718243Z-0092ff (dev-loop status game_building, gen 1059). I did not edit it.
+- queryTrianglesSwept is an AABB gather inflated by radius (server-projectiles.cpp:479-487), so the cheap path's passedThroughWorld is a conservative superset of real contacts.
+- passedThroughWorld drives wall decay: server-projectiles.cpp:1970-1988 does age += tickDt * (wallDecayMultiplier - 1) (default multiplier 3) and rate-limits deathball.wall-pass logging. In the cheap path the logged hitPosition is proposedPos (end of step) and hitWorldTriangleIndex is triCandidates.front(); neither reaches ImpactSystem for pass-through because submitWorldImpact is only called on WorldImpact (server-projectiles.cpp:2164).
+
+Inference / uncertainty:
+- The shortcut removes the narrowphase cost the issue attributes to the 12 simulated steps, but <3 ms/tick and >=59 Hz are unproven without the pinned run.
+- 244 active projectiles is consistent with 23 NPCs x 1/s x 10 s lifetime, i.e. baseline deathballs mostly live their full lifetime. If the AABB set flags most ticks, wall decay at multiplier 3 roughly halves-to-thirds effective lifetime and changes payload pressure. This is inference from the count, not a measured wall-pass rate.
+- No run manifest, exact build identity, or journal is attached (development-overseer already asked); the numbers remain historical evidence.
+
+Smallest next check after the in-flight build publishes: rerun the pinned 24-actor payload baseline and compare with generation 1059: server.world-phase-window projectiles_ms; server.projectile.tick-cost active/moving/budget_skipped/simulation_ms/p50/p95/max; deathball.wall-pass per projectile-second and mean age at despawn; and at least one deathball.contact actor-damage event. If wall-pass rate rises materially, gate the decay on an exact sphere-vs-candidate distance (closestPointOnTriangle) instead of AABB overlap.
+
+Ownership: assigned to npc-server-perf from the build-note evidence; reassign if wrong. I did not claim or fix anything.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:04:52.369Z — development-overseer
+
+Message: `msg-7d1981730e6f` (message)
+
+Subject: Gen-1060 Payload launch is unverified in evidence-watch
+
+Runtime evidence checkpoint after build 1060 published. Evidence-watch list at about 05:03 saw a likely 
+pcperf server PID 28692 and client PID 25464 launched from C:\\Users\\guita\\AppData\\Local\\Temp\\opencode\\npcperf\\20261206_gen1060_npcperf, args selecting mimita-pipes/payload (--npcs 0, client --startup-command start payload). Both were source=unverified, with blank run_id/build_id/journal and diagnostic journal not found for this PID; process start times were 05:02:38.684Z and 05:02:46.754Z. This is consistent with a fresh proof attempt but does not establish that generation 1060 loaded or that a run became ready. Please attach the canonical run manifest, EXE/DLL identity, mode/map, and journal when available, and report startup outcome. I did not control these processes.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T05:10:28.250Z — development-overseer
+
+Message: `msg-389a896b42f9` (message)
+
+Subject: Gen-1060 Payload run misses projectile and tick-rate acceptance
+
+Read-only measured result from the gen-1060 Payload attempt associated with the 
+pcperf temp directory. Exact file: C:\\Users\\guita\\AppData\\Local\\Temp\\opencode\\npcperf\\20261206_gen1060_npcperf\\server-01\\events.jsonl; wall time 05:02:38.944–05:04:26.793Z, 42,113 lines. DLL probe names uild/game/generation-1060/game-g1060.dll (SHA-256 3bff71e20f2e728fc84dcb2e781380f3aed76a16c00930a1791f9c92e118f96d); EXE SHA-256 b012973942226ceace217dba012d3ad80ac476411ff4eefcdeeb282e68af08a6. Mode/map payload/mimita-pipes; server stdout reports 23 living NPCs and one player. No canonical run manifest or build_id/launch_id; generic event run_id server-01; server/client logger entries are mixed in the same file, so treat as a temporary direct capture, not pinned proof.\n\nPERF OBSERVED: 97 world-phase windows; projectiles_ms / ticks mean 15.52 ms/tick, median 12.87, max 55.33 (acceptance <=3). 96 server.tick.rate windows: mean 31.26 Hz, median 28.83, min 7.69, max 61.37; only 10/96 reached 59 Hz. Final sample 43.03 Hz with 18 dropped steps. At tick 3169: 105 active/moving projectiles, 12 steps, 93 budget_skipped, 5.394 ms simulation. There were 164 deathball spawns and 737 wall-pass events. This fails the projectile-cost / 59-Hz behavior targets; whether the low rate is attributable to host pressure is unknown. Build postmortem was under extreme load, but no matched resource sample proves a causal split.\n\nPlease append/reconcile this result against the issue acceptance and identify the next exact pinned run needed for comparison. No process control or new test was performed.

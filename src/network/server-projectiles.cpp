@@ -1806,6 +1806,8 @@ void tickServerProjectiles(SOCKET sock,
     uint64_t triangleQueries = 0;
     uint64_t triangleCandidates = 0;
     uint64_t playerCapsuleCandidates = 0;
+    uint64_t entityCandidates = 0;
+    uint32_t entityCandidateMax = 0;
     double worstProjectileMs = 0.0;
     double worstSimulationStepMs = 0.0;
     double worstExplosionMs = 0.0;
@@ -1929,6 +1931,8 @@ void tickServerProjectiles(SOCKET sock,
                 triangleQueries += step.triangleQueryCount;
                 triangleCandidates += step.triangleCandidateTotal;
                 playerCapsuleCandidates += step.playerCapsuleCandidateTotal;
+                entityCandidates += step.entityCandidateTotal;
+                entityCandidateMax = std::max(entityCandidateMax, step.entityCandidateMax);
                 gProjectilePerf.projectileSimUs += (uint64_t)(stepSimMs * 1000.0);
                 gProjectilePerf.triangleQueryCount += step.triangleQueryCount;
                 gProjectilePerf.triangleCandidateTotal += step.triangleCandidateTotal;
@@ -2334,6 +2338,8 @@ void tickServerProjectiles(SOCKET sock,
                            {"triangle_queries", triangleQueries},
                            {"triangle_candidates", triangleCandidates},
                            {"player_capsule_candidates", playerCapsuleCandidates},
+                           {"entity_candidates", entityCandidates},
+                           {"entity_candidate_max", entityCandidateMax},
                            {"explosion_count", explosions},
                            {"explosion_ms", explosionMs},
                            {"worst_explosion_ms", worstExplosionMs},

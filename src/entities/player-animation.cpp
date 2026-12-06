@@ -76,14 +76,25 @@ static std::unordered_map<const Player*, float> gCrouchSocketBlends;
 struct ArmAimFollowState {
     glm::quat leftCorrection{1.0f, 0.0f, 0.0f, 0.0f};
     glm::quat rightCorrection{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat headCorrection{1.0f, 0.0f, 0.0f, 0.0f};
     bool leftValid = false;
     bool rightValid = false;
+    bool headValid = false;
     float leftStepDeg = 0.0f;
     float rightStepDeg = 0.0f;
+    float headStepDeg = 0.0f;
     float leftErrorDeg = 0.0f;
     float rightErrorDeg = 0.0f;
+    float headErrorDeg = 0.0f;
+    float leftCameraErrorDeg = 0.0f;
+    float rightCameraErrorDeg = 0.0f;
+    float headCameraErrorDeg = 0.0f;
+    float leftPivotDeltaM = 0.0f;
+    float rightPivotDeltaM = 0.0f;
+    float headPivotDeltaM = 0.0f;
     float leftBlend = 1.0f;
     float rightBlend = 1.0f;
+    float headBlend = 1.0f;
     std::uint32_t lastTick = 0;
     std::uint32_t spawnGeneration = 0;
 };
@@ -100,6 +111,27 @@ static float quatAngleDeg(const glm::quat& a, const glm::quat& b)
 {
     const float d = std::clamp(std::fabs(glm::dot(a, b)), 0.0f, 1.0f);
     return glm::degrees(2.0f * std::acos(d));
+}
+
+static glm::quat rotationBetweenDirections(const glm::vec3& from,
+                                           const glm::vec3& to)
+{
+    if (glm::length(from) < 1e-5f || glm::length(to) < 1e-5f)
+        return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    const glm::vec3 fromN = glm::normalize(from);
+    const glm::vec3 toN = glm::normalize(to);
+    const float alignment = glm::clamp(glm::dot(fromN, toN), -1.0f, 1.0f);
+    if (alignment < -0.9999f) {
+        glm::vec3 axis = glm::cross(fromN, glm::vec3(0.0f, 0.0f, 1.0f));
+        if (glm::length(axis) < 1e-4f)
+            axis = glm::cross(fromN, glm::vec3(1.0f, 0.0f, 0.0f));
+        return glm::length(axis) > 1e-4f
+            ? glm::angleAxis(3.14159265358979323846f, glm::normalize(axis))
+            : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    }
+    const glm::vec3 cross = glm::cross(fromN, toN);
+    return glm::normalize(glm::quat(1.0f + alignment,
+                                    cross.x, cross.y, cross.z));
 }
 
 static float pointSegmentDistance(const glm::vec3& p, const glm::vec3& a,
@@ -1720,21 +1752,16 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             const bool selectedClipAllowsAim = activeClip
                 ? activeClip->aimLayer : !meleeExclusivePose;
             const ProceduralAimConfig& aimCfg = proceduralProfile.aim;
-            const float firearmAimWeight =
-                weaponEquipped && !meleeExclusivePose ? 1.0f : 0.0f;
+            constexpr float cameraPoseWeight = 0.99f;
             float partYawWeight = 0.0f;
             float partPitchWeight = 0.0f;
             if (aimCfg.enabled) {
                 if (part.name == "leftArm" || part.name == "rightArm") {
-                    const float weight = firearmAimWeight > 0.0f
-                        ? firearmAimWeight : aimCfg.armWeight;
-                    partYawWeight = weight;
-                    partPitchWeight = weight;
+                    partYawWeight = cameraPoseWeight;
+                    partPitchWeight = cameraPoseWeight;
                 } else if (part.name == "head") {
-                    const float weight = firearmAimWeight > 0.0f
-                        ? firearmAimWeight : aimCfg.headWeight;
-                    partYawWeight = weight;
-                    partPitchWeight = weight;
+                    partYawWeight = cameraPoseWeight;
+                    partPitchWeight = cameraPoseWeight;
                 } else if (part.name == "torso") {
                     partYawWeight = aimCfg.torsoYawWeight;
                     partPitchWeight = aimCfg.torsoPitchWeight;
@@ -1743,46 +1770,44 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             const bool absoluteArm = aimCfg.enabled && aimCfg.absoluteArms &&
                 selectedClipAllowsAim && hasAimData &&
                 (part.name == "leftArm" || part.name == "rightArm");
+            const bool absoluteHead = aimCfg.enabled && selectedClipAllowsAim &&
+                hasAimData && part.name == "head";
             const bool hasLimbGain = limb &&
                 (limb->pitch != 0.0f || limb->yaw != 0.0f || limb->roll != 0.0f);
-            if (absoluteArm) {
-                // Absolute arm aim: point the hand at the camera target, then
-                // blend from the clip pose by armWeight. This is what keeps the
-                // weapon muzzle on the camera while the walk clip swings.
+            if (absoluteArm || absoluteHead) {
+                // Solve the arm or head direction in world space so torso
+                // animation cannot rotate the camera target a second time.
+                // The joint-local translation is restored after applying the
+                // correction, keeping shoulder and neck attachment pivots put.
                 if (limb && limb->roll != 0.0f) {
                     glm::mat4 q(1.0f);
-                    q = glm::rotate(q, glm::radians(aimBodyPitch * limb->roll),
+                    q = glm::rotate(q, glm::radians(
+                                        aimBodyPitch * limb->roll *
+                                        (1.0f - cameraPoseWeight)),
                                     glm::vec3(0, 0, -1));
                     restM = restM * q;
                 }
-                const glm::vec3 shoulder = glm::vec3(part.worldTransform[3]);
-                const glm::vec3 hand =
-                    bodyPartHandWorld(*this, part.name.c_str());
-                glm::vec3 currentDir = hand - shoulder;
-                glm::vec3 targetPoint =
-                    aimPosition + aimDirection * 10.0f - shoulder;
+                const bool isLeft = part.name == "leftArm";
+                const glm::vec3 pivot = glm::vec3(part.worldTransform[3]);
+                glm::vec3 currentDir;
+                glm::vec3 targetDir;
+                if (absoluteHead) {
+                    // Project character forward is local +X. Head direction is
+                    // aimed directly along camera forward from the neck pivot.
+                    currentDir = glm::vec3(part.worldTransform[0]);
+                    targetDir = aimDirection;
+                } else {
+                    const glm::vec3 hand =
+                        bodyPartHandWorld(*this, part.name.c_str());
+                    currentDir = hand - pivot;
+                    targetDir = aimDirection;
+                }
                 if (glm::length(currentDir) > 1e-4f &&
-                    glm::length(targetPoint) > 1e-4f) {
+                    glm::length(targetDir) > 1e-4f) {
                     currentDir = glm::normalize(currentDir);
-                    targetPoint = glm::normalize(targetPoint);
-                    const float alignment =
-                        glm::dot(currentDir, targetPoint);
-                    glm::quat qWorld(1.0f, 0.0f, 0.0f, 0.0f);
-                    if (alignment < -0.9999f) {
-                        glm::vec3 axis =
-                            glm::cross(currentDir, glm::vec3(0, 0, 1));
-                        if (glm::length(axis) < 1e-4f)
-                            axis = glm::cross(currentDir, glm::vec3(1, 0, 0));
-                        if (glm::length(axis) > 1e-4f)
-                            qWorld = glm::angleAxis(
-                                3.14159265358979323846f,
-                                glm::normalize(axis));
-                    } else {
-                        const glm::vec3 c =
-                            glm::cross(currentDir, targetPoint);
-                        qWorld = glm::normalize(
-                            glm::quat(1.0f + alignment, c.x, c.y, c.z));
-                    }
+                    targetDir = glm::normalize(targetDir);
+                    const glm::quat qWorld =
+                        rotationBetweenDirections(currentDir, targetDir);
                     const glm::quat poseQuat =
                         AnimRotation::eulerXyzDegreesToQuat(
                             part.perfectPose.rotationEuler);
@@ -1797,9 +1822,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             glm::inverse(restQuat) * qWorld * restQuat);
                         glm::quat qAim = glm::slerp(
                             glm::quat(1.0f, 0.0f, 0.0f, 0.0f), qLocal,
-                            std::clamp(firearmAimWeight > 0.0f
-                                ? firearmAimWeight : aimCfg.armWeight,
-                                0.0f, 1.0f));
+                            cameraPoseWeight);
                         // Mode-wide damped follow. The correction is applied
                         // after the clip/pose spring, so it needs its own
                         // temporal damping; otherwise every fixed tick can flip
@@ -1807,21 +1830,29 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                         // pitching the camera.
                         const float response =
                             animationRuntimeSettings().armAimFollowResponseSeconds;
+                        if (gArmAimFollow.size() > 512)
+                            gArmAimFollow.clear();
+                        ArmAimFollowState& follow = gArmAimFollow[this];
+                        glm::quat& previous = absoluteHead
+                            ? follow.headCorrection
+                            : (isLeft ? follow.leftCorrection
+                                      : follow.rightCorrection);
+                        bool& valid = absoluteHead
+                            ? follow.headValid
+                            : (isLeft ? follow.leftValid : follow.rightValid);
+                        float& stepDeg = absoluteHead
+                            ? follow.headStepDeg
+                            : (isLeft ? follow.leftStepDeg
+                                      : follow.rightStepDeg);
+                        float& errorDeg = absoluteHead
+                            ? follow.headErrorDeg
+                            : (isLeft ? follow.leftErrorDeg
+                                      : follow.rightErrorDeg);
+                        float& appliedBlend = absoluteHead
+                            ? follow.headBlend
+                            : (isLeft ? follow.leftBlend : follow.rightBlend);
+                        glm::quat qApplied = qAim;
                         if (response > 1e-4f) {
-                            if (gArmAimFollow.size() > 512)
-                                gArmAimFollow.clear();
-                            ArmAimFollowState& follow = gArmAimFollow[this];
-                            const bool isLeft = part.name == "leftArm";
-                            glm::quat& previous = isLeft
-                                ? follow.leftCorrection : follow.rightCorrection;
-                            bool& valid = isLeft
-                                ? follow.leftValid : follow.rightValid;
-                            float& stepDeg = isLeft
-                                ? follow.leftStepDeg : follow.rightStepDeg;
-                            float& errorDeg = isLeft
-                                ? follow.leftErrorDeg : follow.rightErrorDeg;
-                            float& appliedBlend = isLeft
-                                ? follow.leftBlend : follow.rightBlend;
                             const bool tickGap =
                                 follow.lastTick != 0 &&
                                 movementSimulationTick > follow.lastTick + 2;
@@ -1834,7 +1865,6 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             follow.lastTick = movementSimulationTick;
                             follow.spawnGeneration = spawnGeneration;
 
-                            glm::quat qApplied = qAim;
                             appliedBlend = 1.0f;
                             const float jumpDeg = valid
                                 ? quatAngleDeg(previous, qAim)
@@ -1855,7 +1885,30 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             valid = true;
                             qAim = qApplied;
                         }
+                        const glm::quat worldApplied = glm::normalize(
+                            restQuat * qApplied * glm::inverse(restQuat));
+                        const glm::vec3 correctedDir = glm::normalize(
+                            worldApplied * currentDir);
+                        const float cameraError = glm::degrees(std::acos(
+                            glm::clamp(glm::dot(correctedDir, targetDir),
+                                       -1.0f, 1.0f)));
+                        if (absoluteHead)
+                            follow.headCameraErrorDeg = cameraError;
+                        else if (isLeft)
+                            follow.leftCameraErrorDeg = cameraError;
+                        else
+                            follow.rightCameraErrorDeg = cameraError;
+                        const glm::vec4 pivotBefore = poseM[3];
                         poseM = glm::mat4_cast(qAim) * poseM;
+                        poseM[3] = pivotBefore;
+                        const float pivotDeltaM = glm::length(
+                            glm::vec3(poseM[3] - pivotBefore));
+                        if (absoluteHead)
+                            follow.headPivotDeltaM = pivotDeltaM;
+                        else if (isLeft)
+                            follow.leftPivotDeltaM = pivotDeltaM;
+                        else
+                            follow.rightPivotDeltaM = pivotDeltaM;
                     }
                 }
                 aimBodyConfig.setApplied(aimBodyPitch);
@@ -2102,6 +2155,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"look_pitch_deg", aimBodyPitch},
                      {"arm_weight", proceduralProfile.aim.armWeight},
                      {"head_weight", proceduralProfile.aim.headWeight},
+                      {"camera_pose_weight", 0.99f},
                      {"torso_yaw_weight", proceduralProfile.aim.torsoYawWeight},
                      {"torso_pitch_weight", proceduralProfile.aim.torsoPitchWeight},
                      {"head_pitch_limit_deg",
@@ -2114,6 +2168,18 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                       follow ? follow->leftErrorDeg : 0.0f},
                      {"right_arm_target_error_deg",
                       follow ? follow->rightErrorDeg : 0.0f},
+                      {"head_camera_error_deg",
+                       follow ? follow->headCameraErrorDeg : 0.0f},
+                      {"left_arm_camera_error_deg",
+                       follow ? follow->leftCameraErrorDeg : 0.0f},
+                      {"right_arm_camera_error_deg",
+                       follow ? follow->rightCameraErrorDeg : 0.0f},
+                      {"head_pivot_delta_m",
+                       follow ? follow->headPivotDeltaM : 0.0f},
+                      {"left_arm_pivot_delta_m",
+                       follow ? follow->leftPivotDeltaM : 0.0f},
+                      {"right_arm_pivot_delta_m",
+                       follow ? follow->rightPivotDeltaM : 0.0f},
                      {"left_arm_follow_blend",
                       follow ? follow->leftBlend : 1.0f},
                      {"right_arm_follow_blend",

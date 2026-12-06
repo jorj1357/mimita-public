@@ -11,7 +11,10 @@
 #include <GLFW/glfw3native.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
 #include <cstring>
@@ -26,6 +29,7 @@
 #include "debug/crash-handler.h"
 #include "debug/structured-log.h"
 #include "host/abi/log-capability.h"
+#include "host/log-rotation-policy.h"
 #include "host/abi/effects-capability.h"
 #include "host/abi/global-capability.h"
 #include "host/abi/files-capability.h"
@@ -1596,7 +1600,120 @@ void emitProbeEvent(const char* eventName, const char* reason, std::uint32_t tic
         tick, fields, __FILE__, __LINE__, __FUNCTION__);
 }
 
+// ── Hot journal rotation policy cache ───────────────────────────────────
+// The game generation registers a LogRotationPolicyV1 once during initialize.
+// Only the sampled value and revision are kept; the resident write path reads
+// an atomic, so a generation unload can never invalidate it.
+constexpr std::size_t kLogPolicyRevisionBytes = 64;
+
+std::atomic<std::uint64_t> gActiveLogSegmentBytes{0};
+std::atomic<std::uint64_t> gActiveLogPolicyGeneration{0};
+std::mutex gLogPolicyMutex;
+std::uint64_t gPendingLogSegmentBytes = 0;
+std::uint64_t gPendingLogGeneration = 0;
+bool gPendingLogPolicySet = false;
+char gPendingLogRevision[kLogPolicyRevisionBytes]{};
+
+void hostRegisterLogRotationPolicy(void*,
+                                   const LogRotationPolicyV1* policy) {
+    if (!policy || policy->version != kLogRotationPolicyVersion ||
+        policy->structSize < sizeof(LogRotationPolicyV1) ||
+        !policy->segment_bytes) {
+        return;
+    }
+    std::uint64_t segmentBytes = 0;
+    try {
+        segmentBytes = policy->segment_bytes(policy->user);
+    } catch (...) {
+        return;
+    }
+    if (segmentBytes != 0 && segmentBytes < kMinLogSegmentBytes) {
+        emitProbeEvent("log.policy.rejected", "segment_bytes below floor", 0,
+                       nlohmann::json{{"generation", policy->generation},
+                                      {"segment_bytes", segmentBytes}});
+        return;
+    }
+    const char* revision =
+        policy->revision ? policy->revision(policy->user) : nullptr;
+    std::lock_guard<std::mutex> lock(gLogPolicyMutex);
+    gPendingLogSegmentBytes = segmentBytes;
+    gPendingLogGeneration = policy->generation;
+    gPendingLogPolicySet = true;
+    std::snprintf(gPendingLogRevision, sizeof(gPendingLogRevision), "%s",
+                  revision ? revision : "");
+}
+
+LogRotationPolicyCapabilityV1 gLogRotationPolicyCapability{
+    kLogRotationPolicyVersion,
+    static_cast<std::uint32_t>(sizeof(LogRotationPolicyCapabilityV1)),
+    &hostRegisterLogRotationPolicy,
+};
+
 }  // namespace
+
+std::uint64_t logRotationSegmentBytes() {
+    return gActiveLogSegmentBytes.load(std::memory_order_acquire);
+}
+
+std::uint64_t logRotationGeneration() {
+    return gActiveLogPolicyGeneration.load(std::memory_order_acquire);
+}
+
+void applyPendingLogRotationPolicy(std::uint64_t generation) {
+    std::uint64_t bytes = 0;
+    std::uint64_t previousBytes = 0;
+    bool hadPolicy = false;
+    std::string revision;
+    {
+        std::lock_guard<std::mutex> lock(gLogPolicyMutex);
+        hadPolicy = gPendingLogPolicySet;
+        bytes = hadPolicy ? gPendingLogSegmentBytes : 0;
+        revision = gPendingLogRevision;
+        gPendingLogPolicySet = false;
+        gPendingLogSegmentBytes = 0;
+        gPendingLogRevision[0] = '\0';
+        previousBytes =
+            gActiveLogSegmentBytes.exchange(bytes, std::memory_order_acq_rel);
+        gActiveLogPolicyGeneration.store(hadPolicy ? generation : 0,
+                                        std::memory_order_release);
+    }
+    if (hadPolicy) {
+        emitProbeEvent("log.policy.activated",
+                       "hot journal rotation policy active", 0,
+                       nlohmann::json{{"generation", generation},
+                                      {"segment_bytes", bytes},
+                                      {"revision", revision}});
+    } else if (previousBytes != 0) {
+        emitProbeEvent("log.policy.inactive",
+                       "generation registered no journal rotation policy", 0,
+                       nlohmann::json{{"generation", generation}});
+    }
+}
+
+void discardPendingLogRotationPolicy() {
+    std::lock_guard<std::mutex> lock(gLogPolicyMutex);
+    gPendingLogPolicySet = false;
+    gPendingLogSegmentBytes = 0;
+    gPendingLogRevision[0] = '\0';
+}
+
+void clearLogRotationPolicy() {
+    std::uint64_t previousBytes = 0;
+    {
+        std::lock_guard<std::mutex> lock(gLogPolicyMutex);
+        gPendingLogPolicySet = false;
+        gPendingLogSegmentBytes = 0;
+        gPendingLogRevision[0] = '\0';
+        previousBytes =
+            gActiveLogSegmentBytes.exchange(0, std::memory_order_acq_rel);
+        gActiveLogPolicyGeneration.store(0, std::memory_order_release);
+    }
+    if (previousBytes != 0) {
+        emitProbeEvent("log.policy.inactive",
+                       "journal rotation policy cleared", 0,
+                       nlohmann::json{{"segment_bytes", previousBytes}});
+    }
+}
 
 HostRuntime& HostRuntime::instance() {
     static HostRuntime runtime;
@@ -1858,6 +1975,7 @@ bool HostRuntime::startFromEnvironment() {
     LoadedGeneration candidate;
     const HostResult loaded = loader_.loadCandidate(widePath, &services_, &candidate);
     if (loaded != HostResult::Ok) {
+        discardPendingLogRotationPolicy();
         emitProbeEvent("game.host.probe.failed", "candidate rejected", 0,
                        nlohmann::json{{"path", dllPath},
                                       {"result", static_cast<int>(loaded)}});
@@ -1867,6 +1985,7 @@ bool HostRuntime::startFromEnvironment() {
     const std::uint64_t generation = candidate.generation != 0 ? candidate.generation : 1;
     barrier_.beginGeneration(generation);
     loader_.commit(std::move(candidate));
+    applyPendingLogRotationPolicy(generation);
     setGenerationAttached(true);
     activePublishedGeneration_ = dllGeneration != 0 ? dllGeneration : generation;
     probeEnabled_.store(true, std::memory_order_release);
@@ -1895,6 +2014,7 @@ void HostRuntime::shutdown() {
     barrier_.beginQuiesce(QuiesceMode::Shutdown);
     barrier_.finishQuiesce(2000);
     loader_.unloadActive();
+    clearLogRotationPolicy();
     barrier_.shutdown();
     clearEntityAdapter();
     clearWorldAdapter();
@@ -2740,6 +2860,7 @@ void HostRuntime::poll() {
     const HostResult loaded = loader_.loadCandidate(
         widenUtf8(dll.c_str()), &services_, &candidate);
     if (loaded != HostResult::Ok) {
+        discardPendingLogRotationPolicy();
         lastFailedGeneration_ = generation;
         lastFailedDll_ = dll;
         lastFailedAt_ = now;
@@ -2770,6 +2891,7 @@ void HostRuntime::poll() {
     // hardcode a local version field that is not the build generation.
     candidate.generation = generation;
     loader_.commit(std::move(candidate));
+    applyPendingLogRotationPolicy(generation);
     setGenerationAttached(true);
     noteSwapResume();
     activePublishedGeneration_ = generation;
@@ -2874,6 +2996,10 @@ static TransportResult transportClearMaintenancePayloadThunk(void*,
 
 void* HostRuntime::getCapabilityThunk(void*, std::uint32_t capability,
                                             std::uint32_t version) {
+    if (capability == kLogRotationPolicyCapabilityId &&
+        version == kLogRotationPolicyVersion) {
+        return &gLogRotationPolicyCapability;
+    }
     if (capability == static_cast<std::uint32_t>(HostCapabilityId::Log) &&
         version == kLogCapabilityVersion) {
         return &gLogCapability;
