@@ -215,6 +215,71 @@ def slugify(value: str) -> str:
     return slug or "session"
 
 
+SOURCE_PREFIXES = ("src/", "config/", "devscripts/")
+DECISION_PLACEHOLDERS = (
+    "<one line>",
+    "<option>",
+    "<reason or measurement>",
+    "<event or metric that proves it worked>",
+)
+
+
+def changed_source_paths(text: str) -> list[str]:
+    paths: list[str] = []
+    for match in re.finditer(r"\|\s*`([^`]+)`\s*\|", text):
+        path = match.group(1).strip()
+        if path.startswith(SOURCE_PREFIXES) and path not in paths:
+            paths.append(path)
+    return paths
+
+
+def validate_changelog(path: Path) -> int:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        print(f"[CHANGELOG] cannot read {path}: {error}", file=sys.stderr)
+        return 2
+
+    source_paths = changed_source_paths(text)
+    if not source_paths:
+        print("[CHANGELOG] validate: no source/config changes; decision record not required")
+        return 0
+
+    heading = re.search(r"^#+\s*Decision record\b.*$", text, re.IGNORECASE | re.MULTILINE)
+    errors: list[str] = []
+    section = ""
+    if not heading:
+        errors.append("missing '# Decision record' section")
+    else:
+        section = text[heading.start():]
+        next_top = re.search(r"^#\s+\S", section[1:], re.MULTILINE)
+        if next_top:
+            section = section[: 1 + next_top.start()]
+
+    if section:
+        lowered = section.lower()
+        if any(token in lowered for token in DECISION_PLACEHOLDERS):
+            errors.append("decision record still contains template placeholders")
+        if not re.search(r"rejected because[ \t]*(?:\n[ \t]*)?\S{6,}", section, re.IGNORECASE):
+            errors.append("no rejected alternative with a reason")
+        if not re.search(r"\bchosen\b", section, re.IGNORECASE):
+            errors.append("no chosen option")
+        if not re.search(r"falsifiable check[^\n:]*:[ \t]*(?:\n[ \t]*)?\S", section, re.IGNORECASE):
+            errors.append("no non-empty falsifiable check")
+        if not re.search(r"why this option[^\n:]*:[ \t]*(?:\n[ \t]*)?\S", section, re.IGNORECASE):
+            errors.append("no non-empty 'why this option'")
+
+    if errors:
+        print(f"[CHANGELOG] validate failed for {path}:", file=sys.stderr)
+        for error in errors:
+            print(f"  - {error}", file=sys.stderr)
+        print(f"  source/config paths: {', '.join(source_paths)}", file=sys.stderr)
+        return 1
+
+    print(f"[CHANGELOG] validate ok: {path}")
+    return 0
+
+
 def check_one(args: argparse.Namespace) -> int:
     session_id = args.session_id or os.environ.get("MIMITA_SESSION_ID", "").strip()
     if not session_id:
@@ -249,7 +314,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="require exactly one changelog for the session")
     parser.add_argument("--include-diff", action="store_true", help="include the full tracked diff")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--validate", action="store_true",
+                        help="validate that a source/config change has a decision record")
+    parser.add_argument("path", nargs="?", default="", help="changelog path for --validate")
     args = parser.parse_args(argv)
+
+    if args.validate:
+        if not args.path:
+            print("[CHANGELOG] --validate requires a changelog path", file=sys.stderr)
+            return 2
+        return validate_changelog(Path(args.path))
 
     if args.check:
         return check_one(args)

@@ -527,15 +527,45 @@ bool reserveEventLine(FILE*& file, const std::string& eventsPath,
                 !sizeError ? std::filesystem::file_size(eventsPath, sizeError) : 0;
         }
     }
-    if (entry && entry->bytes > 0 && entry->bytes <= perSegmentLimit &&
-        lineBytes > perSegmentLimit - entry->bytes) {
-        if (rotateActiveSegment(file, eventsPath, *quota.state, entry))
-            segmentGeneration = quota.state->segmentGeneration;
+    // A segment that cannot be renamed (for example because another process
+    // still has the shared journal open) must not silently stop the journal.
+    // Retry rotation at most once per second; if it still fails, let the
+    // segment grow past its per-segment cap so evidence is not lost. The
+    // whole-tree cap still applies.
+    const bool needsRotation = entry &&
+        (entry->bytes > perSegmentLimit ||
+         lineBytes > perSegmentLimit - entry->bytes);
+    bool rotationFailed = false;
+    if (needsRotation) {
+        static auto sLastRotationAttempt = std::chrono::steady_clock::time_point{};
+        const auto rotationNow = std::chrono::steady_clock::now();
+        if (sLastRotationAttempt.time_since_epoch().count() == 0 ||
+            rotationNow - sLastRotationAttempt >= std::chrono::seconds(1)) {
+            sLastRotationAttempt = rotationNow;
+            if (!rotateActiveSegment(file, eventsPath, *quota.state, entry)) {
+                rotationFailed = true;
+                static bool sRotationFailureWarned = false;
+                if (!sRotationFailureWarned) {
+                    sRotationFailureWarned = true;
+                    std::fprintf(stderr,
+                        "[STRUCTURED_LOG] segment rotation failed for %s; "
+                        "continuing past the segment cap to avoid losing evidence\n",
+                        eventsPath.c_str());
+                }
+            } else {
+                segmentGeneration = quota.state->segmentGeneration;
+            }
+        } else {
+            // Rotation was attempted recently and failed; keep writing.
+            rotationFailed = true;
+        }
     }
 
     const auto fits = [&]() {
-        return entry && entry->bytes <= perSegmentLimit &&
-            lineBytes <= perSegmentLimit - entry->bytes &&
+        const bool segmentOk = entry && (rotationFailed ||
+            (entry->bytes <= perSegmentLimit &&
+             lineBytes <= perSegmentLimit - entry->bytes));
+        return segmentOk &&
             quota.state->totalBytes <= totalTreeLimit &&
             lineBytes <= totalTreeLimit - quota.state->totalBytes;
     };

@@ -25,6 +25,8 @@ struct LegState {
     glm::vec3 plant{0.0f};
     bool hasPlant = false;
     bool wasPlanted = false;
+    glm::vec3 idleAnchorHip{0.0f};
+    bool idleAnchorValid = false;
     float pitchDeg = 0.0f;
     float rollDeg = 0.0f;
 };
@@ -230,6 +232,7 @@ Output update(const Player& player, const glm::vec3& forward,
         const float lateral = lateralOffsets[index];
 
         if (planted && moving) {
+            leg.idleAnchorValid = false;
             if (!leg.wasPlanted || !leg.hasPlant) {
                 // New plant: place it a full stance sweep ahead so it ends the
                 // contact still on the lead line, never behind the hip.
@@ -259,12 +262,31 @@ Output update(const Player& player, const glm::vec3& forward,
                               lateral * lateral));
                 idleSide = index == 0 ? forward : -forward;
             }
-            const glm::vec3 desired = hip + right * lateral +
+            glm::vec3 desired = hip + right * lateral +
                 flatForward * idleSide;
+            if (gaitActive) {
+                // Idle animation changes the sampled foot position slightly
+                // every tick. Do not feed that motion back into the target:
+                // keep the first reachable ground plant until the actor has
+                // materially moved, then acquire a fresh stance.
+                constexpr float kIdleReacquireDistanceM = 0.20f;
+                const glm::vec2 hipDrift(hip.x - leg.idleAnchorHip.x,
+                                         hip.y - leg.idleAnchorHip.y);
+                if (!leg.idleAnchorValid ||
+                    glm::length(hipDrift) > kIdleReacquireDistanceM) {
+                    leg.plant = desired;
+                    leg.idleAnchorHip = hip;
+                    leg.idleAnchorValid = true;
+                }
+                desired = leg.plant;
+                leg.hasPlant = true;
+            } else {
+                leg.hasPlant = false;
+                leg.idleAnchorValid = false;
+            }
             target.target = desired;
             target.plant = desired;
             target.behindM = -glm::dot(desired - hip, flatForward);
-            leg.hasPlant = false;
         } else {
             // Swing: interpolate from the previous plant to the next one.
             const float swingTime = std::clamp(

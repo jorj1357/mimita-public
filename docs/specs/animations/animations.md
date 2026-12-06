@@ -1780,6 +1780,45 @@ name whichever stage is responsible on the next pinned run. Regression record:
 
 ## Decision log
 
+### 2026-12-05 — Prioritize weapon aim and hold stable idle foot plants
+
+Context: user report recorded in `issue-7c963343e9bf` and
+`ctx-cee546a7d93a`:
+
+> can u make it so  the animations like when walking the arms dont flaail around and when u sittin gsitll th elegs dont constant try to find ground just stick to ur best good enouhg spot
+>
+> and when holding a weapon + walking around like the arms and head have more  override oevr the animation IK stuff  bc the rockeet launcher has to aim
+> all the wepoans have to aim way higher  up in the phsical gun aim modes to acutal hit the target, like if u just aim at center of screen normal then the gun aim point is like at the ground
+
+Decision: During ordinary firearm locomotion, weapon aim owns the final arm
+orientation and the head follows the same look target. Locomotion may contribute
+small secondary motion, but cannot swing the muzzle away from the target. Keep
+explicit authored action, reload, death, ragdoll, and other exclusive poses in
+control when selected. While stationary, reuse the best reachable idle foot
+ground target; reacquire only when the root moves materially, ground validity
+changes, a teleport/respawn occurs, or the target becomes blocked/unreachable.
+In physical aim mode, align the final visible barrel and physical shot direction
+to the camera's center-screen target using the existing per-weapon transforms;
+do not add a universal elevation offset or change the authoritative collision
+path.
+
+Good evidence: stable final arm/head direction while walking; a stable idle
+plant identity and target across stationary ticks on stable ground; and a
+bounded comparison of camera target, final barrel direction, and physical shot
+direction. A centered target must be hit by the authoritative path for each
+tested weapon/mode. Report plant changes per stationary sample and angular
+errors before/after. Bad evidence is repeated idle plant replacement with no
+root/surface change, an arm/muzzle that follows the walk swing instead of aim,
+or a centered target missed because the physical barrel points at the ground.
+Human visual review remains required; one weapon does not prove all weapons.
+
+Rationale: The user reports arm flail during walking, repeated foot-ground
+search while stationary, and all physical-mode weapons needing excessive upward
+manual aim to hit centered targets. Existing contracts already require aim
+during normal movement and foot lock/release; this decision makes firearm aim
+priority and idle target persistence explicit while preserving exclusive action
+poses and fixed-tick ownership.
+
 ### 2026-12-02 — Normal-play arm follow is damped mode-wide for every actor
 
 Decision: Add a shared, hot-reloadable damped follow

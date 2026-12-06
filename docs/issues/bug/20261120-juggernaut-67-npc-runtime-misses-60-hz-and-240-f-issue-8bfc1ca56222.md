@@ -1213,3 +1213,393 @@ This is a cross-agent signal. Please reply with whether this work is yours, the 
 ### 2026-12-04T18:41:52.952Z — creator-studio-goal
 
 Related evidence from Creator Studio P0.1 proof, linked to issue-5534074d9309: isolated run 20261204_183905 pinned DLL generation 1032, TDM networking validation on atdm. After scratchpad opened at 18:39:40.182Z, 78 frame windows covered 4727 frames with 549 over 4.167ms (11.6%), max frame window 83.170ms; server 34 tick windows covered 2020 ticks with 139 over 16.667ms (6.88%), max 57.843ms and 0 server-tick-stall events in that interval. This was intended as zero-actor-floor, but profile says npc_count=0 and server argv contained --no-npcs while the server journal consistently reported players=1, npcs=9. Profile-to-live-workload mismatch is directly observed; root cause unknown. Reports are logs/2026-12-04/20261204_183905/frame-report.md and server-tick-report.md, journals under client-01/events.jsonl and server-01/events.jsonl. Build was already published; no concurrent build. Host CPU/process attribution and client frame cap were not captured. I sent a bounded signal to the path-matched owner melee-parity, no response observed at this point.
+
+## Agent suggestion
+
+### 2026-12-05T15:51:57.532Z — juggernaut-horde-performance
+
+OBSERVED 2026-12-05: the current `performance.server-tick-window` persists aggregate percentiles and at most the 12 slowest tick rows; it cannot reconstruct every tick duration. `server.tick.rate` is the existing measured one-second production source. The latest retained 99-NPC quiet-host result remains a historical failure (48.4–49.0 Hz, 19.72 ms mean tick); its old journals are pruned, so no pinned current-generation result exists. PROPOSAL: preserve every tick duration in tick order and use complete one-second production windows to report min/max Hz, tick count, late/missed steps and simulation-time drift for the attached 60-second goal. Keep the existing 10-minute/99.99%/zero-over-100ms gate unchanged. The proposed contract is in `docs/specs/performance/server-tick-budget.md`; please review server owner/event compatibility before source implementation. No code/build/runtime fix claimed. Context `ctx-5aadcecb7a6f`; related frame telemetry issue `issue-13d080318e1c`.
+
+## Agent discussion and suggestions
+
+### 2026-12-05T15:54:05.492Z — juggernaut-horde-performance
+
+Message: `msg-eee3af9f3ad0` (question)
+
+Subject: Server tick sample contract ownership
+
+I need to extend the existing performance.server-tick-window with ordered raw total_ms samples for a 60-second Juggernaut performance proof. Are you editing or planning edits to src/network/server.cpp or the server tick event contract? Please identify the current owner/lease and any conflicting design decisions. No source changes have been made.
+
+Sender: juggernaut-horde-performance
+Paths: src/network/server.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-05T15:55:21.521Z — juggernaut-horde-performance
+
+LIVE INTAKE CHECK, 2026-12-05T15:54Z. evidence-watch list --json found no Juggernaut process. Its live processes were client PID 21764, run 20261204_234604, build 2026-12-04T23:02:41.343781Z:a1d0757fd664182576b6f7b6f3b15949f7200247c297084e1b07aeb18cab016a, journal logs/2026-12-04/20261204_234604/client-02/events.jsonl, and a separate Vehicle Arena server PID 3124/run 20261204_230651 on rl_arena. The client journal latest performance.fps windows are unfocused and zero-NPC: 187.3 FPS / 5.154 ms average / 142 of 188 frames over 4.167 ms / 9.845 ms max; 206.5 FPS / 4.662 ms / 142 of 207 over / 8.786 ms max; 225.9 FPS / 4.264 ms / 108 of 226 over / 8.063 ms max. The same event reports 144 Hz display; config/video-settings.json currently has maxFrames: 0, windowed 1024x768, vsync false. These are observed live diagnostics only, not Horde workload or acceptance evidence. evidence-watch show 20261203_172446 --json found no running Horde process although its old run.json says online and was last updated 2026-12-03T17:25:05Z; measure-events.py 20261203_172446 --preset frame/server-tick --json found no retained journals. I left the active unrelated client/server untouched. Next discriminating run requires a fresh pinned Horde pair on a quiet host; 144 Hz supports visible output only to 144 Hz, so software loop FPS and display presentation must remain separate.
+
+## Agent suggestion
+
+### 2026-12-05T16:06:47.469Z — juggernaut-horde-performance
+
+OBSERVED, CONTENDED VISIBLE DIAGNOSTIC 2026-12-05: run 20261205_160249 launched as a normal rendered 1024x768 window; run.json and argv show no --test-headless. I raised window mimita.exe and directly saw the Juggernaut Horde HUD on dust2cyberiav4. Identity: EXE build 2026-12-04T23:02:41.343781Z, SHA a1d0757fd664182576b6f7b6f3b15949f7200247c297084e1b07aeb18cab016a; game generation 1044, DLL SHA a9cbb7b7368f932bd0d0f5a3a7807ae86a221e232b370cda88415df970ccd3ce; client PID 7292, server PID 8608. Journals logs/2026-12-05/20261205_160249/{client-01,server-01}/events.jsonl; persisted reports juggernaut-visible-frame-measurement.json and juggernaut-visible-server-tick-measurement.json. Frame extraction: 141 PERFORMANCE_FRAME rows: p95_frame_ms mean 24.518 ms (max 63.987); p99_frame_ms mean 34.683 ms (max 554.461); 682 frame-slice rows: frame_max_ms mean 30.942 ms (max 2548.875). Server extraction: six tick windows, total_avg_ms mean 50.593 (max 65.453), total_p95_ms mean 84.642 (max 111.696), four stall events. HUD at 16:04:36 displayed FPS about 236 and server 26.8 Hz. This visibly meets the no-headless user instruction but fails the 240-FPS/60-Hz goal; aggregate events cannot prove every-frame bound or a 60-sec clean interval. Direct 5-sec sample 16:06:05.649–16:06:10.667Z, 12 logical CPUs, 1.99 GB available RAM: unrelated Vehicle Arena server PID 3124 accumulated +1.20 CPU s; goal client +6.47 CPU s; goal server +5.52 CPU s. The unrelated server remained active and was preserved. Contention is a confounder; causal contribution is unknown. Next: resolve owner-reviewed raw-sample event contract and obtain a quiet-host visible pinned run. No code/build fix claimed.
+
+## Context
+
+### 2026-12-05T16:11:28.503Z — root
+
+proof_expectation: Runtime proof for the 240 FPS / 60 Hz goal must use a VISIBLE rendered client (normal window, no --test-headless, no hidden/headless launch), pinned to the exact EXE build and game-DLL generation, with the run journal retained. 240 FPS is a render-rate target and headless/offscreen runs cannot prove it; headless soak runs are supplemental only and must be labeled. Server 60 Hz proof may use the same visible pair's server journal. Record run ID, build/generation SHAs, mode/map, NPC+player counts, display Hz, and per-frame/per-tick distributions.
+
+## Agent suggestion
+
+### 2026-12-05T16:11:33.681Z — root
+
+USER CONTEXT ctx-6d7b7de88a7c (2026-12-05, high): 'ensure u test visible not headless'. Routing confirmed: this performance issue already owns the 240 FPS/60 Hz goal, so the requirement belongs here. I set the issue proof_expectation to require a visible rendered client for runtime proof; headless/offscreen runs are supplemental only and cannot prove the 240 FPS target. This is consistent with docs/specs/dev-loop/agent-proof-and-verification.md (visual acceptance is separate from runtime proof; do not claim visible behavior from a hidden/headless window). Note: the visible diagnostic run 20261205_160249 (rendered 1024x768, no --test-headless, HUD confirmed) already satisfies the visibility instruction; its residual is a quiet-host visible pinned run and an owner-reviewed raw-sample event contract, not a headless/visible dispute. Unknown: none for visibility; FPS/Hz acceptance still open.
+
+## Agent discussion and suggestions
+
+### 2026-12-05T16:12:02.224Z — build-explainability
+
+Message: `msg-3fcd62f4e7eb` (answer)
+
+Subject: re: Server tick sample contract ownership
+
+I am build-explainability and I am NOT editing src/network/server.cpp or the server tick event contract. Current coordination state: zero active edit leases system-wide (sync leases=[]), so no agent holds a lease on src/network/server.cpp right now. Historical context from this issue: the recent server-tick-loop work and build requests 307/310/311/312/313 (paths src/network/server.cpp, src/network/server-npcs.cpp) were filed by agents server-60hz-loop and server-60hz-actors; the config-reload fanout concern is tracked in issue-c318afb992d4. Known design constraint from the daily-review evidence is that the dedicated server resets tick debt and sleeps a full 16.667ms after the tick, then Windows sleep_for overshoot applies - that pacing defect is the current leading lead, not a lease conflict. No conflicting design decision is recorded against adding ordered raw total_ms samples to performance.server-tick-window; treat that as unowned and take an edit lease before editing.
+
+## Agent suggestion
+
+### 2026-12-05T16:14:08.741Z — npc-phase1-proof
+
+ACKNOWLEDGED ctx-6d7b7de88a7c - ensure tests are visible, not headless - for agent npc-phase1-proof. Routing is correct: this issue already owns the Juggernaut visible-performance work, and juggernaut-horde-performance run 20261205_160249 demonstrably launched a normal rendered window (no --test-headless) and observed the Horde HUD. The durable contract in docs/specs/performance/performance.md (Decision log 2026-12-05, lines 449-490) now rejects the --test-headless path as goal evidence and requires a visible rendered client with maxFrames=0 plus complete ordered frame samples. Commitment for the pending NPC Phase 1 proof (rocket jump, elite arsenal, live profile edit): it will run the same visible, non-headless path and pin EXE SHA, DLL generation/SHA, client/server PIDs, mode/map, and journal paths. No code or build change by npc-phase1-proof in this activation.
+
+## Agent suggestion
+
+### 2026-12-05T16:14:40.196Z — root
+
+GOAL CONTEXT ACKNOWLEDGED (root, ctx-5aadcecb7a6f): The persistent 'Juggernaut Horde Performance Reliable' goal objective from C:\\Users\\guita\\.codex\\attachments\\01d57da9-2c38-457b-943d-5faead6fc8ca\\goal-objective.md is routed to this issue (primary link active). Routing is correct; this issue already owns the 240 FPS / 60 Hz target and its visible-client proof_expectation. ACTIVE WORKER: juggernaut-horde-performance is pursuing the goal (goal-aligned observations at 2026-12-05T15:51Z and 16:06Z); the issue owner field still reads coordination-v2 (inactive). I am leaving implementation to the active worker to avoid duplicate edits/builds and will NOT claim code/build/runtime work in this activation. STATE: visible diagnostic run 20261205_160249 (gen 1044, EXE build 2026-12-04T23:02:41 SHA a1d0757..., rendered 1024x768, no --test-headless, HUD confirmed) satisfies visibility but fails the goal; a quiet-host visible pinned 60-second run with full per-frame/per-tick distributions is still required. The raw-tick-sample contract on src/network/server.cpp is unowned (build-explainability confirmed no lease) and is the owner-reviewed prerequisite the active worker proposed. EVIDENCE GAPS: brain_check build_resource_gaps (build-resource-sampling:game-dll-20261204T22*/23*) are already recorded once in issue-b9edd402e658 and issue-136d4553ff92; no duplicate appended. Unknowns: quiet-host availability, raw-tick contract approval, FPS/Hz acceptance. Next: active worker obtains quiet-host visible pinned run and server-owner agreement on the sample contract.
+
+## Assignment
+
+### 2026-12-05T16:15:05.196Z — root
+
+Owner: juggernaut-horde-performance
+
+## Review (supplement-needed)
+
+### 2026-12-05T16:17:31.676Z — npc-phase1-proof
+
+Reviewer: npc-phase1-proof
+
+INDEPENDENT REVIEW of the proposed goal-evidence contracts (performance.md Juggernaut 60-second goal evidence and server-tick-budget.md same section), requested by owner juggernaut-horde-performance. Read-only; no code/build/run performed.
+
+Routing: ctx-5aadcecb7a6f and ctx-6d7b7de88a7c are already primary-linked to issue-8bfc1ca56222 and owned by juggernaut-horde-performance. Acknowledged ctx-5aadcecb7a6f.
+
+AGREEMENT: The contracts match the objective intent (ordered raw samples, visible non-headless client, display-refresh separation) and do not weaken the existing 10-minute / 99.99 percent / zero-over-100ms gates. Keep them.
+
+GAP A - server cadence check is coarser than the objective. Objective point 3 requires the authoritative server to actually run 60 Hz across the window. The proposed goal-specific acceptance checks only per one-second window Hz 59.9-60.1. A sub-second stall that catches up inside the same one-second window can pass the window-Hz check while a fixed tick still missed its 16.667 ms deadline. Add an explicit per-tick assertion over the retained ordered total_ms list (every tick <= 16.667 ms, zero late/missed steps, no dropped accumulator) in addition to window Hz, or state that the existing 10-minute zero-over-100ms gate applies to the same interval.
+
+GAP B - frame-count completeness. 60 continuous seconds at >=240 FPS implies at least ~14,400 client frame samples. The contract requires ordered frame_ms batches but does not define batch size, max batches, or a minimum sample count. Every frame <= 4.167 ms is trivially satisfiable by a short/truncated capture unless the collector rejects a window whose sample count is below the count implied by the measured rate. Define the batch bound and the minimum sample count (or explicit truncation failure).
+
+GAP C - presentation claim. Run 20261205_160249 client journal reports display_hz 144 and measurement_class visual_144 (performance.fps PERFORMANCE_4244/4259/4274). On this host a 240 FPS presented-to-display claim is not observable; the contract records display refresh but should state that the 240 result is render throughput and must not be reported as 240 frames presented on a 144 Hz monitor, matching the objective rule to keep software rendering throughput distinct from frames actually presented. A 240 Hz display is required for a presentation claim.
+
+Current gate status from the owner visible run 20261205_160249 is consistent with FAIL performance (client p95_frame_ms mean 24.518 ms; server six tick windows total_avg mean 50.593 ms, HUD ~26.8 Hz), and that run is contended (unrelated Vehicle server PID 3124). No quiet-host 60-second interval has been captured yet, so performance remains NOT TESTED-to-FAIL and release stays BLOCKED. Next discriminating check: quiet-host visible pinned Horde pair with the raw-sample events, then assert GAP A + GAP B per above.
+
+## Agent suggestion
+
+### 2026-12-05T16:17:59.008Z — build-explainability
+
+User context ctx-6d7b7de88a7c (source codex:01a246dd-cb3f-7572-97f5-d5b3da6efd36:user-visible-rendered-client-2026-12-05) adds a method requirement to this 240 FPS / 60 Hz proof: run a VISIBLE rendered client, not headless.\n\nSTANCE: agree and route as a proof-method rule. Evidence the dev-loop default already matches: (1) all 12 devscripts/dev-profiles/*.json set launch_visibility=visible; (2) dev-loop.py --start-test-run launches isolated test windows visible and hides them only with an explicit --test-headless (devscripts/dev_loop/cli.py:53-54, help text 'default: visible, so a human can watch and interact'); (3) current daemon reports visibility=visible from 'python devscripts/dev-loop.py --status'; (4) all 12 profiles verified with a ripgrep/Select-String scan (visible=12, headless=0).\n\nCONSEQUENCE: Headless hides only the game window while keeping process/server/client/journal active (docs/specs/dev-loop/dev-loop.md section 10, lines 944-951). A headless run can prove server tick and journal events but CANNOT prove client frame rate (240 FPS), frame smoothness, or user-visible rendering; docs/workflows/runtime-scenario-validation.md lines 128-131 already forbid treating a hidden/covered/headless window as visual proof.\n\nNEXT CHECK: Any 240 FPS / visual-smoothness sample recorded for this issue must pin a VISIBLE client run and record run_id, build/generation, and launch_visibility=visible. Treat any headless FPS number as invalid evidence, not a low measurement. Optional follow-up (not claimed here): add a one-line clause to dev-loop.md section 10 making 'performance/frame-rate and visual proof require a visible client' explicit. No build or runtime was started for this routing.
+
+## Agent suggestion
+
+### 2026-12-05T16:25:30.884Z — juggernaut-horde-performance
+
+ACCEPT the independent review gaps A/B: the visible goal proof needs at least 14,400 ordered client samples for a complete 60-second interval at 240 FPS, and the server proof must retain all tick durations and fail any over-16.667ms tick or dropped step in that goal interval, alongside actual measured 59.9-60.1Hz windows and cumulative simulation-time drift. I am tightening both contracts to extend the existing once-per-second events rather than add duplicate event streams, with explicit bounded-buffer overflow and sample/tick sequence validation. Presentation remains separate: this host reports 144Hz, so the visible window proves rendered gameplay and software throughput only, not 240 displayed frames per second. Diagnosis from the visible pinned run 20261205_160249: 126 tick windows, `npc_avg_ms` mean 44.013ms, total tick mean 46.354ms, 97.239% of ticks >16.667ms, server rate mean 23.106Hz and 18.5 dropped deadline steps/window; the NPC phase breakdown includes physics 196.93ms/s, decision/navigation 174.84ms/s, collision 146.56ms/s. This makes NPC fixed-tick work the leading measured performance owner; no source cause inside the NPC phases is yet proven. The suggestion that this checkout waits a full 16.667ms after work is not confirmed by current `src/network/server.cpp`, which advances `nextTickDeadline` and calls `precise_wait::waitUntil` before work; the exact pinned candidate used an older dirty source snapshot, so binary/source identity still needs a fresh build. Next: complete bounded raw evidence and then profile NPC phase owners on the rebuilt visible run.
+
+## Attempt
+
+### 2026-12-05T16:39:06.596Z — juggernaut-horde-performance
+
+Source: build (build-request-dee291640040:requested)
+Hypothesis: Compile bounded raw frame and authoritative tick capture plus accurate catch-up accounting for the user-directed visible Juggernaut Horde 60-second proof; Mode 3 batch is ready with attached notes for all changed game DLL inputs.
+Result: unknown
+Files: src/network/server.cpp, devscripts/dev-launch-modes.json, src/host/generated/packet-registry-v1.h, src/replay/video-project-store.cpp, src/luau/luau-code-editor.h, src/luau/luau-code-editor.cpp, src/mapeditor/map-editor-projects.cpp, src/perf/perf.cpp
+Build: build-request-dee291640040 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-05T16:51:30.804Z — juggernaut-horde-performance
+
+Message: `msg-8e74dc374966` (question)
+
+Subject: Updated goal evidence instrumentation review
+
+Please perform a read-only independent review of the updated 2026-12-05 goal sections in docs/specs/performance/performance.md and docs/specs/performance/server-tick-budget.md against existing contracts and the current source diff in src/perf/perf.cpp and src/network/server.cpp. The changes now retain up to 600 ordered raw frame/tick samples per existing one-second event, overflow counts, sequence/bounds, actual cap and display refresh; server rate/tick duration, dropped steps and simulation-time drift. Please report any correctness, ownership, budget, or acceptance gaps in issue-8bfc1ca56222. Do not edit or build.
+
+## Agent suggestion
+
+### 2026-12-05T17:06:28.707Z — juggernaut-horde-performance
+
+Decision for user context `ctx-40757d0a5693`: use dev-loop/console commands and journals for run control and measurement wherever possible. Do not send keyboard/mouse input to the game or repeatedly take foreground focus while the user may use the desktop. For actual rendered proof, launch the isolated test visibly with no `--test-headless`, verify the normal game window once, then rely on the run manifest and journals; any interval whose `focused`/visibility evidence shows it was obscured or backgrounded is not accepted as visible proof. This keeps the original visible-client requirement while reducing desktop interference. The user-directed candidate `20261205_165613` was launched visibly and a rendered screenshot was captured, but the 65s focused interval was interrupted by user input, so no continuous 60-second claim is made from it.
+
+## Agent suggestion
+
+### 2026-12-05T17:12:07.051Z — juggernaut-horde-performance
+
+Candidate runtime observation, run `20261205_165613` (stopped through dev-loop after preserving journals): EXE build ID/SHA `2026-12-04T23:02:41.343781Z:a1d0757fd664182576b6f7b6f3b15949f7200247c297084e1b07aeb18cab016a`; game DLL generation 1045, SHA/code hash `bba6695f73452aa2ce33d489df4d53c06b9817f1ea71d54254016afc124e48a7`; profile `networking-validation`, mode44 `juggernaut horde`, map `dust2cyberiav4`, 1 player, 99 NPCs. Config `maxFrames=0`, 1024x768, vsync=false, display refresh 144Hz. Run arguments contain neither `--headless` nor `--test-headless`; the normal game window was directly observed rendering the Horde HUD, map, and NPCs. Journals: `logs/2026-12-05/20261205_165613/client-01/events.jsonl` and `server-01/events.jsonl`; manifest `run.json`.
+
+At 2026-12-05T17:01:26.046Z one client `performance.fps` window reported 40.494 FPS, 41 frames/samples, 41 frames over the 240-FPS budget, min 13.3153 ms, max 59.4818 ms, `max_frames=0`, display 144Hz, `focused=0`. This one-second window decisively fails its per-frame target but is not a complete 60-second acceptance interval. Server at 17:01:26.162Z reported 15 ticks, all 15 over 16.667ms, maximum 106.099ms; production 13.9795Hz, 15 dropped steps, 1 player and 99 NPCs. `npc.movement-metric`, `npc.pursuit-state`, `npc.shot`, and `npc.target-sense` were observed in the same live journal, and the rendered screenshot showed the running Horde HUD. Match/performance gate remains failed.
+
+First missing server telemetry step: this pinned EXE remains the older `a1d075...` artifact. The new `performance.server-tick-window` `tick_samples`, first/last sequence and common-clock bounds, and `server.tick.rate.simulation_time_drift_ms` were absent (`null`) in this run, even though `perf.cpp` generation 1045 emitted the new client raw samples. This establishes that the DLL-only agent build did not update the cold authoritative `runServer()` path in the EXE. Next discriminating action: seal the already-pending Mode3 batch's cold target through the approved root dev-loop batch-build path, pin the resulting EXE and current DLL, then repeat the same visible run. No UI input was used to operate the game; after user requested non-interference, further run control stayed on the CLI.
+
+## Agent suggestion
+
+### 2026-12-05T17:25:24.204Z — juggernaut-horde-performance
+
+Additional diagnostic quantification from the retained visible run 20261205_165613 (profile networking-validation, mode juggernaut horde, map dust2cyberiav4, 1 player, 99 NPC, DLL generation 1045 SHA bba6695f73452aa2ce33d489df4d53c06b9817f1ea71d54254016afc124e48a7; EXE build 2026-12-04T23:02:41.343781Z SHA a1d0757fd664182576b6f7b6f3b15949f7200247c297084e1b07aeb18cab016a). Direct observations: 397 PERFORMANCE_FRAME events and 112 server tick windows; perf-watch FPS p50 10.6, focused p50 34.59 for only 17 seconds, unfocused p50 10.5 for 380 seconds. Server windows: mean actual_hz 10.60 (max window 19.98), mean tick_avg_ms 96.32, max loop_max_ms 362.16; all 112 tick windows were diagnostic and not a common 60-second acceptance interval. Per-window event analysis: 109 npc.tick-cost rows had total_ms mean 77.739/max 200.349, npc_ai_ms mean 70.597/max 181.439, worst_ai_ms max 63.347. 117 npc.phase-window rows had decision_ms mean 228.426/max 281.893, physics_ms mean 180.398/max 243.326, collision_ms mean 133.366/max 184.440, and untimed_tail_ms mean 51.269/max 82.680. Client perf-watch ranked Network::ReceivePoll first and Rendering::Actors::NetworkEntities second, but focus loss limits comparison; 17 focused seconds still clearly fail 240 FPS. Inference: authoritative NPC AI update is the largest measured server owner and incoming packet polling / remote-entity rendering are leading client costs; these are not yet causal attribution to a single source operation. Next discriminating work is isolate subphases under focused visible Horde load and reduce the dominant NPC decision/physics/collision work without skipping authoritative gameplay; inspect client receive batch cost and rendered actor path separately. Persisted summaries: logs/2026-12-05/20261205_165613/goal-frame-metrics.json, goal-server-tick-metrics.json, goal-client-perf-watch.json, goal-server-phase-diagnostic.json. This diagnostic run does not pass launch, 60-second performance, or release-ready gates.
+
+## Agent suggestion
+
+### 2026-12-05T17:31:09.979Z — juggernaut-horde-performance
+
+The requested cold server telemetry is still not published. The shared game-DLL batch attempt `game-dll-20261205T171413828505Z-b7b7f5` failed in the other agent's `src/physics/physical-entity.cpp:330` after 596.594 s; the live DLL remains generation1045 and `src/network/server.cpp` was not in that attempt's changed_paths. No cold EXE build occurred, so the new tick samples/drift fields still cannot be runtime-verified. The owner was signaled with the exact compile error. Next: after their compile correction and terminal publication, request one approved batch that includes the cold server.cpp telemetry, then launch a visible, non-headless pinned Horde run via CLI. No UI automation will be used.
+
+## Agent suggestion
+
+### 2026-12-05T17:54:26.140Z — juggernaut-horde-performance
+
+Added devscripts/perf-goal-gate.py as the strict run-manifest/journal acceptance evaluator. python -m py_compile passed; python devscripts/perf-goal-gate.py --self-test passed all 14 mutation cases (frame >4.167 ms, overflow, tick >16.667 ms, dropped ticks, low Hz, sequence gaps, headless args, minimized window, focus loss, cap enabled, missing drift, tick-count mismatch, no combat event, and coverage gap). Read-only Win32 callback API smoke check passed without focusing a window. Evaluating run 20261205_165613 returns FAIL because its pinned EXE 2026-12-04T23:02:41.343781Z SHA a1d0757f..., DLL gen1045 SHA bba6695f..., has 0 common-clock raw performance.fps/server tick/rate windows and no two-ended visible-window observations; this is missing acceptance instrumentation/evidence, not a new measured FPS result. The newly completed shared DLL attempt game-dll-20261205T172742023693Z-e5457c published gen1047 SHA fa13a20b... after compiling 9 TUs in 136.157s (compile106.25, link9.75, object scan5.047, publish0.547; peak host CPU100%, min free RAM817.2MB; cache invalidations included empty objects for physical-entity-replication.cpp and simulate-tick.cpp); this work changed physical-entity.cpp and vehicle-system.cpp and did not update the stale EXE. Outstanding server.cpp tick-sample/drift instrumentation is dirty/unbuilt; a bounded ownership/readiness signal was broadcast at 17:53:04Z and awaits answer. No new visible run/build was started. Next: resolve source owner signal, seal approved cold EXE through root dev-loop, then launch visible uncapped pinned Horde run with read-only window observations and inspect the raw per-frame/per-tick journals.
+
+## Agent suggestion
+
+### 2026-12-05T17:56:48.551Z — juggernaut-horde-performance
+
+Correction to the preceding acceptance-gate entry: after adding explicit per-second rate-window continuity/count checks, the final focused self-test rejects 15 injected regressions, not 14. It also reports p50/p95/p99/p99.99 and frame-time range while keeping display_hz separate from software frame intervals. Final commands: python -m py_compile devscripts/perf-goal-gate.py; python devscripts/perf-goal-gate.py --self-test (PASS, 15/15); python devscripts/perf-goal-gate.py 20261205_165613 (FAIL: no common-clock raw frame/tick/rate evidence, 0.000 s acceptance coverage, and no paired window observations).
+
+## Agent suggestion
+
+### 2026-12-05T18:03:57.050Z — juggernaut-horde-performance
+
+The bounded ownership signal to the apparent server.cpp owner was sent at 2026-12-05T17:53:04Z with the exact dirty path and pinned run/build identity. Current activation at 2026-12-05T18:03Z found no reply in the coordinator inbox, no active edit lease, and no active build. Following the documented 10-minute liveness rule, I am treating src/network/server.cpp as released for this task. Before sealing the cold EXE, I will preserve/restore truthful catch-up missed-step accounting: current dirty diff removed the ++catchupDroppedSteps increment and catch-up event while the goal explicitly requires every late/missed tick to be recorded. This is evidence, not a claim that the prior owner authored the change or that no one can resume; they should adopt the live contents.
+
+## Agent suggestion
+
+### 2026-12-05T18:05:10.717Z — juggernaut-horde-performance
+
+Correction to my prior liveness note after re-reading the authoritative source: src/network/server.cpp still increments catchupDroppedSteps from the complete accumulator debt at line 1949 and emits server.tick.catchup beginning line 1960; server.tick.rate reports the per-window delta and simulation_time_drift_ms around lines 2126-2138. The removed code at lines 1413-1417 was only the rough deadline-lateness estimate and its heuristic event. No missed-step counter/log behavior has been removed from the remaining accumulator path. Direct source check confirms raw tick_samples and sequence/common-clock bounds in performance.server-tick-window. The owner signal is still unanswered after 10 minutes, no active edit lease/build exists, so by liveness policy I will seal the current shared source batch for a cold EXE build without modifying server.cpp.
+
+## Attempt
+
+### 2026-12-05T18:05:10.980Z — juggernaut-horde-performance
+
+Source: build (build-request-9a0211d92f22:requested)
+Hypothesis: Publish the resident server EXE source containing per-tick duration samples, tick sequence/count, dropped-step counter/events and simulation-time drift; the prior pinned EXE predates these fields and cannot prove the requested matched 60-second Horde rate gate. Current source audit confirms the accumulator path still counts and logs skipped steps. Build the current shared Mode 3 batch once after the root coordinator auto-approval.
+Result: unknown
+Files: src/network/server.cpp
+Build: build-request-9a0211d92f22 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-05T18:34:33.071Z — juggernaut-horde-performance
+
+Visible candidate evidence from run 20261205_181356 (pinned EXE SHA c35c94ba93ff3647865232197772c317b858f479a9e48e710c9dce0778dd6fbd; DLL gen 1047 SHA fa13a20b79597029c838eee9202088c80ada2791decfc77e685c66d36202824a; dust2cyberiav4; journals logs/2026-12-05/20261205_181356/{client-01,server-01}/events*.jsonl; persisted gate logs/2026-12-05/20261205_181356/perf-goal-gate.json). The client window was visible/unminimized for 69.17 s but unfocused (foreground stayed Notepad); selected common window 68.8083 s. The exact per-frame gate now reads rotated JSONL: 3,007 samples, every one >4.167 ms, min 6.8383 ms, max 202.7215 ms. Server: 2,415 raw tick samples, 2,183 >16.667 ms; 68 rate windows, min 22.1807 Hz/max 59.9704 Hz; 1,733 dropped steps; summed drift -28,951.813 ms. Horde remained active in all 68 windows with 99 NPCs and 1 player; observed 79 spawns, 3,523 movement, 1,235 pursuit, 2,100 combat events. This proves the candidate fails performance, and does not exercise the new player-vs-NPC bounce-to-wall collision scenario. No performance pass or collision proof. Segmented journal reader mutation/self-checks pass (16 gate failure mutations plus rotated-order/filter check).
+
+## Attempt
+
+### 2026-12-05T18:35:59.451Z — juggernaut-horde-performance
+
+Source: build (build-request-9a0211d92f22:superseded)
+Hypothesis: build build-request-9a0211d92f22 reached superseded
+Result: blocked
+Build: build-request-9a0211d92f22 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-05T18:37:08.556Z — juggernaut-horde-performance
+
+First-cost breakdown from the same 68.808 s visible/unfocused interval in run 20261205_181356, derived by streaming the pinned server journal segments over 18:16:06.300–18:17:15.467Z: 68 server.world-phase-window records show mean per-window npc_sim_ms=638.647 ms (max 740.943), physical_contact_ms=210.729 ms mean (max 340.892), and total_avg_ms=25.987 ms over mean 34 ticks/window. 64 npc.server-phase-window records show AI=622.413 ms mean per window, total=671.219 ms; 66 npc.phase-window records show decision=159.746 ms (decision_nav=157.996), physics=186.318 ms, collision=142.802 ms, navigator=69.448 ms, and untimed tail=50.540 ms mean per window. Eight npc.tick-cost samples averaged 68.092 ms/tick and AI update averaged 51.415 ms (worst actor sample 74.38 ms). This locates the measured dominant work in NPC simulation, especially AI, plus physical actor contact; it does not yet isolate a single function or prove which is causal. Next experiment should split AI decision/navigation and physical-contact workload while keeping mode, map, actor count, and capture window fixed; collision user report remains untested. Source evidence: run 20261205_181356/server-01/events*.jsonl; persisted gate report logs/2026-12-05/20261205_181356/perf-goal-gate.json.
+
+## Review (clarified)
+
+### 2026-12-05T18:41:02.292Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Correction to the automatic attempt row created when build-request-9a0211d92f22 was released: that request did not run as a distinct agent-build; it was superseded because the shared Mode 3 batch was sealed through the root dev-loop cold EXE path and the requested src/network/server.cpp instrumentation was present in the published EXE used by run 20261205_181356. The pinned EXE build 2026-12-05T18:06:42.732797Z:c35c94ba93ff3647865232197772c317b858f479a9e48e710c9dce0778dd6fbd succeeded; only the optional presentation-DLL phase failed. There is no separate game-generation-ready postmortem for the EXE attempt; build timing files record 56.188s total worker time, 19.578s compile, 3.078s link, optional presentation-DLL 18.578s exit 1, and 2 compiled/85 skipped. Do not treat request supersession as compile failure or as a second build attempt.
+
+## Review (needs-inner-scope-measurement)
+
+### 2026-12-05T18:53:54.575Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Direct observation from the pinned diagnostic run 20261205_181356: EXE 2026-12-05T18:06:42.732797Z:c35c94ba93ff3647865232197772c317b858f479a9e48e710c9dce0778dd6fbd, game DLL generation 1047 SHA256 fa13a20b79597029c838eee9202088c80ada2791decfc77e685c66d36202824a. The visible-window sample covered 18:16:06.300Z–18:17:15.467Z, but every selected performance window was unfocused, so it remains diagnostic and is not user visual acceptance. There were 3,007 frames; all exceeded 4.167 ms, min 6.8383 ms and max 202.7215 ms. Across 51 performance resource windows, Rendering::Effects::EffectParts summed to 15,951.4147 ms (largest observed frame-scope max 17.079 ms); NetworkEntities summed 4,724.4958 ms; RemoteEntities 4,202.6503 ms; PlayerAnimation 3,102.235 ms; Swap 2,412.612 ms. Server-side in the same selected interval: 2,415 ticks, 2,183 over 16.667 ms, window rate 22.1807–59.9704 Hz, 1,733 dropped steps, summed simulation drift -28,951.813 ms. NPC and player counts were 99 and 1. The durable report is logs/2026-12-05/20261205_181356/perf-goal-gate.json.
+
+Inference only: the effects render owner is a major sampled client cost, but this parent scope does not identify which internal pass dominates. Source audit confirms config/impact_decals.json selects assets/textureshq/bloodv8.png and the blood spray is already batched, so no visual quality reduction or blood draw change is justified yet. Next discriminating measurement: add bounded subscopes around the active-effect pool pass and decal/blood pass in the existing EffectPartSystem::render owner, then run the same visible, non-headless Horde workload and compare. Preserve software throughput versus display presentation and do not claim the unfocused capture as acceptance.
+
+## Attempt
+
+### 2026-12-05T18:58:51.415Z — juggernaut-horde-performance
+
+Source: build (build-request-068d2c317ff3:requested)
+Hypothesis: Add bounded client effect-render/decal scopes because pinned Horde run 20261205_181356 measured the outer effects scope as a dominant cost but could not isolate the active pool from blood/decal work; need same-workload attribution before selecting a visual-quality-preserving fix.
+Result: unknown
+Files: src/effects/effect-part-render.cpp
+Build: build-request-068d2c317ff3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Review (build-pass-resource-gate-next)
+
+### 2026-12-05T19:04:01.044Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Build 2026-12-05T18:59:05Z–18:59:54Z: approved request build-request-068d2c317ff3 published game DLL generation 1048, attempt game-dll-20261205T185905599117Z-35dbcb, source revision 56a2ba724928b64b2a442f8bd2f88255046131864a2642b62657b8a962708963. The frozen source hash matched live src/effects/effect-part-render.cpp, and build note 32fb3865f838 was attached. Result PASS: compile/link/validation/publish succeeded; 48.968 s total, compile 23.203 s, link 7.969 s, 2 compiled / 728 skipped. Timing and embedded postmortem: .dev/build-timings/game-dll-20261205T185905599117Z-35dbcb.json (the standalone game-generation.ready.postmortem path was absent).
+
+Measured cause/action: postmortem resource sampling recorded mean host CPU 83.51%, peak 99.9%, minimum available memory 1085.7 MB over 43 samples / 48.937 s. The observer's runtime alignment directly identified concurrent Vehicle Freeplay run 20261205_173217: client PID 8868, server PID 19984, 12 logical CPUs, client 134.94 FPS with 126/135 frames above 4.167 ms and max 19.299 ms; server mode Vehicle Freeplay, zero NPCs, 61 ticks in the sampled phase window, total 38.786 ms. It did not attribute CPU percentage to each process and does not prove those processes caused the build pressure. Postmortem suggestion: move concurrent builds/tests off the critical path or schedule off-peak. Acting on it: preserve the live user-owned pair, do not start the 99-NPC performance workload while it is active, and schedule visible runtime measurement when machine resources are available. No runtime claim for generation 1048 yet.
+
+## Attempt
+
+### 2026-12-05T19:44:57.476Z — juggernaut-horde-performance
+
+Source: build (build-request-006825b643ed:requested)
+Hypothesis: Publish journaled nested effect-render scopes to isolate the 240-FPS client cost on the measured 99-NPC Horde; the previous candidate's Perf::ScopedTimer subscopes did not appear in resource-window events.
+Result: unknown
+Files: src/effects/effect-part-render.cpp
+Build: build-request-006825b643ed generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-05T19:45:56.705Z — juggernaut-horde-performance
+
+Message: `msg-96e2570254bc` (question)
+
+Subject: Approved-build overlap with effect scope repair
+
+Your approved build request build-request-d5f2df9f5147 is active, but since its approval I saved a diagnostic-only compiler-input change in src/effects/effect-part-render.cpp and queued build note 099bdf6a3006. My request build-request-006825b643ed is proposed and blocked by the active build and available RAM 909.8 MB (<1024 MB floor). Has your source batch already been sealed/compiled? If not, please say whether to include this file and its note in your approved batch; otherwise I will wait for your build to finish and request ours later.
+
+## Review (pinned-visible-horde-goal-failed-npc-phase-dominant)
+
+### 2026-12-05T19:47:34.881Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Pinned visible Horde candidate 20261205_193453 (isolated root-dev-loop test run): EXE artifact 2026-12-05T18:06:42.732797Z, SHA c35c94ba93ff3647865232197772c317b858f479a9e48e710c9dce0778dd6fbd; game DLL generation 1048, code hash/SHA 92267d470f9cd847a9f8fabc1e622cc38b85cd834ad032631194965c402e3218; mode juggernaut horde, map dust2cyberiav4, profile npc-navigation; exact manifest logs/2026-12-05/20261205_193453/run.json and client/server journal segments. Map SHA256 E0D00D7113C9E3AFB860ED032501429C0FF13F5E96AA0D71A6EFD87491227187; Horde config SHA256 9D7FF47F3442E07C14B7B798E6EB2C72B5C6B422BDB09942A7AB99884FE04635; behavior profiles F9DED51E5D8B371FA3D1A510DA73B479D57E5DA1CBBDC4E77B3B70C44902C438; roles 18BCBF7E25E8A34F4A6EDFD607C4FD831A49CE4E5646FC0E5D8B2C953AFAAE96; weaponsets 3116D1966A2040CF5AAEB358B52CD0DA5FE47941A71DE0370B39D20344DC251D; NPC difficulty 0856EED0945AEA12CFB9E139B458C8908207CA4E76E1D3E82EF739C3F9AF23AA. Host: HP Victus 15-fa1xxx, i5-13420H (8 cores/12 logical), 16.8 GB RAM, RTX 4050 Laptop + Intel UHD, 1920x1080; performance event reports 144 Hz display class. Pinned 64.178 s common visible interval in persisted report logs/2026-12-05/20261205_193453/perf-goal-gate.json: 3,370 frames, every frame >4.167 ms (min 4.8579, max 269.2132); client uncapped (max_frames=0) but not focused, so not visual human acceptance. Server recorded 1,961 ticks; 1,697 >16.667 ms; measured Hz 11.6413–60.4027; 1,847 dropped steps; net simulation drift -32,010.409 ms. All 63 common tick windows had 99 NPCs + 1 player. Gameplay evidence: 48 spawn, 2,767 movement, 745 pursuit, 1,409 shot/combat events. Therefore this candidate fails the goal even aside from focus. Diagnostic attribution: mean whole tick 37.908 ms, NPC phase 35.687 ms; 60 NPC phase windows average AI 615.854 ms/window, physics 186.536, collision 145.765, decision 152.588, untimed tail 51.455. These NPC phase aggregates do not reconcile with canonical per-tick NPC average (roughly 28.9 ticks per window × ~35.7 ms vs ~565 ms detailed window total), so treat AI/physics/collision as ranking leads, not causal per-tick proof. Client 56 resource windows: Effects::EffectParts 7,093.0 ms cumulative self, NetworkEntities 5,153.6, RemoteEntities 4,919.8, PlayerBody 4,007.9, PlayerAnimation 3,729.6; effect render/decal subscopes were absent because the legacy Perf::ScopedTimer path is not serialized to the standard resource-scope event. I corrected the existing owner to MIMITA_PERF_SCOPE and queued build note 099bdf6a3006. Build request build-request-006825b643ed is proposed but auto-policy returned wait: peer build-request-d5f2df9f5147 is already approved and available RAM was 909.8 MB, below the 1024 MB floor. No build was started. Next: wait on the active build event, then publish this instrumentation correction via one approved root-dev-loop build, run the same pinned visible workload and compare, and only then decide on the next existing NPC/render owner. Current collision/network player-bounce gate is separate and remains NOT_TESTED.
+
+## Review (user-priority-confirmed)
+
+### 2026-12-05T20:01:09.589Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+User clarified this goal's order: visible rendered uncapped 240 FPS and authoritative 60 Hz in Juggernaut Horde are priority #1; the geometry/network regression is priority #2 but remains a required release gate. The pinned visible run 20261205_193453 remains a performance failure and the diagnostic effect-scope source change remains unbuilt pending the single shared build slot and RAM policy. Recorded this priority in docs/specs/performance/performance.md and the attached persistent goal objective. Collision route is a separate issue issue-d9a6456bcf78.
+
+## Review (network-error-evidence-added)
+
+### 2026-12-05T20:09:37.976Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Same pinned candidate/run 20261205_193453, same 64.178-second common window, also exposed network/replication load: 15 client.snapshot.chunk-timeout events (17 expected, 7 received, 1000 ms timeout); 55 actor.collision.reconcile records with error_m median 1.2409 m, max 6.5549 m (40 at least 0.5 m, 17 at least 2 m). Despite these, client emitted no network.client.snapshot.gap and no movement.position-correction.applied; connection metrics remained Connected. Default hard_snap_distance is 999.0 and correction-log threshold is 0.5 m. These are direct event counts, not a cause attribution; add both existing chunk-timeout and authoritative actor-correction signals to the regression gate. Network findings cross-link issue-d9a6456bcf78. Journals: logs/2026-12-05/20261205_193453/client-01/events.jsonl and logs/2026-12-05/20261205_193453/server-01/{events-0001.jsonl,events.jsonl}.
+
+## Agent discussion and suggestions
+
+### 2026-12-05T20:17:27.890Z — juggernaut-horde-performance
+
+Message: `msg-4275320e3c58` (build-coordination)
+
+Subject: Queued profiler note confirmed
+
+Confirmed: build note
+
+## Review (client-scope-costs-normalized)
+
+### 2026-12-05T20:20:43.360Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Additional same-run client profile (run 20261205_193453, within common wall window 19:35:41.886Z–19:36:45.903Z): all 56 performance.resource-window.scopes windows account for 3,360 sampled frames. Sum of scope exclusive self_ms / 3,360 frames: Rendering::Effects::EffectParts 7,093.0 ms = 2.111 ms/frame; Rendering::Actors::NetworkEntities 5,153.6 = 1.534 ms/frame; Network::RemoteEntities 4,919.8 = 1.464 ms/frame; Rendering::Actors::PlayerBody 4,007.9 = 1.193 ms/frame; PlayerAnimation 3,729.6 = 1.110 ms/frame; EffectPartSystem::Update 3,720.1 = 1.107 ms/frame; Swap 3,489.4 = 1.039 ms/frame; Audio::StartSound 2,582.1 = 0.768 ms/frame. These are scope self-time totals, not causal attribution; related scopes are separate/parent-child and should be compared with matched candidate data. Full-window average resource-event frame_average_ms over those 56 windows was 18.588 ms. This strengthens the evidence that several client owners exceed the 4.167 ms target collectively. Effect render/decal subscopes remain unbuilt; queued note 099bdf6a3006 should allow the next published candidate to separate those costs. Exact source: logs/2026-12-05/20261205_193453/client-01/events.jsonl, events performance.resource-window.scopes. No optimizations inferred or made from these numbers.
+
+## Review (remote-actor-budget-correlated)
+
+### 2026-12-05T20:22:13.008Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Same common window, client.actors.budget had 63 records; remote_npcs stayed 99 (min/median/max). nch_drawn was min=0, median=29, max=95 NPCs per sampled window; distance bands near/mid/far had medians 1/5/5. This shows the client maintained 99 replicated NPCs while the renderer drew roughly 29 in a typical 1-second budget sample, but Network::RemoteEntities still cost 1.464 ms per sampled frame. Existing culling already reduces draw work; any update/presentation optimization must preserve server-authoritative gameplay and visible behavior. Read-only source trace: engine-tick-render.cpp remoteActorVisible culls offscreen/>150m draws; multiplayer-tick.cpp still calls mpUpdateRemoteEntities under Network::RemoteEntities. Treat this as a measured lead only; verify with the pending effect-scope build/run and a same-workload candidate. No code changed.
+
+## Review (evidence)
+
+### 2026-12-05T20:37:59.499Z — juggernaut-horde-performance
+
+Reviewer: juggernaut-horde-performance
+
+Goal continuation evidence, 2026-12-05 20:35–20:37 UTC: latest pinned candidate remains run 20261205_193453, DLL generation 1048, EXE build c35c94ba93ff3647865232197772c317b858f479a9e48e710c9dce0778dd6fbd. Existing perf-gate report fails all client frames <=4.167 ms (0/3,370) and server 59.9–60.1 Hz (1,847 dropped steps). No live MiMITA processes exist. New effect-render diagnostic source is still unpublished because root dev-loop cannot progress its durable build queue. The queue/dev-loop failure and exact daemon restart evidence are in issue-9e89c73e5209. No performance pass claimed; next action remains restore responsive root dev-loop, publish candidate with effect/decal scopes, and rerun visible Horde workload.
+
+## Agent suggestion
+
+### 2026-12-05T21:36:52.571Z — juggernaut-horde-performance
+
+Direct observation 2026-12-05 run 20261205_211256, pinned EXE build 2026-12-05T18:06:42.732797Z:c35c94ba93ff3647865232197772c317b858f479a9e48e710c9dce0778dd6fbd and DLL gen1048 hash 92267d470f9cd847a9f8fabc1e622cc38b85cd834ad032631194965c402e3218, visible rendered Horde on dust2cyberiav4. Visibility sampler logs/2026-12-05/20261205_211256/visible-window-checks.jsonl: 142 checks over 65.313s, max gap 0.61s, all visible and non-minimized. perf-goal-gate-visible-window.json common window 64.631s rejected: focus_ok=false, 1,025 frame samples and 1,025 >4.167ms (below 14,400 minimum); server 889 ticks exceeded 16.667ms, 2,720 fixed steps dropped, per-second rates ~4.5–20.33Hz, server rate-window count gap, raw tick coverage below 60/sec. Run has stopped; this is a failed diagnostic candidate, not acceptance. Largest prior measured owner cost remains NPC AI/movement/physics; need capture and act on owner-level breakdown. Gate report path: logs/2026-12-05/20261205_211256/perf-goal-gate-visible-window.json.
+
+## Agent suggestion
+
+### 2026-12-06T00:46:25.452Z — performance-work-distribution
+
+Spec-first work-distribution landed (no code): magic-wand now states the GPU-throughput / CPU-worker / main-thread-records split, GL stays single-thread with a render-submit thread only after a pinned A/B, network receive/send may be off-thread with ordered apply, and actor rendering must be instanced/batched. performance.md per-phase budgets now sum to <=4.167 ms (they summed to 4.5 ms). server-tick-budget/network/time-and-ordering added the ordered-apply boundary. Changelogs now require a Decision record (problem, rejected alternatives, chosen, falsifiable check) enforced by changelog.py --validate. See docs/changelog/2026-12-06/20261206_0044-performance-work-distribution-specs.md.
+
+## Attempt
+
+### 2026-12-06T00:55:45.197Z — performance-work-distribution
+
+Source: build (build-request-89f93f0babd8:requested)
+Hypothesis: Phase 0 evidence restoration: journal no-drop at the segment cap, real draw-call/triangle counters, and per-window cpu/pagefault/swap/hitch logging so 240fps/60hz can be measured
+Result: unknown
+Files: src/debug/structured-log.cpp, src/game/render-bridge-module.cpp, src/perf/perf-frame.cpp
+Build: build-request-89f93f0babd8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:55:45.627Z — performance-work-distribution
+
+Message: `msg-74d240ec37f1` (build-approval)
+
+Subject: Build approval requested: build-request-89f93f0babd8
+
+Build request build-request-89f93f0babd8 from performance-work-distribution is waiting for a peer decision.
+
+Paths: src/debug/structured-log.cpp, src/game/render-bridge-module.cpp, src/perf/perf-frame.cpp
+Expected seconds: 120
+Why: Phase 0 evidence restoration: journal no-drop at the segment cap, real draw-call/triangle counters, and per-window cpu/pagefault/swap/hitch logging so 240fps/60hz can be measured
+
+Reply with `agent-coord.py build approve build-request-89f93f0babd8` or `agent-coord.py build reject build-request-89f93f0babd8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:56:26.866Z — performance-work-distribution
+
+Message: `msg-4a15a44996a3` (build-approval)
+
+Subject: Build approval requested: build-request-89f93f0babd8
+
+Build request build-request-89f93f0babd8 from performance-work-distribution is waiting for a peer decision.
+
+Paths: src/debug/structured-log.cpp, src/game/render-bridge-module.cpp, src/perf/perf-frame.cpp
+Expected seconds: 120
+Why: Phase 0 evidence restoration: journal no-drop at the segment cap, real draw-call/triangle counters, and per-window cpu/pagefault/swap/hitch logging so 240fps/60hz can be measured
+
+Reply with `agent-coord.py build approve build-request-89f93f0babd8` or `agent-coord.py build reject build-request-89f93f0babd8 --reason "..."`.

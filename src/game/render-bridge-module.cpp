@@ -9,6 +9,30 @@
 #include "game/render-bridge-module.h"
 #include "host/abi/render-capability.h"
 #include "render/render-command.h"
+#include "perf/perf.h"
+
+static int triangleCountFor(mimita::game::render::Primitive mode,
+                            std::int32_t count) {
+    switch (mode) {
+    case mimita::game::render::Primitive::Triangles:
+        return count > 0 ? count / 3 : 0;
+    case mimita::game::render::Primitive::TriangleStrip:
+    case mimita::game::render::Primitive::TriangleFan:
+        return count > 2 ? count - 2 : 0;
+    default:
+        return 0;
+    }
+}
+
+// Render-bridge owns draw submission, so it feeds the perf counters directly.
+// PerfState is reset each frame by Perf::beginFrame; only the GL thread draws.
+static void addDrawCallStats(int instanceCount, int triangleCount) {
+    PerfState& s = Perf::state();
+    if (instanceCount < 1) instanceCount = 1;
+    s.current.totalDrawCalls += 1;
+    s.current.visibleMeshes += instanceCount;
+    if (triangleCount > 0) s.current.visibleTriangles += triangleCount;
+}
 
 namespace mimita::game {
 
@@ -258,12 +282,15 @@ void disableVertexAttribArray(std::uint32_t index) {
 }
 
 void drawArrays(Primitive mode, std::int32_t first, std::int32_t count) {
+    addDrawCallStats(1, triangleCountFor(mode, count));
     const std::int32_t ints[4] = {static_cast<std::int32_t>(mode), first, count, 0};
     submitOp(RenderOp::DrawArrays, 0, 0, 0, nullptr, ints);
 }
 
 void drawArraysInstanced(Primitive mode, std::int32_t first,
                          std::int32_t count, std::int32_t instanceCount) {
+    const int instances = instanceCount > 0 ? instanceCount : 1;
+    addDrawCallStats(instances, triangleCountFor(mode, count) * instances);
     const std::int32_t ints[4] = {static_cast<std::int32_t>(mode), first, count,
                                   instanceCount};
     submitOp(RenderOp::DrawArraysInstanced, 0, 0, 0, nullptr, ints);
@@ -309,6 +336,7 @@ void generateMipmap(TextureTarget target) {
 
 void drawElements(Primitive mode, std::int32_t count, IndexType type,
                   const void* indices) {
+    addDrawCallStats(1, triangleCountFor(mode, count));
     const std::int32_t ints[4] = {
         static_cast<std::int32_t>(mode), static_cast<std::int32_t>(type), count,
         static_cast<std::int32_t>(reinterpret_cast<std::uintptr_t>(indices))};

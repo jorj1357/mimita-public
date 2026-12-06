@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <random>
 #include <unordered_map>
 #include <chrono>
@@ -28,6 +30,7 @@
 #include "effects/effect-part.h"
 #include "entities/player.h"
 #include "game/resident-state-module.h"
+#include "gamemode/arena-ball.h"
 #include "gamemode/map-config.h"
 #include "impact/destructible-world-config.h"
 #include "input/gamepad-input.h"
@@ -62,8 +65,66 @@ static float gVehicleDodgeMaxOverride = -1.0f;
 static float gVehicleDodgePitchAccelOverride = -1.0f;
 static float gVehicleDodgeRollAccelOverride = -1.0f;
 static float gVehicleCancelDampingOverride = -1.0f;
+static int gVehicleEdgeAssistOverride = -1;
+static float gVehicleStickyWallOverride = -1.0f;
 
 constexpr float kDefaultCancelDamping = 20.0f;
+
+struct VehicleBoostFxConfig
+{
+    glm::vec3 color{1.0f, 1.0f, 1.0f};
+    float alpha = 0.9f;
+    float endAlpha = 0.0f;
+    float scale = 0.45f;
+    float halfSize = 0.22f;
+    int spawnIntervalTicks = 2;
+    float soundVolume = 0.9f;
+};
+VehicleBoostFxConfig gVehicleBoostFx;
+std::filesystem::file_time_type gVehicleBoostFxWriteTime{};
+
+void loadVehicleBoostFxConfig()
+{
+    constexpr const char* kPath = "config/effects/vehicle-boost.json";
+    std::error_code ec;
+    const auto writeTime = std::filesystem::last_write_time(kPath, ec);
+    if (!ec && gVehicleBoostFxWriteTime == writeTime)
+        return;
+    std::ifstream file(kPath);
+    if (!file.is_open())
+        return;
+    nlohmann::json root;
+    try
+    {
+        file >> root;
+    }
+    catch (...)
+    {
+        return;
+    }
+    auto read = [&](const char* key, float fallback) {
+        return root.contains(key) && root[key].is_number()
+                   ? static_cast<float>(root[key].get<double>())
+                   : fallback;
+    };
+    if (root.contains("color") && root["color"].is_array() &&
+        root["color"].size() >= 3)
+        gVehicleBoostFx.color = glm::vec3(
+            static_cast<float>(root["color"][0].get<double>()),
+            static_cast<float>(root["color"][1].get<double>()),
+            static_cast<float>(root["color"][2].get<double>()));
+    gVehicleBoostFx.alpha = read("alpha", gVehicleBoostFx.alpha);
+    gVehicleBoostFx.endAlpha = read("endAlpha", gVehicleBoostFx.endAlpha);
+    gVehicleBoostFx.scale = read("scale", gVehicleBoostFx.scale);
+    gVehicleBoostFx.halfSize = read("halfSize", gVehicleBoostFx.halfSize);
+    gVehicleBoostFx.soundVolume =
+        read("soundVolume", gVehicleBoostFx.soundVolume);
+    if (root.contains("spawnIntervalTicks") &&
+        root["spawnIntervalTicks"].is_number_integer())
+        gVehicleBoostFx.spawnIntervalTicks = std::max(
+            1, root["spawnIntervalTicks"].get<int>());
+    gVehicleBoostFxWriteTime = writeTime;
+}
 
 void setVehicleStickyScaleOverride(float scale)
 {
@@ -110,6 +171,26 @@ float vehicleCancelDamping()
 {
     return gVehicleCancelDampingOverride >= 0.0f ? gVehicleCancelDampingOverride
                                                 : kDefaultCancelDamping;
+}
+
+void setVehicleEdgeAssistOverride(int enabled)
+{
+    gVehicleEdgeAssistOverride = enabled;
+}
+
+int vehicleEdgeAssistOverride()
+{
+    return gVehicleEdgeAssistOverride;
+}
+
+void setVehicleStickyWallOverride(float scale)
+{
+    gVehicleStickyWallOverride = scale;
+}
+
+float vehicleStickyWallOverride()
+{
+    return gVehicleStickyWallOverride;
 }
 
 namespace {
@@ -228,6 +309,41 @@ bool groundedWheelSupportPlaneOk(const VehicleState& state)
     for (const VehicleWheelState& wheel : state.wheels)
         if (glm::dot(wheel.contactNormal, average) < 0.985f)
             return false;
+    return true;
+}
+
+// RocketSim treats three wheel contacts as on-ground. A wall landing often has
+// only 2-3 wheels on the surface; requiring all four and a shared plane turned
+// every wall contact into an "edge" and triggered the recovery flip.
+bool groundedWheelWallSupport(const VehicleState& state, int minimumWheels = 2)
+{
+    const int wheelCount = static_cast<int>(state.wheels.size());
+    if (wheelCount <= 0)
+        return false;
+    glm::vec3 normalSum(0.0f);
+    int grounded = 0;
+    for (const VehicleWheelState& wheel : state.wheels)
+    {
+        if (!wheel.grounded)
+            continue;
+        normalSum += wheel.contactNormal;
+        ++grounded;
+    }
+    if (grounded < std::min(minimumWheels, wheelCount))
+        return false;
+    const float length = glm::length(normalSum);
+    if (length < 1.0e-5f)
+        return false;
+    const glm::vec3 average = normalSum / length;
+    if (std::fabs(average.z) >= 0.70f)
+        return false; // floor/ceiling already handled by the plane check
+    for (const VehicleWheelState& wheel : state.wheels)
+    {
+        if (!wheel.grounded)
+            continue;
+        if (glm::dot(wheel.contactNormal, average) < 0.90f)
+            return false;
+    }
     return true;
 }
 
@@ -658,12 +774,14 @@ VehicleSystem& VehicleSystem::instance()
 
 bool VehicleSystem::loadConfig(const std::string& directory)
 {
+    loadVehicleBoostFxConfig();
     VehicleProfileRegistry::instance().loadDirectory("config/vehicle-profiles");
     return VehicleConfigRegistry::instance().loadDirectory(directory);
 }
 
 bool VehicleSystem::pollReload()
 {
+    loadVehicleBoostFxConfig();
     const bool profilesChanged =
         VehicleProfileRegistry::instance().pollReload();
     const bool templatesChanged =
@@ -2018,23 +2136,78 @@ bool VehicleSystem::pollLocalBallCam(const VehicleState& state, uint32_t tick)
 bool VehicleSystem::requestArenaBallPass(uint32_t vehicleId,
                                          const char* source, uint32_t tick)
 {
+    VehicleState* state = find(vehicleId);
+    PhysicalEntity* car =
+        state ? PhysicalEntitySystem::instance().find(state->entityId) : nullptr;
+    const glm::vec3 carPosition =
+        car ? glm::vec3(car->transform[3]) : glm::vec3(0.0f);
+    const glm::vec3 carVelocity = car ? car->velocity : glm::vec3(0.0f);
+    // Send the request-time pose and velocity, not just a bare command. The
+    // server plans from this state so a later packet arrival cannot change the
+    // pass target. The client plans the same pass locally for immediate feel;
+    // the server remains authoritative.
+    char command[256];
+    std::snprintf(command, sizeof(command),
+                  "va_ball_pass %u %.6f %.6f %.6f %.6f %.6f %.6f",
+                  static_cast<unsigned>(tick), carPosition.x, carPosition.y,
+                  carPosition.z, carVelocity.x, carVelocity.y,
+                  carVelocity.z);
     bool sent = false;
     if (::mimita::game::mpContextPtr() &&
         ::mimita::game::mpContextPtr()->active)
     {
         MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
-                                       "va_ball_pass");
+                                       command);
         sent = true;
     }
+
+    glm::vec3 predictedBefore(0.0f);
+    glm::vec3 predictedAfter(0.0f);
+    if (PhysicalEntity* ball = ArenaBall::find())
+    {
+        predictedBefore = ball->velocity;
+        const ArenaBall::BallPassPlan plan = ArenaBall::planPass(
+            glm::vec3(ball->transform[3]), carPosition, carVelocity);
+        ball->velocity = plan.velocity;
+        ball->angularVelocity = plan.spin;
+        ball->sleeping = false;
+        ball->sleepTicks = 0;
+        ball->sleepAnchorValid = false;
+        predictedAfter = ball->velocity;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.pass.predict", std::to_string(ball->networkId),
+            "client predicted the request-time pass locally", tick,
+            {{"vehicle_id", vehicleId},
+             {"request_tick", tick},
+             {"request_car_position",
+              {carPosition.x, carPosition.y, carPosition.z}},
+             {"request_car_velocity",
+              {carVelocity.x, carVelocity.y, carVelocity.z}},
+             {"velocity_before",
+              {predictedBefore.x, predictedBefore.y, predictedBefore.z}},
+             {"velocity_after",
+              {predictedAfter.x, predictedAfter.y, predictedAfter.z}},
+             {"speed_mps", plan.speed},
+             {"target", {plan.target.x, plan.target.y, plan.target.z}}},
+            __FILE__, __LINE__, __func__);
+    }
+
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Physics, StructuredLevel::Important,
         "vehicle.ballpass.request", std::to_string(vehicleId),
-        sent ? "client requested a server ball pass"
+        sent ? "client requested a server ball pass with request-time pose"
              : "ball pass requested without an active server",
         tick,
         {{"vehicle_id", vehicleId},
          {"source", source ? source : ""},
-         {"server_active", sent}},
+         {"server_active", sent},
+         {"request_tick", tick},
+         {"request_car_position",
+          {carPosition.x, carPosition.y, carPosition.z}},
+         {"request_car_velocity",
+          {carVelocity.x, carVelocity.y, carVelocity.z}},
+         {"local_prediction", predictedAfter != glm::vec3(0.0f)}},
         __FILE__, __LINE__, __func__);
     return sent;
 }
@@ -2707,6 +2880,16 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     // moved the car.
     const float realThrottle =
         boosting ? 1.0f : std::clamp(state.throttle - state.brake, -1.0f, 1.0f);
+    // Update the analog handbrake before friction. RocketSim ramps it at 5/s
+    // up and 2/s down; the wheel friction must see this tick's value, not the
+    // previous tick's.
+    {
+        const float hbRate = state.powerslide
+                                 ? profile.ground.powerslideRisePerSecond
+                                 : -profile.ground.powerslideFallPerSecond;
+        state.handbrakeVal =
+            std::clamp(state.handbrakeVal + hbRate * dt, 0.0f, 1.0f);
+    }
     const float driveScale = mimita::rl::curve(
         mimita::rl::kDriveSpeedTorque,
         std::fabs(glm::dot(entity->velocity, forward)));
@@ -2823,13 +3006,29 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 (std::fabs(along) + std::fabs(side) + 1e-4f);
         float lateral = mimita::rl::curve(
             mimita::rl::kLateralFriction, curveInput);
+        float longitudinal = 1.0f;
         if (std::fabs(realThrottle) <= 0.05f)
-            lateral *= mimita::rl::curve(
+        {
+            const float nonSticky = mimita::rl::curve(
                 mimita::rl::kNonStickyFriction, c.normal.z);
-        // R1/powerslide is a lateral-grip modifier, not a brake. The old
-        // handbrake term applied braking decel and made a held R1 stop the car.
-        if (state.handbrake > 0.5f || state.powerslide)
-            lateral *= std::max(profile.powerslide.gripScale, 0.0f);
+            lateral *= nonSticky;
+            longitudinal *= nonSticky;
+        }
+        // RocketSim handbrake factors. The old code used a constant lateral
+        // gripScale and left the long axis untouched, which produced a spin
+        // instead of a controlled 180.
+        const float handbrakeAmount =
+            std::clamp(state.handbrakeVal, 0.0f, 1.0f);
+        if (handbrakeAmount > 0.0f)
+        {
+            const float latFactor = mimita::rl::curve(
+                mimita::rl::kHandbrakeLatFrictionFactor, curveInput);
+            const float longFactor = mimita::rl::curve(
+                mimita::rl::kHandbrakeLongFrictionFactor, curveInput);
+            lateral *= (latFactor - 1.0f) * handbrakeAmount + 1.0f;
+            longitudinal *=
+                (longFactor - 1.0f) * handbrakeAmount + 1.0f;
+        }
 
         // Apply at the contact point projected to the COM height. This is the
         // RL trick that removes the rolling torque, so no attitude lock is
@@ -2874,7 +3073,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 std::fabs(along) / std::max(dt, 1e-5f));
             accel = -std::copysign(coast, along);
         }
-        driveDeltas[i] = driveDir * (accel * dt);
+        driveDeltas[i] = driveDir * (accel * longitudinal * dt);
 
         // Visual wheel spin follows the contact speed.
         wheel.spinVelocity = along / std::max(ws.radius, 0.01f);
@@ -2883,6 +3082,26 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             wheel.spinAngle -= 2.0f * kPi;
         else if (wheel.spinAngle < -2.0f * kPi)
             wheel.spinAngle += 2.0f * kPi;
+    }
+
+    // Publish wheel support to the shared chassis contact solve. The suspension
+    // owns a wheel-supported surface; the chassis must not take the same
+    // contact and bounce/stop the car.
+    {
+        int groundedWheels = 0;
+        glm::vec3 normalSum(0.0f);
+        for (int i = 0; i < count; ++i)
+        {
+            if (!state.wheels[i].grounded)
+                continue;
+            ++groundedWheels;
+            normalSum += state.wheels[i].contactNormal;
+        }
+        entity->vehicleWheelContacts = groundedWheels;
+        entity->vehicleWheelContactNormal =
+            glm::dot(normalSum, normalSum) > 1e-8f
+                ? glm::normalize(normalSum)
+                : glm::vec3(0.0f, 0.0f, 1.0f);
     }
 
     // Apply phase: every wheel's forces were computed from the same pre-force
@@ -2907,6 +3126,27 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                                        frictionPoints[i]);
         if (glm::dot(driveDeltas[i], driveDeltas[i]) > 1e-12f)
             entity->velocity += driveDeltas[i];
+    }
+
+    // Bounded wheel-contact evidence for wall landings. The per-wheel ray data
+    // is the first thing to inspect when a visually flush wall contact is not
+    // counted as a landing.
+    const uint64_t wheelTick =
+        PhysicalEntitySystem::instance().simulationTick();
+    if (wheelTick % 30u == 0u)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.wheel.contact", std::to_string(state.id),
+            "per-wheel ray and suspension contact", wheelTick,
+            {{"vehicle_id", state.id},
+             {"profile", profile.id},
+             {"candidate_count", candidates.size()},
+             {"wheel_count", count},
+             {"grounded_wheels", entity->vehicleWheelContacts},
+             {"chassis_contact", entity->lastContactedWorld},
+             {"wheels", wheelContactRecords(state)}},
+            __FILE__, __LINE__, __func__);
     }
 }
 } // namespace
@@ -2946,6 +3186,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     const uint64_t tick =
         PhysicalEntitySystem::instance().simulationTick();
     const float tickScale = dt * 60.0f;
+    const VehicleSpec* spec =
+        VehicleConfigRegistry::instance().find(state.templateId);
 
     int grounded = 0;
     for (const VehicleWheelState& wheel : state.wheels)
@@ -3001,6 +3243,85 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // roof/chassis-supported car can still right itself.
     const bool wheelContact = wheelCount > 0 && grounded > 0;
     const bool supported = wheelContact || entity.lastContactedWorld;
+    // Bounded contact transitions. These answer "which part touched first" and
+    // "were the wheels grounded" from the journal without the creator
+    // explaining the run.
+    {
+        static std::unordered_map<uint32_t, bool> sWasGrounded;
+        static std::unordered_map<uint32_t, bool> sWasWheelContact;
+        bool& wasGrounded = sWasGrounded[state.id];
+        bool& wasWheel = sWasWheelContact[state.id];
+        if (onGround != wasGrounded || wheelContact != wasWheel)
+        {
+            const float normalZ = entity.lastContactNormal.z;
+            const char* surface = !entity.lastContactedWorld
+                                      ? "air"
+                                      : (normalZ > 0.7f
+                                             ? "floor"
+                                             : (normalZ < -0.7f ? "ceiling"
+                                                                : "wall"));
+            int contactMask = 0;
+            for (int i = 0; i < wheelCount; ++i)
+                if (state.wheels[static_cast<size_t>(i)].grounded)
+                    contactMask |= (1 << i);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.grounded", std::to_string(state.id),
+                "grounded/support transition", tick,
+                {{"vehicle_id", state.id},
+                 {"wheel_mask", contactMask},
+                 {"wheels_contact", grounded},
+                 {"wheel_contact", wheelContact},
+                 {"on_ground", onGround},
+                 {"supported", supported},
+                 {"last_contact_normal",
+                  {entity.lastContactNormal.x, entity.lastContactNormal.y,
+                   entity.lastContactNormal.z}},
+                 {"surface", surface},
+                 {"velocity",
+                  {entity.velocity.x, entity.velocity.y, entity.velocity.z}},
+                 {"tick", tick}},
+                __FILE__, __LINE__, __func__);
+            if (onGround && !wasGrounded)
+            {
+                int firstWheel = -1;
+                for (int i = 0; i < wheelCount; ++i)
+                    if ((state.wheelMask & (1 << i)) != 0)
+                    {
+                        firstWheel = i;
+                        break;
+                    }
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.contact.first", std::to_string(state.id),
+                    "first contact of a landing", tick,
+                    {{"vehicle_id", state.id},
+                     {"first_part",
+                      firstWheel >= 0 ? "wheel" : "chassis"},
+                     {"first_wheel", firstWheel},
+                     {"wheel_mask", state.wheelMask},
+                     {"wheels_contact", grounded},
+                     {"contact_parts",
+                      contactPartsLabel(grounded, wheelCount)},
+                     {"supported", supported},
+                     {"surface", surface},
+                     {"last_contact_normal",
+                      {entity.lastContactNormal.x,
+                       entity.lastContactNormal.y,
+                       entity.lastContactNormal.z}},
+                     {"position",
+                      {entity.transform[3].x, entity.transform[3].y,
+                       entity.transform[3].z}},
+                     {"velocity",
+                      {entity.velocity.x, entity.velocity.y,
+                       entity.velocity.z}},
+                     {"wheels", wheelContactRecords(state)}},
+                    __FILE__, __LINE__, __func__);
+            }
+            wasGrounded = onGround;
+            wasWheel = wheelContact;
+        }
+    }
     // While an upright car has wheels on a floor-like surface, the suspension
     // owns floor/slope support; the shared chassis solver filters upward-normal
     // contacts. On walls, ceilings and inverted corner seams the wheels do not
@@ -3106,15 +3427,40 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         {
             ++state.flipResetCount;
             state.lastFlipResetTick = tick;
+            glm::vec3 baseLocal(0.0f);
+            if (spec)
+            {
+                for (const VehicleWheelSpec& wheel : spec->wheels)
+                    baseLocal += wheel.hub;
+                if (!spec->wheels.empty())
+                    baseLocal /= static_cast<float>(spec->wheels.size());
+                baseLocal.z = spec->collisionCenter.z -
+                              spec->collisionHalfExtents.z + 0.02f;
+            }
+            const glm::vec3 resetPos =
+                glm::vec3(entity.transform * glm::vec4(baseLocal, 1.0f));
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Physics, StructuredLevel::Important,
                 "vehicle.flip.reset", std::to_string(state.id),
                 "all four wheels touched the ball: aerial flip restored", tick,
                 {{"vehicle_id", state.id},
                  {"profile", profile.id},
+                 {"source", "ball_reset"},
+                 {"color", {1, 255, 1}},
+                 {"sound", "vehicle/flip_reset"},
+                 {"position", {resetPos.x, resetPos.y, resetPos.z}},
+                 {"wheel_mask", state.wheelMask},
                  {"flip_resets", state.flipResetCount},
                  {"height_m", entity.transform[3].z}},
                 __FILE__, __LINE__, __func__);
+            if (state.localDriver && !mServerProcess)
+            {
+                vehicleFeedbackSound("vehicle/flip_reset", resetPos, 0.8f);
+                vehicleFeedbackBurst(resetPos, glm::vec3(1.0f / 255.0f, 1.0f,
+                                                          1.0f / 255.0f),
+                                     0.34f, 0.22f, false,
+                                     "vehicle_flip_reset_fx");
+            }
         }
     }
 
@@ -3217,6 +3563,37 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                 state.hasFlipped = true;
                 state.isFlipping = true;
                 state.flipTimer = 0.0f;
+                // The dark green flip-available sphere consumes on the dodge
+                // itself, not on a later indicator transition. A landing
+                // between arm and dodge must not swallow the use evidence.
+                if (state.localDriver && !mServerProcess && spec)
+                {
+                    glm::vec3 baseLocal(0.0f);
+                    for (const VehicleWheelSpec& wheel : spec->wheels)
+                        baseLocal += wheel.hub;
+                    if (!spec->wheels.empty())
+                        baseLocal /= static_cast<float>(spec->wheels.size());
+                    baseLocal.z = spec->collisionCenter.z -
+                                  spec->collisionHalfExtents.z + 0.02f;
+                    const glm::vec3 usedPos = glm::vec3(
+                        entity.transform * glm::vec4(baseLocal, 1.0f));
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics, StructuredLevel::Important,
+                        "vehicle.flip.used", std::to_string(state.id),
+                        "dark green flip-available indicator consumed", tick,
+                        {{"vehicle_id", state.id},
+                         {"source", "dodge"},
+                         {"color", {1, 123, 1}},
+                         {"sound", "vehicle/dodge"},
+                         {"position", {usedPos.x, usedPos.y, usedPos.z}},
+                         {"wheel_mask", state.wheelMask}},
+                        __FILE__, __LINE__, __func__);
+                    vehicleFeedbackBurst(
+                        usedPos,
+                        glm::vec3(1.0f / 255.0f, 123.0f / 255.0f,
+                                  1.0f / 255.0f),
+                        0.30f, 0.18f, false, "vehicle_flip_used_fx");
+                }
                 state.flipRotationRad = 0.0f;
                 state.flipCancelLogged = false;
                 // Flip cancel is car-relative: remember the stick direction in
@@ -3308,6 +3685,18 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                       {state.dodgeWorldDir.x, state.dodgeWorldDir.y,
                        state.dodgeWorldDir.z}}},
                     __FILE__, __LINE__, __func__);
+                if (state.localDriver && !mServerProcess)
+                {
+                    // Creator decision: every dodge flashes bright red for
+                    // about one tick and plays the dodge sound at the start,
+                    // not at the end of the torque window.
+                    const glm::vec3 fxPos = com;
+                    vehicleFeedbackSound("vehicle/dodge", fxPos, 0.75f);
+                    vehicleFeedbackBurst(
+                        fxPos,
+                        glm::vec3(1.0f, 1.0f / 255.0f, 1.0f / 255.0f),
+                        0.30f, 1.0f / 120.0f, false, "vehicle_dodge_fx");
+                }
             }
             else
             {
@@ -3347,6 +3736,110 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"jump_count", state.jumpCount},
                  {"air_time_since_jump", state.airTimeSinceJump},
                  {"window_seconds", profile.jump.doubleJumpWindowSeconds}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
+
+    // Creator decision: the dark green flip-available indicator lives at the
+    // base of the car between the wheels while a flip is available. Refresh a
+    // one-tick sphere each 120 Hz tick and explode it when the flip is used.
+    if (state.localDriver && !mServerProcess)
+    {
+        static std::unordered_map<uint32_t, bool> sFlipIndicatorActive;
+        static std::unordered_map<uint32_t, glm::vec3> sFlipIndicatorPos;
+        const bool flipAvailable =
+            !onGround && !state.hasFlipped && state.jumpCount < 2 &&
+            !state.isFlipping;
+        glm::vec3 baseLocal(0.0f);
+        if (spec)
+        {
+            for (const VehicleWheelSpec& wheel : spec->wheels)
+                baseLocal += wheel.hub;
+            if (!spec->wheels.empty())
+                baseLocal /= static_cast<float>(spec->wheels.size());
+            baseLocal.z = spec->collisionCenter.z -
+                          spec->collisionHalfExtents.z + 0.02f;
+        }
+        const glm::vec3 basePos =
+            glm::vec3(entity.transform * glm::vec4(baseLocal, 1.0f));
+        bool& active = sFlipIndicatorActive[state.id];
+        if (flipAvailable)
+        {
+            if (!active)
+            {
+                active = true;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.flip.available", std::to_string(state.id),
+                    "dark green flip-available indicator armed", tick,
+                    {{"vehicle_id", state.id},
+                     {"source", "surface_leave"},
+                     {"color", {1, 123, 1}},
+                     {"sound", "vehicle/flip_available"},
+                     {"position", {basePos.x, basePos.y, basePos.z}},
+                     {"wheel_mask", state.wheelMask},
+                     {"jump_count", state.jumpCount}},
+                    __FILE__, __LINE__, __func__);
+                vehicleFeedbackSound("vehicle/flip_available", basePos, 0.55f);
+            }
+            sFlipIndicatorPos[state.id] = basePos;
+            if (EffectPart* fx = EffectPartSystem::instance().spawnCustom(
+                    basePos,
+                    glm::vec3(1.0f / 255.0f, 123.0f / 255.0f,
+                              1.0f / 255.0f),
+                    0.06f, "vehicle_flip_available_fx"))
+            {
+                fx->billboardText = false;
+                fx->scale = 0.16f;
+                fx->endScale = 0.12f;
+                fx->halfSize = glm::vec3(0.08f);
+                fx->alpha = 0.85f;
+                fx->endAlpha = 0.0f;
+                fx->useEndAlpha = true;
+            }
+        }
+        else if (active)
+        {
+            // The dodge-start owner emits vehicle.flip.used and the explosion;
+            // this block only stops refreshing the live indicator.
+            active = false;
+        }
+    }
+
+    // One bounded summary per second so a run can be read without aggregating
+    // hundreds of per-tick rows.
+    if (state.localDriver)
+    {
+        static auto sLastSummary = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration<double>(now - sLastSummary).count() >= 1.0)
+        {
+            sLastSummary = now;
+            const float normalZ = entity.lastContactNormal.z;
+            const char* surface = !entity.lastContactedWorld
+                                      ? "air"
+                                      : (normalZ > 0.7f
+                                             ? "floor"
+                                             : (normalZ < -0.7f ? "ceiling"
+                                                                : "wall"));
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.summary", std::to_string(state.id),
+                "one-second vehicle physics summary", tick,
+                {{"vehicle_id", state.id},
+                 {"profile", profile.id},
+                 {"wheel_mask", state.wheelMask},
+                 {"wheels_contact", grounded},
+                 {"on_ground", onGround},
+                 {"supported", supported},
+                 {"surface", surface},
+                 {"speed_mps", glm::length(entity.velocity)},
+                 {"angular_speed_rad_s",
+                  glm::length(entity.angularVelocity)},
+                 {"position",
+                  {entity.transform[3].x, entity.transform[3].y,
+                   entity.transform[3].z}},
+                 {"tick", tick}},
                 __FILE__, __LINE__, __func__);
         }
     }
@@ -3434,8 +3927,12 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         float scale = gVehicleStickyScaleOverride >= 0.0f
                           ? gVehicleStickyScaleOverride
                           : profile.settle.stickyForceGravityScale;
+        const float wallScale =
+            gVehicleStickyWallOverride >= 0.0f
+                ? gVehicleStickyWallOverride
+                : profile.settle.stickyWallGravityScale;
         if (fullStick)
-            scale += 1.5f * (1.0f - std::fabs(groundUp.z));
+            scale += wallScale * (1.0f - std::fabs(groundUp.z));
         // Speed-gated adhesion: wall/ceiling grip fades below ~10 m/s and is
         // gone below ~5 m/s, so a slow car peels off instead of sticking.
         // RocketSim has no speed fade: the sticky force is present while a
@@ -3499,8 +3996,13 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                            ? gVehicleStickyScaleOverride
                            : profile.settle.stickyForceGravityScale) *
                       0.5f;
+        const float wallScale =
+            gVehicleStickyWallOverride >= 0.0f
+                ? gVehicleStickyWallOverride
+                : profile.settle.stickyWallGravityScale;
         if (fullStick)
-            scale += 0.75f * (1.0f - std::fabs(normal.z));
+            scale += 0.5f * wallScale *
+                     (1.0f - std::fabs(normal.z));
         applyPhysicalEntityImpulse(
             entity, -normal * (scale * gravity * mass * dt), com);
         if (tick > state.lastStickyLogTick + 15u)
@@ -3673,31 +4175,35 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             if (state.localDriver && !mServerProcess)
             {
                 const glm::vec3 fxPos(entity.transform[3]);
-                vehicleFeedbackSound("vehicle/boost", fxPos, 0.9f);
+                vehicleFeedbackSound("vehicle/boost", fxPos,
+                                     gVehicleBoostFx.soundVolume);
                 vehicleFeedbackBurst(
                     fxPos - state.orientation * glm::vec3(0.8f, 0.0f, 0.0f),
-                    glm::vec3(1.0f, 0.55f, 0.10f), 0.40f, 0.22f, false,
-                    "vehicle_boost_fx");
+                    gVehicleBoostFx.color, gVehicleBoostFx.scale * 0.9f,
+                    0.22f, false, "vehicle_boost_fx");
             }
         }
-        // White boost orb behind the car while boost is held.
-        if (state.localDriver && !mServerProcess && (tick & 1u) == 0u)
+        // Boost orb behind the car while boost is held. Visual values live in
+        // config/effects/vehicle-boost.json and hot reload.
+        if (state.localDriver && !mServerProcess &&
+            (tick % static_cast<uint64_t>(
+                 std::max(1, gVehicleBoostFx.spawnIntervalTicks))) == 0u)
         {
             const glm::vec3 behind =
                 glm::vec3(entity.transform[3]) -
                 state.orientation * glm::vec3(0.95f, 0.0f, 0.0f) +
                 state.orientation * glm::vec3(0.0f, 0.0f, 0.12f);
             if (EffectPart* fx = EffectPartSystem::instance().spawnCustom(
-                    behind, glm::vec3(1.0f, 1.0f, 1.0f), 0.10f,
+                    behind, gVehicleBoostFx.color, 0.10f,
                     "vehicle_boost_sphere"))
             {
                 // A sphere, not the label text. spawnCustom defaults to a
                 // billboard, which is why "vehicle_boost_sphere" was visible.
                 fx->billboardText = false;
-                fx->scale = 0.45f;
-                fx->halfSize = glm::vec3(0.22f);
-                fx->alpha = 0.9f;
-                fx->endAlpha = 0.0f;
+                fx->scale = gVehicleBoostFx.scale;
+                fx->halfSize = glm::vec3(gVehicleBoostFx.halfSize);
+                fx->alpha = gVehicleBoostFx.alpha;
+                fx->endAlpha = gVehicleBoostFx.endAlpha;
                 fx->useEndAlpha = true;
             }
         }
@@ -3826,11 +4332,6 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"flip_seconds", profile.flip.torqueSeconds},
                  {"angular_speed", glm::length(entity.angularVelocity)}},
                 __FILE__, __LINE__, __func__);
-            if (state.localDriver && !mServerProcess)
-            {
-                vehicleFeedbackSound("vehicle/dodge",
-                                     glm::vec3(entity.transform[3]), 0.75f);
-            }
         }
         else
         {
@@ -4058,12 +4559,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         if (profile.rocketsimModel)
         {
             // The RocketSim wheel model owns drive, brake, coast and the wall
-            // tangent force; only the powerslide ramp remains here.
-            const float rate = state.powerslide
-                                   ? profile.ground.powerslideRisePerSecond
-                                   : -profile.ground.powerslideFallPerSecond;
-            state.handbrakeVal =
-                std::clamp(state.handbrakeVal + rate * dt, 0.0f, 1.0f);
+            // tangent force; the analog handbrake is ramped before friction in
+            // rlParityWheels.
             state.handbrake = state.handbrakeVal;
         }
         else
@@ -4824,8 +5321,10 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         // a car parked on a ramp or a wall-transition fillet is resting on its
         // wheels, not on an edge. Only a body that is actually leaning on the
         // chassis (fewer than all wheels, not flat on its roof) needs the hop.
-        const bool upright = state.wheelMask == fullMask &&
-                             groundedWheelSupportPlaneOk(state);
+        const bool upright =
+            (state.wheelMask == fullMask &&
+             groundedWheelSupportPlaneOk(state)) ||
+            groundedWheelWallSupport(state);
         const bool roof = up.z < -0.90f;
         const bool supported = state.wheelMask != 0 || grounded > 0 ||
                                entity.lastContactedWorld || entity.sleeping;
@@ -4835,7 +5334,11 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         const bool rocking = restSpeed < 2.5f && restAngular < 3.0f;
         const bool cooldownReady =
             tick >= state.sideRecoveryCooldownUntilTick;
-        if (profile.settle.manualRightingEnabled && supported && rocking &&
+        const bool edgeAssistEnabled =
+            gVehicleEdgeAssistOverride >= 0
+                ? gVehicleEdgeAssistOverride != 0
+                : profile.settle.manualRightingEnabled;
+        if (edgeAssistEnabled && supported && rocking &&
             cooldownReady && !upright && !roof)
             ++state.sideRestTicks;
         else
@@ -4843,7 +5346,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             state.sideRestTicks = 0;
             state.sideRecoveryLogged = false;
         }
-        if (profile.settle.manualRightingEnabled &&
+        if (edgeAssistEnabled &&
             state.sideRestTicks >= kRecoveryRestTicks)
         {
             // Choose the nearest stable face. Rotating the car's up toward the
@@ -4888,6 +5391,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"speed_mps", restSpeed},
                  {"angular_speed", restAngular},
                  {"rocking", rocking},
+                 {"edge_assist_enabled", edgeAssistEnabled},
                  {"rest_ticks", kRecoveryRestTicks},
                  {"cooldown_ticks", kRecoveryCooldownTicks},
                  {"cooldown_until_tick",
@@ -4995,8 +5499,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                         landingPenetration,
                         std::max(0.0f, -wheel.suspensionLength));
             const float landingSpread = groundedWheelZSpread(state);
+            const bool wallSupport = groundedWheelWallSupport(state);
             const bool landingPlaneOk =
-                groundedWheelSupportPlaneOk(state);
+                groundedWheelSupportPlaneOk(state) || wallSupport;
             const bool roofLanding = grounded == 0 && up.z < -0.90f;
             const bool edgeLanding = !roofLanding && !landingPlaneOk;
             const char* landingParts =
@@ -5017,6 +5522,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                                   up.z, -1.0f, 1.0f)))},
                  {"wheel_mask", state.wheelMask},
                  {"wheels_contact", grounded},
+                 {"wall_support", wallSupport},
+                 {"wheel_count", wheelCount},
                  {"settled_on_wheels",
                   up.z > 0.95f && grounded == wheelCount &&
                       landingPlaneOk},
@@ -5362,6 +5869,10 @@ void VehicleSystem::update(float dt, const World& world)
             VehicleConfigRegistry::instance().find(state.templateId);
         if (!entity || !spec)
             continue;
+
+        // The client ball may resolve against the local predicted chassis and
+        // the server authoritative chassis, never a server-mirror copy.
+        entity->vehicleBallCollisionOwner = !state.serverMirror;
 
         containArenaVehicle(state, *entity,
                             PhysicalEntitySystem::instance().simulationTick());
@@ -5974,25 +6485,37 @@ void VehicleSystem::update(float dt, const World& world)
                             hitDistance, hitNormal, &hitTriangle))
                     {
                         const float gap = hitDistance - extent - 0.005f;
-                        if (gap > 0.0f && gap < stepDistance)
+                        const float intoSurface =
+                            -glm::dot(entity->velocity, hitNormal);
+                        // RocketSim/Bullet let the contact manifold resolve the
+                        // approach. The old swept normal cap deleted real speed
+                        // (run 20261205_215401_01: 67 drops, all sweep_normal,
+                        // e.g. 22.9 -> 4.4 m/s with a 0.02-0.09 m gap). Keep
+                        // the sweep as evidence only; a penetration is a
+                        // manifold/contact defect, not a reason to cap velocity.
+                        if (gap > 0.0f && gap < stepDistance &&
+                            intoSurface > 0.0f &&
+                            glm::dot(dir, hitNormal) < -0.05f)
                         {
-                            entity->velocity = dir * (gap / (1.0f / 120.0f));
                             static uint64_t sLastSweepLogTick = 0;
-                            if (simulationTick > sLastSweepLogTick + 60u)
+                            if (simulationTick > sLastSweepLogTick + 120u)
                             {
                                 sLastSweepLogTick = simulationTick;
                                 StructuredLogger::instance().writeEvent(
                                     StructuredCategory::Physics,
                                     StructuredLevel::Important,
-                                    "vehicle.sweep.clamp",
+                                    "vehicle.sweep.near",
                                     std::to_string(state.id),
-                                    "swept chassis capped to the free gap",
+                                    "swept chassis ray saw a surface; manifold owns the response",
                                     simulationTick,
                                     {{"vehicle_id", state.id},
                                      {"gap_m", gap},
                                      {"step_m", stepDistance},
-                                     {"speed_before", speed},
-                                     {"speed_after", gap / (1.0f / 120.0f)},
+                                     {"speed", speed},
+                                     {"normal_speed", intoSurface},
+                                     {"normal", {hitNormal.x,
+                                                 hitNormal.y,
+                                                 hitNormal.z}},
                                      {"triangle", hitTriangle}},
                                     __FILE__, __LINE__, __func__);
                             }

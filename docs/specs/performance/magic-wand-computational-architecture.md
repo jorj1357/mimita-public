@@ -157,6 +157,33 @@ The vocabulary is intentional:
   and a small worker pool. Each is named, budgeted, and stoppable.
 - Reload replaces *data*, not threads. Any lifecycle that would create a thread
   MUST instead reuse the existing owner.
+- The GL context stays owned by exactly one thread. A render-submit thread is a
+  recorded Decision, not an incidental addition; GL calls from any other thread
+  MUST be refused and logged.
+
+### Work distribution — GPU, CPU workers, and the main thread
+
+Every frame MUST assign work to the engine that does it best, so frame time is
+the slowest lane rather than the sum of every lane.
+
+- **GPU** owns throughput work: per-vertex/per-fragment transforms, skinning,
+  outline passes, particles/decals, and static or instanced world geometry. The
+  GPU MUST NOT own branching game logic. GPU offload is a falsifiable claim: a
+  prototype MUST show a measured CPU reduction before it is adopted.
+- **CPU workers** own parallel non-GL work: animation pose evaluation,
+  visibility/culling preparation, asset decode, and network receive/parse and
+  serialize/send.
+- **The main thread** MUST only take input, run game logic, and record draw
+  commands. It MUST NOT block on asset I/O, shader compilation, GPU readback, or
+  file-system stat calls.
+- Actor rendering MUST be batched or instanced by mesh where the actor is an
+  articulated rigid-part model. Per-part, per-actor immediate draws are a defect.
+- Network packet receive/parse and serialize/send MAY run off the main thread.
+  All authoritative state mutation MUST apply in deterministic tick order on the
+  sim thread; workers return immutable results for ordered validation.
+- The fixed thread set MAY add a render-submit thread only after a pinned A/B
+  shows the main lane cannot meet the frame budget with GPU and `Swap` measured.
+  The thread set MUST NOT grow across a generation reload.
 
 ### Builds
 
@@ -278,3 +305,23 @@ Observable facts that must become true:
 - Does not promise a date, effort, or staffing level.
 - Does not decide gameplay semantics; domain specs own those.
 - Does not permit disabling features to meet a budget.
+
+## Decision log
+
+- 2026-12-06 — Frame work is distributed by lane: GPU for throughput, CPU
+  workers for parallel non-GL work, and the main thread only records commands.
+  Rationale: run `20261205_235042` measured ~10-16 ms of main-thread CPU against
+  a 4.167 ms gate while the GPU was ~1 ms idle, and one thread was both the
+  renderer and the game loop. Context: `ctx-a3f94c7c9b85`,
+  `ctx-23ee46f5b779`.
+- 2026-12-06 — GL stays on one thread; a render-submit thread is only added
+  after a pinned A/B proves the main lane cannot meet the budget. Rationale: the
+  host refuses GL from non-owner threads, and present/GPU is only ~1-2 ms, so
+  reducing work comes first. Context: `ctx-b1a0687b22d3`.
+- 2026-12-06 — Network receive/parse and serialize/send may run off the main
+  thread, but authoritative state applies in deterministic tick order on the sim
+  thread. Rationale: preserve determinism while removing socket work from the
+  frame. Context: `ctx-9bb848f71f7c`.
+- 2026-12-06 — Actor rendering MUST be instanced/batched by mesh for rigid-part
+  actors. Rationale: per-part per-actor draws dominated the client frame cost.
+  Context: `ctx-a3f94c7c9b85`, `ctx-0211b4e410ad`.

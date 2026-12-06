@@ -818,76 +818,92 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
-    if (commandStr == "va_ball_pass")
+    if (commandStr.rfind("va_ball_pass", 0) == 0)
     {
         VehicleState* vehicle =
             VehicleSystem::instance().find(it->second.seatedVehicleId);
         PhysicalEntity* car =
             vehicle ? PhysicalEntitySystem::instance().find(vehicle->entityId)
                     : nullptr;
-        PhysicalEntity* ball = nullptr;
-        for (PhysicalEntity& candidate :
-             PhysicalEntitySystem::instance().entities())
-            if (candidate.persistenceId == "arena-ball")
-            {
-                ball = &candidate;
-                break;
-            }
+        PhysicalEntity* ball = ArenaBall::find();
         if (!car || !ball)
         {
             ack(false, "rejected: no car or arena ball");
             return;
         }
-        const glm::vec3 carPosition(car->transform[3]);
+        // The client sends the pose/velocity it held when the pass was
+        // requested. The server computes from that request-time state, not the
+        // later state after the packet arrives, so client and server can plan
+        // the same pass. No pose is ever moved.
+        uint32_t requestTick = 0;
+        float px = 0.0f, py = 0.0f, pz = 0.0f;
+        float vx = 0.0f, vy = 0.0f, vz = 0.0f;
+        const int parsed = std::sscanf(
+            commandStr.c_str(), "va_ball_pass %u %f %f %f %f %f %f",
+            &requestTick, &px, &py, &pz, &vx, &vy, &vz);
+        const bool hasRequestPose = parsed == 7;
+        const glm::vec3 serverCarPosition(car->transform[3]);
+        const glm::vec3 serverCarVelocity(car->velocity);
+        const glm::vec3 requestCarPosition =
+            hasRequestPose ? glm::vec3(px, py, pz) : serverCarPosition;
+        const glm::vec3 requestCarVelocity =
+            hasRequestPose ? glm::vec3(vx, vy, vz) : serverCarVelocity;
         const glm::vec3 ballPosition(ball->transform[3]);
-        // Predictive pass: lead the car's current velocity so the ball arrives
-        // where the car is going, not where it is. Faster car / farther target
-        // means a harder pass, slower / closer means a softer one.
-        const glm::vec3 carVelocity(car->velocity.x, car->velocity.y, 0.0f);
-        const float leadSeconds = 0.45f;
-        const glm::vec3 target =
-            carPosition + carVelocity * leadSeconds;
-        glm::vec3 delta = target - ballPosition;
-        delta.z = 0.0f;
-        const float distance = glm::length(delta);
-        if (distance < 0.01f)
-            delta = glm::vec3(1.0f, 0.0f, 0.0f);
-        const glm::vec3 direction = glm::normalize(delta);
-        const float carSpeed = glm::length(carVelocity);
-        const float speed = std::clamp(
-            8.0f + distance * 1.6f + carSpeed * 0.5f, 10.0f, 45.0f);
-        // Ballistic aim at the predicted chassis point, not a straight line.
-        const float flightSeconds = distance / std::max(speed, 1.0f);
-        const float targetHeight = target.z + 0.15f;
-        const float lift = (targetHeight - ballPosition.z +
-                            0.5f * 6.5f * flightSeconds * flightSeconds) /
-                           std::max(flightSeconds, 0.05f);
-        ball->velocity = direction * speed + glm::vec3(0.0f, 0.0f, lift);
-        glm::vec3 spinAxis =
-            glm::cross(direction, glm::vec3(0.0f, 0.0f, 1.0f));
-        if (glm::dot(spinAxis, spinAxis) < 1e-6f)
-            spinAxis = glm::vec3(0.0f, 1.0f, 0.0f);
-        ball->angularVelocity =
-            glm::normalize(spinAxis) * (3.0f + distance * 0.25f);
+        const glm::vec3 velocityBefore(ball->velocity);
+        const ArenaBall::BallPassPlan plan = ArenaBall::planPass(
+            ballPosition, requestCarPosition, requestCarVelocity);
+        ball->velocity = plan.velocity;
+        ball->angularVelocity = plan.spin;
         ball->sleeping = false;
         ball->sleepTicks = 0;
         ball->sleepAnchorValid = false;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             "arena.ball.pass", "arena-ball",
-            "server threw the ball at the seated car", tick,
+            "server applied the request-time pass plan", tick,
             {{"vehicle_id", vehicle->id},
              {"player_id", it->second.id},
-             {"distance_m", distance},
-             {"speed_mps", speed},
-             {"lift_mps", lift},
-             {"spin_rad_s", glm::length(ball->angularVelocity)},
+             {"request_tick", requestTick},
+             {"server_tick", tick},
+             {"has_request_pose", hasRequestPose},
+             {"request_car_position",
+              {requestCarPosition.x, requestCarPosition.y,
+               requestCarPosition.z}},
+             {"request_car_velocity",
+              {requestCarVelocity.x, requestCarVelocity.y,
+               requestCarVelocity.z}},
+             {"server_car_position",
+              {serverCarPosition.x, serverCarPosition.y,
+               serverCarPosition.z}},
+             {"server_car_velocity",
+              {serverCarVelocity.x, serverCarVelocity.y,
+               serverCarVelocity.z}},
+             {"distance_m", plan.distance},
+             {"speed_mps", plan.speed},
+             {"lift_mps", plan.lift},
+             {"spin_rad_s", glm::length(plan.spin)},
+             {"velocity_before", {velocityBefore.x, velocityBefore.y,
+                                  velocityBefore.z}},
+             {"velocity_after", {ball->velocity.x, ball->velocity.y,
+                                 ball->velocity.z}},
+             {"target", {plan.target.x, plan.target.y, plan.target.z}},
              {"ball_position",
-              {ballPosition.x, ballPosition.y, ballPosition.z}},
-             {"car_position",
-              {carPosition.x, carPosition.y, carPosition.z}}},
+              {ballPosition.x, ballPosition.y, ballPosition.z}}},
             __FILE__, __LINE__, __FUNCTION__);
-        ack(true, "applied: va_ball_pass");
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.pass.ack", "arena-ball",
+            "server acknowledged the request-time pass", tick,
+            {{"vehicle_id", vehicle->id},
+             {"request_tick", requestTick},
+             {"applied_tick", tick},
+             {"speed_mps", plan.speed},
+             {"accepted", true}},
+            __FILE__, __LINE__, __FUNCTION__);
+        const std::string passAck =
+            "applied: va_ball_pass request_tick=" +
+            std::to_string(requestTick);
+        ack(true, passAck.c_str());
         return;
     }
 

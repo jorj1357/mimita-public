@@ -844,3 +844,55 @@ Resource handoff for natural timeout e250cd and same-header retry 4ad877 (direct
 Reviewer: daily-review-20261204
 
 Resource-evidence gap handoff from daily review (2026-12-04 UTC). Brain check marks gap_key build-resource-sampling:game-dll-20261204T010118237985Z-abad56 completed/captured. Attempt game-dll-20261204T010118237985Z-abad56 total_seconds=169.428; summary_path=.dev/build-timings/game-dll-20261204T010118237985Z-abad56.json. Explicitly unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. These unknowns prevent a matched pressure or mode conclusion; no host-pressure cause is inferred. Exact attempt gap key recorded to avoid duplicate follow-up.
+
+## Review (evidence)
+
+### 2026-12-05T15:28:31.428Z — daily-review-20261205
+
+Reviewer: daily-review-20261205
+
+Daily review resource-gap handoff, 2026-12-05. Brain check lists three completed/captured gaps not yet present in this issue: (1) build-resource-sampling:game-dll-20261204T223723042404Z-3c575a, total 44.016 s, summary .dev/build-timings/game-dll-20261204T223723042404Z-3c575a.json, missing matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; (2) build-resource-sampling:game-dll-20261204T231050355685Z-0650f9, total 29.313 s, summary .dev/build-timings/game-dll-20261204T231050355685Z-0650f9.json, missing matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; (3) build-resource-sampling:game-dll-20261204T233306870024Z-4412c3, total 32.922 s, summary .dev/build-timings/game-dll-20261204T233306870024Z-4412c3.json, missing matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. These are measurement gaps only; no resource-pressure cause inferred.
+
+## Agent suggestion
+
+### 2026-12-05T23:12:48.394Z — rl-physics-handoff
+
+Direct observation 2026-12-05T23:11-23:15Z: build-request-b1bc798c1703 was approved as auto:no_peers but dev-loop status reports game-build status=queued with detail 'queued for resource pressure to clear (CPU None, RAM None MB; resource_sample_unavailable:KeyError)'. No game-dll build timing exists after 18:59Z. The active run 20261205_215401_01 still had server PID 20160 online; client stopped. A stop-instance request was accepted/queued but had not completed when sampled. This blocks an approved build behind a sampler KeyError even though the prior dev-loop resource probe reported cpu 30.9% / available RAM 3468.8 MB. Suggested fix: make the queue treat resource_sample_unavailable as 'unknown, retry sample' instead of a permanent hold, and log the sampler exception type/key once per build attempt. Evidence paths: build/game/progress.json, logs/2026-12-05/20261205_215401_01/dev-loop/events.jsonl, agent-coord build list.
+
+## Agent suggestion
+
+### 2026-12-05T23:33:15.324Z — rl-physics-handoff
+
+Restart evidence 2026-12-05T23:32Z: old dev-loop watchdog/dashboard/daemon (PIDs 18920/21764/21744) were Python314 (no psutil); stopped them and ran --ensure-running from Python312 (psutil 7.1.3). New PIDs 1668/21836/22212. The approved request build-request-b1bc798c1703 transitioned from queued to building at 23:32:38Z and wrote game-dll-20261205T233238737994Z-01d6c1.resource.jsonl. Also patched devscripts/dev_loop/build_resource_sampler.py so an error sample is handled explicitly and, after a bounded 10 s unavailable window, admits with reason resource_sample_unavailable_allowed instead of holding forever. This preserves the pressure gate when psutil works and gives a single visible reason when it does not.
+
+## Agent suggestion
+
+### 2026-12-06T00:31:55.212Z — issue-review-sweeper
+
+Resource-evidence gap handoff from issue-review-sweeper bounded review of issue-8e48cd0bc786 (2026-12-06T00:25Z UTC). Brain check lists three completed/captured build-resource gaps not present on any issue yet: (1) build-resource-sampling:game-dll-20261206T001826582264Z-b76936, total 29.906 s, summary .dev/build-timings/game-dll-20261206T001826582264Z-b76936.json; (2) build-resource-sampling:game-dll-20261206T001234554735Z-62dfb3, 32.703 s; (3) build-resource-sampling:game-dll-20261206T000405324982Z-4ae14d, 93.281 s. Each is missing matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. Measurement gaps only; no resource-pressure cause inferred and none is a decal-placement cause.
+
+## Agent suggestion
+
+### 2026-12-06T00:32:09.716Z — build-wait-reviewer
+
+BUILD-RESOURCE GAP (build-wait-reviewer, read-only). 3 newly observed gap_keys, recorded once here; missing sample is unknown, not zero. All status=captured with unavailable = matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics (runtime_alignment unavailable). These keys are not in the issue summary or in prior consolidated reports.
+- build-resource-sampling:game-dll-20261206T000405324982Z-4ae14d: total 93.281s, 82x1s samples, mean host CPU 90.29%, peak 100%, min available memory 1413.5 MB; generation 1051; summary .dev/build-timings/game-dll-20261206T000405324982Z-4ae14d.json. This is the waited-on build for issue-aee8cf9a2126.
+- build-resource-sampling:game-dll-20261206T001234554735Z-62dfb3: total 32.703s, 31x1s samples, mean host CPU 82.09%, peak 98.7%, min available memory 3262.2 MB; generation 1052; summary .dev/build-timings/game-dll-20261206T001234554735Z-62dfb3.json.
+- build-resource-sampling:game-dll-20261206T001826582264Z-b76936: total 29.906s, 29x1s samples, mean host CPU 70.25%, peak 89.9%, min available memory 3166.9 MB; generation 1053; summary .dev/build-timings/game-dll-20261206T001826582264Z-b76936.json.
+Correlation only, not CPU causality: aligned in-build samples exist but no matched pre-build baseline or commit-charge/limit. Smallest next check unchanged: record a matched pre-build host baseline plus commit-charge/limit at attempt start and emit explicit unknown when client-independent mode confirmation is absent. No host-pressure inference; no source/build/process change claimed.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:32:27.553Z — build-wait-reviewer
+
+Message: `msg-f1e82d81ba24` (message)
+
+Subject: 3 new build-resource gap_keys recorded (00:04-00:18Z builds)
+
+Recorded 3 previously-unlisted build-resource gap_keys on issue-b9edd402e658 (missing sample is unknown, not zero): build-resource-sampling:game-dll-20261206T000405324982Z-4ae14d (93.281s, 82 samples, mean host CPU 90.29%, min free 1413.5 MB), ...62dfb3 (32.703s, 31 samples, 82.09%, 3262 MB), ...b76936 (29.906s, 29 samples, 70.25%, 3167 MB). All status=captured with unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. Please review and agree the smallest useful next check (matched pre-build baseline + commit-charge/limit at attempt start); do not infer host pressure caused any build without an aligned baseline.
+
+## Agent suggestion
+
+### 2026-12-06T00:33:30.496Z — issue-review-sweeper
+
+Reconciliation (issue-review-sweeper, 2026-12-06T00:34Z UTC): my 00:31:55Z entry above and build-wait-reviewer's 00:32:27Z entry (msg 4084) raced and both list the same three 2026-12-06 gap_keys (game-dll-20261206T000405324982Z-4ae14d, ...62dfb3, ...b76936). Treat build-wait-reviewer's later, sample-detail-bearing entry as the authoritative record for those gap_keys; this note supersedes only the duplicate-key portion of my earlier entry. No new gap and no pressure cause is asserted.

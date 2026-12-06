@@ -17,6 +17,99 @@ COMPILE_JOB_RAM_PER_JOB_MB = 384
 COMPILE_JOB_HARD_MAX = 10
 
 
+class BuildResourceAdmission:
+    """Asynchronously admit queued builds after two healthy host samples."""
+
+    CPU_LIMIT_PERCENT = 90.0
+    MIN_AVAILABLE_RAM_MB = 1024.0
+
+    def __init__(self, sampler=None, interval_seconds: float = 1.0,
+                 healthy_samples: int = 2):
+        self._sampler = sampler or self._sample_host
+        self._interval = max(0.01, float(interval_seconds))
+        self._healthy_required = max(1, int(healthy_samples))
+        self._healthy = 0
+        self._ready = threading.Event()
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._snapshot = {"cpu_percent": None, "available_ram_mb": None,
+                          "ready": False, "reason": "sampling"}
+        self._thread = None
+
+    @staticmethod
+    def _sample_host() -> dict:
+        try:
+            psutil = importlib.import_module("psutil")
+            cpu = float(psutil.cpu_percent(interval=0.25))
+            available = float(psutil.virtual_memory().available) / (1024 * 1024)
+            return {"cpu_percent": cpu, "available_ram_mb": available}
+        except Exception as error:
+            return {"error": type(error).__name__}
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._thread = threading.Thread(target=self._run,
+                                        name="dev-loop-build-admission",
+                                        daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        unavailable_samples = 0
+        # A broken sampler must not hold an approved build forever. After a
+        # bounded number of consecutive unavailable samples, admit with an
+        # explicit "allowed" reason; the caller can still see that the host was
+        # not measured. Ten seconds at the default 1 s interval.
+        unavailable_allow_after = max(3, self._healthy_required * 2)
+        while not self._stop.is_set():
+            try:
+                sample = self._sampler() or {}
+                if sample.get("error"):
+                    raise RuntimeError(str(sample["error"]))
+                cpu = float(sample["cpu_percent"])
+                available = float(sample["available_ram_mb"])
+                healthy = cpu <= self.CPU_LIMIT_PERCENT and available >= self.MIN_AVAILABLE_RAM_MB
+                reason = "" if healthy else "resource_pressure"
+                unavailable_samples = 0
+            except Exception as error:
+                sample, cpu, available = {}, None, None
+                unavailable_samples += 1
+                if unavailable_samples >= unavailable_allow_after:
+                    healthy = True
+                    reason = (
+                        "resource_sample_unavailable_allowed:"
+                        f"{type(error).__name__}")
+                else:
+                    healthy = False
+                    reason = (
+                        f"resource_sample_unavailable:{type(error).__name__}")
+            self._healthy = self._healthy + 1 if healthy else 0
+            ready = self._healthy >= self._healthy_required
+            with self._lock:
+                self._snapshot = {"cpu_percent": cpu,
+                                  "available_ram_mb": available,
+                                  "ready": ready,
+                                  "reason": "ready" if ready else reason or "stabilizing",
+                                  "healthy_samples": self._healthy,
+                                  "unavailable_samples": unavailable_samples}
+            if ready:
+                self._ready.set()
+            else:
+                self._ready.clear()
+            self._stop.wait(self._interval)
+
+    @property
+    def ready(self) -> bool:
+        return self._ready.is_set()
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return dict(self._snapshot)
+
+    def stop(self) -> None:
+        self._stop.set()
+
+
 def memory_aware_compile_job_capacity(available_ram_mb: float,
                                       logical_cpu_count: int,
                                       requested_jobs: int = 0) -> int:

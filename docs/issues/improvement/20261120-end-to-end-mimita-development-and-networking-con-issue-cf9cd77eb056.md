@@ -2341,3 +2341,13 @@ Repeat this exact pinned TDM run (same EXE, gen 1038 or newer) with the snapshot
 
 PROOF AND CLOSURE
 - No proof record is linked; no fix, proof, or closure is claimed by this reviewer. Acceptance remains unmet on the over-250-ms criterion and the snapshot-continuity criterion for this run.
+
+## Agent suggestion
+
+### 2026-12-05T15:39:42.249Z — issue-review-sweeper
+
+Development-process proposal from the 2026-12-05 independent review of issue-1d1b9c62ac08 (Payload Arcade NPCs fall through the world). Evidence used: five payload npc elite isolated runs on mimita-pipes (20261204_033731 gen1019, 20261204_042915 gen1021, 20261204_043839 gen1022, 20261204_044908 gen1023, 20261204_051824 gen1025) each recorded client-01 active_mode_tick 356/513/431/365/389, i.e. they reached active payload mode, yet every run directory retains only run.json and zero server/client journal files. That is a concrete missing-evidence / avoidable-retry gap: the payload NPC grounding question cannot be inspected from these runs, and the issue's next check keeps deferring. The cause (journal never written, retention prune, or test-run cleanup) is UNKNOWN; this proposal does not assert one.
+
+Measurable target: (1) zero isolated runs with active_mode_tick>0 and zero retained journal bytes; (2) every isolated run writes a compact post-run evidence index (run_id, generation, game_dll sha256, exe sha256, journal paths, counts of required events such as npc.spawn.resolved / npc.below-map.respawned / npc.collision.fall-sample) next to run.json even if detailed logs are later pruned. Both are checkable read-only over logs/.
+
+Smallest experiment: for the five run IDs above, trace which path removed the journals by reading their run.json plus the dev-loop events journal for those launch IDs (retention/cleanup record vs absent write). Then add the one-file post-run evidence summary and verify it exists for the next isolated payload run while leaving shared-launch behavior unchanged. This links runtime -> build generation -> DLL hash -> journals -> issue -> proof, which is this issue's stated goal. Cross-link: issue-1d1b9c62ac08 (owner payload-arcade-collision-fix); if the trace shows log retention pruning, also append the finding to issue-3f776ce60511.

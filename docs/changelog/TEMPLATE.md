@@ -28,6 +28,20 @@
 
 # Requested behavior
 
+# Decision record (required for every source or config change)
+
+Repeat this block once per change. A source or config change with no rejected
+alternative or no falsifiable check is incomplete.
+
+## Change: <one line>
+- Problem and observed evidence (run/issue link):
+- Options considered:
+  1. <option> - rejected because <reason or measurement>
+  2. <option> - chosen
+- Why this option:
+- Falsifiable check (event or metric that proves it worked):
+- Rollback:
+
 # Specification alignment
 
 - Current specification paths:

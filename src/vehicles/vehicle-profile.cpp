@@ -424,6 +424,9 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         profile.settle.stickyForceGravityScale = readFloat(
             settle, "stickyForceGravityScale",
             profile.settle.stickyForceGravityScale, 0.0f, 5.0f);
+        profile.settle.stickyWallGravityScale = readFloat(
+            settle, "stickyWallGravityScale",
+            profile.settle.stickyWallGravityScale, 0.0f, 5.0f);
         profile.settle.autoFlipImpulseMps = readFloat(
             settle, "autoFlipImpulseMps", profile.settle.autoFlipImpulseMps,
             0.0f, 50.0f);

@@ -1,6 +1,7 @@
 #include "gamemode/arena-ball.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -303,6 +304,40 @@ void requestState(const glm::vec3& position, const glm::vec3& velocity,
     sPendingSpin = spin;
 }
 
+BallPassPlan planPass(const glm::vec3& ballPosition,
+                      const glm::vec3& carPosition,
+                      const glm::vec3& carVelocity)
+{
+    BallPassPlan plan;
+    plan.ballPosition = ballPosition;
+    plan.carPosition = carPosition;
+    plan.carVelocity = carVelocity;
+    const glm::vec3 flatCarVelocity(carVelocity.x, carVelocity.y, 0.0f);
+    plan.target = carPosition + flatCarVelocity * plan.leadSeconds;
+    glm::vec3 delta = plan.target - ballPosition;
+    delta.z = 0.0f;
+    plan.distance = glm::length(delta);
+    if (plan.distance < 0.01f)
+        delta = glm::vec3(1.0f, 0.0f, 0.0f);
+    plan.direction = glm::normalize(delta);
+    const float carSpeed = glm::length(flatCarVelocity);
+    plan.speed = glm::clamp(
+        8.0f + plan.distance * 1.6f + carSpeed * 0.5f, 10.0f, 45.0f);
+    plan.flightSeconds = plan.distance / std::max(plan.speed, 1.0f);
+    const float targetHeight = plan.target.z + 0.15f;
+    plan.lift = (targetHeight - ballPosition.z +
+                 0.5f * 6.5f * plan.flightSeconds * plan.flightSeconds) /
+                std::max(plan.flightSeconds, 0.05f);
+    plan.velocity =
+        plan.direction * plan.speed + glm::vec3(0.0f, 0.0f, plan.lift);
+    glm::vec3 spinAxis =
+        glm::cross(plan.direction, glm::vec3(0.0f, 0.0f, 1.0f));
+    if (glm::dot(spinAxis, spinAxis) < 1e-6f)
+        spinAxis = glm::vec3(0.0f, 1.0f, 0.0f);
+    plan.spin = glm::normalize(spinAxis) * (3.0f + plan.distance * 0.25f);
+    return plan;
+}
+
 void tick()
 {
     if (sProbeKickPending)
@@ -321,6 +356,41 @@ void tick()
     PhysicalEntity* ball = find();
     if (!ball)
         return;
+
+    // Rolling truth, once per second: the visual sphere uses the physics
+    // orientation, so a ratio away from 1.0 is a physics/friction defect, not a
+    // separate visual spin.
+    {
+        static auto sLastRollLog = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration<double>(now - sLastRollLog).count() >= 1.0)
+        {
+            sLastRollLog = now;
+            const float speed = glm::length(ball->velocity);
+            const float angularSpeed = glm::length(ball->angularVelocity);
+            const float radius = std::max(ball->halfExtents.x, 0.001f);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "arena.ball.roll", std::to_string(ball->networkId),
+                "arena ball rolling ratio sample", 0,
+                nlohmann::json{
+                    {"network_id", ball->networkId},
+                    {"angular_speed_rad_s", angularSpeed},
+                    {"speed_mps", speed},
+                    {"radius_m", radius},
+                    {"omega_r_over_v",
+                     speed > 0.1f ? angularSpeed * radius / speed : 0.0f},
+                    {"visual_spin_rad_s", angularSpeed},
+                    {"angular_velocity",
+                     {ball->angularVelocity.x, ball->angularVelocity.y,
+                      ball->angularVelocity.z}},
+                    {"position",
+                     {ball->transform[3].x, ball->transform[3].y,
+                      ball->transform[3].z}},
+                    {"sleeping", ball->sleeping}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
 
     if (ballOutOfBounds(*ball))
     {

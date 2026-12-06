@@ -2713,17 +2713,33 @@ void mpProcessVehicleStatePacket(MultiplayerContext&,
             MAX_VEHICLE_WHEELS,
             std::min<int>(entry.wheelCount,
                           static_cast<int>(vehicle->wheels.size())));
+        const VehicleSpec* wheelSpec =
+            VehicleConfigRegistry::instance().find(vehicle->templateId);
         for (int w = 0; w < wheels; ++w)
         {
             VehicleWheelState& wheel = vehicle->wheels[w];
             wheel.spinAngle = entry.wheels[w].spinAngle;
             wheel.spinVelocity = entry.wheels[w].spinVelocity;
             wheel.steerAngle = entry.wheels[w].steerAngle;
+            if (localPredicted)
+            {
+                // The local predicted car owns its wheel contact state. A
+                // server snapshot previously overwrote suspensionLength with
+                // compression (0.02 m), which drew the visual wheel 0.23 m
+                // above the ground while the local ray contact was at z=0.
+                continue;
+            }
             wheel.compression = entry.wheels[w].compression;
             wheel.grounded = entry.wheels[w].grounded != 0;
             wheel.rayHit = wheel.grounded;
+            // The packet carries compression (rest - suspension), not the
+            // hub-to-wheel-centre distance. Reconstruct the distance so a
+            // remote car's visual wheel sits on the same contact plane.
             wheel.suspensionLength =
-                std::max(0.0f, wheel.compression);
+                wheelSpec && w < static_cast<int>(wheelSpec->wheels.size())
+                    ? std::max(0.0f, wheelSpec->wheels[w].restLength -
+                                         wheel.compression)
+                    : std::max(0.0f, wheel.compression);
         }
     }
 }

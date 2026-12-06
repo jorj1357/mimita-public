@@ -1,0 +1,9 @@
+{
+  "color": [1.0, 1.0, 1.0],
+  "alpha": 0.35,
+  "endAlpha": 0.0,
+  "scale": 0.30,
+  "halfSize": 0.14,
+  "spawnIntervalTicks": 3,
+  "soundVolume": 0.9
+}

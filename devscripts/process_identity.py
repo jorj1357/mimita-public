@@ -10,6 +10,8 @@ from __future__ import annotations
 import ctypes
 import datetime
 import os
+import shlex
+from pathlib import Path
 from ctypes import wintypes
 
 
@@ -216,6 +218,107 @@ def windows_process_inventory(
     finally:
         kernel32.CloseHandle(snapshot)
     return inventory
+
+
+def _is_checkout_daemon_command(checkout_root: str | Path,
+                               command_line: object) -> bool:
+    if not isinstance(command_line, str) or not command_line:
+        return False
+    script = str((Path(checkout_root).resolve() / "devscripts" /
+                  "dev-loop.py").resolve()).casefold().replace("/", "\\")
+    try:
+        arguments = [item.strip('"') for item in
+                     shlex.split(command_line, posix=False)]
+    except ValueError:
+        return False
+    normalized = [item.casefold().replace("/", "\\") for item in arguments]
+    return (script in normalized and
+            ("--daemon" in normalized or
+             "--dev-loop-role=daemon" in normalized or
+             any(normalized[index:index + 2] == ["--dev-loop-role", "daemon"]
+                 for index in range(max(0, len(normalized) - 1)))))
+
+
+def checkout_dev_loop_processes(checkout_root: str | Path,
+                               expected_python_dir: str | Path) -> list[dict]:
+    """Return only Python daemon processes whose command names this checkout."""
+    if os.name != "nt":
+        return []
+    root = Path(checkout_root).resolve()
+    python_dir = Path(expected_python_dir).resolve()
+    found = []
+    for process in windows_process_inventory({"python.exe", "pythonw.exe"}):
+        command_line = process.get("command_line")
+        executable = str(process.get("executable") or "")
+        if command_line is None:
+            try:
+                same_runtime = Path(executable).resolve().parent == python_dir
+            except OSError:
+                same_runtime = False
+            if same_runtime:
+                raise RuntimeError(
+                    f"cannot verify Python process identity for PID "
+                    f"{process.get('pid')}; refusing to assume no dev-loop daemon")
+            continue
+        if _is_checkout_daemon_command(root, str(command_line)):
+            found.append(process)
+    return found
+
+
+def terminate_verified_dev_loop(pid: int, checkout_root: str | Path,
+                                expected_python_dir: str | Path,
+                                timeout_ms: int = 5000) -> tuple[bool, str]:
+    """Terminate one exact checkout daemon after revalidating its live handle."""
+    if os.name != "nt":
+        return False, "verified Windows process termination is unavailable"
+    try:
+        candidate = next((item for item in checkout_dev_loop_processes(
+            checkout_root, expected_python_dir)
+            if int(item.get("pid") or 0) == int(pid)), None)
+    except (OSError, RuntimeError, ValueError) as error:
+        return False, f"daemon identity unavailable: {error}"
+    if candidate is None:
+        return False, "PID is not a verified daemon for this checkout"
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL,
+                                     wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD)]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel32.TerminateProcess.restype = wintypes.BOOL
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    # Termination is allowed only after matching the image on a live process
+    # handle; the caller separately gates on no active game run/build.
+    rights = 0x0001 | 0x1000 | 0x00100000
+    handle = kernel32.OpenProcess(rights, False, int(pid))
+    if not handle:
+        return False, f"unable to open verified daemon (winerror={ctypes.get_last_error()})"
+    try:
+        image = ctypes.create_unicode_buffer(32768)
+        size = wintypes.DWORD(len(image))
+        if not kernel32.QueryFullProcessImageNameW(
+                handle, 0, image, ctypes.byref(size)):
+            return False, "unable to verify daemon executable on process handle"
+        if os.path.normcase(os.path.normpath(image.value)) != os.path.normcase(
+                os.path.normpath(str(candidate.get("executable") or ""))):
+            return False, "daemon executable changed during verification"
+        command_line = _windows_command_line(handle)
+        if not _is_checkout_daemon_command(checkout_root, command_line):
+            return False, "daemon command changed during verification"
+        if not kernel32.TerminateProcess(handle, 1):
+            return False, f"unable to stop verified daemon (winerror={ctypes.get_last_error()})"
+        if kernel32.WaitForSingleObject(handle, max(0, int(timeout_ms))) != 0:
+            return False, "verified daemon did not exit within timeout"
+        return True, "verified checkout daemon stopped"
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def pid_alive(pid: int) -> bool:

@@ -439,6 +439,13 @@ Read these gates before doing anything else:
 - Record source, build, test, runtime, deployment, and human-review evidence
   as separate claims.
 - Every repository-touching AI session creates exactly one final changelog.
+- Every changelog for a source or config change MUST include a Decision record:
+  the problem and observed evidence, the options considered (with why each
+  rejected alternative was rejected), the chosen option, why it was chosen, and a
+  falsifiable check. The durable design decision lives in the relevant spec's
+  Decision log; the changelog links to it.
+  `python devscripts/changelog.py --validate <changelog>` MUST pass before
+  completion.
 - Confirmed regressions are recorded append-only; ordinary work history is not
   a regression.
 

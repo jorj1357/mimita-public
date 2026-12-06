@@ -2,7 +2,7 @@
 
 Domain regression index. Each linked record owns its chronology and evidence.
 
-Entries: 31
+Entries: 32
 ---
 
 ## Evidence-backed recurring problems and fixes
@@ -239,3 +239,10 @@ correction in the detail file.
 - Status: ATTEMPTED FIX — native no-psutil fallback implemented; dashboard refresh proof pending.
 - Summary: The optional `psutil` fast path left a PowerShell/WMI fallback that timed out after 8 seconds in the process panel and launch reconciliation. Whole-game build load may have contributed, but causality is not established.
 - Detail: [process-scan-fallback-REG-2026-11-21.md](process-scan-fallback-REG-2026-11-21.md)
+
+## Entry 32 — Dashboard treated stale build progress as active
+
+- Recorded: 2026-12-05T22:10:12Z
+- Status: FIXED — headless status cases pass and the restarted visible dashboard showed idle.
+- Summary: A stale `preparing` snapshot kept the dashboard at one active DLL build after the root dev-loop returned to idle. The UI now reconciles progress with the daemon's live build state and tests both stale and active combinations.
+- Detail: [dashboard-stale-progress-REG-2026-12-05.md](dashboard-stale-progress-REG-2026-12-05.md)

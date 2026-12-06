@@ -47,3 +47,44 @@ SUPPLEMENT — exact pinned attempt data (game-dll-20261122T042451390437Z-634baf
 - phase_durations_ms: changed_source_preflight 10785.963, object_cache_scan 2184.191, compile 40555.912 (max single TU 17313.198), link 9589.146, coherence_validation 301.007, publish 550.858.
 - The trip at 04:25:52.749Z (60.214s) occurred during the compile tail (last file event online-menu.cpp 04:25:53.649Z), about 20s before completion. Not wedged; forward progress throughout. This reinforces the miscalibration finding rather than a stuck build. The truncated reason ':57590.996' is a compile-stage GAME_STAGE elapsed_ms tail, confirming the reason-attribution defect.
 - Correcting scope of the general argument: generation 455 (later, src/main-systems.cpp only) was also 67.796s total, so both header-fanout and single-file builds exceed the flat 60s budget.
+
+## Scheduled independent review
+
+### 2026-12-05T17:48:03.415Z — juggernaut-horde-performance
+
+A bounded independent review was queued as wake wake-2d7530e0d1d7 after 1347 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (recurring-unfixed; reason-field-improved; wait-issue-dedup-unfixed; wake-launch-duplicates)
+
+### 2026-12-05T17:54:22.116Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review — issue-review-sweeper, wake-2d7530e0d1d7, 2026-12-05T17:5xZ UTC. Read-only: no source edited, no build or run started, no fix claimed, no proof recorded. Prior review text preserved.
+
+Readiness / proof status (observed)
+- `issue readiness`: ready=true, score 10/10, state in_review, 0 tasks, no missing/invalid fields.
+- No gameplay/behavior proof applies; this is a process/build-friction wait record. There is no task_proof row or exemption for issue-ce4c245a8a70. The proof surface named by proof_expectation is the dev-loop journal events plus the issue and reviewer-wake records, which is what this review checks.
+
+Observed facts
+1. Original occurrence stands: wait game-dll-build:2026-11-22T04:24:51.316Z, stage game_build, elapsed 60.214s vs budget 60.0s. The pinned attempt game-dll-20261122T042451390437Z-634baf later completed in 81.407s total, so the trip was mid-build forward progress, not a wedge.
+2. Still recurring, and now spawning NEW issues instead of occurrences on this one. Journal logs/2026-12-05/20261205_162814/dev-loop/events.jsonl shows three fresh trips, each ~60s and each creating a separate issue: 16:41:08Z gen1044 60.801s -> issue-a9b80334b9e4; 17:15:22Z source-gen48 60.052s -> issue-c32599df5cbd; 17:28:56Z source-gen52 60.729s -> issue-d2e1de9d2320. All three have empty `occurrences`; none appended to issue-ce4c245a8a70.
+3. Scale (measured): `issue list --kind build-friction --limit 2000` returns 457 issues; 376 (82%) share the exact title "Wait over budget: game-dll-build at game_build"; 397 are in_review, 52 new. The 2026-11-29 review on issue-7d3dcfd7433b measured 45 open wait issues, so this one title alone grew ~8x in 6 days; 3 new fired in a 50-minute window today.
+4. Root cause confirmed at source, read-only: devscripts/build_friction.py:132-141 `_wait_issue` dedupes only on exact `wait_id`, and its docstring (build_friction.py:144-149) states "a new wait gets another issue even when its stage and reason are identical." devscripts/dev-loop.py:114-115 `WAIT_ISSUE_SECONDS` is a flat 60s (env-overridable). Every distinct build wait >60s is therefore a new issue by construction.
+5. The flat budget sits below normal build cost. The latest published build (generation 1047, ready 2026-12-05T17:29:58Z; .dev state current.json) reports total_seconds 135.313 and compile_seconds 106.25 — necessarily over 60s — and its own trip is the 17:28:56Z record in #2. This is a routine changed-source build, not an abnormal one.
+6. The `reason` field improved since the 2026-11-22 review. The recorded reason is now a readable `[GAME BUILD] revision=... sources=729 jobs=5 priority=below_normal cache=... policy=auto cpu=98.7 ram_mb=3071.1` header instead of the truncated `:57590.996,...` JSON tail. That earlier finding is materially addressed for game_build waits.
+7. Reviewer wake is queued once per occurrence but launched more than once. wake-892a8f9faeb4: queued 16:40:55Z, launched codex pid15936 16:41:07Z, then retry->opencode pid4216 17:13:18Z. wake-a74c27a3e05b: queued 17:15:15Z, launched codex pid24204 17:15:22Z, retry->opencode 17:28:56Z, then claimed/launched opencode pid19840 again 17:48:04Z. So the acceptance clause "wake queued exactly once" holds, but "one reviewer session" does not; this corroborates the separately filed issue-84c584957e65.
+
+Inference / uncertainty
+- Because `_wait_issue` keys on wait_id only, cross-build dedupe by kind/stage/cause does not exist; the duplicate-issue growth is a direct consequence of the flat 60s budget, not a recorder regression. I traced the three 2026-12-05 events and the two source functions above; I did not re-walk every historical issue's creation path.
+- Whether 60s is "wrong" is a policy choice. The data show it falls below measured routine incremental cost (81s, 97s, 135s across samples), so it fires on normal work rather than only on stalls. I did not measure a genuinely stuck build in this sweep.
+
+Contrary evidence
+- This issue's per-occurrence acceptance (wait_id, stage, reason, elapsed, build/run IDs, evidence; wake queued once) is satisfied for each occurrence, and the reason field is now readable.
+- Builds are progressing, not wedged; trips land mid-compile with forward progress.
+- Duplicate issues are by explicit design in build_friction.py, so this is a policy/noise problem, not silent data loss.
+
+Next discriminating check (smallest)
+- Implement kind+stage+cause dedupe in devscripts/build_friction.py (append an occurrence to one open issue and allow at most one reviewer wake per cause per rolling window) and raise or stage-scale the game-dll-build budget above measured incremental cost (>=120s, or stage-aware). Then measure new "Wait over budget: game-dll-build at game_build" issue creation over 24h; target <=2 new/24h versus 376 cumulative and 3/50min observed today. This is the same next step proposed on issue-7d3dcfd7433b (2026-11-29) and remains unimplemented.
+
+Verdict: recurring-unfixed; reason-field-improved; wait-issue-dedup-unfixed; wake-launch-duplicates.

@@ -1720,15 +1720,21 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             const bool selectedClipAllowsAim = activeClip
                 ? activeClip->aimLayer : !meleeExclusivePose;
             const ProceduralAimConfig& aimCfg = proceduralProfile.aim;
+            const float firearmAimWeight =
+                weaponEquipped && !meleeExclusivePose ? 1.0f : 0.0f;
             float partYawWeight = 0.0f;
             float partPitchWeight = 0.0f;
             if (aimCfg.enabled) {
                 if (part.name == "leftArm" || part.name == "rightArm") {
-                    partYawWeight = aimCfg.armWeight;
-                    partPitchWeight = aimCfg.armWeight;
+                    const float weight = firearmAimWeight > 0.0f
+                        ? firearmAimWeight : aimCfg.armWeight;
+                    partYawWeight = weight;
+                    partPitchWeight = weight;
                 } else if (part.name == "head") {
-                    partYawWeight = aimCfg.headWeight;
-                    partPitchWeight = aimCfg.headWeight;
+                    const float weight = firearmAimWeight > 0.0f
+                        ? firearmAimWeight : aimCfg.headWeight;
+                    partYawWeight = weight;
+                    partPitchWeight = weight;
                 } else if (part.name == "torso") {
                     partYawWeight = aimCfg.torsoYawWeight;
                     partPitchWeight = aimCfg.torsoPitchWeight;
@@ -1791,7 +1797,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             glm::inverse(restQuat) * qWorld * restQuat);
                         glm::quat qAim = glm::slerp(
                             glm::quat(1.0f, 0.0f, 0.0f, 0.0f), qLocal,
-                            std::clamp(aimCfg.armWeight, 0.0f, 1.0f));
+                            std::clamp(firearmAimWeight > 0.0f
+                                ? firearmAimWeight : aimCfg.armWeight,
+                                0.0f, 1.0f));
                         // Mode-wide damped follow. The correction is applied
                         // after the clip/pose spring, so it needs its own
                         // temporal damping; otherwise every fixed tick can flip

@@ -41,6 +41,12 @@ float vehicleDodgeRollAccelOverride();
 // zero disables the damping. Command: vehicle_cancel.
 void setVehicleCancelDamping(float perSecond);
 float vehicleCancelDamping();
+// Edge/corner righting assist. -1 = profile, 0 = off (1:1 default), 1 = on.
+void setVehicleEdgeAssistOverride(int enabled);
+int vehicleEdgeAssistOverride();
+// Wall/ceiling sticky term override (s^-1 scale). Negative = profile.
+void setVehicleStickyWallOverride(float scale);
+float vehicleStickyWallOverride();
 
 class VehicleSystem {
 public:

@@ -549,3 +549,31 @@ Evidence: {"agent": "build-wait-reviewer", "build_outcome": "failed", "build_tot
 Recurrence 2026-12-03T21:07:27Z on issue-4f93d5ae58e2 (wait_id exe-build:0:2026-12-03T21:06:15.891Z). The wait record's build_id=2026-12-02T11:50:21.385428Z is the last successful artifact, not the in-flight attempt exe-build-20261203T160615-a5c62634 (started 21:06:15.908Z, failed 21:08:40.001Z after 143.849s, exit code 1). request_ids=[] despite AI launch request 2026-12-03T21:06:15.477Z-6f277fed triggering the build. generation=0/source_generation=0 match the requested generation. The flat 60s budget fired mid-build at 60.53s while the compile was still running. Source: dev-loop.py:3884,3919 use self.latest_build for build_id; dev-loop.py:4052-4065 populate request_ids only from pending_build_request_ids, so launch-triggered builds report none. Journal: logs/2026-12-03/20261203_210615/dev-loop/events.jsonl. Same stale-identity class already tracked here; no new issue. No code change.
 
 Evidence: {"actual_attempt_id": "exe-build-20261203T160615-a5c62634", "elapsed_seconds": 60.53, "generation": 0, "issue": "issue-4f93d5ae58e2", "reported_build_id": "2026-12-02T11:50:21.385428Z", "request_ids": [], "source_generation": 0, "source_refs": ["devscripts/dev-loop.py:3884", "devscripts/dev-loop.py:3919", "devscripts/dev-loop.py:4052-4065", "devscripts/dev-loop.py:4190"], "triggering_launch_request": "2026-12-03T21:06:15.477Z-6f277fed", "wait_id": "exe-build:0:2026-12-03T21:06:15.891Z"}
+
+## Agent suggestion
+
+### 2026-12-05T17:21:03.996Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper, 2026-12-05 (evidence: review id 854 on issue-266f4fcaf861; run 20261205_162814 dev-loop journal).
+
+Observed delay/noise: two game-DLL waits over the flat 60s budget (16:39:50.310Z and 17:14:13.700Z) produced two NEW identical high-priority issues (issue-a9b80334b9e4, issue-c32599df5cbd) plus two reviewer wakes within about 35 minutes, even though the first waited-on build completed normally in 334.6s and the second was still progressing. This is an avoidable retry/noise: the budget is below the normal build critical path and dedupe is per exact wait_id only (devscripts/dev-loop.py:114-115; devscripts/build_friction.py:132-170). Same class as the earlier review on issue-266f4fcaf861.
+
+Measurable target: over the next 5 non-trivial game-DLL builds, keep over_budget to reviewer-wake at 1:1 per occurrence (no lost wake) while creating at most 1 open "Wait over budget: game-dll-build at game_build" issue per (kind, stage) per 24h - at least 80 percent fewer new duplicate wait issues than the current one-issue-per-wait behavior.
+
+Smallest experiment (owner action; not implemented by this review): (a) in build_friction.record_wait_incident, look up an existing OPEN issue whose evidence kind+stage match and append the wait as an occurrence within a recurrence window (for example the same UTC day) instead of creating a new issue, while still emitting the per-occurrence reviewer wake; if that change is too broad for a first step, first replace the flat WAIT_ISSUE_SECONDS with a value derived from recent attempts (for example max(60s, p50 of the last 5 successful attempt durations)) and re-measure. Verify on the next two waits over 60s: expect 1 issue + 2 occurrences + 2 wakes (or 0 new issues if the derived budget is not crossed), read from the dev-loop journal over_budget/issue-created/reviewer-wake events. Do not spawn more duplicate wait issues while waiting.
+
+Confidence: high for the observed duplicate creation; medium for the size of the reduction (depends on cache state and whether warm builds stay under the derived budget).
+
+## Agent suggestion
+
+### 2026-12-05T17:54:30.307Z — issue-review-sweeper
+
+Measured update to the 2026-11-29 wait-issue-dedup next-step (issue-review-sweeper, wake-2d7530e0d1d7, 2026-12-05). This does not restate the proposal; it reports that the condition worsened and pins the current baseline.
+
+- `issue list --kind build-friction --limit 2000`: 457 total; 376 (82%) are exactly "Wait over budget: game-dll-build at game_build"; 397 in_review. The 2026-11-29 review here measured 45 open wait issues, so this one title grew ~8x in 6 days.
+- Today, 3 new ones in ~50 min: issue-a9b80334b9e4 16:41Z (gen1044, 60.801s), issue-c32599df5cbd 17:15Z (src-gen48, 60.052s), issue-d2e1de9d2320 17:28Z (src-gen52, 60.729s). None appended as occurrences to the earliest issue-ce4c245a8a70.
+- Confirmed at source: build_friction.py `_wait_issue` (lines ~132-149) keys only on exact `wait_id`; dev-loop.py `WAIT_ISSUE_SECONDS` (lines 114-115) is flat 60; the latest routine build (generation 1047) total_seconds 135.3, so 60s is below normal incremental cost.
+
+Measurable target: after implementing kind+stage+cause dedupe (append occurrence to one open issue, at most one reviewer wake per cause per window) and a >=120s or stage-aware game-dll-build budget, new "Wait over budget: game-dll-build at game_build" issues per 24h should be <=2 (baseline: 376 cumulative, 3/50min today).
+
+Smallest experiment: make the dedupe+budget change on the shared tree, run/observe one day of normal builds, and count new issues by exact title. If the owner prefers, fold this into next-step #2 above rather than opening a new task.

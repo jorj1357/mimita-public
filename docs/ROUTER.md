@@ -65,7 +65,9 @@ behavior is still wrong, the spec must be edited.
 9. Compare the implementation with the specification.
 10. Make the smallest correct change.
 11. Run focused validation and build when required.
-12. Write one changelog file immediately before completion.
+12. Write one changelog file immediately before completion, including a Decision
+    record (problem, alternatives with why rejected, chosen option, falsifiable
+    check). Run `python devscripts/changelog.py --validate <file>`.
 13. Report evidence separately from human review still needed.
 
 ## Route priority

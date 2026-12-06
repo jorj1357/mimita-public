@@ -1,31 +1,79 @@
 {
   "schema_version": 1,
   "id": "npc_wall_containment_v1",
-  "description": "Spawn NPCs beside the reported closed block and require final-pose containment to keep every NPC out of static geometry for 30 seconds.",
+  "description": "Probe the reported closed block and soak one online, server-authoritative NPC on the map. Require confirmed server simulation and client receipt before containment assertions can pass.",
   "launch": {
     "profile": "npc-navigation",
     "launch_mode": 1,
     "map": "dust2cyberiav4",
     "weapon_set": 30,
-    "visibility": "headless",
+    "visibility": "visible",
     "reuse_matching_run": false
   },
   "setup": [
-    {"id": "wait_client_spawn", "wait_for_event": "client.actor.spawn_activated.received", "timeout_seconds": 120},
-    {"id": "settle_spawn", "wait_seconds": 3},
-    {"id": "probe_reported_block", "command": "collision_probe", "args": ["-588.7,89.1,2361.1"], "delay_ms_after": 300}
+    {
+      "id": "wait_client_spawn",
+      "wait_for_event": "client.actor.spawn_activated.received",
+      "timeout_seconds": 120
+    },
+    {
+      "id": "settle_spawn",
+      "wait_seconds": 3
+    },
+    {
+      "id": "probe_reported_block",
+      "command": "collision_probe",
+      "args": [
+        "-588.7,89.1,2361.1"
+      ],
+      "delay_ms_after": 300
+    }
   ],
   "steps": [
-    {"id": "spawn_wall_a", "command": "npc_spawn_legacy", "args": ["-580", "89", "2361"], "delay_ms_after": 500},
-    {"id": "spawn_wall_b", "command": "npc_spawn_legacy", "args": ["-575", "89", "2361"], "delay_ms_after": 500},
-    {"id": "spawn_wall_c", "command": "npc_spawn_legacy", "args": ["-580", "95", "2361"], "delay_ms_after": 500},
-    {"id": "spawn_wall_d", "command": "npc_spawn_legacy", "args": ["-575", "95", "2361"], "delay_ms_after": 500},
-    {"id": "soak", "wait_seconds": 30}
+    {
+      "id": "spawn_authoritative_npcs",
+      "command": "npc_spawn",
+      "args": [
+        "1"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "soak",
+      "wait_seconds": 30
+    }
   ],
   "assertions": [
-    {"type": "event_field_equals", "event": "collision.probe", "field": "inside_closed_solid", "equals": true},
-    {"type": "event_absent", "event": "npc.pose.reset"},
-    {"type": "event_absent", "event": "npc.pose.penetration"}
+    {
+      "type": "event_field_equals",
+      "event": "collision.probe",
+      "field": "inside_closed_solid",
+      "equals": true
+    },
+    {
+      "type": "event_field_at_least",
+      "event": "npc.server-phase-window",
+      "field": "npc_count",
+      "value": 1
+    },
+    {
+      "type": "event_field_at_least",
+      "event": "client.npc.viewport-window",
+      "field": "remote_npcs",
+      "value": 1
+    },
+    {
+      "type": "event_absent",
+      "event": "npc.pose.reset"
+    },
+    {
+      "type": "event_absent",
+      "event": "npc.pose.penetration"
+    },
+    {
+      "type": "event_absent",
+      "event": "npc.collision.stuck"
+    }
   ],
   "timeout_seconds": 600
 }

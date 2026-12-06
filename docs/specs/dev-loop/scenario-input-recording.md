@@ -725,3 +725,10 @@ A missed tick writes `result=missed` with the actual nearest tick; it is never
 labelled exact. A screenshot is visual evidence only and must be paired with the
 related `events.jsonl` event; it does not prove server authority or gameplay by
 itself. See [visual proof screenshots](visual-proof-screenshots.md).
+
+
+## Decision log (2026-12-05)
+
+- 2026-12-05 — For `issue-d9a6456bcf78`, the user authorized constructing and running a controlled, visible Juggernaut Horde collision route on `dust2cyberiav4` from their reported player/NPC/wall failure, rather than requiring a separate human input recording first. Keep this exception scoped to the reported issue. The resulting evidence must still use the actual authoritative movement/collision path, preserve client/server identity, and fail when required per-tick containment or network evidence is absent. Rationale: the user asked us to run the Horde repro and make the persistent check here. Context: `issue-d9a6456bcf78` and persistent goal objective.
+
+- 2026-12-05 — For the user-reported Horde regression only, make `client.snapshot.chunk-timeout` and `network.client.snapshot.gap` fatal, and fail an `actor.collision.reconcile` whose `error_m` is at or above the existing 0.5 m correction-log threshold. Capture all correction magnitudes and session/transport failure events; retain client/server side and tick identity. Rationale: run `20261205_193453` showed 15 chunk timeouts and 40/55 actor-collision corrections at or above 0.5 m during the same 64.178-second window, while the connection remained `Connected` and no snapshot-gap event was emitted. This is an issue-scoped regression oracle based on existing events/thresholds, not a global networking-policy change. Context: `issue-d9a6456bcf78`, run `20261205_193453`.

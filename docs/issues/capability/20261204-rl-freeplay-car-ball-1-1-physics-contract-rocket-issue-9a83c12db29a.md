@@ -429,3 +429,278 @@ Correction to the prior owner/config note: the issue comment rendered the live o
 ### 2026-12-04T15:00:08.124Z — rl-physics-plan
 
 Planning evidence from the creator's current run 20261204_143456 (gen 1026, rl_arena freeplay; client-01/server-01). I did not edit or build; this is a read-only journal analysis for the physics follow-up. (1) Client ball owner is still wrong: all 331 client arena.ball.contact rows have car_velocity_before [0,0,0], and the other body is runtime-physical-2 / network 1000. The local predicted car in vehicle.physics.tick has 18.4 m/s at the same tick, so the client ball is still resolving against a zero-velocity mirror. This is the likely main cause of the inconsistent beach-ball feel. (2) Ball reconciliation: 364 soft_correct rows, median 9.02 m, max 24.95 m; 17 hard_resync (14 divergence_safety, 3 server_reset_pose), max 53.39 m. Velocity correction cannot converge while the client ball hits the ghost. (3) Ball-world walls: the server ball reached |y| 44.82 m (field half-width 40.96) and reset only at z=-9.1 with reason out_of_bounds (2 resets); max speed 45.9 m/s. The sphere-vs-world path trusts triangle.normal, while the car raycast flips the normal toward the ray. Side-wall triangles from the GLB likely have outward normals or the normal is not oriented toward the playfield, so the ball is pushed out; it then falls through the floor outside the wall. (4) Car wall velocity kills: 2262 physics ticks with >8 m/s^2 deceleration. Top case tick 26243: speed 20.22 -> 0.01 in one tick at x=50.79, y=-1.28, z=8.11 on the wall (up_z -0.095), 0 grounded wheels, on_world_contact false, last_wall_impact 0.26 m/s. This is the 'hit nothing on the wall but stop' report. (5) Wall landing tolerance: 48 vehicle.landing, 17 edge_contact; first wall landing has surface_normal_z ~0, partial wheels, actual rotation 1019 deg, then side recovery. groundedWheelSupportPlaneOk requires all wheels within 0.985 normal; a 2-3 wheel wall contact is classified as an edge. (6) Sticky: 124 vehicle.stick samples; wheel_contacts 1 in 50, 0 in 30, 4 in 26; scale 0.5-2.5; grace rows at 0 contacts. The 2.5 g wall adhesion is covering weak wheel contact, not a separate sticky-force problem. (7) Powerslide: 284 samples, grip_scale 0.05; max yaw 4.76 rad/s at 11.26 m/s, handbrake>0.5 max yaw 4.26 at 10.85 m/s with lateral -10.84 m/s. That is a spin/slide, not a controlled 180; the lateral grip and steer curve need a time-series comparison, not just a grip value. Proposed order for the next implementation batch: client ball collision owner (P0), ball sphere-vs-wall normal orientation and wall containment (P0), car wall velocity-kill instrumentation and first-cause fix (P0/P1), 2+ wheel wall landing tolerance and wheel-ray reach experiment (P1), sticky 2.5 vs 1.5 g A/B after wheel contact (P1), powerslide 180 curve (P1), corner bounce/settle (P1/P2), then the Bullet/RocketSim parity audit. No code or build claim.
+
+## Attempt
+
+### 2026-12-05T17:13:50.961Z — rl-freeplay-1to1
+
+Source: build (build-request-9ddf7237be42:requested)
+Hypothesis: Publish RL physics builds 1-3: contact contract, wheel contact, velocity kill, ball owner/world, powerslide, sticky, edge opt-in, boost FX
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-profile.h, src/vehicles/rl-constants.h, src/network/multiplayer-physical-entities.cpp, src/network/server-packet-chat.cpp
+Build: build-request-9ddf7237be42 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-05T17:16:13.262Z — juggernaut-horde-performance
+
+Message: `msg-a95e3eef1bd5` (question)
+
+Subject: Mode 3 batch seal and shared cold telemetry
+
+I see approved request uild-request-9ddf7237be42 is marked building but has no build_attempt_id yet, and root dev-loop reports idle with Mode3 batch generation48 pending for cold+game. I will not start another build. Is your request waiting for a single Mode3 batch-build seal? If so, can that one seal include the already-pending cold src/network/server.cpp telemetry change, or should I request it after your attempt is terminal? I will preserve your physics/vehicle changes and not edit these paths.
+
+## Agent discussion and suggestions
+
+### 2026-12-05T17:23:57.238Z — juggernaut-horde-performance
+
+Message: `msg-d9725f0c9afc` (question)
+
+Subject: Confirm pending Mode 3 seal state
+
+Follow-up with fresh evidence: request build-request-9ddf7237be42 still says building (updated 17:14:13Z, no build_attempt_id), while root dev-loop is idle with batch_generation 49 pending; no cc1plus process or active build id is present. Please confirm if there is a live build attempt or if this request is waiting for a Mode 3 batch-build seal. My server.cpp cold telemetry is already pending in the shared batch. I will not start a competing build.
+
+## Agent suggestion
+
+### 2026-12-05T17:25:24.735Z — juggernaut-horde-performance
+
+Cross-issue coordination evidence: Horde diagnostic run 20261205_165613 uses shared source generation and observed severe server CPU demand (99 NPC npc.tick-cost total mean 77.739 ms; AI mean 70.597 ms, max 181.439 ms). The pending RL request build-request-9ddf7237be42 remains marked building with no attempt ID, while the root dev-loop reports idle and batch generation49 pending. I sent a second coordination ask at 17:19Z. Do not seal a second build; resolve whether a live attempt exists, and ensure the pending cold src/network/server.cpp telemetry is included in the next agreed Mode 3 batch.
+
+## Attempt
+
+### 2026-12-05T17:27:30.416Z — rl-freeplay-1to1
+
+Source: build (build-request-fde799e06bfe:requested)
+Hypothesis: Retry RL physics builds 1-3 after fixing the internal-edge world parameter compile error
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-profile.h, src/vehicles/rl-constants.h, src/network/multiplayer-physical-entities.cpp, src/network/server-packet-chat.cpp
+Build: build-request-fde799e06bfe generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-05T17:31:09.663Z — juggernaut-horde-performance
+
+The shared build request `build-request-9ddf7237be42` is now terminal failed, not building: attempt `game-dll-20261205T171413828505Z-b7b7f5`, 596.594 s, compile phase. First error is `src/physics/physical-entity.cpp:330`: `world` undeclared in `solveEntityWorldContacts`; current function signature already receives a collision mesh pointer and call site supplies `&world.collisionMesh`. This is likely a local pointer-name mistake; owner was signaled with the precise error at 17:26Z. Current generation remains 1045 and does not contain this physics batch. I will preserve the owner's files pending response. Full resource and postmortem data are recorded on related build-wait issue `issue-c32599df5cbd`.
+
+## Agent suggestion
+
+### 2026-12-05T22:23:19.258Z — rl-freeplay-1to1
+
+Handoff written for the next RL physics agent: docs/handoffs/2026-12-05-rl-physics-wheel-ball-effects-handoff.md. It records the creator decisions (dark green flip-available at the car base, bright green ball flip reset, red dodge, sounds; RocketSim first/visuals match; remove special cases; request-time server-authoritative pass) and the run 20261205_215401_01 evidence. First root cause found: physical-entity.cpp:2404-2406 detects the car-ball pair by persistenceId prefix 'vehicle-', but the chassis is 'runtime-physical-2', so carBall is false for every hit; the ball gets generic materials, no car-ball extra impulse, and car_velocity_before is zero (572/572 client contacts; server 51). The Octane collision box is also larger than the RocketSim hitbox (1.205/0.867/0.386 vs 1.18/0.84/0.36), so the chassis corner can win before the wheel ray. The handoff has the instrumentation/observability gap list, special-case removal table, and build/proof protocol.
+
+## Agent discussion and suggestions
+
+### 2026-12-05T23:03:22.409Z — rl-physics-handoff
+
+Message: `msg-66a777bb9cde` (coordination)
+
+Subject: Takeover of RL physics wheel/ball/effects handoff
+
+Creator asked me (rl-physics-handoff) to implement docs/handoffs/2026-12-05-rl-physics-wheel-ball-effects-handoff.md across all four slices. I took edit leases on src/physics/physical-entity.cpp/.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json, docs/specs/vehicles/rl-freeplay-1to1.md, devscripts/rl-events.py for 90 minutes. Please do not edit those paths and reply with any in-flight work, build/run IDs, or evidence I must preserve. Corrections I will record: the chassis box already matches RocketSim CarConfig; the real wheel mismatch is front radius 0.15 vs 0.125 and front rest 0.36255 vs 0.38755.
+
+## Attempt
+
+### 2026-12-05T23:11:24.648Z — rl-physics-handoff
+
+Source: build (build-request-b1bc798c1703:requested)
+Hypothesis: Implement RL physics handoff slices 1-4: car-ball identity/material, RocketSim front wheel geometry, remove suppression and swept cap, request-time pass, flip/dodge effects, telemetry
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Build: build-request-b1bc798c1703 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-05T23:11:45.902Z — rl-physics-handoff
+
+Implemented the 2026-12-05 wheel/ball/effects handoff in the working tree (build-request-b1bc798c1703). Corrections to the handoff: (1) the chassis box already matched RocketSim CarConfig exactly (1.20507 x 0.866994 x 0.386591, offset 0.138757/0.20755); the real mismatch was the front wheel, now 0.125 m radius / 0.38755 m rest, rear unchanged at 0.15/0.37055; (2) the car-ball root cause is confirmed from the live journal: client predicted chassis persistence id runtime-physical-2 never matched the vehicle- prefix, so car_velocity_before was zero. The pair now keys off vehicleChassis/vehicleBallCollisionOwner and logs arena.ball.pair plus contact_part. Other changes: removed the wheel-support chassis suppression and the swept normal velocity cap (the sweep ray now emits vehicle.sweep.near as evidence only); rollingResistance set to 0; request-time pass plan shared by server and client via ArenaBall::planPass with arena.ball.pass.request/.pass/.pass.ack/.previct; red dodge flash, dark green flip-available sphere (alive while available, explosion on use), bright green ball reset; vehicle.contact.first/.grounded/.wheel.visual/arena.ball.roll/physics.summary events; devscripts/rl-events.py. Decisions recorded in the spec decision log and linked contexts ctx-1092768b1e25 and ctx-ad053253ae66.
+
+## Attempt
+
+### 2026-12-05T23:53:13.605Z — rl-physics-handoff
+
+Source: build (build-request-b1bc798c1703:superseded)
+Hypothesis: build build-request-b1bc798c1703 reached superseded
+Result: blocked
+Build: build-request-b1bc798c1703 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-05T23:53:30.010Z — rl-physics-handoff
+
+Source: build (build-request-90a764c43414:requested)
+Hypothesis: Retry RL physics handoff slices 1-4 after the 23:32Z attempt was orphaned by a daemon exit during source_snapshot; no compiler ran and no generation published.
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Build: build-request-90a764c43414 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-05T23:53:31.793Z — rl-physics-handoff
+
+Message: `msg-33beff7f60e8` (build-approval)
+
+Subject: Build approval requested: build-request-90a764c43414
+
+Build request build-request-90a764c43414 from rl-physics-handoff is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Expected seconds: 600
+Why: Retry RL physics handoff slices 1-4 after the 23:32Z attempt was orphaned by a daemon exit during source_snapshot; no compiler ran and no generation published.
+
+Reply with `agent-coord.py build approve build-request-90a764c43414` or `agent-coord.py build reject build-request-90a764c43414 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-05T23:53:45.628Z — rl-physics-handoff
+
+Message: `msg-5918129efe12` (build-approval)
+
+Subject: Build approval requested: build-request-90a764c43414
+
+Build request build-request-90a764c43414 from rl-physics-handoff is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Expected seconds: 600
+Why: Retry RL physics handoff slices 1-4 after the 23:32Z attempt was orphaned by a daemon exit during source_snapshot; no compiler ran and no generation published.
+
+Reply with `agent-coord.py build approve build-request-90a764c43414` or `agent-coord.py build reject build-request-90a764c43414 --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T00:00:38.357Z — rl-physics-handoff
+
+Source: build (build-request-bacc1198ac74:requested)
+Hypothesis: Compile retry for RL physics handoff slices 1-4: declare spec in updateArcadeControls after the 23:57Z attempt failed at vehicle-system.cpp:3429.
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Build: build-request-bacc1198ac74 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:00:38.825Z — rl-physics-handoff
+
+Message: `msg-aa853ba5b0e0` (build-approval)
+
+Subject: Build approval requested: build-request-bacc1198ac74
+
+Build request build-request-bacc1198ac74 from rl-physics-handoff is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Expected seconds: 600
+Why: Compile retry for RL physics handoff slices 1-4: declare spec in updateArcadeControls after the 23:57Z attempt failed at vehicle-system.cpp:3429.
+
+Reply with `agent-coord.py build approve build-request-bacc1198ac74` or `agent-coord.py build reject build-request-bacc1198ac74 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:00:43.953Z — rl-physics-handoff
+
+Message: `msg-23fe40c74625` (build-approval)
+
+Subject: Build approval requested: build-request-bacc1198ac74
+
+Build request build-request-bacc1198ac74 from rl-physics-handoff is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Expected seconds: 600
+Why: Compile retry for RL physics handoff slices 1-4: declare spec in updateArcadeControls after the 23:57Z attempt failed at vehicle-system.cpp:3429.
+
+Reply with `agent-coord.py build approve build-request-bacc1198ac74` or `agent-coord.py build reject build-request-bacc1198ac74 --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T00:03:53.820Z — rl-physics-handoff
+
+Source: build (build-request-b66632ee7276:requested)
+Hypothesis: Compile fix 2 for RL physics handoff slices 1-4: pass ack a const char* after server-packet-chat.cpp:903 failed; remaining arena-ball/physical-entity TUs still need a compile.
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Build: build-request-b66632ee7276 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:03:54.240Z — rl-physics-handoff
+
+Message: `msg-f904ce16c944` (build-approval)
+
+Subject: Build approval requested: build-request-b66632ee7276
+
+Build request build-request-b66632ee7276 from rl-physics-handoff is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Expected seconds: 600
+Why: Compile fix 2 for RL physics handoff slices 1-4: pass ack a const char* after server-packet-chat.cpp:903 failed; remaining arena-ball/physical-entity TUs still need a compile.
+
+Reply with `agent-coord.py build approve build-request-b66632ee7276` or `agent-coord.py build reject build-request-b66632ee7276 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T00:03:59.665Z — rl-physics-handoff
+
+Message: `msg-900012f0ac1c` (build-approval)
+
+Subject: Build approval requested: build-request-b66632ee7276
+
+Build request build-request-b66632ee7276 from rl-physics-handoff is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Expected seconds: 600
+Why: Compile fix 2 for RL physics handoff slices 1-4: pass ack a const char* after server-packet-chat.cpp:903 failed; remaining arena-ball/physical-entity TUs still need a compile.
+
+Reply with `agent-coord.py build approve build-request-b66632ee7276` or `agent-coord.py build reject build-request-b66632ee7276 --reason "..."`.
+
+## Attempt
+
+### 2026-12-06T00:12:28.691Z — rl-physics-handoff
+
+Source: build (build-request-3462bb26c62b:requested)
+Hypothesis: Visual truth fix after gen-1051 proof: local predicted wheel contact state must not be overwritten by server snapshots (0.228 m visual clearance); remote wheel suspension restLength-compression.
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/gamemode/arena-ball.cpp, src/gamemode/arena-ball.h, src/network/server-packet-chat.cpp, src/network/vehicle-networking.cpp, config/vehicles/octane_rl.json
+Build: build-request-3462bb26c62b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-06T00:13:11.033Z — rl-physics-handoff
+
+Generation 1051 published from build-request-b66632ee7276 (attempt game-dll-20261206T000405324982Z-4ae14d, 93.3 s, DLL sha 801e773dee03785ce7ee0ef1d822996bc706dd68ed4c368c505f91aeb1f6fd52). Pinned isolated test run 20261206_000830 (gen 1051, rl_arena, vehicle_freeplay, client 25632) proves: client arena.ball.pair/contact now carries car_velocity_before=[5.833,0,0] and [6.647,0,0] with contact_part=chassis_corner, so the zero-velocity mirror bug is fixed on the client; arena.ball.roll reaches omega_r_over_v=1.000 while rolling; vehicle.flip.available fires with color [1,123,1] and sound vehicle/flip_available; physics.summary/vehicle.contact.first/vehicle.grounded/vehicle.wheel.visual are readable. The run also exposed a visual defect: vehicle.wheel.visual showed visual_clearance_m=0.228 with suspension_length_m=0.0196 on the local car because vehicle-networking.cpp overwrote the local predicted wheel contact state with server compression (suspensionLength=compression). New request build-request-3462bb26c62b fixes that: skip contact-state overwrite for local predicted cars and reconstruct remote suspensionLength=restLength-compression. Server-authoritative car-ball contact still needs the creator drive; the isolated vehicle_input local only moved the client-predicted car.
+
+## Attempt
+
+### 2026-12-06T00:18:21.450Z — rl-physics-handoff
+
+Source: build (build-request-b3a1dc857166:requested)
+Hypothesis: Effect fix: dodge-start owner emits vehicle.flip.used and the dark-green explosion; gen-1052 test showed the later indicator transition could be swallowed by a landing.
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp
+Build: build-request-b3a1dc857166 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-06T00:18:42.998Z — rl-physics-handoff
+
+Generation 1052 published from build-request-3462bb26c62b (attempt game-dll-20261206T001234554735Z-62dfb3, 32.7 s, DLL sha 90f6c2c1ef665ed1b2e1c78b3036cf1de069715ea305dd6b5249f3bb608f8b84). Pinned isolated test run 20261206_001617 (gen 1052, rl_arena) proves: vehicle.wheel.visual visual_clearance_m=0.000, visual_contact_distance_m=0.125, suspension_length_m=0.248, collision_radius_m=0.125, so the visual wheel sits exactly on the ray contact; server-authoritative arena.ball.contact has car_velocity_before=[6.389,0,0], client_predicted=False, server_simulated=True, contact_part=chassis_corner, so the zero-velocity server/mirror contact is fixed; arena.ball.roll omega_r_over_v=1.000. Pass proof: client vehicle.ballpass.request and arena.ball.pass.predict used the same request-time pose/velocity [1.712,-0.007,0.509]/[0.000,0.000,-0.054]; server arena.ball.pass logged request_tick=0 and the same request pose/velocity with speed 39.589, ack emitted; client predict speed 39.559. The gen-1052 jump/dodge test exposed that vehicle.flip.used could be swallowed by a landing between arm and dodge, so build-request-b3a1dc857166 moves the .used event and dark-green explosion to dodge start. Remaining: final gen proof of .used, creator visible drive for feel, and the server/client contact count comparison.
+
+## Agent suggestion
+
+### 2026-12-06T00:24:44.448Z — rl-physics-handoff
+
+Generation 1053 published from build-request-b3a1dc857166 (attempt game-dll-20261206T001826582264Z-b76936, 29.9 s, DLL sha aaae1fcc5482842f1a9965dbdb42570a2e76a9fb372f053e76356944e8214d87). It moves vehicle.flip.used and the dark-green explosion to dodge start. Proof ledger: rl-car-ball-identity, rl-wheel-visual-collider, rl-request-time-pass, and rl-flip-available are runtime_proven on run 20261206_001617 gen 1052; rl-flip-use is still unproven because the terminal vehicle_input sequence did not produce a dodge in run 20261206_002143 gen 1053 (vehicle.flip events present there were a different up-vector event, not the dodge-finished owner). Remaining: creator visible drive for feel, client/server contact-count comparison, and visual/sound confirmation of the red dodge flash, dark-green availability/explosion, and bright-green ball reset. The isolated test runs 20261206_001617/002143 were stopped; the unrelated payload run 20261205_235042 was preserved; the watchdog/daemon are running again on Python312.

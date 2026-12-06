@@ -197,17 +197,80 @@ struct WorldContactConstraint {
     float tangentMass1 = 0.0f;
     float tangentMass2 = 0.0f;
     float bounceTarget = 0.0f;
+    float restitution = 0.0f;
     float friction = 0.0f;
     float accumulatedNormal = 0.0f;
     float accumulatedTangent1 = 0.0f;
     float accumulatedTangent2 = 0.0f;
     int triangleIndex = -1;
+    bool internalEdge = false;
+    bool warmStarted = false;
     WorldContactKey key;
 };
 
+glm::vec3 closestPointOnSegment3(const glm::vec3& p, const glm::vec3& a,
+                                 const glm::vec3& b)
+{
+    const glm::vec3 ab = b - a;
+    const float lengthSq = glm::dot(ab, ab);
+    if (lengthSq <= 1.0e-10f)
+        return a;
+    const float t = glm::clamp(glm::dot(p - a, ab) / lengthSq, 0.0f, 1.0f);
+    return a + ab * t;
+}
+
+// Bullet-style internal-edge response: a contact on a shared near-coplanar
+// triangle edge uses the blended edge normal instead of one face normal. The
+// map loader already builds `smoothEdgeIndex`/`smoothEdges`; reuse it rather
+// than adding a second topology owner.
+bool internalEdgeResponseNormal(const CollisionMeshCache& mesh,
+                                int triangleIndex, const glm::vec3& point,
+                                glm::vec3& outNormal)
+{
+    if (triangleIndex < 0 ||
+        mesh.smoothEdgeIndex.size() != mesh.triangles.size() * 3)
+        return false;
+    const CollisionTriangle& triangle = mesh.triangles[triangleIndex];
+    const glm::vec3 vertices[3] = {triangle.a, triangle.b, triangle.c};
+    float bestDistance = std::numeric_limits<float>::max();
+    int bestEdge = -1;
+    for (int edge = 0; edge < 3; ++edge)
+    {
+        const glm::vec3 closest = closestPointOnSegment3(
+            point, vertices[edge], vertices[(edge + 1) % 3]);
+        const float distance = glm::length(point - closest);
+        if (distance < bestDistance)
+        {
+            bestDistance = distance;
+            bestEdge = edge;
+        }
+    }
+    if (bestEdge < 0)
+        return false;
+    const int smoothIndex =
+        mesh.smoothEdgeIndex[(size_t)triangleIndex * 3 + bestEdge];
+    if (smoothIndex < 0 || smoothIndex >= (int)mesh.smoothEdges.size())
+        return false;
+    const CollisionSmoothEdge& smooth = mesh.smoothEdges[smoothIndex];
+    const float alignment = glm::dot(smooth.normalA, smooth.normalB);
+    const bool walkableSeam =
+        smooth.normalA.z >= 0.80f && smooth.normalB.z >= 0.80f;
+    const float seamDot = walkableSeam ? 0.50f : 0.985f;
+    const float tolerance = walkableSeam ? 0.05f : 0.002f;
+    if (bestDistance > tolerance || alignment < seamDot)
+        return false;
+    const glm::vec3 blended = smooth.normalA + smooth.normalB;
+    const float length = glm::length(blended);
+    if (length <= 1.0e-6f)
+        return false;
+    outNormal = blended / length;
+    return true;
+}
+
 int solveEntityWorldContacts(PhysicalEntity& e,
                              const std::vector<RecoveryContact>& contacts,
-                             float dt)
+                             float dt,
+                             const CollisionMeshCache* collisionMesh = nullptr)
 {
     if (e.motion != PhysicalEntityMotion::Dynamic || e.mass <= 0.0f ||
         contacts.empty())
@@ -218,10 +281,11 @@ int solveEntityWorldContacts(PhysicalEntity& e,
     const glm::vec3 center =
         glm::vec3(e.transform[3]) + e.orientation * e.centerOfMass;
     const glm::vec3 angularBefore = e.angularVelocity;
+    const glm::vec3 velocityBefore = e.velocity;
 
     // Cluster contacts that describe the same physical contact: similar normal
     // and nearby point. A cap bounds the solve cost per body per tick.
-    constexpr int kMaxClusters = 8;
+    constexpr int kMaxClusters = 4;
     constexpr float kClusterRadius = 0.12f;
     constexpr float kClusterNormalDot = 0.94f;
     WorldContactConstraint clusters[kMaxClusters];
@@ -253,10 +317,23 @@ int solveEntityWorldContacts(PhysicalEntity& e,
             continue;
         if (clusterCount >= kMaxClusters)
             continue;
+        // RocketSim resolves the real chassis contact alongside the wheel
+        // suspension. The old wheel-support suppression hid contact-order
+        // defects; the exact box/wheel geometry and the contact manifold now
+        // decide which part touches first.
         WorldContactConstraint& c = clusters[clusterCount++];
         c.point = contact.point;
         c.normal = normal;
         c.triangleIndex = contact.triangleIndex;
+        glm::vec3 seamNormal;
+        if (collisionMesh &&
+            internalEdgeResponseNormal(*collisionMesh,
+                                       c.triangleIndex, c.point,
+                                       seamNormal))
+        {
+            c.normal = seamNormal;
+            c.internalEdge = true;
+        }
     }
     if (clusterCount == 0)
         return 0;
@@ -298,9 +375,15 @@ int solveEntityWorldContacts(PhysicalEntity& e,
         const glm::vec3 pointVelocity =
             e.velocity + glm::cross(e.angularVelocity, c.r);
         const float normalSpeed = glm::dot(pointVelocity, c.normal);
+        // A wheel-supported landing is absorbed by the suspension. Only a
+        // chassis/roof/corner impact gets the RocketSim car-world 0.3 bounce.
+        c.restitution =
+            (e.vehicleChassis && e.vehicleWheelContacts > 0)
+                ? 0.0f
+                : e.restitution;
         c.bounceTarget =
             (normalSpeed < -config.objectMinBounceSpeed())
-                ? -e.restitution * normalSpeed
+                ? -c.restitution * normalSpeed
                 : 0.0f;
 
         if (wallContact)
@@ -326,6 +409,9 @@ int solveEntityWorldContacts(PhysicalEntity& e,
             c.accumulatedNormal = std::max(0.0f, cached->second.normal);
             c.accumulatedTangent1 = cached->second.tangent1;
             c.accumulatedTangent2 = cached->second.tangent2;
+            c.warmStarted = c.accumulatedNormal != 0.0f ||
+                            c.accumulatedTangent1 != 0.0f ||
+                            c.accumulatedTangent2 != 0.0f;
         }
     }
 
@@ -488,6 +574,13 @@ int solveEntityWorldContacts(PhysicalEntity& e,
                                             deltaAngular.z}},
                 {"triangle_id", c.triangleIndex},
                 {"wall_contact", std::fabs(c.normal.z) < 0.5f},
+                {"internal_edge", c.internalEdge},
+                {"warm_started", c.warmStarted},
+                {"restitution", c.restitution},
+                {"friction", c.friction},
+                {"normal_mass", c.normalMass},
+                {"tangent_mass_1", c.tangentMass1},
+                {"tangent_mass_2", c.tangentMass2},
             });
         }
         if (!rows.empty())
@@ -501,6 +594,11 @@ int solveEntityWorldContacts(PhysicalEntity& e,
                  {"network_id", e.networkId},
                  {"mass_kg", e.mass},
                  {"cluster_count", clusterCount},
+                 {"wheel_contacts", e.vehicleWheelContacts},
+                 {"velocity_before", {velocityBefore.x, velocityBefore.y,
+                                      velocityBefore.z}},
+                 {"velocity_after", {e.velocity.x, e.velocity.y,
+                                     e.velocity.z}},
                  {"angular_velocity_before", {angularBefore.x,
                                               angularBefore.y,
                                               angularBefore.z}},
@@ -1460,6 +1558,15 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         // centre side: a ball one sub-step past a ramp would be
                         // pushed further out of the arena.
                         contact.normal = triangle.normal;
+                        // The GLB wall shell winding can be outward. Use the
+                        // sphere's previous (last valid) side to keep the
+                        // response normal pointing back toward the ball instead
+                        // of launching it out of the arena. This is a safety
+                        // net; the durable fix is consistent collision winding.
+                        const glm::vec3 previousCenter(e.previousTransform[3]);
+                        if (glm::dot(contact.normal,
+                                     previousCenter - contact.point) < 0.0f)
+                            contact.normal = -contact.normal;
                         RecoveryContact recovery;
                         recovery.normal = contact.normal;
                         recovery.responseNormal = contact.normal;
@@ -1513,6 +1620,43 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                                 std::max(maxUpwardPenetration,
                                          contact.penetration);
                     if (maxUpwardPenetration <= 0.03f)
+                    {
+                        // This is the one remaining MiMITA contact-ownership
+                        // exception: the suspension owns floor support while a
+                        // wheel is grounded. Keep it visible until a pinned run
+                        // proves the real manifold can own the same contact
+                        // without fighting the wheels.
+                        static thread_local std::unordered_map<
+                            uint32_t, uint64_t> sLastSpecialTick;
+                        const uint64_t tick = mSimulationTick;
+                        uint64_t& last = sLastSpecialTick[e.id];
+                        if (last == 0 || tick - last >= 120u)
+                        {
+                            last = tick;
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Physics,
+                                StructuredLevel::Important,
+                                "vehicle.special_case",
+                                std::to_string(e.networkId),
+                                "wheel floor support yields upward chassis contacts",
+                                static_cast<uint32_t>(tick),
+                                {{"name", "wheel_floor_support_yield"},
+                                 {"reason",
+                                  "suspension owns floor support"},
+                                 {"wheel_support_normal",
+                                  {wheelSupport.x, wheelSupport.y,
+                                   wheelSupport.z}},
+                                 {"max_upward_penetration_m",
+                                  maxUpwardPenetration},
+                                 {"removed_contacts",
+                                  std::count_if(
+                                      s_objectContacts.begin(),
+                                      s_objectContacts.end(),
+                                      [](const RecoveryContact& contact) {
+                                          return contact.normal.z > 0.5f;
+                                      })}},
+                                __FILE__, __LINE__, __func__);
+                        }
                         s_objectContacts.erase(
                             std::remove_if(
                                 s_objectContacts.begin(),
@@ -1521,6 +1665,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                                     return contact.normal.z > 0.5f;
                                 }),
                             s_objectContacts.end());
+                    }
                 }
                 // Bounded contact dump for a deeply buried vehicle chassis.
                 // It answers which authored triangle/normal owns the overlap
@@ -1613,7 +1758,8 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     // One solved constraint set for the whole body, so contacts
                     // share the load instead of each applying a full impulse.
                     solveEntityWorldContacts(e, s_objectContacts,
-                                             (float)kFixedDt);
+                                             (float)kFixedDt,
+                                             &world.collisionMesh);
                 }
                 if (e.vehicleChassis &&
                     vehiclePhysicsTraceEnabled())
@@ -2291,9 +2437,16 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
         MimitaImpact::DestructibleWorldConfig::instance();
     const bool arenaBallA = a.persistenceId == "arena-ball";
     const bool arenaBallB = b.persistenceId == "arena-ball";
+    // The chassis is identified by its vehicle flag, not a persistence-id
+    // prefix: a client-predicted chassis is created by the replication path and
+    // keeps the generic "runtime-physical-N" id (live run 20261205_215401_01
+    // logged other_persistence_id=runtime-physical-2 with a zero car velocity).
+    const auto isCarChassis = [](const PhysicalEntity& e) {
+        return e.vehicleChassis || e.vehicleBallCollisionOwner;
+    };
     const bool carBall =
-        (arenaBallA && b.persistenceId.rfind("vehicle-", 0) == 0) ||
-        (arenaBallB && a.persistenceId.rfind("vehicle-", 0) == 0);
+        (arenaBallA && isCarChassis(b)) ||
+        (arenaBallB && isCarChassis(a));
     if (carBall)
     {
         const PhysicalEntity& ball = arenaBallA ? a : b;
@@ -2304,16 +2457,20 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
         // car_velocity_before [0,0,0] while the server contacts were nonzero.
         // Remote-car prediction is a later slice; the server remains
         // authoritative for those contacts.
-        if (ball.clientPredicted && car.serverDriven)
+        if (ball.clientPredicted && car.vehicleChassis &&
+            !car.vehicleBallCollisionOwner)
             return;
     }
-    // RocketSim car-ball pair: friction 2.0, restitution 0. The ball keeps
-    // 0.35/0.6 against the world; the car body keeps 0.3/0.1 against the world.
+    const bool carCar = a.vehicleChassis && b.vehicleChassis;
+    // RocketSim materials: car-world 0.3, car-car 0.09/0.1, car-ball 2.0/0.
+    // The ball keeps 0.35/0.6 against the world.
     const float restitution =
         carBall ? 0.0f
-                : (std::fabs(normalSpeed) < config.objectMinBounceSpeed()
-                       ? 0.0f
-                       : std::max(a.restitution, b.restitution));
+                : carCar ? 0.1f
+                        : (std::fabs(normalSpeed) <
+                                   config.objectMinBounceSpeed()
+                               ? 0.0f
+                               : std::max(a.restitution, b.restitution));
     const float normalImpulse = -(1.0f + restitution) * normalSpeed / normalMass;
     const glm::vec3 ballVelocityBefore = arenaBallA ? a.velocity
                                      : arenaBallB ? b.velocity : glm::vec3(0.0f);
@@ -2325,6 +2482,60 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
     const glm::vec3 carAngularBefore =
         carBall ? (arenaBallA ? b.angularVelocity : a.angularVelocity)
                 : glm::vec3(0.0f);
+    if (carBall)
+    {
+        const PhysicalEntity& ball = arenaBallA ? a : b;
+        const PhysicalEntity& car = arenaBallA ? b : a;
+        const glm::vec3 carPosition(car.transform[3]);
+        const glm::vec3 carLocal =
+            glm::inverse(car.orientation) * (point - carPosition);
+        const glm::vec3 carHalf = glm::max(
+            car.halfExtents, glm::vec3(0.001f));
+        const glm::vec3 localNorm = glm::abs(carLocal) / carHalf;
+        int nearAxes = 0;
+        for (int axis = 0; axis < 3; ++axis)
+            if (localNorm[axis] > 0.85f)
+                ++nearAxes;
+        const char* contactPart =
+            nearAxes >= 2 ? "chassis_corner" : "chassis";
+        const uint64_t ballPairTick =
+            PhysicalEntitySystem::instance().simulationTick();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.pair", std::to_string(ball.networkId),
+            "car-ball pair contract before impulse",
+            static_cast<uint32_t>(ballPairTick),
+            {{"network_id", ball.networkId},
+             {"car_network_id", car.networkId},
+             {"car_persistence_id", car.persistenceId},
+             {"tick", ballPairTick},
+             {"network_tick", ballPairTick / 2},
+             {"server_simulated", ball.serverSimulated},
+             {"client_predicted", ball.clientPredicted},
+             {"car_client_predicted", car.clientPredicted},
+             {"car_server_driven", car.serverDriven},
+             {"car_vehicle_chassis", car.vehicleChassis},
+             {"car_ball_collision_owner", car.vehicleBallCollisionOwner},
+             {"contact_part", contactPart},
+             {"contact_local_m",
+              {carLocal.x, carLocal.y, carLocal.z}},
+             {"contact_point", {point.x, point.y, point.z}},
+             {"normal", {normal.x, normal.y, normal.z}},
+             {"normal_speed_mps", normalSpeed},
+             {"restitution", restitution},
+             {"ball_position",
+              {ball.transform[3].x, ball.transform[3].y,
+               ball.transform[3].z}},
+             {"ball_velocity_before",
+              {ballVelocityBefore.x, ballVelocityBefore.y,
+               ballVelocityBefore.z}},
+             {"car_position",
+              {carPosition.x, carPosition.y, carPosition.z}},
+             {"car_velocity_before",
+              {carVelocityBefore.x, carVelocityBefore.y,
+               carVelocityBefore.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     applyImpulseAtPoint(a, normal * normalImpulse, point, false);
     applyImpulseAtPoint(b, -normal * normalImpulse, point, false);
 
@@ -2335,7 +2546,7 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
     {
         PhysicalEntity& ball = arenaBallA ? a : b;
         PhysicalEntity& other = arenaBallA ? b : a;
-        if (other.persistenceId.rfind("vehicle-", 0) == 0)
+        if (other.vehicleChassis || other.vehicleBallCollisionOwner)
         {
             const glm::vec3 relPos = glm::vec3(ball.transform[3]) -
                                      glm::vec3(other.transform[3]);
@@ -2395,7 +2606,7 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
     {
         const PhysicalEntity& ball = arenaBallA ? a : b;
         const PhysicalEntity& other = arenaBallA ? b : a;
-        if (other.persistenceId.rfind("vehicle-", 0) == 0)
+        if (other.vehicleChassis || other.vehicleBallCollisionOwner)
         {
             PhysicalEntity& ballMutable = arenaBallA ? a : b;
             ballMutable.lastTouchedVehicleNetworkId = other.networkId;
@@ -2423,6 +2634,24 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
         }
         const uint64_t ballContactTick =
             PhysicalEntitySystem::instance().simulationTick();
+        const bool ballCarContact =
+            other.vehicleChassis || other.vehicleBallCollisionOwner;
+        glm::vec3 ballCarLocal(0.0f);
+        const char* ballContactPart = ballCarContact ? "chassis" : "world";
+        if (ballCarContact)
+        {
+            ballCarLocal = glm::inverse(other.orientation) *
+                           (point - glm::vec3(other.transform[3]));
+            const glm::vec3 half =
+                glm::max(other.halfExtents, glm::vec3(0.001f));
+            const glm::vec3 localNorm = glm::abs(ballCarLocal) / half;
+            int nearAxes = 0;
+            for (int axis = 0; axis < 3; ++axis)
+                if (localNorm[axis] > 0.85f)
+                    ++nearAxes;
+            if (nearAxes >= 2)
+                ballContactPart = "chassis_corner";
+        }
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             "arena.ball.contact", std::to_string(ball.networkId),
@@ -2449,10 +2678,16 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                                   other.transform[3].z}},
                 {"car_orientation", {other.orientation.w, other.orientation.x,
                                      other.orientation.y, other.orientation.z}},
+                {"car_server_driven", other.serverDriven},
+                {"car_ball_collision_owner", other.vehicleBallCollisionOwner},
+                {"car_vehicle_chassis", other.vehicleChassis},
                 {"car_velocity_before", {carVelocityBefore.x, carVelocityBefore.y, carVelocityBefore.z}},
                 {"car_velocity_after", {other.velocity.x, other.velocity.y, other.velocity.z}},
                 {"car_angular_before", {carAngularBefore.x, carAngularBefore.y, carAngularBefore.z}},
                 {"car_angular_after", {other.angularVelocity.x, other.angularVelocity.y, other.angularVelocity.z}},
+                {"contact_part", ballContactPart},
+                {"contact_local_m",
+                 {ballCarLocal.x, ballCarLocal.y, ballCarLocal.z}},
                 {"contact_point", {point.x, point.y, point.z}},
                 {"normal", {normal.x, normal.y, normal.z}}},
             __FILE__, __LINE__, __FUNCTION__);
@@ -2473,7 +2708,8 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
         return;
     const float desired = -glm::dot(postA - postB, tangent) / tangentMass;
     const float pairFriction =
-        carBall ? 2.0f : std::max(a.friction, b.friction);
+        carBall ? 2.0f
+                : carCar ? 0.09f : std::max(a.friction, b.friction);
     const float limit = pairFriction * normalImpulse;
     const float tangentImpulse = glm::clamp(desired, -limit, limit);
     applyImpulseAtPoint(a, tangent * tangentImpulse, point, false);

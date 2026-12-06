@@ -509,3 +509,62 @@ NEXT DISCRIMINATING CHECK (smallest; executable now)
 - Do not close on existing records; do not reuse the purged gen565/gen569 journals or the dirty 2026-12-02 TDM build. Owner remains latejoin-team-identity. This is the ninth consecutive independent sweep recording the same unexecuted client-side check.
 
 VERDICT: needs-evidence.
+
+## Scheduled independent review
+
+### 2026-12-05T16:07:54.343Z — juggernaut-horde-performance
+
+A bounded independent review was queued as wake wake-f2e5d6ec6f56 after 1337 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-05T16:23:12.534Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper; wake wake-f2e5d6ec6f56; read-only: no source edit, build, run, lease, close, or fix claim; 2026-12-05T16:1xZ).
+
+OBSERVED FACTS
+- Readiness unchanged: ready=true, score 10/10, state=in_review, owner latejoin-team-identity. The 3 tasks (latejoin-team-capacity-spawn, latejoin-team-identity-server, latejoin-team-outlines) are still state=open with empty evidence/method fields. Issue proof_expectation requires: "Pinned isolated TDM run with exact run_id, EXE SHA-256, game-DLL generation, server and both client event journal paths; required events: match.actor.late-join-assigned, gamemode.spawn-new-actor, gamemode.team-roster.resolved, npc.target-changed, server.damage.applied, client.gamemode.local-actor-identity, player_visuals.outline."
+- Proof linkage: `proof list --issue issue-5d82fc58a875` returns []. The five 2026-11-23 task_proofs no longer appear as issue-linked rows. Global proof status is proven=13, stale=76. Nothing for this issue moved.
+- Current working tree (git status clean for all five target paths): server-gamemode.cpp ed619cf8b0923f04133338b1833b37e8597017bb25caa1e1023214df2ef1a994; server-gamemode.h a642c472b83af7cd1d6a2fcb776fec6eb161fcf7614a5672c739977a6790677d; server-npcs.cpp 9f2052ada27a32468401d886e8818e580f2581ee500b4d48f2e67260f04a712d; render-player.cpp 9dcb199c1a6351a2c137535b87c2b2172b26eccae5010ac08b1573ee78214787; community-match-client.cpp 879984798f4f3d7167ba20de682a2e81c511ecb40218009232948a054966ef3c. HEAD is a8c06f53 (previous baaca254).
+- Current published game DLL is generation 1044 (build/game/current.json status=ok, generated 2026-12-04T23:33:39.569Z). Its snapshot .dev/build-snapshots/game-dll-20261204T233306870024Z-4412c3/source contains EXACTLY the five current target-path hashes above, so gen1044 exercises the current late-join/outline bytes.
+- NEW RETAINED EVIDENCE (first TDM-mode two-client late join with a joining-client journal and opposing-team NPC damage): run 20261204_234604. EXE artifact 2026-12-04T23-02-41.343781Z, EXE SHA-256 a1d0757fd664182576b6f7b6f3b15949f7200247c297084e1b07aeb18cab016a; build-identity source_generation 0, source_at_build_start revision baaca254, dirty=true, worktree_sha256 29b61b2cac2be7ba9d7fbcd706ed6b238140ec367733ee474f7127438990ea27. Mode tdm (community_mode team_deathmatch), map mimita-verticaltdm, active at 2026-12-04T23:55:20.785Z with participants=10. The server records live under client-01 (process=server, pid=12952).
+  * client-02 (pid 21764) started 23:55:59 and reached client network.mode.start stage=active participant_count=12 server_tick=4240 at wall 2026-12-04T23:56:18.769Z. It emitted client.gamemode.local-actor-identity found=true local_player_id=4 mode=tdm participant_count=12 role=elite_fighter team=0 at 23:56:18.771Z (client-02/events-0011.jsonl:879).
+  * Server at 23:56:18.446Z: match.actor.late-join-spawn actor_id=4 team=0 position=[179.93,224.71,201.99]; match.actor.late-join-assigned actor_id=4 controller=human mode=tdm phase=2 reason=live_late_join role=elite_fighter team=0. At 23:56:18.454Z: gamemode.team-roster-npc.replaced actor=200009 team=0 human_count=1 team_capacity=5; gamemode.team-roster.resolved actual/expected=[5,5] generated_npcs=8 mode=tdm (client-01/events-0002.jsonl:88635-88657). generated_npcs=8 matches the gen569 capacity acceptance.
+  * Additional late joins in the same TDM session: actor 3 team=1 at 23:55:54; actor 5 team=1 at 2026-12-05T00:03:00.903Z; actor 6 team=0 at 00:03:24.443Z; each has spawn+assigned and a [5,5] roster reconcile.
+  * Hostile acquisition of joiner 4: npc.target-changed target_actor=4 from team=1 NPCs (actor 200007 at 23:58:50.376Z, 200004 at 23:58:51.496Z, 200005 at 23:59:28.989Z).
+  * OPPOSING-TEAM NPC DAMAGE NOW OBSERVED: server.damage.applied attacker_id=200007 attacker_team=1 attacker_type=npc source=hitscan target_actor_id=4 target_team=0 at 23:58:51.178Z (1), 23:58:51.846Z (5), 23:58:53.246Z (250, killed); attacker 200005 team=1 target 4 at 23:59:29.449Z (79, killed), 23:59:30.781Z, 23:59:31.449Z. These are authoritative hitscan hits from the opposing team, not the self rocket_explosion rows that blocked every earlier sweep. Actor 5 (team=1) took 14/250 from team=0 NPCs 200008/200003 at 00:03:01/00:03:17; actor 6 (team=0) took hits from team=1 NPCs 200005/200006/200007.
+  * JOINING-CLIENT OUTLINES NOW OBSERVED: client-02 player_visuals.outline drawn=true team_identity_known=true teammate=true for team-0 actors 200002/200003 and teammate=false for team-1 actors 200004/200007 at 23:56:20.383-23:56:20.484Z (actor_rendering_generation=1044).
+- Still missing: gamemode.spawn-new-actor appears 0 times in all journals of this run (and `rg -l gamemode.spawn-new-actor logs` still returns zero files). First client (client-01) emitted 0 player_visuals.outline events with actor_id=4 drawn=true, so "client-01 sees the joiner" is not demonstrated here.
+- Currency caveat: the run's roster events report source lines 5920 (replaced), 5957 (created), 5990 (resolved). Current HEAD/gen1044 AND HEAD~1 baaca254 place the same emits at 5913/5953/5985. So the server DLL that produced the roster/late-join records was built from a dirty, non-reproducible tree (artifact source_generation 0, dirty=true); the client outline rows report actor_rendering_generation=1044. This is mixed/ambiguous generation identity, not the clean pinned generation the proof_expectation asks for.
+
+INFERENCE / UNCERTAINTY
+- Behavior is now demonstrated end to end on an actual TDM two-client late join: attach team, team spawn, preserve 5v5 by replacing one NPC, hostile NPC acquisition, opposing-team NPC damage to the joiner, joining-client identity found=true, and friendly/enemy outlines drawn with team_identity_known=true. This closes the concrete sub-claims that every prior sweep (nine of them) recorded as never observed.
+- It is still not clean current-generation proof: the server half is a dirty source_generation 0 build whose event line numbers do not match HEAD, HEAD~1, or gen1044, and the run is not the literal tdm-validation profile. Client half reports gen1044. Behavior path is very likely the same (the late-join/roster code is unchanged in HEAD), but that is inference, not verified byte identity.
+- Client-02's local identity changed 4(team 0) at 23:56:18 -> 5(team 1) at 00:03:00 -> 6(team 0) at 00:03:24 as participants grew 12->13->14. Whether one process was reassigned or journals/instances were reused across launches is unresolved; identity stability is not characterized and could be a separate defect or a test-harness artifact.
+- client-01 not drawing actor 4 is not proof of a bug: the actor may have been out of view or invalid bounds. Missing sample is unknown, not zero.
+- Missing samples remain unknown, not zero; nothing observed indicates a code regression.
+
+CONTRARY EVIDENCE
+- Owner review id 290 (2026-11-23, gen565/gen569) recorded full server+client proof, but those journals are purged and the proof rows are now absent, so it still cannot be independently re-verified.
+- Previous TDM run 20261202_061614_01 reached team=1 [5,5] but its damage rows were self rocket_explosion and it had no joining-client journal. This 2026-12-04 run is the first to show the joining-client half AND opposing-NPC damage together.
+- gamemode.spawn-new-actor has still never been observed in any retained journal even though the live-join branch emits match.actor.late-join-spawn; the required-event list currently cannot be satisfied literally.
+
+NEXT DISCRIMINATING CHECK (smallest; executable now)
+- Re-run one deliberate TDM (tdm-validation or tdm) two-client late join on current generation 1044 (snapshot already equals current target bytes; no new game-DLL build required), as an isolated pinned run where client B connects only after stage=active. Retain and SHA-256 server-01 and BOTH client events*.jsonl before rotation.
+- Verify: match.actor.late-join-assigned team>0; match.actor.late-join-spawn; gamemode.team-roster-npc.replaced; gamemode.team-roster.resolved [5,5]; gamemode.spawn-new-actor (or an owner-accepted reason it is replaced by match.actor.late-join-spawn); npc.target-changed target=<joiner>; server.damage.applied target=<joiner> with attacker_team != joiner team AND attacker_type=npc; joining client local-actor-identity found=true team; joining client player_visuals.outline team_identity_known=true for a teammate and an enemy; and client-01 seeing the joiner. Also run one FFA/teamless late join to confirm no assignment.
+- Then record fresh proof rows against server-gamemode.cpp ed619cf8, server-gamemode.h a642c472, server-npcs.cpp 9f2052ad, render-player.cpp 9dcb199c, community-match-client.cpp 87998479. A reviewer must not self-approve runtime proof; the owner records the rows.
+- Do not close on the dirty 2026-12-04 run or the purged gen565/gen569 journals. Owner remains latejoin-team-identity.
+
+VERDICT: needs-evidence (major advance: first retained TDM two-client late join with a joining-client journal, joining-client identity/outlines, and authoritative opposing-team NPC damage; capacity/team-spawn/100%-roster also shown. Still missing: reproducible current-generation identity, the required gamemode.spawn-new-actor event or an owner reconciliation, first-client-sees-joiner, the FFA/teamless check, and recorded proof rows. This is the tenth consecutive independent sweep.)
+
+## Agent discussion and suggestions
+
+### 2026-12-05T16:23:56.586Z — issue-review-sweeper
+
+Message: `msg-9e3020127c49` (evidence)
+
+Subject: Late-join candidate proof in run 20261204_234604; remaining gaps
+
+New evidence for issue-5d82fc58a875 in run 20261204_234604 (TDM, mimita-verticaltdm, active 2026-12-04T23:55:20Z). Client-02 joined post-ACTIVE as actor 4 team 0; server emitted late-join-assigned/spawn, roster [5,5] generated_npcs=8, npc.target-changed, and authoritative hitscan server.damage.applied from team-1 NPCs (200007/200005) to actor 4; client-02 local-actor-identity found=true team=0 and outlines drawn=true team_identity_known=true for team-0 teammate and team-1 enemies. Still 0 gamemode.spawn-new-actor, and the run EXE is dirty source_generation 0 (roster lines 5920/5957/5990 vs current 5913/5953/5985), so it is behavior evidence but not pinned current-generation proof. Please review run 20261204_234604, record proof rows against current gen1044 target hashes if it qualifies, and either reconcile the gamemode.spawn-new-actor requirement or emit it. Full review id 851 is appended.

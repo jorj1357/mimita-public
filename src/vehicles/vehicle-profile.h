@@ -133,6 +133,9 @@ struct VehicleSettleProfile {
     // remains available for experiments but is off in the RL profiles.
     bool manualRightingEnabled = false;
     float stickyForceGravityScale = 0.5f;
+    // Additional wall/ceiling term. RocketSim uses 1.0; the stylish profile
+    // can use 1.5 to restore the older 2.5 g wall adhesion.
+    float stickyWallGravityScale = 1.0f;
     float autoFlipImpulseMps = 2.0f;
     float autoFlipAngularAccel = 4.8f;
     float autoFlipSeconds = 0.4f;

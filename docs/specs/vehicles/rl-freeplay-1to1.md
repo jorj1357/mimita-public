@@ -115,9 +115,12 @@ not change the state the next wheel uses. §12b records the tick audit.
 | Goal | RL goal 1786 × 642.775 uu | goal detection + server | server `arena.goal.detected`, reset |
 | Containment | arena shell + physical goal recess | `vehicle-system.cpp` `containArenaVehicle` | clamp to the nearest valid region; never snap across the field; log region + before/after |
 
-Deviation already decided by the creator: car-vs-world body restitution is
-**0.0** (not RocketSim's 0.3) so a wheel/chassis landing cannot bounce; the
-wheel suspension absorbs landings. Recorded in `rocketsim-parity.md`.
+Restitution is per contact (2026-12-05 creator decision): car-vs-world
+**0.3**, car-vs-car **0.1**, car-vs-ball **0**, ball-vs-world **0.6** with
+friction 0.35. Wheel/suspension landings do **not** bounce; chassis/roof/corner
+impacts do. A wheel-supported chassis contact uses zero restitution in the
+shared solver; the contact is not suppressed, so the exact box/wheel geometry
+and the manifold decide which part touches first.
 
 ## 5. Car body
 
@@ -133,7 +136,9 @@ wheel suspension absorbs landings. Recorded in `rocketsim-parity.md`.
 - The physics collider for a wheel is a **ray plus radius sphere**: ray from
   `hub` along the suspension axis, length `restLength − maxTravel + travel +
   radius − 0.05`, with `restLength` stored in config and 0.12 m travel.
-- `radius` is the honest collision radius (0.15 m front/rear for Octane).
+- `radius` is the honest collision radius. RocketSim Octane is front
+  **0.125 m** / rest **0.38755 m** and rear **0.15 m** / rest **0.37055 m**;
+  both reach 0.51255 m, so the contact plane is unchanged.
 - `width` is **visual only**. It must be wide enough to look like an RL wheel
   and is drawn with `vehicle-render.cpp:124-170`. It is not a cylinder collider;
   RL and RocketSim also use raycast wheels.
@@ -202,11 +207,13 @@ applyCentralForce(up * scale * 6.5 * mass)
 Only while wheel contact exists; no permanent glue. This is vertical adhesion,
 not lateral grip.
 
-Creator override (2026-12-04 playtest): the base scale starts at **1.0** and
-the full-stick term is **1.5 × (1 − |up.z|)** — wall `2.5 g`, ceiling `1.0 g`.
-It is live-tunable with `vehicle_sticky <scale>` (or profile hot reload) and
-`vehicle.stick` records `up_z`, `scale`, `accel_mps2`, wheel contacts, throttle,
-and speed at most every 30 ticks.
+Creator decision (2026-12-05): the 1:1 default is RocketSim’s **0.5 base +
+1.0 × (1 − |up.z|)** — wall `1.5 g`, floor `0.5 g`. The older 2.5 g wall
+feeling is the opt-in stylish profile: base `1.0` + wall `1.5`. Live tuning:
+`vehicle_sticky <base>` and `vehicle_stickywall <wall term>` (or profile
+`stickyForceGravityScale` / `stickyWallGravityScale`). `vehicle.stick` records
+`up_z`, `scale`, `accel_mps2`, wheel contacts, throttle, and speed at most
+every 30 ticks.
 
 ## 10. Drive, boost, jump, dodge
 
@@ -257,13 +264,15 @@ and speed at most every 30 ticks.
   contact), using the wheel-contact normal or last chassis normal
   (`Car.cpp:135`, `834-867`). The old roof-only trigger left 1-3 wheel edge
   poses stuck.
-- **Edge recovery:** a supported car that is still rocking (speed < 2.5 m/s,
-  angular speed < 3.0 rad/s) and is not on a common four-wheel plane or flat on
-  its roof gets the bounded `vehicle.side.recovery` torque + small hop after 24
-  ticks, with a 240-tick cooldown between assists. The target is the **nearest
-  stable face** on the contact plane: wheels (`up` toward the contact normal) or
-  roof (`up` toward the opposite normal), whichever dot product is larger. It
-  never snaps the pose and may not leave the car resting on an edge or corner.
+- **Edge recovery (opt-in, not 1:1 default):** the assist block still exists,
+  but `manualRightingEnabled` is **false** in `rl_soccar*.json` and the 1:1
+  default lets the car fall off a corner under its centre of mass. When enabled
+  (`vehicle_edgeassist on` or a stylish profile), a supported car that is still
+  rocking (speed < 2.5 m/s, angular speed < 3.0 rad/s) and is not on a common
+  four-wheel plane or flat on its roof gets the bounded
+  `vehicle.side.recovery` torque + small hop after 24 ticks, with a 240-tick
+  cooldown. The target is the nearest stable face. It never snaps the pose and
+  may not leave the car resting on an edge or corner.
 - **Wall adhesion continuity:** adhesion requires a wheel contact; if the last
   ray contact is lost, a bounded **7-tick** grace (58 ms at 120 Hz) uses the
   last contact normal so a seam does not drop the car instantly. Every
@@ -272,6 +281,13 @@ and speed at most every 30 ticks.
   hit triangle, suspension length/force, and the chassis-contact flag.
   Wheel/suspension force changes use one computed force set per 120 Hz tick
   (§12b).
+- **Powerslide:** steer angle is the normal speed curve blended with
+  `POWERSLIDE_STEER_ANGLE_FROM_SPEED_CURVE` by `handbrakeVal`; friction uses
+  `HANDBRAKE_LAT_FRICTION_FACTOR_CURVE` (0.1) and
+  `HANDBRAKE_LONG_FRICTION_FACTOR_CURVE` (0.5→0.9), and the non-sticky curve
+  scales both lat and long at zero throttle. The 1:1 default no longer uses a
+  constant `gripScale` for the handbrake. The analog handbrake ramps before the
+  wheel friction, and drive is scaled by the longitudinal factor.
 - Wall/ceiling driving emerges from suspension + sticky force; remove the
   wall-drive `solverLoss` compensation (`vehicle-system.cpp:3914`) after the
   120 Hz/solver measurement.
@@ -330,6 +346,11 @@ same simulation every tick and the server is the arbiter.
   whether the ball is `server_simulated`/`client_predicted`. This is the
   per-contact diagnostic for comparing the two simulations; it does not replace
   the server-authoritative contact.
+- Freeplay pass (D-pad left): kept as an assist, not a 1:1 contact. The server
+  sets the ball velocity toward the predicted car target; it must never move the
+  ball pose. `arena.ball.pass` records position, velocity before/after, target,
+  speed, lift, and spin. A single localhost client must be smooth; multi-client
+  and NPC pass validation follows after ball parity.
 - Single client on localhost should be effectively exact: there is no network
   delay, so the client and server use the same 120 Hz car and ball. Once the
   ball hits the local car and resets are server-only, a visible divergence is a
@@ -443,10 +464,15 @@ Port the Bullet properties into `PhysicalEntity`:
    impulse `J`, `r × J`, the resulting angular-velocity delta, and triangle id,
    so an edge/goal contact's torque is auditable rather than inferred.
 
-Slice status (2026-12-04): items 1, 3, 7, 9 are implemented — a persistent
-per-body/triangle/local-point impulse cache with warm start, lever-arm/effective-
-mass recompute after clustering, a linear + angular sleep check, and the torque
-evidence event. The full persistent manifold set remains.
+Slice status (2026-12-05): a **4-point persistent manifold** keyed by
+body/triangle/local point, warm-started normal/tangent impulses, per-point
+`r`/effective mass, friction clamp, restitution threshold, and
+`btInternalEdgeUtility`-style shared-edge normal blending are implemented in
+the shared solver. Car-world (0.3), car-car (0.1), car-ball (0), and ball-world
+(0.6/0.35) materials are applied per pair; a wheel-supported chassis contact
+uses zero restitution so wheel landings do not bounce, but the contact stays in
+the manifold. The full persistent manifold set across all pairs remains the
+next parity step.
 
 ## 14. Evidence and acceptance
 
@@ -633,6 +659,36 @@ linear+angular sleep. These already run inside the 120 Hz island; the
   `vehicle.side.recovery`.
 - Do not use speed compensation or pose snapping to hide a contact defect.
 - Keep the creator-accepted controls and the current no-wheel-bounce decision.
+
+### Decision log
+
+- **2026-12-05 — flip/dodge effects.** A normal dodge flashes bright red
+  `(255,1,1)` for about one tick and plays the dodge sound at dodge start. The
+  dark green `(1,123,1)` flip-available indicator lives at the base of the car
+  between the wheels while a flip is available, refreshes a one-tick sphere
+  each tick, and explodes when the flip is used. Bright green `(1,255,1)` is
+  only the four-wheel ball flip reset and has its own sound. (Creator context
+  `ctx-1092768b1e25`, `ctx-ad053253ae66`; issue `issue-9a83c12db29a`.)
+- **2026-12-05 — RocketSim first, visuals equal collider.** Use RocketSim's ray
+  plus collision radius and box chassis exactly. A wider beam or longer ray is
+  a larger collision radius or reach, never a visual-only change. Remove
+  MiMITA-only physics unless it is networking/authority or a safety boundary;
+  every remaining exception emits `vehicle.special_case`. (Creator context
+  `ctx-c67c0334ee10`, `ctx-ad053253ae66`.)
+- **2026-12-05 — pass is 1:1 and server-authoritative.** The client sends its
+  request-time car pose/velocity; the server plans from that state plus the
+  current ball and prediction/speed, applies a ball velocity/spin, and acks.
+  The client predicts the same plan locally. No pose teleport. (Creator context
+  `ctx-c67c0334ee10`.)
+- **2026-12-05 — geometry correction.** The chassis box already matched
+  RocketSim `CarConfig` (`1.20507 × 0.866994 × 0.386591`, offset
+  `0.138757 / 0.20755`); do not shrink it. The real mismatch was the front
+  wheel: RocketSim is `0.125 m / 0.38755 m`, not `0.15 m / 0.36255 m`.
+- **2026-12-05 — evidence-gated special-case removal.** Chassis contact
+  suppression and the swept normal velocity cap are removed only with a
+  pinned run proving no penetration/bounce. The sweep ray remains as
+  `vehicle.sweep.near` evidence. If a RocketSim-identical car still tips on a
+  2–3-wheel wall landing, keep one explicit, logged wheel-priority deviation.
 
 ## 17. Path to accepted 1:1
 

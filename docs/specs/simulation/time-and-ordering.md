@@ -117,6 +117,23 @@ Acceptance:
 Do not rewrite the engine before the toy world proves propagation, determinism,
 and performance.
 
+## Determinism across threads
+
+- Off-thread work MUST be a pure function of immutable input and MUST return a
+  result for ordered application on the sim thread.
+- The sim thread MUST be the only writer of authoritative state.
+- Worker completion order MUST NOT affect event order; results are sorted by
+  tick, sequence, then actor id before apply.
+- No gameplay decision MAY read wall-clock time; only input and render
+  scheduling may use wall time.
+- The process thread set is fixed and named; a generation reload MUST NOT add or
+  remove threads.
+
+Decision log: 2026-12-06 — threading is allowed only as immutable work with
+deterministic ordered apply on the sim thread. Rationale: moving network and NPC
+think off the main thread must not reorder authoritative events. Context:
+`ctx-9bb848f71f7c`, `ctx-b1a0687b22d3`.
+
 ## Related
 
 - `docs/architecture/ecs-entity-etc/ecs.md`

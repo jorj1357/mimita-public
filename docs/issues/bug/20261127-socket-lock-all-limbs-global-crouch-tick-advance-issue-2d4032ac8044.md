@@ -617,3 +617,45 @@ CONTRARY EVIDENCE / WHAT DOES NOT COUNT
 NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-lead-leg with animation-m4-rpg)
 - Re-prove the committed correction on the current published gen 1021 (or next animation build): pin one client run and inject `anim_lead_probe` + `walkforward_ticks 180` exactly as 20261203_190213, then require >=20 `anim.gait.lead` (not lead_violation) at idle and walking, `forward_most_m >= required_m - 0.02`, `contact_ok true`, and no target lead above the reach bound. Persist with measure-events.py and record the run id.
 - This does not close the NPC-aim acceptance. That remains blocked on a bounded NPC-actor aim sample, because `anim.pose.aim` is emitted only for the local player. Record that exact missing emitter as the blocker rather than substituting player rows.
+
+## Scheduled independent review
+
+### 2026-12-05T16:37:57.102Z — juggernaut-horde-performance
+
+A bounded independent review was queued as wake wake-bc7ab011df57 after 1341 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-no-new-animation-evidence-gen1044)
+
+### 2026-12-05T16:44:37.398Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), read-only. No source edit, build, issue close, or fix claim. Fresh pass after the 2026-12-04T04:38 review; re-checked readiness, proof status, source history, config, and every 2026-12-04/05 journal in the reported mode.
+
+OBSERVED FACTS
+- Issue state at review: in_review, readiness ready=true score=10 missing=[], tasks=0, proof_expectation=runtime_proven. The issue `evidence` pointer is still evidence-d908d7fc1536 (gen-880 weapon-pose reload/save/preview), which is not aim or foot proof.
+- Animation source is unchanged since the prior review. `git log` for src/entities/player-animation.cpp, animation-gait.{h,cpp}, animation-procedural.{h,cpp}, animation-procedural-solver.{h,cpp}, aim-commands.cpp, and src/ragdoll/ragdoll-mode.cpp shows the last commit is 41b6b4e0 (2026-12-03 14:50 -0500); no later commit touches these paths. `git status` is clean for all of them, so the built DLL matches the committed 41b6b4e0 state.
+- Current published generation is 1044 (build/game/current.json, revision 13ce36dd44296765f53020f758120c34f87fd5ecf4211ec4cc5d50955c6c5ece, status ok, built 2026-12-04T23:33:39Z). Its change_report changed only src/luau/luau-code-editor.cpp and src/mapeditor/map-editor-projects.cpp (+ luau-code-editor.h), so it carries the committed animation code but adds no animation change of its own.
+- config/aimbody.json is still arms_mode "hybrid" (the "default" line is commented out) and still carries the unresolved TODO at line 77: "for hybrid mode todo just make the logic actually aim it wher i want it to look no json tricks".
+- Newest journal in the issue's reported mode: run 20261205_160249 (run.json agent juggernaut-horde-performance, launch_mode 44, mode "juggernaut horde", map dust2cyberiav4), pinned generation 1044, game DLL sha256 a9cbb7b7368f932bd0d0f5a3a7807ae86a221e232b370cda88415df970ccd3ce; client-01 journal logs/2026-12-05/20261205_160249/client-01/events.jsonl.
+  * 538 AIMBODY_LIVE_SAMPLE rows, ALL truncated (fields only event/original_bytes/truncated; original_bytes ~17 KB, line ~580 bytes). Readable normal_movement_arm_aim_active = 0 occurrences, has_normal_arm_aim_target = 0 occurrences. The two flags are unreadable, so this run neither proves nor disproves aim activation.
+  * 0 anim.pose.aim, 0 anim.gait.lead, 0 anim.gait.lead_violation, 0 anim.ik.foot, 0 anim.ik.skip.
+  * 988 anim.npc.ticklocked rows with advancing clip_tick (e.g. NPC-1004 dash 6.0, Fighters 96 falling 18.0), so the separate tick-advanced-NPC item still holds on gen 1044.
+- No 2026-12-04 or 2026-12-05 journal anywhere emits anim.pose.aim, anim.gait.lead, anim.gait.lead_violation, anim.ik.foot, or anim.ik.skip; the only AIMBODY-bearing 2026-12-04 run (20261204_234604) is Vehicle Arena - Rocket League Free Play, not an animation/aim scenario.
+
+INFERENCE / UNCERTAINTY
+- No new animation evidence exists since the prior review. The committed lead-foot/stale-plant correction (41b6b4e0) is present in gen 1044 but remains unexercised: no post-commit run emits anim.gait.lead or lead_violation, so the correction is still implemented-not-proven. The last lead-foot evidence is still the pre-fix 20261203_190213 run.
+- The NPC-aim acceptance is still not shown. anim.pose.aim is emitted only from Player::updateProceduralAnimation (src/entities/player-animation.cpp:2088, actor=this player's username); anim_tether_probe still defaults its diagnostic actor to THE_PLAYER.username (src/entities/aim-commands.cpp:197-198), so no NPC-actor aim row can currently be produced. The configured hybrid arms mode plus its TODO is direct contrary evidence to a done claim.
+- The truncated AIMBODY rows are UNKNOWN, not zero: aim may or may not be active; the journal cannot tell.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- anim.npc.ticklocked (988 rows) is tick-advance corroboration, not aim proof.
+- The truncated AIMBODY samples are unreadable, so they must not be read as aim-inactive.
+- evidence-d908d7fc1536 (weapon pose) and the 2026-12-04 free-play AIMBODY run are not NPC aim or foot proof.
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-m4-rpg with animation-lead-leg / arm-aim-stability)
+- Re-prove the committed correction on the current published gen 1044 (or next animation build): one pinned client run injecting anim_lead_probe + walkforward_ticks 180 exactly as 20261203_190213, requiring >=20 anim.gait.lead (not lead_violation) at idle and walking, forward_most_m >= required_m - 0.02, contact_ok true, and no target lead above the reach bound; persist with measure-events.py and record the run id.
+- For the NPC-aim acceptance, record the exact blocker rather than substituting player rows: no NPC-actor aim emitter exists (anim.pose.aim is player-only) and the horde AIMBODY payload is truncated so aim activation cannot be read. Closing this needs (a) a bounded NPC-actor aim sampler/emitter and (b) aim-active fields in the event header outside the truncated payload; until then the aim acceptance stays unproven.
+
+PROCESS REVIEW
+No new process proposal is filed in this sweep. The two process/evidence gaps this review reconfirms are already recorded and still unimplemented on issue-91e3384b219b: (1) the 2026-12-03T03:59 proposal to add an explicit NPC-actor aim probe/emitter and emit aim activation + step/error outside any truncated payload (measurable target: >=100 anim.pose.aim rows for a named NPC and 0 required proof fields only inside a truncated payload); and (2) the 2026-12-04 entry noting the committed lead-foot fix has sat unproven across many generations with no follow-up proof run. The gen-1044 run 20261205_160249 reconfirms both (538/538 truncated AIMBODY, 0 aim/foot events), so appending a duplicate is unnecessary; the existing targets and smallest experiments still stand.

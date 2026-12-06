@@ -337,6 +337,31 @@ def _format_duration(seconds: float) -> str:
             if hours else f"{minutes:02d}:{whole:02d}.{decimal}")
 
 
+def _game_build_activity(progress_status: object, daemon_status: object,
+                         progress_age_s: object,
+                         active_generation: object = None) -> tuple[bool, str]:
+    """Resolve live build activity without treating an orphaned heartbeat as a build."""
+    progress_state = str(progress_status or "").strip().lower()
+    daemon_state = str(daemon_status or "").strip().lower()
+    progress_active = progress_state in ("preparing", "running")
+    age = (float(progress_age_s) if isinstance(progress_age_s, (int, float))
+           else None)
+
+    if progress_state == "failed" or daemon_state == "failed":
+        return False, "FAILED"
+    if daemon_state == "building" or active_generation is not None:
+        return True, "NO PROGRESS" if age is not None and age >= 120 else "LIVE"
+    if daemon_state in ("idle", "published", "success", "succeeded"):
+        return False, "STALE" if progress_active else "PUBLISHED"
+    if not progress_active:
+        return False, "FAILED" if progress_state == "failed" else "PUBLISHED"
+    if age is None or age >= 120:
+        return False, "STALE"
+    if age >= 30:
+        return True, "SLOW"
+    return True, "LIVE"
+
+
 def _timeline_stage_start(progress: dict, phase: str) -> str | None:
     timeline = progress.get("timeline")
     if not isinstance(timeline, list):
@@ -574,6 +599,15 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         if note:
             pending_notes.append(note)
     if not progress:
+        daemon_game_build = (state_data.get("game_build")
+                             if isinstance(state_data.get("game_build"), dict) else {})
+        if (str(daemon_game_build.get("status") or "").lower() == "building"
+                or state_data.get("active_build_generation") is not None):
+            return ("Game DLL: BUILDING · progress unavailable",
+                    "Dev-loop reports an active build but progress.json is missing or invalid",
+                    {"progress_age_s": progress_age_s,
+                     "status": "unavailable",
+                     "game_build": daemon_game_build})
         return ("Game DLL: no active build progress",
                 "Waiting for root dev-loop game build",
                 {"pending_notes": pending_notes,
@@ -582,7 +616,11 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     progress_status = str(progress.get("status") or "").lower()
     phase = str(progress.get("phase") or progress_status or "unknown").upper()
     scan_phase = str(progress.get("scan_phase") or "").lower()
-    active = progress_status in ("preparing", "running")
+    daemon_game_build = (state_data.get("game_build")
+                         if isinstance(state_data.get("game_build"), dict) else {})
+    active, resolved_health = _game_build_activity(
+        progress_status, daemon_game_build.get("status"), progress_age_s,
+        state_data.get("active_build_generation"))
     manifest_progress = progress.get("manifest_progress")
     if not isinstance(manifest_progress, dict):
         manifest_progress = {}
@@ -597,21 +635,23 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     scan_total = int(progress.get("scan_total") or 0)
     progress_age_text = ("unknown" if progress_age_s is None
                          else f"{progress_age_s:.0f}s")
-    if not active:
-        health = "FAILED" if progress_status == "failed" else "PUBLISHED"
-    elif progress_age_s is not None and progress_age_s >= 120:
-        health = "NO PROGRESS " + progress_age_text
-    elif progress_age_s is not None and progress_age_s >= 30:
-        health = "SLOW " + progress_age_text
-    else:
-        health = "LIVE"
+    health = (resolved_health + (" " + progress_age_text
+                                 if resolved_health in ("NO PROGRESS", "STALE", "SLOW")
+                                 and progress_age_s is not None else ""))
     if (current_revision == revision and current.get("source_count") is not None
             and not active):
         source_count = int(current.get("source_count") or source_count)
         completed = max(completed, source_count)
+    compiled = int(progress.get("compiled") or 0)
+    pending_compile_count = progress.get("pending")
+    pending_compile_count = (int(pending_compile_count)
+                             if isinstance(pending_compile_count, int)
+                             and pending_compile_count >= 0 else None)
     percent = min(100, round(completed * 100 / source_count)) if source_count > 0 else None
     if progress.get("no_op") or progress_status == "no_op":
         headline = "Game DLL: NO-OP · published generation reused"
+    elif resolved_health == "STALE":
+        headline = "Game DLL: IDLE · stale progress record"
     elif scan_phase == "dependency_prepass":
         parsed_text = f"{scan_parsed}/{scan_total}" if scan_total else str(scan_parsed)
         headline = f"Game DLL: DEPENDENCY PREPASS {parsed_text}  ·  {health}"
@@ -625,6 +665,9 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
                         f"{manifest_done}/{manifest_total} ({int(manifest_percent)}%)  ·  {health}")
         else:
             headline = f"Game DLL: MANIFEST {manifest_subphase_name}  ·  {health}"
+    elif active and phase == "COMPILE" and pending_compile_count is not None:
+        headline = (f"Game DLL: COMPILE · {compiled} compiled / "
+                    f"{pending_compile_count} compile tasks pending · {health}")
     elif active and percent is not None:
         headline = f"Game DLL: {phase} {completed}/{source_count} ({percent}%)  ·  {health}"
     else:
@@ -639,7 +682,9 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     if isinstance(progress.get("worker_elapsed_s"), (int, float)):
         details.append(f"worker elapsed {float(progress['worker_elapsed_s']):.3f}s")
     if isinstance(progress.get("elapsed_s"), (int, float)):
-        attempt_elapsed_s = float(progress["elapsed_s"]) + (progress_age_s or 0.0)
+        attempt_elapsed_s = float(progress["elapsed_s"])
+        if active:
+            attempt_elapsed_s += progress_age_s or 0.0
         details.append(f"attempt elapsed {attempt_elapsed_s:.1f}s")
     if active and phase == "MANIFEST_SNAPSHOT" and manifest_subphase:
         started_monotonic = manifest_subphase.get("started_monotonic")
@@ -799,13 +844,18 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     queued = 1 if any(value == "queued" for value in requests.values()) else 0
     progress_status = str(progress.get("status") or "").lower()
     daemon_status = str(game_build.get("status") or "").lower()
-    active = 1 if daemon_status == "building" or progress_status in (
-        "preparing", "running") else 0
+    active, activity_health = _game_build_activity(
+        progress_status, daemon_status, progress.get("progress_age_s"),
+        model.get("active_build_generation"))
+    progress_active = progress_status in ("preparing", "running")
+    active = int(active)
     queue_summary = f"{active} active DLL build  ·  {queued} queued generation"
     jobs = progress.get("jobs")
     resource = progress.get("resource") if isinstance(progress.get("resource"), dict) else {}
     if jobs:
-        queue_summary += f"  ·  {jobs} compile job(s)"
+        job_label = (f"{jobs} compile job(s)" if active
+                     else f"last build used {jobs} compile job(s)")
+        queue_summary += f"  ·  {job_label}"
     available_jobs = resource.get("available_jobs")
     recent_job_counts = {}
     generation_history = progress.get("generation_history")
@@ -854,6 +904,8 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
             job_title += f"  ·  SLOW {age_text}"
     elif queued:
         job_title = "QUEUED · edits coalesce into the next game DLL generation"
+    elif not active and activity_health == "STALE" and progress_active:
+        job_title = f"INCOMPLETE · NOT RUNNING · last progress {age_text} ago"
     elif daemon_status == "failed" or progress_status == "failed":
         job_title = "LAST GAME DLL BUILD FAILED"
     elif progress_status in ("ok", "published", "success", "succeeded", "no_op") and (
@@ -888,12 +940,19 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     if phase_elapsed is None and isinstance(progress.get("phase_elapsed_ms"), (int, float)):
         phase_elapsed = float(progress["phase_elapsed_ms"]) / 1000.0
     phase_text = _format_duration(phase_elapsed) if phase_elapsed is not None else "not reported"
-    subphase = str(progress.get("subphase") or "").strip()
-    subphase_elapsed = (_timestamp_elapsed(progress.get("subphase_started_utc"), now)
-                        if active and subphase else None)
-    if subphase_elapsed is None and subphase and isinstance(
-            progress.get("subphase_elapsed_ms"), (int, float)):
-        subphase_elapsed = float(progress["subphase_elapsed_ms"]) / 1000.0
+    subphase_data = progress.get("subphase")
+    if isinstance(subphase_data, dict):
+        subphase = str(subphase_data.get("subphase") or "").strip()
+        subphase_started = subphase_data.get("started_utc")
+        subphase_elapsed_ms = subphase_data.get("elapsed_ms")
+    else:
+        subphase = str(subphase_data or "").strip()
+        subphase_started = progress.get("subphase_started_utc")
+        subphase_elapsed_ms = progress.get("subphase_elapsed_ms")
+    subphase_elapsed = (_timestamp_elapsed(subphase_started, now)
+                        if active and subphase and subphase_started else None)
+    if subphase_elapsed is None and subphase and isinstance(subphase_elapsed_ms, (int, float)):
+        subphase_elapsed = float(subphase_elapsed_ms) / 1000.0
     compiled = int(progress.get("compiled") or 0)
     pending_compile_count = progress.get("pending")
     pending_compile_count = (int(pending_compile_count)
@@ -902,8 +961,12 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     show_compile_count = (active and phase == "COMPILE"
                           and pending_compile_count is not None)
     attempt_display = f"ATTEMPT {total_text}"
-    timer = (f"G{generation}  ·  {attempt_display}  ·  {'RUNNING' if active else 'TOTAL'}"
-             if generation else f"DLL build  ·  {attempt_display}  ·  {'RUNNING' if active else 'TOTAL'}")
+    if not active and activity_health == "STALE" and progress_active:
+        attempt_state = f"INCOMPLETE · NOT RUNNING · last progress {age_text} ago"
+    else:
+        attempt_state = "RUNNING" if active else "TOTAL"
+    timer = (f"G{generation}  ·  {attempt_display}  ·  {attempt_state}"
+             if generation else f"DLL build  ·  {attempt_display}  ·  {attempt_state}")
     timer += (f"\nPHASE {phase} {phase_text} · COMPILED {compiled} / "
               f"{pending_compile_count} LEFT TO COMPILE" if show_compile_count
               else f"\nPHASE {phase} {phase_text}")

@@ -115,8 +115,14 @@ records the decision and evidence in `build_approvals`.
   (default 30 minutes) is proven abandoned by the coordination tools and is
   superseded by the next auto-approval with a `coord.build.superseded` event;
   the reaping request, age, and reason are recorded in the evidence.
-- CPU above 90% or less than 1024 MB available RAM produces `wait`
-  (`resource_pressure`), rechecked on the next request or `build.finished`.
+- CPU above 90% or less than 1024 MB available RAM does not reject or discard
+  an approved request. The root dev-loop accepts it as durable `queued` work,
+  samples host CPU and available RAM asynchronously, and starts it automatically
+  after two consecutive samples at or below 90% CPU and at or above 1024 MB
+  available RAM. Unknown readings fail closed and remain queued. The loop must
+  rehydrate durable queued requests after restart. Halt/freeze, another active
+  build, EXE/cold build conflicts, and preview validation remain dispatch gates.
+  The request becomes `building` only when the worker is actually launched.
 - `halt` or `freeze` produces `reject`.
 - No active peers produces `auto:no_peers`; active-but-idle peers produces
   `auto:peers_idle`.
@@ -176,6 +182,22 @@ Rules:
 - No build starts while a halt/freeze forbids agent work unless the request is
   explicitly human-authorized.
 - Record `wait_reason`, queue age, and resource snapshot.
+- Resource-pressure waiting is automatic: the dev-loop keeps the request in its
+  durable queue and retries dispatch on its normal event loop. It does not
+  require another approval or a second user command after pressure falls.
+- Good events: `coord.build.updated(status=queued, wait_reason=resource_pressure)`
+  while blocked, then `coord.build.updated(status=building)` only after healthy
+  resource admission and worker launch. Bad events: worker launch while CPU is
+  above 90%, available RAM is below 1024 MB, resource data is unknown, or a
+  second build is active.
+
+## Decision log
+
+- 2026-12-05: An approved request submitted to the root dev-loop is durable
+  queued work during resource pressure and auto-dispatches after two healthy
+  samples. Rationale: avoid losing intent or requiring repeated manual requests
+  while preserving the existing resource caps. Context: `ctx-4a795e57728d`,
+  issue `issue-9e89c73e5209`.
 
 ## Immutable DLL pointers
 

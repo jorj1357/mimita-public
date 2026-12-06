@@ -42,7 +42,11 @@ from ctypes import wintypes
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "devscripts"))
-from process_identity import pid_alive as _process_pid_alive  # noqa: E402
+from process_identity import (  # noqa: E402
+    checkout_dev_loop_processes,
+    pid_alive as _process_pid_alive,
+    terminate_verified_dev_loop,
+)
 
 DEV_ROOT = ROOT / ".dev"
 DEV_LOOP_SCRIPT = ROOT / "devscripts" / "dev-loop.py"
@@ -56,6 +60,7 @@ CURRENT_RUN_PATH = DEV_ROOT / "state.json"
 WATCH_LOCK_PATH = DEV_ROOT / "dev-loop-watch.lock"
 WATCH_STATE_PATH = DEV_ROOT / "dev-loop-watch.json"
 WATCH_LOG_PATH = DEV_ROOT / "dev-loop-watch.log"
+WATCH_LOG_MAX_BYTES = 2_000_000
 LAST_GAME_CLIENT_EXIT_PATH = DEV_ROOT / "last-game-client-exit.json"
 LAST_DEV_LOOP_EXIT_PATH = DEV_ROOT / "last-dev-loop-exit.json"
 DASHBOARD_POLICY_PATH = DEV_ROOT / "dashboard-policy.json"
@@ -75,10 +80,30 @@ def log(message: str) -> None:
     line = f"[{utc_now()}] {message}"
     print(line, flush=True)
     try:
+        _rotate_watch_log_if_needed()
         with open(WATCH_LOG_PATH, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(line + "\n")
     except OSError:
         pass
+
+
+def _rotate_watch_log_if_needed() -> None:
+    """Keep watcher diagnostics bounded; retain every rotated file."""
+    global WATCH_LOG_PATH
+    try:
+        if WATCH_LOG_PATH.stat().st_size <= WATCH_LOG_MAX_BYTES:
+            return
+    except OSError:
+        return
+    rotated = WATCH_LOG_PATH.with_name(
+        f"{WATCH_LOG_PATH.stem}.{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%S%fZ}"
+        f"{WATCH_LOG_PATH.suffix}")
+    try:
+        os.replace(WATCH_LOG_PATH, rotated)
+    except OSError:
+        # A prior daemon may still hold the old file open on Windows. Leave it
+        # untouched and move this watcher to its own bounded file.
+        WATCH_LOG_PATH = DEV_ROOT / f"dev-loop-watch-{os.getpid()}.log"
 
 
 def read_json(path: Path):
@@ -406,6 +431,114 @@ def lock_pid() -> int:
         return 0
 
 
+def probe_daemon_status(current: dict, timeout: float = 1.0) -> dict | None:
+    """Use the existing authenticated status action as the daemon health probe."""
+    port = current.get("control_port")
+    token = current.get("control_token")
+    if not port or not token:
+        return None
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)),
+                                      timeout=max(0.1, float(timeout))) as connection:
+            payload = {"token": token, "action": "status",
+                       "request_id": f"health-{uuid.uuid4().hex[:8]}"}
+            connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+            response = json.loads(connection.recv(65536).decode("utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    state = response.get("state") if isinstance(response, dict) else None
+    return state if response.get("accepted") and isinstance(state, dict) else None
+
+
+def _status_matches_pid(current: dict, pid: int) -> bool:
+    state = probe_daemon_status(current)
+    return bool(state and int(state.get("daemon_pid") or 0) == int(pid))
+
+
+def _adopt_daemon_lock(pid: int) -> bool:
+    """Restore a missing/dead lock only after the caller authenticated this PID."""
+    current = lock_pid()
+    if current == int(pid):
+        return True
+    if current and pid_alive(current):
+        return False
+    if LOCK_PATH.exists():
+        try:
+            LOCK_PATH.unlink()
+        except OSError:
+            return False
+    try:
+        descriptor = os.open(str(LOCK_PATH), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return lock_pid() == int(pid)
+    try:
+        os.write(descriptor, str(int(pid)).encode("ascii"))
+    finally:
+        os.close(descriptor)
+    return lock_pid() == int(pid)
+
+
+def _clear_lock_for_reused_pid(pid: int) -> bool:
+    """Clear a live PID lock only after a successful scan excludes that daemon."""
+    if lock_pid() != int(pid):
+        return lock_pid() == 0
+    try:
+        candidates = checkout_dev_loop_processes(
+            ROOT, Path(sys.executable).resolve().parent)
+    except (OSError, RuntimeError):
+        return False
+    if any(int(item.get("pid") or 0) == int(pid) for item in candidates):
+        return False
+    try:
+        if lock_pid() == int(pid):
+            LOCK_PATH.unlink()
+    except OSError:
+        return False
+    return lock_pid() != int(pid)
+
+
+def _active_run_or_build(state: dict) -> bool:
+    if (state.get("run_alive") or state.get("active_build_generation") is not None
+            or state.get("build_status") in ("building", "starting")):
+        return True
+    if str(state.get("active_build_phase") or "").strip():
+        return True
+    game_build = state.get("game_build")
+    if isinstance(game_build, dict) and game_build.get("status") == "building":
+        return True
+    instances = state.get("instances")
+    return isinstance(instances, list) and any(
+        isinstance(item, dict) and item.get("state") in
+        {"starting", "online", "running"} for item in instances)
+
+
+def _write_health_state(status: str, pid: int, failures: int,
+                        reason: str, events_path: str) -> None:
+    state = read_json(WATCH_STATE_PATH) or {}
+    previous = (state.get("daemon_health"), state.get("daemon_health_pid"),
+                state.get("daemon_health_reason"))
+    current = (status, int(pid or 0), str(reason or ""))
+    state.update({"daemon_health": status, "daemon_health_pid": int(pid or 0),
+                  "daemon_health_failures": int(failures),
+                  "daemon_health_reason": str(reason or ""),
+                  "daemon_health_checked_utc": utc_now()})
+    write_json(WATCH_STATE_PATH, state)
+    if previous != current:
+        fields = {"status": status, "daemon_pid": int(pid or 0),
+                  "consecutive_failures": int(failures), "reason": reason}
+        if status in ("healthy", "adopted"):
+            event = "dev-loop.watcher.health"
+        elif status in ("stopped", "stopping"):
+            event = "dev-loop.watcher.stop-respected"
+        else:
+            event = "dev-loop.watcher.recovery-blocked"
+        append_journal_event(events_path, event, fields,
+                             reason or f"dev-loop daemon health: {status}")
+        if status not in ("healthy", "adopted", "stopped", "stopping"):
+            log(f"VISIBLE ERROR: dev-loop daemon health={status} pid={pid} "
+                f"failures={failures} reason={reason}")
+
+
 def dashboard_required() -> bool:
     value = read_json(DASHBOARD_POLICY_PATH)
     return bool(value.get("required", True)) if isinstance(value, dict) else True
@@ -480,10 +613,10 @@ def start_daemon(profile: str, launch_mode: str, visibility: str) -> int:
         creationflags = (getattr(subprocess, "DETACHED_PROCESS", 0)
                          | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     try:
-        with open(WATCH_LOG_PATH, "a", encoding="utf-8") as sink:
-            process = subprocess.Popen(
-                args, cwd=str(ROOT), stdout=sink, stderr=subprocess.STDOUT,
-                creationflags=creationflags, close_fds=True)
+        process = subprocess.Popen(
+            args, cwd=str(ROOT), stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT, creationflags=creationflags,
+            close_fds=True)
     except OSError as error:
         log(f"VISIBLE ERROR: unable to start dev-loop daemon: {error}")
         return 0
@@ -511,6 +644,30 @@ def wait_for_exit(pid: int, timeout: float) -> bool:
             return True
         time.sleep(0.25)
     return not pid_alive(pid)
+
+
+def _record_start_failure(reason: str, pid: int = 0) -> None:
+    state = read_json(WATCH_STATE_PATH) or {}
+    state.update({"daemon_health": "start_failed",
+                  "daemon_health_pid": int(pid or 0),
+                  "daemon_health_reason": str(reason),
+                  "daemon_start_retry_after_epoch": time.time() + 30.0,
+                  "daemon_health_updated_utc": utc_now()})
+    write_json(WATCH_STATE_PATH, state)
+    log(f"VISIBLE ERROR: dev-loop daemon start failed pid={pid}: {reason}; "
+        "retrying in 30 seconds")
+
+
+def _wait_for_authenticated_daemon(pid: int, timeout: float = 30.0) -> bool:
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while time.monotonic() < deadline:
+        if lock_pid() != int(pid) or not pid_alive(pid):
+            return False
+        current = read_json(CURRENT_RUN_PATH) or {}
+        if _status_matches_pid(current, pid):
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def do_restart(profile: str, launch_mode: str, visibility: str, reason: str,
@@ -562,6 +719,14 @@ def do_restart(profile: str, launch_mode: str, visibility: str, reason: str,
         if lock_pid() and pid_alive(lock_pid()):
             break
         time.sleep(0.5)
+    locked_pid = lock_pid()
+    if not locked_pid or not pid_alive(locked_pid):
+        _record_start_failure("replacement did not acquire the daemon lock", new_pid)
+        return False
+    if not _wait_for_authenticated_daemon(locked_pid, 30.0):
+        _record_start_failure("replacement did not answer authenticated status",
+                              locked_pid)
+        return False
     new_hash = script_sha256()
     append_journal_event(current_events_path() or events_path,
                          "dev-loop.watcher.restarted", {
@@ -583,9 +748,135 @@ def do_restart(profile: str, launch_mode: str, visibility: str, reason: str,
         "visibility": visibility,
         "restarts": int(state.get("restarts", 0)) + 1,
         "updated_at": utc_now(),
+        "daemon_start_retry_after_epoch": 0,
+        "daemon_health": "healthy",
+        "daemon_health_pid": int(locked_pid),
+        "daemon_health_failures": 0,
+        "daemon_health_reason": "",
+        "daemon_health_updated_utc": utc_now(),
     })
     write_json(WATCH_STATE_PATH, state)
     return True
+
+
+def _replace_unresponsive_daemon(pid: int, candidate: dict | None,
+                                 candidates: list[dict], run: dict,
+                                 profile: str, launch_mode: str,
+                                 visibility: str, running_hash: str) -> tuple[bool, str]:
+    if _active_run_or_build(run):
+        return False, "active game run or build; preserved"
+    if len(candidates) != 1 or not candidate or int(candidate.get("pid") or 0) != int(pid):
+        return False, "daemon identity is ambiguous; preserved"
+    stopped, detail = terminate_verified_dev_loop(
+        pid, ROOT, Path(sys.executable).resolve().parent)
+    if not stopped:
+        return False, detail
+    if lock_pid() == int(pid):
+        try:
+            LOCK_PATH.unlink()
+        except OSError as error:
+            return False, f"stopped daemon but could not clear its lock: {error}"
+    log(f"verified unresponsive checkout daemon stopped pid={pid}")
+    if not do_restart(profile, launch_mode, visibility,
+                      "control-unresponsive", pid, running_hash, force=True):
+        return False, "replacement process could not be started"
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        current = read_json(CURRENT_RUN_PATH) or {}
+        replacement_pid = lock_pid()
+        if (replacement_pid and pid_alive(replacement_pid)
+                and _status_matches_pid(current, replacement_pid)):
+            return True, "replacement daemon authenticated and ready"
+        time.sleep(0.5)
+    return False, "replacement did not pass authenticated health within 30 seconds"
+
+
+def _reconcile_daemon(profile: str, launch_mode: str, visibility: str,
+                      run: dict, running_hash: str,
+                      failure_pid: int, failure_count: int) -> tuple[int, int]:
+    """Adopt one healthy daemon, start one absent daemon, or repair safely."""
+    pid = lock_pid()
+    alive = bool(pid and pid_alive(pid))
+    try:
+        candidates = checkout_dev_loop_processes(
+            ROOT, Path(sys.executable).resolve().parent)
+    except (OSError, RuntimeError) as error:
+        _write_health_state("unknown", pid, failure_count,
+                            f"process scan failed: {error}",
+                            str(run.get("events_path") or ""))
+        return failure_pid, failure_count
+    reason = "authenticated status request failed"
+
+    locked_candidate = next((item for item in candidates
+                             if int(item.get("pid") or 0) == int(pid)), None)
+    if alive and not locked_candidate:
+        if not _clear_lock_for_reused_pid(pid):
+            _write_health_state("blocked", pid, failure_count,
+                                "live lock PID is not a verified checkout daemon",
+                                str(run.get("events_path") or ""))
+            return failure_pid, failure_count
+        pid = 0
+        alive = False
+
+    if alive and _status_matches_pid(run, pid):
+        _write_health_state("healthy", pid, 0, "", str(run.get("events_path") or ""))
+        return 0, 0
+
+    if not alive:
+        if len(candidates) == 0:
+            _write_health_state("absent", 0, 0, "no checkout daemon process",
+                                str(run.get("events_path") or ""))
+            watcher_state = read_json(WATCH_STATE_PATH) or {}
+            retry_after = float(watcher_state.get(
+                "daemon_start_retry_after_epoch") or 0)
+            if time.time() < retry_after:
+                return 0, 0
+            do_restart(profile, launch_mode, visibility, "daemon-not-alive",
+                       pid, running_hash, force=True)
+            return 0, 0
+        if len(candidates) > 1:
+            _write_health_state("duplicate", 0, 0,
+                                f"{len(candidates)} matching checkout daemons",
+                                str(run.get("events_path") or ""))
+            return 0, 0
+        pid = int(candidates[0].get("pid") or 0)
+        if pid and _status_matches_pid(run, pid):
+            if _adopt_daemon_lock(pid):
+                _write_health_state("adopted", pid, 0,
+                                    "restored lock for responsive daemon",
+                                    str(run.get("events_path") or ""))
+                return 0, 0
+            _write_health_state("blocked", pid, 0,
+                                "could not safely adopt daemon lock",
+                                str(run.get("events_path") or ""))
+            return 0, 0
+    else:
+        try:
+            candidates = checkout_dev_loop_processes(
+                ROOT, Path(sys.executable).resolve().parent)
+        except (OSError, RuntimeError) as error:
+            _write_health_state("unknown", pid, failure_count,
+                                f"process scan failed: {error}",
+                                str(run.get("events_path") or ""))
+            return failure_pid, failure_count
+
+    if int(failure_pid) != int(pid):
+        failure_pid, failure_count = int(pid), 0
+    failure_count += 1
+    _write_health_state("unresponsive", pid, failure_count, reason,
+                        str(run.get("events_path") or ""))
+    if failure_count < 3:
+        return failure_pid, failure_count
+
+    candidate = next((item for item in candidates
+                      if int(item.get("pid") or 0) == int(pid)), None)
+    repaired, detail = _replace_unresponsive_daemon(
+        pid, candidate, candidates, run, profile, launch_mode, visibility,
+        running_hash)
+    _write_health_state("healthy" if repaired else "blocked", pid,
+                        0 if repaired else failure_count, detail,
+                        str(run.get("events_path") or ""))
+    return (0, 0) if repaired else (failure_pid, failure_count)
 
 
 def acquire_watch_lock() -> bool:
@@ -657,6 +948,8 @@ def run_watch(args: argparse.Namespace) -> int:
 
     deferred_hash = ""
     respected_intent = ""
+    failed_daemon_pid = 0
+    failed_health_probes = 0
     try:
         while True:
             run = read_json(CURRENT_RUN_PATH) or {}
@@ -666,41 +959,41 @@ def run_watch(args: argparse.Namespace) -> int:
             disk_hash = script_sha256()
             running_hash = str(run.get("daemon_script_hash") or "")
             current_pid = lock_pid()
-            daemon_alive = bool(current_pid and pid_alive(current_pid))
             intent = stop_intent()
-
-            if not daemon_alive:
-                if intent is not None:
-                    # Explicit dashboard/CLI shutdown: do not undo it. A later
-                    # dashboard open or --ensure-running clears the intent and
-                    # starts the loop again.
-                    if respected_intent != intent.get("requested_at"):
-                        respected_intent = str(intent.get("requested_at") or "")
+            daemon_alive = bool(current_pid and pid_alive(current_pid))
+            if intent is not None:
+                # Explicit shutdown remains authoritative over auto-recovery.
+                if respected_intent != intent.get("requested_at"):
+                    respected_intent = str(intent.get("requested_at") or "")
+                    if not daemon_alive:
                         append_journal_event(events_path, "dev-loop.watcher.stop-respected", {
                             "reason": "explicit-shutdown",
                             "intent_reason": intent.get("reason"),
                             "requested_at": intent.get("requested_at"),
                         }, "explicit dev-loop shutdown honored; watchdog will not restart")
-                        log("explicit dev-loop shutdown intent present; not restarting")
-                    deferred_hash = ""
-                else:
-                    respected_intent = ""
-                    if current_pid:
-                        log(f"daemon PID {current_pid} is not alive; restarting")
-                    else:
-                        log("no dev-loop daemon lock present; starting one")
-                    if do_restart(profile, launch_mode, visibility, "daemon-not-alive",
-                                  current_pid, running_hash, force=True):
-                        deferred_hash = ""
-            elif running_hash and disk_hash and running_hash != disk_hash:
-                if deferred_hash != disk_hash:
-                    deferred_hash = disk_hash
-                    log(f"on-disk dev-loop.py hash {disk_hash[:12]} differs from running "
-                        f"{running_hash[:12]}")
-                do_restart(profile, launch_mode, visibility, "source-hash-changed",
-                           current_pid, running_hash, force=args.force_source_change)
-            else:
+                        log("explicit dev-loop shutdown honored; watcher will not restart")
                 deferred_hash = ""
+                _write_health_state("stopping" if daemon_alive else "stopped",
+                                    current_pid, 0,
+                                    "explicit stop intent", events_path)
+            else:
+                respected_intent = ""
+                failed_daemon_pid, failed_health_probes = _reconcile_daemon(
+                    profile, launch_mode, visibility, run, running_hash,
+                    failed_daemon_pid, failed_health_probes)
+                health = read_json(WATCH_STATE_PATH) or {}
+                if (health.get("daemon_health") in ("healthy", "adopted")
+                        and running_hash and disk_hash
+                        and running_hash != disk_hash):
+                    if deferred_hash != disk_hash:
+                        deferred_hash = disk_hash
+                        log(f"on-disk dev-loop.py hash {disk_hash[:12]} differs from running "
+                            f"{running_hash[:12]}")
+                    do_restart(profile, launch_mode, visibility, "source-hash-changed",
+                               lock_pid(), running_hash,
+                               force=args.force_source_change)
+                else:
+                    deferred_hash = ""
 
             ensure_dashboard_presence(profile, launch_mode, visibility)
 

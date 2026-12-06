@@ -150,6 +150,163 @@ gameplay numeric literals. New literals fail the check unless the file records a
 structural/math exemption. The failure names the config field that should own
 the value. This gate is what keeps the rule true over time.
 
+## Objective behavior: movement objective vs combat target (2026-12-06)
+
+Status: active target contract. Applies: objective modes, with payload-specific
+rules. Owner: npc-behavior. Supersedes the payload role/travel text in the
+2026-11-08 "Payload hot behavior boundary" note and the payload exception to
+section 15. Implementation and runtime proof are tracked by
+`issue-676d43d88c5a`; the navigation spine and fastest rejoin are tracked by
+`issue-a2f28921218c`.
+
+The movement objective and the combat target are separate decisions. An NPC
+MUST NOT change its movement objective because an enemy is visible, remembered,
+or selected as squad focus. In an objective mode, the objective commitment wins;
+combat may choose who to aim at and when to fire, but it does not choose where to
+walk.
+
+### R-NPC-OBJECTIVE-01 - Movement objective outranks focus travel
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | objective modes | npc-behavior; `src/npc/npc.cpp`, `src/npc/npc-behavior-module.cpp` | - | 2026-12-06 |
+
+Squad focus MAY be the shared aim target. In an objective mode it MUST NOT be
+the shared travel target. An NPC may move toward a focus actor only when that
+actor is inside the objective's local combat volume (R-PAYLOAD-NPC-02).
+Otherwise the NPC keeps its objective movement target.
+
+Numbers: `proposed: focus_travel_allowed` (`config/behavior-profiles.json`;
+false in objective modes).
+
+Good events: `npc.utility-decision` with an objective goal and
+`npc.target-changed` for an aim target inside the objective volume.
+Bad events: `npc.target-changed` with a target outside the objective volume while
+`npc.utility-decision` shows `FocusTarget` or `KillTarget` as the movement goal.
+Falsifier: a pinned run shows an NPC walking more than the engage leash away from
+the objective to reach a focus target.
+
+### R-PAYLOAD-NPC-01 - Cart is home
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | payload | npc-behavior; `src/npc/npc.cpp`, `src/network/server-gamemode.cpp` | 2026-11-08 payload role text | 2026-12-06 |
+
+Every living payload NPC's home target is the cart's current position. The NPC
+MUST seek it continuously with a configurable epsilon and MUST NOT treat the
+exact centre as reached. Normal movement and collision resolve the crowd; do not
+add a special press force, ring slot, or second crowd system. The cart is the
+destination, not an obstacle to route around: when the cart blocks the final
+segment, the NPC keeps the seek direction instead of turning away.
+
+Numbers: `proposed: cart_seek_epsilon_m`, `proposed: cart_contact_slop_m`
+(`config/gamemodes/payload.json`).
+
+Good events: `payload.npc-home` with `in_volume=true` or `contact=cart|actor`.
+Bad events: `payload.npc-home` with `goal=KillTarget` while `in_volume=false`;
+`npc.stuck-episode` while `in_volume=false`; no contact for a full window while
+alive and inside the cart area.
+Falsifier: an NPC parked under the cart for more than 5 s with no contact or
+return event.
+
+### R-PAYLOAD-NPC-02 - Combat is local to the cart
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | payload | npc-behavior; `src/npc/npc-behavior-module.cpp`, `src/npc/npc.cpp` | 2026-11-08 visible-enemy priority | 2026-12-06 |
+
+An NPC may engage a target only when the target is within the cart engage leash
+in X/Y, within the same height band as the cart floor, and has line of sight.
+Visible, remembered, and focus targets obey the same test. While engaged, the
+movement home target stays the cart; the NPC may aim, fire, and strafe inside the
+volume but MUST NOT chase outside it. If the NPC's own feet are outside the
+height band, it MUST NOT engage; it returns first.
+
+Numbers: `proposed: engage_leash_m`, `proposed: cart_level_band_m`,
+`proposed: los_grace_s` (`config/gamemodes/payload.json`).
+
+Good events: `payload.npc-engage-denied` with reason
+`off_level|out_of_leash|no_los`; `payload.npc-home` with `in_volume=true`.
+Bad events: `npc.utility-decision` with `KillTarget`/`FocusTarget` while the NPC
+or target is outside the band/leash; `npc.shot` from outside the volume at an
+off-level target.
+Falsifier: a target 50 m below the cart is engaged while the NPC is on the cart.
+
+### R-PAYLOAD-NPC-03 - Return mode for off-level NPCs
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | payload | npc-behavior + navigation; `src/npc/npc-navigator.cpp`, `src/network/server-gamemode.cpp` | - | 2026-12-06 |
+
+If an NPC is not on the cart level or outside the cart volume, it enters Return:
+it MUST NOT engage, it seeks the cart, follows the authored route/terrain, and
+uses the existing movement techniques (dash, bhop, air strafe, slope launch,
+down-dash, jump, dash-jump, rocket jump, ledge/actor bounce) to reach a
+rendezvous with the moving cart as fast as possible. It resumes combat only when
+back inside the volume. The route is the vertical spine on payload: project onto
+the route, choose the nearest same-level entry, and advance toward a rendezvous
+ahead of the cart, not the cart's current point from below.
+
+Numbers: `proposed: return_lookahead_m`, `proposed: return_replan_s`;
+technique chances in `config/behavior-profiles.json` and
+`config/gamemodes/payload.json`.
+
+Good events: `payload.npc-return` at start/end with route entry, rendezvous, ETA,
+and techniques; `npc.nav.result` with a complete route or bounded climb/drop
+chain whose endpoint is on the goal level.
+Bad events: `npc.nav.level-mismatch` sustained without a return event; an NPC
+stationary under the cart; a `KillTarget` goal while in Return.
+Falsifier: an off-level NPC has a complete route to the cart and does not use it.
+
+### R-PAYLOAD-NPC-04 - All defenders contest
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | payload | npc-behavior; `src/network/server-gamemode.cpp` | 2026-12-04 defender guard-plan split | 2026-12-06 |
+
+All living defenders use the same cart home target. There is no separate path
+guard role, no outside holding ring, and no "real target releases the hold" rule
+in payload. The cart remains the home target when an enemy is visible.
+
+Numbers: `proposed: defender_guard_slots` = 0
+(`config/gamemodes/payload.json`).
+
+Good events: `payload.npc-home` for every living defender with the cart as
+target.
+Bad events: `npc.payload-role` assigning a defender to a non-cart guard anchor; a
+defender holding a path anchor while the cart is contested.
+Falsifier: a pinned run has a defender parked at a path anchor instead of the
+cart.
+
+### R-PAYLOAD-NPC-05 - Arrival is 3D
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | payload | payload + navigation; `src/gamemode/payload-runtime.cpp`, `src/npc/npc-navigator.cpp` | - | 2026-12-06 |
+
+An NPC is at the cart only when its X/Y is inside the cart interaction area and
+its feet are within the height band of the cart floor, or it is on the cart top.
+Being under the cart is not arrival. Planar tolerance alone MUST NOT complete a
+payload objective goal. If the cart floats, the nearest reachable cart surface
+owns the height, not the floor under it.
+
+Numbers: `techniques.navigation.goal_arrival_vertical_m`,
+`techniques.navigation.level_mismatch_m` (`config/npc-difficulty.json`);
+`proposed: cart_level_band_m`, `proposed: cart_top_band_m`
+(`config/gamemodes/payload.json`).
+
+Good events: `payload.npc-home` with `in_volume=true` and `level_delta` inside
+the band; `npc.nav.goal-reached` with vertical delta inside the band.
+Bad events: `npc.nav.goal-reached` or `replan_reason="finished"` with vertical
+delta above the band; `payload.npc-home` `in_volume=true` while under the cart.
+Falsifier: an NPC directly below the cart is counted as at the cart.
+
+### Superseded text
+
+The 2026-11-08 "Payload hot behavior boundary" note is history. Its visible-enemy
+priority, inside-hull ring, and defender split are replaced by R-PAYLOAD-NPC-01
+through R-PAYLOAD-NPC-05.
+
 ## 1. Goals
 
 NPCs should be able to sustain a visible firefight by firing the weapons in
@@ -1099,7 +1256,11 @@ Example easy Fun Counter Strike profile:
 Edit the JSON and let the existing hot-reload path apply it. Do not add a
 parallel NPC tuning file or a mode-specific combat branch.
 
-## Payload hot behavior boundary (source attempt, 2026-11-08)
+## Payload hot behavior boundary (source attempt, 2026-11-08) — SUPERSEDED
+
+Status: superseded by R-PAYLOAD-NPC-01 through R-PAYLOAD-NPC-05 and
+`issue-676d43d88c5a`. Kept as history. The visible-enemy priority, inside-hull
+ring, and defender split below are not the current contract.
 
 The server keeps actor lists, perception, cart transforms, navigation, weapon
 legality, and damage authority. The `npc-behavior` module accepts plain-data
@@ -1195,6 +1356,10 @@ every living member of the team engages the same hostile while it remains a
 valid, living enemy. Firing still requires that member's own legal line of sight,
 weapon, ammunition, cooldown, and reaction gates. Focus never grants through-wall
 fire or an extra shot.
+
+**Objective-mode exception (2026-12-06):** in payload and other objective modes,
+focus is aim-only. It MUST NOT select the movement target outside the objective
+volume. See R-NPC-OBJECTIVE-01 and R-PAYLOAD-NPC-02.
 
 Rules:
 
@@ -1308,9 +1473,12 @@ Acceptance:
 Payload selects `payload_ultra` (`config/gamemodes/payload.json`
 `npc_behavior_profile`). It uses the same `ultra_elite` competence tier and the
 same knowledge flags as `tdm_ultra`, plus `objective_rush: true` so attackers
-press the cart instead of pacing. The cart role split (push, attack cover,
-contest, defend) remains owned by the behavior module `assignPayloadRole`; the
-profile does not add a second objective state machine.
+press the cart instead of pacing.
+
+The 2026-11-08 cart role split (push, attack cover, contest, defend) and its
+inside-hull ring are superseded by R-PAYLOAD-NPC-01 through R-PAYLOAD-NPC-05
+(2026-12-06). `objective_rush` remains: it means press the cart, not pace. The
+profile still does not add a second objective state machine.
 
 Flags are ordinary overrides: an explicit `false` in a profile turns an
 ultra-tier flag off, and an absent key keeps the tier value. A profile that
@@ -1566,6 +1734,11 @@ spec gap, not an acceptable hidden literal.
 
 ## 18. Level-aware navigation (2026-12-03)
 
+Status: active navigator contract. In payload, the objective is the cart; an
+off-level enemy is not a navigation goal. R-PAYLOAD-NPC-02 and R-PAYLOAD-NPC-03
+own the objective-level behavior; this section owns the navigator's 3D arrival
+and climb/drop mechanics.
+
 NPCs must treat the world as 3D when deciding whether a goal is reached. The
 current navigator uses planar distance only and reports a target 40-60 m above
 or below as `replan_reason="finished"`; the actor then walks at the wrong Z.
@@ -1594,6 +1767,39 @@ Rules:
 10. **Evidence:** emit `npc.nav.level-mismatch` with actor, goal, waypoint,
     plan endpoint, nearest surface, delta, chosen direction, and reason. Rate
     limit it to 1 Hz per actor.
+
+**How to do level-aware navigation (design, 2026-12-06):**
+
+Use one navigator. The goal carries its level; the navigator chooses the path.
+
+1. **Whole-map route first.** A complete Recast corridor to the goal polygon is
+   authoritative. If it is partial, reject it as completion. This is already the
+   whole-map/tile-stitch contract above.
+2. **Authored spine when one exists.** If the objective has an authored path
+   (payload cart route, escort route), the path is the vertical spine. Project
+   the actor onto the route, choose the nearest route point at the actor's level
+   (or the nearest reachable entry), and advance along the route toward the
+   objective. This is the payload behavior in R-PAYLOAD-NPC-03.
+3. **Stacked-surface graph for generic maps.** Use the existing
+   `NpcNavGraph` stacked-surface A* with explicit walk/jump/drop/ledge links.
+   A level change is legal only when a link exists and the actor's legal
+   jump/dash/rocket/drop reach covers it. Do not invent a path through geometry.
+4. **Rendezvous, not chase.** For a moving objective, target where it will be
+   (`objective distance + objective speed * ETA`), not its current point. This
+   avoids arriving behind it forever.
+5. **Bounded replanning.** Plan on goal move, route empty, real blocked/progress
+   failure, or navmesh version change. Never query Recast for a zero-distance
+   goal and never replan every tick. Use the existing plan token budget.
+6. **Technique selection is separate.** The navigator supplies the next 3D
+   waypoint and its level delta; the traversal owner selects walk/jump/drop/
+   dash/rocket/ledge. Rejoin may raise the optional technique chances, but it
+   does not add a new movement system.
+
+New evidence for this design: `npc.nav.route-progress` (1 Hz per actor) with
+actor, goal, route id, route entry distance, current route distance, rendezvous
+distance, level delta, and path state. Existing `npc.nav.result`,
+`npc.nav.level-mismatch`, `npc.climb-step`, and `npc.drop-step` keep their
+contracts.
 
 Physical compatibility:
 
@@ -1723,6 +1929,21 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
 
 ## Decision log
 
+- 2026-12-06 — Objective commitment owns movement; combat owns aim. In payload,
+  the cart's current position is every living NPC's home target with a nominal
+  0.0001 m epsilon; normal physics resolves the crowd; there is no press force or
+  ring slot. Combat is local to the cart floor and engage leash; all defenders
+  contest; off-level NPCs return via the authored route and movement techniques.
+  Focus is aim-only in objective modes. This supersedes the 2026-11-08 payload
+  role note and the payload exception to section 15. Context
+  `ctx-ebdc649f8ee8`; issues `issue-676d43d88c5a`, `issue-a2f28921218c`.
+- 2026-12-06 — Level-aware navigation treats the goal level as part of the goal.
+  If an objective has an authored path, use it as the vertical spine: project
+  the actor, choose the nearest same-level entry, and advance toward a
+  rendezvous ahead of the moving objective. Generic maps use the stacked-surface
+  graph with explicit climb/drop/jump links. Replanning is bounded; no per-tick
+  Recast and no zero-distance query. Context `ctx-4d6ee279eca6`; issue
+  `issue-a2f28921218c`.
 - 2026-12-04 — Static maps use one whole-map stitched Recast mesh queried once
   per route; partial Detour corridors are not authoritative; startup
   connectivity is verified from every spawn to every objective. Context

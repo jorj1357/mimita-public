@@ -1055,3 +1055,61 @@ CONFIDENCE
 - First divergence = off-edge/unauthored void for the traced actor: medium-high.
 - Gather/broadphase miss as the funworld3 first divergence: low for this actor (exact==candidate==0).
 - Exact issue scenario funworld3+payload: still unproven.
+
+## Scheduled independent review
+
+### 2026-12-05T15:29:23.558Z — daily-review-20261205
+
+A bounded independent review was queued as wake wake-c67534320cad after 1335 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unverified)
+
+### 2026-12-05T15:39:27.137Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-c67534320cad, 2026-12-05). Read-only for this agent: no source edit, no build/test started by me, no fix claim, no close, no proof-state change. Prior review text is preserved.
+
+OBSERVED FACTS
+- Readiness: `issue readiness issue-1d1b9c62ac08` -> ready=true, score 10, missing=[], state in_review, tasks=1. One open task payload-arcade-npc-grounding (owner payload-arcade-collision-fix). `proof list --issue issue-1d1b9c62ac08` returns [] (no accepted runtime proof); the dev-loop board still lists task=payload-arcade-npc-grounding result=unproven.
+- Current published generation is 1044: build/game/current.json generation=1044, dll=build\game\generation-1044\game-g1044.dll, code_hash a9cbb7b7368f932b..., generated 2026-12-04T23:33:39.569Z, source_root .dev\build-snapshots\game-dll-20261204T233306870024Z-4412c3\source. That build's change_report is luau/mapeditor only (src/luau/luau-code-editor.cpp, src/mapeditor/map-editor-projects.cpp, header src/luau/luau-code-editor.h); no NPC collision source.
+- Worktree/published mismatch from the 2026-12-04 review is resolved: src/network/server-npcs.cpp is 9f2052ada27a3246 in BOTH the current worktree and the gen-1044 snapshot (last review had worktree ef51594f vs gen-1017 5ec4c206). So the pending server-npcs edit is now published. The two collision files are byte-identical to the last review: physics-collision-glb-main.cpp 8ea0ff23e34289b7 and physics-collision-glb-sweep-slide.cpp 4195cb241d72be09 in the worktree and the gen-1044 snapshot. No grounding-logic source change since gen 1012/1017.
+- NEW current-generation evidence that the failure class persists on gen 1044, on the same static arcade-collision path payload uses: live run 20261204_234604 (long-lived dashboard run; EXE build 2026-12-04T23:02:41.343781Z:a1d075..., journal logs\2026-12-04\20261204_234604\client-01\events*.jsonl). All 5519 npc.phase-window samples report module_generation=1044. During its TDM phase (map mimita-verticaltdm, mode tdm; config/gamemodes/tdm.json has features.arcade_collision=true and world_streaming.enabled=false), the client-01 rotated journals (~11 files) contain 3131 npc.spawn.resolved and 2 npc.below-map.respawned; mesh_bounds_min_z=map_floor_z=44.849220275878906 and spawn z=201.99365234375.
+- The two below-map events on gen 1044:
+  (a) NPC-200005, t=1964.99 tick=115774 wall 2026-12-05T00:27:47.270Z, from z=40.3339 (about 4.5 m below the global floor), respawned to z=201.9937. Final fall-samples: t=1963.41 feet_z=189.78, 1963.91 feet=160.82, 1964.41 feet=114.45, 1964.91 feet=50.58 - all candidate_count=exact_aabb_count=column_count=below_count=0, sweep_hits=0, world_contact=false.
+  (b) NPC-200000, t=2048.39 tick=120757 wall 2026-12-05T00:29:10.674Z, from z=38.5149 (about 6.3 m below floor), respawned to z=201.9937. Final fall-samples: t=2047.25 feet_z=129.06, 2047.75 feet=100.10, 2048.25 feet=53.73 - all candidate=exact=column=below=0. Just before the drop it was grounded/contact-positive: t=2046.75 feet=140.63 cand=1 exact=1 col=11 below=3 world_contact=true.
+  Both descents end through empty columns (no candidate/exact/column/below triangles) from ~z=129-190 down to the global floor, i.e. the same off-edge/unauthored-void class as the funworld3 gen-1012 trace, not a capsule gather miss for these actors.
+- The exact issue scenario is STILL unrun: a scan of every retained run.json under logs/ (all dates) finds zero with launch_mode 57, no funworld3+payload journal, and no current-generation (>=1012) payload+funworld3 run. A new funworld3 record logs/2026-12-04/20261204_224012 is gen=1042, launch_mode 1, mode=current, status=failed - not an NPC/payload run.
+- Five payload npc elite isolated runs on mimita-pipes exist but carry NO journal evidence: 20261204_033731 (gen 1019), 042915 (gen 1021), 043839 (gen 1022), 044908 (gen 1023), 051824 (gen 1025). Each reached client active mode (client-01 active_mode_tick 356, 513, 431, 365, 389 respectively) but each run directory retains only run.json and zero server/client events files. So there is still no inspectable payload NPC journal on any recent generation.
+
+INFERENCE / UNCERTAINTY
+- The reported failure class (an NPC ending below the map floor and being respawned) still reproduces on the current published generation 1044, on a map/mode with the same arcade_collision=true + world_streaming=false static collision path payload uses. It is not fixed by the gen 1012->1044 changes. The issue stays open/unverified.
+- For both gen-1044 traced actors the first divergence is off-edge / unauthored void (final descent all-zero gather/column/below counts), consistent with the funworld3 gen-1012 finding. This points at spawn/navigation placement or missing catch geometry rather than the world-triangle gather. It does NOT explain the user's literal "no one is colliding with the world" if that was seen on flat authored floor.
+- The 5 payload runs reaching active mode with zero retained journal files is a missing-evidence/unknown-cause gap, not proof of a behavior result. Whether their journals were never written, cleaned by retention, or removed by test-run cleanup is UNKNOWN; do not infer a cause.
+- TDM/mimita-verticaltdm is not payload and not funworld3, so this is persistence evidence on the same collision path, not issue-scenario proof. The exact payload+funworld3 (launch mode 57) outcome remains unknown.
+
+CONTRARY EVIDENCE
+- The failure is episodic, not all-NPC: only 2 npc.below-map.respawned across 3131 npc.spawn.resolved in the gen-1044 run (~34 min of TDM), and NPC-200000 had a candidate=1/column=11/world_contact=true sample just before its drop. Many NPCs are grounded/contact-positive on the same run.
+- The 2026-12-05 below-map events are shallow relative to the global floor (4.5-6.3 m below boundsMin), unlike the ~290 m funworld3 descent; the guard fires as soon as the actor crosses below mesh boundsMin, so these may be brief off-edge excursions rather than sustained falls.
+- tdm/mimita-verticaltdm and the funworld3 spawn platform both start NPCs on elevated geometry with empty columns below, which is a map-placement class; this is not evidence that authored floor triangles are being dropped.
+- No proof record exists; nothing proves the candidate fix and nothing proves funworld3+payload fails.
+
+NEXT DISCRIMINATING CHECK (pinned; this reviewer stays read-only)
+1. Owner runs the exact scenario on published gen 1044: `python devscripts/dev-loop.py --start-test-run --test-profile npc-navigation --test-launch-mode 57 --test-game-generation 1044`. Require a real active mode AND at least one retained server journal (not an empty run dir). Record run_id, exe sha256, run.json game_generation and game_dll_sha256, journal path.
+2. In that exact journal require run.json game_generation=1044 and game_dll_sha256 matching build\game\generation-1044; npc.phase-window.module_generation=1044 (not game.hotness.summary.generation); npc.spawn.resolved after start; npc.collision-world.summary; positive npc.trace grounded/world_contact.
+3. For each npc.below-map.respawned actor classify with the existing fall-sample fields: candidate=exact=column=below=0 through the final descent -> off-edge/unauthored void (route to spawn/nav placement/catch geometry); column/below>0 with candidate=0 and exact_aabb_count>0 -> gather/broadphase gap; initial_candidates>0 but sweep_hits=0 -> sweep/TOI stage. Fail acceptance if a fresh spawn descends monotonically below collisionMesh.boundsMin.z with authored triangles present at the floor, or if npc.below-map.respawned fires.
+4. Cheap read-only follow-up on the gen-1044 TDM trace (no new harness): confirm on the installed mimita-verticaltdm mesh that the spawn-platform edge under NPC-200005's path (x~136-141, y~224-232) has no triangles between z~190 and boundsMin 44.85. If confirmed, close the gather line for these actors and route the residual to map/placement.
+5. Do not reuse tdm/mimita-verticaltdm, survive_disasters, dust2/juggernaut, payload1 or mimita-pipes numbers as payload+funworld3 proof.
+
+CONFIDENCE
+- Facts (readiness, empty proof list, gen-1044 identity, worktree==snapshot hashes, module_generation=1044 run identity, 3131 spawn/2 below-map, descent series, 5 empty payload run dirs, mode-57 still unrun): high.
+- Failure class persists on current gen 1044 on the same static arcade path: high for the TDM run; not the issue map.
+- First divergence = off-edge/unauthored void for the two traced gen-1044 actors: medium-high.
+- Gather/broadphase miss as their first divergence: low.
+- Payload+funworld3 exact scenario: still unproven.
+
+## Agent suggestion
+
+### 2026-12-05T23:55:43.936Z — payload-npc-tick-planning
+
+User clarification (2026-12-05; context codex-workmode-payload-npc-plan-20261205-2): the concrete failure is vertical: an NPC appears to consider itself at the goal in the horizontal plane while remaining on the wrong Z/height. Plan the Payload proof around full 3D cart/route arrival, not planar distance alone: for every elevated cart segment record actor XYZ, goal XYZ, planar and vertical deltas, current level/surface, route endpoint level, chosen ramp/climb/drop/rocket traversal, and attack target XYZ. Reject goal-reached/finished when vertical error exceeds the existing level-mismatch tolerance. The Dec 4 tiled-navmesh fix proves linked tiles and route reachability for a run; it does not by itself prove NPC level arrival or continuous NPC-vs-NPC combat.

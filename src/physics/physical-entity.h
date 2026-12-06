@@ -109,6 +109,15 @@ struct PhysicalEntity {
     // and damping; the shared contact loop keeps the spec COM and only lets a
     // chassis sleep on its wheels or roof.
     bool vehicleChassis = false;
+    // Vehicle owner: grounded wheel count and the average contact normal for the
+    // current fixed tick. The shared chassis contact skips a chassis contact on
+    // the same surface so the suspension owns wheel-supported surfaces and a
+    // wheel landing cannot bounce.
+    int vehicleWheelContacts = 0;
+    glm::vec3 vehicleWheelContactNormal{0.0f, 0.0f, 1.0f};
+    // True only on the local predicted chassis. The client ball may resolve
+    // against this body; the server mirror is not a ball collider.
+    bool vehicleBallCollisionOwner = false;
     // Rolling resistance coefficient applied at world contacts. It opposes the
     // tangential angular velocity, which is what lets a body resting on round
     // wheel colliders stop rolling and settle. 0 disables it.

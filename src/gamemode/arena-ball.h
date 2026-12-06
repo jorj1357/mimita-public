@@ -25,6 +25,29 @@ ArenaBallSpawn spawnFromMap(const MapObjectiveConfig& config,
 // velocity, residual sleep state, and contact state.
 bool reset(PhysicalEntity& ball, const MapObjectiveConfig& config);
 
+// One deterministic pass plan. The server and the requesting client both call
+// this with the same request-time car pose/velocity, so the pass is not a
+// server-only guess. No pose is ever moved; the plan only sets ball velocity
+// and spin.
+struct BallPassPlan
+{
+    glm::vec3 ballPosition{0.0f};
+    glm::vec3 carPosition{0.0f};
+    glm::vec3 carVelocity{0.0f};
+    glm::vec3 target{0.0f};
+    glm::vec3 direction{0.0f};
+    glm::vec3 velocity{0.0f};
+    glm::vec3 spin{0.0f};
+    float distance = 0.0f;
+    float speed = 0.0f;
+    float lift = 0.0f;
+    float flightSeconds = 0.0f;
+    float leadSeconds = 0.45f;
+};
+BallPassPlan planPass(const glm::vec3& ballPosition,
+                      const glm::vec3& carPosition,
+                      const glm::vec3& carVelocity);
+
 // Owned-by-the-ball test surface. Motion, collision, and replication stay with
 // the shared physics owner; these only place the ball and report it, so ball
 // behaviour can be measured from a journal without a human driving.

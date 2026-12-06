@@ -382,6 +382,13 @@ the initial build is queued so the loop has something it can launch. This keeps
 a stale artifact from being silently launched while avoiding a compile solely
 because the daemon restarted.
 
+Approved agent game-DLL requests submitted to the root dev-loop are persisted
+as `queued` work. If CPU exceeds 90% or available RAM falls below 1024 MB, the
+loop leaves them queued and automatically dispatches after two consecutive
+healthy samples. Resource sampling runs off the orchestration thread; unknown
+readings fail closed. Queued requests are restored from the coordination brain
+after daemon restart. Status changes to `building` only when the worker starts.
+
 ### Per-agent runtimes (shared source, one build)
 
 All agents edit the same checkout and the root dev-loop remains the only builder.
@@ -2114,7 +2121,8 @@ the change or scenario explicitly requires relaunching it.
   healthy game pair is not replaced, unless `--force-source-change` is set;
 - keeps exactly one daemon alive per checkout (its own lock plus the daemon
   lock), never spawns a competing/duplicate loop, and clears a stale daemon
-  lock only after confirming its PID is dead;
+  lock only after confirming its PID is dead or confirming that a reused live
+  PID does not identify this checkout's daemon;
 - records `dev-loop.watcher.started` / `dev-loop.watcher.restarted` with old/new
   daemon PID and script hash in the active journal, and logs a visible error if
   it cannot keep a daemon alive.
@@ -2125,6 +2133,39 @@ check. The daemon now records `daemon_pid`, `daemon_script_hash`, and
 `daemon_started_utc` in its status record so a stale daemon is
 detectable (`DAEMON_SOURCE_MISMATCH`). The AI restart authority above remains the
 fallback if the watcher itself is not running.
+
+**Control health and self-recovery (2026-12-05).** Every watcher cycle checks
+the lock PID and sends one authenticated `status` request to the daemon's
+loopback control endpoint. A daemon is healthy only when the PID is alive, the
+response is accepted, and the returned state identifies that PID. If the lock
+is missing or stale but exactly one verified checkout daemon responds, the
+watcher repairs the lock to that PID instead of starting a duplicate. If no
+verified daemon exists, it starts one and waits up to 30 seconds for an
+authenticated status response. Three consecutive failed probes trigger
+recovery only when no game run or build is active and the process identity
+matches this checkout's exact `dev-loop.py --daemon` command. Recovery stops
+only that daemon process, starts one replacement, and verifies its endpoint.
+Failed startup attempts are logged once and retried no faster than every 30
+seconds; a child process or lock alone is never reported as ready.
+When a run/build is active, process identity is ambiguous, or multiple daemon
+processes match, the watcher preserves processes, emits a visible blocked
+health result, and does not spawn another daemon. Watch state records the last
+probe, failure count, PID, endpoint result, and recovery result; transitions
+emit `dev-loop.watcher.health` / `dev-loop.watcher.recovery-blocked` events.
+Before treating a live lock PID as the daemon, the watcher verifies that its
+process command line matches this checkout. If the PID was reused by another
+process and no exact daemon matches, the watcher may clear only that stale lock
+and start one daemon. Watcher diagnostics are bounded: the watcher keeps a
+small rotating diagnostic log, while daemon stdout is not allowed to grow that
+log without limit.
+
+Good events: one authenticated status response per healthy cycle; one lock
+adoption for a unique responsive daemon; or exactly one replacement after
+three failed probes with no active run/build, followed by successful status
+within 30 seconds. Bad events: a duplicate daemon, a healthy endpoint reported
+unhealthy, a process terminated without exact checkout identity, or a build
+request sent before daemon readiness. Context `ctx-f4098cc218e3`, issue
+`issue-80dfb9ab9c5c`.
 
 ### 19.4b One live stack and windowless agent commands
 
@@ -3410,6 +3451,13 @@ with different `generation` values for the same client/server PIDs, and the
 metric delta is recorded in the issue.
 
 ## Decision log
+
+- 2026-12-05 — Make the simple watchdog check authenticated daemon health and
+  reconcile the lock with the exact checkout process before starting or
+  replacing a daemon. Rationale: PID-only checks can leave a live but
+  unreachable daemon wedged, while lock/process disagreement caused repeated
+  startup refusals. Recovery is bounded and preserves an active game/build.
+  Context `ctx-f4098cc218e3`, issue `issue-80dfb9ab9c5c`.
 
 - 2026-12-04 — Treat declared external dependency headers as first-class frozen
   build inputs, mirroring and hashing them before compile. Rationale: the Luau

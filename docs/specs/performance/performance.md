@@ -369,12 +369,17 @@ makes it the cheapest consistency target. Visible 240 FPS still requires a
 
 ### Per-phase frame budgets (Normal)
 
+The rows MUST sum to the frame gate (4.167 ms) or less. A phase can be under its
+own budget while the frame misses the gate if the rows oversubscribe it.
+
 | Phase | Budget |
 |---|---|
 | Simulation (fixed 60 Hz work amortized to the frame) | <= 1.0 ms |
-| Render (world + actors + shadows) | <= 2.0 ms |
+| Render (world + actors + shadows, CPU submission) | <= 1.5 ms |
 | UI/HUD | <= 0.5 ms |
-| Presentation (animation, cosmetics, effects) | <= 1.0 ms |
+| Presentation (animation, cosmetics, effects) | <= 0.75 ms |
+| Present / engine overhead (`Swap`, `EngineTick` bookkeeping) | <= 0.417 ms |
+| **Total** | **<= 4.167 ms** |
 
 ### Evidence contract
 
@@ -445,3 +450,77 @@ minutes, must produce the same gate records (`performance.server-tick-window`,
   caps. Presets 60/144/240/Unlimited. Rationale: the current clamp makes the
   setting act as a sleep target, and users see 40 FPS at a 144 setting. Context:
   user request 2026-12-01; `issue-549680e53b26`.
+
+## Juggernaut 60-second goal evidence — 2026-12-05
+
+Status: **PROPOSED instrumentation contract**, owner review required before
+implementation. This supplements the normal 10-minute performance acceptance
+and does not replace or weaken it.
+
+For the persistent Juggernaut Horde goal, the controlled client interval is at
+least 60 continuous seconds after the match is active, on the actual rendered
+client in a visible game window with `maxFrames = 0`. Do not use the
+`--test-headless` path for this goal; the run manifest and live window must
+confirm visibility before it counts as visual gameplay evidence.
+
+Extend the existing once-per-second `performance.fps` record rather than
+creating a duplicate frame event stream. Each record carries the run envelope,
+effective frame cap, `window_start_steady_us` and `window_end_steady_us`, the
+first and last frame sequence, `sample_count`, `sample_overflow_count`, and all
+ordered `frame_samples_ms` values. The monotonic timestamps use the same host
+clock as the server window records so the two samples can be matched over one
+common interval. Keep the buffer bounded at 600 frames per record; any
+overflow, missing sequence, duplicate, reordering, or truncated record
+invalidates the interval. The report must establish at least 60 seconds of
+common coverage and at least 14,400 complete frame samples; at higher measured
+rates, the count must also be at least `240 * common_window_seconds`.
+
+The completed report includes every frame duration, minimum and maximum,
+sample count, and every frame over 4.167 ms. The one-second
+`PERFORMANCE_FRAME` summary and 200 ms `performance.frame-slice` remain useful
+diagnostics but do not prove this complete sample.
+
+The collector must avoid synchronous JSON construction or file writes on every
+frame. It batches a fixed number of samples and reports buffer overflow or
+sequence gaps as a failed evidence window; it never silently drops values. The
+measurement records display refresh and whether the window is the software
+render loop or actual display presentation. A 144 Hz display may host the
+visible rendered-client proof, but a 240 FPS software result must not be
+reported as 240 frames presented by that display.
+
+The goal-specific client gate is **every** recorded frame at or below 4.167 ms
+throughout the common 60-second interval. Report the raw list and exact
+over-budget frames, not only FPS averages or one-second percentiles. General
+acceptance remains the 10-minute contract above.
+
+### Decision log
+
+- 2026-12-05 — Preserve every frame duration for the goal's 60-second uncapped
+  rendered-client interval in a visible window, with sequence completeness and
+  display refresh recorded. Do not accept a headless run as visual evidence.
+  Rationale: current one-second and 200 ms summaries cannot establish the
+  minimum frame rate or prove that no individual frame missed 4.167 ms.
+  Context: `ctx-5aadcecb7a6f`, `ctx-6d7b7de88a7c`; issue
+  `issue-549680e53b26`; persistent goal in the user's attached objective.
+- 2026-12-05 — Store the ordered bounded samples and common-clock window bounds
+  in the existing once-per-second `performance.fps` event. Require at least
+  14,400 complete samples for 60 seconds at 240 FPS and reject overflow or
+  sequence gaps. Keep the display presentation rate distinct from software
+  render throughput. Rationale: independent review found that a sample list
+  without a minimum complete count could pass on a truncated interval; reusing
+  the existing event avoids a duplicate stream. Context: issue
+  `issue-8bfc1ca56222`, review by `npc-phase1-proof` on 2026-12-05.
+
+- 2026-12-05 — In the persistent Juggernaut goal, rendered-client 240 FPS and authoritative server 60 Hz are priority 1; the player/NPC geometry and networking regression is priority 2 and remains a required release gate. Rationale: the user explicitly ordered the performance objective first while retaining the collision/network check. Context: `issue-8bfc1ca56222`, `issue-d9a6456bcf78`, and persistent goal objective.
+
+### Decision log (work distribution) — 2026-12-06
+
+- 2026-12-06 — The Normal per-phase budgets MUST sum to <= 4.167 ms. The prior
+  1.0 + 2.0 + 0.5 + 1.0 = 4.5 ms table could pass every phase budget and still
+  miss the frame gate. Render is reduced to 1.5 ms, presentation to 0.75 ms, and
+  a 0.417 ms present/overhead reserve is added. Rationale: run `20261205_235042`
+  showed 100% of frames over the gate. Context: `ctx-0211b4e410ad`,
+  `issue-549680e53b26`.
+- 2026-12-06 — GPU offload MUST preserve visual parity; the GPU-driven claim is
+  measured, not assumed (see
+  `magic-wand-computational-architecture.md`). Context: `ctx-a3f94c7c9b85`.

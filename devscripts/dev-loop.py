@@ -60,6 +60,7 @@ from devscripts.path_containment import (
     resolve_within,
 )
 from devscripts.process_identity import (
+    checkout_dev_loop_processes,
     pid_alive as _process_pid_alive,
     windows_process_inventory,
 )
@@ -131,6 +132,7 @@ from dev_loop.artifacts import (
     published_builds as discover_published_builds,
 )
 from dev_loop.build import run_build as run_build_worker
+from dev_loop.build_resource_sampler import BuildResourceAdmission
 from dev_loop.game_build import run_game_build as run_game_build_worker
 from dev_loop.launch import select_launch_artifact
 from dev_loop.runtimes import RuntimeManager
@@ -805,34 +807,8 @@ def find_ccache() -> str | None:
 
 def dev_loop_process_inventory(checkout_root: Path = ROOT) -> list[dict]:
     """Find live daemon processes for one checkout using native Win32 data."""
-    if os.name != "nt":
-        return []
-    root = Path(checkout_root).resolve()
-    script_text = str(root / "devscripts" / "dev-loop.py").replace("/", "\\").casefold()
-    python_dir = Path(sys.executable).resolve().parent
-    processes = windows_process_inventory({"python.exe", "pythonw.exe"})
-    found = []
-    for process in processes:
-        command_line = process.get("command_line")
-        if command_line is None:
-            try:
-                same_interpreter = Path(str(process.get("executable") or "")).resolve().parent == python_dir
-            except OSError:
-                same_interpreter = False
-            if same_interpreter:
-                raise RuntimeError(
-                    f"cannot verify Python process identity for PID {process.get('pid')}; "
-                    "refusing to assume no dev-loop daemon is running")
-            continue
-        normalized_command = str(command_line).replace("/", "\\").casefold()
-        is_daemon = (
-            "--daemon" in normalized_command
-            or "--dev-loop-role=daemon" in normalized_command
-            or "--dev-loop-role daemon" in normalized_command
-        )
-        if script_text in normalized_command and is_daemon:
-            found.append(process)
-    return found
+    return checkout_dev_loop_processes(
+        checkout_root, Path(sys.executable).resolve().parent)
 
 
 def existing_dev_loop_pids(checkout_root: Path = ROOT) -> list[int]:
@@ -1458,6 +1434,7 @@ class DevLoop:
         self.game_build_superseded = 0
         self.game_build_status = "idle"
         self.game_build_detail = ""
+        self.build_resource_admission = None
         self.game_build_started_utc: str | None = None
         self.game_build_generation: int | None = None
         self.game_build_source_generation: int | None = None
@@ -3164,6 +3141,11 @@ class DevLoop:
             self.save_state("game_building")
 
     def start_game_build_worker(self) -> None:
+        queued = False
+        first_wait = False
+        metas = []
+        request_ids = []
+        worker = None
         with self.lock:
             if self.game_build_worker is not None or not self.pending_game_build_request_ids:
                 return
@@ -3173,30 +3155,70 @@ class DevLoop:
                     and "cold" in self.active_batch.get("targets", set())
                     and "cold" not in self.active_batch.get("completed", set())):
                 return
-            request_ids = list(self.pending_game_build_request_ids)
-            active_revision = self.game_build_pending_revision or str(
-                self.generation)
-            self.pending_game_build_request_ids.clear()
-            self.game_build_pending_revision = ""
-            self.active_game_build_request_ids = request_ids
-            self.game_build_active_revision = active_revision
-            self.game_build_status = "building"
-            self.game_build_started_utc = utc_now()
-            self.game_build_source_generation = (
-                int(active_revision) if active_revision.isdigit()
-                else self.generation)
-            self.game_build_detail = "starting whole-game build"
-            self.last_message = "building whole-game DLL generation"
-            for request_id in request_ids:
-                self.game_build_requests[request_id] = "building"
+            admission = getattr(self, "build_resource_admission", None)
+            if admission is None:
+                admission = BuildResourceAdmission()
+                self.build_resource_admission = admission
+                admission.start()
+            if not admission.ready:
+                snapshot = admission.snapshot()
+                first_wait = self.game_build_status != "queued"
+                self.game_build_status = "queued"
+                reason = str(snapshot.get("reason") or "sampling")
+                self.game_build_detail = (
+                    "queued for resource pressure to clear "
+                    f"(CPU {snapshot.get('cpu_percent')}, RAM "
+                    f"{snapshot.get('available_ram_mb')} MB; {reason})")
+                self.last_message = self.game_build_detail
+                request_ids = list(self.pending_game_build_request_ids)
+                metas = [dict(self.game_build_request_meta.get(item) or {})
+                         for item in request_ids]
+                queued = True
+            else:
+                request_ids = list(self.pending_game_build_request_ids)
+                active_revision = self.game_build_pending_revision or str(
+                    self.generation)
+                self.pending_game_build_request_ids.clear()
+                self.game_build_pending_revision = ""
+                self.active_game_build_request_ids = request_ids
+                self.game_build_active_revision = active_revision
+                self.game_build_status = "building"
+                self.game_build_started_utc = utc_now()
+                self.game_build_source_generation = (
+                    int(active_revision) if active_revision.isdigit()
+                    else self.generation)
+                self.game_build_detail = "starting whole-game build"
+                self.last_message = "building whole-game DLL generation"
+                for request_id in request_ids:
+                    self.game_build_requests[request_id] = "building"
+                    meta = dict(self.game_build_request_meta.get(request_id) or {})
+                    if meta.get("request_id"):
+                        metas.append(meta)
+                worker = threading.Thread(
+                    target=self._run_game_build_worker,
+                    args=(request_ids, self.game_build_source_generation or 0),
+                    name="dev-loop-game-build",
+                    daemon=False,
+                )
+                self.game_build_worker = worker
+        if queued:
+            # Persist queue/coordination changes outside the daemon state lock.
+            if first_wait:
+                for meta in metas:
+                    if meta.get("request_id"):
+                        _coord_build_update(
+                            {**meta, "agent": meta.get("agent") or "dev-loop"},
+                            "queued", wait_reason="resource_pressure")
+                self.save_state("game_build_waiting_for_resources")
+            return
+        for meta in metas:
+            if meta.get("request_id"):
+                _coord_build_update(
+                    {**meta, "agent": meta.get("agent") or "dev-loop"},
+                    "building", wait_reason="")
         self.save_state("game_building")
-        self.game_build_worker = threading.Thread(
-            target=self._run_game_build_worker,
-            args=(request_ids, self.game_build_source_generation or 0),
-            name="dev-loop-game-build",
-            daemon=False,
-        )
-        self.game_build_worker.start()
+        if worker is not None:
+            worker.start()
 
     def _run_game_build_worker(self, request_ids: list[str],
                                source_generation: int) -> None:
@@ -3417,7 +3439,7 @@ class DevLoop:
                     self.record_control_event(request, "rejected", self.last_message)
                     self.save_state("request_rejected")
                     continue
-                if str(brain.get("status")) != "approved":
+                if str(brain.get("status")) not in ("approved", "queued"):
                     self.last_message = (
                         f"agent-build rejected: request status is "
                         f"{brain.get('status') or 'missing'}")
@@ -3454,7 +3476,8 @@ class DevLoop:
                 # failed source revision; approval remains the retry gate.
                 self.queue_game_dll_request(
                     build_request_id, metadata, force=True)
-                _coord_build_update(brain, "building")
+                _coord_build_update(brain, "queued",
+                                    wait_reason="dev_loop_queue")
                 self.start_game_build_worker()
                 self.last_message = (
                     f"agent build {build_request_id} queued through dev-loop")
@@ -6120,6 +6143,28 @@ class DevLoop:
         watcher = threading.Thread(target=self.watch, daemon=True)
         watcher.start()
         self.start_control_server()
+        # The coordination brain is the durable queue if the daemon restarts.
+        for brain in _coord_build_requests_by_status("queued"):
+            request_id = str(brain.get("request_id") or "")
+            if not request_id:
+                continue
+            try:
+                paths = json.loads(brain.get("paths") or "[]")
+            except (TypeError, json.JSONDecodeError):
+                paths = []
+            try:
+                overlay_paths = json.loads(brain.get("overlay_paths") or "[]")
+            except (TypeError, json.JSONDecodeError):
+                overlay_paths = []
+            metadata = {"request_id": request_id,
+                        "agent": str(brain.get("agent") or ""),
+                        "cohort": str(brain.get("cohort") or ""),
+                        "issue_id": str(brain.get("issue_id") or ""),
+                        "kind": str(brain.get("kind") or "integration"),
+                        "base_generation": int(brain.get("base_generation") or 0),
+                        "overlay_paths": overlay_paths,
+                        "paths": paths}
+            self.queue_game_dll_request(request_id, metadata, force=True)
         self.save_state("starting")
         print(f"[DEV] profile={self.profile.get('name', 'unnamed')}")
         print(f"[DEV] launch mode={self.launch_mode_id} ({self.launch_mode.get('name', 'unnamed')})")
@@ -8096,6 +8141,17 @@ def _coord_build_request(request_id: str) -> dict:
             store.close()
     except Exception:
         return {}
+
+
+def _coord_build_requests_by_status(status: str) -> list[dict]:
+    try:
+        store = _coord_store()
+        try:
+            return store.build_list(status=status)
+        finally:
+            store.close()
+    except Exception:
+        return []
 
 
 def _coord_build_update(request: dict, status: str, **fields) -> None:

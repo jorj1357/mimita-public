@@ -25,9 +25,13 @@ not a cached daemon phase:
 - while compilation is active, show the actual compiler completion count as
   `compiled / pending compile tasks` in the prominent attempt line instead of
   the wall-clock attempt duration. Pending includes queued and in-flight tasks;
-  it is not the whole source count;
+  it is not the whole source count. The phase headline must not present resolved
+  source units (for example `720/730`) as the compile completion count; when the
+  worker reports compile-task counts, show those counts explicitly. If a progress
+  record stores `subphase` as an object, render its name and duration rather than
+  its raw dictionary representation;
 - last progress timestamp/age;
-- health (`LIVE`, `SLOW`, `NO PROGRESS`, `FAILED`, `PUBLISHED`);
+- health (`LIVE`, `SLOW`, `NO PROGRESS`, `STALE`, `FAILED`, `PUBLISHED`);
 - source generation, published generation, artifact identity, and pending notes.
 - a prominent large timer for the active attempt or most recently completed
   generation, plus a bounded recent-generation timing history with the changed
@@ -53,12 +57,36 @@ compiled count to every source unit. Show the most common worker job count in th
 generation history as the usual capacity, including its observed/total sample
 count. Show the current resource-supported job headroom separately in the
 `RESOURCE TIP`, bounded by free memory and CPU headroom and capped at 10. Keep a
-`RESOURCE TIP` on the next
-line in every state, including idle, CPU warm-up, pressure, critical low RAM,
-and sample failure. A stale progress age is displayed as `SLOW` or `NO PROGRESS`;
-it is not hidden behind an old daemon phase. The dashboard
-must not kill or restart a build; health is visibility, and recovery uses the
-build-owner policy.
+`RESOURCE TIP` on the next line in every state, including idle, CPU warm-up,
+pressure, critical low RAM, and sample failure. A stale progress age is
+displayed as `SLOW` or `NO PROGRESS`; it is not hidden behind an old daemon
+phase.
+
+The dev-loop's current `game_build.status` and `active_build_generation` are
+authoritative for whether a build is active. If those report idle while
+`progress.json` remains `preparing` or `running`, show `IDLE · stale progress
+record`, count zero active builds, and do not extend the historical attempt
+duration using the age of the stale file. If daemon status is unavailable,
+infer active only from a fresh progress file (<120 seconds old); show `STALE`
+once it exceeds that threshold. A daemon-reported active build remains active
+even when its heartbeat is stale, and must show `NO PROGRESS` with the heartbeat
+age. The dashboard must not kill or restart a build; health is visibility, and
+recovery uses the build-owner policy.
+
+For orphaned `preparing`/`running` progress while the daemon is idle, the
+prominent attempt card says `INCOMPLETE · NOT RUNNING` and shows how long ago
+progress last changed. The recorded attempt duration remains frozen at the last
+worker update; only the stale-age indicator advances on dashboard refresh. This
+does not claim why the attempt stopped.
+
+Headless dashboard status tests call the same activity/presentation helpers as
+the GUI and cover daemon idle with stale active progress, fresh activity,
+daemon-active stale heartbeat, terminal success/failure, and missing or corrupt
+progress. Stale progress paired with daemon idle must never render as an active
+build. Missing or corrupt progress paired with daemon-active state remains
+`BUILDING · progress unavailable`.
+
+Related regression: [Dashboard stale progress shown as an active build](../../regressions/dev-loop/dashboard-stale-progress-REG-2026-12-05.md).
 
 If the phase has no trustworthy completion denominator, retain the large
 elapsed timer and show the active phase/subphase duration. Do not leave a blank
@@ -73,6 +101,10 @@ returns to idle. When progress reports `published`/`done` and
 `IDLE · last published` message. A no-op publication is shown as complete too.
 The normal idle state is reserved for a period with no active or queued
 generation and no completed attempt to display.
+When the queue is idle and the retained progress record has a worker job count,
+label it `last build used N compile jobs`; do not present historical worker
+capacity as current activity. The queue's active and queued counts remain the
+primary indicators of whether work is running or waiting.
 
 The dashboard also shows a prominent `LAST GAME CLIENT EXIT` line from
 `.dev/last-game-client-exit.json`, including UTC time, run and instance, PID,
@@ -141,6 +173,10 @@ python devscripts/dev-loop.py --ensure-dashboard
 
 ### Decision log
 
+- 2026-12-06 — Label the worker count as historical when no build is active.
+  Rationale: a completed card remains visible for inspection, and its worker
+  capacity must not look like current compilation. Context: `issue-7ee67a85a40c`.
+
 - 2026-12-03 — Use standard Windows window framing so the shell owns Win+Arrow
   snap/maximize/minimize behavior; recover saved geometry only when it intersects
   no connected monitor. Rationale: the frameless Tk window opts out of native
@@ -151,6 +187,22 @@ python devscripts/dev-loop.py --ensure-dashboard
   history. Rationale: the live dashboard already exposes queued and in-flight
   tasks, but the saved attempt record discarded that field, preventing review
   of the terminal build state. Context: `issue-136d4553ff92`.
+- 2026-12-05 — Treat the dev-loop's active build state as the authority and
+  classify orphaned `preparing`/`running` progress as stale when the daemon is
+  idle. Add headless tests for the status combinations that affect the visible
+  active-build count and headline. Rationale: an abandoned progress file made
+  the dashboard report a build for over an hour after the dev-loop reported
+  idle. Context: `issue-7ee67a85a40c`.
+- 2026-12-05 — Label orphaned active progress `INCOMPLETE · NOT RUNNING` and
+  advance only its last-progress age, not its recorded attempt duration.
+  Rationale: the frozen elapsed value looked like a stuck live timer without
+  explaining that the daemon had no active build; the dashboard has no evidence
+  for the exact termination cause. Context: `issue-7ee67a85a40c`.
+- 2026-12-06 — During an active compile, present compiler-task counts in the
+  phase headline and format structured subphase progress as readable text.
+  Rationale: the source-scan count `720/730` looked like compiler progress even
+  though only 2 tasks had compiled and 10 were pending; the raw subphase object
+  was also rendered as a Python dictionary. Context: `issue-7ee67a85a40c`.
 
 ## Python dashboard boundary
 

@@ -1162,6 +1162,8 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
         static std::vector<float> sGateSamples;
         static float sGateMaxMs = 0.0f;
         static int sGateOverBudget = 0;
+        static int sGateHitches = 0;
+        static double sGateSwapSumMs = 0.0;
         static uint64_t sGateWindowStartNs = 0;
         static uint64_t sGateLastCapLogNs = 0;
         sGateSamples.push_back(static_cast<float>(totalMs));
@@ -1174,6 +1176,50 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
         const double gateMs = pacerTargetMs > 0.0
             ? pacerTargetMs : (1000.0 / 240.0);
         if (totalMs > gateMs) ++sGateOverBudget;
+
+        {
+            const PerfState& frameState = Perf::state();
+            sGateSwapSumMs += Perf::exclusive(
+                frameState.current, frameState.children, "Swap");
+            if (totalMs > 2.0 * gateMs) {
+                ++sGateHitches;
+                static uint64_t sLastHitchLogNs = 0;
+                const uint64_t hitchNowNs = steadyNowNanoseconds();
+                if (sLastHitchLogNs == 0 ||
+                    hitchNowNs - sLastHitchLogNs >= 100000000ULL) {
+                    sLastHitchLogNs = hitchNowNs;
+                    try {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Performance,
+                            StructuredLevel::Important,
+                            "client.frame.hitch", "performance",
+                            "frame exceeded twice the frame gate",
+                            frameNumber,
+                            nlohmann::json{
+                                {"total_ms", totalMs},
+                                {"gate_ms", gateMs},
+                                {"over_ms", totalMs - gateMs},
+                                {"work_ms", gFramePacer.lastWorkMs()},
+                                {"sleep_ms", gFramePacer.lastSleepMs()},
+                                {"swap_ms", Perf::exclusive(
+                                    frameState.current, frameState.children, "Swap")},
+                                {"draw_calls", frameState.current.totalDrawCalls},
+                                {"visible_triangles", frameState.current.visibleTriangles},
+                                {"npc_count", frameState.npcCount},
+                                {"focused", []() {
+                                    HWND h = GetForegroundWindow();
+                                    if (!h) return 0;
+                                    DWORD pid = 0;
+                                    GetWindowThreadProcessId(h, &pid);
+                                    return pid == GetCurrentProcessId() ? 1 : 0;
+                                }()}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    } catch (...) {
+                        // Instrumentation must never interrupt the frame.
+                    }
+                }
+            }
+        }
 
         const uint64_t gateNowNs = steadyNowNanoseconds();
         if (sGateWindowStartNs == 0) sGateWindowStartNs = gateNowNs;
@@ -1190,6 +1236,41 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
             const double p50 = pct(0.50);
             const double p9999 = pct(0.9999);
             const double actualMs = frame.totalMs;
+            // Split the window's wall time into process CPU and page faults so
+            // an over-budget frame can be told apart from I/O or scheduling.
+            double cpuMs = 0.0;
+            {
+                FILETIME ftCreate{}, ftExit{}, ftKernel{}, ftUser{};
+                static uint64_t sPrevProcessCpu100ns = 0;
+                if (GetProcessTimes(GetCurrentProcess(), &ftCreate, &ftExit,
+                                    &ftKernel, &ftUser)) {
+                    const uint64_t kernel =
+                        (static_cast<uint64_t>(ftKernel.dwHighDateTime) << 32) |
+                        ftKernel.dwLowDateTime;
+                    const uint64_t user =
+                        (static_cast<uint64_t>(ftUser.dwHighDateTime) << 32) |
+                        ftUser.dwLowDateTime;
+                    const uint64_t total = kernel + user;
+                    if (sPrevProcessCpu100ns != 0 && total >= sPrevProcessCpu100ns)
+                        cpuMs = static_cast<double>(total - sPrevProcessCpu100ns) / 10000.0;
+                    sPrevProcessCpu100ns = total;
+                }
+            }
+            uint64_t pageFaults = 0;
+            {
+                PROCESS_MEMORY_COUNTERS_EX gateMemory{};
+                static uint64_t sPrevPageFaults = 0;
+                if (GetProcessMemoryInfo(GetCurrentProcess(),
+                        reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&gateMemory),
+                        sizeof(gateMemory))) {
+                    if (sPrevPageFaults != 0 &&
+                        gateMemory.PageFaultCount >= sPrevPageFaults)
+                        pageFaults = gateMemory.PageFaultCount - sPrevPageFaults;
+                    sPrevPageFaults = gateMemory.PageFaultCount;
+                }
+            }
+            const double swapAvgMs = frames > 0 ? sGateSwapSumMs / frames : 0.0;
+            const double cpuPerFrameMs = frames > 0 ? cpuMs / frames : 0.0;
             try {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Performance, StructuredLevel::Important,
@@ -1220,6 +1301,11 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
                             GetWindowThreadProcessId(h, &pid);
                             return pid == GetCurrentProcessId() ? 1 : 0;
                         }()},
+                        {"cpu_ms", cpuMs},
+                        {"cpu_ms_per_frame", cpuPerFrameMs},
+                        {"page_faults", pageFaults},
+                        {"swap_ms", swapAvgMs},
+                        {"hitch_count", sGateHitches},
                         {"gpu_timer", PerfGpu::enabled()}},
                     __FILE__, __LINE__, __FUNCTION__);
             } catch (...) {
@@ -1249,6 +1335,8 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
             sGateSamples.clear();
             sGateMaxMs = 0.0f;
             sGateOverBudget = 0;
+            sGateHitches = 0;
+            sGateSwapSumMs = 0.0;
             sGateWindowStartNs = gateNowNs;
         }
     }

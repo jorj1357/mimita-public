@@ -18,6 +18,7 @@
 #include "debug/debug-log.h"
 #include "config.h"
 #include "debug/structured-log.h"
+#include "perf/perf-spike.h"
 #include "world/texture-store.h"
 #include "combat/projectile-render.h"
 #include "map/map-mesh-types.h"
@@ -456,6 +457,7 @@ static void drawDebrisBatch(const Camera& camera, const EffectPart& effect, floa
 
 void EffectPartSystem::render(const Camera& camera) const {
     if (!mEffectsEnabled) return;
+    MIMITA_PERF_SCOPE("EffectPartSystem::Render");
     int tracerVisible = 0;
     int tracerCulled = 0;
     int genericEffectCulled = 0;
@@ -780,6 +782,7 @@ void EffectPartSystem::render(const Camera& camera) const {
 
     drawTexturedHitParticles(camera, texturedHitParticles, texturedHitParticlePath);
 
+    MIMITA_PERF_SCOPE("EffectPartSystem::Decals");
     // Flat textured decals + textured blood spray. One quad (2 triangles) per
     // decal instead of a 192-triangle cylinder, batched per texture so the
     // whole decal system stays cheap at high counts.

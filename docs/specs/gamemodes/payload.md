@@ -276,7 +276,9 @@ else:                                      unattended rollback rule
   it is the advance the defense denied, not a second movement formula.
 
 **NPC contest roles (implemented in `src/npc/npc-behavior-module.cpp`,
-`assignPayloadRole`)**
+`assignPayloadRole`)** — STATUS: SUPERSEDED by 0.14 for roles and rings. The
+role ids and net-push accounting remain history; do not use the 1.2 m attacker
+ring as the current contract.
 
 - Every attacker gets role `1` (push) and every defender role `3` (contest).
   There is no push-cap slot split and no outside holding ring.
@@ -307,6 +309,10 @@ full list and the equality rule.
 
 This section supersedes the "every defender contests the cart box" role
 assignment in 0.12. The cart contest rule (net push) is unchanged.
+
+STATUS: the defender guard-plan split, the 1-2 path guards, and "a real target
+releases the hold" are SUPERSEDED by 0.14. The net-push cart rule remains. The
+guard-plan text below is history, not the current NPC contract.
 
 **User decision:** defenders go directly to the cart, but also guard the path
 to it. The behavior must be owned by the payload gamemode and derived entirely
@@ -375,6 +381,95 @@ or per-map entity additions**. Any map with a cart route works.
   `advancing=true` while attackers are in the box.
 - Rebuild cost is bounded to one plan query per second and does not appear as a
   fixed-tick spike.
+
+### 0.14 Target contract - NPC home target and local combat (2026-12-06)
+
+Status: active target contract. Supersedes the NPC ring, defender guard-plan,
+and "a real target releases the hold" text in 0.12/0.13. The cart push math and
+net-pusher rule remain unchanged. Behavior rules R-PAYLOAD-NPC-01 through
+R-PAYLOAD-NPC-05 live in `docs/specs/npc-behavior/npc-behavior.md`; this section
+owns payload numbers and events. Implementation is `issue-676d43d88c5a`;
+navigation spine and fastest rejoin are `issue-a2f28921218c`.
+
+**User decision:** every living payload NPC treats the cart's current position as
+its home target with a nominal 0.0001 m epsilon. It keeps seeking; normal actor
+collision and actor-actor contact resolve the crowd. There is no special press
+force, no ring slot, and no second crowd system. NPCs may aim, fire, and
+strafe/dodge while seeking, but combat does not change the home target. All
+defenders contest the cart. Off-level NPCs do not fight; they return via the
+authored route and movement techniques as fast as they can.
+
+**Numbers (proposed; add to `config/gamemodes/payload.json` with the
+implementation):**
+
+- `cart_seek_epsilon_m` = 0.0001
+- `cart_contact_slop_m` = tune
+- `cart_level_band_m` = tune, start 2.5
+- `cart_top_band_m` = tune
+- `engage_leash_m` = tune, start 20
+- `los_grace_s` = tune, start 1.0
+- `return_lookahead_m` = tune
+- `return_replan_s` = tune
+- `defender_guard_slots` = 0
+
+**At the cart:** inside the interaction box in X/Y and feet inside the level
+band, or on the cart top. Being under the cart is not being at the cart. If the
+cart floats, the nearest reachable cart surface owns the height, not the floor
+under it.
+
+**Combat:** a target is engageable only when it is within the engage leash in
+X/Y, within the same level band, and has line of sight. Visible, remembered, and
+focus targets obey the same test. While engaged, the movement home target stays
+the cart; the NPC may strafe/dodge inside the volume but does not chase outside
+it. An off-level NPC does not engage.
+
+**Return:** no combat. Project onto the authored route, choose the nearest
+same-level entry, and advance toward a rendezvous ahead of the moving cart, not
+the cart's current point from below. Use the existing movement techniques
+(dash, bhop, air strafe, slope launch, down-dash, jump, dash-jump, rocket jump,
+ledge/actor bounce). Resume combat only when back inside the volume.
+
+**Evidence contract:**
+
+| Event | When | Fields | Proves |
+|---|---|---|---|
+| `payload.npc-home` | 1 Hz per actor and on change | actor, cart, position, distance3d, in_volume, level_delta, contact, home_target, dodge, engage_target | the home seek and 3D arrival |
+| `payload.npc-contact` | contact start/end | actor, other (cart/actor), normal, penetration, pushout_m | normal physics resolves the crowd; no special force |
+| `payload.npc-engage-denied` | change edge | actor, target, reason (`off_level`, `out_of_leash`, `no_los`), target_level_delta, target_cart_distance | off-level or far targets are ignored |
+| `payload.npc-return` | start/end | actor, from, cart, route_entry, rendezvous, eta_s, techniques[], caught | off-level actors use the route and techniques |
+| `payload.cart-trace` | 1 Hz | existing fields plus per-NPC `in_volume`, `level_delta`, `pressed`, `engage_target` | roster-level distribution around the cart |
+
+**Bad events:**
+
+- `payload.npc-home` reports `goal=KillTarget` or `FocusTarget` while
+  `in_volume=false`.
+- `npc.utility-decision` selects `KillTarget` for a target outside the leash or
+  level band.
+- An NPC is stationary under the cart for more than 5 s without a return or
+  contact event.
+- `npc.nav.level-mismatch` is sustained without `payload.npc-return`.
+- No `payload.npc-contact` while NPCs are inside the cart area (the crowd is not
+  being resolved by physics).
+- Contact jitter or replan rate exceeds the configured budget.
+- Server tick p99 exceeds the server-tick budget.
+
+**Acceptance:** a pinned `mimita-pipes` payload run with 24 NPCs records no
+off-level `KillTarget`/`FocusTarget`; at least 90% of living NPCs are within the
+cart height band in a sampled 60 s window after reaching the cart; no NPC remains
+stationary under the cart for more than 5 s; both teams contest the interaction
+box and attack each other there; the events above are present; the server tick
+budget is met without skipping movement, collision, or damage.
+
+**Decision log:**
+
+- 2026-12-06: the cart position is the NPC home target with a nominal 0.0001 m
+  epsilon; no special press force; normal physics resolves the crowd; combat is
+  local to the cart level and leash; all defenders contest; off-level NPCs return
+  via the route and movement techniques. Rationale: run `20261205_235042` shows
+  complete 380-412 m routes from the ground to the cart, but 20/24 NPCs were
+  15-59 m below because target selection was X/Y-only and the old attacker ring
+  was inside the cart hull. Context: `ctx-ebdc649f8ee8`,
+  `issue-676d43d88c5a`. Agreed by: user request (2026-12-06).
 
 ---
 
@@ -1288,7 +1383,35 @@ Interpretation: Payload's long-form route should receive a deliberate texture an
 
 ## 23. Decision log
 
-### 2026-12-04 - Defenders guard the derived path, not authored points
+### 2026-12-06 - Cart position is the NPC home target; combat is local
+
+- **Decision:** every living payload NPC seeks the cart's current position as its
+  home target with a nominal 0.0001 m epsilon. Normal actor collision and
+  actor-actor contact resolve the crowd; there is no special press force, ring
+  slot, or second crowd system. Combat is local to the cart level and engage
+  leash. All defenders contest; no path-guard split. Off-level NPCs do not
+  fight; they return via the authored route and the existing movement
+  techniques. This supersedes the 2026-12-04 defender guard-plan decision and
+  the 0.12/0.13 ring/guard text.
+- **Rationale:** run `20261205_235042` shows 20/24 NPCs 15-59 m below the cart
+  even though Recast returns complete 380-412 m routes from the ground to the
+  cart. The failure is X/Y-only target selection (a visible target or a
+  remembered target within 25 m of the cart counts as near) plus an attacker
+  ring 1.2 m inside the 10 x 9 cart hull. The user wants the cart position to be
+  the home target and physics to resolve the crowd, with NPCs still able to
+  shoot and dodge.
+- **Reference:** user context `ctx-ebdc649f8ee8`; issues
+  `issue-676d43d88c5a` (behavior), `issue-a2f28921218c` (navigation),
+  `issue-5fb78b510bba` (vertical arrival).
+- **Acceptance:** 0.14 event contract; no off-level `KillTarget`/`FocusTarget`;
+  at least 90% of living NPCs in the cart height band in a 60 s window; no NPC
+  stationary under the cart for more than 5 s; both teams contest the box.
+
+### 2026-12-04 - Defenders guard the derived path, not authored points — SUPERSEDED 2026-12-06
+
+Status: superseded by the 2026-12-06 decision above. Retained as history; the
+1-2 path guards and the "real target releases the hold" rule are not the current
+contract.
 
 - **Decision:** payload defenders are cart-first but guard the approach path.
   All but at most two living defenders contest the cart; one or two hold

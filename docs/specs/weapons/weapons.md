@@ -2773,6 +2773,28 @@ projectile, damage, and feedback systems while an actor is seated in a vehicle.
 - Driving suppresses jump, dash, down-dash, freeze, crouch, and melee; it does
   not suppress weapon aim/fire/reload.
 
+## Physical aim alignment with screen target (2026-12-05)
+
+User report: `issue-7c963343e9bf` (`ctx-cee546a7d93a`). In physical weapon aim
+mode, centering a target on screen must not require aiming substantially above
+it to compensate for the held weapon pointing at the ground.
+
+Physical mode remains barrel-driven: the final physical shot direction is the
+actual held weapon barrel direction from the resolved muzzle. The shared pose
+owner must orient the held weapon toward the camera center-screen target before
+fire; the firing owner must not silently replace the barrel direction with a
+camera ray. Weapon-specific socket/rest transforms must be included so all
+weapons share the same target behavior without a universal pitch fudge.
+
+Good evidence compares the camera target direction, final rendered barrel
+direction, and submitted physical shot direction for each tested weapon. The
+barrel and shot agree within the configured angular tolerance, and a centered
+target receives authoritative hit/damage confirmation. Bad evidence includes
+a centered target missed because the barrel aims into the floor, or a shot
+direction that diverges from the visible barrel. Preserve the existing muzzle,
+collision, server authority, and damage path; report source/build/runtime and
+human visual acceptance separately.
+
 ## Inventory UI and grenade presentation direction — 2026-11-05
 
 The user wants an `inventory_open` action/command to open an in-game inventory

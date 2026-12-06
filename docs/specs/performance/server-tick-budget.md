@@ -725,3 +725,78 @@ nav builds on the tick, and the NPC AI/nav budget above holds.
   owner: replace the 14 pollers with one shared watcher and drop the duplicate
   `RoleMovementCache::pollReload` call in `server-policy-module.cpp`. Context:
   runs `20261202_071341`, `20261202_071928`, `20261202_072447`.
+
+## Juggernaut 60-second goal evidence — 2026-12-05
+
+Status: **PROPOSED instrumentation contract**, owner review required before
+implementation. This is an additional goal-specific run and does not replace
+the existing 10-minute tick-tail acceptance.
+
+For the goal's continuous 60-second Horde interval, extend the existing
+once-per-second `performance.server-tick-window` with every measured fixed-tick
+`total_ms` sample in tick order, including its tick sequence. Carry the exact
+sample count, first and last tick, and `window_start_steady_us` and
+`window_end_steady_us` using the same host monotonic clock as the client frame
+records. Keep the existing whole-tick percentiles, over-budget counts, and
+phase attribution. The buffer is bounded at 600 tick samples per record; any
+missing, duplicated, reordered, or truncated tick sequence invalidates the
+interval.
+
+Extend the existing once-per-second `server.tick.rate` record with first and
+last tick sequence and measured `simulation_time_drift_ms` for that window.
+Retain `ticks_produced`, measured `wall_seconds`, actual `hz`, dropped steps,
+and accumulator state. The report derives minimum and maximum one-second Hz,
+total tick count, late/missed ticks, and cumulative simulation-time drift
+against the common client/server wall-clock interval. Do not infer actual rate
+from a configured 60 Hz label.
+
+The goal-specific server interval must have at least 60 seconds of common
+coverage, every fixed tick at or below 16.667 ms, no dropped simulation steps,
+and each measured one-second production window at 59.9–60.1 Hz. Include every
+tick duration and the exact late/missed count in the report. The general server
+acceptance remains at least 99.99% of ticks at or below 16.667 ms and zero ticks
+over 100 ms across its stated 10-minute interval.
+
+### Decision log
+
+- 2026-12-05 — Retain every fixed-tick duration and measured one-second
+  production rate for the goal's 60-second Juggernaut interval. Rationale: the
+  current event retains percentiles and only the 12 slowest tick rows, which is
+  insufficient to audit all tick timings or calculate complete wall-clock
+  drift. Context: `ctx-5aadcecb7a6f`; issue `issue-8bfc1ca56222`; persistent
+  goal in the user's attached objective.
+- 2026-12-05 — Include per-tick budget assertions, dropped-step count, and
+  common monotonic window bounds in addition to one-second production rate.
+  Require each goal tick at or below 16.667 ms and zero dropped steps so a
+  catch-up inside a one-second rate window cannot conceal a missed tick.
+  Context: issue `issue-8bfc1ca56222`, review by `npc-phase1-proof` on
+  2026-12-05.
+
+## Work distribution boundary — 2026-12-06
+
+Status: PROPOSED. Supplements section 7 (NPC think budget) and section 8
+(parallel NPC update).
+
+- The sim thread is the only owner of authoritative NPC/player state. Workers
+  MUST solve immutable per-actor think snapshots and return results for ordered
+  application on the sim thread. A worker MUST NOT mutate authoritative state.
+- NPC decisions MAY run on a worker pool; movement, collision, contacts, damage,
+  firing, and snapshots MUST still advance every fixed tick with the last
+  decision.
+- Network packet receive/parse and snapshot serialize/send MAY run off the sim
+  thread. All inbound state MUST apply in deterministic tick order on the sim
+  thread; a received packet MUST carry its tick/sequence and be applied exactly
+  once.
+- No worker result may reorder contacts or apply twice. Deterministic ordering
+  and the fixed-tick order rules in `time-and-ordering.md` win over any parallel
+  speedup.
+- The measured gate is unchanged: 24 NPCs on `mimita-pipes` at p99 <= 10 ms and
+  59.9-60.1 Hz, with zero authoritative deferral or drop.
+
+Decision log:
+
+- 2026-12-06 — NPC think and network I/O may run off the sim thread only as
+  immutable work with ordered apply on the sim thread. Rationale: run
+  `20261205_235042` measured NPC ~18 ms of a ~20 ms tick (48 Hz median) with the
+  main thread owning everything. Context: `ctx-9bb848f71f7c`,
+  `ctx-a3f94c7c9b85`.

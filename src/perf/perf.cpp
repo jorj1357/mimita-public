@@ -1409,22 +1409,32 @@ void Perf::endFrame(float currentFrameMs)
             double sumNet = 0.0, maxNet = 0.0;
             double sumDestroy = 0.0, maxDestroy = 0.0;
             int maxNpcs = 0, maxEffects = 0, maxDrawCalls = 0;
-            std::array<float, 300> frameSamples{};
+            std::array<float, 600> frameSamples{};
             uint32_t sampleCount = 0;
+            uint32_t sampleOverflowCount = 0;
             uint32_t overBudget = 0;
+            uint32_t over240Budget = 0;
+            uint64_t firstFrameSequence = 0;
+            uint64_t lastFrameSequence = 0;
         };
         static Window w;
         const uint64_t nowValueUs = nowUs();
         if (w.startUs == 0)
             w.startUs = nowValueUs;
 
+        if (w.frames == 0)
+            w.firstFrameSequence = s.frameNumber;
+        w.lastFrameSequence = s.frameNumber;
         w.frames++;
         w.sumFrame += currentMs;
         w.maxFrame = std::max(w.maxFrame, (double)currentMs);
         if (w.sampleCount < w.frameSamples.size())
             w.frameSamples[w.sampleCount++] = currentMs;
+        else
+            ++w.sampleOverflowCount;
         const double targetMs = 1000.0 / (double)std::max(1, gPerfBudget.targetFps);
         if (currentMs > targetMs) ++w.overBudget;
+        if (currentMs > 1000.0 / 240.0) ++w.over240Budget;
         w.sumPhysics += s.current.physics;
         w.maxPhysics = std::max(w.maxPhysics, s.current.physics);
         w.sumEntity += s.current.entityPhysics;
@@ -1454,7 +1464,7 @@ void Perf::endFrame(float currentFrameMs)
             fields["avg_frame_ms"] = w.sumFrame / frames;
             fields["max_frame_ms"] = w.maxFrame;
             if (w.sampleCount > 0) {
-                std::array<float, 300> sorted = w.frameSamples;
+                std::array<float, 600> sorted = w.frameSamples;
                 std::sort(sorted.begin(), sorted.begin() + w.sampleCount);
                 auto pct = [&](double p) {
                     const size_t idx = std::min<size_t>(
@@ -1539,6 +1549,15 @@ void Perf::endFrame(float currentFrameMs)
                 {"max_frame_ms", w.maxFrame},
                 {"frame_budget_ms", targetMs},
                 {"frames_over_budget", w.overBudget},
+                {"goal_frame_budget_ms", 1000.0 / 240.0},
+                {"frames_over_240_budget", w.over240Budget},
+                {"max_frames", gFramePacer.maxFrames()},
+                {"window_start_steady_us", w.startUs},
+                {"window_end_steady_us", nowValueUs},
+                {"first_frame_sequence", w.firstFrameSequence},
+                {"last_frame_sequence", w.lastFrameSequence},
+                {"sample_count", w.sampleCount},
+                {"sample_overflow_count", w.sampleOverflowCount},
                 {"display_hz", displayHz},
                 {"measurement_class", measurementClass},
                 {"npcs_active", gState.npcCount},
@@ -1551,7 +1570,10 @@ void Perf::endFrame(float currentFrameMs)
                 }()},
                 {"effects_alive", gState.effectCount}};
             if (w.sampleCount > 0) {
-                std::array<float, 300> sorted = w.frameSamples;
+                fpsFields["frame_samples_ms"] = nlohmann::json::array();
+                for (uint32_t i = 0; i < w.sampleCount; ++i)
+                    fpsFields["frame_samples_ms"].push_back(w.frameSamples[i]);
+                std::array<float, 600> sorted = w.frameSamples;
                 std::sort(sorted.begin(), sorted.begin() + w.sampleCount);
                 auto fpsPct = [&](double p) {
                     const size_t idx = std::min<size_t>(

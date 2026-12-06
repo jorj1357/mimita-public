@@ -1,3 +1,212 @@
+2026 12 05 1202 jorj disaster ideas
+
+combining adjectives + verb + object 
+
+### adjectives
+fiery
+icey
+cold
+hot
+angry
+poisonous
+treacherous
+mundane
+multiplicative
+insnae
+crazy
+ginormous
+giant
+huge
+smal
+tiny
+miniscule
+annoying
+
+### object
+duck
+bomb
+car
+house
+rubber ball
+slenderman
+ben drowned
+jason
+freddy krueger
+mr greed
+god
+the moon
+saturn
+jupiter
+the sun
+earth
+a clone of a player
+knife
+shuriken
+katana
+gun
+LMG
+swords
+sword
+semi truck 
+dimension
+apple
+pear
+white van 
+jail cell
+prison
+elevator
+escalator
+an entire mall
+the boiled one
+the locust
+drnowhere
+jeff the killer
+jane the killer
+bloody mary
+
+### verb
+running
+jumping
+throwing 
+biting
+chasing
+attacking 
+crushing
+feeding
+infecting
+enchanting 
+curing
+cursing
+casting
+ripping
+cutting
+slicing
+eating
+drinking
+spitting
+erupting
+burning
+firing
+punishing
+penetrating
+punishing
+exploding
+killing
+duplicating
+dimension shifting
+
+### actual disaster ideas 2026 12 06 1808 jorj
+
+#### survive jason: 
+30 sec
+jason enemy spawns
+hes suepr fast and has low friciton
+so u can juke him but hes super fast and deadlt
+
+#### survivve jeff the killer
+30 sec 
+jeff the killer seems like faster and lower friction but
+like 1.2x speed of a plauer
+but a plauer can outrun matbe?
+idk
+and do fog too
+
+#### survive a giant
+a huge giant
+with
+accurate hitboxes
+and 
+stepping round
+around
+and then wakls up to u and steps on u and it does damage to u bc the actual phsical part
+hits u
+not a fake animations
+or antthing like that
+its an actual the part actual tocuhes u 
+we cna do capsule vs capsule collisiosn matbe
+just approxiamte matbe?
+but
+part hit me = actual damage 
+not jsut made up
+
+#### paintball?
+
+60 sec
+get 
+nubmer of actors * 2
+spawn that much paintball guns
+all ov er the map
+pick them up
+it does liek 1 dmg and like 1 knockback
+but the fire dela is like 0.001ms
+like
+nothing
+so just spam click at the 
+anuone that is there
+and jsut fire at them ove and over
+and its fun 
+999 ammo i n each one
+and it paints the world the color of the paintball
+
+#### the moon
+
+prob unsurvivable ?
+its
+the actual mooon
+the actual moon size like 1.8k km across
+vs
+
+a map that is like 100x100 meters
+1k meters = 1 km
+
+?
+i think?
+
+how big the moon is idk
+but 
+get realistic phsics ehre
+and 
+actual simualte it
+idc if it takes forever or slow
+or
+idk
+we will figuer it out 
+
+#### the sun
+even better
+idk how big the sun is but it seems prett big
+and hot
+so
+get it to be accuraet in teh eing
+engine
+like actual size
+of the sun in the engine
+
+#### raining knives
+again 
+phsical entity system
+we need an actual survive the disasters map
+and like
+destructibel world
+
+#### exploding raining ducks 
+30 sec
+just spawn duck .glb
+and
+need to get hte phsics supergood hre, working on rocket elague phsics should make the phsical object phsics better
+but
+bouncy duck and it does damage if u hti it
+based on what hits, e.g. flat face = weak, edg e= stronger, corner = strngest 
+so a small object going utlra fast = more dmg than a big object going slow
+or a big but dense object more dmg than a small but fast bojcet
+
+#### survive the lava
+lava starts to raise
+just a big damage volume with effects like make it loko liek lava 
+
+
+
+
 # Survive the Disasters
 
 **Status:** DRAFT — desired behavior. The repository currently contains a

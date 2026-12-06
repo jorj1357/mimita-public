@@ -195,6 +195,13 @@ constexpr std::array<LinearPoint, 6> kSteerAngleFromSpeed{{
 constexpr std::array<LinearPoint, 2> kPowerslideSteerAngleFromSpeed{{
     {0.0f, 0.39235f}, {25.0f, 0.12610f}}};
 
+// RocketSim HANDBRAKE_LAT/LONG_FRICTION_FACTOR_CURVE. Lateral is a constant
+// 0.1; longitudinal fades 0.5 -> 0.9 as the slip curve rises.
+constexpr std::array<LinearPoint, 1> kHandbrakeLatFrictionFactor{{
+    {0.0f, 0.1f}}};
+constexpr std::array<LinearPoint, 2> kHandbrakeLongFrictionFactor{{
+    {0.0f, 0.5f}, {1.0f, 0.9f}}};
+
 // Input: sideSpeed / (sideSpeed + forwardSpeed). Output: lateral friction.
 constexpr std::array<LinearPoint, 2> kLateralFriction{{
     {0.0f, 1.0f}, {1.0f, 0.2f}}};

@@ -23,6 +23,126 @@ failure path, and the desired behavior is observed and felt. If that is not true
 after a 1:1 implementation, the spec is wrong and must be amended — not
 explained away.
 
+## Spec quality loop (mandatory)
+
+A spec is not a description of the current code. It is the desired behavior plus
+the events that prove it. Before implementation, the agent MUST answer:
+
+1. What does the current spec say?
+2. What is wrong, missing, or contradictory to the user's intent?
+3. What is the smallest spec change that makes the intent unambiguous?
+4. What good events prove the intended behavior happened?
+5. What bad events prove it did not?
+6. What observation or number would falsify the spec?
+
+After implementation:
+
+7. Compare the observed events to the spec. If they disagree, amend the spec
+   first, then the code. Do not silently change behavior and leave the spec stale.
+
+The answer belongs in the spec (Decision log or a rule block) and in the
+changelog Decision record. Chat alone is not the record. The first implementation
+of the lint and index is tracked by `issue-b40f1851af88`.
+
+## Rule format and lint contract
+
+A normative rule MUST have a stable id and a machine-readable header. Prose stays
+natural language; the header is what the lint reads.
+
+| Field | Meaning |
+|---|---|
+| `Status` | `draft`, `active`, `superseded`, or `open`. Only `active` is normative. |
+| `Applies` | Mode, feature, or owner scope. |
+| `Owner` | Spec owner plus the code owner path/function. |
+| `Supersedes` | Rule id replaced by this rule, or `-`. |
+| `Last reviewed` | Date of the last intentional review, not the last typo fix. |
+| `Numbers` | Config keys that own every numeric value; no hidden literals. |
+| `Good events` | Events and fields that prove the rule worked. |
+| `Bad events` | Events and fields that prove it failed. |
+| `Falsifier` | The observation that would prove the rule wrong. |
+
+Example:
+
+```md
+### R-PAYLOAD-NPC-01 - Cart is home
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | payload | npc-behavior; `src/npc/npc.cpp` | R-PAYLOAD-NPC-00 | 2026-12-06 |
+
+Every living payload NPC's home target is the cart's current position. The NPC
+MUST seek it continuously. It MUST NOT treat the cart as reached at the centre;
+normal collision resolves contact.
+
+Numbers: `cart_seek_epsilon_m` (`config/gamemodes/payload.json`).
+
+Good events: `payload.npc-home` with `in_volume=true` or `contact=cart`.
+Bad events: `payload.npc-home` with `goal=KillTarget` while `in_volume=false`.
+Falsifier: an NPC parked under the cart for more than 5 s with no contact or
+return event.
+```
+
+The prose is for people. The header is for the lint. A rule without a header is
+a note, not a rule.
+
+### Spec lint (`devscripts/spec-lint.py`)
+
+The lint MUST check, in order:
+
+1. every `active` rule has a unique id, owner, numbers, good events, bad events,
+   and a falsifier;
+2. every `Numbers` key exists in `config/` and uses the declared value;
+3. every event named by an active rule exists in `src/`; every event emitted by
+   the owning feature is named in a spec;
+4. every `Supersedes` target exists and is `superseded`;
+5. no two active rules give the same config key different values;
+6. no active rule contradicts another active rule in the controlled vocabulary
+   (`travel`/`aim`, `inside`/`outside`, `always`/`never`, `visible`/`same level`,
+   `all`/`some`); a contradictory pair is a failure, not a warning;
+7. a rule edited after `Last reviewed` is flagged `stale-review`.
+
+An intentional exception MUST be written as `Exception: <reason>` in the rule.
+The lint accepts it and the index shows it. No silent exceptions.
+
+### Authority, freshness, and the generated index
+
+Authority comes from `Status` and `Supersedes`, not from edit time. A newer edit
+is a review signal, never an automatic override.
+
+- `active` is the current contract.
+- `superseded` is history; it is never normative.
+- `draft` is not implemented.
+- `open` is a decision that blocks agreement, not reading.
+
+`devscripts/spec-index.py` generates a read-only index from the repo:
+
+| Rule | Status | Owner | Last touched | Last reviewed | Events | Flags |
+|---|---|---|---|---|---|---|
+
+`Last touched` comes from Git. `Last reviewed` comes from the rule header. The
+index is generated, not hand-edited. A wiki or dashboard MAY render it; it MUST
+NOT become a second editable source.
+
+### Where specs live
+
+Specs live in `docs/specs`. A source file MAY carry a one-line pointer:
+
+```cpp
+// Owner spec: docs/specs/gamemodes/payload.md#R-PAYLOAD-NPC-01
+```
+
+A source file MUST NOT contain the only copy of a normative rule. Code comments
+describe implementation; the spec describes desired behavior.
+
+### Decision record
+
+Every source or config changelog MUST include a Decision record: the problem and
+observed evidence, the options considered and why rejected alternatives were
+rejected, the chosen option, why it was chosen, and a falsifiable check. The
+durable design decision lives in the relevant spec's Decision log; the changelog
+links to it. `python devscripts/changelog.py --validate <changelog>` MUST pass
+before completion.
+
 ## Required sections
 
 1. Purpose, scope, and what the spec does **not** own.
@@ -89,6 +209,8 @@ Owner: <owner>. Companions: <links>.
 ### Accuracy indicators
 ## Current state (facts)
 ## Terms
+## Rules
+<!-- One header + prose block per normative rule; see "Rule format and lint contract". -->
 ## Design
 ## Ordering / authority / ownership
 ## Failure modes

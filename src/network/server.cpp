@@ -450,6 +450,7 @@ struct ServerTickSample
 
 struct ServerTickTiming
 {
+    uint64_t windowStartSteadyUs = 0;
     uint64_t tickCount = 0;
     uint64_t totalUs = 0;
     uint64_t maxTotalUs = 0;
@@ -494,6 +495,7 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
     const uint32_t sampleCount = std::min<uint32_t>(
         timing.sampleCount,
         static_cast<uint32_t>(timing.totalSamplesUs.size()));
+    const uint64_t windowEndSteadyUs = mimita::precise_wait::nowUs();
     std::array<uint64_t, 600> sorted = timing.totalSamplesUs;
     std::sort(sorted.begin(), sorted.begin() + sampleCount);
     const auto percentileMs = [&](double percentile) {
@@ -523,6 +525,22 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
             {"players_ms", static_cast<double>(sample.playersUs) / 1000.0},
             {"ice_ms", static_cast<double>(sample.iceUs) / 1000.0}});
     }
+    nlohmann::json tickSamples = nlohmann::json::array();
+    const uint32_t firstSample = sampleCount == timing.recentSamples.size()
+        ? timing.sampleWrite : 0;
+    for (uint32_t i = 0; i < sampleCount; ++i) {
+        const uint32_t index = static_cast<uint32_t>(
+            (firstSample + i) % timing.recentSamples.size());
+        const auto& sample = timing.recentSamples[index];
+        tickSamples.push_back({
+            {"tick", sample.tick},
+            {"total_ms", static_cast<double>(sample.totalUs) / 1000.0}});
+    }
+    const uint32_t firstTick = sampleCount > 0
+        ? timing.recentSamples[firstSample].tick : tick;
+    const uint32_t lastTick = sampleCount > 0
+        ? timing.recentSamples[(firstSample + sampleCount - 1) %
+                               timing.recentSamples.size()].tick : tick;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Performance, StructuredLevel::Important,
         "performance.server-tick-window", "server", "fixed-tick-stage-timing",
@@ -530,6 +548,11 @@ void reportServerTickTiming(ServerTickTiming& timing, uint32_t tick,
         nlohmann::json{
             {"tick_count", timing.tickCount},
             {"sample_count", sampleCount},
+            {"first_tick", firstTick},
+            {"last_tick", lastTick},
+            {"window_start_steady_us", timing.windowStartSteadyUs},
+            {"window_end_steady_us", windowEndSteadyUs},
+            {"tick_samples", tickSamples},
             {"players", players},
             {"npcs", npcs},
             {"map", map}, {"mode", mode},
@@ -1390,30 +1413,7 @@ int runServer(const LaunchOptions& options)
             if (nowTop - nextTickDeadline >= tickPeriod)
             {
                 cappedCatchup = true;
-                const double skippedMs =
-                    std::chrono::duration<double, std::milli>(
-                        nowTop - nextTickDeadline).count();
-                const int skippedSteps = std::max(
-                    1, static_cast<int>(skippedMs / (SERVER_DT * 1000.0)));
                 nextTickDeadline = nowTop;
-                ++catchupDroppedSteps;
-                static uint64_t sLastCatchupLogMs = 0;
-                const uint64_t catchupNow = nowMs();
-                if (catchupNow - sLastCatchupLogMs >= 1000)
-                {
-                    sLastCatchupLogMs = catchupNow;
-                    StructuredLogger::instance().writeEvent(
-                        StructuredCategory::Performance, StructuredLevel::Important,
-                        "server.tick.catchup", "server",
-                        "catch-up debt dropped to stop a tick cascade", tick,
-                        nlohmann::json{
-                            {"steps_run", 1},
-                            {"steps_skipped", skippedSteps},
-                            {"skipped_ms", skippedMs},
-                            {"accumulator_ms", skippedMs},
-                            {"reason", "catchup_cap"}},
-                        __FILE__, __LINE__, __FUNCTION__);
-                }
             }
         }
         const uint64_t loopWaitStartUs = mimita::precise_wait::nowUs();
@@ -1707,6 +1707,7 @@ int runServer(const LaunchOptions& options)
         while (steps < maxSteps &&
                (steps == 0 || accumulator >= (double)SERVER_DT))
         {
+            const uint64_t tickStartSteadyUs = mimita::precise_wait::nowUs();
             const auto tickStart = std::chrono::steady_clock::now();
             const bool hotServer =
                 mimita::host::HostRuntime::instance().serverApiAvailable();
@@ -1784,6 +1785,8 @@ int runServer(const LaunchOptions& options)
                 gamemodeUs = serverFrame.gamemode_us;
             } 
             const uint64_t totalTickUs = elapsedMicroseconds(tickStart);
+            if (tickTiming.tickCount == 0)
+                tickTiming.windowStartSteadyUs = tickStartSteadyUs;
             ++tickTiming.tickCount;
             tickTiming.totalUs += totalTickUs;
             tickTiming.maxTotalUs = std::max(tickTiming.maxTotalUs, totalTickUs);
@@ -1933,8 +1936,42 @@ int runServer(const LaunchOptions& options)
         ModuleHost::instance().endFixedTick();
         loopPhases.tickUs = mimita::precise_wait::nowUs() -
             loopPreTickStartUs - loopPhases.preTickUs;
-        // Catch-up drop accounting moved to the top-of-loop deadline check so
-        // there is one owner for skipped simulation time.
+        // Drop only complete fixed-step debt after the loop reaches its step
+        // cap. Keep the fractional remainder so simulation-time drift is
+        // reflected by the tick and wall-clock counters instead of an
+        // unbounded accumulator.
+        if (steps >= maxSteps && accumulator >= static_cast<double>(SERVER_DT))
+        {
+            const uint64_t skippedSteps = static_cast<uint64_t>(
+                accumulator / static_cast<double>(SERVER_DT));
+            const double skippedMs = skippedSteps * SERVER_DT * 1000.0;
+            accumulator -= skippedSteps * static_cast<double>(SERVER_DT);
+            catchupDroppedSteps += skippedSteps;
+
+            static uint64_t sLastCatchupLogMs = 0;
+            static uint64_t sPendingCatchupSteps = 0;
+            static double sPendingCatchupMs = 0.0;
+            sPendingCatchupSteps += skippedSteps;
+            sPendingCatchupMs += skippedMs;
+            const uint64_t catchupNow = nowMs();
+            if (catchupNow - sLastCatchupLogMs >= 1000)
+            {
+                sLastCatchupLogMs = catchupNow;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Performance, StructuredLevel::Important,
+                    "server.tick.catchup", "server",
+                    "complete fixed-step debt dropped at catch-up cap", tick,
+                    nlohmann::json{
+                        {"steps_run", steps},
+                        {"steps_skipped", sPendingCatchupSteps},
+                        {"skipped_ms", sPendingCatchupMs},
+                        {"accumulator_ms", accumulator * 1000.0},
+                        {"reason", "catchup_cap"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                sPendingCatchupSteps = 0;
+                sPendingCatchupMs = 0.0;
+            }
+        }
         // Poll coordinator for incoming ICE requests every outer loop
         // (rate-limited to 500ms inside tickIceCoordinator).
         tickIceCoordinator(dedicatedIceState, players.size());
@@ -2066,29 +2103,46 @@ int runServer(const LaunchOptions& options)
             // makes sure the server cannot pass the tick budget while quietly
             // producing fewer than 60 ticks per wall second.
             static uint32_t sRateLastTick = tick;
-            static uint64_t sRateLastMs = perfNowMs;
+            static uint64_t sRateLastSteadyUs = 0;
             static uint64_t sRateLastDrops = 0;
-            const uint64_t rateWallMs = perfNowMs - sRateLastMs;
-            if (rateWallMs > 0)
+            const uint64_t rateNowSteadyUs = mimita::precise_wait::nowUs();
+            if (sRateLastSteadyUs == 0)
             {
+                sRateLastSteadyUs = rateNowSteadyUs;
+                sRateLastTick = tick;
+                sRateLastDrops = catchupDroppedSteps;
+            }
+            const uint64_t rateWallUs = rateNowSteadyUs - sRateLastSteadyUs;
+            if (rateWallUs > 0)
+            {
+                const uint32_t ticksProduced = tick - sRateLastTick;
+                const double wallSeconds =
+                    static_cast<double>(rateWallUs) / 1000000.0;
                 const double hz =
-                    static_cast<double>(tick - sRateLastTick) * 1000.0 /
-                    static_cast<double>(rateWallMs);
+                    static_cast<double>(ticksProduced) * 1000000.0 /
+                    static_cast<double>(rateWallUs);
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Performance, StructuredLevel::Important,
                     "server.tick.rate", "server",
                     "real fixed-tick production rate", tick,
                     nlohmann::json{
-                        {"ticks_produced", tick - sRateLastTick},
-                        {"wall_seconds", static_cast<double>(rateWallMs) / 1000.0},
+                        {"first_tick", sRateLastTick + 1},
+                        {"last_tick", tick},
+                        {"ticks_produced", ticksProduced},
+                        {"window_start_steady_us", sRateLastSteadyUs},
+                        {"window_end_steady_us", rateNowSteadyUs},
+                        {"wall_seconds", wallSeconds},
                         {"hz", hz},
                         {"expected_hz", 60.0},
                         {"dropped_steps", catchupDroppedSteps - sRateLastDrops},
+                        {"simulation_time_drift_ms",
+                         static_cast<double>(ticksProduced) * 1000.0 / 60.0 -
+                             wallSeconds * 1000.0},
                         {"accumulator_ms", accumulator * 1000.0},
                         {"uptime_ms", perfNowMs - serverStartMs}},
                     __FILE__, __LINE__, __FUNCTION__);
                 sRateLastTick = tick;
-                sRateLastMs = perfNowMs;
+                sRateLastSteadyUs = rateNowSteadyUs;
                 sRateLastDrops = catchupDroppedSteps;
             }
         }

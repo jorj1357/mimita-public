@@ -1,7 +1,12 @@
 // Rocket League Octane-class body for the vehicle arena.
 //
-// Dimensions and mass are Rocket League reference values, not MiMITA guesses:
-//   hitbox 118.0 x 84.2 x 36.2 uu  -> 1.18 x 0.842 x 0.362 m
+// Dimensions and mass are RocketSim CarConfig values, not MiMITA guesses:
+//   simulated hitbox 120.507 x 86.6994 x 38.6591 uu
+//     -> 1.20507 x 0.866994 x 0.386591 m
+//   (the public GetLocalCollisionExtent values are slightly larger; RocketSim's
+//    simulated values reproduce the real RL inertia matrix)
+//   Octane front wheel radius 12.5 uu / rest 38.755 uu
+//   Octane rear  wheel radius 15.0 uu / rest 37.055 uu
 //   car mass 180 kg
 //   suspension stiffness 500, compression damping 25, relaxation damping 40,
 //   max suspension travel 12 cm (RocketSim RLConst::BTVehicle)
@@ -19,22 +24,20 @@
   "collisionLength": 1.20507,
   "collisionWidth": 0.866994,
   "collisionHeight": 0.386591,
-  // Bottom face is the wheel contact plane (hub z -0.10 - wheel radius 0.15
-  // = -0.25) and the top is the roof, so the whole car is inside the box and
-  // no wheel can sit below the surface. Raised 3 cm from -0.0345 so the box
-  // bottom clears the 12 cm suspension travel (0.096 -> 0.126 m) and a hard
-  // landing cannot bottom the chassis on the floor and bounce.
-  // RocketSim CarConfig HITBOX_OFFSETS[OCTANE]: the hitbox is offset from the
-  // car origin while the centre of mass stays at local (0,0,0).
+  // RocketSim CarConfig HITBOX_OFFSETS[OCTANE] = (13.8757, 0, 20.755) uu. The
+  // hitbox is offset from the car origin while the centre of mass stays at
+  // local (0,0,0). The simulated box bottom is z = 0.01425 m; the suspension
+  // rays own ground support, so the box must not be lowered or widened to fake
+  // wheel width.
   "collisionCenter": [0.138757, 0.0, 0.20755],
   "drag": 0.0,
   "downforce": 0.0,
   "bodyFriction": 0.30,
   "bodyWallFriction": 0.30,
-  // Creator decision (2026-12-04): RL car-world body restitution is 0.0 so a
-  // wheel/chassis landing cannot bounce; the suspension absorbs landings. This
-  // intentionally deviates from RocketSim's CARWORLD restitution 0.3.
-  "bodyRestitution": 0.0,
+  // RocketSim CARWORLD_COLLISION_RESTITUTION is 0.3 for a chassis/roof/corner
+  // impact. Wheel-supported chassis contacts use zero restitution in the shared
+  // solver; the suspension ray absorbs the landing.
+  "bodyRestitution": 0.3,
   "reboundScale": 1.0,
   "coastDeceleration": 0.0,
   "coastSpinDamping": 0.0,
@@ -64,18 +67,19 @@
   "engineSound": "assets/sound/weapon/chainsaw/chainsawidle.wav",
   "wheelSegments": 20,
 
-  // Wheel hubs in metres. X forward, Y right, Z up. Ride height matches the
-  // 17.0-17.05 uu resting height documented for Octane-class bodies.
+  // Wheel hubs in metres. X forward, Y right, Z up. RocketSim Octane:
+  // front radius 0.125 / rest 0.38755, rear radius 0.15 / rest 0.37055.
+  // Front and rear reach is 0.51255 m, so the contact plane is unchanged.
   "wheels": [
     {
       "hub": [0.5125, 0.259, 0.20755],
-      "radius": 0.15,
+      "radius": 0.125,
       "collisionRadius": 0.0,
       "width": 0.22,
       "suspensionAxis": [0, 0, -1],
       "spinAxis": [0, 1, 0],
       "steerAxis": [0, 0, 1],
-      "restLength": 0.36255,
+      "restLength": 0.38755,
       "travel": 0.12,
       "springRate": 18000,
       "damperRate": 5000,
@@ -90,13 +94,13 @@
     },
     {
       "hub": [0.5125, -0.259, 0.20755],
-      "radius": 0.15,
+      "radius": 0.125,
       "collisionRadius": 0.0,
       "width": 0.22,
       "suspensionAxis": [0, 0, -1],
       "spinAxis": [0, 1, 0],
       "steerAxis": [0, 0, 1],
-      "restLength": 0.36255,
+      "restLength": 0.38755,
       "travel": 0.12,
       "springRate": 18000,
       "damperRate": 5000,
@@ -162,7 +166,7 @@
     "frictionCircle": true,
     "lowSpeed": 0.6,
     "lowSpeedGrip": 1.0,
-    "rollingResistance": 0.015,
+    "rollingResistance": 0.0,
     "maxLoadScale": 3.0,
     "slipStiffness": 1.0,
     "camberGain": 0.0

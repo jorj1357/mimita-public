@@ -106,3 +106,24 @@ a visible check that no relevant actor pops.
 
 Decision log: 2026-12-01 — every item carries numbers and an evidence gate; the
 cadence table is the first target. Context: user direction 2026-12-01.
+
+## Required work distribution — 2026-12-06
+
+These are MUST requirements, not backlog proposals.
+
+- Remote actors MUST be rendered with instanced/batched draws grouped by mesh.
+  Target: one draw per mesh part for all visible actors, not one per actor part.
+  Evidence gate: `client.frame.gate` plus the resource-window draw-call and
+  triangle counters on a pinned run with at least 20 visible actors.
+- `Rendering::Actors::NetworkEntities`, `PlayerBody`, `PlayerOutline`, and
+  `EffectParts` MUST each stay at or below 1.0 ms self time at 25 visible actors
+  at 240 FPS, or the measured baseline is recorded as the ceiling.
+- Assets and shaders MUST be prewarmed before first use; a first-use finalize or
+  compile on a gameplay frame is a defect.
+- Effect and corpse counts MUST be capped and decayed. A frame over budget MUST
+  emit its top self-time scopes.
+
+Decision log: 2026-12-06 — instancing/batching and prewarm are promoted from
+backlog to MUST with measured gates. Rationale: run `20261205_235042` measured
+these scopes as the largest client frame costs while the GPU was idle. Context:
+`ctx-a3f94c7c9b85`, `ctx-0211b4e410ad`.

@@ -187,6 +187,61 @@ void drawVehicleWheels(const Camera& camera)
             const glm::vec3 center =
                 hub + suspensionAxis * suspensionLength;
 
+            // Visual-vs-collider truth: the drawn wheel centre must sit one
+            // collision radius above the ray contact. A sample away from that
+            // is the "wheels above the car / inside the wall" bug.
+            if (state.id == vehicles.localVehicleId())
+            {
+                static auto sLastVisualLog = std::chrono::steady_clock::now();
+                const auto now = std::chrono::steady_clock::now();
+                const glm::vec3 visualMinusContact =
+                    wheel.rayHit ? center - wheel.contactPoint
+                                 : glm::vec3(0.0f);
+                if (std::chrono::duration<double>(now - sLastVisualLog)
+                        .count() >= 1.0)
+                {
+                    sLastVisualLog = now;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics, StructuredLevel::Important,
+                        "vehicle.wheel.visual", std::to_string(state.id),
+                        "visual wheel centre vs ray contact", 0,
+                        {{"vehicle_id", state.id},
+                         {"wheel_index", static_cast<int>(i)},
+                         {"hub", {hub.x, hub.y, hub.z}},
+                         {"ray_origin", {hub.x, hub.y, hub.z}},
+                         {"ray_direction",
+                          {suspensionAxis.x, suspensionAxis.y,
+                           suspensionAxis.z}},
+                         {"rest_length_m", wheelSpec.restLength},
+                         {"travel_m", wheelSpec.travel},
+                         {"collision_radius_m", wheelSpec.radius},
+                         {"visual_radius_m", wheelSpec.radius},
+                         {"wheel_width_m", wheelSpec.width},
+                         {"suspension_length_m", suspensionLength},
+                         {"ray_hit", wheel.rayHit},
+                         {"contact_point",
+                          {wheel.contactPoint.x, wheel.contactPoint.y,
+                           wheel.contactPoint.z}},
+                         {"visual_center",
+                          {center.x, center.y, center.z}},
+                         {"visual_minus_contact",
+                          {visualMinusContact.x, visualMinusContact.y,
+                           visualMinusContact.z}},
+                         {"visual_contact_distance_m",
+                          wheel.rayHit ? glm::length(visualMinusContact)
+                                       : 0.0f},
+                         {"visual_clearance_m",
+                          wheel.rayHit
+                              ? glm::length(visualMinusContact) -
+                                    wheelSpec.radius
+                              : 0.0f},
+                         {"chassis_half_extents",
+                          {entity->halfExtents.x, entity->halfExtents.y,
+                           entity->halfExtents.z}}},
+                        __FILE__, __LINE__, __func__);
+                }
+            }
+
             const glm::vec3 spinAxis = safeNormalize(
                 wheelSpec.spinAxis, glm::vec3(0.0f, 1.0f, 0.0f));
             const glm::vec3 steerAxis = safeNormalize(

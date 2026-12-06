@@ -1245,6 +1245,41 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "vehicle_stickywall",
+        "Live wall/ceiling sticky term (1.0 RocketSim, 1.5 stylish; 'off' clears)",
+        "vehicle_stickywall [scale|off]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] sticky wall term " +
+                    std::to_string(vehicleStickyWallOverride()) +
+                    " (negative = profile)");
+                return;
+            }
+            if (args[0] == "off" || args[0] == "reset")
+            {
+                setVehicleStickyWallOverride(-1.0f);
+                Terminal::instance().addLog(
+                    "[VEHICLE] sticky wall term profile default");
+                return;
+            }
+            try
+            {
+                const float value = std::stof(args[0]);
+                setVehicleStickyWallOverride(std::max(0.0f, value));
+                Terminal::instance().addLog(
+                    "[VEHICLE] sticky wall term " + std::to_string(value));
+            }
+            catch (...)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] usage: vehicle_stickywall [scale|off]");
+            }
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "vehicle_dodge",
         "Live dodge cap and pitch/roll acceleration (no arg prints, 'off' clears)",
         "vehicle_dodge [radps|off] [pitchAccel] [rollAccel]",
@@ -1320,6 +1355,31 @@ void registerVehicleCommands()
                 Terminal::instance().addLog(
                     "[VEHICLE] usage: vehicle_cancel [rate|off]");
             }
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "vehicle_edgeassist",
+        "Toggle the opt-in edge/corner righting assist (1:1 default is off)",
+        "vehicle_edgeassist [on|off|profile]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                const int value = vehicleEdgeAssistOverride();
+                Terminal::instance().addLog(
+                    value < 0 ? "[VEHICLE] edge assist profile default"
+                              : (value ? "[VEHICLE] edge assist on"
+                                       : "[VEHICLE] edge assist off"));
+                return;
+            }
+            if (args[0] == "on" || args[0] == "1")
+                setVehicleEdgeAssistOverride(1);
+            else if (args[0] == "off" || args[0] == "0")
+                setVehicleEdgeAssistOverride(0);
+            else
+                setVehicleEdgeAssistOverride(-1);
+            Terminal::instance().addLog(
+                std::string("[VEHICLE] edge assist ") + args[0]);
         }
     });
 

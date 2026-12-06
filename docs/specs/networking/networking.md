@@ -5919,3 +5919,43 @@ and packet-processing time.
 
 Evidence/context: `ctx-68391de4cf18`; `ctx-beeb76e8616c`;
 `issue-058f36d86d25`; live run `20261201_021044`.
+
+### 2026-12-05 — Persist collision and position-correction regression coverage
+
+Decision: the Horde performance goal also requires a persistent, pinned,
+visible-runtime regression for player-to-NPC contact that bounces or pushes the
+player toward a wall, NPC containment beside closed blocks, and authoritative
+versus replicated position agreement. Record every fixed tick in the
+human-recorded scenario path, reuse existing containment and server-disagreement
+events, and fail on actor penetration, stuck recovery loops, stale replicated
+state, or repeated large position corrections. Prove the check rejects
+controlled failure mutations before relying on it for future candidates.
+
+Rationale: the user reports repeatedly becoming stuck in a wall after running
+into an NPC and bouncing off, with many position errors, and asks for a durable
+test whose future passes provide high confidence. A passing scenario supports
+only its tested route, geometry, workload, and network conditions; the requested
+99.99% is not a statistical guarantee without a defined sample plan.
+
+Evidence/context: `ctx-8ac42aa2d330`; `issue-d9a6456bcf78`;
+`docs/specs/dev-loop/scenario-input-recording.md`;
+`docs/regressions/collisions/npc-wall-containment-REG-2026-11-03.md`.
+
+## Threading boundary — 2026-12-06
+
+Socket receive/parse and snapshot serialize/send MAY run off the main thread.
+They MUST NOT mutate authoritative simulation state directly.
+
+- An inbound packet MUST carry its tick/sequence and be applied exactly once, in
+  deterministic tick order, on the sim thread.
+- A worker that parses a packet MUST produce an immutable result for the sim
+  thread to validate and apply; it MUST NOT write shared game state.
+- Outbound snapshot serialization MAY read a published immutable snapshot; it
+  MUST NOT read live mutable state while the sim thread is mutating it.
+- Off-thread networking MUST NOT change the event envelope, ordering rules, or
+  the evidence in `network-event-contract.md`.
+
+Decision log: 2026-12-06 — network receive/send may be off-thread, but ordered
+authoritative apply stays on the sim thread. Rationale: remove socket work from
+the client frame and server tick without breaking determinism. Context:
+`ctx-9bb848f71f7c`, `ctx-a3f94c7c9b85`.
