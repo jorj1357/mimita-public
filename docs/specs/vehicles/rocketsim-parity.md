@@ -827,6 +827,195 @@ response that satisfies the observable contract.
 
 ## 8. Open decisions
 
+### 8.1 Creator intake and implementation backlog (2026-12-07)
+
+**Status: DRAFT — for review. No implementation is authorized by this section.**
+Parent: `issue-76c1a6c2ff82`. It is linked to the existing freeplay physics,
+ball-contact, controls, and all-mode performance issues. Track follow-up Rocket
+League observations on this parent or the matching existing issue; add a new
+issue only for an independent cause or work item.
+
+The creator's first priority is continuous, smooth ball motion across client
+prediction and server authority. The report says the predicted ball looks fine
+until the server takes over, after which it feels like a beach ball. Treat that
+as an observed symptom, not a proven cause. Trace `arena.ball.soft_correct`,
+`arena.ball.hard_resync`, authoritative ball state, client prediction, and
+`arena.ball.contact` in the same pinned `rl_arena` scenario before changing
+forces or smoothing. The networking/ball owner must identify the first
+divergence and define an acceptable numeric handoff error before tuning.
+
+Ordered work items in the parent issue:
+
+1. `rl-ball-authority` — client-predicted motion and server reconciliation;
+   highest priority. Preserve the ball's unbounded speed: do not add a
+   gameplay maximum-speed clamp.
+2. `rl-car-motion-controls` — boost from rest while on the roof, car maximum
+   speed in air, max-speed presentation, sustained ceiling-contact gating for
+   throttle auto-rotation, and ground powerslide. Treat “near 180 degrees” as
+   a proposed measurable turn test for review, not a verified threshold.
+3. `rl-camera-settings` — arena-contained chase/ball camera and editable JSON
+   settings. Keep the camera clear of the car and world, maintain its configured
+   distance when unobstructed, and preserve the car in view while ball cam tracks
+   a ball below it. When the car is supported by a wall or ceiling, resolve the
+   camera toward the arena interior along the support normal; do not put it on
+   the contacted wall, floor, or ceiling. Proposed starting values: close
+   preset distance `220`, height `90`, angle `-7` degrees; ball cam height
+   `90`, distance `220`. Height and distance adjustment step: `10` each.
+   Camera settings include editable FOV, height, distance, angle, swivel speed,
+   stiffness, and transition speed. Preserve existing config defaults for
+   unspecified profile fields until reviewed.
+4. `rl-car-hitbox-debug` — Mode 1 displays the actual car collider as an
+   adjustable-thickness wireframe, independent of the rendered model. Add an
+   opt-in contact marker at each car contact pair (world, arena geometry, or
+   ball): gray RGB `123,123,123`,
+   lifetime one fixed physics tick. Keep wheel radius, width, and offsets
+   editable in the RL vehicle JSON and make the debug view show their actual
+   query/contact geometry; tune these only after comparing the real mesh and
+   collider in the live arena. Mode 2, using GLB render triangles as car
+   collision geometry, is explicitly later work and is not the current mode.
+5. `rl-seat-input` — F enters a driver seat only when the Vehicle Arena option
+   is enabled; default is off. Add a console command to enable it during a
+   session and surface the option in the master mode list if that list owns
+   vehicle-arena settings.
+6. `rl-arena-visuals` — make `rl_arena` walls visibly textured and boost pads
+   ground-mounted, edge-shaded, and translucent (proposed alpha `0.3–0.5`,
+   editable).
+7. `rl-integrated-proof` — verify the combined slices and landing non-regression.
+
+Landing behavior is currently reported as good, with no recent corner/edge
+landing problem. Treat this as a preservation requirement: capture the current
+accepted route before any related collision or wheel change; compare the same
+scenario after each such change. The candidate run pair recorded in
+`issue-52c98d955e08` is a starting reference, not a claim that every test in the
+new suite passes. Do not roll back the settling/contact improvement to satisfy
+one failing scenario without a first-divergence diagnosis.
+
+#### Current camera JSON and proposed extension
+
+Verified in `config/cameras/vehicle-camera.json` and
+`src/engine/engine-tick-camera.cpp`: the current camera already reads editable
+JSON settings for distance, height, pitch, FOV, stiffness, transition speed,
+swivel speed, ball-cam snap/easing, and swivel rates. The default distance is
+`2.20 m` (220 cm), height `0.90 m` (90 cm), pitch `-7` degrees, and FOV `110`
+degrees. Current stiffness, swivel speed, and transition speed are `1.0`, `10`,
+and `10`. The existing config shape is:
+
+```json
+{
+  "distanceM": 2.20,
+  "heightM": 0.90,
+  "pitchDeg": -7.0,
+  "fovDeg": 110.0,
+  "stiffness": 1.0,
+  "swivelSpeed": 10.0,
+  "transitionSpeed": 10.0
+}
+```
+
+The requested close-camera defaults already match these distance/height/pitch
+values. Remaining camera work is arena-surface clearance and a dedicated ball
+camera profile that cannot hide the car when the ball is below it. Proposed
+extension (new keys remain pending owner review):
+
+```json
+{
+  "ballCam": {
+    "distanceM": 2.20,
+    "heightM": 0.90,
+    "pitchDeg": -7.0,
+    "fovDeg": 110.0,
+    "stiffness": 1.0,
+    "swivelSpeed": 10.0,
+    "transitionSpeed": 10.0
+  },
+  "adjustmentStepM": { "distanceM": 0.10, "heightM": 0.10 },
+  "presets": { "1": "lethamyr", "2": null, "3": "squishymuffinz" }
+}
+```
+
+Keep hitbox/contact/supersonic diagnostics in the existing RL vehicle-profile
+config owner, seat-entry enablement in `config/gamemodes/vehicle_arena.json`,
+and arena wall/boost-pad material settings with the map/material owner. Do not
+combine these unrelated owners into one JSON file.
+
+Proposed Mode 1/debug config shape for the RL vehicle profile:
+
+```json
+{
+  "debug": {
+    "carHitboxMode": 1,
+    "hitboxWireThicknessM": 0.01,
+    "contactPointMarkers": false,
+    "contactPointMarkerLifetimeTicks": 1,
+    "supersonicMarker": {
+      "enabled": true,
+      "spawnEachPhysicsTick": true,
+      "alpha": 0.5,
+      "color": [0.0, 0.5, 0.5]
+    }
+  }
+}
+```
+
+Player-profile source values checked 2026-12-07:
+
+| Preset | FOV | Height | Angle | Distance | Stiffness | Swivel | Transition | Source |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 — Lethamyr | 110 | 110 | -4 | 270 | 0.55 | 5.00 | 1.50 | [Liquipedia profile](https://liquipedia.net/rocketleague/Lethamyr), last updated 2026-03-12 |
+| 3 — SquishyMuffinz | 110 | 100 | -5 | 270 | 0.40 | 7.00 | 1.30 | [Liquipedia profile](https://liquipedia.net/rocketleague/SquishyMuffinz), last updated 2026-06-17 |
+
+These are community-maintained values and can change. Snapshot each source date
+with the config; do not silently update a named preset. Preset 2's “Gamer or
+freestyler” identity is unresolved. Select a named player and verify the source
+before filling it; do not guess.
+
+#### Evidence contract for these slices
+
+Before implementation, the owning specs and code owners must agree on exact
+event names and numeric tolerances. Reuse the existing ball authority,
+contact, camera, supersonic, and vehicle trace events first. Add bounded owner
+events only for missing observations. The acceptance record must include:
+
+- ball position/velocity on both client and server, physics tick and packet or
+  snapshot identity, prediction error, correction magnitude, and whether a
+  soft-correction or hard-resync occurred;
+- camera world position, arena bounds/surface clearance, configured versus
+  actual car distance, support normal, ball visibility, and car visibility;
+- actual collision shape identity and contact point/normal for the debug modes;
+- car speed versus the active profile's maximum, surface support, held inputs,
+  and time spent touching a ceiling before auto-rotation;
+- boost-pad/wall material application and transparent rendering state;
+- frame-time distribution against the 240 FPS budget and authoritative server
+  tick rate against 60 Hz for every behavior pass.
+
+Good outcomes: the ball trajectory has no visible discontinuity during the
+authority handoff; the camera stays inside the arena and does not hide the car;
+the debug display matches the authoritative collider/contact; user-requested
+controls and visuals behave in the live `rl_arena` run; and the accepted
+landing route remains accepted. Bad outcomes include a ball hard-resync or
+large unexplained correction in the target handoff, camera crossing a surface
+or car occlusion, collision-marker lifetime beyond one physics tick, a mismatch
+between displayed and authoritative hitbox, or a landing/contact regression.
+Per-scenario logs and human review remain separate proof claims.
+
+Open decisions before implementation: define numerical limits for ball
+handoff position/velocity error and “no visible discontinuity”; define the
+ceiling-contact tick duration; confirm camera collision clearance and the
+ball-camera owner; choose Preset 2; confirm the driver's-seat console command
+name and masterlist ownership; and approve the final boost-pad opacity. The
+exact wire thickness default and supersonic marker radius/lifetime are proposed
+and should be tuned in the live view.
+
+Cross-owner routing: `rocketsim-parity.md` owns car/ball behavior and physics
+evidence. Before implementation, confirm camera presentation/settings in the
+vehicle camera owner, seat-entry enablement in `vehicles.md` and the vehicle
+arena mode owner, and arena wall/boost-pad materials in the arena/map visual
+owner. Those specs must record their own owner rules and acceptance events;
+this intake does not transfer ownership from them. The parent issue coordinates
+these tasks without combining their implementation changes.
+
+### 8.2 — Continue the existing open-decision list
+
 Open questions concern behavior or comparisons not settled by §1a. Resolve the
 remaining contradictory RL-specific text in companion specs before promoting
 this document to an agreed target. Choose the first gameplay slice through
@@ -1104,3 +1293,4 @@ decision log, is the creator-approved behavior.
 | 2026-12-05 | Ball ownership uses a local-predicted chassis flag, not the `serverDriven` flag; ball sphere contacts orient the normal toward the previous valid side and the build uses a Bullet-style manifold/internal-edge path. The D-pad pass remains a smooth freeplay assist with before/after evidence. | All 331 client `arena.ball.contact` rows had zero car velocity; the server ball reached |y| 44.82 and reset at z=-9.1; the pass sets velocity only | `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §12a |
 | 2026-12-05 | Boost FX values move to `config/effects/vehicle-boost.json` (color/alpha/endAlpha/scale/halfSize/spawn interval/sound) with hot reload. | Creator could not see through the full-alpha boost orb; effects should be editable without a rebuild | `issue-9a83c12db29a`; `config/effects/vehicle-boost.json` |
 | 2026-12-06 | A settled vehicle passes only with all four wheels or on its roof; any stable side, edge, or corner rest fails, and settling must emerge from shared physics with minimal special cases. | User clarified the allowed pose classes and requested natural rigid-body settling; numeric rest thresholds and human visual acceptance remain separate | `issue-dad84e4e7c50`; user clarification, 2026-12-06 |
+| 2026-12-07 | Organize the reported Rocket League work under `issue-76c1a6c2ff82` with the ball authority handoff first; preserve the recently improved landing behavior; track camera, collision visualization, controls, seat entry, arena visuals, and integrated performance proof as separate ordered tasks. | Existing parent physics and focused ball/control issues already track related work; one visible backlog prevents the new report from fragmenting, while each behavior still needs its owning spec and live proof. | `ctx-6aa70afae491` (verbatim request); `ctx-0831e922a85b`; `issue-76c1a6c2ff82`; `issue-52c98d955e08` |

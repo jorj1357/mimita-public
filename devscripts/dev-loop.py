@@ -6893,12 +6893,14 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
         actual = None
         if a_type == "event_present":
             name = str(assertion.get("event", ""))
-            matches = [r for r in records if r.get("event") == name]
+            matches = [r for r in records if r.get("event") == name and
+                       _record_matches_where(r, where)]
             ok = len(matches) > 0
             actual = {"count": len(matches)}
         elif a_type == "event_absent":
             name = str(assertion.get("event", ""))
-            matches = [r for r in records if r.get("event") == name]
+            matches = [r for r in records if r.get("event") == name and
+                       _record_matches_where(r, where)]
             ok = len(matches) == 0
             actual = {"count": len(matches)}
         elif a_type == "event_field_equals":
@@ -6962,13 +6964,15 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
         elif a_type == "event_count_at_least":
             name = str(assertion.get("event", ""))
             minimum = int(assertion.get("minimum", 1))
-            count = sum(1 for r in records if r.get("event") == name)
+            count = sum(1 for r in records if r.get("event") == name and
+                        _record_matches_where(r, where))
             ok = count >= minimum
             actual = {"count": count, "minimum": minimum}
         elif a_type == "event_count_at_most":
             name = str(assertion.get("event", ""))
             maximum = int(assertion.get("maximum", 0))
-            count = sum(1 for r in records if r.get("event") == name)
+            count = sum(1 for r in records if r.get("event") == name and
+                        _record_matches_where(r, where))
             ok = count <= maximum
             actual = {"count": count, "maximum": maximum}
         elif a_type in ("event_field_count_at_least",
@@ -7428,6 +7432,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         "terminal.command.completed", "terminal.command.unknown",
         "scenario.playback.completed", "scenario.playback.failed",
         "game.generation.first_tick", "game.generation.activated",
+        "game.host.probe.started",
         "vehicle.physics.tick", "vehicle.state", "vehicle.profile.applied",
         "vehicle.entered",
     }
@@ -7854,7 +7859,22 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         remember_supporting_record(finished_record)
 
     first_divergence = None
-    if first_assert_failure:
+    if step_failures:
+        failed_step = step_failures[0]
+        failed_step_event = next((record for record in reversed(records)
+                                  if record.get("event") == "scenario.step"
+                                  and _field_path(record, "step_id") ==
+                                      failed_step.get("step_id")
+                                  and _field_path(record, "result") == "timeout"), None)
+        if failed_step_event:
+            remember_supporting_record(failed_step_event)
+        first_divergence = {
+            "stage": "step", **failed_step,
+            "journal_references": ([failed_step_event.get("_journal_ref")]
+                                   if failed_step_event and failed_step_event.get("_journal_ref")
+                                   else []),
+        }
+    elif first_assert_failure:
         failed_index = results.index(first_assert_failure)
         expected_failure = first_assert_failure.get("expected") or {}
         failure_event = str(expected_failure.get("event") or "")
@@ -7916,20 +7936,6 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                 [reference for reference in supporting_refs
                  if reference.get("event") == "scenario.assert"],
         }
-    elif step_failures:
-        failed_step = step_failures[0]
-        failed_step_event = next((record for record in records
-                                  if record.get("event") == "scenario.step"
-                                  and _field_path(record, "step_id") ==
-                                      failed_step.get("step_id")
-                                  and _field_path(record, "passed") is False), None)
-        first_divergence = {
-            "stage": "step", **failed_step,
-            "journal_references": ([failed_step_event.get("_journal_ref")]
-                                   if failed_step_event and failed_step_event.get("_journal_ref")
-                                   else []),
-        }
-
     result = {
         "test_id": scenario_id,
         "scenario_revision": scenario.get("revision") or scenario.get("schema_version"),
@@ -8771,6 +8777,7 @@ def run_dashboard(args: argparse.Namespace) -> int:
     frames = 0
     last_plain_signature = None
     picker = {"open": False, "input": "", "modes": []}
+    dashboard_restart_requested = False
     # Optional scripted key source for automated validation
     # (MIMITA_DASHBOARD_KEYS="1,v,a,2,3,ENTER,q"). Each frame consumes one key
     # through the same handler as a real keypress.
@@ -9009,11 +9016,14 @@ def run_dashboard(args: argparse.Namespace) -> int:
                     response = _dashboard_control(target, action, **fields)
                     return response or {"accepted": False, "message": view_status}
 
-                return dev_loop_gui.run(
+                dashboard_result = dev_loop_gui.run(
                     gui_status,
                     gui_control,
                     title,
                     gui_processes)
+                dashboard_restart_requested = (
+                    dashboard_result == dev_loop_gui.GUI_RESTART_REQUESTED)
+                return dashboard_result
         except Exception:
             # Fall through to the terminal dashboard; a presentation failure
             # must not stop the daemon or hide status.
@@ -9091,6 +9101,7 @@ def run_dashboard(args: argparse.Namespace) -> int:
         _append_journal_event(events_path, "dev-loop.dashboard.detach", {
             "dashboard_pid": os.getpid(),
             "frames": frames,
+            "restart_requested": dashboard_restart_requested,
         }, "dashboard detached (watchdog/daemon left running)", "dashboard")
     return 0
 
@@ -9900,7 +9911,16 @@ def main() -> int:
         return run_control_client(args)
 
     # Default entry (including the desktop shortcut): the visible dashboard.
-    return run_dashboard(args)
+    result = run_dashboard(args)
+    if result == 75:  # dev_loop.gui.GUI_RESTART_REQUESTED
+        try:
+            # run_dashboard has already detached and released the singleton
+            # lock; replace this view process with a fresh interpreter session.
+            os.execv(sys.executable, [sys.executable, *sys.argv])
+        except OSError as error:
+            print(f"[DEV DASHBOARD] GUI restart failed: {error}", file=sys.stderr)
+            return 1
+    return result
 
 
 if __name__ == "__main__":

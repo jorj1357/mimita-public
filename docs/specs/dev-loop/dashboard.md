@@ -139,12 +139,25 @@ python devscripts/dev-loop.py --ensure-dashboard
   a pure `--status` read remains read-only and does not create a window.
 - Closing the dashboard with `X` is a temporary detachment. The watchdog or the
   next mutating command restores it while `required=true`.
+- The visible dashboard has a `Restart GUI` button for applying dashboard-code
+  updates. It closes the current Tk view cleanly, records the detach, releases
+  the dashboard singleton lock, then re-executes the same dashboard command so
+  the Python UI modules reload. The new view attaches to the existing daemon.
+  It must preserve saved window and panel settings and must not stop, restart,
+  or duplicate the daemon, game clients, servers, builds, or test runs. Exactly
+  one dashboard may be visible during the handoff; startup continues to use the
+  existing dashboard lock and PID identity. If interpreter replacement fails,
+  report the error and exit nonzero rather than opening an uncoordinated second
+  dashboard.
 - Only the explicit `off` policy disables automatic restoration; `on` restores
   it and ensures one dashboard.
 - Startup is serialized and uses the existing dashboard lock/PID identity.
   Never create a second dashboard or start one from a lane checkout.
 - Restoration must not steal focus, change monitor placement, or open a
   per-command window.
+- Acceptance: use `Restart GUI` from the live dashboard and verify the updated
+  Python view returns with one dashboard process, the same daemon and game
+  process identities, and the saved window/panel layout.
 
 ## Window placement and maximize
 
@@ -222,6 +235,18 @@ python devscripts/dev-loop.py --ensure-dashboard
   `issue-48e061680b80`, `issue-6e528c4dc127`, and `issue-b396205aaecf`.
   Agreed by: user.
 
+- 2026-12-07 — Give every major dashboard panel an independent vertical resize
+  handle, a scrollable viewport, and a persisted height. Rationale: the user
+  asked to resize each window inside the Dev Loop GUI up and down; the existing
+  panels were content-sized and several embedded views had fixed heights.
+  Context: `issue-f34aecfb16ba`.
+
+- 2026-12-07 — Add a visible `Restart GUI` action that reloads dashboard code by
+  cleanly detaching and re-executing the same dashboard command after releasing
+  the singleton lock. Rationale: users need a direct way to apply dashboard
+  updates without shutting down the dev-loop or disturbing live game
+  processes. Context: `issue-f34aecfb16ba`.
+
 ## Python dashboard boundary
 
 - Python owns the standalone coordinator dashboard presentation, process
@@ -262,6 +287,24 @@ visible while its body is hidden. Collapsed sections keep their last header
 summary but skip body rendering. Open/closed state persists in
 `.dev/dashboard-ui.json` under `collapsed`, keyed by a stable section id. Toggling
 a section must not stop the daemon or any game process.
+
+Every major section, including COORDINATION, has a visible bottom drag handle
+that changes its vertical viewport height independently. The viewport is
+scrollable when its content is taller than its saved height; the outer dashboard
+continues to scroll between sections. Panel heights are clamped to 72–1400
+pixels and persist in `.dev/dashboard-ui.json` under `panel_heights`, keyed by
+the same stable section id. A missing or invalid saved height uses the section
+default, and an out-of-range value uses the nearest clamp. Resizing one section
+does not change another section's height, collapse state, data refresh, or
+process/build authority. The handle is hidden while its section is collapsed
+and returns when expanded. The user can resize the top-level window
+independently.
+
+Acceptance: drag every section taller and shorter; verify each section's
+overflow scrolls without moving the outer page, while the outer page still
+reaches every section. Collapse and expand a resized section, close/reopen the
+dashboard, and verify its height and collapsed state persist without overlap or
+loss of content access.
 
 The RUNTIMES section lists each independent runtime's id, launch mode, map,
 server/client liveness, port, pinned generation, and journal, with Stop and

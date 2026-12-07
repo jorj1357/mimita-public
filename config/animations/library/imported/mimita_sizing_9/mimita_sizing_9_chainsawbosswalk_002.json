@@ -1,0 +1,263 @@
+{
+  "version": 2,
+  "clips": {
+    "mimita_sizing_9_chainsawbosswalk_002": {
+      "durationTicks": 60,
+      "loop": true,
+      "keyframes": [
+        {
+          "tick": 0,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                4.16,
+                1.29,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                2.47,
+                -0.7,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.14,
+                -0.14
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                3.13,
+                1.48,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                -0.1,
+                0.1
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                3.16,
+                0.99,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.08,
+                -0.08
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                2.12,
+                -1.1,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.67,
+                -0.67,
+                0.22,
+                -0.22
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                2.32,
+                -0.44,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        },
+        {
+          "tick": 29,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                3.89,
+                0.99,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                0.19,
+                -0.19
+              ]
+            },
+            "torso": {
+              "translation": [
+                2.24,
+                -1.03,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.13,
+                -0.13
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                3.27,
+                1.0,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.67,
+                -0.67,
+                0.23,
+                -0.23
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                3.29,
+                0.96,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                -0.08,
+                0.08
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                2.03,
+                -0.61,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                2.04,
+                -1.58,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                0.18,
+                -0.18
+              ]
+            }
+          }
+        },
+        {
+          "tick": 59,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                4.16,
+                1.29,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                2.47,
+                -0.7,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.14,
+                -0.14
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                3.13,
+                1.48,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                -0.1,
+                0.1
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                3.16,
+                0.99,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.08,
+                -0.08
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                2.12,
+                -1.1,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.67,
+                -0.67,
+                0.22,
+                -0.22
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                2.32,
+                -0.44,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,436 @@
+{
+  "version": 2,
+  "clips": {
+    "mimita_sizing_9_crawlerwalk": {
+      "durationTicks": 60,
+      "loop": true,
+      "keyframes": [
+        {
+          "tick": 0,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.06,
+                -1.35,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.6,
+                -0.93,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.57,
+                -0.57,
+                0.42,
+                -0.42
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.92,
+                -1.21,
+                0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.65,
+                -0.65,
+                -0.29,
+                0.29
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.91,
+                -1.23,
+                -0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.5,
+                -0.5,
+                0.5,
+                -0.5
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.2,
+                -0.4,
+                0.22
+              ],
+              "rotationQuaternionWxyz": [
+                0.62,
+                -0.62,
+                -0.35,
+                0.35
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.29,
+                -0.4,
+                -0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.61,
+                -0.61,
+                0.35,
+                -0.35
+              ]
+            }
+          }
+        },
+        {
+          "tick": 14,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                0.93,
+                -0.97,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.66,
+                -0.66,
+                0.24,
+                -0.24
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.45,
+                -0.43,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.51,
+                -0.51,
+                0.49,
+                -0.49
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.79,
+                -0.79,
+                0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.05,
+                -0.05
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.78,
+                -0.82,
+                -0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.05,
+                0.14,
+                0.22
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.07,
+                0.18,
+                -0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.03,
+                -0.03
+              ]
+            }
+          }
+        },
+        {
+          "tick": 29,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                0.92,
+                -1.42,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                0.18,
+                -0.18
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.44,
+                -0.97,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.56,
+                -0.56,
+                0.44,
+                -0.44
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.77,
+                -1.27,
+                0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.53,
+                -0.53,
+                0.47,
+                -0.47
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.77,
+                -1.3,
+                -0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.61,
+                -0.61,
+                -0.36,
+                0.36
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.15,
+                -0.43,
+                0.22
+              ],
+              "rotationQuaternionWxyz": [
+                0.61,
+                -0.61,
+                0.36,
+                -0.36
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.16,
+                -0.42,
+                -0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.6,
+                -0.6,
+                -0.37,
+                0.37
+              ]
+            }
+          }
+        },
+        {
+          "tick": 44,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                0.9,
+                -0.86,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.67,
+                -0.67,
+                0.23,
+                -0.23
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.41,
+                -0.34,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.52,
+                -0.52,
+                0.48,
+                -0.48
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.75,
+                -0.69,
+                0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.03,
+                0.03
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.74,
+                -0.72,
+                -0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.02,
+                -0.02
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.06,
+                0.17,
+                0.22
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.02,
+                -0.02
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.13,
+                0.15,
+                -0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.09,
+                -0.09
+              ]
+            }
+          }
+        },
+        {
+          "tick": 59,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.06,
+                -1.35,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.6,
+                -0.93,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.57,
+                -0.57,
+                0.42,
+                -0.42
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.92,
+                -1.21,
+                0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.65,
+                -0.65,
+                -0.29,
+                0.29
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.91,
+                -1.23,
+                -0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.5,
+                -0.5,
+                0.5,
+                -0.5
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.2,
+                -0.4,
+                0.22
+              ],
+              "rotationQuaternionWxyz": [
+                0.62,
+                -0.62,
+                -0.35,
+                0.35
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.29,
+                -0.4,
+                -0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.61,
+                -0.61,
+                0.35,
+                -0.35
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

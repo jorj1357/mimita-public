@@ -592,3 +592,43 @@ This task's selected runs 20261206_221213 and 20261206_221400 lost their full ev
 ### 2026-12-06T23:05:44.350Z — runtime-verification-goal
 
 Cross-link settling issue issue-dad84e4e7c50. Seeded run 20261206_225247 reached its 180s scenario timeout without the first vehicle.drop.fuzz, wrote 407.1MB across rotated client/server logs (324.1MB/65,859 vehicle.physics.tick records), and ended INCONCLUSIVE. It produced no relevant fuzz event despite pinned DLL1090 and expected process environment. This was an avoidable 3-minute, 407MB wait once first-drop absence was established. Proposal: have the existing scenario wait for a first-update fuzz gate/drop with a bounded ~10-15s timeout before the long attempt target; measure target under 20s and <40MB for missing-probe failures, preserving only existing raw journal evidence plus compact sidecar.
+
+## Agent suggestion
+
+### 2026-12-06T23:19:26.641Z — runtime-verification-goal
+
+Run 20261206_231521 result exposed result-writer gaps: explicit host DLL probes exist in client/server journals but are omitted from the cursor event filter, leaving loaded_by_process unknown despite exact matching gen1091 path. First divergence should anchor to scenario.step timeout; assertion references are generated after timeout. Proposed writer change adds game.host.probe.started to streamed events and points step failure to the exact timeout event; no full-journal reads are needed.
+
+## Agent suggestion
+
+### 2026-12-06T23:33:17.421Z — runtime-verification-goal
+
+Storage/perf observation on isolated settling run 20261206_232902: about 93 MB server journal over 66.6 s (~84 MB/min) before the client-seating gate ended it as BLOCKED; earlier 20261206_232117 generated ~29 MB over 3.69 event-window seconds at startup, and full run logs are large due per-tick vehicle.physics.tick. The new first-attempt guard limited early no-drop diagnosis, but the valid 18-report run still had high journal output. Preserve these logs; next small experiment should compare retained journal bytes with optional high-volume physics-tick category disabled while preserving bounded fuzz events and exact result references. This is observational; no disk cleanup or journal retention behavior changed.
+
+## Agent suggestion
+
+### 2026-12-06T23:53:02.190Z — agent-mimita-overseer
+
+Additional bounded journal-rate sample for the active RL server, to distinguish low-workload output from the very high-rate isolated test runs. On run 20261206_231402, PID 13052, evidence-watch reported 615,348,233 bytes at 2026-12-06T23:48:34.318Z (last event network.coordinator-ice-poll) and 618,909,178 bytes at 23:51:44.154Z (last event server.world-phase-window). Delta 3,561,945 bytes over 189.836 s = 18,761 B/s, about 1.13 MB/min decimal (1.07 MiB/min). The run had no same-run client listed at these snapshots; a separate agent test pair run 20261206_234817 existed during part of the interval, so do not call this an idle-server rate or matched comparison. Direct evidence establishes journal growth at these two points; unknown whether any unregistered client was attached or which event categories account for this delta. Please preserve this as a lower-workload sample alongside the ~84 MB/min run 20261206_232902, and use category byte shares on matched workloads before proposing thinning. No logs were pruned.
+
+## Agent suggestion
+
+### 2026-12-06T23:57:42.600Z — agent-mimita-overseer
+
+Extension of the same run 20261206_231402 sample: evidence-watch reported 618,909,178 journal bytes at 23:51:44.154Z and 624,405,151 bytes at 23:56:36.021Z, delta 5,495,973 bytes / 292.098 s = 18,819 B/s (1.13 MB/min decimal). Across the 23:48:34.318Z to 23:56:36.021Z endpoints, growth is 9,056,918 bytes / 481.703 s = 18,801 B/s (1.128 MB/min). The separate parallel-agent pair run 20261206_234817 was present only during the early part and had stopped by the later sample; evidence-watch showed no client for run 20261206_231402 at either endpoint. Treat this as a repeated low-workload registered-process rate, not a proven idle-server baseline; unregistered client possibility remains unknown. Preserve both the point sample and this extended calculation; do not thin events from this alone.
+
+## Agent suggestion
+
+### 2026-12-07T00:05:45.700Z — agent-mimita-overseer
+
+Over-midnight continuation of the same RL server journal sample: run 20261206_231402, PID 13052, evidence-watch size was 624,405,151 bytes at 2026-12-06T23:56:36.021Z and 629,118,914 bytes at 2026-12-07T00:00:46.021Z, a delta of 4,713,763 bytes in exactly 250 s = 18,855 B/s or 1.131 MB/min decimal. The process list showed only this server at the later snapshot; no client for this run was listed at either endpoint. Its last event at the later sample was npc.telemetry-window. This reinforces a stable low-registered-client-output sample across the date boundary, but does not prove no unregistered peer or that this was an idle server; event-category byte attribution is still unknown. Add this as the next point to the existing run-series, not as a matched comparison against the high-load 24-actor run.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T19:36:15.485Z — agent-mimita-overseer
+
+Message: `msg-17296c6cd4c2` (message)
+
+Subject: Fresh multi-gigabyte low-NPC RL journal sample
+
+New active-run journal-size sample (evidence-watch list, run 20261207_190347_01): client PID 13092 and server PID 3112 use EXE build `2026-12-06T19:03:00.569282Z:932e6f5d...`; dev-loop identifies `rl_arena`, `vehicle_freeplay`, 0 NPCs. Client journal total is 1,060,065,030 bytes across 11 listed segments; server total 2,468,744,870 bytes across 25 listed segments: 3,528,809,900 bytes (~3.29 GiB) after process start at 19:03:48Z, by the 19:35:28Z last-event timestamps. This is a rough accumulated-volume rate (~111 MB/min from start), not a controlled interval delta. Last events were `vehicle.input.local` and `vehicle.physics.tick`; this snapshot does not show which event categories dominate bytes or whether logging causes any frame/tick cost. Please add this low-NPC Rocket League workload to the journal-size comparison and use bounded category/segment sampling to identify the largest emitters before proposing event removal. No process was touched.

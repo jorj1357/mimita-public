@@ -28,12 +28,19 @@ MIN_WIDTH = 500
 MIN_HEIGHT = 500
 APP_USER_MODEL_ID = "MiMITA.DevLoop.Dashboard"
 UI_STATE_PATH = Path(__file__).resolve().parents[2] / ".dev" / "dashboard-ui.json"
+PANEL_HEIGHT_DEFAULTS = {
+    "build": 160, "queue": 360, "checkouts": 170, "processes": 240,
+    "runtimes": 150, "coordination": 460, "output": 190,
+}
+PANEL_HEIGHT_MIN = 72
+PANEL_HEIGHT_MAX = 1400
 _LIVE_ACTIVATION_CACHE: dict[str, dict] = {}
 _RECENT_GAME_GENERATIONS_CACHE: dict[str, tuple[float, list[dict]]] = {}
 _FAILED_BUILD_METRICS_CACHE: dict[str, dict] = {}
 _HOST_RESOURCE_PROBE = None
 _CONFIGURED_LAUNCH_MODES_STAMP: tuple[int, int] | None = None
 _CONFIGURED_LAUNCH_MODES_CACHE: list[dict[str, str]] | None = None
+GUI_RESTART_REQUESTED = 75
 
 
 def _load_ui_state() -> dict:
@@ -52,6 +59,24 @@ def _save_ui_state(value: dict) -> None:
         temporary.replace(UI_STATE_PATH)
     except OSError:
         pass
+
+
+def _saved_panel_heights(value) -> dict[str, int]:
+    """Return only bounded heights for known, stable dashboard sections."""
+    if not isinstance(value, dict):
+        return {}
+    result = {}
+    for key, height in value.items():
+        if key not in PANEL_HEIGHT_DEFAULTS or isinstance(height, bool):
+            continue
+        try:
+            parsed = int(height)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if isinstance(height, float) and not height.is_integer():
+            continue
+        result[key] = max(PANEL_HEIGHT_MIN, min(PANEL_HEIGHT_MAX, parsed))
+    return result
 
 
 def _monitor_work_area(hwnd: int) -> tuple[int, int, int, int] | None:
@@ -1088,6 +1113,7 @@ def run(status_provider: Callable[[], dict],
         "last_reflow_size": None,
         "last_reflow_wrap": None,
         "closing": False,
+        "restart_requested": False,
         "maximized": False,
         "restore_geometry": None,
         "window_geometry": saved_geometry,
@@ -1140,6 +1166,8 @@ def run(status_provider: Callable[[], dict],
         "dashboard_refresh_utc": "",
         "dashboard_refresh_count": 0,
         "collapsed": dict(saved_ui_state.get("collapsed", {}) or {}),
+        "panel_heights": _saved_panel_heights(
+            saved_ui_state.get("panel_heights")),
         "coordination_store": None,
         "coordination_error": "",
         "coordination_snapshot": {},
@@ -1321,9 +1349,16 @@ def run(status_provider: Callable[[], dict],
                 return
         state["window_geometry"] = geometry
         state["window_bounds"] = saved_bounds
-        _save_ui_state({"collapsed": state["collapsed"],
-                        "geometry": geometry,
-                        "window_bounds": saved_bounds})
+        save_ui_state(geometry=geometry, window_bounds=saved_bounds)
+
+    def save_ui_state(*, geometry=None, window_bounds=None) -> None:
+        _save_ui_state({
+            "collapsed": state["collapsed"],
+            "panel_heights": state["panel_heights"],
+            "geometry": geometry if geometry is not None else state["window_geometry"],
+            "window_bounds": (window_bounds if window_bounds is not None
+                              else state["window_bounds"]),
+        })
 
     def queue_geometry_save(event) -> None:
         if event.widget is not root:
@@ -1401,12 +1436,13 @@ def run(status_provider: Callable[[], dict],
         return tk.Button(parent, **options)
 
     def collapsible_section(parent, row, title_text, key, default_open=True):
-        """Wrap a dashboard section in a click-to-collapse header."""
+        """Wrap a section in a collapsible, vertically resizable scroll viewport."""
         collapsed = state.setdefault("collapsed", {})
         is_open = [not bool(collapsed.get(key, not default_open))]
         container = tk.Frame(parent, bg=BLACK)
         container.grid(row=row, column=0, sticky="ew", pady=(3, 0))
         container.grid_columnconfigure(0, weight=1)
+        container.grid_rowconfigure(1, weight=1)
         header = tk.Frame(container, bg=BLACK)
         header.grid(row=0, column=0, sticky="ew")
         header.grid_columnconfigure(0, weight=1)
@@ -1415,28 +1451,82 @@ def run(status_provider: Callable[[], dict],
             row=0, column=0, sticky="w")
         toggle_holder = {}
 
+        body_canvas = tk.Canvas(
+            container, height=state["panel_heights"].get(
+                key, PANEL_HEIGHT_DEFAULTS[key]),
+            background=BLACK, highlightthickness=0, bd=0)
+        body_canvas.grid(row=1, column=0, sticky="ew", pady=(1, 0))
+        body_scroll = tk.Scrollbar(
+            container, orient="vertical", command=body_canvas.yview,
+            bg=BLACK, troughcolor=BLACK, activebackground=RED,
+            highlightbackground=RED, bd=1)
+        body_scroll.grid(row=1, column=1, sticky="ns", pady=(1, 0))
+        body_canvas.configure(yscrollcommand=body_scroll.set)
+        body = tk.Frame(body_canvas, bg=BLACK)
+        body_window = body_canvas.create_window((0, 0), window=body, anchor="nw")
+        body.bind("<Configure>", lambda _event, canvas=body_canvas:
+                  canvas.configure(scrollregion=canvas.bbox("all")))
+        body_canvas.bind("<Configure>", lambda event, canvas=body_canvas,
+                         item=body_window: canvas.itemconfigure(
+                             item, width=event.width))
+        state["scroll_canvases"].append(body_canvas)
+
+        resize_bar = tk.Frame(container, bg="#260000", height=10,
+                              cursor="size_ns")
+        resize_bar.grid(row=2, column=0, columnspan=2, sticky="ew",
+                        pady=(2, 0))
+        resize_bar.grid_propagate(False)
+        resize_label = tk.Label(resize_bar, text="drag to resize height",
+                                bg="#260000", fg="#aa0000",
+                                font=(family, 8), cursor="size_ns")
+        resize_label.pack()
+        resize_drag = {"pointer_y": 0, "height": 0, "active": False}
+
+        def begin_panel_resize(event):
+            height = body_canvas.winfo_height()
+            resize_drag.update(pointer_y=event.y_root,
+                               height=height, current_height=height, active=True)
+            return "break"
+
+        def move_panel_resize(event):
+            if not resize_drag["active"]:
+                return "break"
+            height = max(PANEL_HEIGHT_MIN, min(
+                PANEL_HEIGHT_MAX,
+                resize_drag["height"] + event.y_root - resize_drag["pointer_y"]))
+            resize_drag["current_height"] = height
+            body_canvas.configure(height=height)
+            return "break"
+
+        def finish_panel_resize(_event):
+            resize_drag["active"] = False
+            state["panel_heights"][key] = resize_drag["current_height"]
+            save_ui_state()
+            return "break"
+
+        for widget in (resize_bar, resize_label):
+            widget.bind("<ButtonPress-1>", begin_panel_resize)
+            widget.bind("<B1-Motion>", move_panel_resize)
+            widget.bind("<ButtonRelease-1>", finish_panel_resize)
+
         def apply_state():
             if is_open[0]:
-                body.grid()
+                body_canvas.grid()
+                body_scroll.grid()
+                resize_bar.grid()
                 toggle_holder["button"].configure(text="[-]")
             else:
-                body.grid_remove()
+                body_canvas.grid_remove()
+                body_scroll.grid_remove()
+                resize_bar.grid_remove()
                 toggle_holder["button"].configure(text="[+]")
-            try:
-                body_canvas.configure(scrollregion=body_canvas.bbox("all"))
-            except (tk.TclError, NameError):
-                pass
 
         def on_toggle():
             is_open[0] = not is_open[0]
             collapsed[key] = not is_open[0]
-            _save_ui_state({"collapsed": collapsed,
-                            "geometry": state["window_geometry"],
-                            "window_bounds": state["window_bounds"]})
+            save_ui_state()
             apply_state()
 
-        body = tk.Frame(container, bg=BLACK)
-        body.grid(row=1, column=0, sticky="ew", pady=(1, 0))
         toggle = tk.Button(header, text="[-]", command=on_toggle, bg=BLACK, fg=RED,
                            activebackground="#330000", activeforeground=WHITE,
                            relief="flat", bd=0, highlightthickness=0,
@@ -1545,6 +1635,11 @@ def run(status_provider: Callable[[], dict],
         state["control_queue"].put(None)
         root.destroy()
 
+    def restart_gui():
+        state["restart_requested"] = True
+        action_status.configure(text="Restarting dashboard GUI to reload updates…")
+        root.after(100, close_view)
+
     button(caption_buttons, "_", minimize, width=2).pack(side="left", padx=1)
     maximize_button = button(caption_buttons, "□", toggle_maximize, width=2)
     maximize_button.pack(side="left", padx=1)
@@ -1646,6 +1741,7 @@ def run(status_provider: Callable[[], dict],
         highlightbackground=RED, bd=1)
     body_scroll.grid(row=0, column=1, sticky="ns")
     body_canvas.configure(yscrollcommand=body_scroll.set)
+    state["scroll_canvases"].append(body_canvas)
     body = tk.Frame(body_canvas, bg=BLACK)
     body.grid_columnconfigure(0, weight=1)
     body_window = body_canvas.create_window((0, 0), window=body, anchor="nw")
@@ -1670,7 +1766,7 @@ def run(status_provider: Callable[[], dict],
                 wheel_remainder["units"] -= amount
                 target.yview_scroll(amount, "units")
             return "break"
-        target = next((canvas for canvas in state["scroll_canvases"]
+        target = next((canvas for canvas in reversed(state["scroll_canvases"])
                        if canvas.winfo_rootx() <= event.x_root
                        < canvas.winfo_rootx() + canvas.winfo_width()
                        and canvas.winfo_rooty() <= event.y_root
@@ -1968,8 +2064,8 @@ def run(status_provider: Callable[[], dict],
     coordination_attempts_scroll.grid(row=8, column=1, sticky="ns")
     coordination_attempts.configure(
         yscrollcommand=coordination_attempts_scroll.set)
-    state["scroll_canvases"] = [
-        body_canvas, checkout_canvas, process_canvas, agent_canvas]
+    state["scroll_canvases"].extend(
+        [checkout_canvas, process_canvas, agent_canvas])
 
     composer = tk.Frame(coordination_card, bg=BLACK)
     composer.grid(row=9, column=0, sticky="ew", pady=(4, 0))
@@ -2456,6 +2552,7 @@ def run(status_provider: Callable[[], dict],
     controls.grid_columnconfigure(0, weight=3)
     controls.grid_columnconfigure(1, weight=1)
     controls.grid_columnconfigure(2, weight=1)
+    controls.grid_columnconfigure(3, weight=1)
 
     def send(action: str, **fields) -> None:
         if action == "build-or-launch" and state["launch_timing_status"] == "pending":
@@ -2643,6 +2740,8 @@ def run(status_provider: Callable[[], dict],
 
     options_button = button(controls, "More", lambda: show_options())
     options_button.grid(row=0, column=2, sticky="ew", padx=(3, 0))
+    button(controls, "Restart GUI", restart_gui).grid(
+        row=0, column=3, sticky="ew", padx=(3, 0))
     options_menu = tk.Menu(root, tearoff=False, bg=BLACK, fg=RED,
                            activebackground="#330000", activeforeground=WHITE,
                            bd=1, relief="raised", font=(family, 10))
@@ -3840,4 +3939,4 @@ def run(status_provider: Callable[[], dict],
     schedule_reflow()
     state["refresh_after_id"] = root.after(0, refresh)
     root.mainloop()
-    return 0
+    return GUI_RESTART_REQUESTED if state["restart_requested"] else 0

@@ -9,6 +9,34 @@ they do not call the platform backend directly.
 
 The OS/window event pump remains resident. The router is hot.
 
+## Console toggle in every client screen state
+
+### R-INPUT-CONSOLE-01 — Console toggle is independent of menu state
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | focused client window, including Main Menu and all in-game menus | `src/game/game-input-module.cpp::handleGameInputKey`; `src/devtools/terminal.cpp::Terminal::toggle` | - | 2026-12-07 |
+
+Current source facts: the resident key handler already recognizes the grave-accent key, but previously skipped the toggle while `PauseMenu::isOpen()`. `PauseMenu::toggle` in `src/gui/menus/pause-menu.cpp` refuses to open unless `GAME_STATE == GAME_PLAYING`, so this gate proves a console-access failure over the pause modal but does not by itself prove why the reported Main Menu path fails. `engine-tick.cpp` renders the console after `guiMain`, placing it over the menu when the terminal is open. The exact Main Menu failure still needs visible runtime reproduction.
+
+The grave-accent key (`\`` / `~`, `GLFW_KEY_GRAVE_ACCENT`) MUST toggle the in-game console on a key press in every client screen or menu state while the MiMITA client window has keyboard focus. No menu or popup state, including Main Menu, may suppress opening the console. A second press closes it. While open, the console owns keyboard input before menu, editor, and gameplay handlers; its existing Escape behavior closes it before Escape is offered to menu handlers. The console renders above the active screen.
+
+**Existing owners / reuse map:** `handleGameInputKey` in `src/game/game-input-module.cpp` owns resident-dispatched key priority and already recognizes `GLFW_KEY_GRAVE_ACCENT`; `Terminal::toggle`, `Terminal::handleKey`, and `Terminal::render` in `src/devtools/terminal.cpp`, `src/devtools/terminal-input.cpp`, and `src/devtools/terminal-render.cpp` own console visibility, input, and presentation. Reuse these owners; do not add a second menu-specific toggle or a separate console instance.
+
+Numbers: zero client screen/menu states intentionally block the console toggle while the client window is focused.
+Good events: `terminal.opened` after the toggle key in Main Menu and other client screen states; console is visibly rendered above the active screen; `terminal.closed` after the second toggle; an entered command is handled by the terminal.
+Bad events: the toggle key reaches the client but no `terminal.opened` follows; an open console is hidden behind the active screen; keyboard input reaches a menu/gameplay handler while the console is open; the second toggle fails to close it.
+Falsifier: a visible, focused client run from any screen state where the toggle press fails to open and visibly render the console, or where console-open keystrokes activate an underlying menu/game action.
+
+## Decision log
+
+### 2026-12-07 — Allow console access over every client screen
+
+Decision: the existing grave-accent toggle opens the in-game console regardless of menu or popup state, including Main Menu; while open, it takes keyboard priority and renders above the active screen.
+Rationale: users need the same diagnostic and command surface before entering gameplay as during gameplay. The existing resident key path and terminal remain the single owners. The `PauseMenu` gate was a confirmed menu-state blocker, while its role in the reported Main Menu failure remains a hypothesis until a visible run reproduces it.
+Evidence/context: `issue-433863e8495b`; user context `ctx-08e8b919fe94`; source inspection found `PauseMenu::isOpen()` gating the grave-key toggle in `src/game/game-input-module.cpp`; `PauseMenu::toggle` only opens during `GAME_PLAYING`.
+Agreed by: admin (requested behavior); console-all-windows (recorded).
+
 ## Source adapters
 
 - `Host`: resident-dispatched key/char/scroll/focus events.

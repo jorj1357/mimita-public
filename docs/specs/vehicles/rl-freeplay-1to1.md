@@ -832,6 +832,24 @@ linear+angular sleep. These already run inside the 120 Hz island; the
   other map, and the result records the actual run map. Falsifiable check: a
   `rocket_*` scenario launched on `arena2` is rejected; every accepted result
   has `map=rl_arena` from `run.json`. Context: user request 2026-12-06.
+- **2026-12-07 — settling replay owns the authoritative body and is passive.**
+  An explicit seeded settling initial state is a natural rigid-body drop: no
+  randomized air-control, recovery throttle, or client pose/input may modify
+  the server-authoritative probe vehicle until classification. Record the
+  configured state and the first authoritative post-drop physics sample; a
+  `vehicle.drop.fuzz` event alone proves only that a reset was requested. Scope
+  the scenario verdict to `simulation_role=server_authoritative`. Evidence:
+  DLL1092 runs `20261206_232117` and `20261206_232346` used identical seed/state
+  but returned FAIL/PASS; in the failing run, server `vehicle.drop.fuzz`
+  `PHYSICS_910` tick270 set `[0,0,3]`, `vehicle.physics.tick` `PHYSICS_915`
+  tick270 observed it, then `PHYSICS_926` tick271 returned to the prior pose
+  `[0.3445277,-7.8113732,0.1705532]`. The same tick in the passing run remained
+  at `[0,0,2.9995489]`. The server had accepted a client pose at
+  `NETWORK_108` tick255; packet adoption is therefore an uncontrolled input to
+  this probe. Falsifiable check: two isolated runs on identical EXE/DLL, seed,
+  and state produce matching server-authoritative traces through the first
+  settle; any stable rest outside four wheels or roof fails. Issue:
+  `issue-dad84e4e7c50`.
 
 ## 17. Path to accepted 1:1
 

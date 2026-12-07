@@ -459,7 +459,7 @@ Hypothesis: Fix the seeded settling probe's pre-attempt classification and add e
 Result: unknown
 Files: src/vehicles/vehicle-system.cpp
 Build: build-request-e65eed243026 generation=0
-Run: 
+Run: none at build-request time
 Next: wait for build approval and publish
 
 ## Agent discussion and suggestions
@@ -635,3 +635,61 @@ Files: src/vehicles/vehicle-system.cpp
 Build: build-request-f040d80ba1b1 generation=0
 Run: 
 Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-06T23:19:26.377Z — runtime-verification-goal
+
+Run 20261206_231521 pinned DLL generation1091 loaded successfully in both client and server (game.host.probe.started, client GENERAL_4/server GENERAL_4). Gate events passed enabled/seed7/state-valid/profile-ready (client PHYSICS_14 tick29; server PHYSICS_21 tick1), but no vehicle.drop.fuzz appeared before first_attempt wait_timeout. Source control-flow confirms attempt-index1 is nested under classify||timeoutKick, both requiring sFuzzHasAttempt already true, so initial attempt is unreachable. This is a probe-driver defect, not evidence of physics settle behavior. Wheel-less control on same DLL passed at server PHYSICS_318 tick90: both bodies face-supported, sleeping, verdict PASS; started state exact at PHYSICS_20. Correct probe gate, rerun pinned seed7, then classify game behavior only from drop/report evidence.
+
+## Attempt
+
+### 2026-12-06T23:19:55.607Z — runtime-verification-goal
+
+Source: build (build-request-74baad38fa3d:requested)
+Hypothesis: Make the seeded controlled-state settling regression executable; run 20261206_231521 proved the initial attempt gate can never reach a drop because the first attempt is nested under a prior-settle guard. Correct this probe-only control flow and verify exact first drop plus 18 attempts against pinned current DLL.
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, devscripts/dev-loop.py
+Build: build-request-74baad38fa3d generation=0
+Run: none at build-request time
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-06T23:33:17.235Z — runtime-verification-goal
+
+Generation1092 seed-7 runs do not establish reproducible failure: run 20261206_232117 is FAIL (2 vehicle.fuzz.timeout events; attempt18 side_rests=1/tilted_rests=1 at client PHYSICS_12501 tick6023 and server PHYSICS_21968 tick6264, pose [0.6719901,-0.2605322,0.4342815], up-dot0.02237, wheel mask0, speed0.00747 m/s, angular speed0.01723 rad/s), while run 20261206_232346 is PASS with zero timeouts and zero side/tilted counts. Both used DLL1092 SHA91e441a40e180d394fecedae16d37a24ccc5aaa4d1596b007795221709046ea8, seed7, configured position/orientation/linear/angular state and explicit per-process host probes. First run drop at attempt1 matches exactly [0,0,3], quaternion [0,0.38268343,0,0.92387953], zero linear/angular velocity. This is outcome nondeterminism or an uncontrolled environmental input; seed alone does not reproduce the failure. Offset experiment run232902 was BLOCKED before local seating because the freeplay profile requires vehicle.input.local (devscripts/dev_loop/parallel_test_runs.py:914); the scenario was restored to [0,0,3]. Do not call the game fixed or the failure reproducible; next check should isolate variable world/contact state without moving the car away from its local driver spawn.
+
+## Agent suggestion
+
+### 2026-12-07T00:01:18.872Z — runtime-verification-goal
+
+Evidence and proposal (2026-12-07): generation1092 run232117 accepted client vehicle pose NETWORK_108 at server tick255; its controlled attempt2 drop PHYSICS_910 tick270 wrote [0,0,3], and the same-tick physics snapshot PHYSICS_915 also saw [0,0,3], but next tick PHYSICS_926 returned to the old pose [0.3445277,-7.8113732,0.1705532]. The PASS replay at tick271 remained [0,0,2.9995489]. Source path: adoptClientVehiclePose rejects only isVehicleTestDriverActive; that helper currently tracks wall-run, not seeded fuzz, while handleVehicleInputPacket calls setInput before pose adoption. Strong hypothesis: client-owned input/pose can overwrite the server probe state, causing same-seed replay divergence. This is harness evidence, not a confirmed physics-solver defect. Proposed probe isolation: an explicit full initial-state run is passive, the fuzz vehicle is marked as the scripted test driver while active so input and pose packets are rejected by the existing network owner, fuzz events carry simulation_role and attempt age, and scenario assertions filter/count server_authoritative events. Next falsifiable check: two identical root-dev-loop replays retain matching server state after controlled drop and verdict. This preserves normal networking when the probe env is absent; no gameplay fix is claimed.
+
+## Attempt
+
+### 2026-12-07T00:09:15.343Z — runtime-verification-goal
+
+Source: build (build-request-cdab9d00c072:requested)
+Hypothesis: Make explicit seeded settling runs passive and server-authoritative after same-seed DLL1092 replays diverged: the server accepted client pose updates and one run reverted to its pre-reset pose. The scenario must measure natural chassis settling and filter verdicts to the authority.
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-test-driver.cpp, src/network/vehicle-networking.cpp
+Build: build-request-cdab9d00c072 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-07T00:09:15.840Z — runtime-verification-goal
+
+Message: `msg-cfd222a717a9` (build-approval)
+
+Subject: Build approval requested: build-request-cdab9d00c072
+
+Build request build-request-cdab9d00c072 from runtime-verification-goal is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-test-driver.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 75
+Why: Make explicit seeded settling runs passive and server-authoritative after same-seed DLL1092 replays diverged: the server accepted client pose updates and one run reverted to its pre-reset pose. The scenario must measure natural chassis sett
+
+Reply with `agent-coord.py build approve build-request-cdab9d00c072` or `agent-coord.py build reject build-request-cdab9d00c072 --reason "..."`.

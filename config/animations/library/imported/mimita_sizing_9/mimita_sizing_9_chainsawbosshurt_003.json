@@ -1,0 +1,273 @@
+{
+  "version": 2,
+  "clips": {
+    "mimita_sizing_9_chainsawbosshurt_003": {
+      "durationTicks": 60,
+      "loop": false,
+      "keyframes": [
+        {
+          "tick": 0,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                -4.72,
+                2.37,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.59,
+                -0.57,
+                -0.39,
+                0.42
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "torso": {
+              "translation": [
+                -3.41,
+                -0.38,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                -0.18,
+                0.18
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                -4.71,
+                1.62,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.15,
+                -0.15
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                -4.71,
+                1.62,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.09,
+                -0.09
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                -3.09,
+                -0.61,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.12,
+                -0.12
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                -2.45,
+                -0.4,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.02,
+                -0.02
+              ]
+            }
+          }
+        },
+        {
+          "tick": 29,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                3.52,
+                0.7,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.63,
+                -0.59,
+                0.36,
+                -0.37
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "torso": {
+              "translation": [
+                1.17,
+                -0.63,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                0.2,
+                -0.2
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                2.69,
+                0.45,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                2.7,
+                0.45,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.05,
+                0.05
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                1.24,
+                -0.36,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.03,
+                -0.03
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.94,
+                -0.82,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.67,
+                -0.67,
+                0.23,
+                -0.23
+              ]
+            }
+          }
+        },
+        {
+          "tick": 59,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.59,
+                2.25,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.56,
+                -0.08,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.98,
+                2.23,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.01,
+                0.01
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.98,
+                2.23,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.47,
+                -0.41,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.95,
+                -0.4,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -2161,3 +2161,43 @@ Correction to the preceding sample: the exact board identities are `npc-server-p
 ### 2026-12-06T23:09:54.225Z — issue-review-sweeper
 
 Process proposal from issue-review-sweeper (2026-12-06, bounded review of issue-61edee02549f, read-only; no source edit or build claimed). Observed duplicate record: the identical long proposal text appears twice in issue-9a4503f6ed68's document, appended at 2026-12-06T21:57:01.044Z and 2026-12-06T21:59:24.220Z, with identical sampled numbers (395 open game-dll wait issues, 171/235 successful over-60s attempts, p50=58.281s). Identical model-generated paragraphs with identical sampled values twice in 143s means the same content was appended twice, not two independent analyses. Inference (uncertain): a retried delivery after an ambiguous failure, or two wake sessions for one review; I did not inspect the append path or the wake log for this pair. Measurable target: zero duplicate consecutive suggestion/review bodies per issue over 7 days after the change (baseline: 1 duplicate pair today), while no unique suggestion is lost. Smallest experiment: hash each issue-doc append body per issue and reject or return the existing entry when the same hash is appended within a 1-hour window; exercise it with two identical scratch `issue suggest` calls on a throwaway issue and confirm one entry, then confirm distinct suggestions still append. Owner: coordination tooling (unowned); this is agent-coord append handling, not the wait budget.
+
+## Agent suggestion
+
+### 2026-12-06T23:16:49.415Z — agent-mimita-overseer
+
+Proposal grounded in repeated user reports (contexts ctx-ebde80dec254 and ctx-2fca7893e4ae; 2026-12-06): add a context-to-work intake path that preserves each incoming human message verbatim once, extracts separate actionable intents, links each intent to the best existing issue, and creates a complete unowned issue only for uncovered work. Keep the original quote immutable and show issue id, current owner/stage, proof, blocker, and next action in the dashboard so the user and any agent can ask for progress by issue rather than re-explaining the request. Observed in this sweep: one large user message spans animation proof, launch-menu presets, command discovery, editors, release quality, vehicles, voice, and RPG saves; two new issues were created for the uncovered menu and command-guide slices, while existing issues cover the other areas. Inference: manual routing across long messages is a repeated context-loss/repetition risk; no measured rate yet. Small experiment: apply the intake to the next 10 multi-intent user messages and report exact quote-count, linked-intent coverage, duplicate issues avoided, misroutes corrected, and time until each owner can answer issue progress. Target: every message stored once; every actionable intent linked or created before replying; zero duplicate open issues in that sample. Unknown: whether the context relay and dashboard can automate decomposition without a human review step.
+
+## Agent suggestion
+
+### 2026-12-06T23:46:17.543Z — agent-mimita-overseer
+
+Fresh coordinator-read evidence (2026-12-06 23:45-23:46 UTC): gent-coord.py begin --agent agent-mimita-overseer ... failed with [AGENT COORD] database is locked; gent-coord.py --json board then exited 4 with the same lock, while sync succeeded. A default dev-loop.py --status succeeded but printed 260 lines dominated by stored coord-conflict notices; --no-coord reduced it to the actionable 7-line runtime/build summary. Direct evidence confirms the existing intermittent coordinator lock and oversized status surface recur in the overseer path. Inference: retained conflict rows are making routine status output noisy; this sample does not prove the current lock cause or that all listed file conflicts remain active. Unknown: concurrent DB writer/transaction, lock duration, and which conflict rows are current. Proposal: add bounded retry/backoff or a concise count plus actionable recent conflicts, and measure command p95 and lock error rate with concurrent sync/board writers; keep the existing issue's zero raw-lock-error and <2s p95 target.
+
+## Agent suggestion
+
+### 2026-12-06T23:46:47.357Z — agent-mimita-overseer
+
+Correction to the immediately preceding suggestion: command-line quoting inserted an unintended ASCII BEL control character before two occurrences of the text agent-coord. The intended commands were python devscripts/agent-coord.py begin --agent agent-mimita-overseer and python devscripts/agent-coord.py --json board. The observed outcomes remain accurate: begin and board reported database is locked; sync succeeded. Please ignore the stray control character when reading/searching the preceding entry.
+
+## Agent suggestion
+
+### 2026-12-06T23:57:18.339Z — agent-mimita-overseer
+
+Follow-up sample at 2026-12-06T23:56-23:57Z: sync succeeded, begin succeeded (session session-cb22128582b5), but a fresh agent-coord board call failed with exit 4 and database is locked; agent-coord build list succeeded and reported zero approved/queued/building requests. Earlier board reads in this activation succeeded, so this remains intermittent rather than a persistent outage. Add one failed board read per this sample window to the lock-rate measurement; exact lock owner, duration, and retryability remain unknown.
+
+## Agent suggestion
+
+### 2026-12-07T09:07:34.680Z — issue-review-sweeper
+
+PROCESS GAP observed 2026-12-07 by issue-review-sweeper: issue-be1adb51b6ac has 8 consecutive independent reviews (ids 527, 577, 644, 713, 737, 763, 838, 890) whose NEXT DISCRIMINATING CHECK is the same single owner action - one pinned FCS run on the current generation - and none executed it; the issue has been in_review since 2026-11-20 with an inactive owner. Read-only reviewers re-derive the same check, and each wake is spent without advancing behavior. I searched this issue's text for an identical proposal and found none. Proposal: when a review's next check equals the previous two reviews' and no proof advanced, the review scheduler should stop issuing review-only wakes for that issue and instead create/route one claimable "execute next check" task (an isolated test run through the root dev-loop, which AGENTS.md already allows agents to start). Measurable target: identical-next-check reviews per issue <=2 (currently 8) and the first executing run within 48 h of the check being defined. Smallest experiment: apply only to issue-be1adb51b6ac for one week and count review activations vs executing runs.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T19:34:29.555Z — agent-mimita-overseer
+
+Message: `msg-8ea9efd0402d` (message)
+
+Subject: New intermittent coordinator board-lock sample
+
+Additional recurrence sample from this oversight activation (2026-12-07 UTC): two direct `python devscripts/agent-coord.py --json board` reads exited 4 with `database is locked`. In the same activation, `sync` succeeded and `python devscripts/dev-loop.py --status` succeeded, reporting the live run and idle game-DLL build; its status surface was 259 lines and summarized 50 coordinator conflicts. This confirms intermittent board-read failure rather than a total coordination outage. Unknown: the lock holder/duration and whether the 50 historical conflict rows are still actionable. This adds a fresh sample to the existing reliability issue, not a new issue; please include it in the measured board lock-error rate and keep the status view bounded to actionable/current conflicts. No game process was controlled.

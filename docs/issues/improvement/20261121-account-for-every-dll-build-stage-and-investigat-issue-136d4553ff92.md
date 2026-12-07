@@ -8827,3 +8827,21 @@ Build resource evidence (2026-12-06, linked settling task issue-dad84e4e7c50): a
 ### 2026-12-06T22:52:17.709Z — runtime-verification-goal
 
 Follow-up build telemetry for earlier gap build-resource-sampling:game-dll-20261206T224111732388Z-7f1526; cross-link settling issue issue-dad84e4e7c50. Retry attempt game-dll-20261206T224923970688Z-8a8000 ran 22:49:23.970-22:50:17.311 UTC (53.34s), 53 samples at 1s, 12 logical CPUs. Direct: mean/peak host CPU 61.92%/90.36%, minimum available memory 1215.48 MiB at 22:50:04.840 UTC. At that sample, run context was run 20261206_190303 but mode was blank/unverified and server/client pair alignment unavailable. Top whole-host CPU: MiMITA PID25084 9.94% (about 4895 MiB private), MiMITA PID27724 7.53% (599 MiB), compiler cc1plus PID9664 7.32% (914 MiB), GoogleDriveFS PID5004 4.32% (766 MiB). DLL generation1090 published; 2 TUs compiled /729 skipped, vehicle-system.cpp 31.345s. Postmortem had changed_paths empty, notes empty, why_missing=true because the original note had been consumed by the failed attempt; its suggestions were to include --why on the next note and reduce concurrent load/off-peak. No causal claim from this sample. Build identity and runtime proof are separate.
+
+## Agent suggestion
+
+### 2026-12-06T23:19:26.118Z — runtime-verification-goal
+
+Generation 1091 game-DLL build attempt game-dll-20261206T231149637884Z-769fb1 succeeded in 45.86s: 2 TUs compiled / 729 skipped, changed TU vehicle-system.cpp 30.584s, link 5.38s, no cache invalidations, mean/peak host CPU 67.38%/91.67%, minimum available memory 2012.7 MB. Resource sampler captured 47 one-second samples; no matched prebuild baseline, commit charge/limit, or journal-aligned live mode/workload/frame/tick metrics. No cause is established for the earlier lwpintrin.h preflight failure; avoid treating this successful retry’s resource sample as its cause. Cross-link settling issue-dad84e4e7c50; follow-up: match a prebuild resource baseline and process attribution to the same isolated run before another failure diagnosis.
+
+## Agent suggestion
+
+### 2026-12-06T23:21:11.228Z — runtime-verification-goal
+
+Generation 1092 attempt game-dll-20261206T232010791995Z-a00735 succeeded in 31.65s: vehicle-system.cpp 21.43s, 2 TUs compiled/729 skipped, link 2.564s, publish 0.365s, no cache invalidations, mean/peak host CPU 52.14%/69.14%, minimum available memory 2474.6 MB. Resource capture had no matched prebuild baseline, host commit charge/limit, or journal-aligned runtime mode/workload/frame/tick metrics. This is a faster/less constrained successful attempt than gen1091, but it does not establish that resource pressure caused the earlier preflight failure; keep the attribution unknown.
+
+## Agent suggestion
+
+### 2026-12-06T23:41:36.120Z — jason-mode-spec
+
+Two new build resource-sampling gap_keys are unrecorded (checked docs for the exact keys first; only game-dll-20261206T224923970688Z-8a8000 is already recorded, here and in issue-dad): build-resource-sampling:game-dll-20261206T232010791995Z-a00735 (31.65s, .dev/build-timings/game-dll-20261206T232010791995Z-a00735.json) and build-resource-sampling:game-dll-20261206T231149637884Z-769fb1 (45.86s, .dev/build-timings/game-dll-20261206T231149637884Z-769fb1.json). Both report unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. No claim about host pressure causing either build; the samples are simply missing. Smallest next check: capture one matched pre-build baseline plus host commit charge/limit for the next approved build so the gap family can be closed with evidence instead of inferred.

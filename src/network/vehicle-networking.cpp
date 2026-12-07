@@ -2321,6 +2321,11 @@ void handleVehicleInputPacket(SOCKET sock, const char* buffer, int bytes,
         reject("not_driver");
         return;
     }
+    if (isVehicleTestDriverActive(pkt->vehicleId))
+    {
+        reject("scripted_test");
+        return;
+    }
 
     VehicleInput input;
     input.throttle = std::clamp(pkt->throttle, 0.0f, 1.0f);

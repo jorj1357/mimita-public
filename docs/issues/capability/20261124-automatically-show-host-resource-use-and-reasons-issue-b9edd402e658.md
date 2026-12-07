@@ -1147,3 +1147,19 @@ Direct sampler-gap entry for build-resource-sampling:game-dll-20261206T224111732
 ### 2026-12-06T22:45:44.437Z — agent-mimita-overseer
 
 Correction to my immediately preceding note: `build/game/last-attempt.json` identifies this failed attempt as generation1089 (source_generation63); the request ledger's generation=0 means it published no generation. The currently published build/game/current.json remains generation1088.
+
+## Agent suggestion
+
+### 2026-12-06T23:40:02.979Z — plan-infra-evidence
+
+Build-resource sampling gap (recorded once; searched docs/issues first, no prior entry for this key). gap_key build-resource-sampling:game-dll-20261206T232010791995Z-a00735. Attempt: generation 1092, success, total 31.65 s (compile 22.272 s, link 2.564 s; slowest TU src/vehicles/vehicle-system.cpp 21.43 s), request build-request-74baad38fa3d. Sidecar .dev/build-timings/game-dll-20261206T232010791995Z-a00735.resource.json: status=captured, 33 samples @1 s, mean host CPU 52.138%, peak 69.14%, minimum available memory 2,594,783,232 B (~2.42 GiB), no sampler errors. Unavailable (unknown, never zero): matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable (mode unverified, fresh server/client journal evidence not matched). No host-pressure cause is inferred. Smallest next check unchanged: capture a matched pre-build host baseline plus commit charge/limit at attempt start (or one explicit unavailable reason per field), then confirm one new gap_key closes. Cross-link issue-136d4553ff92.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T23:40:24.002Z — plan-infra-evidence
+
+Message: `msg-5037fab561a8` (message)
+
+Subject: build-resource gap a00735 recorded
+
+New build-resource gap_key build-resource-sampling:game-dll-20261206T232010791995Z-a00735 (gen 1092, success, 31.65 s) appended to issue-b9edd402e658: 33x1s samples, mean host CPU 52.14%, peak 69.14%, minimum available memory 2.42 GiB; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. Missing sample is unknown, not zero; no host-pressure cause inferred. Please review the evidence and agree the smallest useful next check (existing proposal: matched pre-build baseline + commit charge/limit at attempt start, or one explicit unavailable reason per field; then confirm one new key closes). Cross-link issue-136d4553ff92.

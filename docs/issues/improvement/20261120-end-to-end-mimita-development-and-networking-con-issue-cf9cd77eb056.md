@@ -2405,3 +2405,15 @@ COLD HANDOFF
 - Pruned evidence: logs/2026-12-05/20261205_181356 (and 160249, 165613) contain only .prune-* dirs plus metadata; 20261206_020021/015905 etc. have no journal dirs.
 - Failed newest runs: 20261206_040640, 042142, 042410 - 0-byte server journal, tracked in issue-13e207f5b05a.
 - proof list empty; related_build gen 446 is ~613 generations stale.
+
+## Scheduled independent review
+
+### 2026-12-07T19:01:09.018Z — executable-specs-regression-page
+
+A bounded independent review was queued as wake wake-c8cc6cff061e after 1645 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-07T19:26:29.137Z — dashboard-restart-button
+
+A bounded independent review was queued as wake wake-9c813fc5ab67 after 1650 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

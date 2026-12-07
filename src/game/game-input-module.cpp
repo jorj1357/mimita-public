@@ -1,3 +1,4 @@
+// Owner spec: docs/specs/input/input-router.md#R-INPUT-CONSOLE-01
 // 2026-11-14
 // Host-dispatched input handlers for the active game generation.
 
@@ -61,24 +62,22 @@ void handleGameInputKey(int key, int scancode, int action, int mods) {
     // cannot see the resident window. Handle the two global modal keys on the
     // host-dispatched event path.
     if (action == GLFW_PRESS && key == GLFW_KEY_GRAVE_ACCENT) {
-        if (!PauseMenu::isOpen()) {
-            Terminal::instance().toggle();
-            suppressConsoleToggleCharacter = true;
-            return;
-        }
+        Terminal::instance().toggle();
+        suppressConsoleToggleCharacter = true;
+        return;
     }
     if (action == GLFW_PRESS && key == GLFW_KEY_ESCAPE) {
         GLFWwindow* window = gRenderer ? gRenderer->window : nullptr;
+        if (Terminal::instance().isOpen()) {
+            Terminal::instance().toggle();
+            return;
+        }
         if (PasswordPopup::isOpen()) {
             if (window) PasswordPopup::handleKey(window, GLFW_KEY_ESCAPE, GLFW_PRESS);
             return;
         }
         if (PauseMenu::isOpen()) {
             if (window) PauseMenu::handleKey(window, GLFW_KEY_ESCAPE, GLFW_PRESS);
-            return;
-        }
-        if (Terminal::instance().isOpen()) {
-            Terminal::instance().toggle();
             return;
         }
     }

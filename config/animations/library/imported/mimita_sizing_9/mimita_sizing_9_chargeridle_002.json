@@ -1,0 +1,263 @@
+{
+  "version": 2,
+  "clips": {
+    "mimita_sizing_9_chargeridle_002": {
+      "durationTicks": 60,
+      "loop": true,
+      "keyframes": [
+        {
+          "tick": 0,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                0.52,
+                1.23,
+                0.05
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.67,
+                0.1,
+                -0.1
+              ]
+            },
+            "torso": {
+              "translation": [
+                -0.04,
+                -0.71,
+                -0.06
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.16,
+                0.15
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                -0.72,
+                1.09,
+                -1.24
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.67,
+                0.1,
+                0.22
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                1.29,
+                0.28,
+                1.68
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.65,
+                0.2,
+                0.1
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                -0.47,
+                -0.24,
+                -0.53
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.16,
+                0.15
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.24,
+                -0.32,
+                0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.16,
+                0.15
+              ]
+            }
+          }
+        },
+        {
+          "tick": 29,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                0.9,
+                0.87,
+                0.05
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.67,
+                0.12,
+                -0.12
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.09,
+                -0.9,
+                -0.06
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.65,
+                0.18,
+                0.13
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                -0.44,
+                0.94,
+                -1.24
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.67,
+                0.12,
+                0.2
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                1.65,
+                -0.1,
+                1.68
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.18,
+                0.13
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                -0.37,
+                -0.44,
+                -0.53
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.15,
+                0.16
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.36,
+                -0.28,
+                0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.67,
+                0.14,
+                0.17
+              ]
+            }
+          }
+        },
+        {
+          "tick": 59,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                0.52,
+                1.23,
+                0.05
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.67,
+                0.1,
+                -0.1
+              ]
+            },
+            "torso": {
+              "translation": [
+                -0.04,
+                -0.71,
+                -0.06
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.16,
+                0.15
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                -0.72,
+                1.09,
+                -1.24
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.67,
+                0.1,
+                0.22
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                1.29,
+                0.28,
+                1.68
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.65,
+                0.2,
+                0.1
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                -0.47,
+                -0.24,
+                -0.53
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.16,
+                0.15
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.24,
+                -0.32,
+                0.23
+              ],
+              "rotationQuaternionWxyz": [
+                0.72,
+                -0.66,
+                0.16,
+                0.15
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

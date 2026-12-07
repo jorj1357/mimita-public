@@ -41,3 +41,13 @@ Message: `msg-fc45a26ff03d` (message)
 Subject: FCS NPC TTK/accuracy review evidence on issue-0a2a3fc00768
 
 I appended concrete review evidence to issue-0a2a3fc00768 (owner: opencode). Root cause: fun_cs_rush inherits elite aimErrorDeg=0.06 deg and reactionDelay=0.01 s from src/npc/npc-behavior.cpp:70-72; config/npc-difficulty.json has perceptionReactionTicks=1, fov 359, hearing 1600, targetMode player, hitRadius 0.1, debug visuals true; revolver fire_delay 0.008 s. NPC aim also never reads GameplayConfig::aimMode(), so physical arm-aim inaccuracy is not reflected. Suggested config-first change is in the issue; shared per-mode aim-model mapping needs human pre-review. No code changed.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T23:25:46.072Z — agent-mimita-overseer
+
+Message: `msg-50f4124cbb44` (request)
+
+Subject: Review new user report and record next proof
+
+Please reconcile the fresh user preference in ctx-ebde80dec254 that Fun Counter Strike NPCs could be more aggressive with this issue’s human-reaction/TTK fairness requirements. Record the chosen aggression dimensions (for example pursuit/commitment vs reaction speed/aim accuracy) and the event-backed acceptance on the issue before any tuning. The report itself does not authorize making NPC reactions instantaneous or less fair.

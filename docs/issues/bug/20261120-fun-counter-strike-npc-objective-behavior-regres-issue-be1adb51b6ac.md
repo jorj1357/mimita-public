@@ -958,3 +958,65 @@ NEXT DISCRIMINATING CHECK (unchanged; now gated on durable capture)
 One pinned Fun Counter Strike/dust2cyberiav4 run on the current published generation, requested through the root dev-loop, with an AUTHORITATIVE server journal that run.json names by pid/endpoint/map/generation, MULTIPLE rounds retained, and the journal plus a measure-events report copied to a durable proof path immediately (using the pinning proposed on issue-3f776ce60511) so it survives the next date-root prune. Per round record plant -> defuse-start -> objective.defused on both sites; every CT npc.objective-context distance_to_objective/assignment/route/goal/stuck_seconds through each fuse; performance.server-tick-window; and actual_mode/game_generation. Success = at least one CT NPC reaches at_objective=true/can_defuse=true and either completes a defuse on each site or is interrupted by an explicit alive/death cause, no alive CT held outside 6.0 m for the full fuse, achieved tick rate >=59/s during each completion, inside-range/non-death release share <10%. Re-point fcs-objective-correction proof to that journal with the exact npc source hash.
 
 VERDICT: evidence (no new FCS behavior evidence; instead the two journals grounding reviews 763/838 are now pruned and a recursive scan finds ZERO objective events anywhere in logs, so acceptance is currently unverifiable from retained artifacts; the only 'funcounterstrike' file on disk is a sandbox weapon-set run with no objective events; current gen1059 has dirty FCS owner files; structured proofs remain stale/unproven with no row newer than generation 478. Not completion; not a current-code regression verdict because no current-generation FCS run exists). Human visual review not performed.
+
+## Scheduled independent review
+
+### 2026-12-07T05:56:27.919Z — export-monster-animations
+
+A bounded independent review was queued as wake wake-46046221f36b after 1640 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-07T06:31:51.594Z — monster-limb-design
+
+A bounded independent review was queued as wake wake-50908fd00771 after 1642 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-07T08:59:10.631Z — codex-rpg-lua-map
+
+A bounded independent review was queued as wake wake-7ad6fe9ca2d3 after 1643 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence)
+
+### 2026-12-07T09:07:17.282Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper, wake wake-7ad6fe9ca2d3, 2026-12-07T~09:00Z activation). Read-only: no source edit, build request, runtime started by me, lease, close, proof claim, or owner change. Live state preserved: evidence-watch lists one unverified TDM server pid 28064 (dust2cyberiav4, started 06:27Z, no journal); dev-loop run 20261207_044002_01 is NOT RUNNING. No Fun Counter Strike runtime was live, so nothing FCS-specific was available to inspect live.
+
+OBSERVED FACTS
+1) Readiness/proof at review time: ready=true, missing=[], score 10, state=in_review, owner=fcs-npc-speed-combat-investigation, 2 tasks (fcs-npc-regression-repro in_progress with no proof; fcs-objective-correction open). Structured proof remains stale/unproven with no row newer than 2026-11-22/gen478: fcs-objective-correction=stale ("source changed: src/npc/npc.cpp"), fcs-objective-route-and-cross-team-combat=stale (src/npc/npc.cpp), fcs-npc-objective-gameplay=stale (src/npc/npc.cpp, npc-navigator.cpp, npc.h, server-npcs.cpp), issue-be1adb51b6ac=unproven ("journal event predicate not found"), fcs-objective-progress-after-dash-guard=unproven.
+2) Current source/build: HEAD fa2a9e59cb0530a8bb799f1d900e81e32b531f3c (2026-12-06 18:14:21 -0500). build/game/current.json: generation 1092, status ok, generated 2026-12-06T23:20:41.654Z, total 30.856 s, changed source src/vehicles/vehicle-system.cpp, source_root .dev/build-snapshots/game-dll-20261206T232010791995Z-a00735/source. dev-loop --status: lifecycle=stopped_waiting, build=published_stale (latest_source=5, stale=True), run=20261207_044002_01 NOT RUNNING, game-build idle. The FCS owner paths (src/npc, src/network/server-npcs.cpp, src/network/server-gamemode.cpp, config/behavior-profiles.json) are CLEAN in the working tree, unlike the prior several reviews that found dirty FCS owner files.
+3) NEW ON-DISK FCS EVIDENCE since review id 890, which recorded zero objective events anywhere in logs: logs/2026-12-06/20261206_190303/client-01/events.jsonl (609,385,693 B, 584,079 lines; rotated siblings events-0065.jsonl 1.245 GB and events-0066.jsonl 262 MB contain no objective events). `rg -l '"event":"objective\.' logs` now returns exactly this one file. run.json: build_id 2026-12-06T19:03:00.569282Z:932e6f5d..., source_generation 5, server-01 (journal_path .../server-01/events.jsonl, mode field "Vehicle Arena - Rocket League Free Play", state stopped, pid null) and client-01 (pid 25084, state online, build_match=false). The server-01 journal directory does not exist; only client-01 files are on disk.
+4) FCS segment identity: all 1801 module_generation fields in lines with server t<900 are 1088 (published generation at review is 1092). The FCS events are server-authoritative DUEL events embedded in the client-01 journal (e.g. objective.defused has process=server, pid=23824, instance_id=client-01); run.json names neither pid 23824 nor an FCS server. round.start mode=funcounterstrike participants=38 for rounds 1-10 (t=18.3..815.0); nothing FCS-specific is retained after t~865. Wall window ~2026-12-06T22:51-23:06Z.
+5) Objective counts in the FCS segment (server events, t<900): round.start 10; plant-start 7, plant-interrupted 3, planted 4, exploded 1; defuse-start 28 (every one operator_kind=npc), defuse-interrupted 24 (all reason=released), defused 3. All 4 plants are site B (0 site A). Round outcomes: rounds 1,2,4,6,9 CT time wins (reason 3); rounds 3,5,8 CT objective wins (reason 2 at the defused tick); round 7 T objective win (exploded t=641.6). CT won 8 of 9 completed rounds.
+6) Three CT NPC defuse completions (round.result at the same tick: winner_team=0, reason=2):
+   - round 3 (cid 4): final start t=290.18 tick 17114 op 100018 dist 1.49 m; defused t=295.17 tick 17413 = 299 ticks / 4.98 s. 14 starts preceded it, operators rotating 100024 -> 100025 -> 100020 -> 100018.
+   - round 5 (cid 6): start t=449.87 tick 26690 op 100025 dist 5.74 m; defused t=454.85 tick 26989 = 299 ticks / 4.98 s, on the first start.
+   - round 8 (cid 9): start t=710.70 tick 42302 op 100021 dist 5.95 m; defused t=715.69 tick 42601 = 299 ticks / 4.98 s. 9 starts preceded it.
+   All three holds are exactly 299 ticks (required 300) = ~60 ticks/s.
+7) CT convergence differs materially from the 2026-12-04 gen1026 observation (review 838: 9 CT NPCs stayed 27.9-133 m away). npc.objective-context team 0, t<900: 1063 samples; 288 at_objective=true; 319 can_defuse=true; min distance 0.35 m; eligibility defuse_eligible=319, objective_state_not_actionable=572, outside_defuse_range=172. Team 1: 818 samples, plant_eligible=14.
+8) Tick rate in the FCS segment: 1845 performance.server-tick-window rows; mean 60.2, median 60, p90 61, max 62, min 1; 1792/1845 >=59 ticks/s; 2 <=10. npc_max_ms >100 in 7/1845 windows (max 2244.6). players=1 in 1079 windows, 0 in 766. The fixed-60 Hz expectation is essentially met here, contrary to the gen953-957 (22.34 ticks/s) and gen803-805 (20-48 ticks/s in player-present windows) runs; occasional NPC-phase spikes remain.
+9) Movement/combat load in the FCS segment: npc.stuck-episode 1734 (~120/min over ~865 s), movement-progress-failed 379, nav-plan-failed 635, nav-objective-fallback 216, stuck-recovery 129, area-escape 173, kill.reward 214, server.damage.applied 1458, npc.death 182, grenade-thrown 986, team-report 332, movement-metric 8874. npc.dash is 0 by that event name (dash activity appears under npc.technique, 64,638 rows), so dash counts are not comparable to older journals by event name.
+
+INFERENCE / UNCERTAINTY
+- Confidence is high in the recorded events themselves: defuse holds are all 299 ticks, round.result lands on the defused tick, and the accounting closes (7 plant-starts = 4 planted + 3 interrupted; 4 planted = 1 exploded + 3 defused; 28 starts = 24 interrupted + 3 defused + 1 open at segment end, the 639.88 start cut by the explosion).
+- This is the first retained FCS objective journal since review 890 and it directly satisfies the CT-NPC-defuse clause of the acceptance (objective.defuse-start and objective.defused by CT NPCs) on generation 1088 at ~60 Hz with 3 completions. The previous "acceptance unverifiable from retained artifacts" state is partially lifted.
+- It is NOT current-source proof: gen1088 vs published gen1092; run.json does not name the FCS server and carries a stale mode field; the journal is a client-01 file with embedded server events; source_generation=5 is a dev-loop counter, not a game revision; and the FCS segment is ~15 min of a 4-hour run.
+- Site coverage is still one-sided: all 4 plants are site B. Site A is not demonstrated in this journal.
+- The defuse hold is still fragile: 24 releases vs 28 starts; round 3 needed 14 starts and round 8 needed 9. Starts often occur at 5.7-6.0 m, at the 6.0 m interaction edge (round 3 released at 5.99 m with 287 progress). The event has no release-cause field, so the 24 releases cannot all be classified as range exit vs death vs other from this data alone.
+- The ~60 Hz here vs ~22-24 Hz on gen953-957 is a run/generation difference; I cannot attribute it to a specific change without a controlled pair.
+
+CONTRARY EVIDENCE
+- T-side plant rate is better than gen953-957 (4 plants in 9 completed rounds vs 2 in 13) but still not "T plants every round"; 5 rounds ended by CT time with no plant.
+- Review 713's gen900 site-A CT defuse and review 838's human-CT defuse remain review-text only (journals pruned); this run does not re-demonstrate site A.
+- Movement/stuck acceptance is not met: 1734 stuck episodes in ~14.4 min, not per-actor normalized here.
+- Review 890's zero-objective-evidence finding was accurate when made; the new journal appeared after it, so this is new evidence rather than a contradiction.
+
+NEXT DISCRIMINATING CHECK
+One pinned FCS/dust2cyberiav4 run on the current published generation (>=1092), requested through the root dev-loop, with an authoritative server journal that run.json names by pid/map/mode/generation (issue-b396205aaecf), retained/pinned against pruning: per round, plants on BOTH sites -> defuse-start -> objective.defused; per attempt the operator's sampled distance through the hold (to classify every release); the defuser's own damage/death; performance.server-tick-window; per-actor stuck/movement metrics. Success = >=1 completion on site A and >=1 on site B, no release while the defuser is alive and inside 6.0 m for the required ticks, achieved tick rate >=59/s during every completion, inside-range/non-death release share <10%. Re-point fcs-objective-correction's proof to that journal with the exact npc source hash and persist a measure-events report.
+
+brain_check build_resource_gaps: 3 gaps this sync (game-dll-20261206T232010791995Z-a00735, ...T231149637884Z-769fb1, ...T224923970688Z-8a8000), each missing matched_prebuild_resource_baseline / host_commit_charge_and_limit / journal_aligned_live_mode_workload_and_frame_tick_metrics. All three gap_keys are already recorded in issue-136d4553ff92 and issue-b9edd402e658, so I appended no duplicate. Missing sample is unknown, never zero; no host-pressure inference is drawn here.
+
+VERDICT: evidence (newest retained FCS objective journal, gen1088, 2026-12-06: 10 round starts, 4 site-B plants, 3 CT NPC defuse completions at 299 ticks/~60 Hz each, CT won 8/9 rounds; not completion because it is not current generation 1092, has no site-A plant, no authoritative server identity in run.json, a fragile hold with 24 releases, movement/stuck acceptance unmet, and the structured proof is still stale/unproven). Human visual review not performed.

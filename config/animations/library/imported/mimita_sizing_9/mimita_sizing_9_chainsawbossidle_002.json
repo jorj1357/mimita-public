@@ -1,0 +1,352 @@
+{
+  "version": 2,
+  "clips": {
+    "mimita_sizing_9_chainsawbossidle_002": {
+      "durationTicks": 60,
+      "loop": true,
+      "keyframes": [
+        {
+          "tick": 0,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.59,
+                2.25,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.56,
+                -0.08,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.98,
+                2.23,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.01,
+                0.01
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.98,
+                2.23,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.47,
+                -0.41,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.95,
+                -0.4,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        },
+        {
+          "tick": 5,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.6,
+                2.24,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.98,
+                -0.11,
+                0.16,
+                0.0
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.56,
+                -0.08,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.99,
+                2.22,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.01,
+                0.01
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                1.0,
+                2.21,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.47,
+                -0.41,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.95,
+                -0.4,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        },
+        {
+          "tick": 29,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.7,
+                2.12,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.89,
+                -0.37,
+                0.22,
+                -0.13
+              ],
+              "scale": [
+                1.02,
+                1.03,
+                1.05
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.61,
+                -0.18,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                1.12,
+                2.01,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.01,
+                -0.01
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                1.16,
+                1.98,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.02,
+                -0.02
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.47,
+                -0.41,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.95,
+                -0.4,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        },
+        {
+          "tick": 59,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.59,
+                2.25,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.69,
+                0.16,
+                -0.16
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.56,
+                -0.08,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.98,
+                2.23,
+                -0.33
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.01,
+                0.01
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.98,
+                2.23,
+                0.28
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.47,
+                -0.41,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.06,
+                -0.06
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.95,
+                -0.4,
+                0.29
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

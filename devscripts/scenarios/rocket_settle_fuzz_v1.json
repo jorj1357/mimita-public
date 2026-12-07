@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "rocket_settle_fuzz_v1",
-  "description": "Seeded controlled-state settling regression. The first-update vehicle.fuzz.gate event records whether the seed, controlled initial state and profile reached the vehicle owner. Attempt 1 must start promptly from the configured position, orientation, linear velocity, and angular velocity; later attempts repeat that state with the same per-kick seeded recovery controls. The scenario observes attempt 18 only after proving attempt 1, avoiding long waits when the probe gate is absent. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail, or partial upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
+  "description": "Seeded passive settling regression. The explicit position, orientation, linear velocity and angular velocity are the complete initial state; the server is the only verdict owner, and the probe applies no recovery controls. Seed 7 replays the state captured from an observed stable-side failure. A supported rest is classified after 30 consecutive 120 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail, or partial-upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
   "launch": {
     "launch_mode": 65,
     "map": "rl_arena",
@@ -27,7 +27,8 @@
       "id": "probe_gate",
       "wait_for_event": "vehicle.fuzz.gate",
       "where": {
-        "vehicle_id": 1
+        "vehicle_id": 1,
+        "simulation_role": "server_authoritative"
       },
       "timeout_seconds": 15
     },
@@ -35,7 +36,9 @@
       "id": "first_attempt",
       "wait_for_event": "vehicle.drop.fuzz",
       "where": {
-        "attempt_index": 1
+        "attempt_index": 1,
+        "simulation_role": "server_authoritative",
+        "control_mode": "passive"
       },
       "timeout_seconds": 10
     },
@@ -43,7 +46,9 @@
       "id": "observe",
       "wait_for_event": "vehicle.fuzz.report",
       "where": {
-        "attempt_index": 18
+        "attempt_index": 1,
+        "simulation_role": "server_authoritative",
+        "control_mode": "passive"
       },
       "timeout_seconds": 180
     }
@@ -51,148 +56,149 @@
   "assertions": [
     {
       "type": "event_present",
-      "event": "vehicle.fuzz.gate"
+      "event": "vehicle.fuzz.gate",
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative"}
     },
     {
       "type": "event_field_equals",
       "event": "vehicle.fuzz.gate",
-      "where": {
-        "vehicle_id": 1
-      },
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative"},
       "field": "enabled",
       "equals": true
     },
     {
       "type": "event_field_equals",
       "event": "vehicle.fuzz.gate",
-      "where": {
-        "vehicle_id": 1
-      },
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative"},
       "field": "seed",
       "equals": 7
     },
     {
       "type": "event_field_equals",
       "event": "vehicle.fuzz.gate",
-      "where": {
-        "vehicle_id": 1
-      },
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative"},
       "field": "initial_state_valid",
       "equals": true
     },
     {
       "type": "event_field_equals",
       "event": "vehicle.fuzz.gate",
-      "where": {
-        "vehicle_id": 1
-      },
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative"},
       "field": "profile_available",
       "equals": true
     },
     {
+      "type": "event_field_equals",
+      "event": "vehicle.fuzz.gate",
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative"},
+      "field": "control_mode",
+      "equals": "passive"
+    },
+    {
       "type": "event_present",
-      "event": "vehicle.drop.fuzz"
+      "event": "vehicle.drop.fuzz",
+      "where": {"attempt_index": 1, "simulation_role": "server_authoritative", "control_mode": "passive"}
     },
     {
       "type": "event_field_equals",
       "event": "vehicle.drop.fuzz",
-      "where": {
-        "attempt_index": 1
-      },
-      "field": "attempt_index",
-      "equals": 1
-    },
-    {
-      "type": "event_field_equals",
-      "event": "vehicle.drop.fuzz",
-      "where": {
-        "attempt_index": 1
-      },
+      "where": {"attempt_index": 1, "simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "seed",
       "equals": 7
     },
     {
       "type": "event_field_equals",
       "event": "vehicle.drop.fuzz",
-      "where": {
-        "attempt_index": 1
-      },
+      "where": {"attempt_index": 1, "simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "controlled_initial_state",
       "equals": true
     },
     {
+      "type": "event_present",
+      "event": "vehicle.physics.tick",
+      "where": {"vehicle_id": 1, "simulation_role": "server_authoritative", "fuzz_attempt_index": 1, "fuzz_age_ticks": 0}
+    },
+    {
       "type": "event_field_last_at_least",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "attempt_index",
-      "value": 18
+      "value": 1
     },
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "upright_partial_rests",
       "value": 0
     },
     {
       "type": "event_count_at_most",
       "event": "vehicle.fuzz.timeout",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "maximum": 0
     },
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "side_rests",
       "value": 0
     },
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "tilted_rests",
       "value": 0
     },
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "nose_rests",
       "value": 0
     },
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "tail_rests",
       "value": 0
     },
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.fuzz.report",
+      "where": {"simulation_role": "server_authoritative", "control_mode": "passive"},
       "field": "escapes",
       "value": 0
     }
   ],
   "timeout_seconds": 180,
-  "expected_behavior": "Seeded controlled-state settling regression. The vehicle.fuzz.gate event must show the seed, controlled initial state and profile are available. Attempt 1 then starts from the configured position, orientation, linear velocity and angular velocity; later attempts repeat that state with the same per-kick seeded recovery controls. The scenario observes attempt 18 only after the first controlled drop is proven. A supported rest is classified after 30 consecutive 60 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail or partial-upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
+  "expected_behavior": "One server-authoritative passive attempt starts from the exact configured position, orientation, linear velocity, and angular velocity with seed 7. The probe applies no randomized recovery inputs, and network client input/pose is ignored while the probe owns the car. A supported rest is classified after 30 consecutive 120 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail, or partial-upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
   "seed": 7,
   "initial_state": {
-    "kind": "controlled_edge_settling",
+    "kind": "observed_stable_side_rest",
     "position_m": [
-      0.0,
-      0.0,
-      3.0
+      0.6719900965690613,
+      -0.2605322003364563,
+      0.43428152799606323
     ],
     "orientation_xyzw": [
-      0.0,
-      0.38268343,
-      0.0,
-      0.92387953
+      -0.6331615447998047,
+      -0.2965153455734253,
+      -0.3021647036075592,
+      -0.6479827761650085
     ],
     "linear_velocity_mps": [
-      0.0,
-      0.0,
-      0.0
+      -0.00573155889287591,
+      0.004792735446244478,
+      -0.0004127272986806929
     ],
     "angular_velocity_radps": [
-      0.0,
-      0.0,
-      0.0
+      -0.011056468822062016,
+      -0.013219833374023438,
+      0.00002818733628373593
     ]
   }
 }

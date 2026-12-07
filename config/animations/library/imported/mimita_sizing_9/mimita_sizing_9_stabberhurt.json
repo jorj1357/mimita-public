@@ -1,0 +1,268 @@
+{
+  "version": 2,
+  "clips": {
+    "mimita_sizing_9_stabberhurt": {
+      "durationTicks": 60,
+      "loop": false,
+      "keyframes": [
+        {
+          "tick": 0,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                -2.47,
+                0.54,
+                -0.17
+              ],
+              "rotationQuaternionWxyz": [
+                0.49,
+                -0.33,
+                -0.59,
+                0.55
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            "torso": {
+              "translation": [
+                -1.78,
+                0.03,
+                -0.1
+              ],
+              "rotationQuaternionWxyz": [
+                0.65,
+                -0.63,
+                -0.42,
+                0.11
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                -2.15,
+                0.2,
+                -0.3
+              ],
+              "rotationQuaternionWxyz": [
+                0.69,
+                -0.67,
+                0.0,
+                -0.28
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                -2.66,
+                0.25,
+                -0.19
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.6,
+                0.03,
+                -0.33
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                -0.95,
+                -0.06,
+                0.22
+              ],
+              "rotationQuaternionWxyz": [
+                0.65,
+                -0.55,
+                -0.49,
+                0.21
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                -1.09,
+                -0.1,
+                -0.07
+              ],
+              "rotationQuaternionWxyz": [
+                0.73,
+                -0.65,
+                -0.22,
+                -0.04
+              ]
+            }
+          }
+        },
+        {
+          "tick": 20,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.09,
+                0.43,
+                0.04
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                0.19,
+                -0.19
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.17,
+                0.11,
+                0.04
+              ],
+              "rotationQuaternionWxyz": [
+                0.68,
+                -0.68,
+                0.19,
+                -0.19
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                0.58,
+                0.53,
+                -0.15
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.04,
+                -0.04
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                0.78,
+                0.46,
+                0.17
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.7,
+                0.01,
+                0.08
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                -0.31,
+                -0.21,
+                0.19
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                -0.1,
+                0.1
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                -0.4,
+                -0.18,
+                -0.07
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.05,
+                -0.05
+              ]
+            }
+          }
+        },
+        {
+          "tick": 59,
+          "interp": "smooth",
+          "parts": {
+            "head": {
+              "translation": [
+                1.25,
+                0.95,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.0,
+                0.0
+              ]
+            },
+            "torso": {
+              "translation": [
+                0.69,
+                0.4,
+                0.0
+              ],
+              "rotationQuaternionWxyz": [
+                0.7,
+                -0.7,
+                0.1,
+                -0.1
+              ]
+            },
+            "leftArm": {
+              "translation": [
+                1.07,
+                0.79,
+                -0.11
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.03,
+                0.03
+              ]
+            },
+            "rightArm": {
+              "translation": [
+                1.06,
+                0.77,
+                0.08
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.02,
+                0.02
+              ]
+            },
+            "leftLeg": {
+              "translation": [
+                0.44,
+                -0.07,
+                0.12
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                -0.01,
+                0.01
+              ]
+            },
+            "rightLeg": {
+              "translation": [
+                0.32,
+                -0.03,
+                -0.12
+              ],
+              "rotationQuaternionWxyz": [
+                0.71,
+                -0.71,
+                0.01,
+                -0.01
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

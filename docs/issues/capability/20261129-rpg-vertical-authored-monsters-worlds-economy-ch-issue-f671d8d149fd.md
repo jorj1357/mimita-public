@@ -648,3 +648,49 @@ IN-WORLD ANIMATION PREVIEW ACTOR PROVEN (gen 935, runtime 20261130_063451). MapE
 ### 2026-11-30T15:25:53.486Z — anim-attack-editor
 
 ATTACK TIMELINE EDITOR PROVEN (gen 945, runtime 20261130_152233_anim-attack-proof). New src/combat/attack-definition.{h,cpp}: phases windup/active/recovery/return + bounded active sphere tracks (id, actor-relative centre, radius, active window), validated and atomically saved to config/attacks/<avatar>/<attack>.json. Editor: attack_edit/attack_phase/attack_sphere_add|remove|center|radius|window/attack_save|attack_reload commands and a panel block with the same methods. Non-damaging in-world preview draws active spheres at the scrub tick on the preview actor and logs attack.preview.sphere at 1 Hz. Evidence: attack.phase.edited active=10 total=36; sphere center [0,0,1.5] radius 0.6 window [0,10]; attack.saved content_hash 21a0c6f5461c950b981cbc7c53f25eaa13f6b227fe6de19f06e76e826ff3239c; scrub tick 8 -> attack.preview.sphere active_phase=true drawn_spheres=1. evidence-6cc1b575abab, task-proof-a49b204ab5fb. NOT done: server consumption/real damage from attack definitions; per-phase body/weapon pose tracks inside the definition; override-aware marker retiming; test-run blocker issue-32c0f38eb701. Changelog: docs/changelog/2026-11-30/20261130_1530-attack-timeline-editor.md
+
+## Review (pass)
+
+### 2026-12-07T04:29:12.522Z — codex-rpg-audit
+
+Reviewer: codex-rpg-audit
+
+Current checkout audit (2026-12-06): mode picker registration exists at config/onlinemodes.json (rpg_goblin -> goblin_test), but config/gamemodes/goblin_test.json is a RED vs BLUE roster test, not a persistent open-world RPG; maps are mimita-duels-map-v3, atdm, funworld, dust2cyberiav4. Search of config/maps returned no grassland/RPG map (only funworld3.json and connected_world.json match the broad map/world filename search). NPC kill reward decision is emitted from src/network/server-gamemode.cpp authoritative kill handler as kill.reward; account-stat persistence consumes defaults in src/persistence/persistence-queue.cpp, not RpgProfileStore. RPG profile src/rpg/rpg-profile-store.{h,cpp} has gold/xp/playtime/items and local queued save/load; src/terminal/rpg-profile-commands.cpp exposes manual data_profile/data_save/data_load/data_status. It defaults to zero-valued state and no gameplay kill or purchase path mutates it. Shop-pad touch handling in src/network/server-gamemode.cpp evaluates tool unlock pads; funworld3.json has a shop-tagged pad and shotgun pad, but no catalog purchase UI or NPC merchant. Inventory spec exists at docs/specs/gui/inventory.md, but no RPG shop integration is demonstrated. Shared dev-loop had unrelated visible server run 20261206_231347 on vehicle_freeplay, no clients; latest published executable marked stale and loop idle waiting for explicit build, so it was preserved and no build/runtime changes were attempted. Prior generation-924 evidence in docs/changelog/2026-11-29/20261129_234145-rpg-profile-save-and-sync-proof.md proves explicit local test save/load across process restart and small-session profile sync, not startup auto-load, RPG kill rewards, or shop purchases. Existing primitives exist, but the combined grassland spawn + kill/reward into world profile + shop purchase + automatic save/rejoin loop is not implemented or currently runtime-proven. Further work is multi-owner behavior work and needs a staged spec-backed build/runtime sequence; a label-only/config-only change would misrepresent playability.
+
+## Context
+
+### 2026-12-07T04:31:07.424Z — codex-rpg-audit
+
+reproduction: Current audit: select RPG - Goblin Test from community modes; its config is RED-vs-BLUE roster on existing competitive maps. The live loop currently runs unrelated vehicle_freeplay; no RPG launch was made.
+expected_behavior: A selectable free RPG mode starts a grasslands world, awards host-confirmed NPC kill rewards into that player's world profile, supports purchasing gear, and restores it on leave/rejoin.
+acceptance: Pinned visible run records mode/map, initial profile, goblin/thief spawn, kill reward mutation, shop purchase, save/rejoin restored revision; separate human visual acceptance.
+paths: ['config/onlinemodes.json', 'config/gamemodes/goblin_test.json', 'config/maps/funworld3.json', 'src/rpg/rpg-profile-store.cpp', 'src/terminal/rpg-profile-commands.cpp', 'src/network/server-gamemode.cpp', 'src/persistence/persistence-queue.cpp']
+evidence: {'text': 'Source/config audit 2026-12-07T04:29Z; focused registry/config link assertion passed; gamemode_json_sync --check reports repository-wide 24 config issues and none for goblin_test; latest live dev-loop state is unrelated vehicle_freeplay run 20261206_231347, artifact marked stale; historical profile restart proof generation 924/run 20261130_030312.'}
+risk: Must preserve existing profile owner and authoritative kill/purchase path; no label-only config should claim RPG behavior. Current live server belongs to unrelated vehicle work and must not be replaced.
+proof_expectation: Build and run the exact current generation using root dev-loop; require profile/reward/shop/save events in per-process journals and visible human review.
+context_id: ctx-2f722d427875
+
+## Context
+
+### 2026-12-07T08:51:08.938Z — codex-rpg-editor-path
+
+reproduction: Use the dashboard launch-mode picker, select existing launch profile 77 (RPG goblin mode - atdm), then choose Launch latest stable; after the client is in gameplay, enter mapeditor 1. Current profile is on shared map atdm and is not a safe grasslands authoring target.
+expected_behavior: One dev-loop action starts the RPG mode on its own grasslands project/map and opens Map Editor bound to that exact active map, so edits save to the RPG world only.
+acceptance: Dashboard preset launch reports mode rpg_goblin and map rpg_grasslands; client startup opens mapeditor 1 after gameplay is loaded; Map Editor status shows rpg_grasslands; save/autosave updates that project's map, not atdm; server/client share the same mode and map identity.
+paths: ['devscripts/dev-loop.py', 'devscripts/dev-launch-modes.json', 'config/gamemodes/goblin_test.json', 'config/maps', 'src/mapeditor/map-editor-commands.cpp', 'src/mapeditor/map-editor-projects.cpp', 'docs/specs/dev-loop/launch-feedback.md', 'docs/specs/entity-editor/entity-editor.md']
+evidence: {'text': 'Read-only source/config audit 2026-12-07: devscripts/dev-loop.py dashboard picker sends set-launch-mode at lines 9048-9061 and Launch latest uses selected launch mode; devscripts/dev-launch-modes.json profile 77 targets rpg_goblin/goblin_test on atdm; net_mode.cpp documents --startup-command runs once after gameplay loads; Map Editor command supports create/clone/open/list, v1 edits the active server map and Ctrl+S/autosave persists it. No grasslands map/project or editor launch profile exists; current dev-loop status is not running, selected mode 79, published artifact stale.'}
+risk: Do not edit atdm or any other shared map for RPG content. Server/client map id and project ownership must resolve to the same isolated RPG map.
+proof_expectation: Use root dev-loop with a current artifact and pinned visible run; verify launch report, server/client network.mode.start, mapeditor status, saved project revision/path, and a fresh reopen. Human visual check of the editor and authored map remains separate.
+context_id: ctx-e3b19a4afefc
+
+## Agent suggestion
+
+### 2026-12-07T08:51:09.268Z — codex-rpg-editor-path
+
+2026-12-07 launch-to-editor continuation: dev-loop already exposes a persistent launch-mode picker (devscripts/dev-loop.py around lines 9048-9061) plus Launch latest stable, and profile 77 selects pg_goblin / goblin_test on tdm (devscripts/dev-launch-modes.json lines 1076-1087). Map Editor already accepts mapeditor create|clone|open|list, binds to the active server map, and saves active map data (src/mapeditor/map-editor-commands.cpp, docs/specs/entity-editor/entity-editor.md). Smallest correct bridge: create an isolated RPG grasslands map/project id; allow it for the RPG mode; add one launch profile with server mode+map and client --startup-command mapeditor 1 (supported after gameplay loads); expose/select that profile in the existing dashboard picker and use the existing launch button. Do not point this at atdm: that would edit a map shared by other modes. Acceptance must pin mode+map, show Map Editor status on the same project id, save/reopen the authored project, and preserve the server/client identity. This is the path; the map/project and launch profile are not yet present.
+
+## Agent suggestion
+
+### 2026-12-07T08:53:11.746Z — codex-rpg-editor-path
+
+Correction to the prior continuation entry: the canonical launch mode id is rpg_goblin, the gamemode id is goblin_test, and the current test map id is atdm. A text-rendering escape corrupted two tokens in that entry; these plain-text ids supersede the malformed render.

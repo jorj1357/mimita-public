@@ -105,29 +105,43 @@ decide whether a gameplay hit is accepted.
 
 ### Batch inventory and export
 
-For `C:\important\quiet\blender-projects\mimita sizing 6.blend`, inventory
-the source without changing it:
+Inventory any source `.blend` without changing it. `--source-id` gives each
+source a separate manifest and output directory; it defaults to the historical
+`mimita_sizing_6` value for backwards compatibility:
 
 ```powershell
-py tools/mimita_animation_batch.py --blend "C:\important\quiet\blender-projects\mimita sizing 6.blend" --inventory
+py tools/mimita_animation_batch.py --blend "C:\important\quiet\blender-projects\mimita sizing 9.blend" --source-id mimita_sizing_9 --inventory
 ```
 
-Review `config/animations/imports/mimita_sizing_6.json`. Each entry records
+Review `config/animations/imports/<source-id>.json`. Each entry records
 the exact Blender collection path, rig root, six body-part objects and assigned
 Actions, frame range, clip ID, loop choice, and output path. Only `ready`
 entries export; `review`, `skip`, and `unsupported` entries remain in the
 manifest. Re-inventorying preserves reviewed decisions for unchanged rigs.
+Outputs remain isolated at
+`config/animations/library/imported/<source-id>/<clip-id>.json`; importing a
+source MUST NOT replace clips from another source. A batch manifest MUST keep
+every discovered rig visible, including rigs that cannot yet be exported.
 
 ```powershell
-py tools/mimita_animation_batch.py --blend "C:\important\quiet\blender-projects\mimita sizing 6.blend" --export
+py tools/mimita_animation_batch.py --blend "C:\important\quiet\blender-projects\mimita sizing 9.blend" --source-id mimita_sizing_9 --export
 py devscripts/animation_json_check.py
 ```
 
 Use `--only plrOrigin.098` for one rig and `--replace` to update an approved
-export. The checker verifies ready manifest entries, avatar states, and weapon
+export. Repeating `--only` selects multiple roots. When used with `--inventory`,
+the full source remains visible and unselected roots are marked `skip` with an
+explicit selection reason; this lets the same manifest describe a focused
+monster batch without hiding the rest of the Blender file. Pass the same root
+selection to `--export`. The checker verifies ready manifest entries, avatar states, and weapon
 action references. The batch exporter uses the interactive exporter's rest-pose
 calibration and root-motion rejection rules. Five boomer rigs remain held for
 review because their root basis differs from the calibrated humanoid basis.
+The batch inventory MUST report a root-basis mismatch as `review` before export
+rather than attempting an uncalibrated conversion. A monster clip MUST NOT be
+added to an avatar profile until its own model rest pose and runtime playback
+have been checked. Sound, weapon, and hitbox configuration belongs to the
+monster/weapon owners and is not inferred from animation JSON.
 
 ## Proposed asset organization
 
@@ -537,12 +551,36 @@ Action per part in v1; atomic validation/write; shared registry available to
 player, NPC, server actions, and future object consumers. `Dense every tick` is
 the opt-in mode and stores Blender's evaluated pose on each 60 Hz tick.
 
-**OPEN:** runtime normalization reuse; shared server/client clip discovery;
+**OPEN:** per-monster rest-reference calibration; runtime normalization reuse;
+shared server/client clip discovery;
 server/client use of phase markers for combat timing; Blender-version support;
 visual parity across supported pivots; non-60 FPS resampling; whether live edits
 replace a running action's revision or apply on its next start; scale policy;
-future armature/skinning and root-motion support. A graphical Blender add-on,
-batch export, and no-Blender retargeting remain possible later extensions.
+future armature/skinning and root-motion support. A graphical Blender add-on
+and no-Blender retargeting remain possible later extensions; source-specific
+batch inventory/export is the supported repeatable path.
+
+### 2026-12-07 — Isolate Blender monster imports by source
+
+Decision: give each source `.blend` a caller-selected `source-id`, store its
+manifest and exported clips in that source's own paths, and retain all discovered
+rigs in the manifest. Export only rigs that pass the existing part, rest-pose,
+and basis checks. Mark mismatched monster bases for review; do not force a
+conversion or wire clips into avatar profiles before matching the monster GLB
+and runtime pose are verified. Animation JSON alone does not define sounds,
+weapon stats, or hitboxes.
+
+Rationale: the user asked to export all monster animations from the latest
+Blender file (`ctx-2c8b55b68372`, `issue-080f9d15a74f`). Source-specific paths
+prevent accidental overwrite, and the existing exporter explicitly rejects a
+non-calibrated root quaternion. This preserves valid output while making every
+unexportable rig visible for the next calibration step.
+
+Falsifiable check: inventorying `mimita sizing 9.blend` creates
+`config/animations/imports/mimita_sizing_9.json` without changing the existing
+`mimita_sizing_6.json`; each ready entry exports only under
+`library/imported/mimita_sizing_9/`, and `animation_json_check.py` accepts the
+produced files while the manifest still lists review/unsupported entries.
 
 ## Acceptance outline
 

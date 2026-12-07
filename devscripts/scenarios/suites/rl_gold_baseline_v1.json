@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "id": "rl_gold_baseline_v1",
+  "description": "Rocket League freeplay regression suite. Every listed scenario is an existing rocket_* scenario on rl_arena; the suite groups them by the visible behavior they guard so one command can run, record, and compare them together.",
+  "created_utc": "2026-12-06T23:50:00Z",
+  "map": "rl_arena",
+  "issue": "issue-52c98d955e08",
+  "acceptance": "candidate baseline: a PASS verdict is objective scenario evidence, not human feel acceptance. Human acceptance of the pinned route remains on issue-52c98d955e08.",
+  "scenarios": [
+    {
+      "id": "rocket_airroll_dir_v1",
+      "behavior": "air-control",
+      "guards": "air roll and yaw rotate the way the stick points; no air-control mismatch"
+    },
+    {
+      "id": "rocket_jump_airroll_v1",
+      "behavior": "air-control",
+      "guards": "jump plus air roll keeps a controlled attitude"
+    },
+    {
+      "id": "rocket_input_rotation_v1",
+      "behavior": "air-control",
+      "guards": "pitch, yaw, and roll inputs map to the expected car rotation"
+    },
+    {
+      "id": "rocket_dodge_360_v1",
+      "behavior": "air-control",
+      "guards": "a full dodge completes its rotation without losing the car"
+    },
+    {
+      "id": "rocket_dodge_cancel_v1",
+      "behavior": "air-control",
+      "guards": "dodge cancel slows spin without reversing it or snapping"
+    },
+    {
+      "id": "rocket_boost_smooth_v1",
+      "behavior": "air-control",
+      "guards": "boost acceleration is smooth and does not add stray rotation"
+    },
+    {
+      "id": "rocket_ground_tilt_v1",
+      "behavior": "ground-and-landing",
+      "guards": "ground driving keeps a stable supported attitude"
+    },
+    {
+      "id": "rocket_landing_flat_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a wheels-first flat landing settles without rebound"
+    },
+    {
+      "id": "rocket_landing_tilted_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a tilted landing settles onto a legal support face"
+    },
+    {
+      "id": "rocket_no_underground_v1",
+      "behavior": "ground-and-landing",
+      "guards": "the car never ends below the arena floor"
+    },
+    {
+      "id": "rocket_wall_ceiling_v1",
+      "behavior": "wall-and-ceiling",
+      "guards": "wall climb, ceiling contact, and release keep support without penetration or jitter"
+    },
+    {
+      "id": "rocket_ball_hit_v1",
+      "behavior": "ball",
+      "guards": "a car-to-ball contact is observed and the ball responds"
+    },
+    {
+      "id": "rocket_ballcam_v1",
+      "behavior": "ball",
+      "guards": "ball camera follows the ball without losing the car"
+    },
+    {
+      "id": "rocket_goal_curve_v1",
+      "behavior": "ball",
+      "guards": "a curved shot into the goal scores without leaving the world"
+    },
+    {
+      "id": "rocket_rigidbody_settle_v1",
+      "behavior": "settling",
+      "guards": "a controlled box and car settle on a face, not an edge"
+    },
+    {
+      "id": "rocket_rigidbody_settle_perturbed_v1",
+      "behavior": "settling",
+      "guards": "a perturbed edge settle recovers to a face"
+    },
+    {
+      "id": "rocket_settle_fuzz_v1",
+      "behavior": "settling",
+      "guards": "seeded random kicks always end in a legal wheel or roof rest"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ are exported; ambiguous and unsupported rigs remain visible in the manifest.
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -35,7 +36,10 @@ def parse_args():
     group.add_argument("--inventory", action="store_true")
     group.add_argument("--export", action="store_true")
     parser.add_argument("--blender", default=DEFAULT_BLENDER)
-    parser.add_argument("--only", action="append", default=[], help="Export only this rig root")
+    parser.add_argument("--source-id", default=SOURCE_ID,
+                        help="Safe filename/path ID for this source (default: mimita_sizing_6)")
+    parser.add_argument("--only", action="append", default=[],
+                        help="Select this rig root for inventory/export; repeat for multiple roots")
     parser.add_argument("--replace", action="store_true", help="Replace this source's existing clip outputs")
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -104,9 +108,19 @@ def inventory(bpy, blend):
         used_ids.add(clip_id)
         if len(source_paths) != 1 and status == "ready":
             status, reason = "review", "rig belongs to multiple collections"
+        basis = [float(value) for value in root.rotation_quaternion]
+        expected_basis = (math.sqrt(0.5), -math.sqrt(0.5), 0.0, 0.0)
+        basis_distance = min(
+            math.sqrt(sum((a - b) ** 2 for a, b in zip(basis, expected_basis))),
+            math.sqrt(sum((a + b) ** 2 for a, b in zip(basis, expected_basis))),
+        )
+        if status == "ready" and basis_distance > 1e-3:
+            status = "review"
+            reason = "rig root quaternion does not match the calibrated default-player basis"
         entries.append({
             "status": status, "reason": reason, "collection_paths": source_paths,
             "rig_root": root.name, "parts": parts, "frame_range": frame_range,
+            "root_basis_quaternion_wxyz": basis,
             "clip_type": "generic", "clip_id": clip_id,
             "loop": any(token in source_name.lower() for token in
                         ("idle", "walk", "run", "sprint", "crouched", "defend")),
@@ -236,6 +250,10 @@ def export_entries(bpy, manifest, only=(), replace=False):
 
 def main():
     args = parse_args()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", args.source_id):
+        raise SystemExit("--source-id must use 1-64 lowercase letters, numbers, '_' or '-' and start with a letter or number")
+    global SOURCE_ID
+    SOURCE_ID = args.source_id
     blend = os.path.abspath(args.blend)
     if not os.path.isfile(blend):
         raise SystemExit("Blender source file not found: " + blend)
@@ -246,7 +264,8 @@ def main():
             raise SystemExit("Blender executable not found: " + args.blender)
         mode = "--inventory" if args.inventory else "--export"
         command = [args.blender, "--background", blend, "--python", os.path.abspath(__file__),
-                   "--", "--blend", blend, mode, "--blender", args.blender]
+                   "--", "--blend", blend, mode, "--blender", args.blender,
+                   "--source-id", args.source_id]
         for root in args.only:
             command.extend(("--only", root))
         if args.replace:
@@ -255,7 +274,14 @@ def main():
         raise SystemExit(result.returncode)
 
     if args.inventory:
-        data = preserve_reviewed_entries(inventory(bpy, blend), manifest_path())
+        data = inventory(bpy, blend)
+        if args.only:
+            selected = set(args.only)
+            for entry in data["entries"]:
+                if entry["rig_root"] not in selected:
+                    entry["status"] = "skip"
+                    entry["reason"] = "excluded by --only selection"
+        data = preserve_reviewed_entries(data, manifest_path())
         write_manifest(manifest_path(), data)
         counts = {status: sum(e["status"] == status for e in data["entries"])
                   for status in ("ready", "review", "skip", "unsupported")}

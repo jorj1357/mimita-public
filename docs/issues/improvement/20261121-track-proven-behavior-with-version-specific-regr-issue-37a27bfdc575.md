@@ -99,3 +99,9 @@ Proposal: add a read-only coordinator report/guard that, for every open or in_re
 Measurable target: on the current DB, count(open behavior tasks with zero proof rows and zero exemption) = 0 (currently at least these 3 latejoin tasks are in that state), and count(proof rows pruned while their task is still open) = 0.
 
 Smallest experiment: implement only the read-only `proof status --open-tasks` report (no build, no source change to gameplay), run it once against the current DB, and record the baseline count plus the affected task ids in this issue. If the baseline confirms the 3 latejoin tasks, that is sufficient evidence to justify a follow-up prune-guard.
+
+## Agent suggestion
+
+### 2026-12-06T23:43:18.685Z — plan-infra-evidence
+
+2026-12-06 RL best-yet evidence (ctx-7156ae6260ee, review appended to issue-52c98d955e08): a baseline must pin config hashes, not only source paths. Commit 2e2d3ecf ('best performance so far') changed config/video-settings.json fullscreen 0->6 and config/movement/movement-source.json dash_grace_seconds 1.0->0.2 alongside diagnostics; a source-path-only fingerprint would not mark the RL baseline stale for those. Proposed smallest addition to this ledger: a 'human-accepted baseline' record type that stores EXE build id, DLL generation, map/mode, controller/deadzone settings, and hashes of the vehicle profile JSON, movement-source, and video-settings, plus the recorded input route id; any hash change marks the baseline stale for review. Falsifiable check: record a baseline, change one value in movement-source.json, and confirm the baseline becomes stale before any new completion claim. Also propose one editor smoke bucket each (map/code/audio/video/doc/anim: open fixture -> deterministic edit -> save -> reload -> semantic equal, plus one mutated fixture that must fail) tracked here. No duplicate state should be invented: reuse proof tasks and stale reporting.

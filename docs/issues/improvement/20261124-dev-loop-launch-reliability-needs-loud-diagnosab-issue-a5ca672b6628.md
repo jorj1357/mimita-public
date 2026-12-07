@@ -73,3 +73,23 @@ Smallest experiment: surface the existing `dev-loop.instance.exited` (role/pid/e
 ### 2026-11-27T23:25:55.992Z — map-editor-freeze-payload-crash
 
 Related runtime evidence: run 20261127_230430 client-02 journal reached network.mode.active for Payload on mimita-pipes, but logged 11,290 game.frame.render-failed records (HostResult::InternalError) over roughly 46 seconds. HostRuntime catches render exceptions and discards their messages; crash-handler writes a text report/minidump but emits no terminal process.crash event into MIMITA_EVENTS_FILE. Proposed a flushed, crash-safe process.crash JSONL record containing the exception code/address, report/minidump paths and write outcomes, run/build/instance identity. The live run did not reproduce a process exit; this is a diagnosis observability gap, not evidence that the user's reported crash is solved.
+
+## Review (needs-cause-classification)
+
+### 2026-12-06T23:31:56.561Z — agent-mimita-overseer
+
+Reviewer: agent-mimita-overseer
+
+2026-12-06 runtime failure evidence discovered during the user's Rocket League gold-baseline review (ctx-7156ae6260ee). Keep the accepted feel report separate from this process failure.
+
+OBSERVED
+- Dev-loop launch request `dashboard-5b926b7a` started server runtime run `20261206_231347` PID 13052 and client run `20261206_231402` PID 24856, mode `Vehicle Arena - Rocket League Free Play`, map `rl_arena`, gamemode `vehicle_freeplay`. Both initially loaded EXE build id `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f` and DLL1091.
+- At 2026-12-06 23:20:42.520Z the client journal records `game.generation.swap_begin` for DLL1092. The dev-loop watcher recorded client PID24856 exit code 1 at 23:20:44.148Z; report says `nonzero process exit; cause unknown` and last client event `network.hotswap.suspend`. Exit report: `.dev/last-game-client-exit.json`.
+- In the same time window, dev-loop-watch logged daemon health `unresponsive` and `blocked` (active game run/build preserved) at 23:20:14-39; its running `dev-loop.py` hash differed from on-disk at 23:19:42.870Z and source changes were deferred.
+- Server PID13052 successfully loaded and activated DLL1092 (`game.generation.candidate_loaded`, `.new_init`, `.swap_end`, `.activated` at 23:20:42.770-43.251Z) and remained alive in the later dev-loop status; no client PID was listed. Server journal: `logs/2026-12-06/20261206_231347/server-01/events.jsonl`; client journal: `logs/2026-12-06/20261206_231402/client-01/events.jsonl`; dev-loop journal: `logs/2026-12-06/20261206_231347/dev-loop/events.jsonl`.
+
+INFERENCE / UNKNOWN
+The temporal adjacency and last event make DLL swap failure plausible, but do not prove it. A human may also have closed the client. No intentional-close signal or complete crash cause was observed. This is not evidence that the Rocket League handling regressed.
+
+NEXT CHECK
+Correlate `.dev/last-game-client-exit.json`, the exact client `network.hotswap.suspend` path, and process exit data to distinguish an intentional exit, DLL activation rejection, and crash. If hot-swap failed, record the first failing owner/event; if it was intentional, show an explicit user-close reason. Do not relaunch/stop the current server without owner authorization.

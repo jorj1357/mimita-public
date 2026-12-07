@@ -17,3 +17,21 @@
 > 
 > and for fun genreally
 
+
+## Agent suggestion
+
+### 2026-12-07T05:59:43.090Z — export-monster-animations
+
+Export scope for ctx-2c8b55b68372: use the latest source C:\\important\\quiet\\blender-projects\\mimita sizing 9.blend, add a source-id option to the existing batch exporter, inventory all source rigs, and emit only clips passing the existing six-part/reference-pose export contract into a separate imported/mimita_sizing_9 directory. Keep review/unsupported entries in its import manifest and do not auto-apply clips to avatar profiles or invent sounds, weapons, or hitboxes from animation poses. Existing spec holds five Boomer rigs for review because of root-basis mismatch; export only after per-rig calibration is verified.
+
+## Agent suggestion
+
+### 2026-12-07T06:07:45.110Z — export-monster-animations
+
+Export evidence for ctx-2c8b55b68372: inventory of C:\important\quiet\blender-projects\mimita sizing 9.blend found 134 rig roots. Selected monster manifest retains all roots and reports 25 ready, 10 review (five Boomer plus five Brute root-basis mismatches), 93 skipped, and 6 unsupported. Blender exported 25 version-2 JSON clips with exit 0 and zero failed. `python devscripts/animation_json_check.py` reports no errors in the new source directory; its four errors are in older shared death/jump and sizing6 dash clips. No avatar profile or runtime binding is claimed; monster rest-pose calibration remains open.
+
+## Agent suggestion
+
+### 2026-12-07T06:28:38.152Z — monster-limb-design
+
+Animation direction from ctx-f1b773a3757b: each monster must have its own avatar-specific idle/locomotion/attack/hurt clip assignments, with no accidental shared human or other-monster attack clip. Use each avatar’s own animations.json include/state mapping to the shared version-2 clip files. Griever is intentionally a rolling sphere; give it roll/idle/attack/hurt behavior appropriate to its ball rig rather than humanoid arm/leg clips. The latest source export created 25 clips for six monsters, while Brute and Boomer clips remain uncalibrated review entries; profile assignment waits for matching-GLB and runtime pose checks.

@@ -678,3 +678,55 @@ Independent bounded review by issue-review-sweeper (read-only; no source edit, b
 5. Repair `task-proof-9d05ae9ca4ff` only from that pinned, non-zero-generation, trace-enabled journal; otherwise leave it unproven. Do not close on compilation, shockwave FX, or the current contradictory record.
 
 Verdict: inconclusive - gen-1053 gate present; newest gen-1048 base has 14 world / 2 player rocket terminals with marks enabled but tracing off and no client-predicted actor sample; all resolver samples are pruned; the proof record remains self-contradictory; an unrelated perf instrumentation edit is dirty in the render-owner file.
+
+## Scheduled independent review
+
+### 2026-12-07T02:25:32.699Z — daily-review-20261207
+
+A bounded independent review was queued as wake wake-b259c4b63a15 after 1633 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (inconclusive - gen-1092 gate present; newest gen-1088 base 486 world/75 player/3223 lifetime terminals with tracing off and no client-predicted sample; all resolver samples pruned; proof record self-contradictory)
+
+### 2026-12-07T02:30:20.248Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review by issue-review-sweeper (read-only; no source edit, build, run, lease, closure, or fix claimed). Reviewer wake wake-b259c4b63a15, 2026-12-07T02:25Z UTC. Prior reviews ids 57, 211, 301, 404, 459, 507, 568, 638, 710, 734, 758, 835, 882 are preserved; this is append-only.
+
+## Observed facts
+
+- Readiness complete: `missing=[]`, `ready=true`, `score=10`, state `in_review`, 1 active task `rocket-impact-placement-proof`. No fix is proven.
+- Proof record `task-proof-9d05ae9ca4ff` (row id 39) is UNCHANGED and still self-contradictory: `status=runtime_proven`, `result=unproven`, `verified_utc=""`, `build_id=""`, `game_generation=0`, `run_id=20261121_000922`, journal `logs/2026-11-21/20261121_000922/client-01/events.jsonl`. The retained logs roots are `2026-12-06`, `2026-12-05` and `12-06-2026`; no `2026-11-21` run exists. Its predicate is `impact_decal.render_submitted` on `decal_id`. This record is not evidence.
+- Current build: `build/game/current.json` `generation=1092`, `status=ok`, `dll=build\\game\\generation-1092\\game-g1092.dll`, `code_hash=91e441a40e180d394fecedae16d37a24ccc5aaa4d1596b007795221709046ea8`, `revision=6963dee4...`, generated `2026-12-06T23:20:41Z`; change report `src/vehicles/vehicle-system.cpp` only.
+- The world-only gate is contained in the gen-1092 snapshot `.dev/build-snapshots/game-dll-20261206T232010791995Z-a00735/source`: `src/network/server-projectiles.cpp:844 packet.reserved[0] = std::strcmp(impactType, "world") == 0 ? 1 : 0;`; `src/network/multiplayer-projectiles.cpp` `hasWorldImpactAnchor` at 2559-2563. Tracing still defaults off: `src/effects/hit-effects.cpp:34 bool gHitFxTraceEnabled = false;`.
+- Trace emits remain fully tracer-gated in the current tree: `impact_decal.spawn` only inside `if (gHitFxTraceEnabled)` at `src/effects/effect-part.cpp:440`; `impact_decal.render_submitted` only inside `if (gHitFxTraceEnabled && !decal.firstDrawTraced ...)` at `src/effects/effect-part-render.cpp:912`; command `hitfx_trace [0|1]` at `src/effects/hitfx-commands.cpp:196-197`. The decal is pushed into `mSurfaceDecals` before the trace gate, so absent spawn/render events do not prove absent decals.
+- NEW newest rocket base: run `20261206_190303`, client-01 (artifact `2026-12-06T19:03:00.569282Z`, journal pins `game-g1088.dll`, mode "Vehicle Arena - Rocket League Free Play", map `rl_arena`, last event `2026-12-06T23:13:46Z`; ~2.1 GB across `events-0065.jsonl`, `events-0066.jsonl`, `events.jsonl`). Counts: 486 `rocket_launcher` `explode-world` (stepType=2), 75 `explode-player` (stepType=4), 3223 `explode-lifetime` (stepType=7), ALL with `"process":"server"` (replicated, not client-predicted); 577 `explosion.shockwave.spawn`; 5 `impact_decals.config_read`. Despite that: 0 `rocket.impact-mark.resolved`, 0 `impact_decal.spawn`, 0 `impact_decal.render_submitted`, 0 `hitfx_trace`.
+- Across ALL existing `logs/` roots, `rg --no-ignore -l` returns ZERO matches for `rocket.impact-mark.resolved`, `impact_decal.spawn`, `impact_decal.render_submitted`, and `hitfx_trace`. Retention has again destroyed every earlier resolver base; no trace-enabled run has ever been captured, and no retained agent-command queue contains `hitfx_trace`.
+- `config/impact_decals.json` still has top-level `"enabled": true` (line 2) and `explosionMarks.enabled: true` (line 5).
+- One live process is registered: server run `20261206_231402` (pid 13052, vehicle_freeplay `rl_arena`, 1 NPC, journal under `logs/2026-12-06/20261206_231347/server-01`). Its journal contains zero `rocket_launcher` stepType terminals, so it is not a decal base. I only read it; I did not control or adopt it.
+- Working tree is clean for the relevant paths: `git status --porcelain` is empty for `src/effects`, `src/network/server-projectiles.cpp`, `src/network/multiplayer-projectiles.cpp`, `src/combat/weapon-rocket-launcher.cpp`, `src/pobjects/persistent-physics.cpp`, `config/impact_decals.json`, and `config/weapons/rocket_launcher/config.json`.
+- `brain_check.build_resource_gaps` lists three `missing_build_resource_measurement` gaps for attempts `game-dll-20261206T232010791995Z-a00735` (31.65 s), `...T231149637884Z-769fb1` (45.86 s), `...T224923970688Z-8a8000` (53.345 s); all `state=completed` but missing matched-prebuild baseline, host commit-charge/limit, and journal-aligned mode/frame metrics. All three gap keys are already recorded in issue-136d4553ff92 (and the resource-use issue b9edd402e658); no duplicate was appended. They are global build-sampling gaps, not a decal-placement cause.
+
+## Inference / uncertainty
+
+- Source/build containment is solid for generation 1092, and the newest gen-1088 base confirms rocket terminals and client shockwave FX still occur with the mark config enabled.
+- The absence of decal spawn/render is exactly explained by the default-off tracer; the journals still cannot distinguish correct suppression from a skipped or broken mark path. This is a tracer-coverage gap, not evidence of correctness.
+- The user-reported symptom is the LOCAL predicted-rocket actor/open-air case. It remains unexercised: every observed terminal in the newest base is `process:server`, and there are zero surviving resolver samples anywhere.
+- The proof record remains self-contradictory and is not evidence either way.
+
+## Contrary evidence / scope risks
+
+- `src/combat/weapon-rocket-launcher.cpp:94 findNearestWorldSurface` still uses `constexpr float maxDistance = 8.0f;` and applies that nearest static triangle as the mark position for actor impacts at `:158`; a midair actor hit within 8 m of a wall/ceiling can anchor a mark to unrelated geometry. The network path suppresses actor marks; the two modes differ and this float-prone local path is unproven.
+- `src/pobjects/persistent-physics.cpp:403 doExplosion` still calls `spawnExplosionFx(pos, obj.weaponId, obj.ownerName)` with default `spawnMark=true` and default +Z normal; the grenade/persistent explosion path is outside this gate and can still float on an in-air explosion.
+- Acceptance says every mark sits flush; the implemented network behavior suppresses actor/open-air marks rather than anchoring them. Human review should confirm suppression is the intended outcome, not a second defect.
+- Retention destroys resolver evidence between sweeps; any future proof base must be copied out of `logs/` immediately.
+
+## Next discriminating check (cold handoff)
+
+1. Produce ONE trace-enabled run on generation >=1092 (prefer 1092) through the root dev-loop with `hitfx_trace 1` in the client agent-command queue; keep `impact_decals.config_read` enabled. IMMEDIATELY copy the client journal out of `logs/` to a durable path.
+2. In that exact client journal require: each rocket `explode-world` (stepType=2) yields `impact_decal.spawn` kind `explosion_mark` plus `impact_decal.render_submitted` with the same `decal_id`; `explode-player`/`explode-lifetime` yield no `explosion_mark` decal id and no render submission; spawn position/normal finite and the world-hit normal not the +Z default.
+3. Separately fire the local player rocket at a wall, at an actor in open air, and into open air, requiring `rocket.impact-mark.resolved` with `impact_surface=actor` and either `mark_applied=false`/`mark_surface=none_within_8m` or a `nearest_world_surface_distance_m` consistent with a truly adjacent surface plus a visibly flush mark. A mark anchored to a surface >0 m from a midair actor is the float defect.
+4. Capture multi-angle visuals of the world-hit mark and the actor case. Record run_id, `game_generation=1092`, DLL `code_hash=91e441a4...`, and event line numbers; preserve the journal copy.
+5. Repair `task-proof-9d05ae9ca4ff` only from that pinned, non-zero-generation, trace-enabled journal; otherwise leave it unproven. Do not close on compilation, shockwave FX, or the current contradictory record.
+
+Verdict: inconclusive - gen-1092 gate present; newest gen-1088 base has 486 world / 75 player / 3223 lifetime rocket terminals and 577 client shockwaves but tracing off and only server-process terminals; all resolver samples remain pruned; the proof record remains self-contradictory.

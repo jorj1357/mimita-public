@@ -147,3 +147,43 @@ could not be tied to the manual observation.
 - [`docs/specs/performance/server-tick-budget.md`](../specs/performance/server-tick-budget.md)
 - [`docs/gold/2026-11-16-honest-frame-accounting-and-perf-overlay.md`](2026-11-16-honest-frame-accounting-and-perf-overlay.md)
 - [`docs/issues/bug/20261120-juggernaut-67-npc-runtime-misses-60-hz-and-240-f-issue-8bfc1ca56222.md`](../issues/bug/20261120-juggernaut-67-npc-runtime-misses-60-hz-and-240-f-issue-8bfc1ca56222.md)
+
+## 2026-12-07 follow-up: changelog-traced cause hypotheses
+
+This follow-up answers the request to identify what likely removed hitching and how to prove it again. It narrows the Dec. 6 evidence; it does not rewrite the original checkpoint or claim the user's unpinned play session has been reproduced.
+
+### Timeline and causal evidence
+
+- Dec. 5 `7a156d0a` is the last identified good Rocket League checkpoint. Dec. 6 `3f73dd6f` is titled “better fps on mimita pipes map after pc restart,” but its commit changes configuration/docs only and contains no `src/` performance implementation. A restart could change host load, but this history cannot attribute the improvement to it.
+- Dec. 6 `614d969b` explicitly records the user's observation that projectile work was improved and hitching stopped. The code change in `src/combat/projectile-simulation.cpp` and `src/network/server-projectiles.cpp` skips world/entity triangle candidate collection and narrowphase for pure pass-through projectiles, reuses one actor-capsule snapshot per server tick, and uses a cheap chunk check for wall-decay. Exact actor capsule damage remains. This is the strongest code-level match to the user's recollection.
+- The pinned 24-actor Payload baseline `20261206_170635` (generation 1067) measured projectile work at **7.6 ms/tick**, NPC work 7.5 ms/tick, contact 3.1 ms/tick, and 44.3 Hz mean. After the projectile fast path and adjacent NPC/navigation changes, `20261206_navproj_g1071` measured projectile work at **1.04 ms/tick** (about 86% lower), NPC work 5.1 ms/tick, contact 1.79 ms/tick, and 59.04 Hz mean / 59.78 Hz p50. The fast-path event was present on all 12/12 simulation steps. This is strong supporting evidence that the projectile path removed substantial server work; because projectile and NPC/navigation changes landed together, it is not an isolated causal A/B.
+- Later work bounded the navigation direction fan and route planning, reduced full updates for far actors while keeping hot actors at 60 Hz, and restricted an expensive fall diagnostic to the map bottom. In the contaminated gen-1076 run, projectiles were 0.86 ms/tick and NPC work 4.0 ms/tick, with no observed 55/96 ms collision class. That run had a concurrent build using 99–100% CPU, so its wall-clock tick stalls are not a clean acceptance result.
+- The clean server-only `20261206_navproj_g1086b` window held 59.999 Hz mean with zero dropped steps and 4.95 ms average tick work. However, **64 of about 3,600 ticks exceeded 16.667 ms** (maximum 28.81 ms). It therefore supports “server cadence usually held” but does not pass the strict every-tick budget.
+- The client 240 FPS record is separate: best listed canonical-scene sample `20261206_212848` reached about **141 FPS**, p50 6.36 ms, p95 10.30 ms, and still had 8,414 frames over the 4.167 ms budget. The official gate also had a FAIL. No Dec. 5–6 record proves 240 FPS.
+
+### Hypotheses and verdicts
+
+| Hypothesis | Evidence that would support it | Current verdict |
+|---|---|---|
+| H1: pass-through projectile world/entity query work was a major cause of server tick cost/hitching | Exact source path removed; measured projectile phase fell 7.6 to 1.04 ms/tick in the later run | **Strongly supported as a server-work reduction; not isolated as the sole cause of the user's smooth feel.** A one-change A/B is still needed. |
+| H2: bounded NPC navigation, route planning, and far-actor cadence reduced remaining server spikes | Later changes and measurements show nav fan <=0.25 ms, route plan capped near 2 ms, lower NPC phase work; clean 60 Hz window later | **Supported as additional contributors.** Several changes were bundled; attribution to any one of them remains open. |
+| H3: work was moved onto the GPU | A source diff introducing GPU compute/render work plus matched GPU/CPU measurements and a pinned runtime | **Not supported by the inspected changelogs.** GPU/CPU separation was discussed as architecture/planned work. The nav changelog explicitly deferred worker-thread execution in favor of deterministic time-slicing. I found no change that moves the projectile/NPC work onto the GPU. |
+| H4: the PC restart caused the improvement | Matched before/after runs on the same build and workload, with host/process load controlled | **Unknown.** The restart is a confounder, not an established cause. |
+
+### How to prove or disprove H1 next
+
+1. Preserve a baseline artifact and run one exact pinned Payload scenario: same executable, DLL generation, 23 NPC + 1 client roster, map, weapons/projectile count, duration, camera, resolution, power settings, and quiet-host rule. Save the `measure-events.py` report and both journals.
+2. Compare the baseline and candidate on projectile phase ms/tick, world phase ms/tick, complete tick duration distribution, tick-rate/drop count, and client frame distribution. Also verify pass-through actor damage, wall-pass decay/lifetime, and non-pass-through collision so the optimization did not buy speed by losing gameplay behavior.
+3. To isolate causality, use an approved controlled candidate with only the pass-through fast path toggled, holding all other source/config and workload constant. H1 is weakened or falsified if projectile phase cost does not materially move beyond run-to-run noise, or if whole-tick tails remain unchanged under a quiet host. Do not use the contaminated concurrent-build samples for this decision.
+4. Repeat on/off order (A/B then B/A) at least once to reduce warm-up/order bias. Record the threshold and noise rule before collecting the result. Keep the successful artifact pinned so the test itself does not overwrite the human-accepted checkpoint.
+
+### Regression protection to keep this gain
+
+- Keep projectile cost and behavior in one paired regression: the cost assertion must show the pass-through fast path is actually taken and phase cost stays within the accepted baseline envelope; behavior assertions must show actor damage and wall-decay still occur and ordinary projectiles retain exact collision.
+- Keep NPC/nav workload checks paired with performance: hot actors update/collide at 60 Hz, cold actors wake correctly, routes progress without large stalls, and the bounded navigation events remain within their declared budget.
+- For each accepted scenario, pin mode/map/profile, roster, executable hash, DLL generation/hash, workload seed, host conditions, duration, journal, and saved metric report. A missing journal, wrong roster, unfocused client, wrong artifact, or host contention means `INCONCLUSIVE`, never a clean pass.
+- Run client and server verdicts separately: client 240 FPS means every measured frame <=4.167 ms; server cadence means sustained 60 Hz and zero dropped steps, while the strict tick budget also checks every tick <=16.667 ms. The current evidence does not meet the client target or the strict server tick budget.
+- The current automated performance scene is an opt-in Payload gate. The all-mode rule is still draft: each existing mode needs a representative workload, and new modes need a registered workload plus their behavior regressions. Rocket League settling and controls need their own behavior checks; the Pipes performance result cannot prove Rocket League movement or performance.
+- For Rocket League specifically, pair settling evidence with actual wheel/contact state and a stable-rest interval, so resting on a corner/edge cannot count as settled. Pair control scenarios with input-to-command-to-vehicle-motion evidence (throttle, steer, powerslide, boost, jump/dodge/cancel), and preserve repeatable seeds and the RL arena. These are proposed acceptance checks until pinned runtime passes exist.
+
+Related issue: `issue-2be3a893dc5e` (projectile cost and behavior); all-mode coverage proposal: `issue-f7be57b463a0`. The mode-coverage specification remains draft pending its workload matrix and affordable run plan.

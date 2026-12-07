@@ -758,3 +758,48 @@ NEXT DISCRIMINATING CHECK
 - Through the root dev-loop, start ONE isolated Payload run pinned to a generation whose DLL is still on disk / snapshot preserved (e.g. current gen 1054, snapshot sweep-slide=4195cb24). If a dedicated server + separate client process is available, use it so a real server-01 events.jsonl exists; otherwise document that listen-host multiplexes server events into client-01. After payload.cart-spawned entity=<cart> and identity-assigned actor=<id> controller=human mode=payload, drive that human actor into the cart. Require: (a) a server-process collision.arcade_entity.sweep with actor=<human identity> and entity_id=<cart>, OR a documented authoritative equivalent (reconcile/correction) plus server actor position outside the cart AABB at the same ticks; (b) per-contact capsule-center separation >= 0.65 m including the t~544.25-style case; (c) one static-world Arcade contact control. Immediately copy client + server events*.jsonl + run.json + DLL sha/generation AND the build snapshot sweep source to .dev/proof-artifacts/<run_id>/ (record sha256) BEFORE retention - 1044/1048 show binaries vanish. Re-pin task-proof-7d953b610754 to the actual snapshot hashes (sweep-slide 4195cb24, physics-types f3f5ca67). Report run_id, generation, DLL sha/path, protected artifact paths, journal line refs.
 
 VERDICT: unproven. Compiled in gen 1054; fresh Payload runs (gen 1044/1048) show human client-prediction sweeps against the real cart entity 1, all but one >= radius, with one 0.619 m sub-radius sample; but there is still no server-authoritative human-vs-cart contact (server-01 journal is empty; server event multiplexed into client-01), no static-world control, the exact run DLLs/snapshots are pruned, and the proof source pin remains stale with a persistent status/result mismatch.
+
+## Scheduled independent review
+
+### 2026-12-07T04:27:00.795Z — codex-rpg-audit
+
+A bounded independent review was queued as wake wake-f605dfb8b508 after 1636 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unproven)
+
+### 2026-12-07T05:30:20.341Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review 2026-12-07T04:3xZ (issue-review-sweeper), fourteenth review. Scope: issue brief/readiness, proof status, linked artifacts, latest journals. No source edits, build request, restart, close, or fix claimed.
+
+OBSERVED FACTS
+- Readiness: ready=true, score=10, state=in_review, missing=[]. One open task payload-cart-arcade-contact, owner payload-arcade-collision-fix, still inactive (last board activity 2026-11-21T15:55:08Z, ~373h). related_build and related_run are empty; the only linked artifact is evidence row evidence-ee2d799c863f (result=proven, journals gone - see below).
+- Proof status: task-proof-7d953b610754 (id 40) unchanged: result=unproven, status=runtime_proven (mismatch persists across all fourteen reviews), build_id='', run_id='', journal_path='', game_generation=0, verified_utc='', event=collision.arcade_entity.sweep, field_predicate=entity_id. Pinned source_hashes sweep-slide=6b5fd3cec1d3deab... (physics-types=f3f5ca679e7e59c3...).
+- Source identity: live sha256(src/physics/movement/physics-collision-glb-sweep-slide.cpp)=4195cb241d72be09dd50c98181b2908ac0f0a37cb9a2e1a61d984c85aaa6147b (unchanged since reviews 11-13); sha256(src/physics/physics-types.h)=f3f5ca679e7e59c3aa95c047dafd10bcbf4e7454b37136cfb78779026b50ec99 (matches pin). The reason string is at source line 909 and the writeEvent __LINE__ is 919, which is exactly the "line": 919 in current journals. Proof pin is stale for a fifth review.
+- Build identity: build/game/current.json generation 1092, status ok, revision 6963dee4d827d72d72740440d9825a67018bb98477b4b253af7a5735d9a58cc0, dll build\game\generation-1092\game-g1092.dll. Newest build snapshots (game-dll-20261206T232010791995Z-a00735, T231149..., T224111...) carry sweep-slide=4195cb24, i.e. the current published source equals live. Build evidence only. dev-loop --status at review: lifecycle=source_changed, build=published_stale, run=20261206_231347 RUNNING (LAUNCH IDENTITY rl_arena/vehicle_freeplay, server pid 13052 alive), one build job active. No Payload run to disturb.
+- New sweep artifacts since review 13 are non-cart:
+  * run 20261206_190303 (client-01; game.host.probe.started pins build\game\generation-1088\game-g1088.dll): 10 client-process collision.arcade_entity.sweep by human-named actor "Client 2" against entity_id=1 at t=41.249-52.722 s (client-01/events-0065.jsonl lines 6487-8360, wall 2026-12-06T21:57:39Z+). Contact normals are unit axis vectors, surface_velocity zero, first-sample dot(position-contact_point, normal)=0.71 m. Surviving segments (events.jsonl 581 MB, events-0065 1187 MB, events-0066 249 MB) contain NO payload.cart-spawned, and the identity-assigned records are mode=funcounterstrike (events.jsonl:17584 actor_id=1 controller=human). Entity 1 there is not established as the Payload cart.
+  * run 20261206_225247 (pinned vehicle-freeplay settling fuzz, gen 1090 DLL, real server-01 journal exists): exactly 1 client sweep against entity_id=2, actor "Vehicle Freeplay Dev", normal ~[-1,0,0.01], surface_velocity ~[-0.014,-0.0003,-0.003] m/s (client-01/events-0068.jsonl:224). Not Payload.
+- Newest surviving Payload cart run remains 20261205_235042 (gen 1048), already covered in review 13. rg --no-ignore -l payload.cart-spawned logs returns only that run; all older cart samples remain rotated away.
+- Evidence durability, new instance: proof run 20261206_190443 (payload-pose-fix; proof id 203 result=proven for entity.pose.contact, verified 2026-12-06T19:31Z) now retains only run.json and game-ready.json. Every client-01/server-01 journal segment is already gone.
+
+INFERENCE / UNCERTAINTY
+- Compilation and source identity of the sweep fix in current generation 1092 are established. The gap remains activation/acceptance in the reported Payload/Arcade player-vs-cart scenario, plus artifact durability.
+- The 190303 sweeps show the Arcade sweep path resolving a non-penetrating contact (0.71 m along the normal >= 0.65 m authoritative capsule radius) against a dynamic box in a non-Payload context. They add no cart evidence because entity-id spaces are per-scenario and no cart-spawned event exists in that run.
+- The proof record is stale in two independent ways: the source pin does not match live, and status=runtime_proven contradicts result=unproven with empty run/journal/generation. Any fresh verification must re-pin to 4195cb24/f3f5ca67 and derive status from result, not the reverse.
+- Whether server-authoritative human-vs-cart contact is expected in listen-host mode remains an owner/human acceptance question; server-01 is empty in listen-host runs and server events are multiplexed into client-01.
+
+CONTRARY EVIDENCE
+- Zero server-process human sweeps in any surviving journal; all server sweeps remain NPC-100xxx.
+- No payload.cart-spawned or cart sweep survives after run 20261205_235042; no server-side separation-vs-radius measurement and no static-world Arcade regression control exist.
+- evidence-ee2d799c863f still reads result=proven (build_generation 843, run 20261128_225951) but its journals are rotated and it encodes no actor=human, entity=cart, penetration, or static-world clause.
+- The 190303 human sweeps against entity 1 are in a fun-counterstrike run and cannot be counted as cart contact.
+
+NEXT DISCRIMINATING CHECK
+- Through the root dev-loop, start ONE isolated Payload run pinned to generation 1092 (snapshot sweep-slide=4195cb24 / physics-types=f3f5ca67), leaving shared run 20261206_231347 and any human-owned process untouched. After payload.cart-spawned entity=<cart> and match.actor.identity-assigned actor=<id> controller=human mode=payload, drive that human actor into the cart. Require: (a) a server-process collision.arcade_entity.sweep with actor=<human identity> and entity_id=<cart>, OR a documented authoritative equivalent (reconcile/correction) plus server actor position outside the cart AABB at the same ticks; (b) capsule-center separation >= 0.65 m across contact, computed as dot(position-contact_point, normal) with the sign convention documented; (c) one static-world Arcade contact control. Immediately copy client and server events*.jsonl + run.json + DLL sha256 AND the build snapshot sweep source to .dev/proof-artifacts/<run_id>/ (record sha256), because 190443's journals were already rotated. Re-pin task-proof-7d953b610754 to 4195cb24/f3f5ca67 before verification and reconcile/retire evidence-ee2d799c863f. If the owner intends client prediction or NPC-vs-cart contact to satisfy acceptance, that requires an explicit owner/human acceptance clarification.
+
+PROCESS REVIEW
+- This sweep adds one more instance of the proof-journal durability gap (190443 gone within hours of a proven row), but that gap and its fix proposals are already recorded: issue-3f776ce60511 (pin journals cited by open proofs until verify/expire), issue-b396205aaecf (capture summary + journal segments at proof record time), and issue-91e3384b219b (fail closed on contradictory proof rows; escalate after identical verdicts instead of another prose review). No new proposal is warranted in this sweep; appending a duplicate would be noise.
+
+VERDICT: unproven. Compiled in gen 1092; no new Payload cart evidence since review 13, the only new sweeps are non-cart contexts, the proof source pin remains stale for a fifth review with a persistent status/result mismatch, and a fresh proof run's journals were already rotated.

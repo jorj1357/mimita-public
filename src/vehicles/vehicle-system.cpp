@@ -6014,6 +6014,12 @@ void VehicleSystem::update(float dt, const World& world)
 
         const uint64_t simulationTick =
             PhysicalEntitySystem::instance().simulationTick();
+        const char* simulationRole = state.clientPredicted
+            ? "client_predicted"
+            : (state.serverMirror
+                   ? "client_mirror"
+                   : (state.serverAuthoritative ? "server_authoritative"
+                                                : "local_simulation"));
 
         if (!sFuzzGateReported && state.id == 1)
         {
@@ -6032,6 +6038,9 @@ void VehicleSystem::update(float dt, const World& world)
                  {"initial_state_valid", sFuzzInitialStateValid},
                  {"profile_available", fuzzProfile != nullptr},
                  {"profile_id", fuzzProfile ? fuzzProfile->id : std::string()},
+                 {"simulation_role", simulationRole},
+                 {"control_mode", sFuzzInitialStateValid
+                      ? "passive" : "seeded_recovery"},
                  {"simulation_tick", simulationTick}},
                 __FILE__, __LINE__, __func__);
         }
@@ -6077,6 +6086,8 @@ void VehicleSystem::update(float dt, const World& world)
                 --sFuzzRecoveryTicks;
             fuzzInput.throttle =
                 (sFuzzAirTicks > 0 || sFuzzRecoveryTicks > 0) ? 1.0f : 0.0f;
+            if (sFuzzInitialStateValid)
+                fuzzInput = VehicleInput{};
             VehicleSystem::instance().setInput(state.id, fuzzInput);
         }
 
@@ -6172,7 +6183,7 @@ void VehicleSystem::update(float dt, const World& world)
             const bool classify = sFuzzHasAttempt && sFuzzSettleHold >= 30u;
             const bool timeoutKick =
                 sFuzzHasAttempt && simulationTick - sLastFuzzTick >= 480u;
-            if (classify || timeoutKick)
+            if (!sFuzzHasAttempt || classify || timeoutKick)
             {
                 sFuzzSettleHold = 0;
                 sLastFuzzTick = simulationTick;
@@ -6232,6 +6243,9 @@ void VehicleSystem::update(float dt, const World& world)
                     static_cast<uint32_t>(simulationTick),
                     {{"vehicle_id", state.id},
                      {"attempt_index", sFuzzAttempts},
+                     {"simulation_role", simulationRole},
+                     {"control_mode", sFuzzInitialStateValid
+                          ? "passive" : "seeded_recovery"},
                      {"settle_class", settleClass},
                      {"kicks", sFuzzKicks},
                      {"wheels_landings", sFuzzWheels},
@@ -6266,7 +6280,7 @@ void VehicleSystem::update(float dt, const World& world)
                      {"worst_settled_up_dot", sFuzzWorstUpDot}},
                     __FILE__, __LINE__, __func__);
                 }
-                else
+                else if (timeoutKick)
                 {
                     // A car can be pinned in a non-accepted pose without ever
                     // satisfying the "supported settle" test. Kick it anyway so
@@ -6281,6 +6295,9 @@ void VehicleSystem::update(float dt, const World& world)
                         static_cast<uint32_t>(simulationTick),
                         {{"vehicle_id", state.id},
                          {"attempt_index", sFuzzAttempts},
+                         {"simulation_role", simulationRole},
+                         {"control_mode", sFuzzInitialStateValid
+                              ? "passive" : "seeded_recovery"},
                          {"up_dot_world_up", state.upDotWorldUp},
                          {"wheel_mask", state.wheelMask},
                          {"supported", supported},
@@ -6302,30 +6319,42 @@ void VehicleSystem::update(float dt, const World& world)
                           glm::length(entity->angularVelocity)}},
                         __FILE__, __LINE__, __func__);
                 }
-                std::uniform_real_distribution<float> vy(-8.0f, 8.0f);
-                std::uniform_real_distribution<float> vz(4.0f, 9.0f);
-                // Edge-biased tumble: enough to land on a corner or side
-                // start, not so violent that the car always ends flat on a
-                // face. The report asks whether an edge tips onto the wheels.
-                std::uniform_real_distribution<float> spin(-6.0f, 6.0f);
-                const glm::vec3 kick(vy(sFuzzRng), vy(sFuzzRng), vz(sFuzzRng));
-                const glm::vec3 spinVel(spin(sFuzzRng), spin(sFuzzRng),
+                glm::vec3 kick(0.0f);
+                glm::vec3 spinVel(0.0f);
+                if (!sFuzzInitialStateValid)
+                {
+                    std::uniform_real_distribution<float> vy(-8.0f, 8.0f);
+                    std::uniform_real_distribution<float> vz(4.0f, 9.0f);
+                    std::uniform_real_distribution<float> spin(-6.0f, 6.0f);
+                    kick = glm::vec3(vy(sFuzzRng), vy(sFuzzRng), vz(sFuzzRng));
+                    spinVel = glm::vec3(spin(sFuzzRng), spin(sFuzzRng),
                                         spin(sFuzzRng));
-                // Air-roll and boost through the tumble, like a player trying
-                // to recover. The pose diversity is the point of the probe.
-                std::uniform_real_distribution<float> ctrl(-1.0f, 1.0f);
-                sFuzzAirInput = VehicleInput{};
-                sFuzzAirInput.roll = ctrl(sFuzzRng);
-                sFuzzAirInput.pitch = ctrl(sFuzzRng);
-                sFuzzAirInput.yaw = ctrl(sFuzzRng);
-                std::uniform_int_distribution<int> chance(0, 1);
-                sFuzzBoostOn = chance(sFuzzRng) != 0;
-                sFuzzThrottleOn = true;
-                std::uniform_int_distribution<int> jumpDelay(1, 8);
-                std::uniform_int_distribution<int> dodgeDelay(10, 28);
-                sFuzzJumpAtTick = simulationTick + jumpDelay(sFuzzRng);
-                sFuzzDodgeAtTick = simulationTick + dodgeDelay(sFuzzRng);
-                sFuzzAirTicks = 180;
+                    std::uniform_real_distribution<float> ctrl(-1.0f, 1.0f);
+                    sFuzzAirInput = VehicleInput{};
+                    sFuzzAirInput.roll = ctrl(sFuzzRng);
+                    sFuzzAirInput.pitch = ctrl(sFuzzRng);
+                    sFuzzAirInput.yaw = ctrl(sFuzzRng);
+                    std::uniform_int_distribution<int> chance(0, 1);
+                    sFuzzBoostOn = chance(sFuzzRng) != 0;
+                    sFuzzThrottleOn = true;
+                    std::uniform_int_distribution<int> jumpDelay(1, 8);
+                    std::uniform_int_distribution<int> dodgeDelay(10, 28);
+                    sFuzzJumpAtTick = simulationTick + jumpDelay(sFuzzRng);
+                    sFuzzDodgeAtTick = simulationTick + dodgeDelay(sFuzzRng);
+                    sFuzzAirTicks = 180;
+                }
+                else
+                {
+                    // A fully specified initial state measures passive
+                    // rigid-body settling; recovery controls are a different
+                    // probe and would hide a stable corner rest.
+                    sFuzzAirInput = VehicleInput{};
+                    sFuzzBoostOn = false;
+                    sFuzzThrottleOn = false;
+                    sFuzzJumpAtTick = 0;
+                    sFuzzDodgeAtTick = 0;
+                    sFuzzAirTicks = 0;
+                }
                 sFuzzDriveEnabled = true;
                 sFuzzRecoveryTicks = 0;
                 sFuzzWasWheelContact = false;
@@ -6383,6 +6412,9 @@ void VehicleSystem::update(float dt, const World& world)
                     static_cast<uint32_t>(simulationTick),
                     {{"vehicle_id", state.id},
                      {"attempt_index", sFuzzAttempts},
+                     {"simulation_role", simulationRole},
+                     {"control_mode", sFuzzInitialStateValid
+                          ? "passive" : "seeded_recovery"},
                      {"seed", sFuzzEnv ? std::strtoul(sFuzzEnv, nullptr, 10) : 0u},
                      {"kick_index", sFuzzAttempts},
                      {"controlled_initial_state", sFuzzInitialStateValid},
@@ -7158,12 +7190,6 @@ void VehicleSystem::update(float dt, const World& world)
             // car keeps serverAuthoritative=true from the spawn path; checking
             // that first labelled client rows "server_authoritative" and made a
             // predicted solve look like a second authoritative one.
-            const char* simulationRole = state.clientPredicted
-                ? "client_predicted"
-                : (state.serverMirror
-                       ? "client_mirror"
-                       : (state.serverAuthoritative ? "server_authoritative"
-                                                    : "local_simulation"));
             structuredLogger.tryWriteEvent(
                 StructuredCategory::Physics, StructuredLevel::Trace,
                 "vehicle.physics.tick",
@@ -7177,6 +7203,16 @@ void VehicleSystem::update(float dt, const World& world)
                  {"network_id", state.chassisNetworkId},
                  {"simulation_role", simulationRole},
                  {"physics_tick", bounceTick},
+                 {"fuzz_attempt_index",
+                  sFuzzEnv && state.id == 1 ? sFuzzAttempts : 0u},
+                 {"fuzz_age_ticks",
+                  sFuzzEnv && state.id == 1 && sFuzzHasAttempt
+                      ? bounceTick - sLastFuzzTick : 0u},
+                 {"control_mode", sFuzzEnv && state.id == 1 &&
+                                      sFuzzInitialStateValid
+                      ? "passive"
+                      : (sFuzzEnv && state.id == 1
+                             ? "seeded_recovery" : "not_probe")},
                  {"fixed_dt_seconds", dt},
                  {"snapshot_phase", "after_vehicle_forces_before_entity_integration"},
                  {"pose_position_m", {bodyPosition.x, bodyPosition.y,

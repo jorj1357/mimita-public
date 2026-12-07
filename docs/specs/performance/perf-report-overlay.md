@@ -244,3 +244,19 @@ dip inside the measured window, or a `PASS` produced from fewer samples than
   and must not be excused as `INCONCLUSIVE`. Host contention is three or more
   one-second samples at or above 90% CPU. Proven by the self-test precedence
   mutations; tracked in `issue-e69d9b2c3837`.
+
+## Draft target: performance coverage for every mode
+
+### R-PERF-MODE-COVERAGE-01 — Every mode has a protected performance workload
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | every registered and newly added game mode | performance; `devscripts/performance-scenes.json`, `devscripts/perf-goal-gate.py` | - | 2026-12-07 |
+
+Every existing mode MUST have a representative, reproducible performance workload that measures the client against `R-PERF-CLIENT-240-01` and the authoritative server against `R-NPC-SERVER-60HZ-01` where that mode uses an authoritative server. Every new mode MUST add its workload and behavior regressions to the mode registry before the mode is accepted. A change to a mode MUST rerun its applicable behavior and performance regressions; the complete matrix MUST be rerun for shared engine, physics, rendering, or networking changes that can affect multiple modes. Missing or invalid evidence is `INCONCLUSIVE`, never `PASS`.
+
+The workload matrix, supported hardware profile, cost budget, exact event coverage, and registration enforcement are pending review under `issue-f7be57b463a0`. This draft does not claim any current mode passes and does not replace Rocket League's creator-led handling acceptance.
+
+## Decision log
+
+- 2026-12-07 — The performance target is to extend representative 240 FPS / 60 Hz performance coverage from the current opt-in Payload scene to every existing mode, and require future modes to add applicable performance and behavior regressions before acceptance. Mode-specific changes rerun their relevant suites; shared engine changes rerun the affected matrix. The existing opt-in execution policy remains in force while the all-mode workload matrix and affordable run strategy are designed. Rationale: the user explicitly asked for consistency across current modes and regression protection for later additions, while the Dec. 6 decision keeps the costly visible gate opt-in until it is quick and efficient enough. Context `ctx-ef899dcffc4f`; tracked by `issue-f7be57b463a0`.

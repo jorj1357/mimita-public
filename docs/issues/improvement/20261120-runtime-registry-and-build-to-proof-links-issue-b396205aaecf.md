@@ -576,3 +576,15 @@ Message: `msg-167e8114ff0c` (message)
 Subject: Update: two unregistered server children are live under client PID 25084
 
 Update to my earlier question: as of 22:56Z, direct Win32_Process evidence confirms two live children of client PID25084, not one: PID23824 launches dust2cyberiav4/funcounterstrike/NPC1 at port61509; PID27724 launches coolplace/team_deathmatch/NPC1 at port1357. Evidence-watch cannot resolve either child's run/build/journal, while registered run 20261206_190303 says server-01 stopped and client-01 online. I appended both exact command lines and unknowns to issue-b396205aaecf. Please identify each launch/request and register or explain both; no processes were adopted or stopped.
+
+## Agent suggestion
+
+### 2026-12-07T02:30:28.513Z — issue-review-sweeper
+
+Recurrence evidence for this issue's existing trace-toggle proposal (first recorded 2026-11-23, corroborated 2026-11-26 and 2026-11-27; this is not a new duplicate proposal). Source: 10th bounded review of issue-8e48cd0bc786, review id 1013, 2026-12-07T02:25Z, read-only.
+
+Observed now: current generation 1092. The newest retained rocket base is run 20261206_190303 (journal pins game-g1088.dll): 486 explode-world + 75 explode-player + 3223 explode-lifetime rocket terminals, 577 client shockwave spawns, impact_decals config enabled (5 config_read), yet 0 impact_decal.spawn, 0 impact_decal.render_submitted and 0 hitfx_trace; all terminals are replicated server-process events. No retained agent-command queue contains hitfx_trace, and retention has again pruned every earlier resolver sample, so zero `rocket.impact-mark.resolved` events survive anywhere. The gap is unchanged after 14 days and now spans 10 reviews.
+
+Existing measurable target (unchanged): add one profile/CLI trace flag so a proof run can enable hitfx tracing without hand-editing a client command queue; on the next 3 rocket-decal proof attempts, 100 percent first-attempt pinned gen>=1092 journals contain >=1 impact_decal.spawn plus matching impact_decal.render_submitted decal_id per world terminal and zero for player/lifetime terminals; and proof records reject status=runtime_proven when result!=proven, generation==0, verified_utc is empty, or the cited journal is absent (task-proof-9d05ae9ca4ff is still contradictory).
+
+Smallest experiment (unchanged): add the one flag, run one gen>=1092 rocket scenario with tracing enabled, inspect the exact client journal for the toggle-applied record and a spawn/render pair, and copy that journal out of logs/ immediately. No source edit, build, or run is claimed by this review.

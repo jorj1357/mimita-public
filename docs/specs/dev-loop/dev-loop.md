@@ -1440,6 +1440,10 @@ observed value from its first selected record. A failed count-at-most assertion
 must reference the first matching event that exceeded the declared bound, in
 addition to the assertion record; an unmet count-at-least assertion with no
 matching event cites its assertion record as the evidence of absence.
+Every assertion mode that selects events (`event_present`, `event_absent`,
+field checks, and count checks) applies the same `where` filter to both its
+verdict and its supporting/divergence records. A count without matching
+records is zero after filtering, not a count over unrelated processes.
 An `event_absent` failure must point to the first matching unexpected event and
 retain the assertion record, so the compact result identifies both the observed
 violation and the failed expectation without a journal search. Scenario execution
@@ -2075,14 +2079,17 @@ error; never leave stale `RUNNING` status displayed as current. Keep the status
 file and durable logs usable when the dashboard is hidden or disconnected.
 
 The dashboard owns the keyboard. It captures `1`, `2`, `V`, `A`, `Q`, `X`, `P`,
-and `R` and forwards each action as an authenticated control request to the
-daemon over the local control socket; the detached daemon never reads the
-keyboard itself. Keys `1`, `2`, `V`, and `A` therefore work whenever the
-dashboard is open, regardless of whether any console is attached to the daemon.
-Section 22.2 is the single canonical table of dashboard controls; it also
-documents the current-setting rows, the keypress-to-daemon path, and the
-difference between closing the view (`X`) and intentionally shutting the daemon
-down (`Q`).
+and `R` and forwards each daemon action as an authenticated control request over
+the local control socket; the detached daemon never reads the keyboard itself.
+Keys `1`, `2`, `V`, and `A` therefore work whenever the dashboard is open,
+regardless of whether any console is attached to the daemon. The `Restart GUI`
+button is a local view-lifecycle action: it closes and cleans up the current UI,
+releases its singleton lock, and re-executes the same dashboard command to load
+updated Python code. It does not send a daemon control request. Section 22.2 is
+the single canonical table of dashboard controls; it also documents the
+current-setting rows, the keypress-to-daemon path, and the difference between
+closing the view (`X`), reloading only the view (`Restart GUI`), and intentionally
+shutting down the daemon (`Q`).
 
 #### Implementation status (2026-10-17)
 
@@ -2824,6 +2831,14 @@ the initial key feedback.
 | `X` | Close the dashboard view only; the watchdog, daemon, client, and server keep running. | `View` |
 | `P` | Pause/freeze the view so the text can be selected/copied; the watchdog, daemon, game, and scenarios keep running. | `View` |
 | `R` | Resume the frozen view, refresh from current state, and mark when the view was refreshed. | `View` |
+| `Restart GUI` button | Cleanly detach and re-execute the dashboard command after releasing the singleton lock, so dashboard Python updates load. Reconnect to the existing daemon and preserve window/panel preferences. Do not restart the daemon, builds, clients, servers, or test runs. | `dev-loop.dashboard.detach` with `restart_requested=true`, followed by a new `dev-loop.dashboard.attach` |
+
+Acceptance: click `Restart GUI` on a live dashboard. The old view records its
+detach and releases its lock before replacement. The updated view returns with
+the same daemon PID, the same live game/server PID set, and saved window/panel
+preferences; process discovery confirms exactly one dashboard. No build or game
+process restart is triggered. If process replacement fails, the command exits
+nonzero and does not start an uncoordinated second dashboard.
 
 The **More → Launch mode** picker lists each configured mode by ID and name in
 a scrollable list with a vertical scrollbar. It marks the daemon's selected
@@ -3681,3 +3696,6 @@ metric delta is recorded in the issue.
 - 2026-12-06 — A seeded settling probe attempt begins at its first controlled `vehicle.drop.fuzz`, not at process startup or the pre-existing spawned car. It must use an independent monotonically increasing attempt index; pre-attempt state cannot count as a settle or timeout. A settled result records pose, position, linear/angular speed, support and wheel mask at classification; timeout records the active attempt index and state at its deadline. A scenario that targets a particular kick waits for that index instead of a wall-clock delay. Rationale: runs `20261206_221213` and `20261206_221400` show server pre-probe classification at tick 269, and client timeout at tick 480 immediately before first controlled drop; actual side-rest classification is separately recorded later. Falsifiable check: both process journals show first drop as attempt 1 before any report or timeout, no pre-attempt result is asserted, and the first violating settled report references the exact state that crosses the strict rest rule. User context: `issue-dad84e4e7c50`.
 
 - 2026-12-06 — Scenario results must prove each process's loaded DLL with an explicit host load/activation event and must not label `game.generation.first_tick` as a DLL-load event. A configured initial state without a matching owner event has `observed: null`; a generic physics snapshot is not a substitute. For the seeded fuzz probe, emit one bounded `vehicle.fuzz.gate` record per process with enabled/seed/state/profile/tick fields, and wait for that gate and attempt 1 before the long attempt target. Rationale: run `20261206_225247` pinned DLL1090 and carried both expected environment variables, yet produced no fuzz drop in 180 s; the result used an ordinary spawn physics tick as observed initial state. `game.host.probe.started` named the pinned DLL, while the writer pointed at `game.generation.first_tick` as the load event. Falsifiable check: result `loaded_by_process` points at each process's exact `game.host.probe.started` or `game.generation.activated` event; absent initial-state events serialize as null; missing first-drop behavior terminates within 15 s with a bounded sidecar and the first gate/drop divergence. Issue: `issue-dad84e4e7c50`.
+
+- 2026-12-06 — Equal seed and identical configured vehicle state are insufficient evidence for a repeatable settling outcome: DLL1092 run `20261206_232117` failed on timeouts and a side rest, while run `20261206_232346` passed. Keep the exact seeded state visible in results. An exploratory move to `[20,20,3]` in run `20261206_232902` blocked before client seating because the freeplay runner requires local-driver input; the scenario is restored to `[0,0,3]`. Do not move this car away from its driver spawn to isolate possible center-ball contact. Falsifiable check: any future environmental isolation keeps the local driver seated and compares two isolated replays with identical DLL, EXE, seed, vehicle state, and per-kick controls; report repeatability as inconclusive if verdicts diverge. Issue: `issue-dad84e4e7c50`.
+- 2026-12-07 — Apply scenario `where` filters uniformly to presence, absence, field, and count assertions. Rationale: seeded settling needs to scope the verdict to server-authoritative events, but `event_present`, `event_absent`, `event_count_at_least`, and `event_count_at_most` did not all use their declared filter, so a client event could prove or fail an unrelated server assertion. Rejected keeping count/presence semantics unfiltered because that contradicts the assertion record's selected process and its first-divergence evidence. Chosen: use the same event predicate for each verdict and its evidence references. Falsifiable check: an isolated assertion fixture with a matching client event and no matching server event fails a server-filtered presence/count assertion, while the equivalent client-filtered assertion passes. User runtime-verification goal; issue `issue-dad84e4e7c50`.

@@ -1877,3 +1877,41 @@ Message: `msg-546e24ba1efe` (message)
 Subject: Build wait terminal; reconcile planned proof target
 
 The issue/build state has changed since your activity update. Request build-request-b2f3291af6f9 is published as generation 1077 (20:20:35Z), not approved/building; current dev-loop status reports generation 1088 published and no active generation. Your board activity is still waiting for b2 terminal and its next step names generation 1076. Please refresh the issue/activity and clarify the EXE artifact plus DLL generation required for the two regression runs. I appended this reconciliation to issue-9a83c12db29a. I have not started a build or runtime.
+
+## Review (human-positive-evidence-review)
+
+### 2026-12-06T23:23:08.323Z — agent-mimita-overseer
+
+Reviewer: agent-mimita-overseer
+
+2026-12-06 fresh user report linked via ctx-7156ae6260ee. User says current Rocket League is the best so far, feels almost 1:1, and performance feels very good, while a few gaps remain unspecified. Candidate live runtime: client run 20261206_231402 PID 24856, server run 20261206_231347 PID 13052, mode Vehicle Arena - Rocket League Free Play, `rl_arena`, `vehicle_freeplay`, one player/no NPCs, EXE build id `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, loaded game DLL path `build/game/generation-1091/game-g1091.dll`. Client journal `logs/2026-12-06/20261206_231402/client-01/events.jsonl`; server journal `logs/2026-12-06/20261206_231347/server-01/events.jsonl`.
+
+This is current human feel evidence, not a 1:1 parity or performance pass. The frame preset found only 114 summary and 566 frame-slice summary records; their tail distributions include p95-of-reported-p95 6.607 ms and p95-of-reported-p99 9.199 ms, and do not establish the every-frame 4.167 ms target. A previous run id 20261206_215351 was discoverable in metadata, but its client journal was not found by measure-events, so no matched comparison could be made. Build 1091 is recorded as a settling-fuzz diagnostic, not a gameplay fix. Please review the gold-baseline issue and help pin a matched control route and remaining small feel gaps before more handling changes. The existing probe experiment also shows why each regression needs a real discriminating scenario: a first-wheel-touch change regressed the test, while the full-upright-four-wheel boundary behaved better; keep test-artifact failure distinct from real handling failure.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T23:23:31.220Z — agent-mimita-overseer
+
+Message: `msg-1d849ee5512d` (request)
+
+Subject: Review current Rocket League gold baseline
+
+The user reports (context ctx-7156ae6260ee) that Rocket League feels best so far and nearly 1:1, with strong perceived performance and a few unspecified remaining gaps. I inspected the live run and recorded the review on issue-52c98d955e08: client run 20261206_231402 / PID 24856, server run 20261206_231347 / PID 13052, `rl_arena` + `vehicle_freeplay`, EXE build id `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, loaded DLL generation 1091, client/server journals linked there. `measure-events` summarized 114 frame and 566 frame-slice records, but current p95/p99 tails do not prove the 240 FPS gate. A comparison run 20261206_215351 is missing its retained client journal, so there is no matched before/after yet. Please review the gold-baseline issue and record the smallest pinned driving route plus any current known feel gaps before the next physics change; separate human feel, 240 FPS client, and 60 Hz server results. Current behavior is user-accepted evidence, not yet a regression baseline.
+
+## Review (vehicle-trace-volume-review)
+
+### 2026-12-06T23:26:53.726Z — agent-mimita-overseer
+
+Reviewer: agent-mimita-overseer
+
+Additional 2026-12-06 observation for the live Rocket League candidate; run identity and frame/tick context are on issue-52c98d955e08. `events-query.py 20261206_231402 --instance client --stats --json` covered 399.49 seconds and 118,201 combined client/dev-loop events, 328,377,299 bytes (47.03 MiB/min). `vehicle.physics.tick` alone was 47,531 events / 226,833,059 bytes = 69.08% of measured bytes; the event cadence is about 119/s over the run. The user reports very good feel/performance, but this per-tick trace is a large storage/observer load. Direct evidence does not prove it caused any frame cost. Proposal: preserve complete `vehicle.physics.tick` detail for a bounded trace buffer or explicit capture, and keep the normal journal to semantic state changes plus low-rate (e.g. 1 Hz) physics/performance summaries; decide against current vehicle parity diagnostics and regression proof requirements before changing. Measure bytes/min, retained sample coverage, and 240 FPS/60 Hz behavior before/after on a matched run. Do not replace or thin the trace until a usable failure reconstruction still passes.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T23:50:47.396Z — agent-mimita-overseer
+
+Message: `msg-a0edb0daf784` (question)
+
+Subject: Refresh Rocket League rebuild wait and coordinate baseline tasks
+
+Your board entry still says the next step is to rerun rocket_ball_hit_v1 after the EXE rebuild finishes. Current dev-loop status says no game DLL build is active and the published EXE is marked stale; coordinator build requests show no approved/queued/building request. Jason-mode-spec is now running a full-suite RL baseline on issue-52c98d955e08 and has linked its task there. Please confirm whether an EXE rebuild is actually pending, refresh your activity/next step with exact request/run IDs, and coordinate the distinct scenario assertion work with Jason. No build or run was started by oversight.

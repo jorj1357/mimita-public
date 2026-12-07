@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <random>
 #include <string>
@@ -63,6 +64,11 @@ void setVehicleWallRun(uint32_t vehicleId, bool enabled, uint32_t seed)
 
 bool isVehicleTestDriverActive(uint32_t vehicleId)
 {
+    // The seeded settling probe is an authoritative scripted driver. Its
+    // client must not feed stale predicted poses or human input back into the
+    // server while the controlled drop is being measured.
+    if (vehicleId == 1 && std::getenv("MIMITA_VEHICLE_FUZZ") != nullptr)
+        return true;
     const auto it = gWallRuns.find(vehicleId);
     return it != gWallRuns.end() && it->second.active;
 }

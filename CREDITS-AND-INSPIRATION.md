@@ -41,6 +41,20 @@ force 1 m/s^2 and torque 80, auto-flip impulse 2 m/s and torque 50 rad/s^2 for
 normal, and boost along the car's local forward axis. No RocketSim source is
 vendored; MiMITA's solver and implementation are its own.
 
+Exact GitHub references for future engineering review:
+
+- RocketSim (ZealanL): <https://github.com/ZealanL/RocketSim>. MiMITA's pinned
+  comparison source is commit `c2baacb8f4b441dd8505e63c2aeb5a1679b60b02`;
+  use its code and documentation as a public behavioral reference.
+- Bullet Physics SDK (official): <https://github.com/bulletphysics/bullet3>.
+  Use its collision, contact-manifold, constraint-solver, and raycast-vehicle
+  implementation as an engineering reference. The RocketSim vendored Bullet
+  snapshot may differ from current upstream; pin the exact revision when a
+  comparison or integration decision is made.
+
+These repositories are references only. No source is copied or vendored by this
+credit entry; preserve the applicable upstream license notices if that changes.
+
 RocketSim is MIT licensed:
 
 ```text

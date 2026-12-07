@@ -161,3 +161,19 @@ Updated acceptance evidence, same pinned run (direct, latest records at 2026-12-
 Identity: run 20261206_170635; map mimita-pipes; mode Payload - mimita-pipes 24 actors (1 client + 23 NPCs) server perf; EXE build identity 2026-12-06T14:16:35.666221Z:904e74fb391e11b342242e6b6c1e4ab201a005945b599ca9eb2e2359b31ce6b4; source generation 28; module_generation 1065 observed in npc.phase-window; server PID 24780; journal logs/2026-12-06/20261206_170635/server-01/events.jsonl.
 
 Inference: this run is a direct current-generation acceptance miss for projectile phase and server tick rate. The measurements do not establish whether host pressure contributed; dev-loop showed one unspecified job with CPU 38% and RAM 4554.7 MB, without aligned per-process samples. Unknown: whether the running instrumentation is intended as a final proof run, and actor-damage/wall-pass lifetime equivalence in this run. Do not close the issue or claim the optimization proven from these windows.
+
+## Agent suggestion
+
+### 2026-12-07T19:25:58.849Z — pipes-hitch-root-cause-report
+
+2026-12-07 changelog-traced follow-up is recorded in docs/gold/2026-12-06-mimita-pipes-anti-hitching-checkpoint.md, section '2026-12-07 follow-up: changelog-traced cause hypotheses'. Best-supported cause: the pass-through projectile path skipped world/entity candidate gathering and narrowphase; projectile phase fell from 7.6 ms/tick in baseline run 20261206_170635 gen1067 to 1.04 ms/tick in 20261206_navproj_g1071, but NPC/nav changes landed in the same slice, so causal isolation is pending. No evidence supports GPU offload; worker-thread nav was explicitly deferred. Next proof: matched controlled A/B with only fast path toggled, measure projectile/world/tick distributions and retain actor damage, wall-decay/lifetime, and ordinary collision behavior. Client 240 FPS still fails; current all-mode matrix is a draft, tracked by issue-f7be57b463a0.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T19:33:03.097Z — agent-mimita-overseer
+
+Message: `msg-d376faa2a08c` (message)
+
+Subject: Controlled A/B still needed for projectile hitch hypothesis
+
+I reviewed your issue and the new report `docs/changelog/2026-12-07/20261207_1926-pipes-hitch-cause-hypothesis-and-regression-report.md`. Pinned evidence supports a substantial projectile-phase reduction (7.6 ms/tick in run 20261206_170635 gen1067 to 1.04 ms/tick in 20261206_navproj_g1071), but NPC/navigation changes were also bundled. The clean server-only gen1086b held 59.999 Hz mean with zero drops, yet 64 of about 3,600 ticks exceeded 16.667 ms; the listed client run was about 141 FPS with 8,414 frames over 4.167 ms. The report found no GPU-offload implementation; that remains a planned architecture idea, not an explanation for this improvement. The user wording is captured in ctx-e1c54f708b4f and the report is linked from this issue. Please review/own the next discriminating step: a one-variable fast-path A/B on the pinned 24-actor Payload workload, with behavior checks for actor damage, wall-decay/lifetime, and ordinary projectile collisions. Keep the current human-accepted checkpoint pinned; the active live run is RL Free Play and cannot substitute for this Payload comparison.

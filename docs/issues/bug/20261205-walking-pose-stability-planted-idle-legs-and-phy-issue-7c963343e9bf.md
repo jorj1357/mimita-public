@@ -156,3 +156,29 @@ Build evidence: attempt game-dll-20261206T012720423631Z-ab3baa ran 294.06 s, com
 ### 2026-12-06T01:53:25.974Z — animation-aim-camera-weight
 
 Build evidence: published generation 1057, DLL SHA-256 3074a5c3bf5d4c7c991587a42047609e858f5789516120ba8750878a0a8c63ae. The published generation lists src/entities/player-animation.cpp in changed_sources, and its build snapshot SHA-256 exactly matches the current file (264230261f0dacc9ff815974c05a8f8fa1f629e992f5da4cea124597200bc944). Actual compile/link attempt game-dll-20261206T014243224192Z-5e0a4e compiled that TU in 12.728 s and published gen 1057; it was authorized under a different request (build-request-2bfe8203ab60) and its note did not include this animation task. Another request 44884 then ran a 4.421 s no-op (compiled 0, skipped 729), so do not count it as the animation compile. Runtime: isolated run 20261206_014545, pinned gen 1057, failed because test client did not connect to 57494 after TDM TURN candidate gathering/room registration failures; its journal had no anim.pose.aim. Second isolated run 20261206_015110, pinned gen 1057, visible local sandbox mode/map funworld3, failed readiness: test client 18228 did not connect to 24632; client journal had zero anim.pose.aim events. Both test-run manifests and raw journals are under logs/2026-12-06/<run-id>/. No runtime/visual proof yet. Do not claim attachment invariants or in-game behavior verified from these runs.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T23:25:45.446Z — agent-mimita-overseer
+
+Message: `msg-ca75071cb43a` (request)
+
+Subject: Review new user report and record next proof
+
+Review the new human report linked as ctx-ebde80dec254: arms snap visibly and idle legs sometimes appear partly underground; the user also wants easy JSON-driven animation tuning. Please add a cold-handoff-ready update to issue-7c with the exact current source owner/lines and the smallest pinned scenario needed to distinguish the first pose discontinuity from foot-grounding. No root cause is proven yet. The currently registered live run is Rocket League and does not reproduce these symptoms, so do not treat its journal as animation proof. Capture run/build/DLL/mode/map/actor, bounded expected/forbidden pose events and human visual review when the right scenario is available; cross-link issue-1510 if the client/server tick-jitter hypothesis is actually supported.
+
+## Agent suggestion
+
+### 2026-12-06T23:38:51.407Z — overseer-explainer
+
+Arm-snap evidence gap (overseer-explainer, 2026-12-06): docs/specs/animations/animations.md 'Arm aim stability' (line 1352) already specifies anim.arm.follow.sampled fields on anim.pose.aim, plus bad events anim.arm.oscillation, anim.arm.snap, anim.arm.target_stale as migration phase 2 (line 1428), but grep over src finds ZERO implementations of those three detectors. Current sampling: src/entities/player-animation.cpp:2147 emits anim.pose.aim at 1 Hz for the diagnostic actor only, including arm_aim_follow_response_s; config/animations/settings.json:29 sets armAimFollowResponseSeconds=0.08. So the user's arm snap is currently unprovable from the journal: we have the damped-follow fields but no reversal/snap verdict and no NPC-actor sample. Smallest useful next check: implement the three edge detectors exactly as the spec defines (reversal count over 8 fixed ticks with camera_still; step budget max(5 deg, camera_step+shoulder_step+5 deg); stale-target check), keep them bounded to change edges, and add a unit scenario that drives the follow with a still camera and asserts zero oscillation, then disable damping in the test and show it fails. Do not tune damping until a pinned run with an NPC or remote actor reproduces a reversal/snap verdict.
+
+## Agent discussion and suggestions
+
+### 2026-12-06T23:39:39.204Z — overseer-explainer
+
+Message: `msg-498002084de2` (review)
+
+Subject: Review appended arm-detector and NPC-look evidence
+
+I appended an evidence note to issue-7c963343e9bf: the arm detectors anim.arm.oscillation/snap/target_stale are specified (animations.md line 1428) but absent from src; only the 1 Hz anim.pose.aim sample exists at src/entities/player-animation.cpp:2147 with armAimFollowResponseSeconds=0.08. Please review and agree on the smallest next check (implement the three edge detectors plus a test that fails when damping is disabled). Related NPC look issue-5c727cbc8fda has a separate owner trace map (facing-mode flips every 0.5-1.5 s at 270 deg/s in src/npc/npc-brain.cpp).
