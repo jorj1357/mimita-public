@@ -6,6 +6,7 @@
 * Does NOT parse server snapshots, validate movement reports, or render network entities.
 * Does NOT own authoritative server gameplay state or packet binary schemas.
 * Does NOT carry movement lifecycle ids across unrelated sessions.
+* Rule: R-NET-SESSION-DAMAGE-01 (discard queued damage presentation on teardown).
 */
 
 #include "network/multiplayer-context.h"
@@ -13,6 +14,7 @@
 #include "game/socket-bridge-module.h"
 #include "network/community-match-client.h"
 #include "network/packets.h"
+#include "network/pending-victim-damage.h"
 #if defined(MIMITA_GAME_DLL)
 #include "game/transport-bridge-module.h"
 #endif
@@ -340,6 +342,23 @@ void teardownPreviousSession(MultiplayerContext& ctx, DisconnectPolicy policy)
     // MultiplayerContext alone would leave an old server countdown cached.
     CommunityMatchClient::instance().reset();
 
+    // Confirmed damage queues are presentation timing only. Authoritative
+    // health remains in server snapshots, so never replay an old session's
+    // queued entries into a later room.
+    const std::size_t localDamageDiscarded = ctx.pendingVictimHealth.size();
+    ctx.pendingVictimHealth.clear();
+    const std::size_t remoteDamageDiscarded = mpClearRemoteVictimHealth();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "network.client.damage.queue.cleared", std::to_string(ctx.connectionAttemptId),
+        "discarded pending confirmed-damage presentation from the ending session",
+        ctx.tick,
+        {{"reason_code", disconnectPolicyName(policy)},
+         {"local_entries_discarded", localDamageDiscarded},
+         {"remote_entries_discarded", remoteDamageDiscarded},
+         {"next_expected_event", "network.client.connect.requested"}},
+        __FILE__, __LINE__, __func__);
+
     // Policy: keep the reconnect token for recoverable failures (Timeout and
     // ConnectionFailure) so the client keeps reconnecting to the SAME session
     // for the full grace window instead of giving up instantly. Only clear it
@@ -363,6 +382,7 @@ void teardownPreviousSession(MultiplayerContext& ctx, DisconnectPolicy policy)
 
     // Clear local identity and connection flags
     ctx.localPlayerId = 0;
+    ctx.rpgProfilePublished = false;
     ctx.active = false;
     ctx.connected = false;
     ctx.connectFailed = false;
@@ -606,6 +626,7 @@ bool mpInit(MultiplayerContext& ctx, const std::string& address, const std::stri
             __FILE__, __LINE__, __func__);
     }
     ctx.localPlayerId = 0;
+    ctx.rpgProfilePublished = false;
     ctx.tick = 0;
     ctx.lastHelloMs = 0;
     ctx.connectionState = ConnectionState::Connecting;
@@ -1714,6 +1735,7 @@ void mpInstallIceConnectSuccess(MultiplayerContext& ctx, IceConnectStatus& statu
             __FILE__, __LINE__, __func__);
     }
     ctx.localPlayerId = 0;
+    ctx.rpgProfilePublished = false;
     ctx.tick = 0;
     ctx.lastHelloMs = 0;
     ctx.lastSnapshotReceivedMs = 0;

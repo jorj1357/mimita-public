@@ -372,6 +372,28 @@ ProjectileStepResult simulateProjectileTick(
 
     state.age += fixedDt;
 
+    // R-UPGRADE-HOMING-01: bounded aim steering, shared by the server and the
+    // owner's local prediction so both copies follow the same heading.
+    if (config.homing && config.homingTurnRateDeg > 0.0f)
+    {
+        const float speed = glm::length(state.velocity);
+        const float targetLength = glm::length(config.homingTarget);
+        if (speed > 0.001f && targetLength > 0.001f)
+        {
+            const glm::vec3 dir = state.velocity / speed;
+            const glm::vec3 target = config.homingTarget / targetLength;
+            const float angle = std::acos(
+                glm::clamp(glm::dot(dir, target), -1.0f, 1.0f));
+            const float maxTurn = glm::radians(config.homingTurnRateDeg) * fixedDt;
+            if (angle > 0.0001f && maxTurn > 0.0f)
+            {
+                const float t = std::min(1.0f, maxTurn / angle);
+                state.velocity =
+                    glm::normalize(glm::mix(dir, target, t)) * speed;
+            }
+        }
+    }
+
     // ── Lifetime expiry ────────────────────────────────────────────
     if (config.lifetime > 0.0f && state.age >= config.lifetime)
     {

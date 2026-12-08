@@ -1,3 +1,15 @@
+2026 12 08 1021 jorj
+
+https://github.com/lewistardif/RocketLeagueMinecraft/blob/main/crates/rl_car_core/src/camera.rs 
+
+https://github.com/dougwhite/RocketLaboratory maybe 
+
+https://github.com/bakkesmodorg/BakkesModSDK bakkesmodddddd 
+
+https://github.com/bakkesmodorg/DollyCamPlugin2
+
+https://github.com/lufemas/rocketleague-godot
+
 2026 10 13 1133 jorj todo explain and expand this doc but 
 
 like

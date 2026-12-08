@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "cpu_limit_percent_whole_host": 1.0,
+  "status_refresh_quiet_seconds": 2.0,
+  "dashboard_event_queue_capacity": 256
+}

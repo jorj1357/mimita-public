@@ -994,6 +994,8 @@ void registerAgentCommands()
                 if (name == "SPACE" || name == "Space") return GLFW_KEY_SPACE;
                 if (name == "ESCAPE" || name == "Escape") return GLFW_KEY_ESCAPE;
                 if (name == "GRAVE" || name == "Grave") return GLFW_KEY_GRAVE_ACCENT;
+                if (name == "F" || name == "f") return GLFW_KEY_F;
+                if (name == "X" || name == "x") return GLFW_KEY_X;
                 if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
                     return GLFW_KEY_0 + (name[0] - '0');
                 return -1;

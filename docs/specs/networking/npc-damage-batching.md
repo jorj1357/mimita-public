@@ -272,6 +272,11 @@ taken from the replica at apply time.
   until the next snapshot; do not invent values.
 - Reconnect/hot-swap: clear the health timeline and interpolation buffers
   together.
+- Leave, new connection, rejection, or session teardown: discard queued
+  confirmed-damage presentation for local and remote victims. Emit
+  `network.client.damage.queue.cleared` with reason and discarded counts. Do
+  not flush prior-session entries after joining; authoritative health comes
+  from the new session's snapshots.
 - Actor leaves relevance or despawns: drop its health history.
 
 ## Performance budgets and evidence

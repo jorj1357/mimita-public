@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "rocket_wall_climb_speed_v1",
-  "description": "Fast floor-to-wall climb. The scripted wall drive boosts toward the long side wall and around the curve; the car must keep wall samples and never leave the world. vehicle.stick records the contact-loss grace and climb net assistance, which is the reported 'at high speed you do not stick to the wall' case.",
+  "description": "Boosted head-on floor-to-wall climb on rl_arena, using the working va_wall_test route. This scenario owns rule R-RL-WHEEL-ADHESION-01: every adhesion sample must come from a current real wheel ray contact, and a boosted climb must keep wheel-grounded wall samples. It does not accept contact-loss grace, a remembered wheel normal, or chassis-only adhesion as evidence.",
   "launch": {
     "launch_mode": 60,
     "map": "rl_arena",
@@ -28,23 +28,22 @@
   ],
   "steps": [
     {
-      "id": "wall_drive",
-      "command": "va_wall_drive",
-      "args": ["7"],
-      "delay_ms_after": 9000
+      "id": "wall-test",
+      "command": "va_wall_test",
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "drive",
+      "wait_seconds": 14
     },
     {
       "id": "stop",
-      "command": "va_wall_drive",
+      "command": "va_boost_hold",
       "args": ["off"],
       "delay_ms_after": 500
     }
   ],
   "assertions": [
-    {
-      "type": "event_present",
-      "event": "vehicle.wallrun"
-    },
     {
       "type": "event_field_count_at_least",
       "event": "vehicle.state",
@@ -60,14 +59,28 @@
       "minimum": 10
     },
     {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.state",
+      "field": "airborne",
+      "equals": false,
+      "minimum": 10
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.state",
+      "field": "throttle_input",
+      "equals": 1,
+      "minimum": 10
+    },
+    {
       "type": "event_present",
       "event": "vehicle.stick"
     },
     {
-      "type": "event_field_any_at_least",
+      "type": "event_field_all_at_least",
       "event": "vehicle.stick",
-      "field": "climb_assist_mps2",
-      "value": 0.1
+      "field": "wheel_contacts",
+      "value": 1
     },
     {
       "type": "event_absent",
@@ -78,6 +91,6 @@
       "event": "vehicle.penetration"
     }
   ],
-  "timeout_seconds": 180,
-  "expected_behavior": "A boosted car keeps wall contact through the floor-to-wall curve at speed: at least 10 wall samples, no out-of-world or penetration event, and at least one contact-loss sample where the climb assist cancels outward velocity. Without the assist the same route leaves the wall ballistically."
+  "timeout_seconds": 150,
+  "expected_behavior": "A boosted car climbs the floor-to-wall curve with real wheel contact: at least 10 wall surface samples, at least 10 of them wheel-grounded and not airborne with throttle held, and every vehicle.stick adhesion row reports wheel_contacts >= 1 (no grace, remembered-normal or chassis-only adhesion). No out-of-world or penetration event. A FAIL on the wheel_contacts or wall_grounded assertion is the open contact defect in issue-3a955ae11568, not a reason to re-add adhesion."
 }

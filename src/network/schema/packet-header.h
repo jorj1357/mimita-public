@@ -25,7 +25,7 @@ constexpr uint32_t PROTOCOL_MAGIC = 0x4d494d38; // MIM8
 // 50: DuelStatePacket carries the authoritative objective interaction range.
 // 53: VehicleInputPacket carries normalized pitch/yaw/roll, so the
 //     authoritative server can air-roll, dodge, and stall for a seated driver.
-constexpr uint16_t PROTOCOL_VERSION = 53;
+constexpr uint16_t PROTOCOL_VERSION = 55;
 
 #pragma pack(push, 1)
 

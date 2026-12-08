@@ -585,6 +585,35 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
         }
     }
 
+    // RPG worlds spawn in the authored social hub, not on arbitrary GLB spawn
+    // nodes. Prefer map-authored `spawnpoint` entities in RPG mode so the shop,
+    // NPCs, and hub geometry are within reach. Other modes keep GLB spawns.
+    if (world && serverGamemodeState().matchMode == "rpg")
+    {
+        const MapObjectiveConfig& map = MapConfigRegistry::instance().current();
+        std::vector<const MapEntity*> authored;
+        for (const auto& entity : map.entities)
+            if (entity.enabled && entity.type == "spawnpoint")
+                authored.push_back(&entity);
+        if (!authored.empty())
+        {
+            const size_t defaultIdx = (playerId - 1) % authored.size();
+            for (size_t k = 0; k < authored.size(); ++k)
+            {
+                const size_t idx = (defaultIdx + k) % authored.size();
+                glm::vec3 standing;
+                if (!serverValidateStandingSpot(*world, authored[idx]->position, standing))
+                    continue;
+                outPos = standing;
+                outYaw = glm::radians(authored[idx]->yaw);
+                if (outIndex)
+                    *outIndex = idx;
+                emit("authored-spawnpoint", (long)idx, true);
+                return true;
+            }
+        }
+    }
+
     if (world && !world->spawnPoints.empty())
     {
         const std::vector<ServerSpawnPoint>& points = world->spawnPoints;

@@ -4,6 +4,7 @@
   "description": "Effective seat policy. In Rocket League freeplay the in-world 'press F' prompt must be off by default, while entering and exiting cars stays allowed. The scenario exits, re-enters through the same code path as the F key, and requires the policy event to report prompt off plus a real seat entry.",
   "launch": {
     "launch_mode": 60,
+    "map": "rl_arena",
     "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
@@ -66,8 +67,22 @@
       "type": "event_count_at_least",
       "event": "vehicle.seat.entered",
       "value": 1
+    },
+    {
+      "type": "event_field_count_at_most",
+      "event": "vehicle.prompt.state",
+      "field": "enabled",
+      "equals": true,
+      "maximum": 0
+    },
+    {
+      "type": "event_field_count_at_most",
+      "event": "vehicle.prompt.state",
+      "field": "visible",
+      "equals": true,
+      "maximum": 0
     }
   ],
   "timeout_seconds": 180,
-  "expected_behavior": "The RL profile reports exit_prompt=false and manual_seat_enter=true, the pilot exits and re-enters through the same path as the F key, and a seat entry is recorded. The popup is off without disabling car entry/exit."
+  "expected_behavior": "The RL profile reports exit_prompt=false and manual_seat_enter=true, the pilot exits and re-enters through the same path as the F key, and a seat entry is recorded. The final vehicle.prompt.state row reports enabled=false and visible=false, so the popup is off by default without disabling car entry/exit."
 }

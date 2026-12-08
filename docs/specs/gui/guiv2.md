@@ -1361,3 +1361,5 @@ uniform locations because generation 1035 emitted valid handles and draw
 counts while the same-PID frame remained black, including with PostFX bypassed.
 If these values are valid, trace the path after UI submission through swap.
 Context: `issue-5534074d9309`.
+
+Decision log: on 2026-12-08, gameplay panels become floating windows. Each panel is a window element with position, size, layer, min size, draggable/resizable state, and an open state, stored per screen and live-editable through the same GuiLayout/GuiEditor path. Windows snap to screen edges and to each other and are prevented from overlapping in gameplay; editor mode may free-drag with the existing red overlap warning. The single UI-hit owner is preserved so no click passes through an open window. Rationale: the user asked for GUIs to behave like their own windows without covering each other. Context: ctx-85f3a299ec15, issue-f671d8d149fd.

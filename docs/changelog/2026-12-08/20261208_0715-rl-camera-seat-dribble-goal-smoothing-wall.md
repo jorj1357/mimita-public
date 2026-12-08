@@ -91,6 +91,20 @@ Why this option: world-up roll with bounded pitch follow matches both reports (u
 
 Falsifiable check: on the pinned route, an airborne flip must produce `air_pitch_abs_deg >= 3` while `surface_up_from_world_up_deg <= 5`; every soft correction must record `visible_step_m=0`; a full-sphere goal scores while a partly-past ball does not; a boosted wall climb must show `climb_assist_mps2 > 0` and keep wall samples. Gen 1106 meets all five; the pre-change gen 1103 fails the camera, seat, air-dribble, goal and wall cases by construction.
 
+## Decision record — test visibility policy (2026-12-08)
+
+Problem and evidence: the creator first asked that every regression test be visible so a passing test could be watched and trusted, then measured that visible runs are markedly slower and reversed it: "the focus is to get accurate testing + lowest speed of it possible... visible makes slower net negative... tests are headless by default, but can be inspected as needed." Trust comes from deterministic inputs, the pinned artifact identity, the journal events, assertions, and persisted verdicts, not from watching a window.
+
+Options considered:
+
+1. Visible by default, headless gated behind a required reason. Rejected after measurement: it makes the mass suite slower, injects desktop focus/cursor interactions, and adds no accuracy to the verdict.
+2. Two parallel policies (visible for RL, headless for others). Rejected because one default is simpler and the creator asked for the general rule.
+3. Headless by default, `"visibility": "visible"` as an explicit inspection opt-in. Chosen: fastest and fully automated; a visible window remains available and is watchable without focus theft when someone needs to inspect.
+
+Why this option: the correctness signal is the same in both modes; headless removes wall-clock and focus risk for the bulk run while visible remains a first-class inspection path. The earlier visible-default section in this changelog is superseded in place and in the spec.
+
+Falsifiable check: a scenario with no `launch.visibility` resolves to `headless` in `_effective_visibility` and in the suite status; `--scenario-explain` prints `visibility=headless`; an explicit `"visibility": "visible"` run prints `visibility=visible` and titles the window `RL TEST: <id>`; the contract tests fail if any rocket scenario defaults to visible.
+
 ## Open items
 
 - Full-suite post-change comparison against `rl_gold_gen1103_pre.json` is recorded in `rl_gold_gen1106_post.json` (11 PASS, 9 UNSTABLE, 7 FAIL, 1 flaky INCONCLUSIVE that passes on rerun).
@@ -154,10 +168,75 @@ Falsifiable check: on the pinned route, an airborne flip must produce `air_pitch
   seat_policy PASS, goal_early PASS, goal_full PASS. The two FAILs are the same
   pre-existing gen-1092 failures; no new regression.
 
+## Continuation 2026-12-08 15:00 — headless-default tests and cursor safety
+
+- **Visibility policy (superseded same day):** headless is the **default**.
+  A missing `launch.visibility` means `headless`; `"visibility": "visible"` is
+  an explicit inspection opt-in. The earlier visible-default policy was
+  superseded by the creator after measuring that visible runs are slower for no
+  accuracy gain; trust comes from deterministic inputs, journal evidence, and
+  persisted verdicts, not from watching. Every scenario that explicitly
+  declared `visible` (39 files) had the field removed so it follows the
+  headless default; visible remains available when inspection is needed.
+- **Watchable without theft:** visible test clients get
+  `MIMITA_SUPPRESS_WINDOW_FOCUS=1`, the client window title is
+  `RL TEST: <scenario_id>`, and the runner pauses only when the caller asks
+  (default 0 s). Test windows are shown without foreground activation.
+- **Cursor safety:** the desktop cursor clip now follows focus. A visible but
+  unfocused window does not clip the cursor, host mouse look is ignored while
+  unfocused, and `Renderer::shutdown` releases the clip so opening/closing a
+  window cannot trap the cursor. New `cursor.pointer_clip` evidence records
+  clip/focus transitions.
+- **Dashboard:** a `REGRESSION SUITE` section reads the newest
+  `logs/*/*_suite/scenario-suite.status.json`, shows suite progress, per-test
+  verdicts and visibility, and the latest scenario events.
+- **Tests:** `test_dev_loop_scenario_contract.py` adds five visibility tests
+  (missing => headless, explicit visible opt-in, headless without a reason,
+  visible reason preserved, scenarios follow the headless default unless they
+  explicitly opt in); all 14 tests pass. A visible opt-in stays legitimate for
+  inspection (for example watching the wall route while fixing it).
+- **Headless gold suite (gen 1122):** the full 29-scenario
+  `rl_gold_baseline_v1` ran headless and recorded
+  `devscripts/scenarios/baselines/rl_gold_gen1122_headless.json`. Against
+  `rl_gold_gen1103_pre.json`: 6 improved, 8 unchanged, 8 unstable/unchanged,
+  5 changed and 1 flagged regression. Root causes are not visibility:
+  - `rocket_landing_flat_v1` (PASS at gen 1114 → INCONCLUSIVE at gen 1122)
+    waits 20 s for `vehicle.landing` and gets none. Run `20261208_170107`
+    shows `vehicle.stick source=wheel_grace grace_ticks=1..17` immediately
+    after the jump with `accel_mps2=0`, `chassis_contact=false`, and no
+    `vehicle.airborne`. The wheel grace keeps the airborne car "supported", so
+    `airborneLogged` never sets and the landing event never logs. This is the
+    wall-grace experiment (gens 1115/1117), and `rl-contact-plan` is removing
+    that zero-contact adhesion in their pending change; evidence was sent to
+    them and appended to the wall issue.
+  - The four air-control INCONCLUSIVE/FAIL results match the baseline
+    (airroll FAIL, dodge_360 FAIL, input_rotation/dodge_cancel UNSTABLE).
+  - `rocket_goal_early_v1` BLOCKED once with "test client did not connect"
+    while the host was still at ~76-85% CPU and the client logged
+    `client.frame.hitch=107` after the server accepted its hello; a startup
+    timing flake under residual load, not a behavior change.
+  They are recorded as environment/handoff findings, not behavioral
+  regressions of the visibility policy.
+- **Visible inspection smoke (gen 1122):** an explicit
+  `visibility=visible` run of the camera-rate route (`20261208_170827`) PASS;
+  the console printed `visibility=visible` with its `visible_reason`, the run
+  manifest recorded `visible=true` and `launch_visibility=visible`, the client
+  window title was `RL TEST: rocket_visible_inspect_tmp`, and
+  `input.window-focus-visible {"suppressed": true, "visible": true}` shows the
+  window was shown without taking focus. No `cursor.pointer_clip` event fired,
+  so the cursor was never clipped. The same route passed visible on gen 1121.
+  This proves the inspection path works without focus or cursor theft; it is
+  not the default path.
+- **Resident-source caveat:** `src/renderer/renderer.cpp` is owned by the
+  resident host, not the game DLL. Its shutdown release is correct for a future
+  EXE build but is not delivered by a DLL generation. The DLL-owned close
+  release lives in `whole-game-entry.cpp` (`!running()` releases the clip) and
+  the focus-loss release lives in `input-router.cpp`.
+
 ## Repository impact
 
 - Source: camera, physics entity, physics collision broadphase, networking reconciliation, vehicle system, commands, input, world loader, map config/geometry, map editor, shader.
 - Config: camera, vehicle profiles, gamepad bindings, debug logger, `config/maps/rl_arena.json` block UV fields.
-- Harness: six new scenarios, three scenario assertion sets, suite entries, two baselines.
+- Harness: six new scenarios, three scenario assertion sets, suite entries, two baselines; scenario visibility policy (headless default, visible opt-in), suite status JSON, dashboard regression card, and five visibility contract tests.
 - Headers: physical-entity.h fanout 43, physics-collision.h 93, map-config.h 68-80, vehicle-profile.h 24, vehicle-system.h 23, gamepad-input.h 7; each covered by a short fanout plan and a single rebuild.
-- Docs: `rl-freeplay-1to1.md` camera/goal/seat/air-dribble/wall-grounding decisions; issue `issue-5f1baa6376cf` for AI geometry inspection; issue `issue-3f776ce60511` journal-quota evidence.
+- Docs: `rl-freeplay-1to1.md` camera/goal/seat/air-dribble/wall-grounding decisions; issue `issue-5f1baa6376cf` for AI geometry inspection; issue `issue-3f776ce60511` journal-quota evidence; `dev-loop.md` section 10a + Decision log for headless-default tests.

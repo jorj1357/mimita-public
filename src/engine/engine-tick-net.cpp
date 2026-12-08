@@ -1,6 +1,8 @@
 // build cache refresh 2026-11-25
 // 07 21 2026, 17 10
 #include "game/window-bridge-module.h"
+#include <cstdlib>
+#include <cstring>
 /* purpose
 * Owns per-frame multiplayer integration between engine state, local player state, and network tick.
 * Builds client movement input packets from shared physics results and presentation serials.
@@ -77,6 +79,19 @@ void focusGameplayWindowOnce(GLFWwindow* window) {
     if (focusAttempted) return;
     if (!InputRouter::window()) return;
     focusAttempted = true;
+    // Regression/test clients are shown without taking desktop focus. A test
+    // window must be watchable without stealing the creator's cursor or input.
+    const char* suppress = std::getenv("MIMITA_SUPPRESS_WINDOW_FOCUS");
+    if (suppress && std::strcmp(suppress, "1") == 0) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "input.window-focus-visible", "input",
+            "visible test window left unfocused by policy", 0,
+            nlohmann::json{{"suppressed", true},
+                           {"visible", true}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
     const bool before = InputRouter::gameWindowFocused();
     const bool after = before || InputRouter::focusGameWindow();
     StructuredLogger::instance().writeEvent(

@@ -240,3 +240,13 @@ This specification does not define cross-world transferable balances, account-wi
   XP, gold, items, weapons, and upgrades. Hardcore percentage loss is an
   opt-in world rule. Context `ctx-1e88c5f7b76c`, issue
   `issue-f671d8d149fd`.
+- 2026-12-08 — Purchases become server-accepted transactions. The server owns
+  the accepted profile revision, validates offer/revision/gold/ownership, applies
+  one purchase per request id, queues a durable
+  `profiles-server` save, and broadcasts the accepted revision; the client only
+  requests and renders. Join seeding uses an explicit per-world accepted-test-data
+  policy so the server has an initial revision; it is not a global default.
+  Rationale: the previous client-only purchase plus `world_sharing_disabled`
+  upload rejection left the server blind to owned upgrades and made the purchase
+  path a crash risk. Context `ctx-85f3a299ec15`, issue `issue-f671d8d149fd`.
+

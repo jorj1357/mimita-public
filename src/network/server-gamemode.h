@@ -642,6 +642,17 @@ void serverRecordNpcDamageContribution(uint32_t victimNpcId,
                                        uint32_t attackerPlayerId,
                                        int64_t damage);
 
+// R-UPGRADE-EXPLOSIVE-01: apply the authored explosive-shotgun radial blast at
+// an accepted pellet impact. The helper resolves upgrade ownership from the
+// server-accepted session profile and pays nearby enemies only, excluding the
+// direct victim so one pellet never double-dips. No-op without the item.
+void serverApplyExplosiveShotgunBlast(
+    uint32_t ownerPlayerId, const glm::vec3& point,
+    uint32_t directVictimId, uint8_t directVictimType,
+    std::unordered_map<uint32_t, ServerPlayer>& players,
+    std::unordered_map<uint32_t, ServerNpc>& npcs, uint32_t tick,
+    SOCKET sock, uint64_t& totalPacketsOut);
+
 // Single authoritative kill owner. Every lethal path calls this once. It
 // heals and credits a player killer, broadcasts exactly one reliable
 // KillEventPacket to every client (killer, victim, and observers), and queues

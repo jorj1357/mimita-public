@@ -165,6 +165,12 @@ magnet.
 
 **Open**
 
+- Test visibility policy is **headless by default** (creator, 2026-12-08): a
+  scenario with no `launch.visibility` runs headless; `"visibility": "visible"`
+  is an inspection opt-in. A visible run titles the window `RL TEST: <id>`,
+  suppresses focus theft, ignores host look while unfocused, and releases the
+  cursor clip on blur/close. Use the full suite headless for speed; opt in to
+  visible only when a human or agent must watch a route.
 - Confirm the first-loss tick with a per-tick trace (the current data is a
   per-loss event plus 30-tick `vehicle.state` samples).
 - Implement the clamp alignment (fallback: wheel-radius-aware contact) and make
@@ -176,6 +182,13 @@ magnet.
   mutation to the spec's `R-RL-WALL-GROUND-01` mutation check.
 - Full gold suite before/after vs `rl_gold_gen1103_pre.json`; preserve every
   PASS. Gen 1117 has no full-suite baseline.
+- Headless full suite on gen 1122 is recorded at
+  `devscripts/scenarios/baselines/rl_gold_gen1122_headless.json`. Ignore
+  `rocket_landing_flat_v1` INCONCLUSIVE in that record: run `20261208_170107`
+  shows `vehicle.stick source=wheel_grace` during the jump (no
+  `vehicle.airborne`), which is the wall grace being removed; it is not a
+  headless artifact. This is the exact regression the pending adhesion removal
+  must fix, so landing_flat should return to PASS after that build.
 - Creator-visible feel acceptance; no runtime/human claim from a build alone.
 
 ## Files and owners

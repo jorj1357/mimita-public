@@ -9,7 +9,7 @@
 
 namespace mimita::host::packet_registry {
 
-inline constexpr std::uint16_t kProtocolVersion = 53;
+inline constexpr std::uint16_t kProtocolVersion = 55;
 
 enum class Path : std::uint8_t { Resident = 0, Dll = 1, Unknown = 2 };
 
@@ -105,8 +105,10 @@ inline constexpr Entry kEntries[] = {
     {84, "PACKET_DISASTER_WORLD_EFFECT", Path::Dll, Path::Dll},
     {85, "PACKET_DISASTER_ENVIRONMENT", Path::Dll, Path::Dll},
     {86, "PACKET_RPG_REWARD", Path::Dll, Path::Dll},
+    {87, "PACKET_SHOP_REQUEST", Path::Dll, Path::Dll},
+    {88, "PACKET_SHOP_RESULT", Path::Dll, Path::Dll},
 };
-inline constexpr std::size_t kEntryCount = 84;
+inline constexpr std::size_t kEntryCount = 86;
 
 inline const Entry* find(std::uint16_t id) {
     for (const Entry& entry : kEntries) {

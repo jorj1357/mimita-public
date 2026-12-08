@@ -4,7 +4,6 @@
   "description": "Measure the client/server arena-ball handoff after the P0 position-only reconciliation change. Launch mode 73 kicks the spawned ball at 12 m/s and the client emits arena.ball.handoff once per second; arena.ball.soft_correct is emitted only when a correction is applied. This scenario tests a moving ball independently of whether the scripted car reaches it.",
   "launch": {
     "launch_mode": 73,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

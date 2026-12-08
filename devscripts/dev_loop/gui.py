@@ -1,5 +1,7 @@
 """Native, compact Tk dashboard for the MiMITA dev-loop daemon."""
 
+# R-DASHBOARD-CPU-01: hard-cap the dashboard process and bound diagnostic work.
+
 from __future__ import annotations
 
 import ctypes
@@ -30,8 +32,153 @@ APP_USER_MODEL_ID = "MiMITA.DevLoop.Dashboard"
 UI_STATE_PATH = Path(__file__).resolve().parents[2] / ".dev" / "dashboard-ui.json"
 PANEL_HEIGHT_DEFAULTS = {
     "build": 160, "queue": 360, "checkouts": 170, "processes": 240,
-    "runtimes": 150, "coordination": 460, "output": 190,
+    "runtimes": 150, "regression": 260, "coordination": 460, "output": 190,
 }
+REPO_ROOT = Path(__file__).resolve().parents[2]
+_DASHBOARD_CPU_JOB_HANDLE = None
+
+
+def _dashboard_resource_policy() -> dict:
+    """Read the dashboard's bounded CPU and queue policy with safe defaults."""
+    policy_path = REPO_ROOT / "config" / "dev-loop" / "dashboard-resource-policy.json"
+    policy = {
+        "cpu_limit_percent_whole_host": 1.0,
+        "status_refresh_quiet_seconds": 2.0,
+        "dashboard_event_queue_capacity": 256,
+    }
+    try:
+        raw = json.loads(policy_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or raw.get("version") != 1:
+            raise ValueError("expected a version 1 object")
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        policy["warning"] = f"using safe defaults for {policy_path}: {error}"
+        return policy
+
+    try:
+        cpu_percent = float(raw.get("cpu_limit_percent_whole_host", 1.0))
+        if not 0.01 <= cpu_percent <= 1.0:
+            raise ValueError("must be between 0.01 and 1.0")
+        policy["cpu_limit_percent_whole_host"] = cpu_percent
+    except (TypeError, ValueError) as error:
+        policy["warning"] = f"invalid cpu_limit_percent_whole_host: {error}; using 1.0"
+
+    try:
+        quiet_seconds = float(raw.get("status_refresh_quiet_seconds", 2.0))
+        if not 0.1 <= quiet_seconds <= 60.0:
+            raise ValueError("must be between 0.1 and 60")
+        policy["status_refresh_quiet_seconds"] = quiet_seconds
+    except (TypeError, ValueError) as error:
+        policy["warning"] = f"invalid status_refresh_quiet_seconds: {error}; using 2.0"
+
+    try:
+        capacity = raw.get("dashboard_event_queue_capacity", 256)
+        if type(capacity) is not int or not 8 <= capacity <= 4096:
+            raise ValueError("must be an integer between 8 and 4096")
+        policy["dashboard_event_queue_capacity"] = capacity
+    except (TypeError, ValueError) as error:
+        policy["warning"] = f"invalid dashboard_event_queue_capacity: {error}; using 256"
+    return policy
+
+
+def _apply_dashboard_cpu_cap(cpu_percent: float) -> dict:
+    """Hard-cap this dashboard process and its children at whole-host percent."""
+    global _DASHBOARD_CPU_JOB_HANDLE
+    if os.name != "nt":
+        raise RuntimeError("the dashboard CPU hard cap currently requires Windows Job Objects")
+
+    from ctypes import wintypes
+
+    class CpuRateControl(ctypes.Structure):
+        _fields_ = [("ControlFlags", wintypes.DWORD), ("CpuRate", wintypes.DWORD)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.SetInformationJobObject.restype = wintypes.BOOL
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    rate = max(1, min(100, int(cpu_percent * 100)))
+    control = CpuRateControl(ControlFlags=0x1 | 0x4, CpuRate=rate)
+    if not kernel32.SetInformationJobObject(
+            job, 15, ctypes.byref(control), ctypes.sizeof(control)):
+        error = ctypes.get_last_error()
+        kernel32.CloseHandle(job)
+        raise ctypes.WinError(error)
+    if not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()):
+        error = ctypes.get_last_error()
+        kernel32.CloseHandle(job)
+        raise ctypes.WinError(error)
+    _DASHBOARD_CPU_JOB_HANDLE = job
+    return {"pid": os.getpid(), "cpu_rate_percent": rate / 100.0,
+            "scope": "whole_host_process_job"}
+
+
+def _latest_suite_status():
+    best = None
+    for path in (REPO_ROOT / "logs").glob("*/*_suite/scenario-suite.status.json"):
+        try:
+            stamp = path.stat().st_mtime
+        except OSError:
+            continue
+        if best is None or stamp > best[0]:
+            best = (stamp, path)
+    if best is None:
+        return None
+    try:
+        return json.loads(best[1].read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _latest_suite_events(limit=4):
+    """Tail scenario events from the newest isolated run journals.
+
+    Scenario events are written to each run's own dev-loop journal, so read the
+    few most recently modified journals and merge their scenario lines instead
+    of assuming the newest file is the shared daemon journal.
+    """
+    try:
+        files = sorted(
+            (REPO_ROOT / "logs").glob("*/*/dev-loop/events.jsonl"),
+            key=lambda path: path.stat().st_mtime)[-6:]
+    except OSError:
+        return []
+    stamps = []
+    for path in files:
+        try:
+            size = path.stat().st_size
+            with path.open("rb") as handle:
+                handle.seek(max(0, size - 200000))
+                text = handle.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if '"scenario' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            name = str(event.get("event") or "")
+            if not name.startswith("scenario"):
+                continue
+            data = event.get("fields") or {}
+            detail = (data.get("step_id") or data.get("verdict")
+                      or data.get("result") or data.get("type") or "")
+            text_row = f"{data.get('scenario_id', '')} {name.split('.')[-1]} {detail}".strip()
+            stamps.append((str(event.get("wall_time") or event.get("timestamp")
+                               or event.get("time") or ""), text_row))
+    stamps.sort(key=lambda item: item[0])
+    return [row for _stamp, row in stamps[-limit:]]
 PANEL_HEIGHT_MIN = 72
 PANEL_HEIGHT_MAX = 1400
 _LIVE_ACTIVATION_CACHE: dict[str, dict] = {}
@@ -581,6 +728,48 @@ def _recent_game_generations(root: Path) -> list[dict]:
                         item["phase_durations_ms"] = recovered["phase_durations_ms"]
                     if recovered.get("cache_invalidations"):
                         item["cache_invalidations"] = recovered["cache_invalidations"]
+        postmortem = item.get("postmortem")
+        postmortem = postmortem if isinstance(postmortem, dict) else {}
+        if (item.get("success") is not False
+                and not isinstance(postmortem.get("slowest_translation_units"), list)
+                and item.get("timeline_jsonl")):
+            try:
+                try:
+                    from .build_postmortem import _read_timeline_compile_details
+                except ImportError:
+                    from build_postmortem import _read_timeline_compile_details
+                _, _, timeline_tus = _read_timeline_compile_details(item)
+            except (ImportError, OSError, ValueError):
+                timeline_tus = []
+            if timeline_tus:
+                item["postmortem"] = {
+                    **postmortem,
+                    "slowest_translation_units": timeline_tus,
+                    "slowest_translation_units_source":
+                        "attempt_timeline_reconstructed",
+                }
+                postmortem = item["postmortem"]
+        stage_durations = postmortem.get("stage_durations_seconds")
+        if (item.get("success") is not False
+                and (not isinstance(stage_durations, dict)
+                     or not isinstance(stage_durations.get("manifest_snapshot"),
+                                        (int, float)))
+                and item.get("timeline_jsonl")):
+            try:
+                try:
+                    from .build_postmortem import _read_timeline_stage_durations
+                except ImportError:
+                    from build_postmortem import _read_timeline_stage_durations
+                timeline_stages = _read_timeline_stage_durations(item)
+            except (ImportError, OSError, ValueError):
+                timeline_stages = {}
+            if timeline_stages:
+                item["postmortem"] = {
+                    **postmortem,
+                    "stage_durations_seconds": timeline_stages,
+                    "stage_durations_source":
+                        "attempt_timeline_reconstructed",
+                }
         if item.get("generation") is not None or item.get("success") is False:
             recent.append(item)
     result = recent[:5]
@@ -1062,6 +1251,19 @@ def run(status_provider: Callable[[], dict],
         control: Callable[..., dict | bool],
         title: str,
         process_provider: Callable[[], list[dict]] | None = None) -> int:
+    policy = _dashboard_resource_policy()
+    try:
+        cpu_cap = _apply_dashboard_cpu_cap(policy["cpu_limit_percent_whole_host"])
+    except Exception as error:  # noqa: BLE001 - fail closed rather than exceed budget
+        print(json.dumps({
+            "category": "DASHBOARD",
+            "event": "dashboard.cpu_cap.failed",
+            "fields": {"stage": "apply", "reason": str(error)[:240]},
+            "pid": os.getpid(),
+            "wall_time": _utc_now_iso(),
+        }, separators=(",", ":")), flush=True)
+        return 2
+
     import tkinter as tk
 
     if os.name == "nt":
@@ -1149,6 +1351,10 @@ def run(status_provider: Callable[[], dict],
         "latest_model": {},
         "status_refresh_queue": queue.SimpleQueue(),
         "status_refresh_in_flight": False,
+        "status_refresh_requested_monotonic": 0.0,
+        "status_refresh_last_completed_monotonic": 0.0,
+        "status_refresh_pending": False,
+        "status_refresh_coalesced_count": 0,
         "status_refresh_error": "",
         "provider_control_lock": threading.RLock(),
         "last_slow_refresh_log": 0.0,
@@ -1189,6 +1395,10 @@ def run(status_provider: Callable[[], dict],
         "checkout_render_after_id": None,
         "checkout_render_generation": 0,
         "last_coordination_log": 0.0,
+        "dashboard_event_queue": queue.Queue(
+            maxsize=policy["dashboard_event_queue_capacity"]),
+        "dashboard_event_dropped": 0,
+        "dashboard_event_dropped_lock": threading.Lock(),
         "coordination_send_status": "",
         "coordination_recipient": "all",
         "scroll_canvases": [],
@@ -1210,10 +1420,49 @@ def run(status_provider: Callable[[], dict],
             "wall_time": datetime.now(timezone.utc).isoformat(
                 timespec="milliseconds").replace("+00:00", "Z"),
         }
-        try:
-            print(json.dumps(record, separators=(",", ":")), flush=True)
-        except (OSError, TypeError, ValueError):
-            pass
+        event_queue = state["dashboard_event_queue"]
+        while True:
+            try:
+                event_queue.put_nowait(record)
+                return
+            except queue.Full:
+                try:
+                    event_queue.get_nowait()
+                except queue.Empty:
+                    continue
+                with state["dashboard_event_dropped_lock"]:
+                    state["dashboard_event_dropped"] += 1
+
+    def dashboard_event_writer() -> None:
+        event_queue = state["dashboard_event_queue"]
+        while True:
+            record = event_queue.get()
+            if record is None:
+                return
+            with state["dashboard_event_dropped_lock"]:
+                dropped = state["dashboard_event_dropped"]
+                state["dashboard_event_dropped"] = 0
+            if dropped:
+                dropped_record = {
+                    "category": "DASHBOARD",
+                    "event": "dashboard.events.dropped_oldest",
+                    "fields": {"dropped_count": dropped,
+                               "queue_capacity": policy[
+                                   "dashboard_event_queue_capacity"]},
+                    "pid": os.getpid(),
+                    "wall_time": _utc_now_iso(),
+                }
+            try:
+                print(json.dumps(record, separators=(",", ":")), flush=True)
+                if dropped:
+                    print(json.dumps(dropped_record, separators=(",", ":")), flush=True)
+            except (OSError, TypeError, ValueError):
+                continue
+
+    threading.Thread(target=dashboard_event_writer,
+                     name="dashboard-event-writer", daemon=True).start()
+    log_dashboard_event("dashboard.cpu_cap.applied", {
+        **cpu_cap, "policy_warning": policy.get("warning", "")})
 
     def measure_ui_stage(name: str, operation):
         started = time.perf_counter()
@@ -1233,10 +1482,28 @@ def run(status_provider: Callable[[], dict],
                     cooldown_seconds=2.0)
 
     def request_status_refresh() -> None:
-        if state["status_refresh_in_flight"] or state["closing"]:
+        if state["closing"]:
             return
         started = time.monotonic()
+        too_soon = started - max(
+            state["status_refresh_requested_monotonic"],
+            state["status_refresh_last_completed_monotonic"]
+        ) < policy["status_refresh_quiet_seconds"]
+        if state["status_refresh_in_flight"] or too_soon:
+            state["status_refresh_pending"] = True
+            state["status_refresh_coalesced_count"] += 1
+            return
+        state["status_refresh_requested_monotonic"] = started
         state["status_refresh_in_flight"] = True
+        had_pending = state["status_refresh_pending"]
+        state["status_refresh_pending"] = False
+        coalesced = state["status_refresh_coalesced_count"]
+        state["status_refresh_coalesced_count"] = 0
+        if coalesced:
+            log_dashboard_event(
+                "dashboard.work.refresh_coalesced",
+                {"replaced_count": coalesced, "kept": "latest_status_request",
+                 "pending_before_start": had_pending})
 
         def read_status() -> None:
             model = {}
@@ -1305,6 +1572,7 @@ def run(status_provider: Callable[[], dict],
         except queue.Empty:
             return
         state["status_refresh_in_flight"] = False
+        state["status_refresh_last_completed_monotonic"] = time.monotonic()
         elapsed_ms = round(max(0.0, finished - started) * 1000.0, 1)
         if error_text:
             state["status_refresh_error"] = error_text
@@ -1876,7 +2144,18 @@ def run(status_provider: Callable[[], dict],
     runtime_card, runtime_value, runtime_detail = make_card("Runtime and mode/map")
     scenario_card, scenario_value, scenario_detail = make_card("Scenario evidence")
 
-    checkout_host = collapsible_section(body, 2, "CHECKOUTS AND AGENT LANES", "checkouts")
+    regression_host = collapsible_section(body, 2, "REGRESSION SUITE", "regression")
+    regression_card = frame(regression_host, padx=7, pady=5)
+    regression_card.grid(row=0, column=0, sticky="ew")
+    regression_card.grid_columnconfigure(0, weight=1)
+    regression_title = label(regression_card, "Suite status", size=11, bold=True)
+    regression_title.grid(row=0, column=0, sticky="w")
+    regression_rows = tk.Text(
+        regression_card, height=12, wrap="word", bg=BLACK, fg=WHITE,
+        insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
+        font=(family, 9), state="disabled", padx=3, pady=2)
+    regression_rows.grid(row=1, column=0, sticky="ew")
+    checkout_host = collapsible_section(body, 3, "CHECKOUTS AND AGENT LANES", "checkouts")
     checkout_card = frame(checkout_host, padx=5, pady=3)
     checkout_card.grid(row=0, column=0, sticky="ew")
     checkout_card.grid_columnconfigure(0, weight=1)
@@ -1901,7 +2180,7 @@ def run(status_provider: Callable[[], dict],
         "<Configure>", lambda event: checkout_canvas.itemconfigure(
             checkout_rows_window, width=event.width))
 
-    process_host = collapsible_section(body, 3, "MIMITA PROCESSES", "processes")
+    process_host = collapsible_section(body, 4, "MIMITA PROCESSES", "processes")
     process_card = frame(process_host, padx=5, pady=3)
     process_card.grid(row=0, column=0, sticky="ew")
     process_card.grid_columnconfigure(0, weight=1)
@@ -1932,7 +2211,7 @@ def run(status_provider: Callable[[], dict],
         lambda event: process_canvas.itemconfigure(
             process_rows_window, width=event.width))
 
-    runtimes_host = collapsible_section(body, 4, "RUNTIMES", "runtimes")
+    runtimes_host = collapsible_section(body, 5, "RUNTIMES", "runtimes")
     runtimes_card = frame(runtimes_host, padx=5, pady=3)
     runtimes_card.grid(row=0, column=0, sticky="ew")
     runtimes_card.grid_columnconfigure(0, weight=1)
@@ -3522,6 +3801,68 @@ def run(status_provider: Callable[[], dict],
                     f"compiled {metrics.get('compiled', '?')} / reused {metrics.get('skipped', '?')}"
                     f"{pending_text} · "
                     f"{item.get('build_attempt_id', '')}")
+                postmortem = item.get("postmortem")
+                postmortem = postmortem if isinstance(postmortem, dict) else {}
+                resources = postmortem.get("resource")
+                resources = resources if isinstance(resources, dict) else {}
+                mean_cpu = resources.get("mean_host_cpu_percent")
+                peak_cpu = resources.get("peak_host_cpu_percent")
+                min_free_mb = resources.get("minimum_available_memory_mb")
+                if all(isinstance(value, (int, float)) for value in
+                       (mean_cpu, peak_cpu, min_free_mb)):
+                    lines.append(
+                        f"    resources: host CPU mean {float(mean_cpu):.1f}% / "
+                        f"peak {float(peak_cpu):.1f}% · minimum free RAM "
+                        f"{float(min_free_mb):.0f} MB")
+                else:
+                    lines.append("    resources: unavailable")
+                stage_durations = postmortem.get("stage_durations_seconds")
+                manifest_snapshot_s = (
+                    stage_durations.get("manifest_snapshot")
+                    if isinstance(stage_durations, dict) else None)
+                if isinstance(manifest_snapshot_s, (int, float)):
+                    source_label = (
+                        " (reconstructed from attempt timeline)"
+                        if postmortem.get("stage_durations_source") == (
+                            "attempt_timeline_reconstructed") else "")
+                    lines.append(
+                        f"    manifest snapshot {float(manifest_snapshot_s):.3f}s"
+                        f"{source_label}")
+                slow_tus = postmortem.get("slowest_translation_units")
+                if isinstance(slow_tus, list) and slow_tus:
+                    if postmortem.get("slowest_translation_units_source") == (
+                            "attempt_timeline_reconstructed"):
+                        lines.append(
+                            "    per-TU rows reconstructed from this attempt's timeline")
+                    lines.append("    slowest TUs (compile · queue):")
+                    for tu in slow_tus[:5]:
+                        if not isinstance(tu, dict):
+                            continue
+                        compile_value = tu.get("compile_seconds")
+                        queue_value = tu.get("queue_wait_ms")
+                        compile_text = (
+                            f"{float(compile_value):.2f}s"
+                            if isinstance(compile_value, (int, float)) else "?")
+                        queue_text = (
+                            f"{float(queue_value):.1f} ms"
+                            if isinstance(queue_value, (int, float)) else "?")
+                        lines.append(
+                            f"      {tu.get('path') or 'source unknown'} · "
+                            f"{compile_text} compile · {queue_text} queued")
+                        compiler_timing = tu.get("compiler_timing")
+                        timing_rows = (compiler_timing.get("rows")
+                                       if isinstance(compiler_timing, dict) else None)
+                        if isinstance(timing_rows, list) and timing_rows:
+                            profile = " · ".join(
+                                f"{str(row.get('phase') or 'phase')} "
+                                f"{float(row.get('wall_seconds') or 0):.1f}s"
+                                for row in timing_rows[:3]
+                                if isinstance(row, dict))
+                            if profile:
+                                lines.append(
+                                    f"        compiler profile, non-additive: {profile}"
+                                    + (" (partial)" if compiler_timing.get("truncated")
+                                       else ""))
                 if metrics.get("metrics_source") == "attempt_timeline":
                     lines.append("    partial metrics reconstructed from this attempt's timeline")
                 header_fanout = metrics.get("changed_header_fanout")
@@ -3532,13 +3873,19 @@ def run(status_provider: Callable[[], dict],
                         entries.append(f"+{len(header_fanout) - 5} headers")
                     lines.append("    measured header fanout: " + " · ".join(entries))
                 else:
-                    notes = item.get("notes") if isinstance(item.get("notes"), list) else []
-                    estimate = next((note.get("header_fanout") for note in notes
-                                     if isinstance(note, dict)
-                                     and isinstance(note.get("header_fanout"), int)), None)
-                    if estimate is not None:
-                        lines.append(
-                            f"    header fanout estimate (build note): {estimate}")
+                    changed_headers = metrics.get("changed_headers")
+                    if changed_headers == []:
+                        lines.append("    header fanout: none (no changed headers)")
+                    else:
+                        notes = item.get("notes") if isinstance(item.get("notes"), list) else []
+                        estimate = next((note.get("header_fanout") for note in notes
+                                         if isinstance(note, dict)
+                                         and isinstance(note.get("header_fanout"), int)), None)
+                        if estimate is not None:
+                            lines.append(
+                                f"    header fanout estimate (build note): {estimate}")
+                        else:
+                            lines.append("    header fanout: unavailable")
                 subphases = item.get("subphase_durations_ms")
                 if isinstance(subphases, dict) and subphases:
                     nested = [f"{str(name).replace('_', ' ')} {float(duration) / 1000:.2f}s"
@@ -3815,6 +4162,36 @@ def run(status_provider: Callable[[], dict],
                     f"journal {model.get('journal') or '(none)'}\n"
                     f"{scenario.get('log_usage', '')}"
                 ))
+
+                suite = _latest_suite_status()
+                suite_lines = []
+                if suite is None:
+                    suite_lines.append("No suite run recorded yet.")
+                else:
+                    suite_lines.append(
+                        f"{suite.get('suite', '—')}  ·  {suite.get('state', '—')}  ·  "
+                        f"{suite.get('index', 0)}/{suite.get('total', 0)}  ·  "
+                        f"current {suite.get('current', '—')}  ·  "
+                        f"mode {suite.get('mode', 'headless')}"
+                        + (f" ({suite.get('visible_reason')})"
+                           if suite.get('visible_reason') else ""))
+                    results = suite.get("results") or {}
+                    for scenario_id, entry in results.items():
+                        entry = entry if isinstance(entry, dict) else {}
+                        suite_lines.append(
+                            f"{scenario_id:38s} {str(entry.get('verdict', '—')):11s} "
+                            f"{entry.get('mode', 'visible')}")
+                events = _latest_suite_events()
+                if events:
+                    suite_lines.append("— live scenario events —")
+                    suite_lines.extend(events)
+                regression_text = "\n".join(suite_lines[-28:])
+                if regression_text != state.get("regression_text"):
+                    state["regression_text"] = regression_text
+                    regression_rows.configure(state="normal")
+                    regression_rows.delete("1.0", "end")
+                    regression_rows.insert("1.0", regression_text)
+                    regression_rows.configure(state="disabled")
 
                 subtitle.configure(text=(
                     f"Single coordinator dashboard  ·  {len(model.get('checkouts') or [])} checkout(s)/lane(s)  ·  "

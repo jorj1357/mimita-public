@@ -13,6 +13,82 @@ or a second owner for dev-loop state. In-game presentation remains governed by
 `docs/specs/gui/guiv2.md`; the dev-loop daemon and its lifetime remain governed
 by `docs/specs/dev-loop/dev-loop.md`.
 
+### R-DASHBOARD-CPU-01 - Whole-process CPU limit and bounded dashboard queues
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Windows dashboard process | dev-loop; `devscripts/dev_loop/gui.py` | two-second-only polling optimization | 2026-12-08 |
+
+The dashboard process, including all its threads, is hard-capped at 1% of total
+host processor capacity. On Windows, configure a private Job Object before
+creating the Tk window or worker threads, with hard-cap CPU rate control set to
+`cpu_limit_percent_whole_host * 100`. The default and maximum are 1.0 percent.
+If the cap cannot be installed, the dashboard exits with a clear diagnostic; it
+must not silently run uncapped. The dev-loop daemon, game clients, servers, and
+other processes are not assigned to this job.
+
+The policy is read from `config/dev-loop/dashboard-resource-policy.json`:
+
+```json
+{
+  "version": 1,
+  "cpu_limit_percent_whole_host": 1.0,
+  "status_refresh_quiet_seconds": 2.0,
+  "dashboard_event_queue_capacity": 256
+}
+```
+
+Missing or invalid values use safe defaults; the CPU limit can never exceed
+1.0%. CPU throttling may delay rendering and input handling. The dashboard
+accepts a CPU limit from 0.01% through 1.0%, a refresh quiet interval from
+0.1 through 60 seconds, and an event queue capacity from 8 through 4096 records.
+The CPU-rate conversion follows the Windows Job Object contract: percent × 100
+sets the rate in hundredths of a percent.
+([Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_cpu_rate_control_information))
+The dashboard
+queues user control commands FIFO and never silently drops them. Status refresh
+requests coalesce to one latest pending refresh, so stale refresh intent is
+replaced by newer intent. Dashboard-only diagnostic events use a bounded queue;
+when full, the oldest diagnostic record is discarded and the next emitted
+diagnostic reports the number discarded. This queue does not own or modify the
+dev-loop/server/client `events.jsonl` journals, which remain append-only.
+
+**Evidence contract**
+
+- Good: `dashboard.cpu_cap.applied` records PID, configured percent, and
+  `scope=whole_host_process_job`; `dashboard.work.refresh_coalesced` reports
+  replaced stale refresh intent; `dashboard.events.dropped_oldest` reports a
+  positive dropped count after diagnostic-queue overflow.
+- Bad: `dashboard.cpu_cap.failed` followed by the dashboard continuing to run;
+  a dropped control command; a canonical runtime journal being deleted or
+  rewritten by the dashboard; or a diagnostic queue growing beyond capacity.
+- Accuracy: Windows job configuration is exactly 1.0% or lower; diagnostic
+  queue size never exceeds its configured capacity; control commands remain
+  FIFO and each receives a result; a five-minute external CPU sample reports
+  dashboard usage no higher than 1.0% whole-host CPU.
+- Falsifier: any matched one-second process CPU sample exceeds 1.0% whole-host
+  after the Job Object is applied, or any accepted control command disappears.
+
+**Failure path:** if Windows rejects Job Object creation, CPU limit setup, or
+assignment of the dashboard PID, emit `dashboard.cpu_cap.failed` and exit
+nonzero before initializing Tk. Under CPU pressure, queued controls may take
+longer; the UI keeps request IDs and visible pending state until a result is
+observed. Queue overflow may discard only dashboard diagnostic records and
+stale refresh intents.
+
+Numbers: `cpu_limit_percent_whole_host`, `status_refresh_quiet_seconds`, and
+`dashboard_event_queue_capacity` (`config/dev-loop/dashboard-resource-policy.json`).
+
+Good events: `dashboard.cpu_cap.applied`, `dashboard.work.refresh_coalesced`,
+`dashboard.events.dropped_oldest`.
+
+Bad events: `dashboard.cpu_cap.failed` followed by dashboard execution, any
+accepted user control missing its result, or a canonical run journal modified
+by dashboard queue overflow.
+
+Falsifier: an external one-second sample above 1% whole-host CPU after cap
+application, a diagnostic queue above capacity, or a missing accepted command.
+
 ## Live build health
 
 The build card reads `build/game/progress.json`, `current.json`, and the
@@ -42,8 +118,14 @@ not a cached daemon phase:
 
 The worker writes progress at least twice per second, including the
 dependency-prepass phase, so a long prepass cannot look frozen at `1/642`.
-The dashboard refresh remains one second. Each successful status read in that
-shared refresh samples current host CPU and available physical RAM, recalculates
+The Tk event loop and visible controls refresh on a one-second cadence when
+CPU budget is available. The expensive status read (daemon/provider status,
+DLL progress and history, and host resource sample) runs no more often than the
+configured quiet interval after a read completes. A newer status request
+replaces an older pending refresh intent. CPU throttling may delay both UI and
+status updates; display the data age rather than implying it is current. Each
+successful status read samples
+current host CPU and available physical RAM, recalculates
 the memory-supported compile-job capacity, and updates the resource pressure tip
 with the rest of the build queue panel. Sampling runs off the Tk thread and does
 not spawn a process. Use `psutil` when available and the existing Windows kernel32
@@ -186,6 +268,19 @@ python devscripts/dev-loop.py --ensure-dashboard
 
 ### Decision log
 
+- 2026-12-08 — Supersede the two-second-only status-polling hypothesis with
+  `R-DASHBOARD-CPU-01`: hard-cap the entire Windows dashboard process at 1% of
+  whole-host CPU capacity, retain user commands FIFO, coalesce stale status
+  refresh intent, and evict the oldest dashboard-only diagnostic record when
+  its bounded queue is full. Rationale: lowering poll frequency alone does not
+  bound total process CPU and cannot keep work from accumulating under a strict
+  cap. Canonical run journals stay append-only. Falsifiable checks: the applied
+  Job Object reports a <=1.0% rate, external five-minute process measurement
+  stays <=1.0% whole-host, commands return FIFO, and diagnostic queue capacity
+  never exceeds its configured limit. Historical 2026-11-27 two-second polling
+  evidence (0.491% whole-host) was confounded and freshness was not verified.
+  Context: `issue-acf28dc22c85`.
+
 - 2026-12-06 — Label the worker count as historical when no build is active.
   Rationale: a completed card remains visible for inspection, and its worker
   capacity must not look like current compilation. Context: `issue-7ee67a85a40c`.
@@ -200,6 +295,19 @@ python devscripts/dev-loop.py --ensure-dashboard
   history. Rationale: the live dashboard already exposes queued and in-flight
   tasks, but the saved attempt record discarded that field, preventing review
   of the terminal build state. Context: `issue-136d4553ff92`.
+- 2026-12-08 — Show each DLL attempt's measured mean/peak host CPU and minimum
+  available RAM in recent generation history. Rationale: the attempt summary
+  retained sampled resource pressure, while history showed only build phases
+  and file counts. Context: `issue-136d4553ff92`.
+- 2026-12-08 — Distinguish explicit no-header-fanout from unavailable fanout in
+  recent DLL history. Rationale: an empty measured map with an explicit empty
+  changed-header list means no changed headers; omitting the row made that
+  result look like missing telemetry. Context: `issue-136d4553ff92`.
+- 2026-12-08 — Show the bounded slowest-TU rows with compile duration, that
+  file's queue wait, and compiler-profile details when available. Rationale:
+  aggregate compile and queue times hid the specific translation units driving
+  a long attempt even though the attempt timeline already records the exact
+  values. Context: `issue-136d4553ff92`.
 - 2026-12-05 — Treat the dev-loop's active build state as the authority and
   classify orphaned `preparing`/`running` progress as stale when the daemon is
   idle. Add headless tests for the status combinations that affect the visible

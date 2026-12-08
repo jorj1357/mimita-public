@@ -4,7 +4,6 @@
   "description": "Verify the minimum jump under the deterministic 60 Hz hold model. Hold jump for about 5 client ticks, release, and assert the extra applied delta-v stays at the minimum.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

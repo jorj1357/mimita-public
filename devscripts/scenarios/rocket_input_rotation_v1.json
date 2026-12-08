@@ -4,7 +4,6 @@
   "description": "Prove rotational intent crosses the wire: a seated driver's pitch/yaw/roll reach the authoritative server, which is the only way a networked car can air roll, dodge, or stall.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

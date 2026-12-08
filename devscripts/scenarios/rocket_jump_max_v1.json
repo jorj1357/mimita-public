@@ -4,7 +4,6 @@
   "description": "Verify the maximum jump under the deterministic 60 Hz hold model. Hold jump past 15 client ticks and assert the full extra delta-v is applied and the hold ends at the maximum.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

@@ -336,6 +336,10 @@ The summary contains:
 - canonical UTC timestamps and monotonic elapsed durations for lifecycle and
   phase boundaries;
 - summary counts for compiled/skipped units, slowest sources, and phase totals;
+- a bounded top-five slow-translation-unit view with exact source path,
+  compile duration, per-file queue wait, and compiler-internal profile rows
+  when the compiler emitted a parsed report; the full per-file stream remains
+  authoritative in JSONL;
 - phase results, exit code/error, compiled/skipped counts, link output size,
   publish validation/hash result, and final artifact ID/hash when successful;
 - source-change/follow-up facts and whether the output belongs to the latest
@@ -809,5 +813,6 @@ writer cannot block another.
 
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
+| 2026-12-08 | Include per-file queue wait and available compiler-profile details beside compile duration for the bounded top five slow TUs in the postmortem | The attempt JSONL already has these typed rows, while the summary kept only compile durations and aggregate queue statistics; the extra view makes the dominant compilation cost directly actionable without rescanning logs | User's active build-observability goal; issue-136d4553ff92 | human |
 | 2026-12-07 | Persist the exact output object path and millisecond UTC/monotonic boundaries for every translation unit; timestamp structured build-log rows | Makes each compiler action and its destination traceable while keeping per-line telemetry cost observable | User clarification in this session; issue-136d4553ff92 | human |
 | 2026-12-08 | Require source/object identity and explicit start/end boundaries on every TU terminal row, including cache skips; label phase wall intervals separately from exclusive attempt accounting and parallel TU work | Prevents missing object destinations and prevents overlapping or nested durations from being mistaken for additive build time | User request; issue-136d4553ff92 | human |

@@ -102,3 +102,21 @@ Correction to the 20261127T015409Z sample: the maximum commit-charge row is 4525
 ### 2026-12-06T05:57:44.306Z — development-overseer
 
 One fresh process-resource sample supports this existing dashboard CPU issue; it is not the required idle before/after acceptance. Windows counter sample ran 2026-12-06T05:56:51.1427323Z to 05:56:55.2012769Z over 12 logical CPUs. PID 8788 was C:\Python314\pythonw.exe running C:\mimita-v9\devscripts\dev-loop.py --dashboard --no-terminal-relaunch; % Processor Time was 64.5% of one logical CPU, equivalent to 5.38% of whole-machine capacity. In the same sample PID10596 mimita.exe was 12.3% of one core (1.02% machine); FL64 PID22816 was 104.4% of one core (8.70% machine). Directly proves the dashboard process consumed CPU during this sample; unknown whether dashboard was idle or interacting, so this does not prove the idle steady-state target or causation for dev-loop status BUILD JOBS cpu=78%. No process was stopped. Follow-up remains unowned.
+
+## Agent suggestion
+
+### 2026-12-08T17:09:48.772Z — dashboard-idle-cpu
+
+User reiterates the goal: make the Dev Loop Dashboard use as little CPU as possible. Continue the existing CPU-budget issue. Current source calls status_provider, game-DLL progress/history, and host resource sampling from a background thread every one-second UI refresh; the one-second UI cadence can remain responsive while status work runs no more often than every two seconds. Prior historical evidence on 2026-11-27 measured 0.491% whole-host mean at a two-second poll, but was confounded and lacked freshness verification. Proposed falsifiable check: compare dashboard process CPU over five-minute matched idle windows, verify status age <=2.5 seconds during normal operation, and retain live controls/UI responsiveness. This is a proposed change, not a verified current result.
+
+## Agent suggestion
+
+### 2026-12-08T17:13:44.705Z — dashboard-idle-cpu
+
+Implemented in this session: gui.py now preserves its one-second Tk refresh/control loop but starts daemon/status, DLL progress/history, and host resource sampling only after a two-second quiet interval since the previous request or its completion. The spec decision log records this as a hypothesis using historical 0.491% whole-host evidence, not as a proven reduction. python -m py_compile devscripts/dev_loop/gui.py and targeted git diff --check passed. No build or live CPU/freshness measurement was performed; follow-up remains matched idle CPU sampling and a live responsiveness/freshness check.
+
+## Agent suggestion
+
+### 2026-12-08T17:54:08.957Z — dashboard-cpu-budget
+
+New user direction: cap the dashboard's entire process at at most 1% whole-host CPU, queue pending dashboard work, and delete the oldest queued events when full. Proposed safe boundary: use a Windows Job Object hard cap (CpuRate=100 = 1% aggregate processor capacity) for the dashboard process; if applying it fails, fail closed rather than run uncapped. Keep commands and canonical run journals lossless. Use a bounded queue only for ephemeral dashboard diagnostics and latest-only status refresh intent; when diagnostics overflow, discard oldest diagnostic records and report the dropped count. The UI may respond more slowly under a hard cap; status refreshes coalesce so only the newest is useful. This supersedes the earlier soft two-second sampling hypothesis and needs an explicit spec decision.

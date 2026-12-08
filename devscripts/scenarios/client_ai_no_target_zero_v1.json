@@ -4,7 +4,6 @@
   "description": "Lane D no-target aim/movement evidence on the zero-actor TDM profile. If the server still populates targets, the checker returns INCONCLUSIVE instead of claiming a pass.",
   "launch": {
     "launch_mode": 41,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "zero-actor-floor",

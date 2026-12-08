@@ -342,6 +342,12 @@ void handleNpcDamageRequest(SOCKET sock, const char* buffer, int bytes,
     serverRecordNpcDamageContribution(target.entityId, target.transformEpoch,
         req->header.playerId, clamped);
     target.health -= clamped;
+    // R-UPGRADE-EXPLOSIVE-01: an owned explosive shotgun applies its authored
+    // radial blast at the pellet's claimed hit point.
+    if (std::string(networkWeaponTypeName(req->weapon)) == "shotgun")
+        serverApplyExplosiveShotgunBlast(req->header.playerId,
+            glm::vec3(req->hitX, req->hitY, req->hitZ), target.entityId,
+            ENTITY_NPC, players, npcs, tick, sock, totalPacketsOut);
     const bool killed = target.health <= 0;
     if (killed)
     {

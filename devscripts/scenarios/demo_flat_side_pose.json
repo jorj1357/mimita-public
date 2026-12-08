@@ -6,7 +6,6 @@
     "launch_mode": 60,
     "profile": "vehicle-freeplay",
     "map": "rl_arena",
-    "visibility": "visible",
     "run_scope": "isolated",
     "reuse_matching_run": false
   },

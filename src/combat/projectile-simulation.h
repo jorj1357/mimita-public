@@ -57,6 +57,11 @@ struct ProjectilePhysicsConfig
     // actors instead of stopping. The caller still owns damage/lifetime decay.
     bool passThroughWorld = false;
     bool passThroughActors = false;
+    // R-UPGRADE-HOMING-01: steer the heading toward `homingTarget` at a
+    // bounded rate before integration. The caller supplies the owner's aim.
+    bool homing = false;
+    glm::vec3 homingTarget{0.0f};
+    float homingTurnRateDeg = 0.0f;
 };
 
 struct SweptPlayerCapsule

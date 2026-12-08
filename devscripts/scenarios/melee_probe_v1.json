@@ -6,7 +6,6 @@
     "profile": "npc-navigation",
     "launch_mode": "1",
     "map": "xxity2",
-    "visibility": "visible",
     "reuse_matching_run": true
   },
   "setup": [],

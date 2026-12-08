@@ -7,6 +7,7 @@ and exercise the pure assertion evaluator and scenario validator.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -117,6 +118,45 @@ class ScenarioValidationTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "must use rl_arena"):
             _module._scenario_validate(scenario, ROOT / "scenario.json")
+
+
+
+class VisibilityPolicyTests(unittest.TestCase):
+    def test_missing_visibility_defaults_headless(self) -> None:
+        self.assertEqual(_module._effective_visibility({}), ("headless", ""))
+
+    def test_explicit_visible_opt_in(self) -> None:
+        self.assertEqual(
+            _module._effective_visibility({"visibility": "visible"}),
+            ("visible", ""))
+
+    def test_headless_is_accepted_without_a_reason(self) -> None:
+        self.assertEqual(
+            _module._effective_visibility({"visibility": "headless"}),
+            ("headless", ""))
+
+    def test_visible_reason_is_preserved(self) -> None:
+        self.assertEqual(
+            _module._effective_visibility({
+                "visibility": "visible",
+                "visible_reason": "inspection only",
+            }),
+            ("visible", "inspection only"))
+
+    def test_scenarios_follow_headless_default(self) -> None:
+        root = ROOT / "devscripts" / "scenarios"
+        for path in sorted(root.glob("rocket_*.json")):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            launch = data.get("launch") if isinstance(data.get("launch"), dict) else {}
+            mode, _reason = _module._effective_visibility(launch, path.stem)
+            declared = str(launch.get("visibility", "") or "").strip().lower()
+            if declared == "visible":
+                self.assertEqual(mode, "visible", path.name)
+            else:
+                self.assertEqual(
+                    mode, "headless",
+                    f"{path.name} must be headless unless it explicitly opts in "
+                    f"with visibility=visible")
 
 
 if __name__ == "__main__":

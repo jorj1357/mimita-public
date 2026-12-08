@@ -5871,6 +5871,116 @@ OS loop. Moving the scheduler into the DLL is Option B and requires a measured
 justification; it is not a prerequisite for adding/removing packet types,
 fields, handlers, session policy, or ICE policy live.
 
+## Existing owners and reuse map — initial join and packet regressions
+
+| Responsibility | Existing owner to extend | Reuse contract |
+|---|---|---|
+| Client connect state and inbound packets | `mpTick` → `processPacket` in `src/network/multiplayer-tick.cpp` | Keep one authoritative client dispatch path. |
+| Join-request generation and connection status | `src/network/multiplayer-tick.cpp`, `src/network/multiplayer-packets.cpp` | Preserve existing join token, retry, and UI state owners. |
+| Server packet dispatch, join validation, acceptance/rejection | `MimitaNet::processServerPacket` in `src/network/server-packets.cpp` | Keep one authoritative server dispatch path and existing server-owned policy. |
+| Packet IDs, ownership, direction, and dispatch drift | `devscripts/packet_registry_codegen.py`, `src/host/generated/packet-registry-v1.h`, `config/hot-reload/packet-ledger.json` | Extend the generated registry; do not maintain another handwritten packet list. |
+| Connection trace and paired journals | `devscripts/network_trace.py`, canonical `events.jsonl`, dev-loop run manifest | Extend this trace and use the exact host/client journals; do not add a second logger. |
+| Automated network validation | `devscripts/dev-profiles/networking-validation.json`, `devscripts/network_trace.py`, and root dev-loop `game_build.py` | Run focused trace and packet-registry regressions on every whole-game DLL build; runtime join proof still uses the pinned root dev-loop host/client path. |
+
+### R-NET-JOIN-01 — Existing-server join reaches a proved outcome
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | every client join to an existing server over supported transports | `networking.md`; client `mpTick` → `processPacket`; server `MimitaNet::processServerPacket` | - | 2026-12-08 |
+
+The join attempt MUST progress from client connect request through transport,
+hello/join request, server receipt and validation, one explicit acceptance or
+rejection, client receipt and application, required map readiness, and
+authoritative spawn. A rejection MUST expose a stable reason. A missing stage
+MUST be identified as the first missing event in the paired client/server
+journals. The client MUST NOT remain indefinitely in the generic
+`WaitJoinAccept` state: the existing initial-connect timeout
+(`timeouts.connect_timeout_ms`) starts only after a server is ready to accept
+joins. When the client launches a local child server, it MUST remain in the
+`Creating room...` phase and MUST NOT dispatch a client connect request or
+consume the connect timeout while that server is starting. Slow or incremental
+terminal/startup output is progress, not a failed connection. Only an observed
+child-process exit/startup failure or a timeout after
+`network.server.local-gameplay-ready` may become a terminal connection error.
+After readiness, a stalled acceptance stage must expose the first missing
+event and offer its defined retry or cancel action.
+
+Pending confirmed-damage presentation belongs to its connection session.
+Leaving, replacing, or tearing down that session discards queued damage
+presentation; no old damage event may be applied or flushed into the next
+session. Authoritative health is recovered from the new session's snapshots.
+
+Numbers: `timeouts.connect_timeout_ms` and existing retry limits in
+`config/networkingconfig.json`; no additional unconfigured timeout is allowed.
+
+Good events: ordered client/server join events from
+[`network-event-contract.md`](network-event-contract.md), with matching
+connection/attempt correlation; `network.client.first-packet.received`;
+`network.client.join.accepted` or `network.client.join.rejected`;
+`network.client.map.ready_sent` / `network.server.map.ready_received`;
+`network.server.spawn.assigned` / `network.client.spawn.applied`.
+
+Bad events: an acceptance send failure without a surfaced terminal result;
+server receipt with no validation outcome; accepted server join without client
+receipt/application; a stalled stage without its watchdog outcome; mismatched
+run/build identity treated as a successful join; or repeated acceptance that
+creates duplicate player sessions.
+
+Falsifier: a pinned host/client run reaches the reported `WaitJoinAccept`
+state without identifying the first absent or failed stage, or claims a
+successful join without client map readiness and authoritative spawn.
+Pending: `issue-91d829eed477`.
+
+### Packet coverage and automatic validation
+
+Every active packet ID in the generated registry MUST have explicit coverage
+status for its applicable direction and stages: encode/size contract (or a
+documented raw-transport exception), outbound producer/send, inbound receive,
+dispatch, validation, state application, and positive plus malformed/rejected
+input. Intentionally ignored, outbound-only, reserved, and transport-owned
+entries MUST carry a specific status and reason rather than appearing as
+uncovered success. A packet ID with unknown owner, direction, or applicable
+stage fails the coverage gate.
+
+Networking validation MUST combine the packet registry drift check and focused
+trace/registry regression checks with real host/client runtime scenarios for initial
+join, rejection, map readiness, spawn, reconnect, and the networking behavior
+affected by the change. Every root whole-game DLL attempt MUST run
+`devscripts/quality/test_network_trace.py` and
+`devscripts/quality/test_packet_registry_codegen.py`; the packet registry drift
+check is also a build gate. This catches networking compiler-input changes
+without relying on a path filter. These tests do not prove every packet's
+runtime handler. Results MUST distinguish static coverage, isolated packet proof, real
+transport/runtime proof, and human review. A synthetic packet check MUST NOT
+claim the real join passed. An unexercised scenario is `NOT_COVERED`, never
+`PASS`.
+
+The existing `network_trace.py` remains the connection trace owner and MUST
+report, for each pinned attempt, the first missing or rejected stage, both
+journal paths, and the run/build/generation identities. Events are transitions
+or bounded aggregates under the rate contract in
+`network-event-contract.md`; packet coverage MUST NOT add unbounded per-packet
+logging.
+
+The exhaustive per-packet matrix remains required. A registry entry or a passing
+trace test is not proof of encode/send/receive/dispatch/validation/application
+and malformed-input coverage. Each unexercised packet stage remains
+`NOT_COVERED` until its own check is implemented and run.
+
+Decision log: 2026-12-08 — preserve the user's requirement that a client-created
+server and every networking change receive regression coverage. Use the
+authoritative packet registry, dispatch paths, event contract, trace tool, and
+dev-loop profile as the single owners. Cover every packet with explicit,
+reasoned status and applicable path checks; prove user-visible joins with real
+paired host/client runs. Rationale: registry classification alone does not
+prove encode through application, and synthetic tests cannot prove a real join.
+The live startup trace identified one concrete ordering defect: the local
+client connect started before server readiness. Defer that connect until the
+existing `network.server.local-gameplay-ready` event while retaining the
+visible `Creating room...` phase. On session teardown, clear client-side
+confirmed-damage presentation queues before they can cross into a new session.
+Context: `ctx-94ed6c2c9cd2`, `ctx-3fe5816ad506`; `issue-91d829eed477`.
+
 ## Decision log
 
 ### 2026-11-30 — Preserve legal attack requests across server tick backlog

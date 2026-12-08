@@ -7,7 +7,6 @@
     "launch_mode": "1",
     "map": "dust2cyberiav4",
     "weapon_set": 5,
-    "visibility": "visible",
     "reuse_matching_run": true
   },
   "setup": [

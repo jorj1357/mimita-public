@@ -28,6 +28,11 @@ logged; only a configured fingerprint prefix.
 | `network.config.loaded` | both | config loader | path, revision, changed keys | `network.config.reloaded` or connect |
 | `network.config.reloaded` | both | config loader | old/new revision, changed keys, result | health/connect |
 | `network.client.connect.requested` | client | menu/connect policy | mode, endpoint or room, map, name, password flag | preflight |
+| `network.client.connect.timed-out` | client | initial join watchdog | connection_id, stage, elapsed_ms, connect_timeout_ms, endpoint, reason_code | transport.closed |
+| `network.gui-server.local-join-waiting` | client | local server launcher | endpoint, map, phase=creating_room, server_pid | server.local-gameplay-ready |
+| `network.server.local-gameplay-ready` | server | server startup | pid, port, map, mode | client connect request |
+| `network.gui-server.local-gameplay-ready` | client | local server launcher | server_pid, startup_elapsed_ms | client connect request |
+| `network.gui-server.local-join-queued` | client | local server launcher | endpoint, map, server_ready=true | connect.requested |
 | `network.client.connect.preflight` | client | connect policy | build/generation, map present, config valid | transport.open |
 | `network.client.transport.open` | client | transport policy | transport, local endpoint | ice.state / ready |
 | `network.client.ice.state` | client | ICE policy | state, candidate, elapsed | transport.ready/failed |
@@ -89,6 +94,7 @@ logged; only a configured fingerprint prefix.
 | `network.server.reconnect.expired` | server | server reconnect policy | player, silence, grace deadline | player.removed |
 | `network.client.disconnect.requested` | client | session policy | reason | disconnect.sent |
 | `network.client.disconnect.sent` | client | session policy | bytes | transport.closed |
+| `network.client.damage.queue.cleared` | client | session teardown | reason_code, local_entries_discarded, remote_entries_discarded | new connect or disconnected |
 | `network.server.disconnect.received` | server | session policy | player, reason | player.removed |
 | `network.server.player.removed` | server | session policy | player, reason, slot state | none |
 | `network.server.timeout.stale` | server | timeout policy | player, silence, deadline | peer.health |

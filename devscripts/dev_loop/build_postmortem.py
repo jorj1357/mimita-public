@@ -35,20 +35,22 @@ def _first_number(*values, default=None) -> float | None:
     return default
 
 
-def _read_timeline_queue(summary: dict) -> tuple[float | None, float | None]:
-    """Return (max, mean) file queue-wait seconds, or unknown if absent."""
+def _read_timeline_compile_details(
+        summary: dict) -> tuple[float | None, float | None, list[dict]]:
+    """Return queue aggregates and bounded per-TU compile details."""
     timeline = str(summary.get("timeline_jsonl") or "")
     if not timeline:
-        return None, None
+        return None, None, []
     attempt_id = str(summary.get("build_attempt_id") or "")
     if not attempt_id:
-        return None, None
+        return None, None, []
     path = (ROOT / timeline).resolve()
     try:
         path.relative_to(ROOT)
     except ValueError:
-        return None, None
+        return None, None, []
     waits: list[float] = []
+    compiled_rows: list[dict] = []
     try:
         with path.open("r", encoding="utf-8") as handle:
             for line in handle:
@@ -63,11 +65,93 @@ def _read_timeline_queue(summary: dict) -> tuple[float | None, float | None]:
                 wait = _number(row.get("queue_wait_ms"), None)
                 if wait is not None:
                     waits.append(wait / 1000.0)
+                if row.get("status") != "compiled":
+                    continue
+                compile_ms = _first_number(
+                    row.get("compile_duration_ms"), row.get("compile_ms"),
+                    default=None)
+                source_path = row.get("source_path") or row.get("path")
+                if compile_ms is None or not source_path:
+                    continue
+                detail = {
+                    "path": str(source_path),
+                    "compile_seconds": round(compile_ms / 1000.0, 3),
+                    "compile_duration_ms": round(compile_ms, 3),
+                    "queue_wait_ms": round(wait, 3) if wait is not None else None,
+                }
+                compiler_timing = row.get("compiler_timing")
+                if isinstance(compiler_timing, dict):
+                    timing_rows = compiler_timing.get("rows")
+                    timing_rows = timing_rows if isinstance(timing_rows, list) else []
+                    parsed_rows = []
+                    for timing_row in timing_rows:
+                        if not isinstance(timing_row, dict):
+                            continue
+                        wall_seconds = _number(timing_row.get("wall_seconds"), None)
+                        phase = str(timing_row.get("phase") or "").strip()
+                        if wall_seconds is None or not phase:
+                            continue
+                        parsed = {
+                            "phase": phase,
+                            "wall_seconds": round(wall_seconds, 3),
+                        }
+                        wall_percent = _number(timing_row.get("wall_percent"), None)
+                        if wall_percent is not None:
+                            parsed["wall_percent"] = round(wall_percent, 1)
+                        parsed_rows.append(parsed)
+                    if parsed_rows:
+                        detail["compiler_timing"] = {
+                            "format": compiler_timing.get("format") or "unknown",
+                            "status": compiler_timing.get("status") or "unknown",
+                            "truncated": bool(compiler_timing.get("truncated")),
+                            "rows": sorted(
+                                parsed_rows,
+                                key=lambda item: item["wall_seconds"],
+                                reverse=True)[:3],
+                        }
+                compiled_rows.append(detail)
     except OSError:
-        return None, None
+        return None, None, []
+    compiled_rows.sort(key=lambda item: item["compile_duration_ms"], reverse=True)
+    slowest = compiled_rows[:5]
     if not waits:
-        return None, None
-    return max(waits), sum(waits) / len(waits)
+        return None, None, slowest
+    return max(waits), sum(waits) / len(waits), slowest
+
+
+def _read_timeline_stage_durations(summary: dict) -> dict[str, float]:
+    """Return bounded driver-stage timings that phase summaries do not expose."""
+    timeline = str(summary.get("timeline_jsonl") or "")
+    attempt_id = str(summary.get("build_attempt_id") or "")
+    if not timeline or not attempt_id:
+        return {}
+    path = (ROOT / timeline).resolve()
+    try:
+        path.relative_to(ROOT)
+    except ValueError:
+        return {}
+    manifest_snapshot_ms = 0.0
+    found = False
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (row.get("event") not in ("stage.completed", "stage.failed")
+                        or row.get("stage") != "manifest_snapshot"
+                        or row.get("build_attempt_id") != attempt_id):
+                    continue
+                duration_ms = _number(row.get("duration_ms"), None)
+                if duration_ms is not None and duration_ms >= 0:
+                    manifest_snapshot_ms += duration_ms
+                    found = True
+    except OSError:
+        return {}
+    if not found:
+        return {}
+    return {"manifest_snapshot": round(manifest_snapshot_ms / 1000.0, 3)}
 
 
 def build_postmortem(summary: dict) -> dict:
@@ -119,7 +203,9 @@ def build_postmortem(summary: dict) -> dict:
     if scan_s is None:
         scan_ms = _number(phase_durations_ms.get("object_cache_scan"), None)
         scan_s = scan_ms / 1000.0 if scan_ms is not None else None
-    queue_max_s, queue_mean_s = _read_timeline_queue(summary)
+    queue_max_s, queue_mean_s, slowest_translation_units = (
+        _read_timeline_compile_details(summary))
+    stage_durations_seconds = _read_timeline_stage_durations(summary)
     compiled_value = _number(wm.get("compiled"), None)
     skipped_value = _number(wm.get("skipped"), None)
     compiled = int(compiled_value) if compiled_value is not None else None
@@ -293,6 +379,12 @@ def build_postmortem(summary: dict) -> dict:
             "invalidations": invalidations,
         },
         "slowest_compiles": slowest,
+        "slowest_translation_units": slowest_translation_units,
+        "slowest_translation_units_source": (
+            "postmortem" if slowest_translation_units else None),
+        "stage_durations_seconds": stage_durations_seconds,
+        "stage_durations_source": (
+            "postmortem" if stage_durations_seconds else None),
         "resource": {
             "mean_host_cpu_percent": round(mean_cpu, 2) if mean_cpu is not None else None,
             "peak_host_cpu_percent": round(peak_cpu, 2) if peak_cpu is not None else None,

@@ -3,6 +3,7 @@
   // "enabled": false,
   "blood": {
     "enabled": true,
+    // "enabled": false,
     "count": 100,
     "minCount": 6,
     "coneDegrees": 35.0,

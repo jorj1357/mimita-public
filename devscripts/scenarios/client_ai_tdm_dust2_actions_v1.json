@@ -4,7 +4,6 @@
   "description": "Lane D capability run on a non-payload map with NPCs. The client AI is enabled through player_control ai; the journal is scanned for jump, dash-jump, air-strafe, and teammate-safe targeting. This is visible evidence, not a synthetic self-test.",
   "launch": {
     "launch_mode": 31,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "tdm-validation",

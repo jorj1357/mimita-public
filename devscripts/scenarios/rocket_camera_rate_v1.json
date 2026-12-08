@@ -4,7 +4,6 @@
   "description": "Camera motion-budget probe. The car follows a sustained right turn then a sustained left turn. vehicle.camera.state records linear/relative/angular speed at 10 Hz; the scenario caps relative camera motion and angular turn so the view stays consistent instead of whipping.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

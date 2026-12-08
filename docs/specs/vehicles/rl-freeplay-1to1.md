@@ -281,14 +281,20 @@ every 30 ticks.
   `vehicle.side.recovery` torque + small hop after 24 ticks, with a 240-tick
   cooldown. The target is the nearest stable face. It never snaps the pose and
   may not leave the car resting on an edge or corner.
-- **Wall adhesion continuity:** adhesion uses a wheel contact when one exists.
-  If the last ray contact is lost, a bounded **16-tick** grace (133 ms at
-  120 Hz) at full strength uses the last wheel normal, or the chassis contact
-  normal when the shell is the only contact, so a seam or a wall-to-ceiling
-  curve does not drop the car. The old 7-tick half-strength grace was the
-  reported "doesn't stick the whole time" behavior. Every `vehicle.stick`
-  sample and grace sample carries `source` (`wheel_grace`/`chassis_contact`),
-  a `wheels` array with ray origin, ray direction, ray distance/max distance,
+- **R-RL-WHEEL-ADHESION-01 — adhesion requires current wheel contact.**
+  Adhesion may be generated only while at least one wheel reports a real
+  current ray contact (`wheel.grounded`) on a wall or the ceiling. Zero current
+  wheel contacts means zero adhesion: no grace timer, no remembered or last
+  wheel normal, no wall-support memory, no chassis-only contact, and no
+  nearby-surface pull. Direction comes from the current contact normal every
+  tick and the force ends on the same tick as the last contact. Jumping away
+  releases the surface immediately; the profile-owned
+  `jump.stickyAccelMps2` window is the only post-jump force and must not
+  re-establish adhesion. Weak wheel contact is a contact/broadphase/envelope
+  defect to fix at its owner (R-RL-WALL-GROUND-01), never a reason to add a
+  second pull. Every `vehicle.stick` sample carries `source=wheel`, the wheel
+  mask and `wheel_contacts` count, `up_z`, `scale`, `accel_mps2`, and the
+  `wheels` array with ray origin, ray direction, ray distance/max distance,
   contact point, normal, hit triangle, suspension length/force, and the
   chassis-contact flag. Wheel/suspension force changes use one computed force
   set per 120 Hz tick (§12b).
@@ -620,11 +626,11 @@ Good events:
 - `vehicle.out_of_world`: `region` is `goal_recess` or `field`; a near-post
   recovery is a small `goal_recess` clamp or no event, never a 7–9 m snap.
 - `vehicle.stick`: `scale` matches the live override/profile and
-  `accel_mps2 = scale × 6.5`; the `wheels` array carries each ray origin,
-  direction, distance/max distance, contact point/normal, triangle, suspension
-  length/force, and `chassis_contact`; a wall/ceiling run does not drop to zero
-  wheel contacts inside the 16-tick grace, and a grace row carries
-  `source=wheel_grace|chassis_contact` and full-strength `scale`.
+  `accel_mps2 = scale × 6.5`; `source=wheel` and `wheel_contacts >= 1` on every
+  row; the `wheels` array carries each ray origin, direction, distance/max
+  distance, contact point/normal, triangle, suspension length/force, and
+  `chassis_contact`; a boosted wall/ceiling run holds real wheel-ray contact
+  continuously and adhesion ends on the first tick with zero contacts.
 - `vehicle.side.recovery`: `target_roof`/`wheels_dot`/`roof_dot` show the nearest
   stable face, `rest_ticks = 24`, and `cooldown_until_tick` is 240 ticks later;
   the car ends on wheels or roof.
@@ -671,8 +677,9 @@ Bad events:
 - a no-input full dodge whose actual landing rotation is outside 340–370°;
 - `vehicle.side.recovery` that fires before `cooldown_until_tick`, does not
   choose the nearest face, or does not end on wheels/roof within 0.5 s;
-- `vehicle.stick` with zero wheel contacts before the 16-tick grace or a grace
-  row with `grace_ticks > 16`;
+- `vehicle.stick` with `wheel_contacts = 0`, a `source` other than `wheel`, or
+  any applied adhesion while zero wheels report real contact
+  (R-RL-WHEEL-ADHESION-01);
 - `vehicle.physics.bounce_detected` with `rebound_mps > 0.05`;
 - lateral slip that cancels all sideways velocity in one tick without load;
 - client-only score or ball teleport;
@@ -792,7 +799,7 @@ Deterministic scenarios (RocketSim differential, same 120 Hz inputs):
 | jump + dodge (no cancel) | actual rotation, cap, linear velocity | >=350°, cap ±0.1, 0.01 m/s |
 | jump + dodge + cancel | `cancel_scale` trace, spin, orientation, linear velocity | smooth, no instant zero, 0.1°/0.05 rad/s |
 | powerslide 180° at 10/15/20 m/s | time, radius, yaw | tighter than normal, 0.1 rad/s |
-| wall/ceiling run | wheel contacts, grace, stick scale | no zero-contact drop inside grace |
+| wall/ceiling run | wheel contacts, stick scale, zero-contact rows | real contact on every adhesion row; no zero-contact drop |
 | freeplay ball hit/dribble | client/server position/velocity delta | 1 cm, 0.01 m/s |
 | flat/edge/one-wheel landing | rebound, wheel mask, penetration | rebound 0, mask correct, 0 |
 | wall climb, ceiling traverse | contact mask, speed | 0.1 m/s |
@@ -825,10 +832,12 @@ the differential harness alone is not acceptance.
 5. **Powerslide steering curve (P1).** Blend RocketSim's
    `POWERSLIDE_STEER_ANGLE_FROM_SPEED_CURVE` by `handbrakeVal`; add the
    handbrake long/lat friction factors. Baseline: only the normal curve is used.
-6. **Wall adhesion continuity (P1).** Bounded 16-tick full-strength grace from
-   the last wheel or chassis contact normal; per-wheel ray/normal/suspension
-   logging. Baseline: contacts
-   fall 4 → 1 → zero.
+6. **Wheel-contact adhesion (P0, R-RL-WHEEL-ADHESION-01).** Adhesion exists
+   only while a real wheel ray contacts a wall or ceiling; zero current wheel
+   contacts means zero adhesion (no grace, remembered normal, or chassis pull).
+   Per-wheel ray/normal/suspension logging. Baseline: contacts fall 4 → 1 →
+   zero at the floor-to-wall transition and the old grace pull hid the gap
+   (`issue-3a955ae11568`).
 7. **Friction circle cap (P2).** Bullet's `maximp = load × dt × frictionSlip`
    on the shared solver path.
 8. **Goal detection and reset proof (P2).** Server-only score; harness proof.
@@ -840,8 +849,9 @@ pending): air-control cap is 5.5 in both profiles (dodge stays 9.5);
 `vehicle.landing` carries actual rotation through touchdown; cancel has
 exponential residual-spin damping with `vehicle_cancel`; roof/chassis stick
 righting is allowed without wheel contact; `containArenaVehicle` clamps to the
-nearest valid region; `vehicle.stick` carries per-wheel ray data with a 16-tick
-full-strength grace; edge recovery runs while rocking with a 240-tick cooldown and a
+nearest valid region; `vehicle.stick` carries per-wheel ray data (the old
+16-tick full-strength grace is superseded by R-RL-WHEEL-ADHESION-01); edge
+recovery runs while rocking with a 240-tick cooldown and a
 nearest-face target; `vehicle.contact.torque` logs `r`/`J`/`r × J`;
 `arena.ball.contact` carries the per-contact poses/ticks and the ball uses a
 velocity-preserving position correction; `rlParityWheels` is compute-then-apply;
@@ -1059,9 +1069,10 @@ differential against RocketSim, flat throttle/dodge/landing/wall/ball within
 §14 tolerances, tick budget measured.
 
 **Phase 4 — edge, wall, powerslide (P1).** Contact-normal edge recovery
-(no `vehicle.rest.edge`), 16-tick full-strength adhesion grace with per-wheel evidence, and
-the powerslide steering curve. Acceptance: no stuck corner; wall/ceiling drive
-keeps contact; medium-speed powerslide U-turn is tighter than normal steering.
+(no `vehicle.rest.edge`), wheel-contact-only adhesion with per-wheel evidence
+(`R-RL-WHEEL-ADHESION-01`), and the powerslide steering curve. Acceptance: no
+stuck corner; wall/ceiling drive keeps contact; medium-speed powerslide U-turn
+is tighter than normal steering.
 
 **Phase 5 — N players and goals (P1/P2).** The same authority table with remote
 cars; server-only score; goal reset proof. Freeplay is the single-client case of
@@ -1103,10 +1114,17 @@ to make the client authoritative.
 - **Ball spin.** Use RocketSim `BALL_MAX_ANG_SPEED=6 rad/s` and Bullet's zero
   angular damping, both map-config editable. The old 66 rad/s cap and 0.03
   angular damping were MiMITA rolling workarounds.
-- **Wall adhesion.** A 16-tick full-strength grace uses the last wheel normal
-  or the chassis contact normal. The old 7-tick half-strength grace was the
-  reported "doesn't stick the whole time" behavior. This is a bounded seam
-  bridge, not a permanent magnet.
+- **Wall adhesion (2026-12-08, supersedes the 16-tick grace).** Adhesion is
+  generated only by current real wheel contacts on walls/ceilings
+  (`R-RL-WHEEL-ADHESION-01`); zero current wheel contacts means zero adhesion.
+  The 16-tick full-strength grace and the chassis-contact fallback are removed.
+  The creator reported being stuck to the wall without wheel contact, and the
+  pinned evidence in `issue-3a955ae11568` shows the car held ~0.5 m off the wall
+  with `ray_hit=false`, so the grace masked a contact defect instead of fixing
+  it. Boosted wall climbs must keep real wheel-ray contact; that failure is
+  fixed at the contact/broadphase/envelope owner, not with a stronger pull. A
+  temporary wall-drive regression while contact is repaired was accepted by the
+  creator on 2026-12-08.
 - **Jump hold.** Creator-selected 60 Hz tick model: 1-5 ticks minimum, 6-15
   linear ramp to maximum, above 15 maximum; release applies the current ramp
   value once and never latches. `immediateDeltaVelMps` stays the minimum and

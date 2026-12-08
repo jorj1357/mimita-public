@@ -4,7 +4,6 @@
   "description": "Prove air control end to end: jump, then hold roll while airborne and assert the server applies air-control torque, the car tilts past upright, and angular speed stays inside the 5.5 rad/s Rocket League cap.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

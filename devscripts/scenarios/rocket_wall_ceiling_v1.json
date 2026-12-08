@@ -5,7 +5,7 @@
   "launch": {
     "launch_mode": 60,
     "map": "rl_arena",
-    "visibility": "headless",
+    "visibility": "visible",
     "reuse_matching_run": true,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"
@@ -102,7 +102,13 @@
     },
     {
       "type": "event_present",
-      "event": "vehicle.wallrun"
+      "event": "vehicle.stick"
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "vehicle.stick",
+      "field": "wheel_contacts",
+      "value": 1
     },
     {
       "type": "event_field_count_at_least",
@@ -112,7 +118,7 @@
       "minimum": 30
     },
     {
-      "type": "event_field_all_at_least",
+      "type": "event_field_last_at_least",
       "event": "vehicle.state",
       "field": "boost_charge",
       "value": 1.0

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include "terminal/terminal-state.h"
+#include "input/input-router.h"
 #include <cstdio>
 #include <vector>
 #include <GLFW/glfw3.h>
@@ -520,11 +521,11 @@ void engineTickUIGameHUD(Engine& engine, float dt)
             }
         }
         // R-SHOP-OPEN-01: X closes the panel without trapping input. Handled
-        // before the draw so the panel disappears on the same frame.
+        // before the draw so the panel disappears on the same frame. Reads the
+        // shared input router so agent.input key X drives the same edge.
         static bool shopXPrev = false;
         {
-            const bool shopXDown =
-                glfwGetKey(engine.window(), GLFW_KEY_X) == GLFW_PRESS;
+            const bool shopXDown = InputRouter::keyDown(GLFW_KEY_X);
             if (shopXDown && !shopXPrev && player.inventoryOpen) {
                 player.inventoryOpen = false;
                 StructuredLogger::instance().writeEvent(
@@ -574,23 +575,12 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 snprintf(buttonId, sizeof(buttonId), "rpg-shop-%s", offer.id.c_str());
                 if (uiButton(engine.window(), label, row, color, buttonId).clicked &&
                     !owned) {
-                    RpgProfileState out;
-                    std::string error;
-                    if (shop.purchase(offer.id, out, error)) {
-                        profileStore.enqueueSave();
-                        profile = out;
-                        shopMessage = "purchased " + offer.name;
-                        StructuredLogger::instance().writeEvent(
-                            StructuredCategory::General, StructuredLevel::Important,
-                            "rpg.shop.purchase", offer.id,
-                            "RPG shop purchase committed from the in-game panel",
-                            0,
-                            {{"offer", offer.id}, {"gold", out.gold},
-                             {"revision", out.revision}},
-                            __FILE__, __LINE__, __func__);
-                    } else {
-                        shopMessage = "failed: " + error;
-                    }
+                    // Server-accepted transaction: request only; the result
+                    // arrives as PACKET_SHOP_RESULT and refreshes the profile.
+                    if (MimitaNet::mpRequestShopPurchase(MP_CONTEXT, offer.id))
+                        shopMessage = "requested " + offer.name;
+                    else
+                        shopMessage = "purchase needs an active server session";
                 }
                 rowY += rowH;
             }

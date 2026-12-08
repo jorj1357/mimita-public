@@ -4,7 +4,6 @@
   "description": "Lane D no-target aim/movement evidence. The client AI runs on a TDM map with no NPCs and no other player, so target_id stays zero; the journal must show movement/objective aim rather than an enemy stare.",
   "launch": {
     "launch_mode": 41,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "tdm-ai-exploration",

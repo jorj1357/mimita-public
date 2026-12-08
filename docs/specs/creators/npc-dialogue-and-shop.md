@@ -312,3 +312,12 @@ unapproved shared/downloaded scripts remain disabled.
   damage contribution and are shown to all clients. Shop GUI styling is
   editable and closing/canceling it always restores normal input and console
   access. Context `ctx-1e88c5f7b76c`, issue `issue-f671d8d149fd`.
+- 2026-12-08 — The purchase is a server-accepted transaction, not a client
+  mutation: the server validates and applies it, assigns the event id, bumps the
+  accepted revision, and broadcasts it. Shop/inventory panels are floating,
+  live-editable windows with snap-and-prevent overlap; a drop is a session-only
+  world entity with a configured despawn, and pickup is the same idempotent
+  profile transaction. Rationale: one economy authority, no upload-rejection
+  blind spot, no duplicate or lost items. Context `ctx-85f3a299ec15`, issue
+  `issue-f671d8d149fd`.
+

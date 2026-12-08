@@ -6,7 +6,6 @@
     "profile": "npc-navigation",
     "launch_mode": "52",
     "map": "infinite_mixed",
-    "visibility": "visible",
     "reuse_matching_run": false
   },
   "setup": [

@@ -146,6 +146,175 @@ def event_context(record: dict) -> tuple[int, int, int]:
     )
 
 
+def validate_initial_joins(records: list[dict]) -> tuple[list[dict], list[str]]:
+    """Check the first missing event in each recorded client join attempt.
+
+    Server events may be co-located in the client journal by older run
+    manifests. Correlation is therefore by the client instance and the time
+    window bounded by adjacent connect requests, not by journal filename.
+    """
+    ordered = sorted(records, key=event_time)
+    requests = [r for r in ordered
+                if r.get("event") == "network.client.connect.requested"]
+    if not requests:
+        return [], []
+
+    stages = [
+        ("client preflight", {"network.client.connect.preflight"}),
+        ("client transport ready", {"network.client.transport.ready"}),
+        ("client hello or join request", {
+            "network.client.hello.sent", "network.client.join.request_sent"}),
+        ("server received request", {
+            "network.server.client-hello-accepted",
+            "network.server.join.received",
+            "network.server.join.rejected"}),
+        ("server acceptance/rejection response", {
+            "network.server.client-hello-welcome-send",
+            "network.server.join.accepted",
+            "network.server.join.rejected"}),
+        ("client received acceptance/rejection packet", {
+            "network.client.first-packet.received",
+            "network.client.join.rejected"}),
+        ("client applied acceptance/rejection", {
+            "network.client.join.accepted",
+            "network.client.join.rejected"}),
+    ]
+    joins: list[dict] = []
+    errors: list[str] = []
+
+    for index, request in enumerate(requests):
+        start = event_time(request)
+        end = event_time(requests[index + 1]) if index + 1 < len(requests) else float("inf")
+        instance = str(request.get("instance_id", ""))
+        window = [r for r in ordered if start <= event_time(r) < end]
+        client_window = [r for r in window
+                         if str(r.get("instance_id", "")) == instance
+                         and str(field(r, "role", "client")) == "client"]
+        server_window = [r for r in window
+                         if str(field(r, "role", "")) == "server"
+                         or str(r.get("process", "")) == "server"]
+        joined = client_window + server_window
+        names = {str(r.get("event", "")) for r in joined}
+
+        first_missing = ""
+        for label, alternatives in stages:
+            if not (names & alternatives):
+                first_missing = label
+                break
+
+        accepted = any(r.get("event") == "network.client.join.accepted"
+                       for r in client_window)
+        rejected = any(r.get("event") == "network.client.join.rejected"
+                       for r in client_window)
+        timed_out = next((r for r in client_window
+                          if r.get("event") == "network.client.connect.timed-out"), None)
+        terminal = ("accepted" if accepted else "rejected" if rejected else
+                    "timed_out" if timed_out else "incomplete")
+
+        # WELCOME is packet type 2 and JOIN_ACCEPT is packet type 21. A
+        # different first datagram proves transport only, not acceptance.
+        first_packet = next((r for r in client_window
+                             if r.get("event") == "network.client.first-packet.received"), None)
+        if accepted and first_packet is not None:
+            packet_type = field(first_packet, "packet_type")
+            if packet_type is not None and int(packet_type) not in (2, 21):
+                first_missing = "WELCOME or JOIN_ACCEPT packet (type 2 or 21)"
+
+        if accepted:
+            required_after_accept = [
+                ("client map-ready send", {"network.client.map.ready_sent"}),
+                ("server map-ready receipt", {"network.server.map.ready_received"}),
+                ("server authoritative spawn", {"network.server.spawn.assigned"}),
+                ("client authoritative spawn apply", {"network.client.spawn.applied"}),
+            ]
+            for label, alternatives in required_after_accept:
+                if not (names & alternatives):
+                    first_missing = first_missing or label
+                    break
+
+        if first_missing:
+            errors.append(
+                f"join {index + 1} ({instance or 'unknown client'}): first missing stage: "
+                f"{first_missing}; outcome={terminal}; run_id={request.get('run_id', '')}"
+            )
+        joins.append({
+            "client_instance": instance,
+            "started": request.get("wall_time", ""),
+            "outcome": terminal,
+            "first_missing_stage": first_missing,
+            "timeout_stage": field(timed_out, "stage", "") if timed_out else "",
+            "connection_id": field(request, "connection_id", 0),
+            "server_address": field(request, "server_address", ""),
+            "map": field(request, "map", ""),
+        })
+    return joins, errors
+
+
+def validate_local_server_startup_order(records: list[dict]) -> tuple[list[dict], list[str]]:
+    """Ensure a locally hosted client does not start connecting before readiness.
+
+    A launch with no readiness event and no connect request is still in the
+    creating-room phase; it is not a connection timeout or failed join.
+    """
+    ordered = sorted(records, key=event_time)
+    launches = [r for r in ordered if r.get("event") == "network.gui-server.launch"]
+    phases: list[dict] = []
+    errors: list[str] = []
+    for index, launch in enumerate(launches):
+        start = event_time(launch)
+        next_start = (event_time(launches[index + 1])
+                      if index + 1 < len(launches) else float("inf"))
+        server_pid = int(field(launch, "server_pid", 0) or 0)
+        window = [r for r in ordered if start <= event_time(r) < next_start]
+        ready = next((r for r in window
+                      if r.get("event") == "network.server.local-gameplay-ready"
+                      and int(r.get("pid", 0) or 0) == server_pid), None)
+        requests = [r for r in window
+                    if r.get("event") == "network.client.connect.requested"
+                    and str(r.get("instance_id", "")) == str(launch.get("instance_id", ""))
+                    and str(field(r, "server_address", field(r, "remote_endpoint", "")))
+                    .startswith("127.0.0.1:")]
+        request = requests[0] if requests else None
+        if request and (ready is None or event_time(request) < event_time(ready)):
+            errors.append(
+                f"local server pid {server_pid}: client connect requested before "
+                "network.server.local-gameplay-ready; keep phase=creating_room"
+            )
+        phases.append({
+            "server_pid": server_pid,
+            "phase": ("creating_room" if ready is None else
+                      "ready_waiting_for_client" if request is None else "connecting"),
+            "ready_at": ready.get("wall_time", "") if ready else "",
+            "connect_requested_at": request.get("wall_time", "") if request else "",
+        })
+    return phases, errors
+
+
+def validate_damage_queue_teardown(records: list[dict]) -> list[str]:
+    """Require teardown's queued-damage discard to precede any next join."""
+    ordered = sorted(records, key=event_time)
+    errors: list[str] = []
+    leaves = [r for r in ordered
+              if r.get("event") == "network.client.disconnect.requested"]
+    for leave in leaves:
+        start = event_time(leave)
+        instance = str(leave.get("instance_id", ""))
+        following = [r for r in ordered
+                     if event_time(r) > start
+                     and str(r.get("instance_id", "")) == instance]
+        next_join = next((r for r in following
+                          if r.get("event") == "network.client.connect.requested"), None)
+        end = event_time(next_join) if next_join else float("inf")
+        cleared = any(r.get("event") == "network.client.damage.queue.cleared"
+                      and start <= event_time(r) < end for r in following)
+        if not cleared:
+            errors.append(
+                f"client {instance or 'unknown'}: leave lacks "
+                "network.client.damage.queue.cleared before the next join"
+            )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", help="run id or run directory; default latest")
@@ -168,6 +337,11 @@ def main() -> int:
         records = [r for r in records if event_context(r)[0] == args.connection]
 
     errors: list[str] = []
+    joins, join_errors = validate_initial_joins(records)
+    errors.extend(join_errors)
+    server_startup_phases, startup_errors = validate_local_server_startup_order(records)
+    errors.extend(startup_errors)
+    errors.extend(validate_damage_queue_teardown(records))
     attempts: dict[tuple[int, int], list[dict]] = {}
     swap_windows: list[tuple[float, float]] = []
     swap_open: float | None = None
@@ -267,6 +441,13 @@ def main() -> int:
         "terminal_seen": terminal_seen,
         "recovery_seen": recovery_seen,
         "server_rejections": len(rejected_slots),
+        "initial_joins": joins,
+        "initial_join_attempts": len(joins),
+        "initial_joins_status": (
+            "NOT_COVERED" if not joins else
+            "PASS" if not join_errors else "FAIL"
+        ),
+        "local_server_startup_phases": server_startup_phases,
         "errors": errors,
     }
 
@@ -279,12 +460,16 @@ def main() -> int:
               f"generation_activations={generation_activations} "
               f"terminal={terminal_seen} recovery={recovery_seen} "
               f"server_rejections={summary['server_rejections']}")
+        print(f"initial_joins={len(joins)} status={summary['initial_joins_status']}")
         for error in errors:
             print(f"ERROR: {error}")
         if not records:
             print("ERROR: no network events found in this run")
+        elif not errors and joins:
+            print("PASS: recorded initial join stage chain is complete")
         elif not errors:
-            print("PASS: connection event chain is internally consistent")
+            print("PARTIAL: reconnect/health trace is consistent; "
+                  "initial join is NOT_COVERED")
     if not records:
         return 2
     return 1 if errors else 0

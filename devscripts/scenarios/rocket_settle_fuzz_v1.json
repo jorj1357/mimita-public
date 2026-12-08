@@ -5,7 +5,6 @@
   "launch": {
     "launch_mode": 65,
     "map": "rl_arena",
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

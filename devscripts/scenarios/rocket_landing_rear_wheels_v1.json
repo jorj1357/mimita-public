@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "id": "rocket_landing_rear_wheels_v1",
+  "description": "Rear-wheel-first landing. The test-only va_pose command drops the seated car from 4 m with the nose 25 degrees up, so the rear wheels contact first. The car must land through ordinary wheel/suspension contact, settle onto all four wheels, and never rest on an edge.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "pose",
+      "command": "va_pose",
+      "args": ["0", "0", "4", "0", "-25", "0"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "fall",
+      "wait_seconds": 3
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.pose.test"
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.landing"
+    },
+    {
+      "type": "event_field_last_at_least",
+      "event": "vehicle.state",
+      "field": "up_dot_world_up",
+      "value": 0.9
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.rest",
+      "field": "rest_pose",
+      "equals": "wheels",
+      "minimum": 1
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.rest.edge"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.penetration"
+    }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "A rear-wheel-first drop lands on real wheel contact, settles upright onto all four wheels without a rear-wheel-only settle delay, and never ends on an edge or corner. The pose command only places the car; gravity and the shared contact model do the rest."
+}

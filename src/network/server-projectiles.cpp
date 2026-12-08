@@ -33,6 +33,7 @@
 
 #include "combat/projectile-simulation.h"
 #include "combat/weapon-registry.h"
+#include "rpg/rpg-profile-store.h"
 #include "combat/weapon-runtime.h"
 #include "combat/weapon-execution.h"
 #include "combat/weapon-types.h"
@@ -1702,6 +1703,11 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
         projectile.explodeOnPlayerImpact = cp("explodeOnPlayerImpact", 1.0f) > 0.0f;
         projectile.explodeOnWorldImpact = cp("explodeOnWorldImpact", 0.0f) > 0.0f;
         projectile.explodeOnLifetime = cp("explodeOnLifetime", 1.0f) > 0.0f;
+        // R-UPGRADE-HOMING-01: resolve ownership once at spawn so the fixed-tick
+        // steering path never locks the profile store.
+        projectile.homing = definition.id == "rocket_launcher" &&
+            RpgProfileStore::instance().sessionProfileOwnsItem(
+                getServerMapId(), shooter.id, "upgrade_rocket_homing");
         projectile.penetrationsRemaining = std::max(1, definition.penetrationCount);
         projectile.splashLineOfSight = cfg.splashLineOfSight;
         projectile.spawnTick = tick;
@@ -2002,6 +2008,35 @@ void tickServerProjectiles(SOCKET sock,
                 const int previousBounceCount = projectile.bounceCount;
                 ProjectilePhysicsState state = makePhysicsState(projectile);
                 ProjectilePhysicsConfig config = makePhysicsConfig(projectile);
+                // R-UPGRADE-HOMING-01: the shared kernel steers this projectile
+                // toward the owner's latest camera forward. Both the server copy
+                // and the owner's local prediction run the same kernel rule.
+                if (projectile.homing)
+                {
+                    auto homingOwner = players.find(projectile.ownerPlayerId);
+                    if (homingOwner != players.end())
+                    {
+                        config.homing = true;
+                        config.homingTurnRateDeg = projectile.homingTurnRateDeg;
+                        config.homingTarget = homingOwner->second.input.camForward;
+                        if ((stepTick % 10) == 0)
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Weapons,
+                                StructuredLevel::Important,
+                                "weapon.projectile.steer",
+                                std::to_string(projectile.id),
+                                "aim-steered homing rocket steering",
+                                stepTick,
+                                {{"owner", projectile.ownerPlayerId},
+                                 {"projectile", projectile.id},
+                                 {"turn_rate_deg_s",
+                                  projectile.homingTurnRateDeg},
+                                 {"aim", {config.homingTarget.x,
+                                          config.homingTarget.y,
+                                          config.homingTarget.z}},
+                                 {"speed_mps", glm::length(state.velocity)}});
+                    }
+                }
                 // Look up owner's team for friendly fire filtering
                 int ownerTeam = -1;
                 auto ownerIt = players.find(projectile.ownerPlayerId);

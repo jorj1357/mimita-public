@@ -1014,6 +1014,10 @@ struct ServerProjectile
     bool worldTouched = false;
     bool explodeOnPlayerImpact = true;
     bool explodeOnWorldImpact = false;
+    // R-UPGRADE-HOMING-01: owner owns aim-steered homing rockets. The server
+    // steers this projectile toward the owner's latest camera forward.
+    bool homing = false;
+    float homingTurnRateDeg = 240.0f;
     bool explodeOnLifetime = true;
     bool splashLineOfSight = true;
     uint32_t spawnTick = 0;
@@ -1442,6 +1446,10 @@ void handleNpcDamageRequest(SOCKET sock, const char* buffer, int bytes,
                             std::unordered_map<uint32_t, ServerPlayer>& players,
                             std::unordered_map<uint32_t, ServerNpc>& npcs,
                             uint32_t tick, uint64_t& totalPacketsOut);
+// Server-accepted RPG shop purchase (one transaction per player+request id).
+void handleShopRequest(SOCKET sock, const char* buffer, int bytes,
+                       std::unordered_map<uint32_t, ServerPlayer>& players,
+                       uint32_t tick, uint64_t& totalPacketsOut);
 void handleServerCommand(SOCKET sock, const sockaddr_in& from,
                          const char* buffer, int bytes,
                          std::unordered_map<uint32_t, ServerPlayer>& players,

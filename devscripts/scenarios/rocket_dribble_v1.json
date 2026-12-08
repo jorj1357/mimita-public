@@ -4,7 +4,6 @@
   "description": "Roof-dribble probe. Launch mode 80 places the ball on the car's roof; the car holds still, then drives forward. arena.ball.dribble records relative pose/velocity and vertical bounce count at 10 Hz so the first bounce owner is visible.",
   "launch": {
     "launch_mode": 80,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

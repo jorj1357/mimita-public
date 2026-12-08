@@ -4,7 +4,6 @@
   "description": "Arena containment. From inside the playable field, the ball is fired at each side and end wall (outside the goal mouth) at 40 m/s; it must stay inside the playable arena and must not trigger an out-of-bounds reset. Placements start at x=+/-45 or y=+/-35 so the ball is inside the field bounds, not already inside the outer shell.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

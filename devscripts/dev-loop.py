@@ -6443,6 +6443,16 @@ def _scenario_source_events() -> set[str]:
     return names
 
 
+def _effective_visibility(launch: dict, scenario_id: str = "") -> tuple[str, str]:
+    """Headless is the default. Visible is an explicit inspection opt-in."""
+    value = str((launch or {}).get("visibility", "headless") or "headless").strip().lower()
+    if value not in {"visible", "headless"}:
+        raise ValueError(
+            f"{scenario_id}: visibility must be visible or headless, got {value!r}")
+    reason = str((launch or {}).get("visible_reason", "") or "").strip()
+    return value, reason
+
+
 def _scenario_validate(value: dict, path: Path) -> None:
     if not isinstance(value, dict) or not value.get("id"):
         raise ValueError("scenario must be an object with a non-empty id")
@@ -6471,6 +6481,7 @@ def _scenario_validate(value: dict, path: Path) -> None:
                     f"{scenario_id}: assertion {index} names event {event!r} "
                     "that is not emitted by source")
     launch = value.get("launch") if isinstance(value.get("launch"), dict) else {}
+    _effective_visibility(launch, scenario_id)
     launch_map = str(launch.get("map", "") or "")
     if scenario_id.startswith("rocket_") and launch_map and launch_map != "rl_arena":
         raise ValueError(
@@ -7137,9 +7148,12 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     launch_cfg = scenario.get("launch") if isinstance(scenario.get("launch"), dict) else {}
     print(f"[DEV SCENARIO] id={scenario_id}")
     print(f"[DEV SCENARIO] purpose={scenario.get('description', '')}")
+    visibility_mode, visibility_reason = _effective_visibility(launch_cfg, scenario_id)
     print(f"[DEV SCENARIO] launch map={launch_cfg.get('map', '-')} "
           f"mode={launch_cfg.get('launch_mode', '-')} "
-          f"weapon_set={launch_cfg.get('weapon_set', 'profile-default')}")
+          f"weapon_set={launch_cfg.get('weapon_set', 'profile-default')} "
+          f"visibility={visibility_mode}"
+          + (f" ({visibility_reason})" if visibility_reason else ""))
     for index, step in enumerate(steps):
         operation = "wait_for_event" if "wait_for_event" in step else (
             "wait_seconds" if "wait_seconds" in step else
@@ -7213,7 +7227,8 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                                         else None),
                 agent=(getattr(args, "coord_agent", "") or
                        os.environ.get("MIMITA_AGENT_ID", "") or "").strip(),
-                visible=str(launch_cfg.get("visibility", "visible")) != "headless",
+                scenario_id=str(scenario.get("id") or Path(str(args.scenario_file)).stem),
+                visible=_effective_visibility(launch_cfg, scenario_id)[0] == "visible",
                 perf_report_mode=0)
         except Exception as error:
             failed_run_id = str(getattr(error, "run_id", ""))

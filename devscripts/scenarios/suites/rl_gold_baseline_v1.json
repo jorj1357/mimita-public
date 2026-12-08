@@ -75,7 +75,7 @@
     {
       "id": "rocket_wall_climb_speed_v1",
       "behavior": "wall-and-ceiling",
-      "guards": "a boosted floor-to-wall climb at speed keeps wall contact and uses the contact-loss climb assist"
+      "guards": "a boosted floor-to-wall climb keeps real wheel contact and every adhesion sample requires current wheel contact"
     },
     {
       "id": "rocket_ball_hit_v1",
@@ -116,6 +116,16 @@
       "id": "rocket_settle_fuzz_v1",
       "behavior": "settling",
       "guards": "seeded random kicks always end in a legal wheel or roof rest"
+    },
+    {
+      "id": "rocket_landing_rear_wheels_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a rear-wheel-first drop settles upright onto four wheels with no rear-wheel-only settle delay"
+    },
+    {
+      "id": "rocket_landing_roof_v1",
+      "behavior": "ground-and-landing",
+      "guards": "an upside-down drop rests on the roof with no automatic righting or edge rest"
     },
     {
       "id": "rocket_camera_rate_v1",

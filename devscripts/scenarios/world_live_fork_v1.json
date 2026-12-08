@@ -6,7 +6,6 @@
     "profile": "npc-navigation",
     "launch_mode": "1",
     "map": "funworld3",
-    "visibility": "visible",
     "reuse_matching_run": false
   },
   "steps": [

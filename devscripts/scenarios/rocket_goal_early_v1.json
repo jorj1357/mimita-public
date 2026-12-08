@@ -4,7 +4,6 @@
   "description": "Goal volume is not a score volume. The ball is placed inside the goal mouth but only partly past the goal plane (centre 0.6 m in front of the full-crossing depth) and must not score. Complements rocket_goal_full_v1, which places the whole sphere past the plane.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

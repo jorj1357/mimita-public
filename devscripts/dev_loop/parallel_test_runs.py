@@ -654,6 +654,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                        scenario_seed: int | None = None,
                        scenario_initial_state: dict | None = None,
                        agent: str = "", visible: bool = True,
+                       scenario_id: str = "",
                        perf_report_mode: int = 2) -> dict:
     """Start a fresh, isolated server/client pair from a pinned artifact.
 
@@ -745,6 +746,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         "build_identity": metadata, "profile": profile_name,
         "launch_mode": str(launch_mode_id), "map": map_name,
         "mode": mode.get("name", launch_mode_id), "status": "starting",
+        "visible": bool(visible),
+        "launch_visibility": "visible" if visible else "headless",
         "instances": [],
     }
     write_run_manifest(layout, manifest)
@@ -836,6 +839,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         _write_instance_record(layout, manifest, "server-01", server_info)
 
         client_name = str(profile.get("client_name", "Melee Test Client"))
+        if scenario_id:
+            client_name = f"RL TEST: {scenario_id}"
         client_args = [str(exe), "--connect", f"127.0.0.1:{port}",
                        "--room-code-file", str(room_file), "--map", map_name,
                        "--name", client_name, "--unlock-cursor"]
@@ -845,6 +850,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             "MIMITA_INSTANCE_ID": "client-01", "MIMITA_LAUNCH_ID": launch_id,
             "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
             "MIMITA_AGENT_HEADLESS_GUI": "0" if visible else "1",
+            "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
             "MIMITA_EXPECTED_RUN_ID": run_id,
             "MIMITA_EXPECTED_BUILD_ID": metadata["build_id"],
             "MIMITA_BUILD_ID": metadata["build_id"],

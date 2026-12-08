@@ -6,8 +6,7 @@
     "profile": "npc-navigation",
     "launch_mode": "16",
     "map": "coolplace",
-    "weapon_set": "3",
-    "visibility": "visible"
+    "weapon_set": "3"
   },
   "setup": [
     {"id": "equip_nothing", "label": "equip nothing (no hafs)", "command": "equipweapon", "args": ["nothing"], "delay_ms_after": 500}

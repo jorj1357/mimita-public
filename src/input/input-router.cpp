@@ -45,11 +45,67 @@ std::uint64_t gServerTick = 0;
 double gLastMouseInputMs = -1.0;
 Source gLookSource = Source::Unknown;
 bool gPointerLocked = false;
+bool gPointerLockWanted = false;
 bool gHostCursorActive = false;
 
 double nowMs() {
     return static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+// Apply the desktop cursor clip. gPointerLocked is the APPLIED state; the
+// persistent request is gPointerLockWanted. A visible test window that is not
+// focused must never clip the cursor.
+void applyPointerClip(bool clip) {
+    const bool changed = gPointerLocked != clip;
+    gPointerLocked = clip;
+    HWND window = static_cast<HWND>(HostInputFallback::gameWindowHandle());
+    if (changed) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "cursor.pointer_clip", "CURSOR_MOUSE_LOCK",
+            "desktop cursor clip applied or released", 0,
+            nlohmann::json{{"clip", clip},
+                           {"focused", gFocused},
+                           {"window_focused",
+                            HostInputFallback::gameWindowFocused()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    const bool focusedNow = gFocused || HostInputFallback::gameWindowFocused();
+    static bool sSuppressedLogged = false;
+    if (!clip && gPointerLockWanted && !focusedNow) {
+        if (!sSuppressedLogged) {
+            sSuppressedLogged = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Important,
+                "cursor.clip_suppressed", "CURSOR_MOUSE_LOCK",
+                "gameplay lock requested but window is unfocused; cursor not clipped", 0,
+                nlohmann::json{{"clip", false},
+                               {"wanted", true},
+                               {"focused", false}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    } else if (clip) {
+        sSuppressedLogged = false;
+    }
+    if (!window) {
+        if (!clip) ClipCursor(nullptr);
+        return;
+    }
+    if (clip) {
+        RECT rect{};
+        if (GetClientRect(window, &rect)) {
+            POINT topLeft{rect.left, rect.top};
+            POINT bottomRight{rect.right, rect.bottom};
+            ClientToScreen(window, &topLeft);
+            ClientToScreen(window, &bottomRight);
+            RECT screenRect{topLeft.x, topLeft.y, bottomRight.x, bottomRight.y};
+            ClipCursor(&screenRect);
+        }
+    } else {
+        ClipCursor(nullptr);
+        gHasCursor = false;
+    }
 }
 
 }  // namespace
@@ -98,6 +154,10 @@ void beginFrame(std::uint64_t clientTick, std::uint64_t serverTick) {
         gLookSource = Source::Unknown;
     }
     gFocused = focusedNow;
+    if (!focusedNow && gPointerLocked)
+        applyPointerClip(false);
+    else if (focusedNow && gPointerLockWanted && !gPointerLocked)
+        applyPointerClip(true);
     advanceAgentMouseClick();
     for (int button = 0; button < kMouseCount; ++button) {
         if (gAgentMouseControlled[button]) {
@@ -219,6 +279,7 @@ void ingestFocus(bool focused, Source source) {
 }
 
 void ingestLookDelta(float dx, float dy, Source source) {
+    if (source == Source::Host && !focused()) return;
     gPendingLookX += dx;
     gPendingLookY += dy;
     gLastMouseInputMs = nowMs();
@@ -249,6 +310,12 @@ std::uint64_t clientTick() { return gClientTick; }
 std::uint64_t serverTick() { return gServerTick; }
 
 void applyPendingLook(Camera& camera) {
+    if (!focused()) {
+        gPendingLookX = 0.0f;
+        gPendingLookY = 0.0f;
+        gLookSource = Source::Unknown;
+        return;
+    }
     if (gPendingLookX == 0.0f && gPendingLookY == 0.0f) return;
     const float sensitivity = CAMERA_SENS;
     camera.yaw -= gPendingLookX * sensitivity;
@@ -283,32 +350,21 @@ bool gameWindowFocused() { return HostInputFallback::gameWindowFocused(); }
 bool focusGameWindow() { return HostInputFallback::focusGameWindow(); }
 
 void setPointerLock(bool locked) {
-    if (gPointerLocked != locked) {
+    if (gPointerLockWanted != locked) {
         gHasCursor = false;
         gPendingLookX = 0.0f;
         gPendingLookY = 0.0f;
         gLookSource = Source::Unknown;
     }
-    gPointerLocked = locked;
-    HWND window = static_cast<HWND>(HostInputFallback::gameWindowHandle());
-    if (!window) return;
-    if (locked) {
-        RECT rect{};
-        if (GetClientRect(window, &rect)) {
-            POINT topLeft{rect.left, rect.top};
-            POINT bottomRight{rect.right, rect.bottom};
-            ClientToScreen(window, &topLeft);
-            ClientToScreen(window, &bottomRight);
-            RECT screenRect{topLeft.x, topLeft.y, bottomRight.x, bottomRight.y};
-            ClipCursor(&screenRect);
-        }
-    } else {
-        ClipCursor(nullptr);
-        gHasCursor = false;
-    }
+    gPointerLockWanted = locked;
+    // Clipping the cursor is a desktop-global action. Only the focused window
+    // may clip; a visible test window that is not focused must not trap the
+    // cursor or read camera movement.
+    const bool focusedNow = gFocused || HostInputFallback::gameWindowFocused();
+    applyPointerClip(locked && focusedNow);
 }
 
-bool pointerLocked() { return gPointerLocked; }
+bool pointerLocked() { return gPointerLockWanted; }
 bool hostCursorActive() { return gHostCursorActive; }
 int lookSource() { return static_cast<int>(gLookSource); }
 

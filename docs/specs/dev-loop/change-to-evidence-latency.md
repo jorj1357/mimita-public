@@ -139,9 +139,13 @@ build latency but cannot prove runtime latency.
 ## Budgets and outliers
 
 - Report rolling median and p95 per class, per agent, and per build stage.
-- Use measured per-class budgets. Start from the existing no-change objective
-  (at most one second from worker start to a validated no-op result) and tighten
-  budgets only after baselines exist.
+- Use measured per-class budgets. The current target is under one second from
+  accepted request to validated ready DLL for a no-op and for every C++ edit,
+  including all fan-out and cold/full cases. Measure the request-to-ready
+  interval, not only worker time; queue wait, scanning, compilation, linking,
+  validation, and publication remain inside it. The under-10-second warm
+  single-leaf `.cpp` target is an interim milestone, not a substitute for the
+  universal target.
 - There is no hard zero-second requirement. The objective is to drive the
   measured value toward zero without making a false claim about compile, link,
   storage, or process startup.
@@ -266,3 +270,4 @@ See [agent self-improvement](agent-self-improvement.md).
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
 | 2026-12-07 | Start the delivery work clock on the first purposeful issue phase; report Level 1 runtime/regression proof and Level 2 human acceptance separately | Preserves time spent planning, measures automation progress before human review, and creates an explicit review queue | User clarification in this session; issue-136d4553ff92 | human |
+| 2026-12-08 | Target under one second from accepted request to validated ready DLL for no-op and every C++ edit, including arbitrary fan-out and cold/full builds; retain warm single-leaf under-10-second as an interim milestone | The active goal sets the universal sub-second end state; the accepted-request clock prevents queue and worker setup from disappearing from the result | User's active build-observability goal; issue-136d4553ff92 | human |

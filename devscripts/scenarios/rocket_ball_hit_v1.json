@@ -4,7 +4,6 @@
   "description": "Measure the car-to-ball impulse and the ball's first second of rolling. One throttled run from the kickoff drives into the spawned ball; the journal records pre/post contact velocities and 10 Hz ball state so the impulse curve and drag can be compared to the Rocket League reference.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

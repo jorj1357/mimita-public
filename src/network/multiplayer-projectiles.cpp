@@ -17,6 +17,7 @@
 #include "config/weapon-tracers-config.h"
 #include "network/confirmed-damage-presentation.h"
 #include "network/pending-victim-damage.h"
+#include "rpg/rpg-profile-store.h"
 #include "audio/audio.h"
 #include "audio/hitmarker-audio.h"
 #include "network/network-weapons.h"
@@ -2397,6 +2398,16 @@ void mpUpdateNetworkProjectiles(MultiplayerContext& ctx, float dt, const World& 
                 replicas);
             ProjectilePhysicsState state = makePhysicsState(projectile);
             ProjectilePhysicsConfig config = makePhysicsConfig(projectile);
+            // R-UPGRADE-HOMING-01: the owner's local prediction runs the same
+            // shared steering rule as the server, using the live local aim.
+            if (localPredicted &&
+                projectile.weaponType == NETWORK_WEAPON_ROCKET_LAUNCHER &&
+                RpgProfileStore::instance().ownsItem("upgrade_rocket_homing"))
+            {
+                config.homing = true;
+                config.homingTurnRateDeg = 240.0f;
+                config.homingTarget = THE_CAMERA.front;
+            }
             const auto projectileStepStart = std::chrono::steady_clock::now();
             ProjectileStepResult step =
                 simulateProjectileTick(state, config, physicsWorld, simulationDt);

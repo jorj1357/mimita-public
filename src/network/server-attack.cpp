@@ -1357,6 +1357,10 @@ void handleAttackRequest(
                     aggregate.damage, killed,
                     origin, aggregate.hitPosition, direction, aggregate.hitNormal,
                     netWeapon);
+                if (def->id == "shotgun")
+                    serverApplyExplosiveShotgunBlast(shooter.id,
+                        aggregate.hitPosition, npcTarget.entityId, ENTITY_NPC,
+                        players, npcs, tick, sock, totalPacketsOut);
                 continue;
             }
             auto targetIt = players.find(aggregate.targetPlayerId);
@@ -1397,6 +1401,10 @@ void handleAttackRequest(
                 aggregate.hitPosition, aggregate.hitNormal, aggregate.knockback,
                 ServerDamageSource::Hitscan, netWeapon, req->requestId,
                 0, 0, def->id);
+            if (def->id == "shotgun")
+                serverApplyExplosiveShotgunBlast(shooter.id,
+                    aggregate.hitPosition, target.id, ENTITY_PLAYER,
+                    players, npcs, tick, sock, totalPacketsOut);
         }
         if (shotHitEntity)
             shooter.combatWindow.hitShots++;

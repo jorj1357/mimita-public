@@ -1480,6 +1480,18 @@ RLBot/SSL bot import is an investigation option only. First establish the native
 
 ## Decision log
 
+### 2026-12-08 — Rocket League boost-visual readability
+
+Decision: tune the boost visual that is obscuring the arena toward alpha
+0.2–0.3; the user first said 0.5, then suggested 0.2 or 0.3 because the
+effect makes the world hard to see through. Verify in `rl_arena` which boost
+visual (pad or effect) is meant before changing its owner. Keep available and
+depleted states distinguishable, and preserve the underlying arena view.
+Acceptance: a visible `rl_arena` review confirms the boost visual remains
+recognizable while the arena geometry behind it is readable at the selected
+alpha. This is a design target, not a verified visual result.
+Evidence/context: `ctx-667268510dd9`; `issue-76c1a6c2ff82`.
+
 ### 2026-11-30 — Human-first Rocket League behavior baseline
 
 Decision: use Rocket League references as hypotheses; have the human establish

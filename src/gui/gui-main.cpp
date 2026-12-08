@@ -7,6 +7,7 @@
 * DOES NOT own avatar data, preview camera configuration, or terminal commands.
 * DOES NOT update gameplay camera movement.
 * DOES NOT persist avatar-creator free-look state.
+* Rule: R-NET-JOIN-01 (local server startup and join ordering).
 */
 
 #include "gui-main.h"
@@ -220,6 +221,11 @@ static std::string gPendingServerRoomFilePath;
 static uint64_t gPendingServerRoomFileStartMs = 0;
 static uint64_t gLastServerRoomFilePollMs = 0;
 static bool gWaitingForServerRoomCode = false;
+static bool gServerLocalGameplayReady = false;
+static bool gPendingLocalServerJoin = false;
+static bool gPendingLocalServerJoinEntersGameplay = false;
+static MultiplayerConnectInfo gDeferredLocalServerConnect;
+static std::streamoff gServerReadinessReadOffset = 0;
 static std::string gPendingLocalJoinFallbackRoomCode;
 static uint64_t gPendingLocalJoinFallbackStartMs = 0;
 
@@ -518,6 +524,8 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
     gServerLastStartupEvent.clear();
     gServerStartupProgressMs = MimitaNet::nowMs();
     gServerLoggerReady = false;
+    gServerLocalGameplayReady = false;
+    gServerReadinessReadOffset = 0;
     gLastLoggedServerExitPid = 0;
     gServerStartupStallReported = false;
 
@@ -546,6 +554,102 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
 
 static void stopServerProcess();
 
+static void queueLocalServerClientJoin(
+    const MimitaNet::ServerLaunchSettings& settings,
+    bool enterGameplay = false)
+{
+    MultiplayerConnectInfo connect;
+    connect.shouldConnect = true;
+    connect.directAddress = "127.0.0.1:" + std::to_string(settings.port);
+    connect.mapName = settings.mapName;
+    connect.serverName = settings.serverName;
+    connect.playerName = settings.hostPlayerName.empty()
+        ? AuthSystem::instance().displayName() : settings.hostPlayerName;
+    connect.passwordProtected = settings.passwordProtected;
+    connect.password = settings.password;
+
+    if (gListenServer.active || gServerLocalGameplayReady)
+    {
+        gPendingConnect = connect;
+        gPendingLocalServerJoin = false;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "network.gui-server.local-join-queued", "",
+            "queued local client join after server gameplay readiness", 0,
+            {{"address", connect.directAddress}, {"map", connect.mapName},
+             {"server_ready", true}},
+            __FILE__, __LINE__, __func__);
+        return;
+    }
+
+    gPendingConnect = {};
+    gDeferredLocalServerConnect = std::move(connect);
+    gPendingLocalServerJoin = true;
+    gPendingLocalServerJoinEntersGameplay = enterGameplay;
+    onlineMenuSetServerCode("Creating room...");
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "network.gui-server.local-join-waiting", "",
+        "local client connect is deferred while the server is being created", 0,
+        {{"address", gDeferredLocalServerConnect.directAddress},
+         {"map", settings.mapName}, {"phase", "creating_room"},
+         {"server_pid", gServerProcessInfo.dwProcessId}},
+        __FILE__, __LINE__, __func__);
+}
+
+static void pollPendingLocalServerReadiness()
+{
+    if (!gPendingLocalServerJoin || !gServerProcessLaunched ||
+        gServerLocalGameplayReady || gServerEventsPath.empty())
+        return;
+
+    std::ifstream journal(gServerEventsPath, std::ios::binary);
+    if (!journal.is_open())
+        return;
+    journal.seekg(gServerReadinessReadOffset);
+    std::string line;
+    bool incompleteLine = false;
+    while (std::getline(journal, line))
+    {
+        const std::streampos next = journal.tellg();
+        try
+        {
+            const auto event = nlohmann::json::parse(line);
+            const std::string name = event.value("event", std::string{});
+            const auto pid = event.value("pid", 0ULL);
+            if (name == "network.server.local-gameplay-ready" &&
+                pid == gServerProcessInfo.dwProcessId)
+            {
+                gServerLocalGameplayReady = true;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "network.gui-server.local-gameplay-ready",
+                    std::to_string(pid),
+                    "local authoritative server can now accept the client join", 0,
+                    {{"server_pid", pid},
+                     {"startup_elapsed_ms", MimitaNet::nowMs() - gServerProcessLaunchMs},
+                     {"next_expected_event", "network.client.connect.requested"}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
+        catch (const std::exception&)
+        {
+            // Retry an incomplete final journal line on the next tick.
+            incompleteLine = true;
+            break;
+        }
+        if (next >= 0)
+            gServerReadinessReadOffset = static_cast<std::streamoff>(next);
+    }
+    if (journal.eof() && !incompleteLine)
+    {
+        std::error_code sizeError;
+        const auto size = std::filesystem::file_size(gServerEventsPath, sizeError);
+        if (!sizeError)
+            gServerReadinessReadOffset = static_cast<std::streamoff>(size);
+    }
+}
+
 bool launchServerPresetAndJoin(const MimitaNet::ServerLaunchSettings& settings)
 {
     if (MP_CONTEXT.active)
@@ -571,37 +675,7 @@ bool launchServerPresetAndJoin(const MimitaNet::ServerLaunchSettings& settings)
     _putenv_s("MIMITA_EXPECTED_RUN_ID", "");
 
     auto queueLocalJoin = [](const MimitaNet::ServerLaunchSettings& launchSettings) {
-        gPendingConnect = {};
-        gPendingConnect.shouldConnect = true;
-        gPendingConnect.directAddress =
-            "127.0.0.1:" + std::to_string(launchSettings.port);
-        gPendingConnect.mapName = launchSettings.mapName;
-        gPendingConnect.serverName = launchSettings.serverName;
-        THE_PLAYER.username = launchSettings.hostPlayerName.empty()
-            ? AuthSystem::instance().displayName()
-            : launchSettings.hostPlayerName;
-        THE_PLAYER.reset();
-        const std::string directAddress = gPendingConnect.directAddress;
-        const bool directConnectStarted = MimitaNet::mpInit(
-            MP_CONTEXT, directAddress, THE_PLAYER.username);
-        if (directConnectStarted)
-            gPendingConnect = {};
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::Network,
-            directConnectStarted ? StructuredLevel::Important
-                                 : StructuredLevel::Errors,
-            "network.gui-server.local-join-queued", "",
-            directConnectStarted
-                ? "started direct local UDP join independently of room registration"
-                : "direct local UDP join failed to initialize; queued retry",
-            MP_CONTEXT.tick,
-            {{"address", directAddress},
-             {"map", launchSettings.mapName},
-             {"connect_started", directConnectStarted},
-             {"server_pid", gServerProcessLaunched &&
-                                gServerProcessInfo.hProcess
-                            ? gServerProcessInfo.dwProcessId : 0}},
-            __FILE__, __LINE__, __func__);
+        queueLocalServerClientJoin(launchSettings);
     };
 
     // Join the local authoritative UDP server as soon as it is available; its
@@ -697,6 +771,11 @@ static void stopServerProcess()
     }
     gPendingServerRoomFilePath.clear();
     gWaitingForServerRoomCode = false;
+    gServerLocalGameplayReady = false;
+    gPendingLocalServerJoin = false;
+    gPendingLocalServerJoinEntersGameplay = false;
+    gDeferredLocalServerConnect = {};
+    gServerReadinessReadOffset = 0;
     gLastServerRoomFilePollMs = 0;
     gPendingServerRoomFileStartMs = 0;
     gPendingLocalJoinFallbackRoomCode.clear();
@@ -972,6 +1051,9 @@ static bool pollPendingServerRoomCode()
             DeleteFileA(gPendingServerRoomFilePath.c_str());
         gPendingServerRoomFilePath.clear();
         gWaitingForServerRoomCode = false;
+        gPendingLocalServerJoin = false;
+        gPendingLocalServerJoinEntersGameplay = false;
+        gDeferredLocalServerConnect = {};
         return false;
     }
 
@@ -1007,7 +1089,12 @@ static bool pollPendingServerRoomCode()
                 DeleteFileA(gPendingServerRoomFilePath.c_str());
             gPendingServerRoomFilePath.clear();
             gWaitingForServerRoomCode = false;
+            gServerLocalGameplayReady = false;
+            gPendingLocalServerJoin = false;
+            gPendingLocalServerJoinEntersGameplay = false;
+            gDeferredLocalServerConnect = {};
             gLastServerRoomFilePollMs = 0;
+            onlineMenuSetServerCode("Server failed to start");
             return false;
         }
     }
@@ -1137,6 +1224,27 @@ static bool pollPendingServerRoomCode()
 
 void guiTickPendingServerRoomCode(GameState& state)
 {
+    pollPendingLocalServerReadiness();
+    if (gPendingLocalServerJoin && gServerLocalGameplayReady)
+    {
+        gPendingConnect = gDeferredLocalServerConnect;
+        gDeferredLocalServerConnect = {};
+        gPendingLocalServerJoin = false;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "network.gui-server.local-join-queued", "",
+            "queued local client join after server gameplay readiness", 0,
+            {{"address", gPendingConnect.directAddress},
+             {"map", gPendingConnect.mapName}, {"server_ready", true}},
+            __FILE__, __LINE__, __func__);
+        if (gPendingLocalServerJoinEntersGameplay)
+        {
+            onlineMenuSetActive(false);
+            state = GAME_PLAYING;
+        }
+        gPendingLocalServerJoinEntersGameplay = false;
+    }
+
     if (pollPendingServerRoomCode())
     {
         const bool localDirectJoinPending =
@@ -1797,17 +1905,8 @@ void guiMain(GLFWwindow* win, GameState& state)
                         printf("[ONLINE MENU] External server process launched port=%u code=%s map=%s\n",
                                gServerLaunchSettings.port, gServerLaunchSettings.serverCode.c_str(),
                                gServerLaunchSettings.mapName.c_str());
-                        printf("[ONLINE MENU] joining local server now; coordinator room registration continues in background\n");
-                        gPendingConnect = {};
-                        gPendingConnect.shouldConnect = true;
-                        gPendingConnect.directAddress =
-                            "127.0.0.1:" + std::to_string(gServerLaunchSettings.port);
-                        gPendingConnect.mapName = gServerLaunchSettings.mapName;
-                        gPendingConnect.serverName = gServerLaunchSettings.serverName;
-                        gPendingConnect.passwordProtected = gServerLaunchSettings.passwordProtected;
-                        gPendingConnect.password = gServerLaunchSettings.password;
-                        onlineMenuSetActive(false);
-                        state = GAME_PLAYING;
+                        printf("[ONLINE MENU] waiting for local server gameplay readiness before joining\n");
+                        queueLocalServerClientJoin(gServerLaunchSettings, true);
                     }
                     else
                     {
@@ -1824,15 +1923,7 @@ void guiMain(GLFWwindow* win, GameState& state)
                                 "[COMMUNITY AUTO CONNECT] room=%s source=listen-server\n",
                                 gListenServer.serverCode.c_str());
 
-                            gPendingConnect = {};
-                            gPendingConnect.shouldConnect = true;
-                            gPendingConnect.directAddress =
-                                "127.0.0.1:" + std::to_string(gServerLaunchSettings.port);
-                            gPendingConnect.mapName = gServerLaunchSettings.mapName;
-                            gPendingConnect.serverName = gServerLaunchSettings.serverName;
-                            gPendingConnect.passwordProtected = gServerLaunchSettings.passwordProtected;
-                            gPendingConnect.password = gServerLaunchSettings.password;
-
+                            queueLocalServerClientJoin(gServerLaunchSettings, true);
                             onlineMenuSetActive(false);
                             state = GAME_PLAYING;
                         }

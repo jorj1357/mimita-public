@@ -90,7 +90,11 @@ made a hard requirement.
 - **Ground drive:** holding throttle or reverse on flat ground must produce
   continuous forward or backward motion without boost.
 - **Wheel-first landing:** a landing supported by the wheels settles onto the
-  ground with no upward wheel-ground bounce.
+  ground with no upward wheel-ground bounce. A rear-wheel-first landing uses
+  the same ordinary rigid-body and wheel-support rules; it must not be slowed by
+  a rear-wheel-only settle delay or left to creep into support artificially.
+  Measure the ticks from first rear-wheel contact to stable support, and review
+  the visible result with the creator before choosing a numeric limit.
 - **Four-wheel ball contact:** the creator describes a slight bounce when all
   four wheels touch the ball as the sole wheel-contact bounce exception. Keep
   this distinct from ordinary wheel-ground landing. Clarify whether “bounce”
@@ -100,12 +104,17 @@ made a hard requirement.
   contact. Holding throttle (R2) applies the intended recovery input and rolls
   the car back over in roughly 0.5-0.75 seconds. Boost alone does not right it.
   Do not add automatic righting unrelated to player input or contact.
-- **Temporary surface stickiness:** the creator wants a RocketSim-like force
-  tied to wheel contact to help the car stay on the floor, wall, or ceiling for
-  a short time; gravity eventually wins and the car releases. The force must
-  end when wheel support ends and must not act as a permanent surface lock.
-  RocketSim's reference formula is an implementation clue, not an approved
-  MiMITA numeric limit; review its strength and thresholds with the creator.
+- **Wheel-contact adhesion:** if an adhesion force is needed, it is generated
+  only by current real wheel contacts on walls or the ceiling. Zero current
+  wheel contacts means zero adhesion: no grace timer, remembered wheel normal,
+  chassis-only contact, or nearby-surface pull may keep drawing the car toward
+  the surface. Floor support uses ordinary wheel/suspension contact without
+  this wall/ceiling adhesion term. A boosted wall climb keeps real wheel-ray
+  contact continuously; adhesion must not hide a ray/contact gap. Jumping away
+  releases the surface pull immediately. Before changing its strength, trace
+  the existing force owner and record its source, direction, magnitude, wheel
+  mask, contact normal, profile inputs, and tick timing. RocketSim is a
+  comparison model, not authority for a MiMITA value.
 - **Wall and ceiling contact:** gravity, wheel support, throttle, boost, and
   carried momentum govern climbing, sliding, and falling. Release from a wall
   or ceiling must follow the creator-approved surface-force behavior. Do not
@@ -1308,8 +1317,10 @@ decision log, is the creator-approved behavior.
 | 2026-12-05 | Sticky default is RocketSim’s 0.5 + 1.0*(1-|up.z|) = 1.5 g wall / 0.5 g floor; the stylish profile keeps 1.0 + 1.5 = 2.5 g. `vehicle_stickywall` tunes the wall term live. | Creator: sticky was too strong and was masking weak wheel contact; RocketSim `Car.cpp:485-495` | `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §9 |
 | 2026-12-05 | Powerslide ports RocketSim `HANDBRAKE_LAT_FRICTION_FACTOR_CURVE` 0.1, `HANDBRAKE_LONG_FRICTION_FACTOR_CURVE` 0.5->0.9, non-sticky both axes, and scales drive by the long factor; the analog handbrake ramps before friction. | Creator: full throttle + full steer should produce a controlled 180, not a spin; the old constant 0.05 lateral grip had no long path | `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §10 |
 | 2026-12-05 | Ball ownership uses a local-predicted chassis flag, not the `serverDriven` flag; ball sphere contacts orient the normal toward the previous valid side and the build uses a Bullet-style manifold/internal-edge path. The D-pad pass remains a smooth freeplay assist with before/after evidence. | All 331 client `arena.ball.contact` rows had zero car velocity; the server ball reached |y| 44.82 and reset at z=-9.1; the pass sets velocity only | `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §12a |
+| 2026-12-08 | Reduce the vehicle boost effect's configured alpha from 0.35 to 0.25 to keep the arena visible through it; the value remains editable in `config/effects/vehicle-boost.json`. | User first said 0.5, then suggested 0.2 or 0.3 because the boost visual obscures the world. 0.25 is a reversible midpoint and needs visible review. | `ctx-667268510dd9`; `issue-76c1a6c2ff82`; `config/effects/vehicle-boost.json` |
 | 2026-12-05 | Boost FX values move to `config/effects/vehicle-boost.json` (color/alpha/endAlpha/scale/halfSize/spawn interval/sound) with hot reload. | Creator could not see through the full-alpha boost orb; effects should be editable without a rebuild | `issue-9a83c12db29a`; `config/effects/vehicle-boost.json` |
 | 2026-12-06 | A settled vehicle passes only with all four wheels or on its roof; any stable side, edge, or corner rest fails, and settling must emerge from shared physics with minimal special cases. | User clarified the allowed pose classes and requested natural rigid-body settling; numeric rest thresholds and human visual acceptance remain separate | `issue-dad84e4e7c50`; user clarification, 2026-12-06 |
-| 2026-12-07 | Organize the reported Rocket League work under `issue-76c1a6c2ff82` with the ball authority handoff first; preserve the recently improved landing behavior; track camera, collision visualization, controls, seat entry, arena visuals, and integrated performance proof as separate ordered tasks. | Existing parent physics and focused ball/control issues already track related work; one visible backlog prevents the new report from fragmenting, while each behavior still needs its owning spec and live proof. | `ctx-6aa70afae491` (verbatim request); `ctx-0831e922a85b`; `issue-76c1a6c2ff82`; `issue-52c98d955e08` |
-| 2026-12-07 | Ball handoff is position-only and age-compensated; ball snapshots are 60 Hz; the client contact request carries a delta velocity; the ball has no linear cap by default; spin cap is RocketSim 6 rad/s with zero angular damping; wall adhesion uses a 16-tick full-strength grace; jump uses 1-5/6-15 60 Hz hold ticks; side-dodge cancel uses a per-channel latch; the vehicle camera uses a surface-relative frame and a separate ball-cam profile. | Live run `20261207_190347_01`: 1558 soft corrections (p50 0.455 m, max 24.771 m), 28 resyncs up to 51.14 m, and a 6.7 m/s one-snapshot brake; the old 10 m/s cap applied to total velocity. The user also reported wall stick loss, side-dodge cancel failure, and requested the fixed-tick jump model. | `ctx-22b9053f85c6` (verbatim request); `issue-76c1a6c2ff82`; `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §17 |
+| 2026-12-08 | Car wheel contact, boosted wall climb, release, and landing/settling are the first Rocket League backlog slice; ball authority follows. The F enter/exit control stays available while its prompt is hidden by default for Vehicle Arena readability. | User clarified car physics first, specified continuous real wheel contact on boosted wall climbs, zero adhesion without current wheel contact, and natural rear-wheel/roof settling. The previous ball-first order and grace/chassis adhesion rule conflict with this clarification. | `ctx-667268510dd9`; `issue-76c1a6c2ff82` |
+| 2026-12-07 | Organize the reported Rocket League work under `issue-76c1a6c2ff82` with the ball authority handoff first; preserve the recently improved landing behavior; track camera, collision visualization, controls, seat entry, arena visuals, and integrated performance proof as separate ordered tasks. | Existing parent physics and focused ball/control issues already track related work; one visible backlog prevents the new report from fragmenting, while each behavior still needs its owning spec and live proof. Superseded on 2026-12-08 by the car-first decision above. | `ctx-6aa70afae491` (verbatim request); `ctx-0831e922a85b`; `issue-76c1a6c2ff82` |
+| 2026-12-07 | Ball handoff is position-only and age-compensated; ball snapshots are 60 Hz; the client contact request carries a delta velocity; the ball has no linear cap by default; spin cap is RocketSim 6 rad/s with zero angular damping; wall adhesion uses a 16-tick full-strength grace; jump uses 1-5/6-15 60 Hz hold ticks; side-dodge cancel uses a per-channel latch; the vehicle camera uses a surface-relative frame and a separate ball-cam profile. | Live run `20261207_190347_01`: 1558 soft corrections (p50 0.455 m, max 24.771 m), 28 resyncs up to 51.14 m, and a 6.7 m/s one-snapshot brake; the old 10 m/s cap applied to total velocity. The user also reported wall stick loss, side-dodge cancel failure, and requested the fixed-tick jump model. The wall grace is superseded by the 2026-12-08 wheel-contact-only adhesion decision above. | `ctx-22b9053f85c6` (verbatim request); `issue-76c1a6c2ff82`; `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §17 |
 | 2026-12-07 | The arena ball is an analytic sphere: no local triangle proxy, exact sphere-vs-world-triangle contact, dedicated sphere-vs-body/car pair contact, centre±radius AABB, and `2/5 m r²` inertia. | User: "can u do p1 make the ball 100% a sphere". The old 16x32 proxy was still used by the entity pair path even though the world path had an analytic branch. | `ctx-22b9053f85c6`; `issue-76c1a6c2ff82`; `rl-freeplay-1to1.md` §11/§17 |

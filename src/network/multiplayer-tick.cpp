@@ -7,6 +7,7 @@
 * Does NOT define server validation policy, render interpolation math, or packet binary layouts.
 * Does NOT own physics simulation, weapon runtime reconciliation internals, or server authority.
 * Does NOT apply stale local snapshots before lifecycle checks pass.
+* Rule: R-NET-JOIN-01 (report the exact initial-join timeout stage).
 */
 
 #include "network/multiplayer-context.h"
@@ -21,6 +22,7 @@
 #include "duel/duel-queue.h"
 #include "network/community-match-client.h"
 #include "rpg/rpg-profile-store.h"
+#include "terminal/rpg-profile-commands.h"
 #include "profile/local-profile-system.h"
 #include "network/server-gamemode.h"
 #include "gamemode/gamemode.h"
@@ -1495,6 +1497,22 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
 {
     MIMITA_PERF_SCOPE("Network::MpTick");
     ctx.activeWorld = &world;
+    // Seed the server with this client's loaded profile once per connection so
+    // the server can act as the shop/purchase authority. A profile that has not
+    // loaded yet is never published.
+    if (ctx.active && ctx.localPlayerId != 0 && !ctx.rpgProfilePublished &&
+        !ctx.requiredMapId.empty())
+    {
+        auto& store = RpgProfileStore::instance();
+        if (store.snapshot().revision > 0)
+        {
+            std::string localName = LocalProfileSystem::instance().currentUsername();
+            if (localName.empty()) localName = "local-player";
+            store.setScope(ctx.requiredMapId, localName);
+            publishProfileSnapshot(store.snapshot(), true);
+            ctx.rpgProfilePublished = true;
+        }
+    }
     // Install any completed off-thread mirror cut surface before prediction and
     // rendering read collision geometry this frame.
     MimitaImpact::DestructibleAsyncCutWorker::instance().drainAndApply();
@@ -1676,6 +1694,23 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
     if (waitingForInitialConnection && !ctx.connected && !ctx.connectFailed &&
         currentMs - ctx.connectStartMs > connectTimeoutMs)
     {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Errors,
+            "network.client.connect.timed-out",
+            std::to_string(ctx.connectionAttemptId),
+            "initial connection did not reach acceptance before its configured deadline",
+            ctx.tick,
+            {{"connection_id", ctx.connectionAttemptId},
+             {"stage", connectionStateName(ctx.connectionState)},
+             {"elapsed_ms", currentMs - ctx.connectStartMs},
+             {"connect_timeout_ms", connectTimeoutMs},
+             {"server_address", ctx.serverAddress},
+             {"transport", ctx.transport ? "ice" : "udp"},
+             {"room_code", ctx.roomCode.empty()
+                                ? ctx.currentRoomCode : ctx.roomCode},
+             {"reason_code", "connect_timeout"},
+             {"next_expected_event", "network.client.transport.closed"}},
+            __FILE__, __LINE__, __func__);
         ctx.connectionStatus = "Connection timed out";
         printf("[NET CONNECT] timeout server=%s\n", ctx.serverAddress.c_str());
         NotificationSystem::instance().pushCritical(
@@ -2648,6 +2683,12 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                                    {"operation_id", operation}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
+        }
+        else if (header->type == PACKET_SHOP_RESULT &&
+                 bytes >= (int)sizeof(RpgShopResultPacket))
+        {
+            mpProcessShopResultPacket(ctx,
+                reinterpret_cast<const RpgShopResultPacket*>(buffer));
         }
         else if (header->type == PACKET_PROGRESSION_EVENT &&
                  bytes >= (int)sizeof(ProgressionEventPacket))

@@ -16,7 +16,7 @@
 Measured from request to a runnable generation on this checkout. Values are
 wall time on the development machine, not summed CPU time.
 
-| Scenario | p50 | p90 | Hard ceiling |
+| Interim scenario budget | p50 | p90 | Hard ceiling |
 |---|---:|---:|---:|
 | One changed leaf `.cpp` in one hot module | 10 s | 20 s | 30 s |
 | 15–20 changed files in one hot module | 20 s | 35 s | 60 s |
@@ -25,8 +25,24 @@ wall time on the development machine, not summed CPU time.
 | Publish + activate | 1 s | 2 s | 5 s |
 | Test run start to first ready event | 5 s | 10 s | 20 s |
 
-The headline goal is **sub-10-second reload for a changed hot module**, not
-sub-10 seconds for one monolithic 237 MB DLL.
+## Current end-state target
+
+- A no-op request reaches a validated, already-published DLL in under 1 second
+  from request acceptance.
+- Every C++ edit request reaches a ready, linked, coherence-validated,
+  immutable DLL generation in under 1 second from request acceptance. This
+  applies to `.cpp`, header, and mixed edits at every fan-out, cache state, and
+  build size, including cold/full builds.
+- Readiness is tied to the exact source revision accepted for that request.
+  Queueing, deferred compilation, a stale DLL, or an unvalidated artifact does
+  not satisfy the target.
+- The existing under-10-second warm single-leaf `.cpp` objective remains a
+  nearer-term milestone; meeting it does not meet the universal sub-second
+  target. The interim scenario budgets above likewise do not replace it.
+
+This is a desired end-state contract, not a claim that current builds meet it.
+Until a correctness-preserving design is agreed, build behavior and settings
+remain unchanged while passive measurements establish the baseline.
 
 ## Resource budgets
 
@@ -210,10 +226,26 @@ The largest measured cause MUST be acted on before the next build request.
 
 ## Acceptance
 
-- A one-file leaf change in a hot module completes under 10 s p50 and 20 s p90.
+- A no-op request reaches validated ready state in under 1 s from request
+  acceptance.
+- Every C++ edit class, including arbitrary header fan-out and cold/full
+  builds, reaches its exact validated generation in under 1 s from request
+  acceptance.
+- As an interim milestone, a warm one-file leaf change in a hot module
+  completes under 10 s request-to-ready.
 - A 20-file batch in one module completes under 20 s p50 and 35 s p90.
 - No translation unit exceeds 10% of the full-compile budget.
 - A build never drives free memory below 2 GB.
 - Four idle test clients consume less than one logical core total.
 - The estimate is within 25% of measured p50 on the same machine.
 - The postmortem identifies the largest cause and the next action.
+
+## Decision log
+
+- 2026-12-08 — Set the desired no-op and every-C++-edit request-to-ready target
+  to under one second, regardless of cache state, fan-out, or build size;
+  preserve the warm single-leaf under-10-second milestone as an interim check.
+  Rationale: the active user goal makes sub-second output the intended end
+  state, while the separate milestone keeps current progress measurable.
+  Context: issue `issue-136d4553ff92` and the user's active build-observability
+  goal.

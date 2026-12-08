@@ -60,6 +60,31 @@ public:
                              const RpgProfileState& profile);
     std::vector<std::pair<uint32_t, RpgProfileState>> sessionProfiles(
         const std::string& worldId) const;
+    // R-UPGRADE-*: true when the server-accepted session profile for this
+    // player in this world owns the item. Used by server-owned weapon behavior.
+    bool sessionProfileOwnsItem(const std::string& worldId, uint32_t playerId,
+                                const std::string& itemId) const;
+
+    // Server-accepted RPG shop transaction. One purchase per player+request id;
+    // a replay returns the stored decision without charging again.
+    struct RpgShopDecision
+    {
+        bool applied = false;
+        std::string reason;
+        std::string offerId;
+        std::string itemId;
+        int64_t cost = 0;
+        RpgProfileState profile;
+    };
+    bool purchaseSessionProfile(const std::string& worldId, uint32_t playerId,
+                                const std::string& offerId, int64_t cost,
+                                const std::string& itemId, uint32_t requestId,
+                                RpgShopDecision& out);
+
+    // Client mirror of an accepted server purchase. Applies only a newer
+    // server revision; a stale or replayed revision changes nothing.
+    bool applyServerPurchase(int64_t goldAfter, int64_t xpAfter,
+                             uint32_t revision, const std::string& itemId);
     void removeSessionProfile(const std::string& worldId, uint32_t playerId);
     void clearSessionProfiles(const std::string& worldId);
     bool worldProfileSharingEnabled(const std::string& worldId) const;
@@ -100,6 +125,9 @@ private:
     std::unordered_map<std::string,
         std::unordered_map<uint32_t, RpgProfileState>> sessionProfiles_;
     std::unordered_map<std::string, bool> worldProfileSharing_;
+    // Bounded idempotency cache for server shop transactions.
+    std::unordered_map<std::string, RpgShopDecision> shopDecisions_;
+    std::deque<std::string> shopDecisionOrder_;
     std::string worldId_ = "offline";
     std::string playerId_ = "local-player";
     uint64_t nextOperationId_ = 1;

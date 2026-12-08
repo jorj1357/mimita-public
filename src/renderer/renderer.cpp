@@ -23,6 +23,7 @@ extern bool gAiLaunchMode;
 // need camera here
 #include "config.h"
 #include "renderer.h"
+#include "input/input-router.h"
 #include "stb_image.h"
 #include "host/host-image-decode.h"
 #include "host/host-asset-path.h"
@@ -286,6 +287,9 @@ bool Renderer::shouldClose() {
 
 void Renderer::shutdown() {
     destroyCustomCursor();
+    // Never leave the desktop cursor clipped to a window that is being
+    // destroyed: opening/closing a MiMITA window must not trap the cursor.
+    InputRouter::setPointerLock(false);
 
     if (window) {
         mimita::host::setResidentWindow(nullptr);

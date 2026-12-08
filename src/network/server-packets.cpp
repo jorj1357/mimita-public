@@ -3119,6 +3119,12 @@ ServerPacketProcessResult processServerPacket(
         }
         result.handled = true;
     }
+    else if (header->type == PACKET_SHOP_REQUEST &&
+             bytes >= static_cast<int>(sizeof(RpgShopRequestPacket)))
+    {
+        handleShopRequest(sock, buffer, bytes, players, tick, totalPacketsOut);
+        result.handled = true;
+    }
     else if (header->type == PACKET_SERVER_COMMAND)
     {
         handleServerCommand(sock, from, buffer, bytes, players, npcs,

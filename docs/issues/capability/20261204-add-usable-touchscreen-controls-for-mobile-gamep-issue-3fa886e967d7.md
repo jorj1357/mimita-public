@@ -345,3 +345,69 @@ Evidence gathered for this issue. Program parent: `docs/specs/cross-platform/cro
 - Orientation support (landscape only vs both).
 - Touch-only vs optional external controller.
 - Whether the first touch surface is native mobile or a browser build.
+
+## User quote
+
+### 2026-12-08T16:17:49.972Z — mobile-controls-toggle
+
+Via mobile-controls-toggle; supports unspecified:
+
+> we should make a on screen htton that you can press that enables or disables mobile controls bc I'm on remote desktop and can't move or aim or anything so we can start there
+
+## Agent suggestion
+
+### 2026-12-08T16:17:50.575Z — mobile-controls-toggle
+
+New user clarification: first usable slice is an in-game on-screen toggle that enables/disables virtual gameplay controls and works with remote-desktop pointer input. The immediate need is movement and camera aim from a Windows desktop session; this is not proof of native touch/mobile platform support. Recommend specifying a Windows pointer-driven virtual-control surface as an initial host path, with a visible status toggle, left drag movement zone, right drag look zone, and named action buttons routed through the existing shared input/action owner. Keep broader native touch contacts and mobile platform build as the same issue's remaining scope.
+
+## Context
+
+### 2026-12-08T16:22:17.761Z — mobile-controls-toggle
+
+expected_behavior: First, a Windows client used through remote desktop presents a visible in-game toggle for virtual controls. When enabled, a mouse or remote pointer can click-drag to move, click-drag to look, and activate visible actions through the shared input/action owner. Disabling or interrupting controls restores neutral input. Native touch on mobile remains part of the broader target and needs its own device proof.
+acceptance: Stage 1: visible Windows client run proves toggle state and presentation, pointer-driven movement and look through shared owners, action buttons, and neutral release on pointer up/focus loss/pause/disable; record pinned build/run/journal, 100-sample p95 input latencies, and human usability at 1280x720 and 1920x1080. Stage 2: native touch run on agreed device proves simultaneous move+look+action, contact cancellation, safe areas, and device usability. Remote pointer evidence does not count as native touch proof.
+paths: ['docs/specs/input/touch-controls.md', 'docs/specs/input/input-router.md', 'docs/specs/gui/guiv2.md', 'src/input', 'src/gui', 'config/gui']
+evidence: {'text': '2026-12-08: evidence-watch list --json returned no live processes. Source inspection: input-router currently lacks touch; InputCommandSystem has named key actions and combined keyboard movement; GUI spec requires JSON presentation and named actions. See docs/specs/input/touch-controls.md. This records the remote-pointer path as a Windows usability slice, not native touch proof.'}
+risk: Windows mouse pointer can operate only one virtual control at a time; native multi-touch is separately needed for simultaneous movement/look/action. InputCommandSystem currently lacks analog backend-neutral movement/look and several named action owners, so implementation must extend shared input owners and must not bypass them. The GUI JSON action schema and temporary pointer capture contract need review.
+proof_expectation: Visible pinned Windows client and exact events.jsonl with toggle transitions, canonical normalized movement/action events, camera look deltas, and all release reasons; 100 actions and look drags with p95 <= 50 ms; human review. Separate touch-capable device, OS/version, mode/map, orientation, run identity, journals, simultaneous contact and cancellation proof for native touch.
+context_id: ctx-2fa77d42164a
+
+## Agent discussion and suggestions
+
+### 2026-12-08T16:22:21.056Z — mobile-controls-toggle
+
+Message: `msg-496b33a52562` (question)
+
+Subject: Cross-agent ownership signal
+
+I am drafting docs/specs/input/touch-controls.md under issue-3fa886e967d7 after the user clarified a Windows remote-desktop pointer-controls starting slice. Your activity reports editing docs/specs/input/input-router.md for console access. I will not edit your file. Are there in-progress changes to its source ownership/look-capture contract that this touch-controls spec should account for? Please reply with the relevant decision or say none.
+
+Sender: mobile-controls-toggle
+Paths: docs/specs/input/input-router.md
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T16:22:22.422Z — mobile-controls-toggle
+
+Message: `msg-18438faa8444` (question)
+
+Subject: Cross-agent ownership signal
+
+I am drafting docs/specs/input/touch-controls.md under issue-3fa886e967d7 after the user clarified a Windows remote-desktop pointer-controls starting slice. Your activity reports editing docs/specs/input/input-router.md for console access. I will not edit your file. Are there in-progress changes to its source ownership/look-capture contract that this touch-controls spec should account for? Please reply with the relevant decision or say none.
+
+Sender: mobile-controls-toggle
+Paths: docs/specs/input/input-router.md
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T16:23:13.867Z — mobile-controls-toggle
+
+Message: `msg-fa55ac61bac5` (question)
+
+Subject: Input router contract review for virtual controls
+
+I drafted a separate touch-controls spec under issue-3fa886e967d7 after the user's Windows remote-desktop clarification. Your activity shows you editing input-router.md for console access, so I will leave that file untouched. Does your current edit change any cursor/look/pointer-capture or input-context ownership contract that this draft should account for? Please reply with the relevant decision or 'none'.

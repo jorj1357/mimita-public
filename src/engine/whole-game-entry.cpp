@@ -2,6 +2,7 @@
 #include "game/window-bridge-module.h"
 #include "game/transport-bridge-module.h"
 #include "engine/whole-game-entry.h"
+#include "input/input-router.h"
 
 #include <new>
 #include <cstdint>
@@ -182,6 +183,10 @@ void tickWholeGame(double deltaSeconds) {
     (void)deltaSeconds;
     if (!gWholeGameReady || !gWholeGameEngine)
         return;
+    // Closing the game window must never leave the desktop cursor clipped.
+    // This is a DLL-owned path; the resident renderer shutdown also releases.
+    if (!gWholeGameEngine->running())
+        InputRouter::setPointerLock(false);
     if (!gFirstTickEmitted)
     {
         gFirstTickEmitted = true;

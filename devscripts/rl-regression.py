@@ -30,6 +30,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -211,13 +212,52 @@ def record_baseline(suite: dict, latest: dict[str, dict], path: Path,
     return baseline
 
 
-def run_suite(suite: dict, ids: list[str]) -> dict[str, dict]:
+def run_suite(suite: dict, ids: list[str], pause_seconds: float = 1.0) -> dict[str, dict]:
     if not DEV_LOOP.is_file():
         raise SystemExit(f"missing dev-loop entrypoint: {DEV_LOOP}")
+    suite_dir = LOGS / datetime.now().strftime("%Y-%m-%d") / (
+        datetime.now().strftime("%Y%m%d_%H%M%S") + "_suite")
+    suite_dir.mkdir(parents=True, exist_ok=True)
+    status_path = suite_dir / "scenario-suite.status.json"
     collected: dict[str, dict] = {}
+    status = {
+        "schema_version": 1,
+        "suite": suite.get("id"),
+        "started_utc": utc_now(),
+        "updated_utc": utc_now(),
+        "total": len(ids),
+        "index": 0,
+        "current": "",
+        "mode": "headless",
+        "visible_reason": "",
+        "pause_seconds": pause_seconds,
+        "state": "running",
+        "results": {},
+    }
+
+    def write_status() -> None:
+        status["updated_utc"] = utc_now()
+        status_path.write_text(json.dumps(status, indent=2) + "\n",
+                               encoding="utf-8")
+
     for index, scenario_id in enumerate(ids, 1):
         scenario_path = SCENARIO_DIR / f"{scenario_id}.json"
-        print(f"[RL-SUITE] {index}/{len(ids)} {scenario_id}", flush=True)
+        try:
+            scenario_data = json.loads(scenario_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            scenario_data = {}
+        launch = scenario_data.get("launch") if isinstance(
+            scenario_data.get("launch"), dict) else {}
+        mode = str(launch.get("visibility", "headless") or "headless").strip().lower()
+        reason = str(launch.get("visible_reason", "") or "").strip()
+        status.update({
+            "index": index,
+            "current": scenario_id,
+            "mode": mode,
+            "visible_reason": reason,
+        })
+        write_status()
+        print(f"[RL-SUITE] {index}/{len(ids)} {scenario_id} ({mode})", flush=True)
         completed = subprocess.run(
             [sys.executable, str(DEV_LOOP), "--scenario-file", str(scenario_path)],
             cwd=ROOT,
@@ -228,8 +268,20 @@ def run_suite(suite: dict, ids: list[str]) -> dict[str, dict]:
             collected[scenario_id] = data
         verdict = data["result"] if data else "NO-RESULT"
         run_id = data.get("run_id") if data else "-"
+        status["results"][scenario_id] = {
+            "verdict": verdict,
+            "run_id": run_id,
+            "mode": mode,
+            "visible_reason": reason,
+        }
         print(f"[RL-SUITE] {scenario_id}: {verdict} "
               f"(exit={completed.returncode}, run={run_id})", flush=True)
+        write_status()
+        if pause_seconds > 0 and index < len(ids):
+            time.sleep(pause_seconds)
+    status["state"] = "complete"
+    write_status()
+    print(f"[RL-SUITE] live status: {status_path}")
     return collected
 
 
@@ -277,13 +329,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="comma-separated subset of suite scenario ids")
     parser.add_argument("--acceptance", default="candidate baseline; human feel acceptance pending",
                         help="acceptance note stored in the baseline")
+    parser.add_argument("--pause", type=float, default=0.0,
+                        help="seconds to pause between visible tests (default 0.0; headless is the default)")
     args = parser.parse_args(argv)
 
     suite = load_suite(Path(args.suite))
     ids = _selected_ids(suite, args.only)
 
     if args.run:
-        collected = run_suite(suite, ids)
+        collected = run_suite(suite, ids, pause_seconds=max(0.0, args.pause))
         latest = dict(collected)
     else:
         latest = collect_latest(set(ids))

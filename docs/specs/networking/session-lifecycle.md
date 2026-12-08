@@ -54,6 +54,16 @@ event-deduplicated channel.
 - A session mismatch on an ordinary event may be dropped, but MUST be logged
   once as `network.reliable.session-mismatch` with both IDs.
 
+### R-NET-SESSION-DAMAGE-01 — Session teardown discards queued presentation
+
+On leave, connection replacement, rejection, or terminal teardown, discard
+client-side confirmed-damage presentation entries belonging to the ending
+session, including the local-victim queue and process-global remote-victim
+queue. Emit `network.client.damage.queue.cleared` with the teardown reason and
+separate discarded-entry counts. The queue is presentation timing only, not
+authoritative health. Never flush an old queue after a new join; the new
+server's snapshot supplies authoritative health for the new session.
+
 ## Spawn handshake
 
 1. The server publishes the spawn: generation, transform epoch, health,

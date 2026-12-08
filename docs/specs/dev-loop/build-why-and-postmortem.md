@@ -73,6 +73,10 @@ Schema:
 | `seconds.queue_wait_max` / `queue_wait_mean` | per-TU worker queue wait |
 | `cache.compiled`, `cache.skipped`, `cache.invalidations` | cache behavior |
 | `slowest_compiles` | top 5 TUs by compile seconds |
+| `slowest_translation_units` | top 5 typed rows by compile duration, each with `path`, `compile_seconds`, `compile_duration_ms`, and `queue_wait_ms`; optional `compiler_timing` carries parsed, explicitly non-additive compiler phases |
+| `slowest_translation_units_source` | `postmortem` when rows are saved in the attempt summary, or `attempt_timeline_reconstructed` when recent history derives missing rows from that attempt's JSONL; `null` when no rows are available |
+| `stage_durations_seconds` | typed map of measured bounded driver stages; `manifest_snapshot` may come from the matching attempt's `stage.completed` or `stage.failed` event. If a stage has no terminal event, leave its exact duration unavailable rather than infer it from the whole-build failure time |
+| `stage_durations_source` | `postmortem` when stage timings are saved, or `attempt_timeline_reconstructed` when recent history derives missing stage values from that attempt's JSONL; `null` when no values are available |
 | `resource.mean_host_cpu_percent`, `peak_host_cpu_percent`, `minimum_available_memory_mb` | pressure |
 | `suggestions` | ordered, measured next actions |
 | `metrics_to_watch` | stable list of fields to extend |
@@ -119,4 +123,15 @@ postmortem schema, the build-note fields, and this table.
 - Postmortem suggestions name a measured cause, not a generic guess.
 - A build with a changed header records `header_fanout`.
 - Agents can compare expected versus actual seconds and see the top 5 slow TUs.
+- Recent build history shows those typed per-TU rows; when an older successful summary lacks the field, it reconstructs them from that attempt's timeline, sets `slowest_translation_units_source=attempt_timeline_reconstructed`, and labels the values as reconstructed.
+- Recent build history shows the measured `manifest_snapshot` stage duration for successful and failed attempts; when a summary lacks it, it reconstructs the value from that attempt's `stage.completed` or `stage.failed` timeline row and labels it as reconstructed.
+- A started stage without a matching terminal stage event remains unavailable; the dashboard does not present the whole-build terminal time as an exact stage duration.
 - Resource pressure is visible as mean/peak CPU and minimum free memory.
+
+## Decision log
+
+| Date | Decision | Rationale | Context | Owner |
+|---|---|---|---|---|
+| 2026-12-08 | Keep per-TU compile and queue timings as typed `slowest_translation_units` rows in the postmortem, and let recent build history reconstruct the same rows from the attempt timeline when an older successful summary lacks them | Natural G1123 recorded the timings in its JSONL but its saved postmortem omitted the typed list; G1124 had the list. A timeline fallback keeps the dashboard explainable across both summary shapes without changing build behavior | issue-136d4553ff92 | agent implementation |
+| 2026-12-08 | Include `manifest_snapshot` seconds in the postmortem and recent build history, reconstructing the value from the attempt timeline for older summaries | The natural G1109 no-op took 3.733s; its largest named stage was manifest snapshot at 1.214s, but only the raw timeline exposed it. Showing the duration makes the largest no-op stage auditable without changing build behavior | issue-136d4553ff92 | agent implementation |
+| 2026-12-08 | Preserve typed driver-stage durations for failed attempts and show them in recent history; reconstruct only from a matching `stage.completed` or `stage.failed` event | Natural attempt 899026 failed after a completed 20.858s manifest snapshot, but its saved summary omitted stage durations and the recent-history fallback excludes failed attempts. Earlier attempt 8e50d9 began the same stage and failed without a terminal stage event, so its exact stage time must remain unavailable until the owner emits one | issue-136d4553ff92 | agent implementation |

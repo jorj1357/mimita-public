@@ -6,8 +6,7 @@
     "profile": "npc-navigation",
     "launch_mode": "19",
     "map": "funworld3",
-    "weapon_set": "1",
-    "visibility": "headless"
+    "weapon_set": "1"
   },
   "setup": [],
   "steps": [

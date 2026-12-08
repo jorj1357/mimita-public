@@ -1969,6 +1969,34 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         if timeout_failure:
             return timeout_failure
 
+    # Networking is a shared runtime surface: run its focused trace and packet
+    # registry regressions in every whole-game DLL attempt, so a networking
+    # compiler-input change cannot bypass them by missing a path filter.
+    for test_script in (
+        "quality/test_network_trace.py",
+        "quality/test_packet_registry_codegen.py",
+    ):
+        stage_name = f"network_regression:{Path(test_script).stem}"
+        result = run_stage(
+            stage_name,
+            [sys.executable, str(root / "devscripts" / test_script)],
+            timeout=_env_float("MIMITA_NETWORK_REGRESSION_TIMEOUT", 120.0))
+        if result == 124:
+            if attempt_deadline_expired():
+                return fail_attempt(
+                    f"whole DLL build attempt exceeded {attempt_timeout:.0f}s",
+                    failed_phase="attempt_timeout", timeout_seconds=attempt_timeout,
+                    timed_out_phase=stage_name)
+            return fail_attempt(f"network regression timeout: {test_script}",
+                                failed_phase="network_regression_timeout")
+        if result != 0:
+            return fail_attempt(f"network regression failed: {test_script}",
+                                exit_code=result,
+                                failed_phase="network_regression")
+        timeout_failure = fail_if_attempt_expired(stage_name)
+        if timeout_failure:
+            return timeout_failure
+
     if new_checks != cached_checks:
         cache_started = time.monotonic()
         set_driver_subphase("codegen_cache_persist", "started", cache_started)

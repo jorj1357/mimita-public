@@ -1196,6 +1196,70 @@ void registerVehicleCommands()
             std::to_string(id));
     };
     Terminal::instance().registerCommand({
+        "va_pose",
+        "Test only: place the seated car at x y z and yaw pitch roll degrees",
+        "va_pose <x> <y> <z> <yaw> <pitch> <roll>",
+        [](const std::vector<std::string>& args) {
+            float values[6] = {};
+            if (args.size() < 6)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] usage: va_pose <x> <y> <z> <yaw> <pitch> <roll>");
+                return;
+            }
+            for (int index = 0; index < 6; ++index)
+            {
+                if (!parseFloat(args[static_cast<size_t>(index)],
+                                values[index]))
+                {
+                    Terminal::instance().addLog("[VEHICLE] va_pose: bad number");
+                    return;
+                }
+            }
+            const uint32_t id = VehicleSystem::instance().localVehicleId();
+            VehicleState* state = VehicleSystem::instance().find(id);
+            PhysicalEntity* entity =
+                state ? PhysicalEntitySystem::instance().find(state->entityId)
+                      : nullptr;
+            if (!state || !entity)
+            {
+                Terminal::instance().addLog(
+                    "[VEHICLE] va_pose: seat a car first");
+                return;
+            }
+            const glm::vec3 position(values[0], values[1], values[2]);
+            const glm::quat rotation =
+                glm::angleAxis(glm::radians(values[3]), glm::vec3(0, 0, 1)) *
+                glm::angleAxis(glm::radians(values[4]), glm::vec3(0, 1, 0)) *
+                glm::angleAxis(glm::radians(values[5]), glm::vec3(1, 0, 0));
+            const glm::mat4 transform =
+                glm::translate(glm::mat4(1.0f), position) *
+                glm::mat4_cast(rotation);
+            entity->transform = transform;
+            entity->previousTransform = transform;
+            entity->velocity = glm::vec3(0.0f);
+            entity->angularVelocity = glm::vec3(0.0f);
+            entity->sleeping = false;
+            entity->sleepTicks = 0;
+            state->originVelocity = glm::vec3(0.0f);
+            state->originAngularVelocity = glm::vec3(0.0f);
+            state->inputOverride = false;
+            state->inputOverrideTicks = 0;
+            state->pendingInput = VehicleInput{};
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.pose.test", std::to_string(id),
+                "test-only car pose applied", 0,
+                {{"vehicle_id", id},
+                 {"position", {position.x, position.y, position.z}},
+                 {"yaw_deg", values[3]},
+                 {"pitch_deg", values[4]},
+                 {"roll_deg", values[5]}},
+                __FILE__, __LINE__, __func__);
+            Terminal::instance().addLog("[VEHICLE] pose applied");
+        }});
+
+    Terminal::instance().registerCommand({
         "va_wall_test",
         "Spawn, seat and boost a car head-on at the +Y wall",
         "va_wall_test",

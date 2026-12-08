@@ -212,8 +212,8 @@
     // RocketSim auto-roll/auto-flip plus a bounded edge recovery after 0.25 s
     // still; the car may not rest on an edge or corner.
     "manualRightingEnabled": false,
-    // Sticky force is 1.0 * gravity, rising 1.5 * (1 - |up.z|) toward
-    // 2.5 * gravity on walls. Live override: vehicle_sticky <scale>.
+    // Sticky force is 0.5 * gravity, rising 1.0 * (1 - |up.z|) toward
+    // 1.5 * gravity on walls. Live override: vehicle_sticky <scale>.
     "stickyForceGravityScale": 0.5,
     "stickyWallGravityScale": 1.0,
     // CAR_AUTOFLIP_IMPULSE 200 uu/s = 2 m/s, CAR_AUTOFLIP_TORQUE 50 rad/s^2

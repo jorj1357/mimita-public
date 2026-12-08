@@ -4,7 +4,6 @@
   "description": "Lane D visible client AI check on the representative payload scene. The client is driven through player_control ai so teammate hostility, aim mode, objective routing, and jump/dash/air-strafe action evidence come from the real actor journal, not a synthetic self-test.",
   "launch": {
     "launch_mode": 79,
-    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "payload-24-actors",

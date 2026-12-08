@@ -33,6 +33,7 @@
 #include "world/world.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-data.h"
+#include "rpg/rpg-profile-store.h"
 #include "combat/actor-preset-weapons.h"
 #include "combat/grenade-registry.h"
 #include "debug/debug-log.h"
@@ -961,6 +962,19 @@ void serverStartMode(const ServerGamemodeState& rules)
     d.spawnAnchorIndex = 0;
     d.usedMaps.clear();
     d.usedMaps.insert(rules.mapId);
+    // RPG world policy: accept the client's local test profile as the session
+    // seed so the server can own shop transactions and upgrade ownership.
+    // Other modes keep the host opt-in.
+    if (d.matchMode == "rpg" && !d.mapId.empty()) {
+        RpgProfileStore::instance().setWorldProfileSharingEnabled(d.mapId, true);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "rpg.profile.sharing.changed", "world:" + d.mapId,
+            "RPG world accepts the local test profile as the session seed", 0,
+            {{"world", d.mapId}, {"enabled", true},
+             {"source", "rpg_world_policy"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     d.hasPendingManualMap = false;
     d.pendingManualMap.clear();
     d.autoMapRotation = false;
@@ -12838,6 +12852,74 @@ void serverRecordNpcDamageContribution(uint32_t victimNpcId,
         share.byPlayer.clear();
     }
     share.byPlayer[attackerPlayerId] += damage;
+}
+
+// R-UPGRADE-EXPLOSIVE-01: authored radial blast for one accepted pellet hit.
+void serverApplyExplosiveShotgunBlast(
+    uint32_t ownerPlayerId, const glm::vec3& point,
+    uint32_t directVictimId, uint8_t directVictimType,
+    std::unordered_map<uint32_t, ServerPlayer>& players,
+    std::unordered_map<uint32_t, ServerNpc>& npcs, uint32_t tick,
+    SOCKET sock, uint64_t& totalPacketsOut)
+{
+    if (ownerPlayerId == 0) return;
+    if (!RpgProfileStore::instance().sessionProfileOwnsItem(
+            getServerMapId(), ownerPlayerId, "upgrade_shotgun_explosive"))
+        return;
+
+    constexpr float kRadiusM = 2.5f;
+    constexpr int kBlastDamage = 2;
+    const float radiusSq = kRadiusM * kRadiusM;
+    int hitPlayers = 0;
+    int hitNpcs = 0;
+
+    for (auto& entry : players) {
+        ServerPlayer& target = entry.second;
+        if (target.id == ownerPlayerId) continue;
+        if (directVictimType == ENTITY_PLAYER && target.id == directVictimId) continue;
+        if (target.dead || target.spawnState != ServerPlayer::Active) continue;
+        const glm::vec3 delta = target.pos - point;
+        if (glm::dot(delta, delta) > radiusSq) continue;
+        const glm::vec3 push = glm::length(delta) > 0.001f
+            ? glm::normalize(delta) : glm::vec3(0.0f, 0.0f, 1.0f);
+        applyServerDamage(players, target, ownerPlayerId, kBlastDamage, push,
+                          ServerDamageSource::RocketExplosion);
+        ++hitPlayers;
+    }
+
+    for (auto& entry : npcs) {
+        ServerNpc& target = entry.second;
+        if (target.health <= 0) continue;
+        if (directVictimType == ENTITY_NPC && target.entityId == directVictimId) continue;
+        const glm::vec3 delta = target.pos - point;
+        if (glm::dot(delta, delta) > radiusSq) continue;
+        ServerActorDamageRequest request;
+        request.attacker = {ownerPlayerId, ServerActorKind::Player, nullptr, nullptr};
+        request.victim = {target.entityId, ServerActorKind::Npc, nullptr, &target};
+        request.damage = kBlastDamage;
+        request.source = ServerDamageSource::RocketExplosion;
+        request.hitPoint = target.pos;
+        request.serverTick = tick;
+        request.weaponId = "shotgun";
+        request.weaponDisplayName = "Shotgun";
+        const ServerDamageResult result = applyActorDamage(players, npcs, request);
+        if (!result.applied) continue;
+        ++hitNpcs;
+        if (result.killed)
+            serverGamemodeRecordKill(sock, players, &npcs, ownerPlayerId,
+                ENTITY_PLAYER, target.entityId, ENTITY_NPC, "shotgun", "Shotgun",
+                0, point, target.pos, tick, totalPacketsOut);
+    }
+
+    if (hitPlayers + hitNpcs > 0)
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Weapons, StructuredLevel::Important,
+            "weapon.explosion", "shotgun", 
+            "explosive shotgun radial blast applied", tick,
+            {{"weapon", "shotgun"}, {"owner", ownerPlayerId},
+             {"radius_m", kRadiusM}, {"damage", kBlastDamage},
+             {"players_hit", hitPlayers}, {"npcs_hit", hitNpcs},
+             {"point", {point.x, point.y, point.z}}});
 }
 
 void serverGamemodeRecordKill(

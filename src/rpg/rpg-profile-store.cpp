@@ -329,6 +329,105 @@ RpgProfileStore::sessionProfiles(const std::string& worldId) const
     return result;
 }
 
+bool RpgProfileStore::sessionProfileOwnsItem(const std::string& worldId,
+                                             uint32_t playerId,
+                                             const std::string& itemId) const
+{
+    if (playerId == 0 || itemId.empty()) return false;
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = sessionProfiles_.find(world);
+    if (found == sessionProfiles_.end()) return false;
+    const auto player = found->second.find(playerId);
+    if (player == found->second.end()) return false;
+    return player->second.items.find(itemId) != player->second.items.end();
+}
+
+bool RpgProfileStore::purchaseSessionProfile(
+    const std::string& worldId, uint32_t playerId, const std::string& offerId,
+    int64_t cost, const std::string& itemId, uint32_t requestId,
+    RpgShopDecision& out)
+{
+    if (playerId == 0 || offerId.empty() || !safeId(itemId) || cost < 0 ||
+        cost > kMaxTestValue || requestId == 0)
+        return false;
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    const std::string key = world + "|" + std::to_string(playerId) + "|" +
+        std::to_string(requestId);
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    // Idempotency: a replay returns the stored decision and charges nothing.
+    const auto cached = shopDecisions_.find(key);
+    if (cached != shopDecisions_.end())
+    {
+        out = cached->second;
+        return true;
+    }
+
+    auto& profiles = sessionProfiles_[world];
+    auto player = profiles.find(playerId);
+    RpgShopDecision decision;
+    decision.offerId = offerId;
+    decision.itemId = itemId;
+    decision.cost = cost;
+    if (player == profiles.end())
+    {
+        decision.reason = "profile not loaded";
+    }
+    else
+    {
+        RpgProfileState& profile = player->second;
+        decision.profile = profile;
+        const auto owned = profile.items.find(itemId);
+        if (owned != profile.items.end() && owned->second > 0)
+        {
+            decision.reason = "already owned";
+        }
+        else if (profile.gold < cost)
+        {
+            decision.reason = "insufficient gold";
+        }
+        else if (profile.items.size() >= kMaxItems &&
+                 owned == profile.items.end())
+        {
+            decision.reason = "inventory full";
+        }
+        else
+        {
+            profile.gold -= cost;
+            profile.items[itemId] = 1;
+            ++profile.revision;
+            decision.applied = true;
+            decision.profile = profile;
+        }
+    }
+
+    shopDecisions_[key] = decision;
+    shopDecisionOrder_.push_back(key);
+    while (shopDecisionOrder_.size() > 256)
+    {
+        shopDecisions_.erase(shopDecisionOrder_.front());
+        shopDecisionOrder_.pop_front();
+    }
+    out = decision;
+    return true;
+}
+
+bool RpgProfileStore::applyServerPurchase(int64_t goldAfter, int64_t xpAfter,
+                                          uint32_t revision,
+                                          const std::string& itemId)
+{
+    if (goldAfter < 0 || xpAfter < 0 || revision == 0 || !safeId(itemId))
+        return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (revision <= state_.revision) return false;
+    state_.gold = std::min<int64_t>(goldAfter, kMaxTestValue);
+    state_.xp = std::min<int64_t>(xpAfter, kMaxTestValue);
+    state_.items[itemId] = 1;
+    state_.revision = revision;
+    return true;
+}
+
 void RpgProfileStore::removeSessionProfile(const std::string& worldId,
                                            uint32_t playerId)
 {

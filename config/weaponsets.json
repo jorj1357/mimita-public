@@ -333,8 +333,8 @@
       "id": 35,
       "key": "rpg_starter",
       "name": "RPG Starter",
-      "description": "RPG starter loadout: Swordsword (wooden-sword placeholder) and Nothing.",
-      "weapons": ["swordsword", "nothing"]
+      "description": "RPG starter loadout: Swordsword (wooden-sword placeholder), spell revolver, spell shotgun, spell rocket launcher, and Nothing. Shop upgrades apply to these weapons.",
+      "weapons": ["swordsword", "revolver", "shotgun", "rocket_launcher", "nothing"]
     }
   ]
 }

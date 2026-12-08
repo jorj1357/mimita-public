@@ -37,6 +37,10 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | Event | Meaning |
 |---|---|
 | `vehicle.fuzz.gate` | One-time per-process record of whether the seeded vehicle fuzz probe is enabled and whether its controlled initial state/profile is available. |
+| `dashboard.cpu_cap.applied` | Windows Job Object hard cap was installed for the dashboard process; includes PID, whole-host percent, and job scope. |
+| `dashboard.cpu_cap.failed` | The dashboard could not apply its process-wide CPU cap and exits before opening Tk; includes failure stage and reason. |
+| `dashboard.work.refresh_coalesced` | A newer status refresh intent replaced an older pending status refresh; includes replaced count. |
+| `dashboard.events.dropped_oldest` | The bounded dashboard diagnostic queue discarded oldest diagnostic records; includes dropped count and queue capacity. |
 
 ### C++ and files
 

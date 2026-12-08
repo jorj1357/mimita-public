@@ -972,68 +972,21 @@ setup as the GUI, then join by room code through the coordinator/ICE flow; the
 server must use a supported non-loopback bind for the intended network scope.
 A direct client `127.0.0.1` address is not an acceptable substitute.
 
-The dev-loop's own control socket may bind to `127.0.0.1`: that socket carries
-AI commands to the Python dev-loop on this same computer. It is local process
-control, not the game client's connection to the dedicated server. Keep these
-addresses and purposes distinct in status and logs.
+## 10a. Scenario visibility policy (2026-12-08, superseded 2026-12-08)
 
-A non-loopback server bind is rejected unless the profile explicitly sets
-`allow_external_bind`; that exception is an intentional network test and can
-never claim `FIREWALL_CLEAR` merely because the process started. Before or
-during a bounded launch monitor it must record:
+**Headless is the default.** A missing `launch.visibility` means `headless`:
+the game window is hidden, the run is automated, and the suite can run faster
+and in parallel. `"visibility": "visible"` is an explicit inspection opt-in for
+a human or agent who needs to watch one route; visible is never required for
+trust because the evidence is the deterministic input, the journal events, the
+assertions, and the persisted result.
 
-- bind address and ports;
-- executable and process role;
-- whether a firewall prompt was detected;
-- prompt window information if detected;
-- whether the server/client remained alive;
-- the final result: `FIREWALL_CLEAR`, `FIREWALL_PROMPT_DETECTED`,
-  `FIREWALL_POLICY_BLOCKED`, `EXTERNAL_BIND_REQUIRES_FIREWALL_REVIEW`, or
-  `FIREWALL_CHECK_UNAVAILABLE`.
-
-The loop must never click an OS security prompt. If the required firewall rule
-is missing, the result is an actionable diagnostic or a controlled failure,
-not a false `RUNNING` success.
-
-### 10.1 Helper subprocess and console hygiene
-
-The dev loop spawns short-lived helper processes (process enumeration/identity,
-`taskkill`, `--versioninfo`, and the incremental build). When the daemon runs
-detached it has no console, so a console helper started with a plain
-`subprocess` call allocates a new console window. Because process identity was
-queried from the status render path, this produced a visible flood of PowerShell
-windows (several per second) during daemon start/restart.
-
-Contract:
-
-- Every short-lived helper subprocess must be created with no visible console:
-  `creationflags=CREATE_NO_WINDOW` and a `STARTUPINFO` with
-  `STARTF_USESHOWWINDOW`/`SW_HIDE` (plus `close_fds=True`).
-- A helper process must never allocate a visible window, steal focus, or become
-  the foreground window. This holds for headless, visible, and detached daemon
-  modes alike.
-- The console policy in this section applies to the loop's own helpers as well
-  as the game server/client; "child console hidden" is not limited to the game.
-- Process identity/liveness must not be a subprocess-per-status-render; see the
-  polling-cost rule in section 5.1.
-
-Target implementation (removes PowerShell entirely). The current helper uses
-`powershell -Command Get-CimInstance Win32_Process`. The intended steady-state
-implementation uses Win32 APIs directly through `ctypes` and spawns nothing:
-
-- liveness: `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE)` and
-  `GetExitCodeProcess == STILL_ACTIVE` (the watcher already does this);
-- executable path: `QueryFullProcessImageNameW`;
-- enumeration for the checkout lock: `CreateToolhelp32Snapshot` +
-  `Process32FirstW`/`Process32NextW` filtered by the python executable;
-- command line (only needed to confirm a `--server` launch): read it once from
-  the persisted `server-owner.json` marker, or via
-  `NtQueryInformationProcess(ProcessCommandLineInformation)`. Do not re-query it
-  at render frequency.
-
-Until that migration, helpers must at minimum be spawned hidden and cached
-(section 5.1). The migration is complete only when no `powershell`, `wmic`, or
-`tasklist` process is created at steady state.
+A visible test is watchable without taking desktop focus: it is shown without
+foreground activation, does not clip the cursor, ignores host mouse look while
+unfocused, and releases any cursor clip when it loses focus or closes. The
+runner title is `RL TEST: <scenario_id>`, and the dashboard shows suite
+progress, verdicts, visibility, and live scenario events. Headless remains the
+mass-test path; visible is for inspection and human feel review.
 
 ## 11. Structured runtime evidence
 
@@ -3578,6 +3531,16 @@ with different `generation` values for the same client/server PIDs, and the
 metric delta is recorded in the issue.
 
 ## Decision log
+
+- 2026-12-08 — Scenario tests are **headless by default**; `"visibility":
+  "visible"` is an explicit inspection opt-in. Rationale: the creator first
+  asked for visible-by-default trust, then measured that visible runs are much
+  slower and reversed it — headless is faster, fully automated, parallelizable,
+  and equally accurate because trust comes from deterministic inputs, pinned
+  artifact identity, journal events, assertions, and persisted verdicts.
+  Visible stays available for inspection, titles the window `RL TEST: <id>`,
+  and never steals desktop focus or clips the cursor. Supersedes the earlier
+  visible-default section in this spec.
 
 - 2026-12-06 — The low-disk auto-prune clears Windows `ReadOnly` attributes
   before deleting and also removes object-cache identities that

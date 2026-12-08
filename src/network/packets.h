@@ -179,6 +179,10 @@ enum PacketType : uint8_t
     // R-REWARD-SHARE-01: one reliable per-player reward share with a stable
     // event id. The credited player applies only this amount once.
     PACKET_RPG_REWARD = 86,
+    // ── Server-accepted RPG shop transaction (client → server → client) ──
+    // The server owns the purchase decision and the accepted profile revision.
+    PACKET_SHOP_REQUEST = 87,
+    PACKET_SHOP_RESULT = 88,
 };
 
 constexpr int MAX_VIP_STYLE_COLORS = 32;

@@ -422,33 +422,24 @@ void registerRpgProfileCommands()
                 Terminal::instance().addLog("[RPG SHOP] usage: rpg_buy <offerId>");
                 return;
             }
-            RpgProfileState profile;
-            std::string error;
-            const bool ok = RpgShop::instance().purchase(args[0], profile, error);
-            if (ok) {
-                const uint64_t operation = RpgProfileStore::instance().enqueueSave();
-                Terminal::instance().addLog("[RPG SHOP] purchased " + args[0] +
-                    " gold=" + std::to_string(profile.gold) +
-                    " revision=" + std::to_string(profile.revision));
+            // Server-accepted transaction: the client only requests. The
+            // result arrives as a PACKET_SHOP_RESULT and is applied there.
+            if (!MimitaNet::mpRequestShopPurchase(MP_CONTEXT, args[0])) {
+                Terminal::instance().addLog(
+                    "[RPG SHOP] purchase request requires an active server session");
                 StructuredLogger::instance().writeEvent(
-                    StructuredCategory::General, StructuredLevel::Important,
-                    "rpg.shop.purchase", args[0],
-                    "RPG shop purchase committed", MP_CONTEXT.tick,
-                    {{"offer", args[0]}, {"success", true},
-                     {"gold", profile.gold}, {"revision", profile.revision},
-                     {"operation_id", operation}, {"path",
-                      RpgProfileStore::instance().scopePath()}},
+                    StructuredCategory::General, StructuredLevel::Errors,
+                    "rpg.shop.purchase.request.failed", args[0],
+                    "server-accepted purchase request could not be sent",
+                    MP_CONTEXT.tick,
+                    {{"offer", args[0]}, {"active", MP_CONTEXT.active},
+                     {"player", MP_CONTEXT.localPlayerId}},
                     __FILE__, __LINE__, __func__);
-            } else {
-                Terminal::instance().addLog("[RPG SHOP] purchase failed: " + error);
-                StructuredLogger::instance().writeEvent(
-                    StructuredCategory::General, StructuredLevel::Important,
-                    "rpg.shop.purchase", args[0],
-                    "RPG shop purchase rejected", MP_CONTEXT.tick,
-                    {{"offer", args[0]}, {"success", false}, {"reason", error},
-                     {"gold", RpgProfileStore::instance().snapshot().gold}},
-                    __FILE__, __LINE__, __func__);
+                return;
             }
+            Terminal::instance().addLog(
+                "[RPG SHOP] purchase requested: " + args[0] +
+                " (server decides)");
         },
         "2026-12-08", CommandCategory::Inventory});
 }

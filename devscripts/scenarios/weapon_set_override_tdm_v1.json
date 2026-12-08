@@ -7,7 +7,6 @@
     "launch_mode": "31",
     "map": "atdm",
     "weapon_set": 32,
-    "visibility": "visible",
     "reuse_matching_run": false
   },
   "setup": [],

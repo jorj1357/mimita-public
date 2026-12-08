@@ -349,6 +349,9 @@ struct MultiplayerContext
     sockaddr_in serverAddr{};
     uint32_t localPlayerId = 0;
     uint32_t tick = 0;
+    // Server-accepted shop transaction and join profile seeding.
+    uint32_t nextShopRequestId = 1;
+    bool rpgProfilePublished = false;
     uint64_t lastHelloMs = 0;
     uint64_t lastSnapshotTick = 0;
     uint64_t lastSnapshotReceivedMs = 0;
@@ -1115,6 +1118,10 @@ glm::vec3 mpRemoteShooterMuzzle(const MultiplayerContext& ctx, uint32_t shooterI
 
 // Called from mpTick (defined in multiplayer-shots.cpp)
 void mpProcessShotEventPacket(MultiplayerContext& ctx, const ShotEventPacket* event);
+// Server-accepted RPG shop transaction.
+bool mpRequestShopPurchase(MultiplayerContext& ctx, const std::string& offerId);
+void mpProcessShopResultPacket(MultiplayerContext& ctx,
+                               const RpgShopResultPacket* packet);
 void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEventPacket* event);
 void mpProcessProjectileSpawnEventPacket(MultiplayerContext& ctx, const ProjectileSpawnEventPacket* event);
 void mpProcessProjectileStateEventPacket(MultiplayerContext& ctx, const ProjectileStateEventPacket* event);

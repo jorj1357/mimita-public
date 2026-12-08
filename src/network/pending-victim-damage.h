@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 
 #include <glm/glm.hpp>
 
@@ -23,6 +24,10 @@ bool mpRemoteDamageQueueBacklog(const MultiplayerContext& ctx);
 
 // Oldest queued remote entry age in milliseconds, 0 when nothing is queued.
 uint64_t mpRemoteDamageQueueOldestAgeMs();
+
+// Discard presentation-only confirmed damage retained from a session that is
+// being torn down. Returns the number of entries removed.
+std::size_t mpClearRemoteVictimHealth();
 
 // Applies queued remote victim health. When flushAll is true every queued entry
 // is applied now; otherwise only entries whose hold has elapsed. Returns the

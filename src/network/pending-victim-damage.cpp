@@ -8,6 +8,7 @@
 * damage cannot arrive as a silent late burst.
 * Does NOT change authoritative health, damage, death, or server timing.
 * Applies only values the server already confirmed, once per queued entry.
+* Rule: R-NET-SESSION-DAMAGE-01 (clear prior-session presentation entries).
 */
 
 #include "network/pending-victim-damage.h"
@@ -130,6 +131,14 @@ uint64_t mpRemoteDamageQueueOldestAgeMs()
         }
     }
     return oldest != 0 && now >= oldest ? now - oldest : 0;
+}
+
+std::size_t mpClearRemoteVictimHealth()
+{
+    const std::size_t discarded = gQueuedEntries;
+    gPending.clear();
+    gQueuedEntries = 0;
+    return discarded;
 }
 
 int mpDrainRemoteVictimHealth(MultiplayerContext& ctx, bool flushAll)

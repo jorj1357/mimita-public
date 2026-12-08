@@ -6,7 +6,6 @@
     "profile": "npc-navigation",
     "launch_mode": "56",
     "map": "funworld3",
-    "visibility": "visible",
     "fresh_journal_required": true
   },
   "setup": [

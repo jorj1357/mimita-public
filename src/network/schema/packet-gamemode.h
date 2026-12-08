@@ -296,6 +296,33 @@ struct RpgRewardPacket
     uint8_t reserved[3] = {};
 };
 
+// Server-accepted RPG shop transaction. The client names an authored offer and
+// a request id; the server decides, applies one purchase to the session
+// profile, and returns the accepted result. Replaying the same request id
+// returns the stored result without charging again.
+struct RpgShopRequestPacket
+{
+    PacketHeader header;
+    uint32_t requestId = 0;
+    char offerId[64] = {};
+};
+
+struct RpgShopResultPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t requestId = 0;
+    uint32_t profileRevision = 0;
+    int32_t gold = 0;
+    int32_t xp = 0;
+    int32_t cost = 0;
+    char offerId[64] = {};
+    char itemId[64] = {};
+    uint8_t applied = 0;
+    char reason[48] = {};
+};
+
 // ── Batched Spy Knife physical contacts (attacker → server) ───────────
 // Damage is never trusted from this packet. The server reconstructs the
 // target pose at contactTick and resolves damage from weapon configuration.

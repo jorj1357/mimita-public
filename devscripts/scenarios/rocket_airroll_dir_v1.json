@@ -4,7 +4,6 @@
   "description": "Air roll and yaw direction: the car must rotate the way the stick points. Roll and yaw are measured in separate jumps so neither contaminates the other; meaningful samples must exist, they must agree with the intent, and no mismatch event may be recorded.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

@@ -456,3 +456,5 @@ A mode/config selects which methods are enabled:
   green-prefix search, walk-over/interact/click pickup, backspace drop, one
   held tool, and server-authoritative idempotent transactions. Context
   `ctx-6914372d2adf`.
+
+- 2026-12-08 — The inventory is a floating window on the shared window model (snap + prevent overlap) rather than a single modal that closes another panel. Opening the inventory and the shop can coexist as separate non-overlapping windows; true modals (password, destructive confirm) keep the single-modal rule. Context `ctx-85f3a299ec15`, issue `issue-f671d8d149fd`.

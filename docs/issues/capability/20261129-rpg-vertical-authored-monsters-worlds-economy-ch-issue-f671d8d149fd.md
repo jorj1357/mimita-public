@@ -1197,3 +1197,140 @@ Message: `msg-ff436973f239` (request)
 Subject: Route user approval for RPG phases 0-2
 
 New user approval context ctx-d9bd923511fe, exact quote: yes do that phase 0 and 1 and 2. It is from the same OpenCode source session as ctx-85f3a299ec15, which requests work on the RPG playable-loop handoff, and is now primary-linked to issue-f671d8d149fd. I inspected C:\Users\guita\.opencode\plan\2026-12-08-rpg-playable-loop-handoff.md; it specifies two ordered slices (rewards completion, then shop/upgrades), not phases 0/1/2. Please identify which phase plan the approval refers to. If it is this RPG handoff, record the phase-to-task mapping in the issue/handoff and coordinate with rpg-rewards-shop to proceed within that scope. If it refers to another plan, capture the exact plan reference and route the context there. Do not treat this as blanket approval for out-of-scope RPG features; preserve the user quote and do not ask for the approval again.
+
+## Attempt
+
+### 2026-12-08T15:28:13.984Z — rpg-rewards-shop
+
+Source: build (build-request-27ffbd683ea7:requested)
+Hypothesis: Handoff 2026-12-08 items 1-2: zone reward, damage share, replicated reward visual, shop interaction, and the three upgrades
+Result: unknown
+Files: config/maps/grasslands.json
+Build: build-request-27ffbd683ea7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T15:28:21.174Z — rpg-rewards-shop
+
+Source: build (build-request-50db3ea23256:requested)
+Hypothesis: Handoff 2026-12-08 items 1-2: zone reward, damage share, replicated reward visual, shop interaction, and the three upgrades
+Result: unknown
+Files: config/maps/grasslands.json
+Build: build-request-50db3ea23256 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T15:29:01.351Z — rpg-rewards-shop
+
+Source: build (build-request-50db3ea23256:rejected)
+Hypothesis: build build-request-50db3ea23256 reached rejected
+Result: fail
+Build: build-request-50db3ea23256 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-08T15:30:34.088Z — rpg-rewards-shop
+
+rpg-rewards-shop implementation note (2026-12-08, handoff items 1-2, build-request-27ffbd683ea7). Observed root cause for Defect 1: rebuildServerNpcMap (src/network/server-npcs.cpp:1682) rebuilds npcs from NpcSystem every tick and did not carry spawnZoneId, so kill.reward saw victim_zone '' even though spawnPersistentNpcBatchIfDue set it. Fix keeps spawnZoneId in the same carry-over block as proceduralRoomNumber. Damage share: one server ledger helper serverRecordNpcDamageContribution keyed by victim transformEpoch (respawn discards old life), called from applyActorDamage NPC branch, the legacy NpcDamageRequest path, and authored area-effect damage. On kill the server computes floor shares, gives the integer remainder to the largest contributor (ties lowest id), and sends one reliable PACKET_RPG_REWARD per contributor with its own event id; replayed ids are rejected by existing reliable-event dedupe, and a duplicate kill call for the same victim life pays nothing. KillEventPacket now carries the victim position and every client spawns the same presentation-only beam (rpg.reward.effect); the old client-side reward application from the kill packet was removed so persistence has one source. Shop: grasslands now authors shop_counter_use (press, entity shop_stall_counter), built-in shop.open action opens the existing inventoryOpen panel, X and Close both close it and log rpg.shop.close. Upgrades: full-auto revolver is a client input rule gated on the owned profile item (server cadence already accepts repeats); explosive shotgun is a server radial blast gated on the server-accepted session profile, routed through applyActorDamage/applyServerDamage; homing is a shared-kernel steering rule (projectile-simulation) driven by the owner's camForward on the server and the local aim on the owner's prediction, so the shooter and server copies follow the same curve. Rejected: a second UI system, a second reward authority on the client, client-only homing (would diverge from the server copy), and a per-weapon global override for full-auto (would change other players). Protocol bumped 53 -> 54 and packet registry regenerated (--check ok). Next: pinned rpg-grasslands isolated run and proof verification.
+
+## Attempt
+
+### 2026-12-08T15:32:47.302Z — rpg-rewards-shop
+
+Source: build (build-request-04cddc4e2252:requested)
+Hypothesis: Fix the single compile error from game-dll-20261208T152918363081Z-bbe156: local homing prediction used a non-existent MultiplayerContext member; use the local camera front.
+Result: unknown
+Files: src/network/multiplayer-projectiles.cpp
+Build: build-request-04cddc4e2252 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-08T15:33:16.120Z — rpg-rewards-shop
+
+Build postmortem (game-dll-20261208T152918363081Z-bbe156, request build-request-27ffbd683ea7, failed). Cause: one source defect - src/network/multiplayer-projectiles.cpp:2409 used ctx.camForward, which is a member of MpInput, not MultiplayerContext; the local prediction now uses THE_CAMERA.front. Measured: compile 96.2s of 120.9s, object_scan 12.3s, compiled 2, no link; peak host CPU 100%, mean 97.8%, min free memory 374 MB, so compile time is resource-contended. Postmortem suggestions: declare worker-measured header fanout (packets.h/packet-gamemode.h transitive 191 was 3rd-party-estimated, not worker-measured), trim includes on engine-tick-combat.cpp (87.5s), and move concurrent work off the build critical path. Action: fixed the single defect; the follow-up request build-request-04cddc4e2252 keeps the change minimal so only one TU recompiles. No cache quarantine was needed (compiled 2, no link failure, no missing-symbol symptom).
+
+## Attempt
+
+### 2026-12-08T16:38:32.284Z — rpg-rewards-shop
+
+Source: build (build-request-c354e7351b39:requested)
+Hypothesis: R-SHOP-OPEN-01 proof enabler: F/X agent key mapping and InputRouter X close
+Result: unknown
+Files: src/engine/engine-tick-ui-game-hud.cpp
+Build: build-request-c354e7351b39 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T16:38:33.788Z — rpg-rewards-shop
+
+Message: `msg-517427439133` (build-approval)
+
+Subject: Build approval requested: build-request-c354e7351b39
+
+Build request build-request-c354e7351b39 from rpg-rewards-shop is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-ui-game-hud.cpp
+Expected seconds: 600
+Why: R-SHOP-OPEN-01 proof enabler: F/X agent key mapping and InputRouter X close
+
+Reply with `agent-coord.py build approve build-request-c354e7351b39` or `agent-coord.py build reject build-request-c354e7351b39 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T16:39:19.814Z — rpg-rewards-shop
+
+Message: `msg-68a84adcedf5` (build-approval)
+
+Subject: Build approval requested: build-request-c354e7351b39
+
+Build request build-request-c354e7351b39 from rpg-rewards-shop is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-ui-game-hud.cpp
+Expected seconds: 600
+Why: R-SHOP-OPEN-01 proof enabler: F/X agent key mapping and InputRouter X close
+
+Reply with `agent-coord.py build approve build-request-c354e7351b39` or `agent-coord.py build reject build-request-c354e7351b39 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T16:45:21.342Z — rpg-rewards-shop
+
+Message: `msg-7443b43e8a87` (message)
+
+Subject: build slot request c354e7351b39
+
+Build request build-request-c354e7351b39 is waiting on peer_active. It only adds F/X to the agent.input key mapping and points the shop X-close at the same InputRouter edge so the authored shop interaction can be proven in the pinned RPG run. No gameplay authority or packet change. Reply if you need the build slot for more than a few minutes; otherwise I will auto-approve as no_response per policy.
+
+## Agent suggestion
+
+### 2026-12-08T16:51:25.116Z — rpg-rewards-shop
+
+Pinned-run finding (run 20261208_163534): server rejects the client RPG profile upload with reason_code world_sharing_disabled (rpg.profile.sync.rejected, world grasslands), so the server never learns purchased upgrade items. Consequences: server-owned upgrade behavior (explosive shotgun blast, homing ownership gate) is inert until the host enables rpg_profile_sharing 1 for the world. The client-side full-auto revolver still works because it reads the local store. Proposed follow-up: make the RPG world profile-sharing default explicit and visible at join, or make shop purchases a server-accepted transaction (the spec already requires ordered server transactions). Recorded as a capability gap, not fixed in this slice; re-testing after rpg_profile_sharing 1.
+
+## Agent suggestion
+
+### 2026-12-08T17:00:54.058Z — rpg-rewards-shop
+
+Proof-identity risk observed: isolated run 20261208_163534 was pinned with --test-game-generation 1120, but after another agent published generation 1122 the server logged game.transport.path generation=1122 migrated=true, and the test client then died (test client client-01 is not alive). So a pinned isolated proof can silently migrate to a newer DLL and then crash mid-run, invalidating the proof identity. Evidence: run 20261208_163534 tail event game.transport.path generation=1122 migrated=true; client process death immediately after; subsequent commands returned 'client-01 is not alive'. Recorded for build-friction; workaround is to run proofs when no build is queued/publishing and to stop the run before requesting a build.
+
+## Attempt
+
+### 2026-12-08T17:48:38.736Z — rpg-windows-shop-drops
+
+Source: build (build-request-3349efa789b4:requested)
+Hypothesis: Server-accepted RPG shop transaction + hub spawn fix (user requested no crash and server authority)
+Result: unknown
+Files: src/engine/engine-tick-ui-game-hud.cpp
+Build: build-request-3349efa789b4 generation=0
+Run: 
+Next: wait for build approval and publish
