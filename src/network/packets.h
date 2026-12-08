@@ -174,7 +174,11 @@ enum PacketType : uint8_t
     PACKET_DISASTER_WORLD_EFFECT = 84,
     // Per-disaster environment override (fog start/end/colour/fade). The client
     // applies it on top of the map environment and restores it on clear.
-    PACKET_DISASTER_ENVIRONMENT = 85
+    PACKET_DISASTER_ENVIRONMENT = 85,
+    // ── RPG damage-share reward (server → one contributor) ──────────
+    // R-REWARD-SHARE-01: one reliable per-player reward share with a stable
+    // event id. The credited player applies only this amount once.
+    PACKET_RPG_REWARD = 86,
 };
 
 constexpr int MAX_VIP_STYLE_COLORS = 32;
@@ -278,6 +282,11 @@ struct KillEventPacket
     uint8_t killerEntityType = ENTITY_PLAYER;
     uint8_t victimEntityType = ENTITY_PLAYER;
     uint8_t reserved[6] = {};
+    // R-REWARD-VISUAL-01: every client spawns the same collection effect from
+    // this authoritative victim position. Presentation only.
+    float victimX = 0.0f;
+    float victimY = 0.0f;
+    float victimZ = 0.0f;
     char killerName[64] = {};
     char victimName[64] = {};
     char weaponDisplay[64] = {};

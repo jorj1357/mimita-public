@@ -16,6 +16,7 @@
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
 #include "interaction/interaction-system.h"
+#include "rpg/rpg-profile-store.h"
 #include "gui/hud/chat-window.h"
 #include <algorithm>
 #include <cstdio>
@@ -361,7 +362,12 @@ void engineTickCombat(Engine& engine, float dt)
         gameplayInputAllowed && inputEnabled && mouseDown &&
         cursorCaptured) {
         const WeaponDefinition* curDef = weapons.getCurrentDef(player);
-        bool isAuto = curDef && curDef->fireMode == WeaponFireMode::Automatic;
+        // R-UPGRADE-FULLAUTO-01: the owned revolver upgrade turns a held press
+        // into repeated shots. Without the item the weapon stays semi-auto.
+        const bool fullAutoOwned = curDef && curDef->id == "revolver" &&
+            RpgProfileStore::instance().ownsItem("upgrade_revolver_full_auto");
+        bool isAuto = curDef && (curDef->fireMode == WeaponFireMode::Automatic ||
+                                 fullAutoOwned);
         bool shouldFire = isAuto || (!isAuto && mouseDown && !mousePrev);
         if (shouldFire) {
             if (editorMode) {

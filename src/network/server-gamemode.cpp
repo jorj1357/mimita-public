@@ -8505,6 +8505,15 @@ void serverAreaEffectTick(ServerGamemodeState& d,
         }
         auto nIt = npcs.find(hit.actorId);
         if (nIt != npcs.end() && nIt->second.health > 0) {
+            // R-REWARD-SHARE-01: authored area damage (fire/grenade) credits the
+            // effect owner when that owner is a player.
+            uint32_t effectOwner = 0;
+            auto ownerIt = std::find_if(before.begin(), before.end(),
+                [&](const AreaEffect& e) { return e.id == hit.effectId; });
+            if (ownerIt != before.end()) effectOwner = ownerIt->ownerActorId;
+            if (effectOwner != 0 && players.find(effectOwner) != players.end())
+                serverRecordNpcDamageContribution(nIt->second.entityId,
+                    nIt->second.transformEpoch, effectOwner, hit.damage);
             nIt->second.health -= hit.damage;
             if (nIt->second.health <= 0) {
                 nIt->second.health = 0;
@@ -12812,6 +12821,25 @@ void serverGamemodeRequestJuggernautSkip()
     d.pendingJuggernautSkip = true;
 }
 
+// R-REWARD-SHARE-01: the one owner of the NPC damage-contribution ledger.
+void serverRecordNpcDamageContribution(uint32_t victimNpcId,
+                                       uint32_t victimTransformEpoch,
+                                       uint32_t attackerPlayerId,
+                                       int64_t damage)
+{
+    if (victimNpcId == 0 || attackerPlayerId == 0 || damage <= 0)
+        return;
+    ServerGamemodeState& d = serverGamemodeState();
+    auto& share = d.npcDamageShare[victimNpcId];
+    if (share.transformEpoch != victimTransformEpoch)
+    {
+        share.transformEpoch = victimTransformEpoch;
+        share.paid = false;
+        share.byPlayer.clear();
+    }
+    share.byPlayer[attackerPlayerId] += damage;
+}
+
 void serverGamemodeRecordKill(
     SOCKET sock,
     std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -12883,18 +12911,19 @@ void serverGamemodeRecordKill(
                                    : "player_" + std::to_string(id);
     };
 
-    // Resolve the reward before the packet is built so the credited client
+    // Resolve the reward before the packet is built so each credited client
     // persists exactly the value the server decided. An authored monster zone
     // overrides the global default; a zero authored value inherits it.
+    // R-REWARD-ZONE-01 / R-REWARD-SHARE-01.
     const bool victimIsNpc = victimEntityType == ENTITY_NPC;
     const bool killerIsPlayer = killerEntityType == ENTITY_PLAYER;
     const auto& rewards = getDefaultRewards();
     const Gamemode& modeRules = GamemodeRegistry::instance().get(
         serverGamemodeState().matchMode);
-    int rewardXp = victimIsNpc
+    int32_t rewardXp = victimIsNpc
         ? (modeRules.npcRewardXp > 0 ? modeRules.npcRewardXp : rewards.npcKillXp)
         : rewards.playerKillXp;
-    int rewardGold = victimIsNpc
+    int32_t rewardGold = victimIsNpc
         ? (modeRules.npcRewardGold > 0 ? modeRules.npcRewardGold : rewards.npcKillGold)
         : rewards.playerKillGold;
     std::string victimZone;
@@ -12909,7 +12938,76 @@ void serverGamemodeRecordKill(
             }
         }
     }
-    const bool rewardAwarded = killerIsPlayer && killerId != victimId;
+
+    // Damage-share decision. The ledger is keyed by victim life; a second kill
+    // call for the same life never pays again. With no recorded damage the
+    // credited killer keeps the historical full reward.
+    ServerGamemodeState& rewardState = serverGamemodeState();
+    std::vector<std::pair<uint32_t, int64_t>> contributors;
+    int64_t totalDamage = 0;
+    bool duplicateReward = false;
+    if (victimIsNpc) {
+        auto shareIt = rewardState.npcDamageShare.find(victimId);
+        if (shareIt != rewardState.npcDamageShare.end()) {
+            duplicateReward = shareIt->second.paid;
+            if (!duplicateReward) shareIt->second.paid = true;
+            for (const auto& entry : shareIt->second.byPlayer) {
+                if (entry.second <= 0) continue;
+                if (players.find(entry.first) == players.end()) continue;
+                contributors.push_back(entry);
+                totalDamage += entry.second;
+            }
+        }
+    }
+    if (duplicateReward) {
+        rewardGold = 0;
+        rewardXp = 0;
+    } else if (contributors.empty() && killerIsPlayer && killerId != victimId) {
+        contributors.push_back({killerId, 1});
+        totalDamage = 1;
+    }
+    // Largest contributor first, ties by lowest id, so the integer remainder
+    // lands deterministically when shares cannot divide evenly.
+    std::sort(contributors.begin(), contributors.end(),
+        [](const std::pair<uint32_t, int64_t>& a,
+           const std::pair<uint32_t, int64_t>& b) {
+            if (a.second != b.second) return a.second > b.second;
+            return a.first < b.first;
+        });
+    struct RewardShareDecision
+    {
+        uint32_t playerId = 0;
+        int32_t gold = 0;
+        int32_t xp = 0;
+        int64_t damage = 0;
+    };
+    std::vector<RewardShareDecision> shares;
+    int64_t assignedGold = 0;
+    int64_t assignedXp = 0;
+    for (const auto& entry : contributors) {
+        RewardShareDecision decision;
+        decision.playerId = entry.first;
+        decision.damage = entry.second;
+        decision.gold = (int32_t)((int64_t)rewardGold * entry.second / totalDamage);
+        decision.xp = (int32_t)((int64_t)rewardXp * entry.second / totalDamage);
+        assignedGold += decision.gold;
+        assignedXp += decision.xp;
+        shares.push_back(decision);
+    }
+    if (!shares.empty()) {
+        shares.front().gold += (int32_t)((int64_t)rewardGold - assignedGold);
+        shares.front().xp += (int32_t)((int64_t)rewardXp - assignedXp);
+    }
+    int32_t killerShareGold = 0;
+    int32_t killerShareXp = 0;
+    for (const auto& share : shares) {
+        if (share.playerId != killerId) continue;
+        killerShareGold = share.gold;
+        killerShareXp = share.xp;
+        break;
+    }
+    const bool rewardAwarded = !duplicateReward && !shares.empty() &&
+        (rewardGold > 0 || rewardXp > 0);
 
     // Exactly one reliable killfeed event for every client, regardless of
     // gamemode enable state so sandbox/loose kills still present.
@@ -12922,10 +13020,13 @@ void serverGamemodeRecordKill(
     killPkt.victimId = victimId;
     killPkt.serverTick = tick;
     killPkt.correlationId = correlationId;
-    killPkt.rewardGold = rewardAwarded ? rewardGold : 0;
-    killPkt.rewardXp = rewardAwarded ? rewardXp : 0;
+    killPkt.rewardGold = killerShareGold;
+    killPkt.rewardXp = killerShareXp;
     killPkt.killerEntityType = killerEntityType;
     killPkt.victimEntityType = victimEntityType;
+    killPkt.victimX = victimPos.x;
+    killPkt.victimY = victimPos.y;
+    killPkt.victimZ = victimPos.z;
     const std::string killerName = resolveName(killerId, killerEntityType);
     const std::string victimName = resolveName(victimId, victimEntityType);
     std::strncpy(killPkt.killerName, killerName.c_str(), sizeof(killPkt.killerName) - 1);
@@ -12938,10 +13039,65 @@ void serverGamemodeRecordKill(
         killerName.c_str(), (unsigned)killerEntityType, victimName.c_str(),
         (unsigned)victimEntityType, weaponDisplayName.c_str(), tick, killPkt.eventId);
 
+    // R-REWARD-SHARE-01: one reliable reward packet per contributor. Each
+    // client applies exactly its own share once and saves. The broadcast kill
+    // event above carries no persistence authority any more.
+    for (const auto& share : shares) {
+        auto playerIt = players.find(share.playerId);
+        if (playerIt == players.end() || playerIt->second.connectionStale)
+            continue;
+        RpgRewardPacket packet{};
+        packet.header.type = PACKET_RPG_REWARD;
+        packet.header.tick = tick;
+        packet.eventId = nextReliableGameplayEventId();
+        packet.eventSessionId =
+            reliableGameplayEventSessionForPlayer(playerIt->second);
+        packet.killEventId = killPkt.eventId;
+        packet.victimId = victimId;
+        packet.creditedPlayerId = share.playerId;
+        packet.gold = share.gold;
+        packet.xp = share.xp;
+        packet.damage = (int32_t)share.damage;
+        packet.totalDamage = (int32_t)totalDamage;
+        packet.serverTick = tick;
+        packet.victimEntityType = victimEntityType;
+        queueReliableGameplayEventToPlayer(sock, playerIt->second, &packet,
+            sizeof(packet), packet.eventId, packet.eventSessionId,
+            totalPacketsOut);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "kill.reward.share", std::to_string(packet.eventId),
+            "damage-share reward credited to one contributor", tick,
+            nlohmann::json{{"player", share.playerId},
+                           {"victim", victimId},
+                           {"kill_event_id", killPkt.eventId},
+                           {"damage", share.damage},
+                           {"total_damage", totalDamage},
+                           {"fraction", totalDamage > 0
+                               ? (double)share.damage / (double)totalDamage : 0.0},
+                           {"gold", share.gold},
+                           {"xp", share.xp},
+                           {"duplicate", duplicateReward}});
+    }
+    if (duplicateReward) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "kill.reward.duplicate", std::to_string(victimId),
+            "reward already paid for this victim life", tick,
+            nlohmann::json{{"victim", victimId}, {"kill_event_id", killPkt.eventId}});
+    }
+
     // One reward decision for every authoritative kill, independent of which
     // weapon or damage source produced it. The persistence layer consumes the
     // same decision; this event is the runtime proof of attribution.
     {
+        nlohmann::json shareList = nlohmann::json::array();
+        for (const auto& share : shares) {
+            shareList.push_back({{"player", share.playerId},
+                                 {"damage", share.damage},
+                                 {"gold", share.gold},
+                                 {"xp", share.xp}});
+        }
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Duel, StructuredLevel::Important,
             "kill.reward", std::to_string(killPkt.eventId),
@@ -12958,6 +13114,9 @@ void serverGamemodeRecordKill(
                            {"weapon_display", weaponDisplayName},
                            {"reward_xp", rewardXp},
                            {"reward_gold", rewardGold},
+                           {"total_damage", totalDamage},
+                           {"shares", shareList},
+                           {"duplicate", duplicateReward},
                            {"awarded", rewardAwarded}});
     }
 

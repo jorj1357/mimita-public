@@ -276,6 +276,26 @@ struct ProgressionEventPacket
     char confirmedAt[40] = {};
 };
 
+// R-REWARD-SHARE-01: one contributor's share of an authoritative NPC kill
+// reward. Sent reliably to that contributor only; the player applies exactly
+// this amount once and saves. eventId is the dedupe key and is never reused.
+struct RpgRewardPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t killEventId = 0;
+    uint32_t victimId = 0;
+    uint32_t creditedPlayerId = 0;
+    int32_t gold = 0;
+    int32_t xp = 0;
+    int32_t damage = 0;
+    int32_t totalDamage = 0;
+    uint32_t serverTick = 0;
+    uint8_t victimEntityType = ENTITY_NPC;
+    uint8_t reserved[3] = {};
+};
+
 // ── Batched Spy Knife physical contacts (attacker → server) ───────────
 // Damage is never trusted from this packet. The server reconstructs the
 // target pose at contactTick and resolves damage from weapon configuration.

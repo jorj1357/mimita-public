@@ -1847,6 +1847,11 @@ static void rebuildServerNpcMap(std::unordered_map<uint32_t, ServerNpc>& npcs,
             // map, otherwise a dungeon NPC becomes room 0 on the next tick
             // and room-clear detection can never find it.
             sn.proceduralRoomNumber = oldIt->second.proceduralRoomNumber;
+            // R-REWARD-ZONE-01: the authored spawn zone is kill-reward state.
+            // This map is rebuilt from the NpcSystem every tick, and the
+            // NpcSystem does not own the authored zone, so carry it over or
+            // every zone-spawned monster pays the global fallback.
+            sn.spawnZoneId = oldIt->second.spawnZoneId;
             // Fall back to the previous team when the body has none (the body
             // team is only authoritative once roster assignment has run).
             if (sn.matchTeam < 0)

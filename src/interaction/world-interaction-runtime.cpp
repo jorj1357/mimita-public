@@ -220,6 +220,25 @@ void registerWorldInteractionCommands()
 void registerBuiltInWorldInteractionActions()
 {
     InteractionActionRegistry& registry = InteractionActionRegistry::instance();
+
+    // R-SHOP-OPEN-01: the authored shop interaction opens the existing RPG
+    // profile/shop panel. No second UI system is created.
+    if (!registry.has("shop.open")) {
+        registry.registerAction("shop.open",
+            [](const InteractionContext&, const std::string& targetId) {
+                THE_PLAYER.inventoryOpen = true;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.shop.open", targetId,
+                    "authored shop interaction opened the RPG panel", 0,
+                    {{"action", "shop.open"}, {"target", targetId},
+                     {"player_pos", {THE_PLAYER.pos.x, THE_PLAYER.pos.y,
+                                     THE_PLAYER.pos.z}}},
+                    __FILE__, __LINE__, __func__);
+                return true;
+            });
+    }
+
     if (registry.has("world.debug"))
         return;
 

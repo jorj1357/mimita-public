@@ -511,6 +511,10 @@ ServerDamageResult applyActorDamage(
             (int)std::min<double>(request.damage, damageLimit));
         target.health = std::max(0, target.health - appliedDamage);
         target.knockbackImpulse += request.knockback;
+        // R-REWARD-SHARE-01: the one ledger hook for shared contact damage.
+        if (attacker.player && appliedDamage > 0)
+            serverRecordNpcDamageContribution(target.entityId,
+                target.transformEpoch, attacker.player->id, appliedDamage);
         if (attacker.player)
             attacker.player->combatWindow.damageDealt += (double)appliedDamage;
         ActorBodyPart part = bodyPart;

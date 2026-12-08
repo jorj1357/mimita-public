@@ -349,7 +349,18 @@
     "ambientIntensity": 1.0,
     "dayNightEnabled": false
   },
-  "interactions": [],
+  "interactions": [
+    {
+      "id": "shop_counter_use",
+      "action": "shop.open",
+      "prompt": "Open Shop",
+      "target_kind": "entity",
+      "target_id": "shop_stall_counter",
+      "range": 4.0,
+      "mode": "press",
+      "enabled": true
+    }
+  ],
   "npcPresets": [],
   "worldMode": "static"
 }

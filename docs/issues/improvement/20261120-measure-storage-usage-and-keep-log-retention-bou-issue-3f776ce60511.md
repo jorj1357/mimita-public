@@ -738,3 +738,21 @@ Direct observation 2026-12-08 06:47-07:06 UTC: the visible freeplay run 20261208
 ### 2026-12-08T10:16:52.200Z — agent-mimita-overseer
 
 New journal measurement, 2026-12-08: evidence-watch reported run 20261208_075749, server PID 24328, live events.jsonl at logs/2026-12-08/20261208_075749/server-01/events.jsonl, 1,474,585,203 bytes at 10:10:16.187Z and 1,478,151,642 bytes at 10:13:24.133Z: +3,566,439 bytes over 187.946s (~18.97 kB/s). Later sample: dev-loop said RL Free Play / rl_arena / 0 NPCs; evidence-watch mode was Vehicle Arena - Rocket League Free Play (map field blank). Process remained alive and emitting events. This proves the active journal is large and continued growing during a short sample; it does not prove current disk pressure or that this short rate is stable. Unknown: current free disk, full-run mode history, top event family byte contribution, and an approved storage budget. Next check: read-only per-event count/byte inventory across all active segments plus contemporaneous disk headroom, then define warning/rotation without deleting active or pinned evidence.
+
+## Agent suggestion
+
+### 2026-12-08T15:04:24.464Z — agent-mimita-overseer
+
+FRESH LOW-NPC ROCKET LEAGUE JOURNAL SAMPLE (2026-12-08; continue the canonical storage issue issue-3f776ce60511, not duplicate cross-reference issue-c182417b64c2).
+
+DIRECT IDENTITY: evidence-watch run 20261208_075749 has server PID 24328, executable C:/mimita-v9/.dev/current/mimita.exe, build ID 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, mode Vehicle Arena - Rocket League Free Play, and command line map rl_arena. Run-manifest map is blank, so map identity is inferred from the launch command/dev-loop, not manifest. Dev-loop lists no live client PIDs; journal-status still accounts for retained client-01 logs.
+
+DIRECT SIZE INTERVAL: evidence-watch sampled server events.jsonl at 1,797,984,068 bytes / last event 2026-12-08T14:55:27.548Z and later 1,803,704,906 bytes / last event 15:00:28.401Z: +5,720,838 bytes across 300.853 seconds, about 1.14 decimal MB/min (1.09 MiB/min). This is a short observed interval, not a stable daily rate.
+
+DIRECT RUN/TREE INVENTORY: at about 15:01Z, journal-status reported selected run size 2,739.1 MB: server-01 1,804.1 MB across 19 segments, client-01 933.7 MB across 10, dev-loop 1.2 MB. The whole logs tree was 16.10 GB, 201.3% of the configured 8.0 GB cap, with 18.24 GB free disk. This is above-target storage, not disk exhaustion; active-run retention and pin eligibility still need accounting.
+
+DIRECT EVENT VOLUME: the journal-status whole-run top event table attributes 360.9 MB / 121,321 rows to vehicle.bounce; 260.8 MB / 242,639 to vehicle.attitude; 216.5 MB / 121,321 to vehicle.state; 203.8 MB / 27,226 to performance.resource-window.scopes; 169.5 MB / 206,831 to arena.ball.state; 146.2 MB / 48,528 to vehicle.wheel.contact; and 136.7 MB / 25,307 to performance.server-tick-window. These are byte contributors, not proof that any event is unnecessary. The current config/debuglogger.json sets vehicle_physics.level=important, but that file snapshot does not prove which config revision the already-running process loaded.
+
+WHAT THIS PROVES: the long-lived run continued growing by a measured short-window amount, remains multi-gigabyte including retained client logs, and has identifiable high-byte event families. It does not prove logging causes FPS/tick degradation, that the current config was loaded by this process, or that these events can safely be removed/coalesced. No process was controlled.
+
+NEXT CHECK: preserve the active journal. Use matched 1-minute event-family deltas with run/process/config identity to decide which recurring samples can be summarized or made opt-in while retaining edge/failure evidence; separately inventory active, pinned, eligible and unclassified bytes to explain why the 8 GB target is exceeded. Keep user-visible performance proof separate from storage-volume evidence. This sample is appended to the canonical retention issue; issue-879697346dab remains the NPC-observation-specific thread.

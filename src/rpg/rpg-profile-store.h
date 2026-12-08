@@ -42,6 +42,8 @@ public:
     void setScope(const std::string& worldId, const std::string& playerId);
     std::string scopePath() const;
     RpgProfileState snapshot() const;
+    // R-UPGRADE-*: true when the active world profile owns this item id.
+    bool ownsItem(const std::string& itemId) const;
     bool setGold(int64_t value);
     bool setXp(int64_t value);
     // Apply a server-confirmed reward delta. Negative deltas are rejected.

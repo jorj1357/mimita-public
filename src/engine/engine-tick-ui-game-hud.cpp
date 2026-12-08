@@ -519,6 +519,22 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 }
             }
         }
+        // R-SHOP-OPEN-01: X closes the panel without trapping input. Handled
+        // before the draw so the panel disappears on the same frame.
+        static bool shopXPrev = false;
+        {
+            const bool shopXDown =
+                glfwGetKey(engine.window(), GLFW_KEY_X) == GLFW_PRESS;
+            if (shopXDown && !shopXPrev && player.inventoryOpen) {
+                player.inventoryOpen = false;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.shop.close", "rpg-shop-panel",
+                    "RPG shop panel closed", 0,
+                    {{"reason", "key_x"}}, __FILE__, __LINE__, __func__);
+            }
+            shopXPrev = shopXDown;
+        }
         if (!replayViewedActor && player.inventoryOpen) {
             auto& shop = RpgShop::instance();
             if (shop.offers().empty()) shop.load();
@@ -583,8 +599,14 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                            {0.85f, 0.9f, 1.0f, 1.0f});
             const UIRect closeRow{panelX, rowY + 24.0f, 120.0f, 26.0f};
             if (uiButton(engine.window(), "Close", closeRow,
-                         {0.22f, 0.18f, 0.18f, 0.95f}, "rpg-shop-close").clicked)
+                         {0.22f, 0.18f, 0.18f, 0.95f}, "rpg-shop-close").clicked) {
                 player.inventoryOpen = false;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.shop.close", "rpg-shop-panel",
+                    "RPG shop panel closed", 0,
+                    {{"reason", "close_button"}}, __FILE__, __LINE__, __func__);
+            }
         }
     }
 

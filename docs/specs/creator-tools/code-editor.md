@@ -194,147 +194,10 @@ remove the explicit authority, isolation, or evidence contracts below.
   reload leaves the prior hash active. No process restart occurs.
 - All automation edits are atomic, undoable, and replayable from a transaction
   record. A failed batch changes zero committed project operations.
-- Script CPU/memory and game frame/tick distributions are recorded under the
-  Luau and integrated Creator Studio performance contracts.
+- Script CPU/memory and game frame/tick behavior are measured and recorded in
+  the implementation issue; they do not limit authored gameplay values.
 
 ## Design
-
-### P0.1 — In-game Luau scratchpad
-
-The first UI milestone is a visible, multiline scratch buffer over the existing
-map editor, opened by the `code_editor` terminal command while map editing is
-active. It uses `config/gui/code-editor.json` for panel, source, button, and
-status geometry and colors. It edits an in-memory buffer only; this milestone
-does not claim project persistence, script hierarchy, completion, or game API.
-The Run button and the `code_editor run` terminal action call the same
-`LuauRuntime::execute` owner as `luau_eval` and show the success or error
-result. The terminal action runs the currently open in-memory buffer; it does
-not provide a second interpreter or alter the source. A bad script leaves the
-buffer editable and does not affect the world.
-
-The input surface supports inserting and deleting text, newline insertion,
-horizontal and vertical cursor movement, Home/End, selection, and clipboard
-paste up to the runtime's 256 KiB source limit. Escape closes the scratchpad;
-the `code_editor` command can reopen it. The panel runs only while the map
-editor is active and is drawn through the JSON layout selected for that screen.
-Every presentation value, including labels, colors, line-number/caret styling,
-spacing, geometry, and fonts, is read from `config/gui/code-editor.json` on
-each render through the shared hot-reload layout manager. User source and live
-status values are data inserted into those configured elements. If a required
-element is missing, the editor emits `code_editor.scratchpad.layout_invalid`
-and skips drawing until the corrected JSON reloads; it does not substitute
-feature-specific hardcoded presentation.
-
-Good acceptance for this phase: open the panel in a live `mimita.exe`, edit and
-run `return 6 * 7`, then run malformed source and an infinite loop. The same
-client journal must show `code_editor.scratchpad.opened`,
-`code_editor.scratchpad.run`, and the existing Luau success/failure events;
-the failed runs must not close the panel or change map state. This is an
-intermediate editor interaction milestone, not the project-backed code editor
-acceptance below.
-
-For repeatable backend verification and editor automation, `code_editor open`
-opens the current map's scratchpad and `code_editor run` executes that buffer.
-This terminal path proves current-buffer execution only; typing, visual
-rendering, project persistence, and human interaction still require the UI.
-The render event proves submission to UI drawing helpers only. Visible-panel
-acceptance also requires a captured live frame from the same PID and run.
-
-### P0.2 — Open a project script in the scratchpad
-
-World projects already persist UTF-8 Luau source and metadata through the
-existing `WorldProjectStore`. The `worldproject script-open <project-id>
-<script-id>` action must load the exact working-copy document into the existing
-scratchpad buffer instead of printing the source to terminal output. Keep the
-project ID, script ID, source path, source hash, and project head attached to
-that buffer. Run executes that visible buffer through the existing P0 sandbox;
-it still has no MiMITA gameplay API and does not activate a world script.
-
-Opening a document emits `code_editor.script.document.opened` with its current
-script revision, source hash, and project revision. The scratchpad keeps the
-document editable if execution fails. A plain scratchpad opened with
-`code_editor open` remains unsaved and does not acquire project identity.
-Project-backed save, live world-script activation, and runtime API bindings are
-later stages; this phase must not claim them.
-
-For this stage, `revision` is the immutable source SHA-256 because working-copy
-documents do not yet have a separate revision counter. `project_revision` is
-the containing project's manifest head. Do not interpret either value as a
-save of edits made after opening.
-
-Acceptance for this stage: open a persisted script in a live MiMITA client,
-observe `code_editor.script.document.opened` with the manifest hash, run the
-current buffer, and verify the Luau event has the same source byte count. No
-process restart is allowed. The editor must remain on the same project/script
-identity after a syntax or runtime failure.
-
-### P0.3 — Save the loaded project script
-
-`worldproject script-save-buffer` commits the active project-backed scratchpad
-buffer through the existing `WorldProjectStore`. The buffer supplies its
-stable project ID, script ID, path, source, base source hash, and base project
-head. The store rejects a stale project head or changed/removed source hash;
-the existing editor baseline stays dirty and the current immutable project
-head is retained. A valid edit writes the working script manifest and creates
-the complete content-addressed project version before the editor advances its
-baseline, source hash, and project head. An unchanged buffer is a no-op and
-does not create a redundant version. This stage persists source only; it does
-not grant gameplay API access or activate a world script.
-
-Good evidence: `code_editor.script.document.persisted` records the edited
-source hash, script version, project head, and operation ID after the verified
-version is current. Bad evidence: `code_editor.script.save_rejected` records a
-read, validation, stale-revision, or persistence error; `rollback_result`
-reports whether a failed version attempt restored the previous working
-manifest. Acceptance requires one pinned MiMITA client to open a saved
-document, edit and save it, then reopen or check it out and match source hash
-and project head without restarting the EXE. A stale-head attempt must leave
-the editor dirty and the current project head unchanged.
-
-### P0.4 — One editable project folder for MiMITA and VS Code
-
-The in-game **Create** action creates and opens a project in Map Editor.
-**Save** commits a validated project version through `WorldProjectStore`.
-**Open Folder** reveals the project's editable working folder in Windows
-Explorer and shows its full path. **Open in VS Code** launches VS Code for that
-same folder when installed; otherwise the editor still reveals the folder so it
-can be opened manually. VS Code is not a runtime dependency and does not become
-a second project writer.
-
-The creator-facing folder layout is owned by
-`docs/specs/world-projects/world-projects.md`. It contains `map.json`,
-`project.json` (the project manifest), `assets/`, and `scripts/`. Immutable,
-content-addressed versions remain managed by `WorldProjectStore`. External
-file changes are validated and imported through that store before they affect
-the preview or a saved revision. Paths must stay inside the selected project.
-Invalid JSON, script metadata, or assets leave the active revision unchanged
-and report the relative path and reason.
-
-For `.luau` source edits, an OS file-change notification queues the changed
-document. MiMITA waits for an atomic save to finish, reads and hashes the
-complete file, validates its path and metadata, compiles it to Luau bytecode,
-and stages the candidate revision. The editor preview applies a valid revision
-at its next declared safe boundary. A bad edit keeps the last known-good source
-and preview active. The watcher is event-driven; a bounded reconciliation scan
-may recover missed notifications but is not the normal edit trigger. Measure
-save-to-preview latency separately from the 60 Hz gameplay tick and 240 FPS
-render targets.
-
-Ctrl+S saves the focused script or map document in its owning editor, with a
-visible dirty/saved state. Focus ownership must be clear so one keypress cannot
-silently save the wrong document. VS Code's normal save uses the external-change
-path. In-game Save commits a recoverable project revision; Open Folder always
-reveals the folder the game actually uses.
-
-Acceptance: create a project, reveal and open its folder in VS Code, edit and
-save `scripts/<id>.luau`, observe the new source hash and successful preview
-reload in the same MiMITA PID, then commit and reopen the project with matching
-map, manifest, script, and asset hashes. Introduce a syntax error and an invalid
-path; both preserve the last valid preview and project head. No C++/DLL build or
-process restart occurs for a script-only edit whose APIs already exist.
-Project ownership and external file validation follow
-`R-WORLD-PROJECT-WORKSPACE-01`; script capability and safe reload follow
-`R-LUAU-EDIT-01`.
 
 ### Project and authoring surface
 
@@ -353,17 +216,30 @@ Project ownership and external file validation follow
   explicit owner-review decision below.
 - Working-copy script edits are written only through `WorldProjectStore`'s
   atomic file/draft/version operations. Validate IDs, relative paths, UTF-8,
-  per-document bytes, aggregate script bytes, hashes, API version, and
-  capabilities before replacing working state. Import verifies every entry
+  hashes, API version, and capabilities before replacing working state. Measured
+  storage operating limits belong in the implementation issue and never cap
+  gameplay values. Import verifies every entry
   before publishing any project revision; failure is all-or-nothing.
 - Recovery drafts include pending script operations and their source hashes;
   save/reopen and fork preserve document IDs, content, metadata, and lineage.
 - Extend the existing map/world editor with a script hierarchy bound to the
   open project. Scripts are data files plus explicit metadata; never downloaded
   native executables.
+- Scripts bind many-to-many to actor/object kinds and instances. The hierarchy
+  shows bindings and a "used by" view so one shared script serves a kind
+  without being copied per instance, and one kind may use several scripts.
+- The public library is the world-project dependency surface (scripts, models,
+  sounds, and other assets) with provenance; it is not a separate package
+  format.
 - Provide syntax highlighting, parse diagnostics, search, API completion,
   inline API documentation, save/revert, and run/stop. Completion is generated
   from the same versioned capability registry enforced by the sandbox.
+- Runtime errors repeat in-game as tips and in the editor with source file,
+  line, revision, and a suggested next step; a rejected revision leaves the last
+  valid one active.
+- The editor and runtime expose an in-game feedback/issue action that creates a
+  repo issue with project, script, revision, and diagnostics and notifies the
+  configured Discord/site channel. It is rate-limited and excludes secrets.
 - World construction reuses existing map, object, asset, navigation, actor,
   interaction, inventory/profile, shop, and dialogue owners. Add a C++ binding
   only when the capability cannot be expressed through an existing owner.
@@ -372,138 +248,9 @@ Project ownership and external file validation follow
   a preview/diff, and commits one atomic undoable transaction. It has no game
   server authority and cannot read or write arbitrary paths.
 
-## Current state (2026-12-04)
+## Existing owners / reuse map
 
-- Luau 0.748 is pinned and built into the replaceable game DLL. Generation
-  1030 and run `20261204_174051` prove one bounded terminal `luau_eval`
-  execution, syntax/runtime failure reporting, and safepoint interruption. See
-  `../mods/luau-scripting.md` and
-  `docs/changelog/2026-12-04/20261204_1650-luau-p0-runtime-integration.md`.
-- The in-game scratchpad source and JSON layout exist. Pinned run
-  `20261204_230651` (client PID 18880, EXE build
-  `2026-12-04T23:02:41.343781Z:a1d0757fd664182576b6f7b6f3b15949f7200247c297084e1b07aeb18cab016a`,
-  client DLL generation 1042) created project `creator_goal_live_1204` and
-  saved script `main` through `worldproject script-save`. The client journal
-  records `code_editor.script.document.persisted` with source hash
-  `fffe78611199b6a52147cb2c9ee236c07a3bb470db7771c65007aa4f34977b80` and
-  project head `e2305cce8f475e516f819b665312d86a233f75ca20e9058c5a61d10df74e9023`;
-  `working/scripts.json` contains the matching source hash and path. This proves
-  command-level project script persistence only.
-- Generation 1044, built by attempt
-  `game-dll-20261204T233306870024Z-4412c3`, and pinned run
-  `20261204_234000` (client PID 5640, same EXE build above) prove P0.2's open
-  and run path. `code_editor.script.document.opened` reported the same source
-  hash/revision and project head as the persisted document; the live frame
-  showed `creator_goal_live_1204/scripts/main.server.luau` and `return 6 * 7`.
-  `code_editor.scratchpad.run` retained project/script identity, source hash,
-  12 source bytes, and `succeeded=true`. `code_editor.scratchpad.rendered`
-  reported 10 configured elements, valid JSON layout, focus, and submitted
-  drawing. Journal: `logs/2026-12-04/20261204_234000/client-01/events.jsonl`.
-  This proves the project source opened and ran in one visible client; it does
-  not prove edited-source persistence or game API/world-script activation.
-- P0.3 buffer persistence is specified below and under implementation. The
-  `script-save-buffer` source changes are not yet built or runtime-proven; the
-  command-level `worldproject script-save` result above does not prove editor
-  buffer persistence.
-- No project script tree, capability registry, MiMITA game API, world script
-  scheduler, or same-PID script-revision reload is implemented. The P0 harness
-  and command-level persistence are not acceptance of the code/place editor.
-- The P0.2 frame report is
-  `docs/changelog/2026-12-04/creator-studio-p0-2-frame-report.json`.
-  It captured 281 `PERFORMANCE_FRAME` rows: the distribution of
-  `p95_frame_ms` has p50 4.109 ms, p95 5.644 ms, and max 11.541 ms; the p95
-  exceeds the 4.167 ms 240 FPS budget. The 1,392 `performance.frame-slice` rows
-  include a 1629.741 ms max startup/outlier slice. The companion server report
-  captured 282 tick windows; `total_max_ms` p95 was 7.624 ms and max was
-  70.986 ms. This run did not establish sustained 240 FPS or an every-tick
-  60 Hz guarantee.
-- Generation 1032 and run `20261204_183905` prove that `code_editor run` sends
-  the current in-memory scratch buffer to the shared Luau runtime. The run
-  emitted `code_editor.scratchpad.opened`, Luau success/compile/runtime
-  diagnostics, and `code_editor.scratchpad.run`. It did not prove visible
-  typing, persistent script documents, or project save/reopen. Run performance
-  missed budget: 549/4727 client frames exceeded 4.167 ms (11.6%); 139/2020
-  server ticks exceeded 16.667 ms (6.88%). See issue `issue-5534074d9309` and
-  changelog `docs/changelog/2026-12-04/20261204-creator-studio-scratchpad-run.md`.
-- Generation 1032 and run `20261204_185600` freshly prove the terminal-to-Luau
-  path in the same pinned client PID 26268: `code_editor.scratchpad.opened`
-  recorded `map_id=rl_arena` and `source_bytes=32`; `code_editor run` recorded
-  `run_sequence=1`, `succeeded=true`, and one safepoint, bracketed by Luau
-  compile/execution success events. This was the default in-memory buffer; no
-  source was typed. The live screenshot after `mapeditor 1` and `code_editor
-  open` showed a black scene with no editor panel even though the map-editor
-  render path event was present. `MapEditor::render` calls
-  `LuauCodeEditor::render`, but this run has no editor-render event, so the
-  draw path is not yet observable and visual acceptance remains unproven.
-  Computer Use keyboard injection failed with Windows access denied; the
-  permitted Python fallback could not focus this game window and sent no text.
-  Persisted reports are under
-  `logs/2026-12-04/20261204_185600/creator-studio-*-measurement.md`.
-  The frame report sampled 250 `PERFORMANCE_FRAME` windows: p95 across window
-  p95 values was 4.366 ms and p95 across p99 values was 6.007 ms; the
-  `performance.frame-slice` max was 1348.545 ms. The server-tick report
-  sampled 251 windows, with `total_max_ms` p95 4.774 ms and max 23.284 ms.
-  This zero-NPC Vehicle Arena Free Play run misses the integrated performance
-  acceptance and does not represent the target editor workload.
-- Generation 1033 and run `20261204_191721` prove that the exact client PID
-  30676 opened the scratchpad and emitted `code_editor.scratchpad.rendered`
-  with `draw_submitted=true`, focused state, nonzero panel/source rectangles,
-  and 1024x768 UI dimensions. No `render_blocked` event occurred. A CUA frame
-  from that PID still showed no editor or map-editor UI. A reversible magenta
-  panel-color edit plus `gui_load config/gui/code-editor.json` also left the
-  captured frame black; the original config bytes were restored. Because the
-  render event does not include the resolved panel color or flush result, the
-  config reload and GPU presentation steps remain unproven. The render helper
-  call is therefore not visual acceptance.
-  A source change now adds layout path, panel-element presence, color source,
-  and resolved RGBA fields to this once-per-open event. It has not been built;
-  generation 1033 and its screenshot still describe the prior event contract.
-  The next pinned run must inspect these fields and still capture visible
-  pixels; the event alone does not prove the GPU flush.
-  Persisted measurements are `logs/2026-12-04/20261204_191721/creator-studio-frame-measurement.md`
-  and `logs/2026-12-04/20261204_191721/creator-studio-server-tick-measurement.md`.
-  Across 89 frame windows, p95 of `p95_frame_ms` was 4.647 ms and p95 of
-  `p99_frame_ms` was 7.905 ms; maximum `frame_max_ms` was 24.027 ms. Across
-  1062 server windows, p95 `total_max_ms` was 5.006 ms and the maximum was
-  10127.060 ms. This zero-NPC editor-opening run misses the 240 FPS frame
-  target and does not establish 60 Hz acceptance. Run `20261204_191721` was
-  stopped through the root dev-loop and both owned PIDs exited.
-- Generation 1034 and pinned run `20261204_200703` emit
-  `code_editor.scratchpad.rendered` from client PID 26956 with
-  `layout_path=config/gui/code-editor.json`, `panel_element_present=true`,
-  `panel_color_source=layout`, RGBA `[0.025,0.035,0.055,0.96]`, nonzero panel
-  and source bounds, and `draw_submitted=true`. A same-PID captured window was
-  still entirely black, so configuration resolution/helper submission do not
-  prove visible rendering. The fresh zero-driver five-NPC TDM run also missed
-  performance: its live journal rollup showed 14,141/96,459 frames over
-  4.167 ms (14.66%), 1,058/20,400 server ticks over 16.667 ms (5.19%), six
-  ticks over 100 ms, and a 3,086.032 ms maximum tick. Persisted measurements
-  are `logs/2026-12-04/20261204_200703/creator-studio-frame-measurement.md`
-  and `logs/2026-12-04/20261204_200703/creator-studio-server-tick-measurement.md`;
-  this workload is diagnostic and fails the integrated performance contract.
-  The next bounded renderer event is specified in `../gui/guiv2.md`; its
-  source is not yet built, and visible pixels remain unproven.
-- Generation 1035 and pinned run `20261204_202839` emitted the scratchpad
-  opened/rendered events from client PID 4988. The shared flush event then
-  reported 1,200-1,800 draws per second, 2.9-5.2 million vertices per second,
-  nonzero program/VAO/VBO handles, 1024x768 framebuffer dimensions, and no
-  missing-resource failures. The same-PID CUA frame was still entirely black.
-  `postfx_direct 1` and `world_solid_red 1` also left the captured window black;
-  both debug toggles were reset to 0. A `postfx.pass` row during bypass showed
-  valid FBO/shader/viewport state, while `postfx.fbo-probe` read black at the
-  world center before PostFX. The new event does not report UI program link
-  status or required uniform locations; a follow-on source edit adds those
-  fields, but it is not yet built. If they are valid, continue the trace through
-  frame swap before drawing a conclusion about presentation.
-  Measurements for this TDM/atdm test are persisted in
-  `logs/2026-12-04/20261204_202839/creator-studio-frame-measurement.md` and
-  `creator-studio-server-tick-measurement.md`: 1,410 frame slices with p95
-  frame-p95 6.362 ms and max frame 5,068.912 ms; 292 tick windows with p95
-  maximum 49.741 ms, max 3,058.597 ms, and four stall events. It failed the
-  240 FPS/60 Hz target. The owned server/client were stopped after preserving
-  the reports.
-
-### Reuse map and implementation gaps
+### Owner-specific integration notes
 
 Read-only source audit on 2026-12-04:
 
@@ -520,17 +267,19 @@ Source search performed: `rg -n -i "combine(Items|Item|Ingredient)|inventory.*(a
 
 ### Runtime authority and reload
 
-The Luau spec owns execution ordering, context, API calls, budgets, sharing
+The Luau spec owns execution ordering, context, API calls, host safety, sharing
 approval, and failure isolation. Server scripts request operations through
 existing authoritative owners; client scripts remain presentation only. The
 editor compiles and validates a new script revision before dispatching it to
 the current runtime. Activation occurs at the owner-defined tick/frame
-boundary. If validation or activation fails, retain the last valid revision
-without restarting `mimita.exe` or disturbing other scripts.
+boundary. A valid save auto-activates at that boundary; an optional Apply/stop
+flow is available for intense sessions. If validation or activation fails,
+retain the last valid revision without restarting `mimita.exe` or disturbing
+other scripts.
 
 ### Sandwich-shop acceptance world
 
-Build the sample place using the editor and documented existing capabilities:
+The sandwich-shop sample demonstrates the editor and shared capabilities; it is one example, not a limit on the games creators can author:
 
 1. NPC customers pathfind to the register through the existing NPC navigation
    owner through the bounded Luau goal request and request one of three
@@ -558,8 +307,8 @@ sample.
 
 - Parse or capability validation error: show location and preserve last saved
   and running revisions.
-- Runtime error, budget overrun, or memory cap: disable only the failing script
-  context, emit the bounded Luau failure event, and keep the world running.
+- Runtime failure or host-safety containment: identify the script and reason,
+  isolate the affected context, emit the Luau failure event, and keep the world running.
 - Project save failure: retain the prior revision and report the cause.
 - Automation error: roll back the entire pending edit transaction.
 - World uses an unavailable API version: identify the missing capability and
@@ -580,90 +329,49 @@ sample.
 4. Use editor Luau automation to perform a repeated project edit, preview it,
    commit it as one undoable transaction, undo/redo it, and trigger a failing
    batch that leaves no partial changes.
-5. Author the sandwich shop entirely through the in-game world/code editor and
-   run at least 100 orders followed by a 30-minute soak. Verify customer
-   navigation, three order choices, ingredient assembly, chat, and exactly-once
-   money rewards from server-owned journals.
-6. Record frame/tick distributions and script resource use under the Creator
-   Studio performance acceptance. Record human interaction acceptance
-   separately from source, build, and journal evidence.
+5. Author a representative complete game from a blank project. Verify touch,
+   actor behavior, interactions, physics, UI/audio, and shared state use their
+   common owners and that the project can be forked and edited.
+6. Record runtime measurements and measured operating limits in the issue.
+   Record human interaction acceptance separately from source, build, and
+   journal evidence.
 
 ## Open decisions
 
-1. The pinned Luau dependency and basic game-DLL harness are implemented.
-   Remaining sandbox acceptance (immutable globals, isolation, memory-cap
-   failure, hostile inputs, supported compiler coverage, and measured binary
-   growth) is tracked in `../mods/luau-scripting.md` before enabling APIs.
-2. The capability registry schema and API versioning migration need agreement
+1. The capability registry schema and API versioning need agreement
    from world-project, NPC, interaction, RPG, dialogue, and networking owners.
-3. Exact client/server in-process test-world isolation and safe reset behavior
+2. Exact client/server test-world isolation and safe reset behavior
    need agreement with the world-project and dev-loop owners.
-4. **Blocking phase 1 storage decision:** `WorldProjectStore::saveVersion`
-   currently keys a version by canonical map SHA-256, while `readVersion`
-   requires that ID to equal the map hash; `tree_sha256` currently covers only
-   map hash plus dependencies. Decide with the world-project owner whether to
-   preserve that identifier and introduce a separate tree revision ID, or
-   migrate new project versions to a tree-hash ID while continuing to read
-   existing map-only IDs. Also agree the manifest/version schema, draft shape,
-   package file list, path and size caps, and atomic import/promotion behavior.
-   Phase 1 implementation is not agreed until this is resolved in both specs.
-5. How should the editable C++ engine surface relate to Luau capabilities?
-   The desired product makes engine implementation visible, editable, and
-   forkable, while scripts compose its behavior and client code remains
-   sandboxed. The user selected reviewed C++ bindings with generated docs;
-   define the metadata and review path with the scripting and capability owners.
-6. Which owner defines the version vote, merge, and world-admin override UX for
-   a live collaborative project, and what outcomes of a vote are valid?
+3. Define project revision identity over the complete map, script, and asset
+   tree while preserving the ability to read existing project versions.
+4. Live collaboration voting, merging, world-scoped admin overrides, and
+   offline/decentralized content recovery are a separate specification/issue.
    The editor requires a loud hash mismatch and fork/merge recovery; it does
    not assign conflict authority based on network latency.
 
 ## Decision log
 
-### 2026-12-04 — Open persisted scripts through the existing scratchpad
+### 2026-12-08 — Creator contract: reusable editor, many-to-many bindings, feedback, separate programs
 
-Decision: bind the saved world-project document into the current Luau
-scratchpad so creators can inspect, edit, and run the selected source in one
-in-game editor surface. `WorldProjectStore` remains the only project document
-owner. This phase adds no game bindings and does not mark an edited buffer as
-saved or running in the world; project-backed save and world-script lifecycle
-remain separate proof gates.
+Decision: the code editor is a reusable component embedded by the map,
+animation, audio, video, and NPC editors, with one on-disk document path shared
+by in-game, external, and AI writers. Scripts bind many-to-many to kinds and
+instances, show a "used by" view, and are not copied per instance. A valid save
+auto-activates at the owner boundary, with an optional Apply/stop flow. Runtime
+errors repeat in-game and in the editor. The editor exposes an in-game
+feedback/issue action to the repo and configured Discord/site channel. The
+public library is the world-project dependency surface with provenance.
+Sub-second C++ source editing is a separate later hot-module program, not part
+of Luau v1. Collaboration voting/merging/offline sync is a separate
+specification/issue.
 
-Rationale: the current project store already versions and hashes scripts, while
-`script-open` only prints them. Reusing the current scratchpad avoids a second
-editor/runtime and makes the gap measurable with existing document and runtime
-events.
+Rationale: the user wants one shared script per kind, near-zero edit-to-behavior
+latency, a direct feedback path when a capability is missing, and a shippable
+first Lua delivery without bundling the C++ hot-edit or distributed-collaboration
+programs.
 
-Evidence/context: user context `ctx-5762bdd1075c`; issue
-`issue-5534074d9309`; pinned project persistence run `20261204_230651`.
-
-### 2026-12-04 — Save project-backed scratchpad edits through the store
-
-Decision: save the active project document with its base source hash and
-project head as optimistic concurrency checks. Advance the editor's clean
-baseline only after `WorldProjectStore` verifies and advances the immutable
-project version. A stale or failed save keeps the source dirty and the prior
-project head current; saving unchanged source is a no-op.
-
-Rationale: project documents and revisions already have one atomic owner. The
-editor must not report clean state when source did not reach that owner, and a
-stale save must not overwrite newer project content.
-
-Evidence/context: user goal and issue `issue-5534074d9309`; contract
-`docs/specs/world-projects/world-projects.md`.
-
-### 2026-12-04 — Instrument the scratchpad visibility gate
-
-Decision: report the map-editor early-return gate when it blocks an open
-scratchpad, and report one render event after the editor submits its draw calls
-for each open. Keep screenshot evidence as the separate proof of visible pixels.
-
-Rationale: the pinned run recorded open and run events but its captured frame
-showed no panel. Source tracing found the editor render call is inside the
-gameplay UI frame, while `MapEditor::renderUI` can return before reaching it.
-The new bounded events distinguish that gate from a completed helper submission
-without treating either event alone as visual acceptance.
-
-Evidence/context: run `20261204_185600`; issue `issue-5534074d9309`.
+Evidence/context: user contexts `ctx-24f4ce201a71` and `ctx-c74d3f8766f7`;
+issue `issue-5534074d9309`.
 
 ### 2026-12-04 — Luau is the selected scripting direction for this goal
 
@@ -678,20 +386,6 @@ prior request-level direction gate, but does not approve an unreviewed
 interpreter dependency or unsafe API surface.
 
 Evidence/context: user context `ctx-5762bdd1075c`; tracker
-`issue-5534074d9309`.
-
-### 2026-12-04 — Record P0 runtime proof without claiming an editor
-
-Decision: treat generation 1030 as the bounded interpreter-harness milestone;
-keep the code-editor, project persistence, capability, gameplay, and live-edit
-acceptance pending.
-
-Rationale: the `luau_eval` terminal command ran in a pinned game DLL and
-produced success, parser failure, and safepoint-budget events, but no editor
-workspace events or project script behavior exist.
-
-Evidence/context: build `game-dll-20261204T173050798662Z-31ca4c`, run
-`20261204_174051`, proof `task-proof-f063b20b7621`, issue
 `issue-5534074d9309`.
 
 ### 2026-12-04 — Project-backed scripts are versioned project content
@@ -713,70 +407,13 @@ Evidence/context: user goal `issue-5534074d9309`; current storage path
 `WorldProjectStore::saveVersion`, `readVersion`, and `exportPackage` in
 `src/worldproject/world-project-store.cpp`.
 
-## Migration phases
+## Dependency order (not a schedule)
 
-0. **P0.1 in-game scratchpad:** JSON-laid-out multiline source editing and Run
-   over MapEditor, with source cap and live good/bad event proof. No project
-   persistence or engine API.
-1. **Project-backed script documents:** stable script IDs, hashed content,
-   working-copy save/reopen and immutable-version export through
-   `WorldProjectStore`; this requires the world-project spec and owner to agree
-   on content hashing and manifest representation before implementation.
-1a. **P0.2 project script open:** load a persisted working-copy script into
-   the existing scratchpad and run it in the same visible client. This is
-   proven on generation 1044; editing still does not persist back to the
-   project.
-1b. **P0.3 save the open script:** commit the edited scratchpad buffer through
-   `WorldProjectStore` with source-hash and project-head conflict checks. This
-   slice is not yet built or runtime-proven.
-2. **Full project workspace:** script tree, syntax-aware editing, save/revert,
-   diagnostics, API docs/completion, and safe run/stop/reload controls.
-3. **Versioned capabilities and sandbox lifecycle:** reviewed read-only
-   bindings, then owner-backed server/client operations and failure rollback.
-4. **Editor automation and sandwich-shop place:** atomic reversible edits and
-   end-to-end authoring through existing gameplay owners.
-
-### 2026-12-04 — P0.1 JSON-driven scratchpad is the next editor milestone
-
-Decision: put the first multiline Luau source surface inside the existing
-MapEditor, use a JSON layout and named `code_editor` terminal action, and call
-the already-owned `LuauRuntime::execute` for Run. Keep project persistence,
-game APIs, and world execution for later separately reviewed phases.
-
-Rationale: this puts editable code and its real runtime in the one game process
-using existing GUI, terminal, and Luau owners while the project-script storage
-contract is still being defined. The in-memory buffer is explicitly a
-milestone, not the final code editor or the Creator Studio acceptance.
-
-Evidence/context: pinned P0 build `game-dll-20261204T173050798662Z-31ca4c`, run
-`20261204_174051`, issue `issue-5534074d9309`.
-
-### 2026-12-04 — Add a repeatable scratchpad execution action
-
-Decision: add `code_editor run` as an alternate invocation of the open
-scratchpad's current buffer, routed through the existing `runSource` and
-`LuauRuntime::execute` owners.
-
-Rationale: the editor needs a repeatable host control for automation and
-runtime evidence. This does not replace the Run button, create another runtime,
-or claim source editing and visual acceptance.
-
-Evidence/context: issue `issue-5534074d9309`.
-
-### 2026-12-04 — Keep scratchpad presentation in hot-reload JSON
-
-Decision: require all scratchpad labels, geometry, colors, fonts, spacing, and
-caret/line-number styling to come from `config/gui/code-editor.json`, with the
-shared layout manager as the hot-reload owner. A missing required element is
-reported and omitted rather than replaced with feature-specific C++ GUI.
-
-Rationale: the shared GUI contract requires JSON-defined presentation, and
-Creator Studio edits must remain fixable in the running process. This keeps
-content/status as editor data while allowing the creator to correct layout and
-style without restarting `mimita.exe`.
-
-Evidence/context: GUI contract `docs/specs/gui/guiv2.md`; goal issue
-`issue-5534074d9309`.
+1. Resolve project identity and revision ownership in WorldProjectStore.
+2. Keep scripts as project-relative source with stable identity, metadata, hashes, and import/export lineage.
+3. Validate source and registered capabilities, compile a candidate, and activate it at the next safe boundary while retaining the prior revision.
+4. Expose new C++ behavior only through reviewed registrations that generate bindings, docs, completion, and evidence metadata.
+5. Prove the complete workflow through visible game behavior and owner events, including save, reload, fork, conflict recovery, and human review.
 
 ### 2026-12-07 — Make the project folder the shared creator workspace
 
@@ -843,3 +480,4 @@ implementation work tracked by the linked issues.
 - [NPC dialogue and shops](../creators/npc-dialogue-and-shop.md)
 - [Actor chat](../npc-behavior/actor-chat-and-emotion.md)
 - [RPG profiles](../data-saving/rpg-world-profile-sync.md)
+

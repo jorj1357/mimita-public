@@ -177,6 +177,13 @@ RpgProfileState RpgProfileStore::snapshot() const
     return state_;
 }
 
+bool RpgProfileStore::ownsItem(const std::string& itemId) const
+{
+    if (itemId.empty()) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    return state_.items.find(itemId) != state_.items.end();
+}
+
 bool RpgProfileStore::setGold(int64_t value)
 {
     if (value < 0 || value > kMaxTestValue) return false;

@@ -74,6 +74,32 @@ namespace MimitaNet {
 
 namespace {
 
+// R-REWARD-VISUAL-01: one presentation-only collection effect. Every client
+// runs this from the authoritative kill event; it changes no reward state.
+void spawnRpgRewardEffect(const glm::vec3& position)
+{
+    auto& effects = EffectPartSystem::instance();
+    for (int i = 0; i < 3; ++i) {
+        EffectPart beam{};
+        beam.position = position + glm::vec3(0.0f, 0.25f + 0.35f * (float)i, 0.0f);
+        beam.endPosition = beam.position + glm::vec3(0.0f, 2.4f, 0.0f);
+        beam.color = glm::vec3(1.0f, 0.82f, 0.22f);
+        beam.endColor = glm::vec3(1.0f, 0.55f, 0.08f);
+        beam.useEndColor = true;
+        beam.beam = true;
+        beam.thickness = 0.09f;
+        beam.endThickness = 0.02f;
+        beam.lifetime = 0.55f;
+        beam.maxLifetime = 0.55f;
+        beam.alpha = 0.95f;
+        beam.endAlpha = 0.0f;
+        beam.useEndAlpha = true;
+        beam.replayType = "rpg_reward";
+        beam.label = "rpg.reward";
+        effects.spawn(beam);
+    }
+}
+
 std::string chatUtcNow()
 {
     const std::time_t now = std::chrono::system_clock::to_time_t(
@@ -2554,60 +2580,74 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             KillfeedManager::instance().onKill(
                 killerName, victimName, weaponDisplay, false,
                 kill->serverTick, eventKey);
-            // Immediate local reward for any authoritative kill credited to
-            // this player. The backend persistence notice may arrive later;
-            // this keeps Deathball/grenade/fire kills from feeling unrewarded.
-            if (ctx.localPlayerId != 0 && kill->killerId == ctx.localPlayerId &&
-                kill->killerId != kill->victimId) {
-                const uint8_t rewardKind =
-                    kill->victimEntityType == ENTITY_NPC ? 1 : 0;
-                RewardPopupSystem::instance().pushProgression(
-                    rewardKind, victimName, "", activeModeGoldPopupOverride());
+            // R-REWARD-VISUAL-01: the authoritative kill event drives one
+            // shared, presentation-only reward effect. Every client (killer,
+            // victim, observers) spawns it from the same server position.
+            // Persistence is owned by PACKET_RPG_REWARD below.
+            if (kill->victimEntityType == ENTITY_NPC &&
+                (kill->rewardGold > 0 || kill->rewardXp > 0)) {
+                spawnRpgRewardEffect(glm::vec3(kill->victimX, kill->victimY,
+                                              kill->victimZ));
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::General, StructuredLevel::Important,
-                    "kill.reward.local", std::to_string(kill->eventId),
-                    "local killer received immediate reward popup",
-                    kill->serverTick,
-                    nlohmann::json{{"killer", kill->killerId},
+                    "rpg.reward.effect", std::to_string(kill->eventId),
+                    "replicated reward collection effect spawned", kill->serverTick,
+                    nlohmann::json{{"kill_event_id", kill->eventId},
                                    {"victim", kill->victimId},
-                                   {"victim_is_npc",
-                                    kill->victimEntityType == ENTITY_NPC},
-                                   {"weapon", weaponDisplay}});
-
-                // Persist the server-authored RPG reward on the credited
-                // client. The server decided the amount; the client only
-                // applies it to its world profile and saves immediately.
-                const int32_t rewardGold = std::max<int32_t>(0, kill->rewardGold);
-                const int32_t rewardXp = std::max<int32_t>(0, kill->rewardXp);
-                if (rewardGold > 0 || rewardXp > 0) {
-                    auto& store = RpgProfileStore::instance();
-                    const bool goldApplied = rewardGold > 0 && store.addGold(rewardGold);
-                    const bool xpApplied = rewardXp > 0 && store.addXp(rewardXp);
-                    const uint64_t operation = store.enqueueSave();
-                    const auto profile = store.snapshot();
-                    StructuredLogger::instance().writeEvent(
-                        StructuredCategory::General, StructuredLevel::Important,
-                        "rpg.reward.applied", std::to_string(kill->eventId),
-                        "server-confirmed kill reward applied to the world profile",
-                        kill->serverTick,
-                        nlohmann::json{{"event_id", kill->eventId},
-                                       {"victim", kill->victimId},
-                                       {"gold", rewardGold},
-                                       {"xp", rewardXp},
-                                       {"gold_applied", goldApplied},
-                                       {"xp_applied", xpApplied},
-                                       {"revision", profile.revision},
-                                       {"gold_total", profile.gold},
-                                       {"xp_total", profile.xp},
-                                       {"operation_id", operation}},
-                        __FILE__, __LINE__, __FUNCTION__);
-                }
+                                   {"gold", kill->rewardGold},
+                                   {"xp", kill->rewardXp},
+                                   {"local_player", ctx.localPlayerId}});
             }
             Debug::log(Debug::Category::Networking,
                 "[KILL EVENT RX] killer=%s kind=%u victim=%s kind=%u weapon=%s tick=%u event=%u\n",
                 killerName.c_str(), (unsigned)kill->killerEntityType,
                 victimName.c_str(), (unsigned)kill->victimEntityType,
                 weaponDisplay.c_str(), kill->serverTick, kill->eventId);
+        }
+        else if (header->type == PACKET_RPG_REWARD &&
+                 bytes >= (int)sizeof(RpgRewardPacket))
+        {
+            const RpgRewardPacket* reward =
+                reinterpret_cast<const RpgRewardPacket*>(buffer);
+            if (!mpAcceptReliableEventOnce(ctx, reward->eventId,
+                                           reward->eventSessionId))
+                return;
+            // R-REWARD-SHARE-01: apply only this player's server-decided share,
+            // exactly once. The reliable-event dedupe above already rejects a
+            // replayed event id.
+            if (ctx.localPlayerId != 0 &&
+                reward->creditedPlayerId == ctx.localPlayerId) {
+                const int32_t rewardGold = std::max<int32_t>(0, reward->gold);
+                const int32_t rewardXp = std::max<int32_t>(0, reward->xp);
+                auto& store = RpgProfileStore::instance();
+                const bool goldApplied = rewardGold > 0 && store.addGold(rewardGold);
+                const bool xpApplied = rewardXp > 0 && store.addXp(rewardXp);
+                const uint64_t operation = store.enqueueSave();
+                const auto profile = store.snapshot();
+                RewardPopupSystem::instance().pushProgression(
+                    reward->victimEntityType == ENTITY_NPC ? 1 : 0,
+                    "NPC-" + std::to_string(reward->victimId), "",
+                    activeModeGoldPopupOverride());
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.reward.applied", std::to_string(reward->eventId),
+                    "server-confirmed damage-share reward applied to the world profile",
+                    reward->serverTick,
+                    nlohmann::json{{"event_id", reward->eventId},
+                                   {"kill_event_id", reward->killEventId},
+                                   {"victim", reward->victimId},
+                                   {"damage", reward->damage},
+                                   {"total_damage", reward->totalDamage},
+                                   {"gold", rewardGold},
+                                   {"xp", rewardXp},
+                                   {"gold_applied", goldApplied},
+                                   {"xp_applied", xpApplied},
+                                   {"revision", profile.revision},
+                                   {"gold_total", profile.gold},
+                                   {"xp_total", profile.xp},
+                                   {"operation_id", operation}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
         }
         else if (header->type == PACKET_PROGRESSION_EVENT &&
                  bytes >= (int)sizeof(ProgressionEventPacket))

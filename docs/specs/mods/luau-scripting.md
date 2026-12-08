@@ -48,7 +48,8 @@ Does:
 Does not:
 
 - expose arbitrary C++ functions or enable authored gameplay scripts before
-  the capability registry, authority, and per-context budgets are reviewed;
+  the reviewed capability registry, authority, and host-safety contract are
+  in place;
 - allow network, filesystem, OS, process, environment, or secret access;
 - let an unreviewed script call replace networking, collision, damage,
   movement, profile, anti-cheat, or anti-cheat-relevant authority;
@@ -56,10 +57,13 @@ Does not:
 - grant untrusted client scripts host access, secrets, or authority over shared
   world state.
 
-How C++ source editing and new native capability creation work is an open
-design decision. This spec requires the engine to be inspectable and forkable;
-it does not treat an untrusted Luau call as permission to execute arbitrary
-native code.
+New C++ functions become callable through explicit, reviewed capability
+registrations. Each registration generates its Luau binding, API docs, and
+completion from the same declaration. The engine source remains inspectable,
+editable, and forkable; an untrusted Luau call cannot execute arbitrary native
+code or reflect over C++ symbols. Sub-second C++ source editing is a separate
+hot-module program and a top priority after Luau; it is not part of the Luau v1
+delivery.
 
 ## Spec as a magic wand
 
@@ -81,13 +85,17 @@ many actions, including spawn/remove, damage, knockback, environment changes,
 UI notifications, sound, and authored behavior. Each action routes through the
 single owner for physics, contact, combat, UI, audio, networking, or persistence.
 
-Scripts live in their own project folder and declare their target kind and
-selection rule. One script may bind to every matching NPC, actor, object, or
-other group; creators may narrow the selection to chosen instances. The same
-script may respond to events or run for selected targets each tick or every
-chosen number of ticks. Scheduling is authored in ticks, with seconds converted
-through the active server tick rate. The system does not clone a script onto
-each child it controls.
+Scripts live in their own project folder and declare their target kind,
+selection rule, events, cadence, and capabilities. Bindings are many-to-many:
+one script may bind to N matching kinds or instances, and one kind may run N
+scripts. Creators may narrow a script to chosen instances. The runtime does not
+clone a script onto each child it controls.
+
+A script may run on every fixed tick, every N ticks, or only on events. A
+creator loop such as `while true do wait(0.1) end` runs as a coroutine that
+yields for the corresponding number of ticks (6 at 60 Hz). The editor shows
+both seconds and ticks. A script that does not yield inside its per-tick budget
+is interrupted and disabled loudly; it cannot stall the server.
 
 Authored numeric values are preserved as written, including very large, very
 small, negative, and expression-derived values. The engine does not silently
@@ -95,7 +103,11 @@ clamp a gameplay or physical value to an editor-selected range. Simulation
 results follow the selected engine model, and diagnostics identify invalid or
 non-finite values at their owner rather than substituting a different value.
 Operational failures and measured machine-specific limits belong in evidence
-and issue records; they do not redefine the authored target.
+and issue records; they do not redefine the authored target. Invalid or
+non-finite results are contained at the affected entity or script: that body is
+disabled, one event names the authored value and owner, the rest of the session
+continues, and the creator can restore the baseline. The authored number is not
+replaced with a clamped value.
 
 Simulation-facing work uses game ticks as its stable ordering unit. Script
 authors may express waits in ticks or seconds; the runtime maps seconds through
@@ -123,6 +135,10 @@ step. Runtime views include prints, warnings, script activity, network events,
 and creator-selected values. The last valid script revision remains visible
 and identifiable after a rejected revision.
 
+The editor and runtime expose an in-game feedback/issue action that creates a
+repo issue with project, script, revision, and diagnostics and notifies the
+configured Discord/site channel. It is rate-limited and never includes secrets.
+
 The server owns authoritative shared gameplay. Client scripts are sandboxed
 and own local presentation. Shared state changes from server scripts flow
 through the same validated operation path used by common game systems. The
@@ -133,8 +149,8 @@ Live project collaboration compares exact project and script hashes before
 applying edits. A mismatch identifies the differing paths and hashes and
 offers a fork/merge or version-selection path. Conflict policy, offline
 content recovery, and world-specific voting/admin overrides are owned by the
-project and distribution contracts; latency does not determine whose edit
-wins.
+project and distribution contracts and tracked by a separate specification or
+issue; latency does not determine whose edit wins.
 
 ## Evidence contract
 
@@ -152,28 +168,6 @@ Bounded events (edge/1 Hz), common envelope.
 | `luau.script.stopped` | disabled/world unloaded | `world_id`, `script_id`, `reason`, `tick` | clean teardown |
 | `luau.world.disabled` | world plays with scripts off | `world_id`, `script_count`, `reason` | scripts are never required to boot |
 
-### P0 in-process harness events
-
-The terminal harness proves dependency and execution only. It has no world,
-gameplay, or engine API capability. Its bounded edge events use the normal
-event envelope plus these fields:
-
-| Good event | When | Fields |
-|---|---|---|
-| `luau.runtime.compile.succeeded` | source compiled in the game generation | `source_bytes`, `memory_limit_bytes` |
-| `luau.runtime.execution.succeeded` | sandboxed chunk returned successfully | `source_bytes`, `memory_bytes`, `safepoints` |
-
-| Bad event | When | Fields |
-|---|---|---|
-| `luau.runtime.compile.failed` | malformed or oversized source was rejected | `source_bytes`, `reason`, `message` |
-| `luau.runtime.execution.failed` | VM allocation or execution failed | `source_bytes`, `reason`, `message`, `safepoints` |
-
-The in-game `luau_eval` command runs one source string with no registered engine
-bindings, an 8 MiB VM allocator cap, a 100,000 VM safepoint limit, and a 256
-KiB source cap. The safepoint count is a bounded-work guard, not a real-time
-guarantee; gameplay scripts require a fixed-tick scheduler and measured
-tick-time enforcement before they can be enabled.
-
 ### Bad events
 
 | Event | When | Fields | Means |
@@ -189,46 +183,10 @@ tick-time enforcement before they can be enabled.
 
 ### Accuracy indicators
 
-- Script phase p50/p95 ms per server tick, sampled; p95 within budget.
-- Memory per context and peak within cap; no growth across a 10-minute run.
-- Zero `luau.authority.attempt` successes and zero client state writes in any
-  test, including a deliberately hostile script corpus.
-- Trigger event → script call latency ≤ 1 server tick; measured distribution.
-- Reload applies at the next boundary; no script observes two versions in one
-  tick.
-- Game and world start successfully with every script removed or broken.
-
-## Current state (facts)
-
-- Luau `0.748` is pinned as submodule commit
-  `3d91c9d5c280c95bfc4be63aac46012cf861d394`. Only its Common, Ast, Bytecode,
-  Compiler, and VM translation units are assigned to the replaceable game
-  generation; CLI, Analyzer, and CodeGen remain excluded.
-- P0 build `game-dll-20261204T173050798662Z-31ca4c` published generation 1030
-  (DLL SHA256 `77ee915ec611310e41de93d98fb4b8d5e484e9fe382a02593a26a9fb0ebfd15a`).
-  Root-dev-loop run `20261204_174051` recorded a successful `return 1 + 2`,
-  malformed-source failure, and infinite-loop interruption at 100,001 against
-  the 100,000 safepoint limit. See
-  `logs/2026-12-04/20261204_174051/client-01/events.jsonl` and verified proof
-  `task-proof-f063b20b7621`.
-- The harness creates a fresh state per `execute` call, opens Luau libraries,
-  applies Luau sandboxing, and exposes no game bindings. The run did not verify
-  immutable global isolation, memory-cap exhaustion, compiler binary growth,
-  same-PID DLL state transfer, world API authority, or a gameplay scheduler.
-  The test-run startup also failed its seated-player readiness check; its idle
-  performance windows do not meet Creator Studio workload acceptance.
-- `rpg.md` states the intent: sandboxed embedded interpreter (Luau candidate),
-  server scripts authoritative, client scripts presentation-only, trigger
-  volumes fire `onTouch`/`onLeave` on the server tick, downloaded/shared scripts
-  run only after explicit signed approval, no network/secrets/outside writes.
-- `rpg-vertical-plan.md` previously marked slice 7 as awaiting product approval;
-  the user's 2026-12-04 choice resolves that direction gate. The dependency
-  build spike is proven for the P0 harness; owner review and sandbox acceptance
-  for world APIs remain open.
-- World projects already forbid executing downloaded executables and keep
-  packages as validated data (`world-projects.md` §3).
-- The fixed 60 Hz server tick and the current network packet-size limit are hard
-  constraints; scripts must not add per-frame snapshot payloads.
+- Authority attempts and client writes never succeed.
+- Event delivery and script activation are deterministic at declared tick boundaries.
+- Execution cost, memory use, and trigger evaluation are measured and reported to the implementation issue; measured values do not cap authored gameplay values.
+- The game and world remain usable when a script fails or is removed.
 
 ## Terms
 
@@ -238,7 +196,7 @@ tick-time enforcement before they can be enabled.
 - **Capability manifest**: the explicit list of APIs a script may call.
 - **Trigger volume**: an authored world volume that fires touch/leave/interact.
 - **Op**: a queued, validated server mutation requested by a script.
-- **Sandbox host**: the embedded interpreter with memory/instruction/time caps.
+- **Sandbox host**: an isolated interpreter with host-safety containment and observable failure behavior.
 
 ## Design
 
@@ -248,12 +206,12 @@ tick-time enforcement before they can be enabled.
   from source rather than downloaded at runtime. The immutable, signed tag
   resolves to commit
   `3d91c9d5c280c95bfc4be63aac46012cf861d394` (`git ls-remote` verified
-  2026-12-04). Treat that full commit as the P0 dependency pin.
+  2026-12-04). Treat that full commit as the pinned interpreter source.
 - Upstream uses the MIT license and requests user-facing product attribution.
   Carry the license and attribution with the dependency before redistribution.
 - The VM supports the required C API and sandbox helpers. The embedder must
-  freeze shared globals/builtins, isolate each script environment, interrupt
-  over-budget scripts, and measure script memory; relying on language defaults
+  freeze shared globals/builtins, isolate each script environment, contain
+  unsafe execution, and make failure visible; relying on language defaults
   alone is not sufficient.
 - Initially disable native code generation for authored scripts. Establish
   correctness, authority, memory, interruption, reload, and performance proof
@@ -263,9 +221,10 @@ tick-time enforcement before they can be enabled.
   deterministic order (manifest order), and run `onWorldLoad` if defined.
 - On live edit: validate the new revision, then swap at a fixed-tick boundary;
   the old sandbox is destroyed after its current call returns.
-- On unload/disable: call `onWorldUnload` with a bounded timeout, then destroy.
-- A script that fails validation or exceeds a cap is skipped; the world still
-  loads and reports one event. Scripts are never a boot dependency.
+- On unload/disable: call `onWorldUnload` while preserving host safety, then
+  destroy the script context.
+- A script that fails validation or threatens host safety is contained and
+  reported; the world still loads. Scripts are never a boot dependency.
 
 ### Same-PID game-generation state transfer
 
@@ -395,7 +354,7 @@ whole; every accepted spawn, attack, and reward still produces evidence from
 its authoritative owner. Run compatibility checks against the built-in
 templates and community additions supported by the declared API version. A
 package test pass proves compatibility for that version pair only; it does not
-prove balance, visual quality, multiplayer scale, or 240 FPS.
+prove balance, visual quality, multiplayer scale, or the machine-specific operating envelope.
 
 Weapon and special-effect authoring follows the same boundary. Scripts may
 compose registered weapon actions and existing effect/recipe IDs through their
@@ -447,8 +406,8 @@ Bad events: `code_editor.live_reload.rejected`, `luau.api.denied`,
 prior active script and authoritative state.
 
 Falsifier: a script can call an unregistered function, writes protected state,
-fails to activate within the budget after a valid save, or disrupts the
-configured gameplay tick budget.
+silently changes an authored value, or a valid revision fails to activate at its
+safe boundary without a visible failure reason.
 
 ### Server context
 
@@ -463,10 +422,11 @@ Exposed server API (capability-scoped, all validated):
 | API | Purpose | Authority |
 |---|---|---|
 | `world.get_time`, `world.get_weather` | read authored world clock and weather state | read-only |
-| `world.find_actors(filter)`, `world.get_actor(id)` | bounded queries | read-only, capped results |
-| `actor.apply_damage(target, amount, source)` | damage through the shared damage owner | validated, rate-limited |
-| `actor.heal`, `actor.set_speed_multiplier` (whitelist) | bounded actor changes | validated, capped |
-| `entity.spawn(definition, transform)`, `entity.remove(id)` | world entities via the physical/entity owner | validated, capped |
+| `world.find_actors(filter)`, `world.get_actor(id)` | owner-backed actor queries | read-only; query operating envelope is tracked by the implementation issue |
+| `actor.apply_damage(target, amount, source)` | damage through the shared damage owner | authorized; authored amount is not silently clamped |
+| `actor.heal`, `actor.set_speed_multiplier` (whitelist) | actor changes through shared owners | authorized; authored values are not silently clamped |
+| `entity.spawn(definition, transform)`, `entity.remove(id)` | world entities via the physical/entity owner | owner-authorized; authored physical values are not silently clamped |
+| `world.spawn_part(spec)`, `world.remove_part(id)`, `part.set_physics(id, props)` | runtime part through the physical/entity owner | server-authoritative; raw density/friction/restitution/damping/gravity; entity-level containment |
 | `actor.play_action(actor, action_id, phase)` | request an authored action/phase | server-owned action evaluator, validates ids |
 | `actor.set_phase_tint(actor, phase, material_or_color)` | presentation tint of a phase | visual only, never damage |
 | `trigger.on(event, fn)` | receive volume events | registration only |
@@ -476,20 +436,38 @@ Exposed server API (capability-scoped, all validated):
 | `inventory.combine(player, recipe_id, ingredient_counts, event_id)` | validate a configured recipe and atomically consume ingredients/create the result through the existing RPG profile owner | server-authorized, bounded ingredient counts, idempotent event ID; requires an owner extension if no existing transaction supports it |
 | `profile.grant_currency(player, amount, event_id)` | reward money for an accepted authored order through one idempotent profile transaction | server-only, bounded amount, duplicate event ID applies once |
 | `actor.say(actor, text, voice_preset_id)` | submit sanitized authored dialogue to the common actor-chat owner; optional preset uses the voice-generation owner | server-only, phrase/preset validated, rate-limited, fixed-tick call queues work rather than synthesizing audio |
-| `ui.notify(player, text)` | presentation hint | text-sanitized, rate-limited |
-| `log.info(fmt, ...)` | bounded diagnostics | rate-limited |
+| `ui.notify(player, text)` | presentation hint | text-sanitized; host-safety behavior is issue-owned |
+| `log.info(fmt, ...)` | diagnostics | categorized and observable |
 
 Everything else (network, filesystem, OS, environment, sockets, process,
 arbitrary memory, reflection into the engine) is denied and reported.
 
-The four added capabilities are the intended minimum composition surface for
-the sandwich-shop acceptance world. `npc.request_goal` binds the existing NPC
+The listed capabilities are examples of the shared composition surface, not a
+limit on what creators can author. `npc.request_goal` binds the existing NPC
 goal/navigation owner; the two profile operations must use the same
 server-authoritative profile transaction and order idempotency; `actor.say`
 binds the actor-chat and optional TTS owners. No capability may modify profile,
 navigation, or actor-chat implementation state directly. If an owner cannot
 currently perform an operation, add the narrow generic operation to that owner
 and expose only its validated request shape to Luau.
+
+### Physics parts and deformation
+
+`world.spawn_part(spec)` and `world.remove_part(id)` create and remove runtime
+parts through the physical-entity owner. Shapes are box, sphere, cylinder,
+cone, wedge (the watertight triangle primitive), and profile. The spec carries
+raw density (mass derives from it), friction, restitution, linear/angular
+damping, gravity scale, collision, and anchored/kinematic. Presets are authored
+values, not limits; negative and extremely large values reach the owner
+unchanged. Deformation is off by default and enabled per project or mode; when
+enabled it reuses the impact/destructible geometry. Spawn, remove, and physics
+are server-authoritative; clients may predict presentation and reconcile
+through the networking owner. A non-finite or destabilizing body is contained at
+the entity (disabled plus one event) while the session continues.
+
+Touch/contact on authored or runtime parts uses the same `on_touch` path as
+volumes; the server evaluates contact on the fixed tick with no per-frame scene
+scan.
 
 ### Client context
 
@@ -524,27 +502,33 @@ a player action.
   capability requires re-approval.
 - No script may read secrets, tokens, or files outside its project's
   content-addressed data.
+- Reusable scripts, models, sounds, and other assets are world-project
+  dependencies with provenance; the public library is that dependency surface,
+  not a separate package format.
 
 ### Budgets and failure isolation
 
-Proposed (tune in review):
+The scripting host isolates code from operating-system resources, secrets,
+processes, sockets, and other scripts' private state. It can interrupt and
+contain a script that threatens host or simulation safety, report the source
+and reason, and keep unrelated scripts and the world usable. These are
+host-safety requirements, not numeric authoring limits.
 
-- Server script phase p95 ≤ 2 ms per tick across all scripts; per-script soft cap
-  and a hard per-call timeout (for example 5 ms) after which the script is
-  stopped and `script.hung` fires.
-- Memory: ≤ 64 MB per context, ≤ 128 MB for all scripts; instruction count
-  capped per call; allocation churn measured.
-- Calls per tick per script capped (for example 10k instructions/1k API calls);
-  exceeding is `budget_exceeded`, not a tick stall.
-- A script failure stops only that script; other scripts and the world continue.
-- Client script frame cost included in the existing client frame budget; over
-  budget disables the script for the session with one event.
+Gameplay and physical values are not clamped by a default range. The owner
+receives the authored value and either applies it according to its simulation
+model or reports an explicit failure; it never silently substitutes another
+value. Measured CPU, memory, instruction, call-rate, and latency operating
+envelopes, including safety trip points, are maintained in implementation
+issues and evidence reports rather than as fixed product budgets in this spec.
+The host schedules and balances script work so creators do not feel a fixed
+user-facing limit; a bad body is contained at the entity (disabled, one event,
+baseline restore) rather than crashing the session.
 
 ## Ordering / authority / ownership
 
 | Concern | Owner |
 |---|---|
-| interpreter build and sandbox caps | scripting host (this spec) |
+| interpreter build, host isolation, and failure containment | scripting host (this spec) |
 | world/package identity and hashes | world projects |
 | damage/health | combat owner (script calls the shared API) |
 | entities and physics | entity/physical owners |
@@ -558,21 +542,20 @@ Proposed (tune in review):
 - Compile/load error: skip script, one `script.failed`, continue.
 - Runtime error in a callback: abort that call, report, keep the script for
   later calls only if the error is recoverable; otherwise disable it.
-- Timeout/hang: stop the call, disable the script, report; the tick is protected.
-- Memory/instruction cap: disable, report, free the sandbox.
+- A host-safety failure: interrupt and isolate the affected script, report the
+  source and reason, and preserve the world and unrelated scripts.
 - Authority attempt: denied, reported, never applied; repeated attempts may
   disable the script.
 - Unapproved shared script: never executed; world loads without it.
 - Interpreter unavailable/ABI mismatch: `world.disabled`, world still plays.
 
-## Performance budgets and evidence
+## Performance and operational evidence
 
-- Script phase timing and p95 from the existing server tick window; per-script
-  cost aggregated (1 Hz), not per call.
-- Memory sampled; leak check over 10 minutes.
-- Trigger volume evaluation measured against the existing contact/query cost.
-- No new per-frame replication: script-driven changes travel through existing
-  entity/actor replication with its existing budgets.
+Record script-phase duration and distribution, per-script CPU and memory use,
+trigger evaluation cost, and effects on tick/frame/network behavior. Aggregate
+measurements at the runtime's diagnostic cadence and attach the resulting
+operating envelope to its implementation issue. Script-driven changes travel
+through the existing entity/actor replication owner.
 
 ## Acceptance
 
@@ -595,36 +578,25 @@ Proposed (tune in review):
    deliberately failing batch leaves the project hash and revision unchanged.
 8. Attempt to use editor automation on an unselected project and to access a
    path, network, process, or profile API; verify denial and no data change.
+9. One script bound to the goblin kind changes every goblin on live save; a
+   second script bound to the same kind composes without cloning.
+10. A touch part spawns a raw-density part with editable friction and
+    restitution; a bad value disables only that body and the session continues.
+11. A runtime error repeats in-game and in the editor with file and line; the
+    last valid revision stays active.
+12. An external file edit activates at the next safe tick.
 
-## History: attempts and related regressions
+## Implementation evidence and measured operating limits
 
-- The RPG plan deferred scripting to last and gated it.
-- Before generation 1030 no Luau compiler/VM was linked into MiMITA. The P0
-  harness now compiles and runs one bounded source string per invocation, but
-  does not provide a code editor or project/world script behavior.
+The linked implementation issue owns build/runtime status, sandbox validation results, and measured CPU, memory, instruction, call-rate, and latency envelopes. These records do not redefine the desired behavior or clamp authored gameplay values. Project and profile state remain owned by their existing systems.
 
-## Engineering decisions tracked in the RPG issue
-
-The product outcome and requested capability categories are fixed by the RPG
-spec. `issue-f671d8d149fd` owns the implementation choices that remain:
-
-- Prove immutable globals, per-context isolation, memory/instruction limits,
-  interruption, and hostile-source containment before enabling each capability.
-- Choose operation-specific numeric bounds and scheduler budgets that preserve
-  fixed 60 Hz gameplay and the 240 FPS client target.
-- Define the approval/signing workflow for imported or shared scripts.
-- Keep player rewards/items in the profile owner and shared map/world flags in
-  the versioned project; each new state category names exactly one owner.
-
-These choices must satisfy the desired behavior above; they do not defer any
-listed API category from the spec.
 ## Review checklist
 
 - [ ] Read rpg.md §Scripting, rpg-vertical-plan.md slice 7, world-projects,
       world-overrides, profile sync, networking event contract.
 - [ ] Confirm no API can reach network/files/OS/secrets.
 - [ ] Confirm the server script phase cannot interleave with gameplay iteration.
-- [ ] Confirm budgets protect the 60 Hz tick and the client frame.
+- [ ] Record measured operating envelopes and host-safety evidence in the implementation issue.
 - [ ] Confirm approval UX and hashing.
 - [ ] User-selected Luau direction and dependency approval are recorded
       separately; no arbitrary C++ reflection or unsafe API access is possible.
@@ -634,9 +606,12 @@ listed API category from the spec.
 Project Lua composes NPC decisions and attacks, weapon/effect combinations,
 spawn rules, teleport requests, environment settings (fog, rain, ambient color,
 day/night), nearby sounds, block creation/removal, damage, knockback, and item
-grants on touch or interaction. Every call resolves a reviewed, versioned
-generic capability in its existing C++ owner. A missing capability is added
-once to that owner; new content combinations then need no per-content C++ code.
+grants on touch or interaction. Runtime parts support box, sphere, cylinder,
+cone, wedge (triangle), and profile shapes with raw density, friction,
+restitution, damping, and gravity; deformation is opt-in and reuses the
+destructible owner. Every call resolves a reviewed, versioned generic capability
+in its existing C++ owner. A missing capability is added once to that owner; new
+content combinations then need no per-content C++ code.
 
 Saving a script activates the next valid project revision as close to zero
 latency as the system can safely achieve. Script edits do not trigger native
@@ -652,6 +627,35 @@ The implementation issue owns phase order, current source paths, build and
 runtime status, unresolved API/security decisions, and measured reload latency.
 Every capability above remains part of this target independent of issue order.
 ## Decision log
+
+### 2026-12-08 — Creator contract: many-to-many bindings, coroutine waits, raw physics, separate programs
+
+Decision: scripts bind many-to-many to kinds and instances, live in their own
+project folder, and declare targets, events, cadence, and capabilities; a kind
+may run N scripts and a script may target N kinds. Scripts may run every fixed
+tick, every N ticks, or on events, and `while true do wait(seconds) end` is a
+coroutine that yields N ticks; ticks are the internal unit and seconds are shown
+to the creator. Authored numeric and physical values are unrestricted and
+unclamped; invalid results are contained at the affected entity (disabled, one
+loud event, baseline restore) while the session continues. The host schedules
+and balances script work so creators do not feel a fixed user-facing limit.
+Runtime parts support box, sphere, cylinder, cone, wedge (triangle), and profile
+with raw density, friction, restitution, damping, and gravity; deformation is
+off by default and opt-in. The public library is the world-project dependency
+surface (scripts, models, sounds, and other assets) with provenance. An in-game
+feedback/issue action routes to the repo and the configured Discord/site
+channel. Sub-second C++ source editing is a separate later hot-module program,
+not part of Luau v1. Collaboration conflict policy, voting, and decentralized
+sync are a separate specification/issue.
+
+Rationale: the user wants one shared script per kind rather than per-instance
+copies, creator-chosen scheduling with ticks as the truth, unrestricted
+authoring to find real limits, strong physics composition, and a feedback loop
+that turns missing capabilities into issues. Keeping C++ hot-editing and
+collaboration as separate programs keeps the first Luau delivery shippable.
+
+Evidence/context: user contexts `ctx-24f4ce201a71` and `ctx-c74d3f8766f7`;
+issue `issue-5534074d9309`.
 
 ### 2026-12-08 — Luau authors complete games through a visible shared engine
 
@@ -709,28 +713,13 @@ specification, not implementation or runtime proof.
   [C API](https://luau.org/api/), and
   [upstream README](https://github.com/luau-lang/luau).
   Context `ctx-5762bdd1075c`, issue `issue-5534074d9309`.
-- 2026-12-04 — Keep the first Luau execution surface as a sandboxed,
-  game-generation-owned terminal harness with no engine bindings. Rationale:
-  exercise the pinned compiler and VM inside `mimita.exe` before exposing
-  gameplay capabilities; cap source, VM memory, and VM safepoints. This is a
-  dependency/runtime proof stage, not the requested full code editor or world
-  scripting feature. Context `ctx-5762bdd1075c`, issue `issue-5534074d9309`.
-- 2026-12-04 — P0 harness built and exercised in generation 1030. Evidence:
-  successful arithmetic execution, malformed-source rejection, and an
-  infinite-loop interruption event in pinned run `20261204_174051`; build
-  `game-dll-20261204T173050798662Z-31ca4c`; proof
-  `task-proof-f063b20b7621`. This resolves build and basic execution only; it
-  does not pass sandbox/API, editor, state-transfer, or Creator Studio
-  workload gates. Context `ctx-5762bdd1075c`, issue
-  `issue-5534074d9309`.
 - 2026-12-07 — Keep performance-critical mechanisms in C++ and expose
   reviewed, versioned operations to Luau for NPC policy, weapon composition,
   and authored effects. Use event-triggered source reload and safe-boundary
   activation; JSON remains the owner for ordinary numeric tuning. New native
   operations need a C++ build; edits using registered operations need bytecode
   compilation only. Context `ctx-f83b660f8d0a`, issue
-  `issue-5534074d9309`. This is desired behavior; gameplay bindings and live
-  reload remain unproven.
+  `issue-5534074d9309`. This records the composition model; measured operating limits remain issue-owned.
 - 2026-12-08 — RPG scripts must compose the user-selected NPC, combat, item,
   environment, audio, and world-edit operations through reviewed generic APIs.
   Saving a valid file activates it as close to zero latency as safe; failures

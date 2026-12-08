@@ -171,6 +171,19 @@ struct ServerGamemodeState
     uint32_t stateVersion = 0;
     uint32_t spawnAnchorIndex = 0;
 
+    // R-REWARD-SHARE-01: server-confirmed player damage per NPC victim for one
+    // life. Keyed by victim entity id; transformEpoch changes on respawn, so a
+    // stale ledger is discarded instead of paying the previous life's damage.
+    struct NpcDamageShare
+    {
+        uint32_t transformEpoch = 0;
+        // One reward decision per victim life. A second kill call for the same
+        // life (duplicate lethal path) must not pay again.
+        bool paid = false;
+        std::unordered_map<uint32_t, int64_t> byPlayer;
+    };
+    std::unordered_map<uint32_t, NpcDamageShare> npcDamageShare;
+
     // ── FFA/TDM match mode fields ──────────────────────────────────
     // Match mode: "duel", "ffa", "tdm"
     std::string matchMode = "duel";
@@ -620,6 +633,14 @@ void serverGamemodeTick(SOCKET sock,
                     std::unordered_set<uint32_t>& npcIdsAlive,
                     uint32_t tick,
                     uint64_t& totalPacketsOut);
+
+// R-REWARD-SHARE-01: record one server-confirmed player hit on an NPC victim.
+// One owner for the contribution ledger; every existing NPC damage sink calls
+// this with the damage it actually applied. Non-player attackers are ignored.
+void serverRecordNpcDamageContribution(uint32_t victimNpcId,
+                                       uint32_t victimTransformEpoch,
+                                       uint32_t attackerPlayerId,
+                                       int64_t damage);
 
 // Single authoritative kill owner. Every lethal path calls this once. It
 // heals and credits a player killer, broadcasts exactly one reliable

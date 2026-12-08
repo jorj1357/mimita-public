@@ -507,6 +507,89 @@ the per-tick effect is presentation-only and is not a second health owner. A
 profile load must apply on the worker thread and never block the render or
 fixed-tick path.
 
+### Reward, shop, and upgrade rules (2026-12-08)
+
+Each rule names the owner, the good events, the bad events, and the numeric
+accuracy indicator. One visible quantity has one sampled source and one owner.
+
+**`R-REWARD-ZONE-01` — authored zone reward resolution** (`server-gamemode.cpp`
+kill owner, `server-npcs.cpp` snapshot rebuild)
+- A zone-spawned monster keeps its authored zone id on the authoritative server
+  record for its whole life, including across the per-tick snapshot rebuild.
+- On kill, gold/XP resolve to the zone's authored value when positive, else the
+  mode `npc_reward` value when positive, else the global default.
+- Good: `kill.reward` with `victim_zone` equal to the authored zone id and
+  `reward_gold`/`reward_xp` equal to that zone's authored numbers.
+- Bad: `victim_zone: ""` for a monster spawned by a `monster_zone`, or a kill
+  whose reward equals a different zone's authored value.
+- Number: reward values come only from `config/maps/<map>.json` monster zones;
+  a zone value of 0 inherits the configured fallback.
+
+**`R-REWARD-SHARE-01` — damage-proportional co-op rewards** (server reward
+ledger; `applyActorDamage` NPC branch, legacy NPC damage request, area-effect
+damage)
+- The server keeps a per-victim ledger of server-confirmed player damage,
+  keyed by the victim's transform epoch. A respawn changes the epoch and
+  discards the previous life's contributions.
+- Only player attackers contribute. NPC damage and self damage never pay.
+- On kill: `total = sum(contribution)`; each contributor receives
+  `floor(reward * contribution / total)`; the remainder goes to the largest
+  contributor (ties: lowest player id). The shares sum exactly to the reward.
+- Each contributor receives one reliable reward event with its own stable event
+  id. The client applies only its own share once and saves; a replayed event id
+  is ignored.
+- Good: `kill.reward.share` with `player`, `damage`, `fraction`, `gold`, `xp`,
+  `event_id`; client `rpg.reward.applied` with the same event id.
+- Bad: shares summing to more or less than the reward; a zero-damage player in
+  the share list; the same event id applied twice; a kill with no ledger entry
+  silently paying nobody (falls back to the credited killer at 100%).
+- Numbers: two contributors at 50/50 receive exactly 50% each; 100/0 pays the
+  sole contributor 100%; a kill with no recorded damage pays the credited
+  killer the full reward.
+
+**`R-REWARD-VISUAL-01` — replicated reward collection effect** (kill event
+consumer + `EffectPartSystem`)
+- The authoritative kill/reward event carries the victim position and the
+  awarded amount. Every client that receives it spawns the same presentation
+  effect at that position; the effect carries no reward or damage authority.
+- Good: `rpg.reward.effect` on each client with the kill event id.
+- Bad: the effect appears only for the killer, or a client changes reward state
+  from presentation code.
+
+**`R-SHOP-OPEN-01` — authored interaction opens the shop** (map interaction
+registry + `shop.open` action)
+- `grasslands` authors one press interaction on the shop counter. Activating it
+  opens the existing RPG profile/shop panel; no second UI system is created.
+- `X` and the panel Close button close it; closing releases cursor/input.
+- Good: `interaction.action.executed` with action `shop.open`, then
+  `rpg.shop.open` on the client; `rpg.shop.close` on close.
+- Bad: no prompt near the counter, a panel that opens without an interaction,
+  or input captured after close.
+
+**`R-UPGRADE-FULLAUTO-01` — full-auto revolver** (shared firing owner)
+- With profile item `upgrade_revolver_full_auto`, holding fire repeats revolver
+  shots at the authored cadence. Without it, one shot per press.
+- Good: `weapon.shot` count over a held interval equals cadence × time.
+- Bad: identical count with and without the item, or a client-only visual with
+  no server-accepted shots.
+
+**`R-UPGRADE-EXPLOSIVE-01` — explosive shotgun pellets** (server damage owner)
+- With profile item `upgrade_shotgun_explosive`, each accepted pellet hit
+  applies a small authored radial blast to enemies near the impact, using the
+  existing explosion damage owner. Without it, plain pellet damage.
+- Good: `weapon.explosion` with `weapon=shotgun`, `owner`, `radius`, and
+  affected target count for an explosive-shotgun hit.
+- Bad: a blast without the item, or no radial damage with it.
+
+**`R-UPGRADE-HOMING-01` — aim-steered homing rockets** (projectile owner)
+- With profile item `upgrade_rocket_homing`, holding fire steers the owner's
+  active rocket toward the current aim point at a bounded turn rate. Without
+  it, the rocket flies straight.
+- Good: `weapon.projectile.steer` with `owner`, `projectile`, and the turn
+  angle applied this tick, bounded by the authored turn rate.
+- Bad: steering without the item, steering faster than the authored rate, or
+  client-only position authority.
+
 ## Assumptions and Defaults
 
 - The RPG uses PvE exploration with optional casual PvP arenas; no open-world PvP.
@@ -561,3 +644,11 @@ Decision log (2026-12-08, user context `ctx-64d119723971`, tracker
   The generic one-per-interval persistent fallback must not add unknown-role
   actors beside the authored pool. Evidence: run `20261208_094924` showed both
   the correct goblin pool and the unwanted fallback before this rule.
+- **Reward, share, shop, and upgrade rule traces.** The 2026-12-08 rule table
+  above (`R-REWARD-ZONE-01`, `R-REWARD-SHARE-01`, `R-REWARD-VISUAL-01`,
+  `R-SHOP-OPEN-01`, `R-UPGRADE-FULLAUTO-01`, `R-UPGRADE-EXPLOSIVE-01`,
+  `R-UPGRADE-HOMING-01`) is the behavior contract for this slice. Rationale:
+  the RPG specs named the desired behavior but no rule id owned it, so no build
+  note, changelog, or source header could name the owning rule. Reference:
+  `issue-f671d8d149fd`, user context `ctx-85f3a299ec15`, tracker tasks
+  `rpg-rewards-and-shop` and `rpg-world-entry`.

@@ -336,6 +336,11 @@ void handleNpcDamageRequest(SOCKET sock, const char* buffer, int bytes,
 
     ServerNpc& target = npcIt->second;
     const int clamped = std::clamp((int)req->damage, 1, 200);
+    // R-REWARD-SHARE-01: this legacy request path is the multiplayer owner for
+    // client-confirmed NPC damage (melee / pellet batches), so it records the
+    // same contribution the shared contact sink does.
+    serverRecordNpcDamageContribution(target.entityId, target.transformEpoch,
+        req->header.playerId, clamped);
     target.health -= clamped;
     const bool killed = target.health <= 0;
     if (killed)
