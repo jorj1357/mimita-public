@@ -154,9 +154,12 @@ void tickVehicleWallRun(VehicleState& state, uint64_t tick)
     }
 
     VehicleInput input;
-    // Align on wheel drive first, then hold boost with no throttle: the loop
-    // acceptance is boost-only, and RocketSim derives throttle from boost.
-    input.throttle = aligning ? 1.0f : 0.0f;
+    // Align on wheel drive first, then hold boost. On a wall/ceiling the
+    // creator's case is throttle + boost up the surface, not boost-only: the
+    // wheels must stay loaded so the suspension can keep contact. Keep the
+    // boost-only behavior on the floor where the loop acceptance expects it.
+    const bool onWallSurface = state.upDotWorldUp < 0.5f;
+    input.throttle = (aligning || onWallSurface) ? 1.0f : 0.0f;
     input.clutch = 0.0f;
     input.steer = steer;
     input.boost = aligning ? 0.0f : 1.0f;

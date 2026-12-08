@@ -10,6 +10,7 @@
 */
 
 #include "network/multiplayer-context.h"
+#include "audio/audio.h"
 #include "npc/npc.h"
 #include "network/network-events.h"
 #include "game/socket-bridge-module.h"
@@ -2443,9 +2444,17 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             } else if (effect->effectId == DISASTER_WORLD_EFFECT_SNOW_BURST) {
                 color = glm::vec3(0.92f, 0.96f, 1.0f);
                 radius = 0.5f;
+            } else if (effect->effectId == DISASTER_WORLD_EFFECT_HEAL_PULSE) {
+                color = glm::vec3(0.25f, 1.0f, 0.55f);
+                radius = 0.35f;
             }
             EffectPartSystem::instance().spawnImpactSphereTick(
                 point, color, radius * std::max(0.1f, effect->scale));
+            if (effect->effectId == DISASTER_WORLD_EFFECT_HEAL_PULSE &&
+                (effect->flags & DISASTER_WORLD_EFFECT_FLAG_SOUND) != 0) {
+                playWorldSound("parry-success", point, 0.35f, 1.0f, 20.0f,
+                               AudioCategory::UI);
+            }
         }
         else if (header->type == PACKET_DISASTER_ENVIRONMENT &&
                  bytes >= (int)sizeof(DisasterEnvironmentPacket))
@@ -2564,6 +2573,35 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                                    {"victim_is_npc",
                                     kill->victimEntityType == ENTITY_NPC},
                                    {"weapon", weaponDisplay}});
+
+                // Persist the server-authored RPG reward on the credited
+                // client. The server decided the amount; the client only
+                // applies it to its world profile and saves immediately.
+                const int32_t rewardGold = std::max<int32_t>(0, kill->rewardGold);
+                const int32_t rewardXp = std::max<int32_t>(0, kill->rewardXp);
+                if (rewardGold > 0 || rewardXp > 0) {
+                    auto& store = RpgProfileStore::instance();
+                    const bool goldApplied = rewardGold > 0 && store.addGold(rewardGold);
+                    const bool xpApplied = rewardXp > 0 && store.addXp(rewardXp);
+                    const uint64_t operation = store.enqueueSave();
+                    const auto profile = store.snapshot();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::General, StructuredLevel::Important,
+                        "rpg.reward.applied", std::to_string(kill->eventId),
+                        "server-confirmed kill reward applied to the world profile",
+                        kill->serverTick,
+                        nlohmann::json{{"event_id", kill->eventId},
+                                       {"victim", kill->victimId},
+                                       {"gold", rewardGold},
+                                       {"xp", rewardXp},
+                                       {"gold_applied", goldApplied},
+                                       {"xp_applied", xpApplied},
+                                       {"revision", profile.revision},
+                                       {"gold_total", profile.gold},
+                                       {"xp_total", profile.xp},
+                                       {"operation_id", operation}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
             }
             Debug::log(Debug::Category::Networking,
                 "[KILL EVENT RX] killer=%s kind=%u victim=%s kind=%u weapon=%s tick=%u event=%u\n",

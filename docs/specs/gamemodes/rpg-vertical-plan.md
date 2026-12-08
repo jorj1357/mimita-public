@@ -9,7 +9,9 @@
 
 # RPG vertical — consolidated execution plan
 
-**Status:** Working plan (desired order of work, not a behavior contract).
+**Status:** Owner/spec index. `issue-f671d8d149fd` is the canonical
+implementation queue and dependency order; this document routes desired
+outcomes to owner specs and does not defer target behavior.
 **Tracker issue:** `issue-f671d8d149fd` (append-only discussion and evidence).
 **Author:** `rocket-rl-parity`, 2026-11-29. Companion to
 [`rpg.md`](rpg.md) (authoritative RPG direction) and the specs linked below.
@@ -19,11 +21,14 @@ relating to RPG" in one place. Before this file the plan was split across the
 tracker issue, `rpg.md`, `docs/specs/creators/monster-authoring.md`,
 `docs/specs/data-saving/rpg-world-profile-sync.md`, `docs/specs/world-projects/`,
 `docs/specs/entity-editor/`, and a 2026-11-29 handoff. This file is the single
-index and order; it does not replace those specs.
+owner index; it does not replace those specs. Current priority, task assignment,
+dependencies, source paths, and proof status live in the tracker issue so any
+available agent can claim the next unblocked task.
 
 ## How to use this file
 
-1. Pick the next unblocked slice from **Execution order**.
+1. Claim the next unblocked task in `issue-f671d8d149fd`; its dependency graph
+   is the current execution order.
 2. Read the owner spec(s) listed for that slice before editing code.
 3. Take an edit lease and record activity with `agent-coord.py`.
 4. Prove the slice with a pinned dev-loop run and its `events.jsonl`; a build is
@@ -76,7 +81,7 @@ fixed unless the user changes them.
    JSON remains appropriate for stable numeric configuration and asset
    references. Unapproved shared/downloaded scripts remain denied.
 
-## User-ask coverage check
+## Historical implementation snapshot (2026-11-29)
 
 Every phrase the user named, its owner, and current status.
 
@@ -265,7 +270,7 @@ compatibility suite for built-in templates and community additions before
 allowing a package into a shared session; incompatible content is rejected
 without replacing the last valid project revision.
 
-## Gaps to create specs/issues for
+## Historical gap snapshot (2026-11-29)
 
 Closed 2026-11-29 by `payload-contest-tech`:
 
@@ -301,26 +306,13 @@ Still open:
    and isolated harness work already have separate proof; do not repeat that
    as if it were the missing RPG integration.
 
-## Execution order (critical path)
+## Execution order
 
-```
-Slice 0 (data/authority)  ──┬── Slice 3 (interact/inventory/shop)
-                            └── Slice 4 (drop/pickup)
-Slice 1 (goblin spawn+look+death+reward)  ── needs Slice 0 for reward write
-Slice 2 (authoring: world/skybox/materials)  ── independent, parallel
-Slice 5 (NPC chat)  ── independent, parallel
-Slice 6 (surface footsteps)  ── depends on Slice 2 material ids
-Slice 7 (Luau capability layer)  ── incremental across slices after runtime and sandbox gates
-```
-
-Recommended first five, in order:
-1. Land slice 1 spawn wiring (unblocks all monster proof).
-2. Reconcile slice 0 path with the locked decision and prove save/reload.
-3. ~~Write the skybox, shop GUI, and materials specs (close the gaps).~~ Done
-   2026-11-29 by `payload-contest-tech`.
-4. Wire kill reward from slice 1 to slice 0 (gold/XP on death).
-5. Build drop/pickup (slice 4) on the physical object system.
-
+The live issue task graph is authoritative: `issue-f671d8d149fd`. It contains
+12 unowned tasks, task-specific owner-spec routes, and dependency edges. Claim
+the next unblocked task there; do not use the historical slices or recommended
+order in this document to decide current priority. All slices below describe
+the complete target and remain required unless the user changes scope.
 ## Proof model (applies to every slice)
 
 - One pinned dev-loop run per slice; inspect that run's `events.jsonl`.
@@ -337,6 +329,14 @@ Recommended first five, in order:
 - NPC chat exploration: `issue-761c7ed90bd5`
 
 ## Decision log
+
+- 2026-12-08 — Execute playable-first (user context `ctx-64d119723971`,
+  tracker `issue-f671d8d149fd`): `rpg-world-entry`, profile, grasslands, base
+  goblin combat, rewards and shop land before the full authoring tasks. Keep
+  all 12 tasks open. The 999-player task produces a headless load-harness
+  report and does not gate issue completion; rendered-client runs at 1, 2, 10
+  and 100 remain required. The Map Editor must consume the topmost UI hit
+  before scene picking so an open panel cannot pass clicks behind it.
 
 - 2026-12-07 — Reframe Luau as the reusable composition layer for RPG actors
   and encounters, not as a final feature after all other RPG work. Keep hot

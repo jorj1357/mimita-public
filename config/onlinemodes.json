@@ -211,6 +211,16 @@
       "teams": 2,
       "score_limit": 0,
       "max_players": 100
+    },
+    {
+      // Appended, never inserted (see the note above): the playable RPG mode.
+      "id": "rpg",
+      "gamemode_id": "rpg",
+      "name": "RPG - Grasslands",
+      "description": "Persistent PvE grasslands: fight authored goblins, earn gold and XP, grow a saved profile.",
+      "teams": 0,
+      "score_limit": 0,
+      "max_players": 100
     }
   ]
 }

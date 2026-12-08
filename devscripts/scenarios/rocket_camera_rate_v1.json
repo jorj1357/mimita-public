@@ -4,7 +4,7 @@
   "description": "Camera motion-budget probe. The car follows a sustained right turn then a sustained left turn. vehicle.camera.state records linear/relative/angular speed at 10 Hz; the scenario caps relative camera motion and angular turn so the view stays consistent instead of whipping.",
   "launch": {
     "launch_mode": 60,
-    "visibility": "headless",
+    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"
@@ -29,20 +29,103 @@
     {
       "id": "turn_right",
       "command": "vehicle_input",
-      "args": ["local", "0.7", "0", "0.7", "1", "0"],
+      "args": [
+        "local",
+        "0.7",
+        "0",
+        "0.7",
+        "1",
+        "0"
+      ],
       "delay_ms_after": 4000
     },
     {
       "id": "turn_left",
       "command": "vehicle_input",
-      "args": ["local", "0.7", "0", "-0.7", "1", "0"],
+      "args": [
+        "local",
+        "0.7",
+        "0",
+        "-0.7",
+        "1",
+        "0"
+      ],
       "delay_ms_after": 4000
     },
     {
       "id": "coast",
       "command": "vehicle_input",
-      "args": ["local", "0", "0", "0", "1", "0"],
-      "delay_ms_after": 1000
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "jump",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "jump_release",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 90
+    },
+    {
+      "id": "flip",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0.65",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "air_coast",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 900
     }
   ],
   "assertions": [
@@ -61,8 +144,20 @@
       "event": "vehicle.camera.state",
       "field": "angular_speed_deg_s",
       "value": 420.0
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "vehicle.camera.state",
+      "field": "air_pitch_abs_deg",
+      "value": 3.0
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "vehicle.camera.state",
+      "field": "surface_up_from_world_up_deg",
+      "value": 5.0
     }
   ],
   "timeout_seconds": 180,
-  "expected_behavior": "The chase camera never exceeds the configured relative-motion and angular budgets during sustained turns; collision snaps set relative_speed_mps to 0 and remain allowed."
+  "expected_behavior": "The chase camera never exceeds the configured relative-motion and angular budgets during sustained turns. An airborne flip produces non-zero air_pitch_abs_deg (the view pitches with the car) while surface_up stays world-up (no roll). Collision snaps may set collision_budget_bypass=true and remain allowed."
 }

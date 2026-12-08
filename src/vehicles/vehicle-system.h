@@ -159,6 +159,10 @@ private:
     bool pollLocalBallCam(const VehicleState& state, uint32_t tick);
     // D-pad-left freeplay pass edge latch, polled for the local driver.
     void pollLocalPass(const VehicleState& state, uint32_t tick);
+    // D-pad-down deterministic wall air-dribble reset, edge latched so every
+    // press fires exactly once and repeats identically.
+    void pollLocalAirDribble(const VehicleState& state, uint32_t tick);
+    void enterNearestLocalVehicle(uint32_t tick);
     // Exit-vehicle key (F) edge latch, polled for the local driver.
     void pollLocalVehicleKey(uint32_t tick);
 
@@ -168,12 +172,19 @@ public:
     bool hudCarAssistEnabled() const { return mHudCarAssist; }
     bool hudSpeedEnabled() const { return mHudSpeed; }
     bool exitPromptEnabled() const { return mExitPrompt; }
+    bool manualSeatEnterEnabled() const { return mManualSeatEnter; }
     void setHudCarAssistEnabled(bool on) { mHudCarAssist = on; }
     void setHudSpeedEnabled(bool on) { mHudSpeed = on; }
     void setExitPromptEnabled(bool on) { mExitPrompt = on; }
+    void setManualSeatEnterEnabled(bool on) { mManualSeatEnter = on; }
     static bool defaultHudCarAssist() { return false; }
     static bool defaultHudSpeed() { return false; }
     static bool defaultExitPrompt() { return false; }
+    // Console/test surfaces for the two profile-policy actions. They use the
+    // same code paths as the pad/key, so a scenario proves the effective
+    // policy instead of inspecting JSON.
+    bool attemptManualSeatEntry(uint32_t tick);
+    bool requestArenaAirDribble(uint32_t tick);
 
 private:
     void updateDrivetrain(VehicleState& state, const VehicleSpec& spec, float dt);
@@ -204,8 +215,12 @@ private:
     bool mPrevShiftDownKey = false;
     bool mPrevBallCamHeld = false;
     bool mPrevPassHeld = false;
+    bool mPrevAirDribbleHeld = false;
     bool mPrevVehicleKey = false;
     bool mHudCarAssist = false;
     bool mHudSpeed = false;
     bool mExitPrompt = false;
+    // Profile policy: F may enter the nearest car. RL profiles disable it so a
+    // stray press cannot unseat the freeplay driver. Exiting stays allowed.
+    bool mManualSeatEnter = true;
 };

@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "id": "rocket_air_dribble_v1",
+  "description": "D-pad-down deterministic wall air-dribble reset. The same command is issued twice; arena.air_dribble.setup must appear twice with the authored ball climb speed, the car on the same wall, and full boost, proving the reset repeats identically instead of drifting.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "setup_1",
+      "command": "vehicle_air_dribble",
+      "args": [],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "status_1",
+      "command": "ball_status",
+      "args": [],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "setup_2",
+      "command": "vehicle_air_dribble",
+      "args": [],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "status_2",
+      "command": "ball_status",
+      "args": [],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_count_at_least",
+      "event": "arena.air_dribble.setup",
+      "value": 2
+    },
+    {
+      "type": "event_field_all_between",
+      "event": "arena.air_dribble.setup",
+      "field": "ball_velocity_z",
+      "min": 4.5,
+      "max": 6.5
+    },
+    {
+      "type": "event_field_all_between",
+      "event": "arena.air_dribble.setup",
+      "field": "car_velocity_z",
+      "min": 4.0,
+      "max": 6.0
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "arena.air_dribble.setup",
+      "field": "boost_charge",
+      "value": 99.0
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "arena.air_dribble.setup",
+      "field": "ball_position_y",
+      "value": 39.7
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "Two D-pad-down presses produce two identical wall air-dribble setups: the ball rolls up the +Y wall at about 5.5 m/s with matching spin, the car is placed on the same wall at about 5 m/s with full boost, and the values do not drift between presses. The ball still owns its own contact solve after placement."
+}

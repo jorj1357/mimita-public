@@ -641,6 +641,66 @@ bounded `wait`, not by waking an idle agent.
 
 ## Tasks and directives
 
+### R-COORD-TASK-OWNER-01 — Expiring, versioned work ownership
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | issue and task assignment, claim, release, and handoff | coordination brain; `devscripts/agent_coord.py` | - | 2026-12-08 |
+
+An issue or task owner is a renewable work claim, not a permanent maintainer.
+Claims expire after 30 minutes without a successful coordinator heartbeat or
+command from that owner. Every coordinator command performs an expiry sweep;
+there is no separate timer process. A normal owner command renews the claim.
+An explicit agent session end releases that agent's claims immediately. A
+manual release sets the item back to unowned without closing it.
+
+Claims are per stable issue/task ID and keep an append-only version history.
+The first claimant is version 1 and displays the claimant's base identity.
+After expiry, release, or transfer, the next claimant receives version 2, then
+version 3, and so on. The display is `<agent>` for version 1 and `<agent> vN`
+for later versions. Never encode the version into the agent's identity or the
+stable issue/task ID.
+
+Each claim records the agent identity, coordinator session ID, model ID and
+reasoning effort when supplied, version, claimed/heartbeat/expiry timestamps in
+UTC ISO 8601, and the previous claim's terminal reason. An unknown model stays
+unknown; it is never inferred. Expiry records who expired, which version,
+expiry time, and which command observed it. Simultaneous claims use one atomic
+SQLite decision so only one next version can win.
+
+An expired owner does not complete the work. The issue/task remains open and
+unowned until claimed again, and its proof gate remains in force. Local PID
+absence alone is not a liveness check; expiry is based on the shared heartbeat
+deadline, not a claim that a remote process has stopped. File edit leases,
+build ownership, and live game processes retain their separate authorities.
+
+Numbers: default inactivity window 30 minutes; one active claim per item;
+version sequence has no gaps from rejected competing claims.
+
+Good events: `coord.issue.owner_claimed`, `coord.issue.owner_expired`,
+`coord.issue.owner_released`, `coord.task.owner_claimed`,
+`coord.task.owner_expired`, and `coord.task.owner_released` include item ID,
+agent/session/model metadata, version/display name, and UTC timestamps. A
+claim after expiry records the previous owner and the next version.
+
+Bad events: a claim remains active past its recorded deadline after a
+coordinator command; two agents receive the same version; expiry erases the
+previous owner/version; a released task is marked complete; or local PID
+absence alone expires a live remote claim.
+
+Falsifier: after advancing the clock beyond one claim deadline, any
+coordinator command fails to clear that owner and preserve its identity, or two
+concurrent claimers receive the same version.
+
+Pending: issue-91e3384b219b covers runtime proof and coordinator event source
+recognition.
+
+Decision (2026-12-08, user request recorded in `issue-91e3384b219b`): issue and
+task owners are temporary versioned claims. The next contributor takes the
+next version (`v2`, `v3`, ...), while the work item and all prior ownership
+history remain stable. Rationale: agent/model instances can disappear or vary;
+work must remain resumable by any available agent.
+
 Agents record the user instruction they received:
 
 ```text

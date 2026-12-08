@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # 2026-11-19
+# Rule: R-COORD-TASK-OWNER-01 — expiring, versioned issue/task ownership.
 """Shared persistent coordination brain for concurrent MiMITA agents.
 
 The brain owns tasks, user directives, append-only notes, decisions, messages,
@@ -33,6 +34,7 @@ from devscripts import wake_state  # noqa: E402
 from devscripts.path_containment import resolve_within  # noqa: E402
 
 DEFAULT_TTL_MINUTES = 15
+DEFAULT_OWNER_CLAIM_TTL_MINUTES = 30
 DEFAULT_QUESTION_MINUTES = 5
 LONG_QUESTION_MINUTES = 15
 LEASE_CHECK_MINUTES = 10
@@ -71,6 +73,14 @@ def utc_after(minutes: float) -> str:
     value = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
         minutes=minutes)
     return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _utc_after_timestamp(timestamp: str, minutes: float) -> str:
+    value = datetime.datetime.fromisoformat(
+        str(timestamp).replace("Z", "+00:00"))
+    value = value + datetime.timedelta(minutes=minutes)
+    return value.astimezone(datetime.timezone.utc).isoformat(
+        timespec="milliseconds").replace("+00:00", "Z")
 
 
 def new_id(prefix: str) -> str:
@@ -693,6 +703,7 @@ class CoordStore:
         self._ensure_agent_columns()
         self._ensure_work_columns()
         self._ensure_issue_columns()
+        self._ensure_owner_claim_columns()
         self._ensure_issue_attempt_columns()
         self._ensure_build_columns()
         self._ensure_message_receipts()
@@ -743,6 +754,8 @@ class CoordStore:
             "cohort": "TEXT NOT NULL DEFAULT ''",
             "capabilities": "TEXT NOT NULL DEFAULT '[]'",
             "budget": "TEXT NOT NULL DEFAULT '{}'",
+            "model_id": "TEXT NOT NULL DEFAULT ''",
+            "reasoning_effort": "TEXT NOT NULL DEFAULT ''",
         }
         with self.conn:
             for name, definition in additions.items():
@@ -846,6 +859,88 @@ class CoordStore:
                     self.conn.execute(
                         f"ALTER TABLE issues ADD COLUMN {name} {definition}")
 
+    def _ensure_owner_claim_columns(self) -> None:
+        owner_columns = {
+            "owner_version": "INTEGER NOT NULL DEFAULT 0",
+            "owner_session": "TEXT NOT NULL DEFAULT ''",
+            "owner_model": "TEXT NOT NULL DEFAULT ''",
+            "owner_effort": "TEXT NOT NULL DEFAULT ''",
+            "owner_claimed_utc": "TEXT NOT NULL DEFAULT ''",
+            "owner_heartbeat_utc": "TEXT NOT NULL DEFAULT ''",
+            "owner_expires_utc": "TEXT NOT NULL DEFAULT ''",
+        }
+        with self.conn:
+            self.conn.execute(
+                "CREATE TABLE IF NOT EXISTS owner_claim_history ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "item_type TEXT NOT NULL, item_id TEXT NOT NULL, "
+                "version INTEGER NOT NULL, owner_agent TEXT NOT NULL, "
+                "owner_label TEXT NOT NULL, agent_session TEXT NOT NULL DEFAULT '', "
+                "model_id TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT '', "
+                "claimed_utc TEXT NOT NULL, heartbeat_utc TEXT NOT NULL, "
+                "expires_utc TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active', "
+                "ended_utc TEXT NOT NULL DEFAULT '', ended_by TEXT NOT NULL DEFAULT '', "
+                "end_reason TEXT NOT NULL DEFAULT '', "
+                "UNIQUE(item_type,item_id,version))")
+            self.conn.execute(
+                "CREATE INDEX IF NOT EXISTS owner_claim_active_lookup "
+                "ON owner_claim_history(item_type,item_id,state)")
+            for table in ("issues", "tasks"):
+                existing = {str(row[1]) for row in self.conn.execute(
+                    f"PRAGMA table_info({table})")}
+                for name, definition in owner_columns.items():
+                    if name not in existing:
+                        self.conn.execute(
+                            f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+        self._migrate_owner_claims("issues")
+        self._migrate_owner_claims("tasks")
+
+    def _migrate_owner_claims(self, table: str) -> None:
+        item_type = "issue" if table == "issues" else "task"
+        now = utc_now()
+        rows = self.conn.execute(
+            f"SELECT id, owner, updated_utc FROM {table} "
+            "WHERE owner<>'' AND lower(owner) NOT IN ('unowned','unassigned')"
+        ).fetchall()
+        for row in rows:
+            item_id = str(row["id"])
+            existing = self.conn.execute(
+                "SELECT 1 FROM owner_claim_history WHERE item_type=? AND item_id=? "
+                "LIMIT 1", (item_type, item_id)).fetchone()
+            if existing:
+                continue
+            owner = str(row["owner"])
+            agent_row = self._agent_row(owner)
+            active = bool(agent_row and agent_row["status"] == "active")
+            session_id = str(agent_row["session"] or "") if agent_row else ""
+            model_id = str(agent_row["model_id"] or "") if agent_row else ""
+            effort = str(agent_row["reasoning_effort"] or "") if agent_row else ""
+            heartbeat = (str(agent_row["last_seen_utc"] or "")
+                         if active and agent_row else str(row["updated_utc"] or now))
+            if active:
+                try:
+                    expires = _utc_after_timestamp(
+                        heartbeat, DEFAULT_OWNER_CLAIM_TTL_MINUTES)
+                except ValueError:
+                    expires = now
+            else:
+                expires = now
+            with self.conn:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO owner_claim_history(item_type,item_id,"
+                    "version,owner_agent,owner_label,agent_session,model_id,effort,"
+                    "claimed_utc,heartbeat_utc,expires_utc,state) "
+                    "VALUES (?,?,1,?,?,?,?,?,?,?,?,'active')",
+                    (item_type, item_id, owner, owner, session_id, model_id, effort,
+                     heartbeat, heartbeat, expires))
+                self.conn.execute(
+                    f"UPDATE {table} SET owner_version=1, owner_session=?, "
+                    "owner_model=?, owner_effort=?, owner_claimed_utc=?, "
+                    "owner_heartbeat_utc=?, owner_expires_utc=? WHERE id=? "
+                    "AND owner=? AND owner_version=0",
+                    (session_id, model_id, effort, heartbeat, heartbeat, expires,
+                     item_id, owner))
+
     def _ensure_issue_attempt_columns(self) -> None:
         existing = {str(row[1]) for row in self.conn.execute(
             "PRAGMA table_info(issue_attempts)")}
@@ -907,12 +1002,14 @@ class CoordStore:
             "SELECT * FROM agents WHERE agent=?", (agent,)).fetchone()
 
     def require_agent(self, agent: str) -> sqlite3.Row:
+        self._sweep_owner_claims(agent)
         row = self._agent_row(agent)
         if row is None:
             raise CoordError(f"unknown agent {agent!r}; run begin first", 2)
         with self.conn:
             self.conn.execute(
                 "UPDATE agents SET last_seen_utc=? WHERE agent=?", (utc_now(), agent))
+        self._renew_owner_claims(agent, str(row["session"] or ""))
         return row
 
     def _resolve_path(self, raw: str, *, allow_generated: bool = False) -> str:
@@ -952,6 +1049,268 @@ class CoordStore:
                 self.event("coord.lease.expired", agent,
                            lease=row["lease_id"], path=row["path"],
                            holder=row["holder"], session=agent)
+
+    @staticmethod
+    def _owner_label(owner: str, version: int) -> str:
+        return f"{owner} v{version}" if version > 1 else owner
+
+    @staticmethod
+    def _owner_table(item_type: str) -> str:
+        if item_type == "issue":
+            return "issues"
+        if item_type == "task":
+            return "tasks"
+        raise CoordError(f"unsupported owner target {item_type!r}", 2)
+
+    def _owner_view(self, item_type: str, item: dict) -> dict:
+        owner = str(item.get("owner") or "")
+        version = int(item.get("owner_version") or 0)
+        item["owner_label"] = self._owner_label(owner, version) if owner else ""
+        item["owner_version"] = version
+        item["owner_claim"] = None
+        if owner:
+            claim = self.conn.execute(
+                "SELECT * FROM owner_claim_history WHERE item_type=? AND item_id=? "
+                "AND state='active' ORDER BY version DESC LIMIT 1",
+                (item_type, str(item.get("id") or ""))).fetchone()
+            item["owner_claim"] = dict(claim) if claim else None
+        item["last_expired_owner"] = None
+        expired = self.conn.execute(
+            "SELECT owner_agent,owner_label,version,ended_utc,ended_by,end_reason "
+            "FROM owner_claim_history WHERE item_type=? AND item_id=? "
+            "AND state='expired' ORDER BY version DESC LIMIT 1",
+            (item_type, str(item.get("id") or ""))).fetchone()
+        if expired:
+            item["last_expired_owner"] = dict(expired)
+        return item
+
+    def _sweep_owner_claims(self, observed_by: str = "") -> list[dict]:
+        now = utc_now()
+        expired: list[dict] = []
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            rows = self.conn.execute(
+                "SELECT * FROM owner_claim_history WHERE state='active' "
+                "AND expires_utc<=? ORDER BY id", (now,)).fetchall()
+            for claim in rows:
+                item_type = str(claim["item_type"])
+                item_id = str(claim["item_id"])
+                table = self._owner_table(item_type)
+                owner = str(claim["owner_agent"])
+                version = int(claim["version"])
+                self.conn.execute(
+                    "UPDATE owner_claim_history SET state='expired',ended_utc=?, "
+                    "ended_by=?,end_reason='heartbeat_timeout' WHERE id=? "
+                    "AND state='active'",
+                    (now, observed_by or "system", int(claim["id"])))
+                self.conn.execute(
+                    f"UPDATE {table} SET owner='',owner_session='',owner_model='',"
+                    "owner_effort='',owner_expires_utc='',owner_heartbeat_utc='',"
+                    "updated_utc=? WHERE id=? AND owner=? AND owner_version=?",
+                    (now, item_id, owner, version))
+                expired.append({
+                    "item_type": item_type, "item": item_id,
+                    "owner": owner, "owner_label": str(claim["owner_label"]),
+                    "version": version, "session": str(claim["agent_session"] or ""),
+                    "model": str(claim["model_id"] or ""),
+                    "effort": str(claim["effort"] or ""),
+                    "claimed_utc": str(claim["claimed_utc"]),
+                    "expired_utc": now, "expired_by": observed_by or "system",
+                    "expires_utc": str(claim["expires_utc"]),
+                })
+        for item in expired:
+            event = f"coord.{item['item_type']}.owner_expired"
+            self.event(event, observed_by or "system", item_type=item["item_type"],
+                       item=item["item"], **{
+                           "issue" if item["item_type"] == "issue" else "task": item["item"]
+                       }, expired_owner=item["owner"],
+                       expired_owner_label=item["owner_label"],
+                       expired_version=item["version"],
+                       expired_session=item["session"], model_id=item["model"],
+                       reasoning_effort=item["effort"],
+                       claimed_utc=item["claimed_utc"],
+                       expires_utc=item["expires_utc"], expired_utc=item["expired_utc"],
+                       expired_by=item["expired_by"],
+                       next_version=item["version"] + 1, session=observed_by)
+        return expired
+
+    def _renew_owner_claims(self, agent: str, session_id: str) -> None:
+        if not session_id:
+            return
+        now = utc_now()
+        expires = utc_after(DEFAULT_OWNER_CLAIM_TTL_MINUTES)
+        with self.conn:
+            claims = self.conn.execute(
+                "SELECT * FROM owner_claim_history WHERE state='active' "
+                "AND owner_agent=? AND (agent_session='' OR agent_session=?)",
+                (agent, session_id)).fetchall()
+            for claim in claims:
+                self.conn.execute(
+                    "UPDATE owner_claim_history SET agent_session=?,heartbeat_utc=?, "
+                    "expires_utc=? WHERE id=? AND state='active'",
+                    (session_id, now, expires, int(claim["id"])))
+                table = self._owner_table(str(claim["item_type"]))
+                self.conn.execute(
+                    f"UPDATE {table} SET owner_session=?,owner_heartbeat_utc=?, "
+                    "owner_expires_utc=? WHERE id=? AND owner=? AND owner_version=?",
+                    (session_id, now, expires, str(claim["item_id"]), agent,
+                     int(claim["version"])))
+
+    def _claim_owner(self, item_type: str, item_id: str, owner: str,
+                     changed_by: str, *, claim_only: bool = False) -> dict:
+        owner = str(owner or "").strip()
+        if not owner or owner.lower() in {"unowned", "unassigned"}:
+            return self._release_owner(item_type, item_id, changed_by,
+                                       reason="manual_release")
+        self._sweep_owner_claims(changed_by)
+        table = self._owner_table(item_type)
+        now = utc_now()
+        expires = utc_after(DEFAULT_OWNER_CLAIM_TTL_MINUTES)
+        owner_agent = self._agent_row(owner)
+        session_id = str(owner_agent["session"] or "") if owner_agent else ""
+        model_id = str(owner_agent["model_id"] or "") if owner_agent else ""
+        effort = str(owner_agent["reasoning_effort"] or "") if owner_agent else ""
+        previous = None
+        claim_row = None
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            target = self.conn.execute(
+                f"SELECT * FROM {table} WHERE id=?", (item_id,)).fetchone()
+            if target is None:
+                raise CoordError(f"unknown {item_type} {item_id!r}", 2)
+            active = self.conn.execute(
+                "SELECT * FROM owner_claim_history WHERE item_type=? AND item_id=? "
+                "AND state='active' ORDER BY version DESC LIMIT 1",
+                (item_type, item_id)).fetchone()
+            if (active and str(active["owner_agent"]) == owner and
+                    str(active["agent_session"] or "") == session_id):
+                self.conn.execute(
+                    "UPDATE owner_claim_history SET heartbeat_utc=?,expires_utc=? "
+                    "WHERE id=?", (now, expires, int(active["id"])))
+                self.conn.execute(
+                    f"UPDATE {table} SET owner_heartbeat_utc=?,owner_expires_utc=? "
+                    "WHERE id=? AND owner=? AND owner_version=?",
+                    (now, expires, item_id, owner, int(active["version"])))
+                claim_row = self.conn.execute(
+                    "SELECT * FROM owner_claim_history WHERE id=?",
+                    (int(active["id"]),)).fetchone()
+            elif active and claim_only:
+                raise CoordError(
+                    f"{item_type} {item_id} is claimed by "
+                    f"{active['owner_label']} until {active['expires_utc']}", 2)
+            else:
+                if active:
+                    previous = dict(active)
+                    self.conn.execute(
+                        "UPDATE owner_claim_history SET state='superseded', "
+                        "ended_utc=?,ended_by=?,end_reason='explicit_transfer' "
+                        "WHERE id=? AND state='active'",
+                        (now, changed_by, int(active["id"])))
+                version = int(self.conn.execute(
+                    "SELECT COALESCE(MAX(version),0)+1 FROM owner_claim_history "
+                    "WHERE item_type=? AND item_id=?", (item_type, item_id)
+                ).fetchone()[0])
+                label = self._owner_label(owner, version)
+                self.conn.execute(
+                    "INSERT INTO owner_claim_history(item_type,item_id,version,"
+                    "owner_agent,owner_label,agent_session,model_id,effort,"
+                    "claimed_utc,heartbeat_utc,expires_utc,state) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,'active')",
+                    (item_type, item_id, version, owner, label, session_id,
+                     model_id, effort, now, now, expires))
+                self.conn.execute(
+                    f"UPDATE {table} SET owner=?,owner_version=?,owner_session=?,"
+                    "owner_model=?,owner_effort=?,owner_claimed_utc=?,"
+                    "owner_heartbeat_utc=?,owner_expires_utc=?,updated_utc=? "
+                    "WHERE id=?",
+                    (owner, version, session_id, model_id, effort, now, now,
+                     expires, now, item_id))
+                claim_row = self.conn.execute(
+                    "SELECT * FROM owner_claim_history WHERE item_type=? "
+                    "AND item_id=? AND version=?",
+                    (item_type, item_id, version)).fetchone()
+        if previous:
+            self.event(f"coord.{item_type}.owner_released", changed_by,
+                       item_type=item_type, item=item_id,
+                       released_owner=previous["owner_agent"],
+                       released_owner_label=previous["owner_label"],
+                       released_version=int(previous["version"]),
+                       released_by=changed_by, reason="explicit_transfer",
+                       session=changed_by)
+        if claim_row:
+            claim = dict(claim_row)
+            self.event(f"coord.{item_type}.owner_claimed", changed_by,
+                       item_type=item_type, item=item_id, owner=claim["owner_agent"],
+                       owner_label=claim["owner_label"], version=int(claim["version"]),
+                       session_id=claim["agent_session"], model_id=claim["model_id"],
+                       reasoning_effort=claim["effort"],
+                       claimed_utc=claim["claimed_utc"],
+                       expires_utc=claim["expires_utc"], session=changed_by)
+            return {"item_type": item_type, "item": item_id,
+                    "owner": claim["owner_agent"],
+                    "owner_label": claim["owner_label"],
+                    "version": int(claim["version"]),
+                    "session_id": claim["agent_session"],
+                    "model_id": claim["model_id"],
+                    "reasoning_effort": claim["effort"],
+                    "expires_utc": claim["expires_utc"]}
+        return {"item_type": item_type, "item": item_id,
+                "owner": owner, "owner_label": self._owner_label(
+                    owner, int(claim_row["version"])),
+                "version": int(claim_row["version"]),
+                "expires_utc": claim_row["expires_utc"]}
+
+    def _release_owner(self, item_type: str, item_id: str, released_by: str,
+                       *, reason: str) -> dict:
+        table = self._owner_table(item_type)
+        now = utc_now()
+        released = None
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            target = self.conn.execute(
+                f"SELECT owner,owner_version FROM {table} WHERE id=?",
+                (item_id,)).fetchone()
+            if target is None:
+                raise CoordError(f"unknown {item_type} {item_id!r}", 2)
+            claim = self.conn.execute(
+                "SELECT * FROM owner_claim_history WHERE item_type=? AND item_id=? "
+                "AND state='active' ORDER BY version DESC LIMIT 1",
+                (item_type, item_id)).fetchone()
+            if claim:
+                released = dict(claim)
+                self.conn.execute(
+                    "UPDATE owner_claim_history SET state='released',ended_utc=?, "
+                    "ended_by=?,end_reason=? WHERE id=?",
+                    (now, released_by, reason, int(claim["id"])))
+            self.conn.execute(
+                f"UPDATE {table} SET owner='',owner_session='',owner_model='',"
+                "owner_effort='',owner_heartbeat_utc='',owner_expires_utc='',"
+                "updated_utc=? WHERE id=?", (now, item_id))
+        if released:
+            self.event(f"coord.{item_type}.owner_released", released_by,
+                       item_type=item_type, item=item_id,
+                       released_owner=released["owner_agent"],
+                       released_owner_label=released["owner_label"],
+                       released_version=int(released["version"]),
+                       released_by=released_by, reason=reason, released_utc=now,
+                       session=released_by)
+        return {"item_type": item_type, "item": item_id,
+                "owner": "", "owner_label": "unowned",
+                "released_owner": released["owner_agent"] if released else "",
+                "released_owner_label": released["owner_label"] if released else "",
+                "released_version": int(released["version"]) if released else 0,
+                "reason": reason, "released_utc": now}
+
+    def _release_agent_owner_claims(self, agent: str, reason: str) -> list[dict]:
+        claims = [dict(row) for row in self.conn.execute(
+            "SELECT item_type,item_id FROM owner_claim_history WHERE state='active' "
+            "AND owner_agent=?", (agent,))]
+        released = []
+        for claim in claims:
+            released.append(self._release_owner(
+                str(claim["item_type"]), str(claim["item_id"]), agent,
+                reason=reason))
+        return released
 
     def _active_lease(self, path: str) -> sqlite3.Row | None:
         self._sweep("")
@@ -1009,7 +1368,8 @@ class CoordStore:
         return {"agent": agent, "existing": True}
 
     def begin(self, agent: str, task: str, *, issue_id: str = "",
-              parent: str = "", cohort: str = "",
+              parent: str = "", cohort: str = "", model_id: str = "",
+              reasoning_effort: str = "",
               capabilities: list[str] | None = None) -> dict:
         if not agent.strip():
             raise CoordError("agent name is required", 2)
@@ -1018,14 +1378,16 @@ class CoordStore:
         with self.conn:
             self.conn.execute(
                 "INSERT INTO agents(agent, task, status, pid, session, started_utc, "
-                "last_seen_utc, cursor, parent, cohort, capabilities) "
-                "VALUES (?,?,'active',?,?,?,?,0,?,?,?) "
+                "last_seen_utc, cursor, parent, cohort, capabilities, model_id, "
+                "reasoning_effort) "
+                "VALUES (?,?,'active',?,?,?,?,0,?,?,?,?,?) "
                 "ON CONFLICT(agent) DO UPDATE SET task=excluded.task, status='active', "
                 "pid=excluded.pid, session=excluded.session, "
                 "last_seen_utc=excluded.last_seen_utc, parent=excluded.parent, "
-                "cohort=excluded.cohort, capabilities=excluded.capabilities",
+                "cohort=excluded.cohort, capabilities=excluded.capabilities, "
+                "model_id=excluded.model_id, reasoning_effort=excluded.reasoning_effort",
                 (agent, task, os.getpid(), session, now, now, parent, cohort,
-                 json.dumps(capabilities or [])))
+                 json.dumps(capabilities or []), model_id, reasoning_effort))
         with self.conn:
             self.conn.execute(
                 "INSERT INTO activity(agent,task_id,phase,activity,updated_utc) "
@@ -1045,10 +1407,12 @@ class CoordStore:
                     "UPDATE work_sessions SET issue_id=? WHERE session_id=?",
                     (issue_id, work["session_id"]))
         return {"agent": agent, "task": task, "session": session,
+                "model_id": model_id, "reasoning_effort": reasoning_effort,
                 "work_session": str(work["session_id"])}
 
     def end(self, agent: str) -> dict:
         self.require_agent(agent)
+        released_claims = self._release_agent_owner_claims(agent, "session_end")
         work = self._active_work_session(agent)
         if work is not None:
             self.work_end(agent, str(work["session_id"]), notes="agent end")
@@ -1072,7 +1436,8 @@ class CoordStore:
             self.event("coord.lease.released", agent, lease=lease["lease_id"],
                        path=lease["path"], reason="session_end", session=agent)
         self.event("coord.session.ended", agent, session=agent)
-        return {"agent": agent, "released": len(leases)}
+        return {"agent": agent, "released": len(leases),
+                "released_owner_claims": len(released_claims)}
 
     def _issue_review_scheduler_tick(self, agent: str, *, trigger: str) -> dict:
         """Schedule one bounded issue review after five sessions or 30 minutes."""
@@ -1775,30 +2140,37 @@ class CoordStore:
             self.conn.execute(
                 "INSERT INTO tasks(id,title,state,owner,method,issue_id,priority,"
                 "acceptance,created_utc,updated_utc) "
-                "VALUES (?,?, 'open', ?, '', ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
-                "title=excluded.title, owner=CASE WHEN excluded.owner<>'' THEN "
-                "excluded.owner ELSE tasks.owner END, issue_id=CASE WHEN "
+                "VALUES (?,?, 'open', '', '', ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+                "title=excluded.title, issue_id=CASE WHEN "
                 "excluded.issue_id<>'' THEN excluded.issue_id ELSE tasks.issue_id END, "
                 "priority=excluded.priority, updated_utc=excluded.updated_utc",
-                (task_id, title, owner or agent, issue_id, priority, acceptance,
+                (task_id, title, issue_id, priority, acceptance,
                  now, now))
             if issue_id:
                 self.conn.execute(
                     "INSERT OR IGNORE INTO issue_tasks(issue_id,task_id,step_order) "
                     "VALUES (?,?,0)", (issue_id, task_id))
+        claim = self._claim_owner("task", task_id, owner or agent, agent)
         self.event("coord.task.changed", agent, task=task_id, change="add",
-                   owner=owner or agent, issue=issue_id)
-        return {"task": task_id, "owner": owner or agent, "issue": issue_id}
+                   owner=claim.get("owner", ""), issue=issue_id)
+        return {"task": task_id, "owner": claim.get("owner", ""),
+                "owner_label": claim.get("owner_label", ""),
+                "owner_version": claim.get("version", 0), "issue": issue_id}
 
     def task_owner(self, agent: str, task_id: str, owner: str) -> dict:
         self.require_agent(agent)
-        with self.conn:
-            self.conn.execute(
-                "UPDATE tasks SET owner=?, updated_utc=? WHERE id=?",
-                (owner, utc_now(), task_id))
+        result = self._claim_owner("task", task_id, owner, agent)
         self.event("coord.task.changed", agent, task=task_id, change="owner",
                    owner=owner)
-        return {"task": task_id, "owner": owner}
+        return {"task": task_id, **result}
+
+    def task_claim(self, agent: str, task_id: str) -> dict:
+        self.require_agent(agent)
+        result = self._claim_owner("task", task_id, agent, agent,
+                                   claim_only=True)
+        self.event("coord.task.changed", agent, task=task_id, change="claim",
+                   owner=result.get("owner", ""))
+        return {"task": task_id, **result}
 
     def task_dep(self, agent: str, task_id: str, before_id: str) -> dict:
         self.require_agent(agent)
@@ -2249,6 +2621,8 @@ class CoordStore:
                        str(quote or "").encode("utf-8")).hexdigest())
         self._append_issue_doc(issue_id, "", "")
         self._write_issue_index()
+        if owner:
+            self._claim_owner("issue", issue_id, owner, agent)
         if context_id:
             self.user_context_link(agent, context_id, issue_id,
                                    reason="issue intake linked context")
@@ -2262,7 +2636,8 @@ class CoordStore:
 
     def issue_show(self, issue_id: str) -> dict:
         row = dict(self._issue_row(issue_id))
-        row["tasks"] = [dict(item) for item in self.conn.execute(
+        row = self._owner_view("issue", row)
+        row["tasks"] = [self._owner_view("task", dict(item)) for item in self.conn.execute(
             "SELECT t.*, it.step_order FROM issue_tasks it "
             "JOIN tasks t ON t.id=it.task_id WHERE it.issue_id=? "
             "ORDER BY it.step_order, t.id", (issue_id,))]
@@ -2948,7 +3323,7 @@ class CoordStore:
             args.append(owner)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         args.append(max(1, int(limit)))
-        return [dict(row) for row in self.conn.execute(
+        return [self._owner_view("issue", dict(row)) for row in self.conn.execute(
             "SELECT * FROM issues" + where +
             " ORDER BY updated_utc DESC LIMIT ?", args)]
 
@@ -3016,15 +3391,16 @@ class CoordStore:
 
     def issue_assign(self, agent: str, issue_id: str, owner: str) -> dict:
         self.require_agent(agent)
-        if not owner.strip():
-            raise CoordError("owner is required", 2)
-        with self.conn:
-            self.conn.execute(
-                "UPDATE issues SET owner=?, state=CASE WHEN state='new' OR "
-                "state='triaged' THEN 'assigned' ELSE state END, updated_utc=? "
-                "WHERE id=?", (owner, utc_now(), issue_id))
-        return self._issue_append(agent, issue_id, "Assignment",
-                                  f"Owner: {owner}")
+        result = self._claim_owner("issue", issue_id, owner, agent)
+        if result.get("owner"):
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE issues SET state=CASE WHEN state='new' OR "
+                    "state='triaged' THEN 'assigned' ELSE state END, updated_utc=? "
+                    "WHERE id=?", (utc_now(), issue_id))
+        self._issue_append(agent, issue_id, "Assignment",
+                           f"Owner: {result.get('owner_label') or 'unowned'}")
+        return {"issue": issue_id, **result}
 
     def issue_defer(self, agent: str, issue_id: str, reason: str,
                     until: str = "") -> dict:
@@ -5075,6 +5451,8 @@ class CoordStore:
         tasks = [dict(row) for row in self.conn.execute(
             "SELECT * FROM tasks WHERE state NOT IN ('done','cancelled') "
             "ORDER BY updated_utc DESC LIMIT 200")]
+        issues = [self._owner_view("issue", row) for row in issues]
+        tasks = [self._owner_view("task", row) for row in tasks]
         return {
             "generated_utc": utc_now(),
             "agents": agents,
@@ -5152,6 +5530,8 @@ class CoordStore:
         tasks = [dict(row) for row in self.conn.execute(
             "SELECT * FROM tasks WHERE state NOT IN ('done','cancelled') "
             "ORDER BY updated_utc DESC LIMIT 200")]
+        issues = [self._owner_view("issue", row) for row in issues]
+        tasks = [self._owner_view("task", row) for row in tasks]
         message_rows = [dict(row) for row in self.conn.execute(
             "SELECT id,msg_id,thread,sender,recipient,kind,subject,body,paths,"
             "requires_response,created_utc,answered_at,reply_to "
@@ -6000,6 +6380,8 @@ def create_parser() -> argparse.ArgumentParser:
     p.add_argument("--issue", default="")
     p.add_argument("--parent", default="")
     p.add_argument("--cohort", default="")
+    p.add_argument("--model", default="")
+    p.add_argument("--effort", default="")
     p.add_argument("--capability", action="append", default=[])
     p = sub.add_parser("end")
     p = sub.add_parser("sync")
@@ -6079,6 +6461,8 @@ def create_parser() -> argparse.ArgumentParser:
     t = tsub.add_parser("owner")
     t.add_argument("task_id")
     t.add_argument("owner")
+    t = tsub.add_parser("claim")
+    t.add_argument("task_id")
     t = tsub.add_parser("dep")
     t.add_argument("task_id")
     t.add_argument("before_id")
@@ -6588,11 +6972,14 @@ def run(args: argparse.Namespace) -> object:
     agent = _agent_arg(args, required=needs_agent)
     store = CoordStore(Path(args.root) if args.root else None)
     try:
+        store._sweep_owner_claims(agent or "system")
         command = args.command
         if command == "begin":
             return store.begin(agent, args.task, issue_id=args.issue,
                                parent=args.parent,
                                cohort=args.cohort,
+                               model_id=args.model,
+                               reasoning_effort=args.effort,
                                capabilities=args.capability)
         if command == "end":
             return store.end(agent)
@@ -6671,6 +7058,8 @@ def run(args: argparse.Namespace) -> object:
                     acceptance=args.acceptance)
             if args.task_command == "owner":
                 return store.task_owner(agent, args.task_id, args.owner)
+            if args.task_command == "claim":
+                return store.task_claim(agent, args.task_id)
             if args.task_command == "dep":
                 return store.task_dep(agent, args.task_id, args.before_id)
             if args.task_command == "method":

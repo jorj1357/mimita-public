@@ -18,6 +18,8 @@
   "description": "Rocket League reference physics. Data only; the shared vehicle solver applies these as forces, impulses and per-axis torques.",
   "source": "rlbot-wiki+smish+rocketsim",
   "rocketsimModel": true,
+  "exitPrompt": false,
+  "manualSeatEnter": true,
   "gravityMps2": 6.5,
 
   "transmission": {

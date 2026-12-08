@@ -81,6 +81,11 @@ struct PhysicalEntity {
     glm::quat orientation{1.0f, 0.0f, 0.0f, 0.0f};
     glm::vec3 velocity{0.0f};
     glm::vec3 angularVelocity{0.0f};
+    // Presentation-only catch-up offset. A small authoritative correction is
+    // applied to the physics pose and subtracted from this offset, which then
+    // decays to zero. The rendered pose therefore eases into the correction
+    // instead of jumping; physics, contact, and scoring keep the exact pose.
+    glm::vec3 renderOffset{0.0f};
     // Replicated bodies interpolate between the last two network poses over
     // wall clock so a 20-30 Hz stream renders smoothly at any frame rate.
     // Locally simulated bodies leave this false and use renderAlpha().
@@ -421,6 +426,12 @@ void drawPhysicalEntities(const Camera& camera);
 // bodies, wall-clock interpolation/extrapolation for replicated ones.
 glm::mat4 physicalEntityRenderTransform(const PhysicalEntity& e);
 glm::vec3 physicalEntityRenderPosition(const PhysicalEntity& e);
+// Hide a small reconciliation step: add the visual catch-up offset here and
+// decay it once per rendered frame. Large corrections/respawns should clear the
+// offset instead so the visible reset is not smeared across the arena.
+void addPhysicalEntityRenderOffset(PhysicalEntity& e, const glm::vec3& delta);
+void clearPhysicalEntityRenderOffset(PhysicalEntity& e);
+void updatePhysicalEntityRenderOffsets(float dt);
 
 // Deterministic moving-crate proof: the actor is carried by the crate, walking
 // adds to the supported motion, jumping preserves the inherited velocity, and

@@ -226,6 +226,13 @@ struct AuthoredBlock
     // Optional per-face material overrides. Face order: +X, -X, +Y, -Y, +Z, -Z.
     // Empty entries fall back to `material`.
     std::string faceMaterials[6];
+    // UV repeat multiplier per world unit (1 = one repeat per metre). The box
+    // primitive is world-space UV'd, so a 90 m wall at 1.0 repeats 90 times;
+    // map authors can dial the texture density here. Per-face entries override
+    // individual faces when > 0. Face order: +X, -X, +Y, -Y, +Z, -Z.
+    glm::vec2 uvScale{1.0f, 1.0f};
+    glm::vec2 faceUvScale[6]{{0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f},
+                            {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}};
     glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
     float opacity = 1.0f;
     std::string materialPreset;

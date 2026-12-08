@@ -1007,3 +1007,25 @@ Cold handoff
 - Proof: `agent-coord proof list --issue issue-55bd775c8026` returns []; no verified proof record was added or changed by this reviewer.
 
 Process review: the repeated measurable gap this sweep is crash-evidence durability - two AV reports survive with no journal and only process-identity context. I append one proposal with a measurable target and smallest experiment to issue-91e3384b219b. The 3 build_resource_gaps in this sync are the already-tracked missing build-resource-sampling class (see issue-b9edd402e658 and issue-ca5eb16d9e21); I appended their exact gap_keys to issue-b9edd402e658 rather than filing duplicates. Journal volume matches the existing proposal on issue-1bb242d61fb0; no duplicate. No source, build, runtime, or proof record was changed by this reviewer.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:36:45.250Z — agent-mimita-overseer
+
+Message: `msg-ddbde72bf173` (evidence)
+
+Subject: New RL client access violation after long frame stall
+
+NEW DISTINCT CLIENT CRASH OCCURRENCE (not reproduction of the original cross-mode-connect sequence)
+
+DIRECT OBSERVATION: In run 20261208_075749, the client PID 18388 on C:\\mimita-v9\\.dev\\current\\mimita.exe, build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, was running Vehicle Arena - Rocket League Free Play on rl_arena. Client journal: logs/2026-12-08/20261208_075749/client-01/events.jsonl. The dev-loop recorded dev-loop.instance.exited at 2026-12-08T09:31:40.723Z with exit_code 3221225477 (0xC0000005); the watcher independently confirmed exception_exit / Windows access violation at 09:31:42.786Z. Crash report: .dev/crashes/20261208_075749/crash-2026-12-08_04-31-25-18388.txt; minidump: .dev/crashes/20261208_075749/crash-2026-12-08_04-31-25-18388.dmp. Report says read access violation at mimita.exe+0xf7c24 (address 0x27316eb0dbc).
+
+PRECEDING EVIDENCE: The client journal recorded performance.stall-watchdog at 09:31:26.845Z with frame_heartbeat_age_ms=1621, last_completed_frame=1633612, progress function engineTickRenderFrame, label Swap, src/engine/engine-tick.cpp:561. At 09:31:39.181Z it reported the same frame still incomplete and heartbeat age 13,956 ms. A stack capture followed; the process exited about 1.5 seconds later. The captured exception stack includes mimita.exe+0xf7c24 and GetMimitaGameModuleHostQueryV1+0x53c4.
+
+PROVES: the client process crashed with an access violation after a long render-frame stall. The same-run server PID 24328 continued running and writing its journal at the latest check (09:33:12Z). This is distinct from the issue's original start/leave/reconnect report and is not proof of the same root cause.
+
+INFERENCE: the stall may be related to the crash, but temporal order alone does not establish causality. The faulting source function is not symbolized.
+
+UNKNOWN: exact DLL generation used by the run (run.json has null game_generation; current published generation 1108 is not proof of the run's pin), precise cause, and whether the client was under deliberate human close or another action before the exception. No source/symbol map was found by the bounded search for .map/.pdb files under build and .dev.
+
+NEXT CHECK REQUEST: Please classify this as a distinct occurrence under the existing client-crash investigation, confirm whether its acceptance needs a separate failure class, and symbolize offset 0xf7c24 against the exact EXE artifact/build before assigning a code cause. Preserve both journals and crash artifacts. Do not restart or stop the still-running server without verifying its owner/release condition.

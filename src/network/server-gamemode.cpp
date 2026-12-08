@@ -1437,7 +1437,9 @@ void serverCommunityStartMatch(bool skipIntermission, const std::string& request
     // The persistent lifecycle is enabled by the policy alone. The spawn cap is
     // a separate concern: a cap of 0 means "run the mode, spawn no NPCs" (useful
     // for lag-free authored-entity testing) instead of disabling the lifecycle.
-    d.persistentNpcSpawns = gm.npcSpawnPolicy == "persistent";
+    d.persistentNpcSpawns = gm.npcSpawnPolicy == "persistent" ||
+                            gm.npcSpawnPolicy == "persistent_zones";
+    d.zoneOnlyNpcSpawns = gm.npcSpawnPolicy == "persistent_zones";
     d.waveStartCount = gm.waveStartCount;
     d.waveIncrement = gm.waveIncrement;
     d.waveNpcsPerWave = gm.waveNpcsPerWave;
@@ -6809,6 +6811,9 @@ void spawnPersistentNpcBatchIfDue(ServerGamemodeState& d,
         activatedZone = true;
     }
     if (d.zombieTower || activatedZone) return;
+    // Zone-only modes never fall through to the generic spawner: doing so
+    // creates unknown-role actors beside the authored pool.
+    if (d.zoneOnlyNpcSpawns) return;
 
     const size_t living = livingNpcCount(npcs);
     if (living >= (size_t)d.npcSpawnMax)
@@ -7275,6 +7280,65 @@ static void mapEntityRuntimeTick(ServerGamemodeState& d, SOCKET sock,
                                    {"players_hit", hitPlayers},
                                    {"npcs_hit", hitNpcs},
                                    {"players_killed", killedPlayers}});
+            }
+        } else if (e.type == "healing_pool") {
+            // Authored RPG healing volume. Each fixed tick restores 1% of the
+            // actor's maximum health (at least 1) up to maximum. The effect is
+            // presentation-only; the server owns the health change.
+            bool healedAny = false;
+            int healedPlayers = 0;
+            int64_t healedTotal = 0;
+            for (auto& kv : players) {
+                ServerPlayer& p = kv.second;
+                if (p.dead || !mapEntityContainsPoint(e, p.pos)) continue;
+                const int maxHp = std::max(1, p.maxHealth);
+                if (p.health >= maxHp) continue;
+                const int amount = std::max(1, maxHp / 100);
+                const int before = p.health;
+                p.health = std::min(maxHp, p.health + amount);
+                const int gained = p.health - before;
+                if (gained <= 0) continue;
+
+                healedAny = true;
+                ++healedPlayers;
+                healedTotal += gained;
+
+                DisasterWorldEffectPacket effect{};
+                effect.header.type = PACKET_DISASTER_WORLD_EFFECT;
+                effect.header.tick = tick;
+                effect.serverTick = tick;
+                effect.effectId = DISASTER_WORLD_EFFECT_HEAL_PULSE;
+                effect.flags = (tick % 60u == 0u)
+                    ? DISASTER_WORLD_EFFECT_FLAG_SOUND : 0;
+                effect.position[0] = p.pos.x;
+                effect.position[1] = p.pos.y;
+                effect.position[2] = p.pos.z;
+                effect.normal[0] = 0.0f;
+                effect.normal[1] = 0.0f;
+                effect.normal[2] = 1.0f;
+                effect.scale = 1.0f;
+                for (auto& target : players) {
+                    if (!target.second.spawned) continue;
+                    queueReliableGameplayEventToPlayer(
+                        sock, target.second, &effect, sizeof(effect),
+                        nextReliableGameplayEventId(),
+                        reliableGameplayEventSessionForPlayer(target.second),
+                        totalPacketsOut);
+                }
+            }
+            if (healedAny) {
+                auto& nextSummary = d.healingPoolNextTick[e.id];
+                if (tick >= nextSummary) {
+                    nextSummary = tick + 60u;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "rpg.healing.tick", e.id,
+                        "authored healing volume restored 1% max health per fixed tick", tick,
+                        nlohmann::json{{"map", d.mapId}, {"entity_id", e.id},
+                                       {"players_healed", healedPlayers},
+                                       {"health_restored", healedTotal},
+                                       {"interval_ticks", 1}});
+                }
             }
         } else if (e.type == "boss_trigger" && d.activatedBossTriggers.count(e.id) == 0) {
             if (e.checkpointRequirement > 0 &&
@@ -10684,7 +10748,9 @@ void serverGamemodeTick(SOCKET sock,
             d.waveStaggerEnabled = live.waveStaggerEnabled;
             d.waveNpcsPerTick = live.waveNpcsPerTick;
             // Policy alone enables the lifecycle; the cap may be 0 (no spawns).
-            d.persistentNpcSpawns = live.npcSpawnPolicy == "persistent";
+            d.persistentNpcSpawns = live.npcSpawnPolicy == "persistent" ||
+                                    live.npcSpawnPolicy == "persistent_zones";
+            d.zoneOnlyNpcSpawns = live.npcSpawnPolicy == "persistent_zones";
             d.npcSpawnMax = std::max(0, live.npcSpawnMax);
             d.npcSpawnIntervalTicks = std::max(1, live.npcSpawnIntervalTicks);
             d.npcSpawnPerInterval = std::max(1, live.npcSpawnPerInterval);
@@ -12817,6 +12883,34 @@ void serverGamemodeRecordKill(
                                    : "player_" + std::to_string(id);
     };
 
+    // Resolve the reward before the packet is built so the credited client
+    // persists exactly the value the server decided. An authored monster zone
+    // overrides the global default; a zero authored value inherits it.
+    const bool victimIsNpc = victimEntityType == ENTITY_NPC;
+    const bool killerIsPlayer = killerEntityType == ENTITY_PLAYER;
+    const auto& rewards = getDefaultRewards();
+    const Gamemode& modeRules = GamemodeRegistry::instance().get(
+        serverGamemodeState().matchMode);
+    int rewardXp = victimIsNpc
+        ? (modeRules.npcRewardXp > 0 ? modeRules.npcRewardXp : rewards.npcKillXp)
+        : rewards.playerKillXp;
+    int rewardGold = victimIsNpc
+        ? (modeRules.npcRewardGold > 0 ? modeRules.npcRewardGold : rewards.npcKillGold)
+        : rewards.playerKillGold;
+    std::string victimZone;
+    if (victimIsNpc && npcs) {
+        auto victimNpc = npcs->find(victimId);
+        if (victimNpc != npcs->end() && !victimNpc->second.spawnZoneId.empty()) {
+            victimZone = victimNpc->second.spawnZoneId;
+            const MapEntity* zone = MapConfigRegistry::instance().findEntity(victimZone);
+            if (zone) {
+                if (zone->rewardGold > 0) rewardGold = zone->rewardGold;
+                if (zone->rewardXp > 0) rewardXp = zone->rewardXp;
+            }
+        }
+    }
+    const bool rewardAwarded = killerIsPlayer && killerId != victimId;
+
     // Exactly one reliable killfeed event for every client, regardless of
     // gamemode enable state so sandbox/loose kills still present.
     KillEventPacket killPkt{};
@@ -12828,6 +12922,8 @@ void serverGamemodeRecordKill(
     killPkt.victimId = victimId;
     killPkt.serverTick = tick;
     killPkt.correlationId = correlationId;
+    killPkt.rewardGold = rewardAwarded ? rewardGold : 0;
+    killPkt.rewardXp = rewardAwarded ? rewardXp : 0;
     killPkt.killerEntityType = killerEntityType;
     killPkt.victimEntityType = victimEntityType;
     const std::string killerName = resolveName(killerId, killerEntityType);
@@ -12846,13 +12942,6 @@ void serverGamemodeRecordKill(
     // weapon or damage source produced it. The persistence layer consumes the
     // same decision; this event is the runtime proof of attribution.
     {
-        const auto& rewards = getDefaultRewards();
-        const bool victimIsNpc = victimEntityType == ENTITY_NPC;
-        const bool killerIsPlayer = killerEntityType == ENTITY_PLAYER;
-        const int rewardXp = victimIsNpc ? rewards.npcKillXp
-                                         : rewards.playerKillXp;
-        const int rewardGold = victimIsNpc ? rewards.npcKillGold
-                                           : rewards.playerKillGold;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Duel, StructuredLevel::Important,
             "kill.reward", std::to_string(killPkt.eventId),
@@ -12864,11 +12953,12 @@ void serverGamemodeRecordKill(
                            {"victim", victimId},
                            {"victim_name", victimName},
                            {"victim_is_npc", victimIsNpc},
+                           {"victim_zone", victimZone},
                            {"weapon", weaponId},
                            {"weapon_display", weaponDisplayName},
                            {"reward_xp", rewardXp},
                            {"reward_gold", rewardGold},
-                           {"awarded", killerIsPlayer && killerId != victimId}});
+                           {"awarded", rewardAwarded}});
     }
 
     ServerGamemodeState& d = serverGamemodeState();

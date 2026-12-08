@@ -30,23 +30,26 @@ physics (collision owners).
 
 Does:
 
-- import/validate a multipart GLB (and later OBJ) into an avatar or entity asset
-  folder without destroying the source file;
+- create primitive-based models and import/validate supported model packages
+  into an avatar or entity asset folder without destroying the source file;
 - show the node tree, meshes, part names, transforms, and warnings;
+- edit vertices with snapping and face-constrained dragging; weld parts; group
+  selected parts with Ctrl+J; and ungroup them again while preserving stable
+  part and attachment identities;
 - map nodes to semantic parts (six body parts plus render-only/attachment
   roles) and choose a collision representation per part;
 - import image textures, assign them per part/face, and edit the assignment's
   UV scale/rotation/offset;
+- paint texture layers on a live model and edit which faces use each layer;
 - compose material layers (base color + ordered overlays) through the material
   registry;
-- preview on a spawnable actor, save a revision, undo/redo, and export a
-  portable package;
+- preview on a spawnable actor, save a revision, undo/redo, fork the model, and
+  export/import a portable package;
 - report every step through bounded events (below).
 
 Does not:
 
-- sculpt, retopologize, or deform meshes (no vertex editing in v1);
-- freehand 2D texture painting (explicitly deferred; see Open decisions);
+- sculpt or retopologize meshes;
 - own damage, hitbox timing, movement, or collision response;
 - replace the avatar editor's per-part color UI (it calls the same material
   assignment);
@@ -116,7 +119,7 @@ bounded (edge or sampled), never per frame.
   superseded by this spec for scope; keep it as the intent reference.
 - The map editor supports GLB object overrides and a material-assignment data
   layer (`entity-editor.md` "GLB object overrides", "GLB material assignment
-  (future; data layer exists)").
+  (data exists; the editor applies it through this document revision)").
 - The avatar editor owns per-part body color/face data (`avatar.json`,
   `setPartColor`); the authored per-part color is not yet wired to every render
   path (`outfitPartColors` is unpopulated). This spec must route per-part color
@@ -191,7 +194,8 @@ This keeps export and re-import deterministic and lets a creator reset a delta.
   values are preserved when adding a texture or layer.
 - Material mode edits base color, ordered layers, opacity, and surface id owned
   by the materials spec; this spec only supplies targets and preview.
-- Freehand painting is **not** part of v1 (Open decisions / migration phase P6).
+- Texture layers are painted on the live model and assigned per face through
+  undoable document revisions.
 
 ### Preview
 
@@ -288,17 +292,13 @@ or load boundary → client resolve. Never apply a half-valid document.
 - The avatar per-part color path exists in data but is not rendered everywhere;
   the fix is to route through the material registry, not to add a color field.
 
-## Open decisions
+## Implementation questions tracked by the RPG issue
 
-1. **Painting** (confirmed deferred): v1 assigns/UVs/layers; per-texel painting
-   is a later phase (P6) with its own spec amendment. Not implemented now.
-2. **Collision representation**: imported mesh vs primitive per part — default to
-   primitive where the body capsule fits, imported mesh for authored limbs.
-3. **Texture format/compression**: accept PNG/JPEG now; decide on GPU
-   compression and mipmaps in P3.
-4. **Export target**: glTF 2.0 with applied deltas plus a sidecar document;
-   confirm the sidecar format in review.
-5. **Undo depth** and document size limits (proposed 100 steps / 64 MB).
+Brush controls, texture memory/compression, collision representation defaults,
+portable export encoding, and undo-history storage are implementation choices
+for `issue-f671d8d149fd`. The target remains in-game model/vertex/texture
+authoring, non-destructive source preservation, reversible revisions, and
+portable round-trip; implementation choices must preserve those outcomes.
 
 ## Review checklist
 
@@ -309,21 +309,19 @@ or load boundary → client resolve. Never apply a half-valid document.
 - [ ] Confirm no gameplay/collision authority is introduced.
 - [ ] Confirm the packet budget is respected (no per-edit snapshot payloads).
 - [ ] Confirm the source asset is never overwritten and failures are atomic.
-- [ ] Resolve the open decisions or mark them as blocking for the phase.
+- [ ] Track engineering questions and implementation dependencies in
+      `issue-f671d8d149fd`; do not narrow this target to match a phase.
 
-## Migration phases
+## Complete authoring flow
 
-- **P0 — facts and harness**: read-only inspector for an existing avatar/GLB;
-  emit `model.editor.opened`, import validation events; no writes.
-- **P1 — import + part map**: import copy, node tree, semantic mapping, collision
-  choice, save/undo/reload.
-- **P2 — textures + materials**: texture import, per-face assignment, UV editor,
-  preview, material registry routing.
-- **P3 — layers + limits**: ordered layers, budgets, compression decision.
-- **P4 — export/package**: portable export and re-import validation.
-- **P5 — live world handoff**: assignment revision into a local world project.
-- **P6 — painting (later, separate amendment)**: 2D paint onto a layer with
-  bounded memory and undo; not authorized by this spec.
+The same in-game editor supports primitive construction, import, node and
+vertex editing, grouping/welding, texture painting, material/UV assignment,
+preview, save/reopen, undo/redo, fork, and portable export/import. All edits are
+non-destructive document revisions over their source assets. A weapon, monster,
+or world model can be created from primitives or imported and revised without
+leaving MiMITA. The RPG implementation order and status live in
+`issue-f671d8d149fd`; no authoring capability above is deferred from this
+target.
 
 ## Decision log
 
@@ -333,3 +331,9 @@ or load boundary → client resolve. Never apply a half-valid document.
   a paint engine. Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
 - 2026-11-29 — source assets are never rewritten; edits are document deltas over
   the imported bytes. Rationale: deterministic export, safe undo, no data loss.
+- 2026-12-08 — the in-game authoring target includes vertex editing, snapping,
+  face-constrained dragging, grouping/ungrouping, and live texture painting.
+  This supersedes the earlier decision to exclude vertex editing and defer
+  painting. Rationale: creator-built weapons and monsters must be editable and
+  forkable in-game; the RPG issue records implementation order.
+  Context `ctx-1e88c5f7b76c`, issue `issue-f671d8d149fd`.

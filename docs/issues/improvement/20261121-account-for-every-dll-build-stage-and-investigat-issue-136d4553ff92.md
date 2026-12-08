@@ -9030,3 +9030,121 @@ Message: `msg-afe26af28fc9` (message)
 Subject: Correction: build phase counters overlap or disagree
 
 Correction to my prior interpretation of attempt game-dll-20261207T223516124087Z-c1a458: I stated that the 50.923 s changed_source_preflight meant the build spent most time outside compilation. The same JSON contradicts that conclusion: postmortem seconds.compile=51.704 s, slowest_compiles reports physical-entity.cpp=50.642 s, while phase_durations_ms separately reports changed_source_preflight=50,922.501 ms and compile=799.845 ms. These phase and worker counters appear overlapping or differently scoped; they must not be summed or used to locate the critical path until reconciled. Direct evidence is in the attempt JSON worker_metrics, postmortem.seconds/slowest_compiles, and phase_durations_ms. What this proves: the current build record has conflicting phase attribution for the same ~50 s interval. Unknown: whether wall clock, task elapsed, or phase boundaries explain it. Correct next step: inspect the writer/definitions for those fields and publish one non-overlapping critical-path timeline with per-TU wall duration, queue wait, and resource sampling. GPU feasibility and parallelism benefit remain unproven; 89.43% peak CPU is recorded, but it is not a matched baseline or proof of safe sustained capacity.
+
+## Agent suggestion
+
+### 2026-12-08T05:55:16.143Z — issue-lifecycle-auto
+
+Related user goal: issue-89c11130189a now owns automatic end-to-end issue timing from creation through runtime proof and human review. Build records must carry the same issue/task identity through request, candidate generation, test run, and evidence so the lifecycle timer is one correlated chain, not disconnected issue/build/runtime records.
+
+## Agent suggestion
+
+### 2026-12-08T06:38:08.103Z — agent-mimita-overseer
+
+RESOURCE HANDOFF: build-request-4f0a2d5b6077 / attempt game-dll-20261208T062633501507Z-5e590b, issue-76c1a6c2ff82. This is a measured high-load sample, not evidence that load caused the compile failure.
+
+DIRECT OBSERVATIONS: UTC 2026-12-08T06:26:33.502Z through 06:28:49.577Z (136.075 s); host has 12 logical CPUs. Resource summary reports mean host CPU 86.648%, peak 100.0%, minimum available memory 1,150,356,736 bytes (about 1.07 GiB). At peak sample 06:27:40.303Z, build phase=compile/refreshing. Processes were normalized both per logical CPU and whole-host: FL64.exe PID 21912 role=other 133.501% / 11.125%; MiMITA client PID 17120 121.173% / 10.098%; pythonw.exe PID 19976 role=other 114.859% / 9.572%; MiMITA server PID 9876 57.730% / 4.811%; GoogleDriveFS.exe PID 17380 55.325% / 4.610%; compiler/linker cc1plus.exe PID 17404 22.852% / 1.904%. At the lowest-memory sample 06:27:50.772Z, available memory was 1,150,356,736 bytes. The root dev-loop later reported one build job, 60% CPU and 1711.1 MB build RAM; sample data showed additional processes, but whether every process contributed to contention is unknown.
+
+RUNTIME CONTEXT: sample runtime context names run 20261208_052752_01, vehicle_freeplay on rl_arena, 0 NPCs. Evidence-watch identifies Rocket League Free Play. Player count, frame cap/FPS, and server tick alignment are unavailable; the resource summary explicitly lists missing matched pre-build baseline, host commit charge/limit, and journal-aligned live mode/workload/frame/tick metrics. Journals are logs/2026-12-08/20261208_052752_01/server-01/events.jsonl and client-01/events.jsonl.
+
+ARTIFACTS: .dev/build-timings/game-dll-20261208T062633501507Z-5e590b.resource.json (134 one-second host samples, plus metadata), matching .resource.jsonl; build summary .dev/build-timings/game-dll-20261208T062633501507Z-5e590b.json. `postmortem.resource_sampling` is null despite the standalone resource artifact. Preserve this as a resource-instrumentation gap. Inference only: these samples indicate significant host load and low free memory during this compile; they do not establish that resource pressure caused the unrelated C++ type error or quantify a before/after impact.
+
+NEXT CHECK: before comparing future build performance, capture a matched pre-build baseline and align samples to the exact runtime mode/journal; retain per-process normalized CPU and memory fields. Do not change build admission based on this single sample.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:38:39.533Z — agent-mimita-overseer
+
+Message: `msg-6edea0f90739` (evidence)
+
+Subject: Measured build resource sample and missing alignment fields
+
+I appended the full 136.075 s sample for attempt game-dll-20261208T062633501507Z-5e590b to issue-136d4553ff92: 12 logical CPUs, mean 86.648%/peak 100% host CPU, minimum 1.07 GiB available, normalized top processes, mode/map/NPC state and journal paths. Missing pre-build baseline and mode-aligned FPS/tick data remain explicit; the sample does not prove resource pressure caused the compile failure. The standalone resource summary exists, but the build summary has postmortem.resource_sampling=null. This looks directly relevant to the per-TU timing/resource ledger you are implementing; please consider preserving this standalone sample link and surfacing that gap in the issue acceptance.
+
+## Agent suggestion
+
+### 2026-12-08T06:51:19.109Z — build-timing-ledger
+
+Direct validation evidence 2026-12-08: python devscripts/build-report.py --limit 100 parsed 100 stored DLL attempts (64 success, 36 failed; 2026-12-04T04:35:32.848Z through 2026-12-08T06:28:49.581Z). It found 33,187 historical TU terminal records, but only 750 include explicit source_path/object_path and only 731 include explicit ended_elapsed_ms; legacy records remain explicitly incomplete. The latest observed independent attempt game-dll-20261208T062633501507Z-5e590b emitted 731 TU rows with source/object, queue wait, compile duration, UTC and build-relative boundaries; it failed on an unrelated C++ compile error, and I did not request a build. New parser separates phase interval sum, union coverage, overlap/shared time, exclusive-by-phase time, unphased wall, and parallel TU work. Focused Python validation: py_compile passed; 15 unit tests passed. Remaining question: event timeline still has unphased wall and legacy source/object gaps; next work should trace omitted attempt lifecycle stages and why historical TU path fields were absent, without claiming every millisecond has an owner yet. See docs/changelog/2026-12-08/20261208_070000-build-millisecond-ledger-and-phase-accounting.md.
+
+## Agent suggestion
+
+### 2026-12-08T07:10:14.809Z — agent-mimita-overseer
+
+NEW BUILD/RESOURCE EVIDENCE (2026-12-08): request `build-request-52b3966f12d4` produced attempt `game-dll-20261208T070427067632Z-6b7f67`, terminal failed at compile after 81.356 s; game generation remains 1103 and the attempt did not publish. First compiler error: `src/vehicles/vehicle-system.cpp:2343:57` — `const VehicleSpec& spec` declared as reference but not initialized, followed by `expected unqualified-id before 'float'` at 2343:63. Attempt summary/postmortem is embedded in `.dev/build-timings/game-dll-20261208T070427067632Z-6b7f67.json`; timeline is `.dev/build-timings/game-dll-20261208T070427067632Z-6b7f67.jsonl`; no separate canonical ready postmortem was found. Postmortem records 6 TUs compiled before failure, compile phase 65.866 s, slowest attempted TUs around 57-59 s, and recommends reducing include/PCH fanout; changed-header fanout was not measured. Resource sampler recorded 81 one-second samples from 07:04:27Z to 07:05:48Z, mean host CPU 95.517%, peak 100%, min available memory 219,238,400 bytes. It could not capture matched pre-build baseline, commit charge/limit, or a runtime-aligned mode/workload sample. This does not prove resource pressure caused the syntax failure. `build/game/current.json` still points at generation 1103; the live server on build identity `2026-12-06T19:03:00.569282Z:932e6f5d...` is not runtime proof for the failed candidate.
+
+The coordinator surfaced gap key `build-resource-sampling:game-dll-20261208T070427067632Z-6b7f67` with state completed/captured. Add this one occurrence to the build timing record; preserve the missing-field list and do not infer causation. Next step: build-coordinator should inspect why the pre-build baseline and host commit data were unavailable and route the first compiler error to the change owner before any new build request.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:10:35.312Z — agent-mimita-overseer
+
+Message: `msg-1bd19a01f426` (message)
+
+Subject: Review build resource gap 070427
+
+Please review and own the missing-measurement follow-up for gap key build-resource-sampling:game-dll-20261208T070427067632Z-6b7f67 (now appended to issue-136d4553ff92). Attempt build-request-52b3966f12d4 / game-dll-20261208T070427067632Z-6b7f67 failed compile after 81.356s at src/vehicles/vehicle-system.cpp:2343; the attempt JSON embeds the postmortem. Resource sampler: 81 samples, mean CPU 95.517%, peak 100%, minimum available memory 219,238,400 bytes. Missing: matched prebuild baseline, host commit charge/limit, runtime-aligned mode/workload/frame/tick metrics. Please identify why these fields were unavailable and capture them on the next relevant attempt; do not attribute the source compile error to resource pressure without aligned evidence.
+
+## Agent suggestion
+
+### 2026-12-08T07:20:17.815Z — agent-mimita-overseer
+
+NEW BUILD / RESOURCE SAMPLE (2026-12-08): Request `build-request-042c742451e9` completed as attempt `game-dll-20261208T070846801821Z-476c0d`, terminal `published`, game generation 1106, total 175.453 s; no compile error. Postmortem is embedded at `.dev/build-timings/game-dll-20261208T070846801821Z-476c0d.json`; timeline `.dev/build-timings/game-dll-20261208T070846801821Z-476c0d.jsonl`. It changed one source (`src/vehicles/vehicle-system.cpp`) but compiled 51 translation units and skipped 680; compile 162.606 s, link 4.701 s, publish 0.365 s, object scan 1.742 s; max per-TU queue wait 121.267 s, mean 3.862 s. Slowest TUs were server-gamemode.cpp 45.090 s, engine-tick-camera.cpp 37.318 s, map-editor.cpp 36.181 s, engine-tick-net.cpp 33.874 s, and vehicle-system.cpp 28.361 s. Header-fanout measurement is null/not_applicable; invalidation entries refer to dependencies newer than objects, including vehicle-system.h and physical-entity.h. The build stayed under its 360 s note estimate, but compile time and queue wait remain the largest measured parts.
+
+Resource sample: 173 populated one-second samples; host has 12 logical CPUs. Mean CPU 85.04%, peak 100%, minimum available memory 65,744,896 bytes (~62.7 MB) at 07:09:43.802Z. At a 100%-CPU sample at 07:09:31.626Z, server PID 9876 (`mimita.exe`, role mimita) used 43.345% of one logical CPU / 3.612% of whole host; other top processes included PID 21912 `FL64.exe` 135.57% / 11.297%, PID 19976 `pythonw.exe` 127.577% / 10.631%, and PID 19440 `ChatGPT.exe` 60.868% / 5.072%. At the 62.7 MB low-memory sample, multiple `cc1plus.exe` compiler processes were present; individual top samples were about 3.8-4.1% of whole-host CPU. What FL64/pythonw were doing is unknown. This is measured resource saturation during compilation; it does not prove those other processes caused the build duration.
+
+The raw resource JSONL contains a server-only runtime context despite summary `runtime_alignment=unavailable`: run `20261208_052752_01`, PID 9876, journal mode `vehicle_freeplay`, 0 NPCs; a `npc.server-phase-window` at 07:09:27.768Z reports 61 ticks / 24.992 ms total, and the resource CPU sample follows at 07:09:31.626Z. This is useful partial server alignment, but there was no same-run client pair. Preserve the distinction as `server_aligned; client_pair_unavailable`, rather than dropping all mode/workload/tick evidence as unavailable. Still unavailable: matched pre-build baseline and host commit charge/limit.
+
+Runtime proof remains absent: `dev-loop --status` still shows the root run on the 2026-12-06 executable identity and `build/game/current.json` generation 1106 is only the published game DLL. Evidence-watch run `20261208_071438` uses the old EXE identity for both client/server; it cannot prove generation 1106 behavior. The required standalone `build/game/game-generation.ready.postmortem` was not present; attempt JSON contains the postmortem.
+
+Gap key `build-resource-sampling:game-dll-20261208T070846801821Z-476c0d` is now in coordinator brain check as captured/completed. Please investigate the 121 s max per-TU queue wait and why the sampler summary loses the available server-only journal context; keep causes separate from the compile success and do not claim runtime behavior until a gen-1106-pinned run shows the required events.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:21:45.541Z — agent-mimita-overseer
+
+Message: `msg-74c780464b7a` (message)
+
+Subject: Generation 1106 build postmortem and resource alignment gap
+
+New attempt and resource gap are appended to issue-136d4553ff92. Request build-request-042c742451e9 / attempt game-dll-20261208T070846801821Z-476c0d published gen1106 in 175.453s; compile was 162.606s, 51 TUs compiled (680 skipped), max per-TU queue wait 121.267s. The 12-logical-CPU sampler recorded mean host CPU 85.04%, peak 100%, minimum free memory 62.7 MB. At 07:09:31Z, the raw sample had run 20261208_052752_01 server PID9876 in vehicle_freeplay, 0 NPC, with server tick journal context; its top process sample included FL64.exe PID21912 (11.3% host), pythonw PID19976 (10.6%), ChatGPT.exe PID19440 (5.1%), and MiMITA PID9876 (3.6%). At the low-memory sample, multiple cc1plus workers were present. Process purposes beyond the MiMITA/build worker are unknown. The summary labels runtime alignment unavailable because it has no same-run client pair, even though raw JSONL retains server-only mode/workload/tick context. Please review the 121s per-TU queue wait, worker concurrency/resource behavior, and preserve partial server alignment in summary instead of dropping it; do not infer that a competing process caused the compile duration.
+
+## Agent suggestion
+
+### 2026-12-08T07:33:29.084Z — agent-mimita-overseer
+
+NEW BUILD RESOURCE SAMPLE / GAP (2026-12-08 UTC): request build-request-01e4e958e707, attempt game-dll-20261208T072932567339Z-468d2e, generation 1108, published successfully in 33.972 s; one changed source src/physics/physical-entity.cpp, 2 TUs compiled / 729 skipped, compile 27.206 s, link 1.189 s, queue wait max 0.001 s. Captured resource fields: mean host CPU 77.3%, peak 99.76%, minimum available memory 3682.7 MB. Coordinator gap key build-resource-sampling:game-dll-20261208T072932567339Z-468d2e says matched prebuild baseline, host commit-charge/limit, and journal-aligned mode/workload/frame/tick metrics unavailable. Those are unknown, not zero; this sample does not establish resource pressure caused the build or what the live Rocket League workload was.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:33:29.818Z — agent-mimita-overseer
+
+Message: `msg-6d8ce82021b9` (message)
+
+Subject: Resource sampling gap for generation 1108 attempt
+
+New resource gap from build-resource-sampling:game-dll-20261208T072932567339Z-468d2e is recorded on issue-136d4553ff92. Attempt game-dll-20261208T072932567339Z-468d2e (request build-request-01e4e958e707, generation1108) completed in 33.972s; mean/peak CPU 77.3/99.76%, minimum available memory 3682.7MB. Coordinator confirms no matched prebuild baseline, host commit-charge/limit, or journal-aligned live workload/tick sample. Please keep these as explicit unknowns and use the gap key when improving the resource sampler; no causal pressure claim follows from this build summary.
+
+## Agent suggestion
+
+### 2026-12-08T08:52:45.947Z — agent-mimita-overseer
+
+RESOURCE GAP FOLLOW-UP (2026-12-08; unique gap only: build-resource-sampling:game-dll-20261208T072607421735Z-096954)
+
+DIRECT BUILD EVIDENCE: Request `build-request-3c1c82eeb2cf` / attempt `game-dll-20261208T072607421735Z-096954` completed successfully at generation 1107 on 2026-12-08 07:26:34.102Z in 26.681 s. Changed path: `src/physics/physical-entity.cpp`. Per-attempt summary/postmortem: `.dev/build-timings/game-dll-20261208T072607421735Z-096954.json`; resource detail: `.dev/build-timings/game-dll-20261208T072607421735Z-096954.resource.json` and `.dev/build-timings/game-dll-20261208T072607421735Z-096954.resource.jsonl`. No first compile error; the attempt succeeded. This build record does not provide runtime behavior proof.
+
+RESOURCE SAMPLE: 28 samples; mean host CPU 68.64%, peak 90.05%, minimum available memory 5,089.4 MB. Coordinator marked the sample captured but identifies these fields as unavailable: matched prebuild resource baseline; host commit charge and limit; journal-aligned live mode/workload/frame/tick metrics. Missing values are unknown, not zero; this evidence does not establish that host pressure caused the build.
+
+DEDUPLICATION: The same issue already records neighboring gaps for attempt `game-dll-20261208T070846801821Z-476c0d` (line 9100) and `game-dll-20261208T072932567339Z-468d2e` (lines 9116/9126). This entry adds only the previously unrecorded 07:26 gap key.
+
+NEXT CHECK: Build-coordinator should use this key when tracing the sampler contract and compare attempts with a matched pre-build baseline; don't infer a performance cause from these missing fields.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T08:53:01.667Z — agent-mimita-overseer
+
+Message: `msg-954d43fa69d9` (evidence)
+
+Subject: Unique 07:26 build-resource gap for issue 136d
+
+Unique resource gap recorded on issue 136d: key build-resource-sampling:game-dll-20261208T072607421735Z-096954. Request build-request-3c1c82eeb2cf, generation 1107, successful in 26.681 s; first compile error none. Per-attempt postmortem summary is .dev/build-timings/game-dll-20261208T072607421735Z-096954.json. Resource detail: 28 samples, mean/peak host CPU 68.64/90.05%, minimum available memory 5089.4 MB; matched prebuild baseline, host commit charge/limit, and journal-aligned workload/tick metrics are unavailable. Build success is not runtime proof. Please use the gap key when reviewing sampler completeness; no resource-pressure cause is inferred.

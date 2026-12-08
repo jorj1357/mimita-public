@@ -11,6 +11,7 @@
 #include "engine/engine-tick-combat.h"
 #include "engine/engine-tick-render.h"
 #include "engine/engine-tick-ui.h"
+#include "terminal/rpg-profile-commands.h"
 
 #include <chrono>
 #include <cstdio>
@@ -130,6 +131,7 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
     if (GAME_STATE == GAME_PLAYING)
         NotificationSystem::instance().updateTips();
     MimitaNet::serverBrowserTick();
+    rpgProfileTick();
     {
         std::vector<MimitaNet::ServerAnnouncement> announcements;
         MimitaNet::serverBrowserTakeAnnouncements(announcements);

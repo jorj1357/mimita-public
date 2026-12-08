@@ -1004,12 +1004,24 @@ def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
     if not rows:
         return {}
 
-    completed = [row for row in rows
-                 if row.get("event") == "translation_unit.completed"]
+    completed_all = [row for row in rows
+                     if row.get("event") == "translation_unit.completed"]
+    # Cache skips are terminal TU records too, but are not compiler runs.
+    completed = [row for row in completed_all
+                 if row.get("status") != "skipped"]
+    compiled_rows = [row for row in completed
+                     if row.get("status") == "compiled"]
+    compile_work_rows = [row for row in completed
+                         if row.get("status") in ("compiled", "failed", "cancelled")
+                         and row.get("compile_invoked", True)]
+    skipped_rows = [row for row in completed_all
+                    if row.get("status") == "skipped"]
     started = [row for row in rows
                if row.get("event") == "translation_unit.started"]
     terminal_units = [row for row in rows if row.get("event") in (
         "translation_unit.failed", "translation_unit.cancelled")]
+    terminal_units.extend(row for row in completed
+                          if row.get("status") in ("failed", "cancelled"))
     scans = [row for row in rows if row.get("event") == "scan.snapshot"]
     scan = scans[-1] if scans else {}
     phase_durations = {
@@ -1042,7 +1054,8 @@ def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
                          if row.get("event") == "phase.completed"
                          and row.get("phase") == "worker_input_validation"
                          and isinstance(row.get("source_count"), int)), None)
-    skipped = scan.get("skipped") if isinstance(scan.get("skipped"), int) else None
+    skipped = (scan.get("skipped") if isinstance(scan.get("skipped"), int)
+               else len(skipped_rows) if skipped_rows else None)
     pending = None
     pending_source = "unavailable"
     scanned = scan.get("scanned") if isinstance(scan.get("scanned"), int) else None
@@ -1068,15 +1081,16 @@ def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
         "path": str(row.get("path") or ""),
         "seconds": float(row.get("seconds") or 0.0),
         "queue_wait_ms": row.get("queue_wait_ms"),
-    } for row in completed), key=lambda item: item["seconds"], reverse=True)[:10]
+    } for row in compile_work_rows), key=lambda item: item["seconds"], reverse=True)[:10]
     compile_sum_ms = sum(float(row.get("compile_ms") or
                                float(row.get("seconds") or 0.0) * 1000.0)
-                         for row in completed)
+                         for row in compile_work_rows)
     metrics = {
         "metrics_source": "attempt_timeline",
         "pending_compile_tasks_source": pending_source,
         "source_count": source_count,
-        "compiled": len(completed),
+        "compiled": len(compiled_rows),
+        "compile_attempted": len(compile_work_rows),
         "skipped": skipped,
         "pending_compile_tasks": pending,
         "object_scan_seconds": scan.get("scan_seconds"),
@@ -1089,12 +1103,13 @@ def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
             if "compile" in phase_durations else None),
         "phase_durations_ms": phase_durations,
         "compile_sum_ms": compile_sum_ms,
+        "compile_tu_wall_sum_ms": compile_sum_ms,
         "compile_min_ms": min((float(row.get("compile_ms") or
                                     float(row.get("seconds") or 0.0) * 1000.0)
-                                for row in completed), default=None),
+                                for row in compile_work_rows), default=None),
         "compile_max_ms": max((float(row.get("compile_ms") or
                                     float(row.get("seconds") or 0.0) * 1000.0)
-                                for row in completed), default=None),
+                                for row in compile_work_rows), default=None),
         "slowest_compiles": slowest,
         "cache_invalidations": [row for row in rows
                                 if row.get("event") == "cache.invalidation"],
@@ -1112,7 +1127,8 @@ def _worker_metrics_summary(current: dict, worker_progress: dict,
                             timeline_metrics: dict | None = None) -> dict:
     """Summarize only metrics belonging to this attempt."""
     metric_keys = (
-        "source_count", "compiled", "skipped", "jobs", "object_scan_seconds",
+        "source_count", "compiled", "compile_attempted", "skipped", "jobs",
+        "compile_tu_wall_sum_ms", "object_scan_seconds",
         "dependency_check_ms", "scan_parse_ms", "scan_stat_ms",
         "scan_unique_dependencies", "changed_source_preflight_seconds",
         "compile_seconds", "link_seconds", "publish_seconds", "total_seconds",
@@ -1133,6 +1149,8 @@ def _worker_metrics_summary(current: dict, worker_progress: dict,
         progress_keys = {
             "source_count": ("scan_total", "source_count"),
             "compiled": ("compiled",),
+            "compile_attempted": ("compile_attempted",),
+            "compile_tu_wall_sum_ms": ("compile_sum_ms",),
             "skipped": ("skipped", "skipped_count"),
             "jobs": ("jobs",),
             "object_scan_seconds": ("object_scan_s",),
@@ -1183,6 +1201,8 @@ def _worker_metrics_summary(current: dict, worker_progress: dict,
     metrics.update({
         "source_count": worker_progress.get("scan_scanned", 0),
         "compiled": 0,
+        "compile_attempted": 0,
+        "compile_tu_wall_sum_ms": 0.0,
         "skipped": worker_progress.get("skipped", 0),
         "jobs": worker_progress.get("jobs", 0),
         "object_scan_seconds": worker_progress.get("object_scan_s", 0.0),

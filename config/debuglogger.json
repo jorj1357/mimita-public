@@ -9,7 +9,7 @@
 
   "storage_limits": {
     "per_segment_bytes": 100000000,
-    "total_log_tree_bytes": 7000000000
+    "total_log_tree_bytes": 8000000000
   },
 
   "telemetry": {
@@ -38,7 +38,7 @@
       "file_output": false
     },
     "physics": { "level": "important", "file_output": false },
-    "vehicle_physics": { "level": "trace", "file_output": false, "throttle": 0.0 },
+    "vehicle_physics": { "level": "important", "file_output": false, "throttle": 1.0 },
     "performance": {
       "level": "important",
       "file_output": false

@@ -956,22 +956,32 @@ void tickArenaGoals(ServerVehicleState& vehicleState,
         return;
 
     const glm::vec3 position(ball->transform[3]);
+    const float ballRadius = std::max(ball->halfExtents.x, 0.01f);
     std::string inside;
     const ArenaGoalConfig* insideGoal = nullptr;
     for (const ArenaGoalConfig& goal : map.arena.goals)
     {
         if (!goal.enabled)
             continue;
-        // The ball is a sphere: its centre stops one radius short of the net,
-        // so the test is on the ball's surface. A centre-only test made a
-        // ball resting against the back net 0.6 m outside the goal volume
-        // (run 20261126_173644: ball stopped at x = -49.6, goal volume starts
-        // at x = -50.2) and a shot into the net scored nothing.
-        const glm::vec3 delta = glm::abs(position - goal.center) -
-                                glm::vec3(ball->halfExtents.x);
-        if (delta.x <= goal.halfExtents.x &&
-            delta.y <= goal.halfExtents.y &&
-            delta.z <= goal.halfExtents.z)
+        // Full-sphere crossing. The ball scores only when its whole surface has
+        // crossed the goal-mouth plane and fits inside the mouth. The old
+        // surface-overlap test scored as soon as any part of the ball touched
+        // the volume, ~1.8 m before a full crossing at the 0.9125 m radius
+        // (user: "it'll be near the goal and then it'll count").
+        const glm::vec2 facing(goal.facing.x, goal.facing.y);
+        const float facingLength = glm::length(facing);
+        if (facingLength < 1e-4f)
+            continue;
+        const glm::vec2 axis = facing / facingLength;
+        const glm::vec2 lateral(-axis.y, axis.x);
+        const glm::vec2 delta(position.x - goal.center.x,
+                              position.y - goal.center.y);
+        const float depth = glm::dot(delta, axis);
+        const float side = std::fabs(glm::dot(delta, lateral));
+        const float vertical = std::fabs(position.z - goal.center.z);
+        if (depth <= goal.halfExtents.x - ballRadius &&
+            side + ballRadius <= goal.halfExtents.y &&
+            vertical + ballRadius <= goal.halfExtents.z)
         {
             inside = goal.id;
             insideGoal = &goal;
@@ -1063,6 +1073,9 @@ void tickArenaGoals(ServerVehicleState& vehicleState,
         tick,
         {{"goal_id", inside},
          {"goal_team", insideGoal->team},
+         {"ball_radius_m", ballRadius},
+         {"goal_depth_limit_m", insideGoal->halfExtents.x - ballRadius},
+         {"full_sphere_crossing", 1},
          {"scoring_team", scoringTeam},
          {"scorer_vehicle_id", scorerVehicle},
          {"scorer_team", scorerTeam},

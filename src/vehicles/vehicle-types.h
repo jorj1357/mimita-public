@@ -359,6 +359,11 @@ struct VehicleState {
     // contact-loss grace while driving across seams.
     glm::vec3 lastWheelContactNormal{0.0f, 0.0f, 1.0f};
     uint64_t lastWheelContactTick = 0;
+    // Last wheel-supported normal that was actually a wall/ceiling (|z|<0.7).
+    // A floor contact must not overwrite it while the car is climbing, or the
+    // contact-loss grace pulls along world up and the wall is lost.
+    glm::vec3 lastWallSupportNormal{0.0f};
+    uint64_t lastWallSupportTick = 0;
     // Metric telemetry accumulators (meters / seconds / newtons).
     float distanceTravelled = 0.0f;
     float apexHeightM = 0.0f;

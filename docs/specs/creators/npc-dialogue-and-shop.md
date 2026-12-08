@@ -307,3 +307,8 @@ unapproved shared/downloaded scripts remain disabled.
   system with bounded (approximately 1 Hz) authoritative replication, and drops
   are committed through the same profile transaction path. Rationale: no
   duplication/loss and no new per-frame snapshot payload.
+- 2026-12-08 — RPG shop offers include authored weapon prices/unlocks and
+  composable upgrades; confirmed monster rewards split by direct server-owned
+  damage contribution and are shown to all clients. Shop GUI styling is
+  editable and closing/canceling it always restores normal input and console
+  access. Context `ctx-1e88c5f7b76c`, issue `issue-f671d8d149fd`.

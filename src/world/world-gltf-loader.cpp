@@ -219,6 +219,28 @@ bool loadWorldFromGLB(World& world, const char* path,
             {"default_material_batches", defaultMaterialBatches},
             {"materials", surfaceMaterials}},
         __FILE__, __LINE__, __FUNCTION__);
+    // Boundary audit for the arena shell: how much of the collision mesh is a
+    // vertical wall, a floor/ceiling, or a slope. A "missing wall / ball escapes"
+    // report is answered here before geometry is added: zero wall triangles means
+    // the shell did not load; many wall triangles with a hole means a gap.
+    nlohmann::json normalBuckets{
+        {"wall_x", 0}, {"wall_y", 0}, {"floor_z", 0}, {"slope", 0}};
+    if (resolvedPath.find("rl_arena") != std::string::npos)
+    {
+        for (const CollisionTriangle& triangle :
+             world.collisionMesh.triangles)
+        {
+            const glm::vec3 n = triangle.normal;
+            if (std::fabs(n.x) >= 0.9f)
+                normalBuckets["wall_x"] = normalBuckets["wall_x"].get<int>() + 1;
+            else if (std::fabs(n.y) >= 0.9f)
+                normalBuckets["wall_y"] = normalBuckets["wall_y"].get<int>() + 1;
+            else if (std::fabs(n.z) >= 0.9f)
+                normalBuckets["floor_z"] = normalBuckets["floor_z"].get<int>() + 1;
+            else
+                normalBuckets["slope"] = normalBuckets["slope"].get<int>() + 1;
+        }
+    }
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map.load-success", "map-load", "render_and_collision_geometry_ready", 0,
@@ -229,6 +251,7 @@ bool loadWorldFromGLB(World& world, const char* path,
             {"source_bytes", metrics.glbFileBytes},
             {"render_vertices", metrics.finalExpandedVertexCount},
             {"render_triangles", metrics.renderTriangleCount},
+            {"collision_normals", normalBuckets},
             {"collision_triangles", world.collisionMesh.triangles.size()},
             {"collision_triangles_initial", topStaticStats.inputTriangles},
             {"static_union_solids", topUnionStats.unionSolids},

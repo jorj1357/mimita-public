@@ -45,6 +45,14 @@ uniform float uAlphaCutoff;
 uniform int uHoleCount;
 uniform vec4 uHole[4];
 
+// Goal-mouth tint. Enabled only for the arena ball draw: any fragment behind
+// the goal plane inside the goal mouth renders near-black so the crossing is
+// visible before the score registers. Presentation only.
+uniform int uGoalTintEnabled;
+uniform float uGoalPlaneX;
+uniform float uGoalHalfWidth;
+uniform float uGoalHeight;
+
 // Debug mode:
 // 0 normal stylized render
 // 1 UV checkerboard
@@ -284,6 +292,15 @@ void main()
     }
 
     vec3 lit = texColor * light * edgeShade * aoShade + dynamicContrib * texColor;
+
+    // Goal crossing: the part of the ball already past the goal plane and
+    // inside the mouth is near-black (1/255) so the crossing is obvious.
+    if (uGoalTintEnabled != 0 &&
+        abs(vWorldPos.x) > uGoalPlaneX &&
+        abs(vWorldPos.y) <= uGoalHalfWidth &&
+        vWorldPos.z <= uGoalHeight) {
+        lit = vec3(1.0 / 255.0);
+    }
 
     if (uFogEnabled != 0) {
         float fogDistance = length(vWorldPos - uCameraPos);

@@ -73,6 +73,11 @@
       "guards": "wall climb, ceiling contact, and release keep support without penetration or jitter"
     },
     {
+      "id": "rocket_wall_climb_speed_v1",
+      "behavior": "wall-and-ceiling",
+      "guards": "a boosted floor-to-wall climb at speed keeps wall contact and uses the contact-loss climb assist"
+    },
+    {
       "id": "rocket_ball_hit_v1",
       "behavior": "ball",
       "guards": "a car-to-ball contact is observed and the ball responds"
@@ -115,12 +120,37 @@
     {
       "id": "rocket_camera_rate_v1",
       "behavior": "camera",
-      "guards": "chase camera relative motion and angular turn stay within the configured budget"
+      "guards": "chase camera relative motion and angular turn stay within the configured budget; an airborne flip pitches the view while roll stays world-locked"
+    },
+    {
+      "id": "rocket_seat_policy_v1",
+      "behavior": "controls",
+      "guards": "RL freeplay disables the press-F prompt by default while keeping manual entry and exit"
+    },
+    {
+      "id": "rocket_air_dribble_v1",
+      "behavior": "practice",
+      "guards": "D-pad down repeats the identical wall air-dribble setup with the ball rolling up the wall and full boost"
+    },
+    {
+      "id": "rocket_goal_early_v1",
+      "behavior": "rules",
+      "guards": "a ball only partly past the goal plane does not score"
+    },
+    {
+      "id": "rocket_goal_full_v1",
+      "behavior": "rules",
+      "guards": "a ball whose whole sphere crossed the goal plane scores once"
     },
     {
       "id": "rocket_ball_moving_perf_v1",
       "behavior": "performance",
       "guards": "visible awake-ball frame slices and sphere-world candidate counts are present for attribution"
+    },
+    {
+      "id": "rocket_ball_containment_v1",
+      "behavior": "rules",
+      "guards": "a fast ball fired at every wall stays inside the arena and never triggers an out-of-bounds reset"
     }
   ]
 }

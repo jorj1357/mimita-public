@@ -1,0 +1,363 @@
+{
+  "run_id": "20261208_052752_01",
+  "journals": [
+    "C:\\mimita-v9\\logs\\2026-12-08\\20261208_052752_01\\client-01\\events.jsonl"
+  ],
+  "total_events": 8728,
+  "total_bytes": 25916093,
+  "bad_lines": 0,
+  "window_seconds": 31.268087599999944,
+  "events_per_second": 279.13443609515843,
+  "bytes_per_minute": 49730114.61052715,
+  "bytes_per_minute_mib": 47.426333055998946,
+  "events": {
+    "vehicle.physics.tick": {
+      "count": 3733,
+      "bytes": 18775034,
+      "events_per_second": 119.38689848112126,
+      "bytes_per_minute": 36027212.61405197
+    },
+    "arena.ball.state": {
+      "count": 534,
+      "bytes": 443700,
+      "events_per_second": 17.07811513231148,
+      "bytes_per_minute": 851411.2004726521
+    },
+    "vehicle.wheel.contact": {
+      "count": 125,
+      "bytes": 371541,
+      "events_per_second": 3.997686126477406,
+      "bytes_per_minute": 712946.0645364202
+    },
+    "vehicle.attitude": {
+      "count": 622,
+      "bytes": 664937,
+      "events_per_second": 19.892486165351574,
+      "bytes_per_minute": 1275940.5215431235
+    },
+    "vehicle.chassis": {
+      "count": 311,
+      "bytes": 234120,
+      "events_per_second": 9.946243082675787,
+      "bytes_per_minute": 449250.37244682736
+    },
+    "vehicle.state": {
+      "count": 311,
+      "bytes": 557467,
+      "events_per_second": 9.946243082675787,
+      "bytes_per_minute": 1069717.4840971106
+    },
+    "vehicle.bounce": {
+      "count": 311,
+      "bytes": 919776,
+      "events_per_second": 9.946243082675787,
+      "bytes_per_minute": 1764948.3622401038
+    },
+    "vehicle.performance": {
+      "count": 63,
+      "bytes": 34258,
+      "events_per_second": 2.014833807744613,
+      "bytes_per_minute": 65737.31103401423
+    },
+    "performance.frame-slice": {
+      "count": 153,
+      "bytes": 548354,
+      "events_per_second": 4.893167818808346,
+      "bytes_per_minute": 1052230.645535228
+    },
+    "postfx.pass": {
+      "count": 32,
+      "bytes": 22973,
+      "events_per_second": 1.023407648378216,
+      "bytes_per_minute": 44082.64482411142
+    },
+    "vehicle.camera.state": {
+      "count": 300,
+      "bytes": 332903,
+      "events_per_second": 9.594446703545776,
+      "bytes_per_minute": 638804.0181900999
+    },
+    "game.render.path": {
+      "count": 63,
+      "bytes": 31024,
+      "events_per_second": 2.014833807744613,
+      "bytes_per_minute": 59531.622906160825
+    },
+    "client.frame.gate": {
+      "count": 32,
+      "bytes": 32673,
+      "events_per_second": 1.023407648378216,
+      "bytes_per_minute": 62695.87142899022
+    },
+    "PERFORMANCE_FRAME": {
+      "count": 32,
+      "bytes": 44554,
+      "events_per_second": 1.023407648378216,
+      "bytes_per_minute": 85494.1956859557
+    },
+    "performance.fps": {
+      "count": 32,
+      "bytes": 139594,
+      "events_per_second": 1.023407648378216,
+      "bytes_per_minute": 267865.4386269538
+    },
+    "input.gamepad.poll": {
+      "count": 31,
+      "bytes": 22069,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 42347.96886011034
+    },
+    "input.gamepad.state": {
+      "count": 31,
+      "bytes": 29817,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 57215.52347192488
+    },
+    "vehicle.seat.anchor": {
+      "count": 311,
+      "bytes": 293417,
+      "events_per_second": 9.946243082675787,
+      "bytes_per_minute": 563034.7536828582
+    },
+    "input.state": {
+      "count": 31,
+      "bytes": 32793,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 62926.138149875325
+    },
+    "physics.ball.world": {
+      "count": 61,
+      "bytes": 48052,
+      "events_per_second": 1.9508708297209743,
+      "bytes_per_minute": 92206.47059975631
+    },
+    "network.metrics.window": {
+      "count": 31,
+      "bytes": 35969,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 69020.5306959676
+    },
+    "collision.arcade_pose_skipped": {
+      "count": 31,
+      "bytes": 23423,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 44946.14502743054
+    },
+    "vehicle.tick.summary": {
+      "count": 62,
+      "bytes": 214231,
+      "events_per_second": 1.9828523187327936,
+      "bytes_per_minute": 411085.582349463
+    },
+    "client.actors.budget": {
+      "count": 31,
+      "bytes": 18006,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 34551.52146880905
+    },
+    "vehicle.render.local": {
+      "count": 31,
+      "bytes": 27312,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 52408.70567344844
+    },
+    "actor.pose.interpolation": {
+      "count": 31,
+      "bytes": 25223,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 48400.14584070702
+    },
+    "actor.collision.profile": {
+      "count": 31,
+      "bytes": 30684,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 58879.200530319715
+    },
+    "performance.resource-window": {
+      "count": 92,
+      "bytes": 187396,
+      "events_per_second": 2.942296989087371,
+      "bytes_per_minute": 359592.1868915328
+    },
+    "performance.resource-window.scopes": {
+      "count": 92,
+      "bytes": 690090,
+      "events_per_second": 2.942296989087371,
+      "bytes_per_minute": 1324206.3451299807
+    },
+    "avatar.pose.live": {
+      "count": 92,
+      "bytes": 146019,
+      "events_per_second": 2.942296989087371,
+      "bytes_per_minute": 280194.3026410101
+    },
+    "ui.render.batch_flush": {
+      "count": 26,
+      "bytes": 20367,
+      "events_per_second": 0.8315187143073005,
+      "bytes_per_minute": 39082.01920222336
+    },
+    "vehicle.telemetry": {
+      "count": 124,
+      "bytes": 160468,
+      "events_per_second": 3.965704637465587,
+      "bytes_per_minute": 307920.33472491667
+    },
+    "vehicle.audio.pulse": {
+      "count": 78,
+      "bytes": 45211,
+      "events_per_second": 2.4945561429219016,
+      "bytes_per_minute": 86754.9059828016
+    },
+    "physics.advance_kinematics": {
+      "count": 61,
+      "bytes": 37500,
+      "events_per_second": 1.9508708297209743,
+      "bytes_per_minute": 71958.35027659331
+    },
+    "vehicle.hud": {
+      "count": 62,
+      "bytes": 38249,
+      "events_per_second": 1.9828523187327936,
+      "bytes_per_minute": 73395.59839278448
+    },
+    "performance.client-projectile-window": {
+      "count": 31,
+      "bytes": 21816,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 41862.48985691093
+    },
+    "log.formatted": {
+      "count": 63,
+      "bytes": 33922,
+      "events_per_second": 2.014833807744613,
+      "bytes_per_minute": 65092.56421553596
+    },
+    "client.npc.viewport-window": {
+      "count": 31,
+      "bytes": 25678,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 49273.24049072968
+    },
+    "vehicle.pose.server_divergence": {
+      "count": 31,
+      "bytes": 18667,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 35819.9073230178
+    },
+    "performance.frame-budget": {
+      "count": 31,
+      "bytes": 27849,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 53439.14924940926
+    },
+    "anim.melee.pose_probe": {
+      "count": 31,
+      "bytes": 20185,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 38732.78134221429
+    },
+    "physics.summary": {
+      "count": 31,
+      "bytes": 23216,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 44548.93493390374
+    },
+    "collision.hot-correction": {
+      "count": 31,
+      "bytes": 17418,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 33423.21453647206
+    },
+    "arena.ball.handoff": {
+      "count": 31,
+      "bytes": 29271,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 56167.809891897676
+    },
+    "vehicle.input.local": {
+      "count": 31,
+      "bytes": 24462,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 46939.87105242735
+    },
+    "postfx.fbo-probe": {
+      "count": 31,
+      "bytes": 18101,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 34733.81595617642
+    },
+    "client.npc-avatar.snapshot-reassembled": {
+      "count": 31,
+      "bytes": 19061,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 36575.9497232572
+    },
+    "presentation.render_visibility": {
+      "count": 31,
+      "bytes": 29695,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 56981.41897235836
+    },
+    "entity.pose.presented": {
+      "count": 31,
+      "bytes": 20959,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 40218.00169192318
+    },
+    "arena.ball.render": {
+      "count": 31,
+      "bytes": 21222,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 40722.66958852969
+    },
+    "vehicle.wheel.visual": {
+      "count": 31,
+      "bytes": 42846,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 82216.73269202445
+    },
+    "vehicle.camera.follow": {
+      "count": 11,
+      "bytes": 9444,
+      "events_per_second": 0.35179637913001177,
+      "bytes_per_minute": 18121.99093365726
+    },
+    "network.client.snapshot.applied": {
+      "count": 31,
+      "bytes": 22379,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 42942.82455573018
+    },
+    "network.client.snapshot.received": {
+      "count": 31,
+      "bytes": 31340,
+      "events_per_second": 0.9914261593663968,
+      "bytes_per_minute": 60137.99193782492
+    },
+    "client.frame.hitch": {
+      "count": 116,
+      "bytes": 80326,
+      "events_per_second": 3.709852725371033,
+      "bytes_per_minute": 154136.70518180358
+    },
+    "PERFORMANCE_SPIKE": {
+      "count": 10,
+      "bytes": 89141,
+      "events_per_second": 0.31981489011819253,
+      "bytes_per_minute": 171051.7147201548
+    },
+    "performance.combat-growth": {
+      "count": 6,
+      "bytes": 8932,
+      "events_per_second": 0.1918889340709155,
+      "bytes_per_minute": 17139.51959121417
+    },
+    "performance.session-growth": {
+      "count": 1,
+      "bytes": 959,
+      "events_per_second": 0.03198148901181925,
+      "bytes_per_minute": 1840.2148777400796
+    }
+  }
+}

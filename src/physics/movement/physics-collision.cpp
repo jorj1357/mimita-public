@@ -321,6 +321,26 @@ void appendChunkTrianglesForAABB(
     }
 }
 
+void appendExactTriangleCandidatesForAABB(
+    const World& world,
+    const AABB& queryBounds,
+    float expansion,
+    std::vector<int>& out
+) {
+    const auto& aabbs = world.collisionMesh.triangleAABBs;
+    if (aabbs.size() != world.collisionMesh.triangles.size())
+    {
+        appendChunkTrianglesForAABB(world, queryBounds, expansion, out,
+                                    "exactFallback", false);
+        return;
+    }
+    const AABB query{queryBounds.min - glm::vec3(expansion),
+                     queryBounds.max + glm::vec3(expansion)};
+    for (size_t index = 0; index < aabbs.size(); ++index)
+        if (overlaps(query, aabbs[index]))
+            out.push_back(static_cast<int>(index));
+}
+
 // ── Swept-sphere vs point ─────────────────────────────────────────
 static bool sweptSpherePoint(
     const glm::vec3& origin, const glm::vec3& direction,

@@ -44,6 +44,13 @@ public:
     RpgProfileState snapshot() const;
     bool setGold(int64_t value);
     bool setXp(int64_t value);
+    // Apply a server-confirmed reward delta. Negative deltas are rejected.
+    bool addGold(int64_t delta);
+    bool addXp(int64_t delta);
+    // Atomic shop transaction: spend `cost` gold and grant one `itemId`.
+    // Rejects when funds are insufficient, the item is already owned, or the
+    // item cap would be exceeded. Nothing changes on rejection.
+    bool purchase(int64_t cost, const std::string& itemId);
     bool setPlaytime(int64_t value);
     bool setItem(const std::string& itemId, int64_t quantity);
     bool applyCurrentProfileSnapshot(const RpgProfileState& profile);
@@ -57,6 +64,9 @@ public:
     void setWorldProfileSharingEnabled(const std::string& worldId, bool enabled);
     uint64_t enqueueSave();
     uint64_t enqueueLoad();
+    // Load the active scope, or atomically create it from `starter` when no
+    // profile file exists yet. Queues a save for the new starter profile.
+    uint64_t enqueueLoadOrSeed(const RpgProfileState& starter);
     std::deque<RpgProfileOperationResult> takeResults();
     std::size_t pendingCount() const;
 

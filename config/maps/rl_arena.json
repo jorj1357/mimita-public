@@ -6,8 +6,6 @@
       "linearDamping": 0.029999999329447746,
       "massKg": 30.0,
       "maxSpeed": 0.0,
-      "maxAngularSpeed": 6.0,
-      "angularDamping": 0.0,
       "radius": 0.9125000238418579,
       "restitution": 0.6000000238418579,
       "spawn": [
@@ -148,14 +146,14 @@
         ""
       ],
       "id": "rl_ceiling",
-      "material": "wallv2",
+      "material": "assets/textureshq/badcarpet.png",
       "material_preset": "",
       "name": "",
       "opacity": 1.0,
       "position": [
-        0.0,
-        0.0,
-        21.25
+        -0.030013663694262505,
+        0.00024530227528885007,
+        21.250202178955078
       ],
       "rotationEuler": [
         0.0,
@@ -171,6 +169,88 @@
       "tags": [
         "arena"
       ]
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "enabled": true,
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "id": "block_2",
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        5.499000072479248,
+        42.0,
+        7.459000110626221
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        89.96610260009766,
+        2.0,
+        18.479049682617188
+      ],
+      "tags": []
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "enabled": true,
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "id": "block_3",
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        7.499000072479248,
+        -42.099998474121094,
+        7.459000110626221
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        89.96610260009766,
+        2.0,
+        18.479049682617188
+      ],
+      "tags": []
     }
   ],
   "bomb": {

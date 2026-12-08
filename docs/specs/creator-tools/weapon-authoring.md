@@ -6,8 +6,9 @@ weapon assets or author weapon animation clips.
 ## Goal
 
 Let a creator build a reusable melee weapon, its held presentation, its idle
-pose, and its attack timeline entirely in MiMITA. The first deliverable is a
-Juggernaut bat authored from reusable primitive parts and keyframed transforms.
+pose, and its attack timeline entirely in MiMITA. One acceptance example is a
+Juggernaut bat authored from reusable primitive parts and keyframed transforms;
+the same system authors the complete RPG weapon roster and future content.
 This does not require arbitrary polygon sculpting, skinning, or an external
 rigging package.
 
@@ -19,7 +20,8 @@ not move, duplicate, or delete a weapon asset.
 ## Ownership and saved data
 
 - The weapon definition owns item identity, display name, contact behavior,
-  damage bounds, cooldown, and the authoring asset reference.
+  damage bounds, authored action phases/cadence, and the authoring asset
+  reference. There is no required global timer cooldown.
 - The weapon model asset owns an ordered list of reusable primitive parts.
   Each part has a stable ID, primitive shape (initially box, cylinder, or
   sphere), local transform, dimensions, and material/color.
@@ -117,3 +119,13 @@ separate contact profile.
 
 Build, runtime journal, visual review, and human gameplay acceptance are
 separate evidence claims.
+
+## Decision log
+
+- 2026-12-08 — The same in-game weapon authoring surface composes the RPG
+  wooden/iron swords, spell revolver, spell shotgun, spell rocket launcher,
+  existing mace, and future authored weapons. Per-tick animation phases own
+  attack cadence; there is no global mandatory cooldown. Weapon upgrades and
+  enchantments combine through data and registered effect owners while contact
+  and damage remain on the shared server path. Context `ctx-1e88c5f7b76c`,
+  issue `issue-f671d8d149fd`.

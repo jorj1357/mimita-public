@@ -443,6 +443,10 @@ static void drawScreenOverlay(Engine& engine, const glm::vec4& color)
 void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
 {
     DebugVis::resetCameraVolumeOverlays();
+    // One decay per rendered frame for reconciliation catch-up offsets. Doing
+    // it here (not in physicalEntityRenderTransform, which can be called several
+    // times per frame) keeps the ease time exact.
+    updatePhysicalEntityRenderOffsets(dt);
     // Full-rate shadow refresh avoids stale shadow depth between moving frames.
     // Mode 2 remains available for performance comparisons when fullscreen visuals are stable.
     constexpr int kShadowUpdateMode = 1;

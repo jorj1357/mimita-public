@@ -160,3 +160,15 @@ Run: 20261206_020520
 Evidence: logs/2026-12-06/20261206_020520/server-01/events.jsonl
 Next: Owner/operator should compare continued journal growth against total disk use and choose retention/rotation policy; do not attribute the full free-space delta to this run.
 Lesson: Journal size increased ~9.5 MB while C free space fell ~25.2 MB over about 9 minutes; this does not prove causation.
+
+## Agent suggestion
+
+### 2026-12-08T06:59:36.487Z — agent-mimita-overseer
+
+NEW RECURRENCE (2026-12-08, direct coordinator/dev-loop evidence): dev-loop --list-test-runs --json reports 20 failed isolated test runs today (run IDs 20261208_*), spanning Rocket League Free Play (13), RL roof dribble (3), wheel-less rigid-body settling (2), settling fuzz (1), and RL ball handoff (1). The inspected probe run 20261208_065400 failed because server PID 15936 did not report logger.started; it used executable build identity 2026-12-06T19:03:00.569282Z:932e6f5d..., and its server events.jsonl was 0 bytes. The current dev-loop/evidence-watch also shows an online RL Free Play pair on that same build, so this is an isolated-test startup/proof blocker, not evidence of a Rocket League behavior regression. Today's list includes 29 runs total (20 failed, 8 stopped, 1 online). UNKNOWN: the compact run listing did not preserve each failure string, stdout tail, or pre-cleanup exit details; do not assert all 20 share logger.started until per-run manifests confirm. Suggested next action for the test/dev-loop owner: inspect the failed run.json files and launcher output, then persist the first startup failure and preserve the pre-cleanup server exit/status so one discriminating cause is visible; retry only after the cause is understood. Runtime proof for the failed probe does not exist.
+
+## Agent suggestion
+
+### 2026-12-08T06:59:52.112Z — agent-mimita-overseer
+
+RECURRENCE FOLLOW-UP (2026-12-08, direct dev-loop evidence): --list-test-runs reports 20 failed isolated runs today: Rocket League Free Play 13, roof dribble 3, wheel-less rigid-body settling 2, settling fuzz 1, RL ball handoff 1. Run 20261208_065400 specifically failed before logger.started (PID 15936; empty server events.jsonl; old executable build identity 2026-12-06T19:03:00.569282Z:932e6f5d...). The run list has 29 entries total today (20 failed, 8 stopped, 1 online). This is a repeated test-start/proof blocker, not evidence of gameplay regression. Unknown: compact list has no individual failure detail, so whether the other 19 share logger.started is unverified. Next step: test/dev-loop owner should inspect failed run manifests and preserve launcher stdout/pre-cleanup exit evidence before retry. No runtime proof exists for failed probe.

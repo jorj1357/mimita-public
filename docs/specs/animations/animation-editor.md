@@ -147,17 +147,17 @@ The same panel provides a weapon layer:
 - The editor reports sight alignment, muzzle alignment, and hand-to-grip distance
   so iron sights can be tuned without guessing.
 
-## Later phases
+## Complete editor capabilities
 
-- Two-bone foot/hand IK targets (`anim_ik foot|hand`) layered after the clip pose.
-- Blender/glTF animation import/export.
-- Per-face texture, UV, and vertex editing for imported GLB/OBJ assets — now
-  owned by
-  [`../creators/model-and-texture-editor.md`](../creators/model-and-texture-editor.md);
-  this editor only previews the animation of the result.
-- Monster/RPG attack animation authoring using the same editor; the monster
-  tabs and attack spheres are owned by
-  [`../creators/monster-authoring.md`](../creators/monster-authoring.md).
+The editor supports two-bone foot/hand IK layered after the clip pose and
+Blender/glTF animation import/export. Per-face texture, UV, and vertex editing
+are owned by
+[`../creators/model-and-texture-editor.md`](../creators/model-and-texture-editor.md);
+this editor previews their result. Monster/RPG attack authoring uses this same
+animation editor; monster tabs, attachment references, and active hit shapes
+are owned by
+[`../creators/monster-authoring.md`](../creators/monster-authoring.md). The RPG
+tracker owns implementation order and evidence.
 
 ## Diagnostics and acceptance
 
@@ -208,3 +208,8 @@ selection, gizmos, timeline, and weapon pose.
   `config/animations/overrides/<avatar>/<clip>.json`; a world may layer its own
   override on top (`world-projects/world-overrides.md`), but the save format is
   unchanged. Rationale: the same authoring result works locally and in a world.
+- 2026-12-08 — The RPG Animation Editor authors each monster's idle, walk,
+  attack, hurt, and death clips with per-tick poses; an attached weapon follows
+  the authored limb pose, and its active-phase hitbox, sound, and effect
+  references use the same project revision. Context `ctx-1e88c5f7b76c`,
+  issue `issue-f671d8d149fd`.

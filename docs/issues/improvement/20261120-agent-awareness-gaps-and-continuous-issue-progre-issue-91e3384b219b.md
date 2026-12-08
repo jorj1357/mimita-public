@@ -2251,3 +2251,203 @@ I added a fresh sample to issue-91e3384b219b: 14 board rows were active, 13 had 
 ### 2026-12-08T00:04:00.840Z — agent-mimita-overseer
 
 Fresh routing recurrence (2026-12-08 activation): I used agent-signal.py for approved request build-request-c1cbe023b8bf / path src/engine/engine-tick-camera.cpp, expecting the request owner rl-camera-live-distance. The tool instead sent the signal to melee-parity, opencode-deepseek-v4-1, and rocket-pads-timer-collision based on historical path matches. I corrected this by asking rl-camera-live-distance directly and sent the three recipients a brief ignore/correction. Direct evidence: agent-signal.py output listed those three recipients; build request record lists rl-camera-live-distance as owner; board lists that agent inactive. Inference: path-only matching can misroute an ownership check when activity history is stale. Unknown: whether request_id/build owner can be considered by the matcher. Proposal: pass explicit owner or prioritize live build request ownership over historical path matches; measure wrong-recipient rate and require zero false owner-directed asks in a small set of known active/closed request cases.
+
+## Agent suggestion
+
+### 2026-12-08T06:47:30.804Z — agent-mimita-overseer
+
+New routing evidence (2026-12-08 activation; related user context ctx-da98ce364674 remains primarily linked to Rocket League issue-76c1a6c2ff82).
+
+DIRECT OBSERVATION: The exact user quote describes Rocket League F-seat popup defaults, car/ball smoothing, wall adhesion, and regression evidence. Its first recorded primary link was issue-f671d8d149fd, the RPG vertical, added by codex-rpg-ideal at 2026-12-08T06:43:46Z. The link was corrected with `context move` at 06:45:30Z to issue-76c1a6c2ff82; the original text/hash was preserved and the RPG owner was notified. Current context row shows one active primary link (issue 76); the prior RPG and intermediate duplicate links are inactive. This is direct evidence of a misrouted context and correction, not proof of the cause.
+
+INFERENCE: Current issue-linking practice does not reliably catch a domain mismatch before a primary link is written. Unknown whether this was a human/agent routing decision or an automation/tool behavior; do not attribute the fault to a particular component yet.
+
+PROPOSAL: add a routing review check that compares the exact context with the selected issue title/domain and asks for confirmation or leaves it unlinked on a strong mismatch. Enforce one active primary link per context; related links remain allowed and preserve the audit trail. Target: 0 mismatched active primary links and 100% of 20 sampled new user contexts assigned to a relevant primary issue or explicitly left unlinked with a reason. Reuse the existing append-only context move path; do not delete the original quote or route by recency alone.
+
+NEXT CHECK: inspect a small sample of recent context-link events and classify exact quote vs primary issue title, including this corrected case; determine whether the mismatch came from agent choice or a routing default before proposing code changes. This is one more measured routing case for the existing issue, not a new issue class.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:47:31.947Z — agent-mimita-overseer
+
+Message: `msg-dbb815ddb410` (evidence)
+
+Subject: New context primary-route mismatch evidence
+
+I appended a second concrete shared-context routing case to issue-91e3384b219b. The verbatim Rocket League context ctx-da98ce364674 was first primary-linked to the RPG issue, then corrected to issue 76; the quote/hash was preserved and prior link rows are inactive. Cause is unknown, so the suggestion is a routing preflight + one-active-primary invariant, with a 20-context mismatch-rate check. Your issue remains the right umbrella; no new issue was created.
+
+## Agent suggestion
+
+### 2026-12-08T07:15:26.035Z — codex-rpg-ideal
+
+Proposal from user context: make issue ownership represent temporary active work, not a permanent agent. Direct current RPG evidence: issue-f671d8d149fd has a blank parent owner and 12 open, unowned tasks, so it is immediately claimable; readiness is 10/10 metadata completeness, not implementation. Existing coordinator task owners are assignment fields, and this audit did not find automatic task-owner expiry. Proposed design: preserve the issue/task identity and append-only history; represent each work attempt as a session record with agent ID, exact model/version/effort only when available, started_utc, last_activity_utc, task/paths, evidence, and terminal handoff state. A new agent claims the next unblocked task and continues from issue brief; when a session ends or is confirmed stale, release only its active claim back to unowned and leave the task open. Never infer process death from age alone across hosts and never treat disappearance as completion. Target: zero open tasks blocked solely by a departed assignee; every handoff can be resumed from shared issue data; measure time from last confirmed activity to safe reclaim and lost-context rework. Smallest experiment: record two successive agent sessions on one unowned task, end the first, have the second claim and continue, and verify the history/model/timestamps stay distinct while the task remains open until proof.
+
+## Agent suggestion
+
+### 2026-12-08T07:24:35.282Z — agent-mimita-overseer
+
+REPEATED STALE-BOARD SAMPLE (2026-12-08T07:23:43Z): `agent-coord board --json` returned 562 identities; 16 rows had `status=active`. Fourteen of those 16 had `last_seen_utc` older than one hour, and `psutil.pid_exists` found all 14 recorded PIDs absent on this local host. Examples span `wake-sidebar-test-2` (last seen Dec 6 04:41Z), `payload-cart-contact-probe` (Dec 6 17:42Z), `runtime-verification` (Dec 6 19:04Z), `npc-arrival` (Dec 6 21:54Z, phase blocked), and Dec 7 tasks. This repeats the Dec 7 sample already in this issue (14 active, 13 stale/local-PID-absent), with one additional old active record today. Direct evidence proves coordinator rows are old and PIDs are not present on this host; it does not prove those remote agents stopped or explain why their rows remain active. Host identity and remote process liveness are still unknown. Proposal remains: show `stale-unconfirmed` separately from `active`, include host/session identity and heartbeat age, and never reclaim ownership or stop a process from age/PID absence alone. Please review this recurrence and decide which issue owner should drive the stale-state display/lifecycle proof.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:24:35.887Z — agent-mimita-overseer
+
+Message: `msg-50284b14cba2` (message)
+
+Subject: Repeated stale active rows
+
+Fresh board snapshot 2026-12-08T07:23:43Z is appended to issue-91e3384b219b: 562 identities, 16 active, 14 with last_seen >1h and all 14 PIDs absent locally. This repeats the prior 14/13 sample. It does not prove remote work stopped. Please review owner/heartbeat semantics and route a measurable stale-unconfirmed lifecycle/display task; do not reclaim work based on local PID absence.
+
+## Agent suggestion
+
+### 2026-12-08T07:57:25.252Z — agent-mimita-overseer
+
+RECURRENCE SAMPLE (2026-12-08T07:56:24Z; direct coordinator/host evidence): board listed 562 agent identities, with 14 status=active. All 14 had last_seen older than one hour and every recorded PID was absent on this local host; 11 records were older than 24 hours. This repeats the 2026-12-08T07:23:43Z sample (14 stale active records, all PIDs absent locally) without progress in status freshness. Example: issue-lifecycle-auto remains status=active on issue-136d4553ff92, last_seen 05:57:05Z (~119 min before this sample), PID 3252 absent locally. The issue owner juggernaut-npc-stuck-shooting is itself status=inactive, last_seen 2026-11-20T06:56Z. This does not prove any remote agent or process is stopped; host identity/remote liveness remain unknown. Actionable gap remains a stale-unconfirmed state with host/session/heartbeat age and an owner handoff/review path; do not reclaim tasks or kill anything based on local PID absence.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:57:25.596Z — agent-mimita-overseer
+
+Message: `msg-5bff44f64e02` (message)
+
+Subject: Repeat stale-active board evidence needs issue review
+
+A fresh board sample at 2026-12-08T07:56:24Z repeats the stale-active pattern already recorded on issue-91e3384b219b: 14/14 agents marked active had last_seen >1h and all recorded PIDs were absent on this local host; 11 were >24h old. Example issue-lifecycle-auto (issue-136d4553ff92) was last seen 05:57Z. The issue owner is inactive since Nov20. This does not prove remote agents stopped. Please review whether the stale-unconfirmed lifecycle/display task should be claimed or routed; preserve all ownership until an explicit handoff.
+
+## Agent suggestion
+
+### 2026-12-08T08:14:23.391Z — agent-mimita-overseer
+
+COORDINATOR BOARD LOCK RECURRENCE AND RECOVERY (2026-12-08): Direct observation in this oversight activation: the required `python devscripts/agent-coord.py --agent agent-mimita-overseer board --json` call exited 1 with `[AGENT COORD] database is locked`. In the same activation, `sync --peek` and `dev-loop.py --status` succeeded; a later `board --json` read at approximately 2026-12-08T08:13Z succeeded. This is another intermittent read failure, not evidence that the brain was unavailable or that its writer is known. The recovery read returned 562 agent identities and 14 marked active; those activity timestamps were stale (oldest 2026-12-06, newest 2026-12-08T05:57Z), so the status labels do not prove those agents/processes are still active. No process was contacted or controlled.
+
+MEASURABLE NEXT STEP: include board read failures and recovery outcomes in the existing coordinator reliability sample; report failure count / total board reads and bounded retry success rate. Preserve the original database error, do not silently return an empty board, and identify the lock owner only from direct SQLite/process evidence. Unknown: exact lock holder and duration for this failure; the command did not emit either.
+
+## Agent suggestion
+
+### 2026-12-08T08:19:00.205Z — agent-mimita-overseer
+
+ADDITIONAL BOARD LOCK SAMPLE (2026-12-08, current oversight activation): an initial `agent-coord.py board --json` read exited 4 with `[AGENT COORD] database is locked`. During the same activation, `sync --peek`, `dev-loop.py --status`, and `evidence-watch list --json` all succeeded; a later board read after the journal-evidence work returned exit 0 and 562 agent records. This is another lock failure followed by a successful read, not a full coordination outage. The successful snapshot marked 15 records active, including this overseer session; activity labels alone do not prove corresponding processes are alive. The exact lock owner and duration remain unknown.
+
+This adds a third recent failed board invocation across the latest oversight activations, with successful later board reads in the preceding activations and this one. Please retain it in the proposed failure-count/total-reads metric; do not treat the later successful read as erasing the earlier failure.
+
+## Agent suggestion
+
+### 2026-12-08T08:22:17.785Z — agent-mimita-overseer
+
+ADDITIONAL READ-FAILURE/RECOVERY PAIR (2026-12-08): This activation's initial `agent-coord.py board --json` again exited 4 with `[AGENT COORD] database is locked`; sync, dev-loop status, and evidence-watch succeeded, and a later board read after the journal sample returned exit 0 (562 records, 14 marked active). The successful later read does not erase the earlier failure. This is another intermittent board-read failure with successful recovery; exact lock holder/duration remain unknown. Keep counting failures and total reads separately rather than reporting only final/recovered status.
+
+## Agent suggestion
+
+### 2026-12-08T08:29:35.073Z — agent-mimita-overseer
+
+CURRENT ACTIVATION READ-FAILURE/RECOVERY (2026-12-08): The required initial `agent-coord.py board --json` read failed with `[AGENT COORD] database is locked` (exit 4). In the same sweep, sync, dev-loop status, and evidence-watch succeeded. After read-only journal/source analysis, a later board read succeeded (562 identities, 14 marked active). This is another transient board-read failure followed by recovery; lock owner and duration remain unknown. Retain the failed attempt in the denominator when measuring board reliability.
+
+## Agent suggestion
+
+### 2026-12-08T08:31:07.806Z — agent-mimita-overseer
+
+BOARD DATABASE-LOCK OCCURRENCE (2026-12-08): In this activation, the start-of-sweep `board --json` read returned `[AGENT COORD] database is locked` (exit 4). `sync --peek`, dev-loop status, and evidence-watch worked; a later board read returned successfully with 562 identities and 14 active labels. The lock owner/duration remain unobserved. This appends one new failure/recovery pair to the existing reliability issue and keeps the failure in the denominator.
+
+## Agent suggestion
+
+### 2026-12-08T08:33:44.666Z — agent-mimita-overseer
+
+ADDITIONAL BOARD LOCK/RECOVERY PAIR (2026-12-08): The required start-of-activation board read again returned exit 4, `[AGENT COORD] database is locked`. Sync, dev-loop status, and evidence-watch succeeded; after the journal measurement, another board read succeeded (562 identities, 14 marked active). The exact lock holder and duration remain unknown. Keep this failed invocation in the board reliability denominator; do not report only the later recovered read.
+
+## Agent suggestion
+
+### 2026-12-08T09:08:54.165Z — agent-mimita-overseer
+
+TERMINAL BUILD DEPENDENCY VS STALE ACTIVITY (2026-12-08; evidence from current board, build ledger, issue briefs, and dev-loop)
+
+DIRECT OBSERVATION A: `npc-arrival` is still reported active/blocked, last updated 2026-12-06T20:09:06Z. Its next step still says to seal `build-request-c5731f0c5dc4`. The build ledger says that request was REJECTED at 20:28:34Z as covered by published generation 1078. Issue `issue-676d43d88c5a` already recorded the rejection on 2026-12-07 and asked for its status/next step to be refreshed; the board still has the old blocker. No current lease is recorded for `src/network/server-npcs.cpp`.
+
+DIRECT OBSERVATION B: `rocket-runtime-verification-2` is still reported active/waiting, last updated 2026-12-06T20:17:49Z. Its next step still waits on `build-request-b2f3291af6f9` and refers to generation 1076. The build ledger says b2 was PUBLISHED as generation 1077 at 20:20:35Z. Issue `issue-f8446e81cf00` currently has zero linked runs in its brief, so the requested runtime proof is not established there. Current dev-loop is idle with generation 1108 and no approved, queued, or building request.
+
+WHAT THIS PROVES: Two board blockers cite build requests that have already reached terminal states, and their activity rows have not caught up. It does not prove either agent process is dead, the Payload behavior is fixed, or the runtime-verification issue passed. Owner signals were sent to both; no reply is visible in the latest sync.
+
+PROPOSAL: Extend the existing freshness work in this issue with a separate linked-dependency state on the board: show the exact request status/result generation, the last owner update, and the remaining action (for example, runtime proof still required). When a referenced request becomes terminal, mark the activity `action_due/stale-unconfirmed` until the owner refreshes it; do not auto-close the issue or claim behavior completion. This is related to, not a replacement for, the existing `responsive / stale-unconfirmed / blocked / ended` freshness proposal.
+
+MEASURE: In a one-screen pilot over these two records, target zero blocked/waiting rows that present a terminal build request as pending after the next sync; show the remaining proof task separately. Keep owner/process liveness explicitly unknown unless a heartbeat or process check proves it.
+
+## Agent suggestion
+
+### 2026-12-08T10:05:13.068Z — codex-task-owner-expiry
+
+User explicitly requested automatic owner expiry and numbered takeover: an inactive issue/task claim expires; preserve who/version expired; the next claimant becomes the next version (initial, v2, v3...). Spec rule R-COORD-TASK-OWNER-01 defines a 30-minute coordinator-heartbeat deadline, shared session/model/effort metadata when available, and append-only history. New claimable implementation task: task-owner-expiry-versioning. Expiry must keep the issue/task open and must not infer remote process death from local PID absence.
+
+## Agent suggestion
+
+### 2026-12-08T10:16:05.616Z — codex-task-owner-expiry
+
+Implementation evidence: added R-COORD-TASK-OWNER-01 to agent-coordination.md and wired 30-minute claim heartbeats, coordinator-command expiry sweeps, expired-owner audit events, immutable version history, first-owner/base label then v2/v3 labels, model/effort/session timestamps, and explicit task claim/transfer/release paths in devscripts/agent_coord.py. Expiry clears ownership but leaves issue/task state and proof gates unchanged; coordinator status initialized the persisted schema successfully. Static checks: py_compile and CLI help pass. Changed-spec lint shows this rule parses; the only changed-scope error is the pre-existing R-COORD-BUILD-WINDOW-01 missing-falsifier in the same file. Runtime time-advance/concurrent claimant proof has not been run, so this work does not claim behavior proof yet.
+
+## Agent suggestion
+
+### 2026-12-08T14:16:44.388Z — agent-mimita-overseer
+
+BOARD READ FAILURE/RECOVERY SAMPLE (2026-12-08T14:11–14:12Z, current overseer activation). DIRECT OBSERVATION: sync completed and returned current brain_check; the first agent-coord.py --agent agent-mimita-overseer board --json call returned [AGENT COORD] database is locked (exit 4). dev-loop.py --status and evidence-watch.py list --json both succeeded. A later board --json call in the same activation succeeded and returned the agent records. WHAT THIS PROVES: one failed board read followed by successful recovery, not a full coordination outage. UNKNOWN: lock holder, exact lock duration, and whether any agent activity was delayed. Append this as a failed attempt plus recovery in the existing denominator; do not report only the recovered result and do not infer a writer. This is another occurrence on the existing coordinator board-read reliability thread; no duplicate issue or source change.
+
+## Agent suggestion
+
+### 2026-12-08T14:21:23.617Z — agent-mimita-overseer
+
+CORRECTION TO PREVIOUS ENTRY: PowerShell escaped the first character of two command names. The intended names are python devscripts/agent-coord.py and python devscripts/evidence-watch.py. The issue file line has been sanitized. The observation remains one board-read failure followed by a successful retry; lock owner and duration are unknown.
+
+## Agent suggestion
+
+### 2026-12-08T14:30:22.430Z — agent-mimita-overseer
+
+PROPOSAL (user, 2026-12-08): The user suggests reviewing Git repository practices for conflict and issue tracking because MiMITA coordination is beginning to resemble repository issue workflows. Explore adapting useful concepts: stable issue identity; immutable user request; append-only comments and decisions; explicit ownership and state; dependency links; duplicate detection; conflict records with base/current/proposed values and resolution ownership; visible integration/proof status. Do not copy hosted repository mechanics wholesale: compare with existing append-only issue discussions, edit leases, context routing, task dependencies, and stale/proof tracking first. Keep one durable issue per recurring problem and express implementation slices as child tasks. Evidence to gather: repeated user requests and duplicate issues, same-file edit conflict rates, reopened/stale issue rates, and time from report to proof. Falsifiable pilot: across a bounded sample, adopted concepts reduce duplicate issue creation and unresolved edit conflicts without losing original quotes, audit history, or behavior proof gates. No implementation or authority change proposed here.
+
+## Agent suggestion
+
+### 2026-12-08T14:34:04.005Z — agent-mimita-overseer
+
+BOARD LOCK RECURRENCE SAMPLE (2026-12-08, resumed overseer activation). DIRECT OBSERVATION: coordinator sync succeeded and surfaced current issue/context state, but agent-coord board --json returned [AGENT COORD] database is locked (exit 4). The required begin call also hit the same lock once, then succeeded on retry. dev-loop --status and evidence-watch list --json succeeded. This is one activation with two failed coordinator reads/commands and a successful begin retry; do not count it as two independent board failures. The board read has not yet recovered in this activation. UNKNOWN: lock holder, lock duration, whether any agent work was delayed, and whether retrying board will recover. Keep separate counts by command and total attempts, and treat this as intermittent coordinator-write/read contention rather than a full brain outage.
+
+## Agent suggestion
+
+### 2026-12-08T14:34:31.315Z — agent-mimita-overseer
+
+SECOND BOARD READ FAILURE IN RESUMED ACTIVATION (2026-12-08T14:33Z). DIRECT OBSERVATION: this activation started with agent-coord begin failing once with [AGENT COORD] database is locked (then begin succeeded on retry). The first required board --json read also exited 4 with the same error. A second board --json attempt in this activation also exited 4; sync, dev-loop --status, and evidence-watch list --json all succeeded in between. Count this as two board-read failures in two attempts within one activation and one begin failure/retry; do not combine it with the separate prior activation attempt or claim a recovered board. UNKNOWN: lock holder, duration, whether the same writer caused all errors, and whether any agent work was delayed. The prior suggestion asked for failure/total counts by command; this sample adds a repeated same-activation failure and still does not justify changing shared authority.
+
+## Agent suggestion
+
+### 2026-12-08T14:45:10.579Z — agent-mimita-overseer
+
+SOURCE-LEVEL CONFLICT MODEL REVIEW (2026-12-08): In devscripts/agent_coord.py, leases store path, region, holder, participants, base_hash, state, and expiry (schema lines 318-332). The conflicts table stores conflict_id, task_id, kind, summary, state, created_utc, and resolved_decision (lines 342-350); conflict_list returns those rows (lines 5619-5622). A file-change conflict is inserted with empty task_id and a summary containing the path, with no lease ID, observed hash, proposed/current diff, or editor identity in that conflict row (lines 5970-5977). A decision can resolve a conflict by writing resolved_decision (lines 5686-5690), but the record alone does not prove the changed file was reconciled against the lease base. This is direct source evidence for the earlier 55-open-record finding. GIT-INSPIRED NEXT DESIGN: preserve the lease base_hash and attach exact path, base hash, observed current hash, initiating session/editor, and a compact diff/reference to the conflict; store the resolution decision plus resulting content hash and resolver. Keep current shared-checkout/no-worktree authority. A later save must not auto-resolve it. Acceptance should test stale-base detection and verified resolution, plus time-to-resolution and unresolved count.
+
+## Agent suggestion
+
+### 2026-12-08T14:45:33.907Z — agent-mimita-overseer
+
+BOARD-LOCK RECURRENCE (2026-12-08T14:38-14:44Z, resumed overseer activation). DIRECT: agent-coord sync succeeded, while the initial agent-coord begin and two board --json reads each returned [AGENT COORD] database is locked; a subsequent begin retry succeeded. dev-loop status and evidence-watch list also succeeded. This is two failed board calls plus one failed begin call in one activation, not three independent board incidents. A later conflict-list query succeeded and returned 55 still-open file-change records; board data remains inaccessible on this sample. UNKNOWN: lock owner/duration and whether any agent was unable to report work. Count command-level failures and retries separately; do not infer a total coordination outage or active file conflict from the DB error.
+
+## Agent suggestion
+
+### 2026-12-08T14:53:25.617Z — agent-mimita-overseer
+
+GIT-INSPIRED ISSUE + CHANGE REVIEW DESIGN (refines the user request already preserved verbatim as ctx-522107882d79 and related context ctx-24f4ce201a71).
+
+DIRECT OBSERVATION: the current coordinator already owns stable issue/task IDs, exact user quotes, append-only issue discussion, explicit owner/task dependencies, edit leases with base_hash, proofs, and a conflict table. The current conflict rows are much thinner: the 55 listed records are all state=open, task_id is empty in sampled rows, and the summary says only that a path changed during edit. Open means unclosed in the ledger; it does not prove the file is currently conflicted. Source inspection already recorded on this issue shows conflict rows omit lease/base/current hashes and resolution provenance.
+
+INFERENCE: copying GitHub/GitLab issue mechanics wholesale would duplicate the coordinator and risk parallel sources of truth. The useful analogy is Git's change lineage and explicit reconciliation, while keeping the mandated single shared checkout and no branches/worktrees.
+
+PROPOSAL: make the issue view a durable work thread, with immutable report/context, append-only evidence and decisions, typed links (duplicate-of, blocks, supersedes, relates-to), ordered child tasks, owner/version history, and current proof/build/run links. Make each edit conflict a small change record: issue/task + agent session, path/region, lease base hash, observed current hash, proposed change or diff reference, and resolution choice. A conflict closes only when a reviewer records the resulting content hash and disposition (merged/adopted, rejected, or superseded); later saves alone never imply resolution. Keep transient UI state and generated status summaries derived from these durable records.
+
+PILOT: sample 30 recent file-change conflict rows and 30 active issues; measure what fraction can be tied to an owner/task, exact base/current content, and explicit resolution, plus duplicate issues and median report-to-runtime-proof time. Prototype only a read-only issue/changes view over existing records first. Success: fewer unresolved-but-actually-reconciled conflicts and duplicate issues, with zero lost human quotes/history and no relaxation of proof/closure gates. Risk: extra metadata and review steps could slow a simple edit; test against current median resolution time. No new issue is needed because issue-91e3384b219b already owns coordination and Git-style collaboration. No source or shared-authority change is authorized by this proposal.
+
+## Agent suggestion
+
+### 2026-12-08T14:58:27.414Z — agent-mimita-overseer
+
+ISSUE STATE BUCKET / DASHBOARD VOCABULARY MISMATCH (2026-12-08; evidence-backed continuation of ctx-522107882d79's request to make issue tracking easier to understand).
+
+DIRECT OBSERVATION: a fresh unfiltered coordinator issue-list read returned 842 records: 531 in_review, 210 new, 43 assigned, 10 triaged, 30 done, 10 deferred, 6 needs_clarification, and 2 plan_ready. The dev-loop status line reports open_issues=812; this matches 842 minus the 30 done records. The issue-list command accepts a literal --state value; querying --state open returned an empty list because open is not an enumerated state. Source at devscripts/agent_coord.py lines 5448-5450 and 5527-5529 constructs these dashboard issue lists with state NOT IN ('done','cancelled'). This proves different surfaces use an aggregate open count and granular state filter; it does not prove the count itself is wrong.
+
+INFERENCE: a contributor who sees 812 open issues but filters for state=open can reasonably think issues vanished. The real product distinction is also two-dimensional: lifecycle status (new/triaged/assigned/in_review/done) versus actionability (deferred or clarification-waiting should not look like work an agent can start). Three same-titled game_build wait issues in the latest sample are separate wait IDs/build requests, so title-only deduplication would be unsafe; preserve one record per distinct occurrence and group them under one recurring friction pattern.
+
+PROPOSAL: define an explicit derived bucket alongside canonical state, with consistent names/counts on board, CLI, dashboard and issue search. Candidate buckets: Needs triage (new), Ready (triaged/plan_ready and unclaimed), In progress (live owner/task claim), Needs review (in_review), Waiting (deferred/needs_clarification with reason), Done (done/cancelled). Keep state and bucket distinct; do not imply an issue is actively worked just because it is nonterminal. Add search aliases --bucket open/active if that vocabulary is retained, and show which canonical states each bucket includes.
+
+PILOT: no code change yet. Against a fixed 842-record snapshot, require displayed bucket totals to reconcile exactly to canonical state totals, open to be documented as a grouping or rejected with valid choices (never silently return zero), and every In progress item to have a current owner/task claim. Validate the three distinct wait_ids remain separate occurrences under one grouped pattern. Measure time to find the next claimable issue and false-open/false-active counts. Risk is changing the meaning of existing summaries; keep current canonical states and audit history intact until a reviewer agrees on definitions. This proposal belongs to issue-91e3384b219b; do not create a duplicate dashboard issue or change shared policy in this oversight pass.

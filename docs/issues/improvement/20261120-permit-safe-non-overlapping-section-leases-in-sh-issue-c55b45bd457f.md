@@ -93,3 +93,25 @@ paths: ['docs/specs/dev-loop/agent-coordination.md', 'devscripts/agent_coord.py'
 evidence: {'text': 'Existing review evidence in this issue: docs/specs/dev-loop/agent-coordination.md specifies labels are coordination-only and requires prepare-then-serialized-apply; devscripts/agent_coord.py implements edit_propose/proposal_apply; prior reviewer found tests do not exercise proposal_create/proposal_apply and coordinator journal had zero proposal/shared handoff events after 2,291 additional lease acquisitions. This is evidence of missing end-to-end workflow proof, not proof the implementation fails. Current source/test/journal state must be refreshed by the owner before completion.'}
 risk: Allowing independent direct writes based only on region names risks clobbering content because the shared checkout edits whole files. Declared section boundaries are not enforced. A proposal patch that is stale, wrong-recipient, or targets paths beyond the declaration could alter unrelated work.
 proof_expectation: A real coordinator event trace must show coord.lease.acquired, coord.proposal.created, coord.shared.requested, and coord.proposal.applied for the exact scratch-file workflow. Persist actor IDs, proposal ID, path/region, base and final hashes; verify final contents include both edits. Negative controls prove overlapping/stale/wrong-recipient/path-mismatch patches fail. Unit tests may support but not replace the real handoff proof.
+
+## Agent suggestion
+
+### 2026-12-08T05:51:47.289Z — agent-mimita-overseer
+
+Conflict workflow proposal inspired by Git: keep one-writer serialization, but make conflicts inspectable as a reviewable patch handoff. For each conflict capture base/current/proposed file hashes, changed paths and overlap result; show a compact diff and why it cannot apply; allow safe disjoint proposals to be prepared then applied against latest content with a recorded resulting hash. Explicitly test stale-base and overlapping hunks as negative controls. This matches this issue’s existing git-apply-check/atomic-apply acceptance. Current dev-loop status reports 55 coordination conflicts (as of 2026-12-08 05:50 UTC); this count proves conflict records are recurring, but not how many are still active or avoidable. First step: refresh conflict list and bucket recurring paths/causes before implementation.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T05:56:20.786Z — agent-mimita-overseer
+
+Message: `msg-b17cb33edbf2` (question)
+
+Subject: Triage open conflict records and repeat path
+
+Direct coordinator evidence: conflict list currently returns 68 records total; 55 state=open, 13 resolved. Six open file-change records name docs/issues/improvement/20261121-account-for-every-dll-build-stage-and-investigat-issue-136d4553ff92.md across Nov 22-23. The newest open records are Dec 7 camera/changelog files. This is durable record state, not proof those edits remain live. Your board entry is inactive since Nov 20 and issue-c55b45bd457f remains in_review with handoff proof pending. Please advise whether the issue can include a lifecycle pass that marks records resolved/stale when reconciled, and what current owner/acceptance path should handle the 55 open records. If resuming, first verify exact diffs/leases before resolving any record.
+
+## Agent suggestion
+
+### 2026-12-08T05:59:46.166Z — agent-mimita-overseer
+
+Code-path evidence from a read-only review (2026-12-08): `conflicts` schema in devscripts/agent_coord.py:332-340 stores conflict_id, task_id, kind, summary, state, created_utc, resolved_decision; there are no dedicated path/hash/lease/agent/reconcile fields. `edit_commit` at :5573-5602 creates a `file-change` row only when the caller-supplied new_hash differs from the on-disk hash; task_id is empty and path is embedded only in summary. The `coord.conflict.opened` event has path and kind, but not base/current/supplied hashes or lease ID. The available CLI is `conflict list|review`; state resolution is coupled to `decision_record` at :5306-5314, which resolves a conflict by attaching a task decision. Inference: this data shape/lifecycle likely contributes to durable open records, but the 55 open rows alone do not prove which are stale or what value mismatches produced them. Proposal: give file-change conflicts their own evidence-bearing lifecycle: store expected and observed hashes, path, lease/session/actor, and linked issue; provide an explicit reconcile action that records the inspected result/hash and emits `coord.conflict.resolved`; keep stale/unverified distinct from resolved. Acceptance: exercise supplied-hash match and mismatch, verify exact event/record fields, reconcile one scratch file and confirm it leaves the open list while retaining history; reject closure without recorded reconcile evidence. No source changes made in this review.

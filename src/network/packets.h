@@ -271,6 +271,10 @@ struct KillEventPacket
     uint32_t victimId = 0;
     uint32_t serverTick = 0;
     uint64_t correlationId = 0;
+    // Authored RPG reward for the credited killer. Zero means "no RPG reward";
+    // the account-wide persistence path is separate.
+    int32_t rewardGold = 0;
+    int32_t rewardXp = 0;
     uint8_t killerEntityType = ENTITY_PLAYER;
     uint8_t victimEntityType = ENTITY_PLAYER;
     uint8_t reserved[6] = {};

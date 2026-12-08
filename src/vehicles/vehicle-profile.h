@@ -173,6 +173,13 @@ struct VehicleWallProfile {
     float adhesionForce = 18000.0f;
     float adhesionMaxNormalUpDot = 0.35f;
     float slideGravityScale = 1.0f;
+    // Contact-loss climb assist. While the car is boosting/throttling on a
+    // wall or curve and the wheel rays briefly lose the surface (a seam or a
+    // fast floor-to-wall transition), cancel this fraction of the outward
+    // normal velocity per tick so the car curves with the wall instead of
+    // leaving it ballistically. 0 disables.
+    float climbAssistScale = 0.45f;
+    float climbAssistMinSpeedMps = 8.0f;
 };
 
 struct VehicleBallContactProfile {
@@ -203,6 +210,11 @@ struct VehicleProfile {
     // Show the enter/exit vehicle prompt by default for this profile. The
     // console vehicle_exit_prompt toggle still overrides it for the session.
     bool exitPrompt = false;
+    // Allow the local player to enter a car with the F key. Rocket League
+    // freeplay spawns the player already seated and a stray F press must not
+    // take them out of the car, so the RL profiles disable manual entry.
+    // Exiting an occupied car stays allowed.
+    bool manualSeatEnter = true;
     // SI world constants used by the profile's derived values.
     float gravityMps2 = 6.5f;
     VehicleBoostProfile boost;

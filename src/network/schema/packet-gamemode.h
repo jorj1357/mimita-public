@@ -388,7 +388,15 @@ enum DisasterWorldEffectId : uint16_t
 {
     DISASTER_WORLD_EFFECT_IMPACT_SPARK = 1,
     DISASTER_WORLD_EFFECT_EXPLOSION = 2,
-    DISASTER_WORLD_EFFECT_SNOW_BURST = 3
+    DISASTER_WORLD_EFFECT_SNOW_BURST = 3,
+    // Presentation-only heal pulse used by authored RPG healing volumes.
+    DISASTER_WORLD_EFFECT_HEAL_PULSE = 4
+};
+
+// DisasterWorldEffectPacket.flags bits.
+enum DisasterWorldEffectFlags : uint16_t
+{
+    DISASTER_WORLD_EFFECT_FLAG_SOUND = 1
 };
 
 // Server → all clients: one server-owned visible contact effect. The effect is

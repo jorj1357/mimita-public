@@ -91,6 +91,9 @@ public:
     bool airRollRight() const { return held("airRollRight"); }
     bool lookBehind() const { return held("lookBehind"); }
     bool passBall() const { return held("passBall"); }
+    // D-pad down: deterministic wall air-dribble reset, repeatable on every
+    // press. Bound in config/input/gamepad.json like every other action.
+    bool airDribble() const { return held("airDribble"); }
 
 private:
     GamepadInput();

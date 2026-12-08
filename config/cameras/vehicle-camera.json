@@ -48,6 +48,14 @@
   "collisionResponseOutPerSec": 7.0,
   "distanceResponsePerSec": 18.0,
   "surfaceUpResponsePerSec": 12.0,
+  // The up vector is rotated along the real arc (never a component mix), and
+  // the per-frame rotation is capped so a floor->wall->ceiling seam or a
+  // support-normal switch cannot snap the view.
+  "surfaceUpMaxStepDegPerSec": 120.0,
+  // Airborne chase framing: roll stays world-locked, but the view pitches with
+  // the car so a flip reads as a flip. 0 disables the follow.
+  "airPitchFollow": 0.35,
+  "airPitchMaxDeg": 45.0,
   "keepCarInView": true,
   "minCarScreenMargin": 0.12,
   // Presentation budget: the camera may follow the car, but its own motion

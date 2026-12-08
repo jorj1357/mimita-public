@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "currency": "gold",
+  "offers": [
+    {
+      "id": "wooden_sword",
+      "name": "Wooden Sword",
+      "description": "Starter melee weapon. Always owned by a fresh RPG profile.",
+      "item": "swordsword",
+      "cost": 0,
+      "kind": "weapon",
+      "starter": true
+    },
+    {
+      "id": "iron_sword",
+      "name": "Iron Sword",
+      "description": "Heavier authored sword variant.",
+      "item": "swordsword",
+      "cost": 250,
+      "kind": "weapon"
+    },
+    {
+      "id": "mace",
+      "name": "Mace",
+      "description": "Slow heavy melee with a readable active phase.",
+      "item": "mace",
+      "cost": 400,
+      "kind": "weapon"
+    },
+    {
+      "id": "spell_revolver",
+      "name": "Spell Revolver",
+      "description": "Hitscan beam with jagged light-purple presentation.",
+      "item": "revolver",
+      "cost": 750,
+      "kind": "weapon"
+    },
+    {
+      "id": "spell_shotgun",
+      "name": "Spell Shotgun",
+      "description": "Shotgun with light-blue jagged tracers.",
+      "item": "shotgun",
+      "cost": 900,
+      "kind": "weapon"
+    },
+    {
+      "id": "spell_rocket",
+      "name": "Spell Rocket Launcher",
+      "description": "Bright rocket with red/blue accents and spark smoke.",
+      "item": "rocket_launcher",
+      "cost": 1200,
+      "kind": "weapon"
+    },
+    {
+      "id": "revolver_full_auto",
+      "name": "Full-Auto Revolver",
+      "description": "Earned revolver upgrade: hold fire for automatic shots.",
+      "item": "upgrade_revolver_full_auto",
+      "cost": 5000,
+      "kind": "upgrade"
+    },
+    {
+      "id": "shotgun_explosive",
+      "name": "Explosive Shotgun",
+      "description": "Earned shotgun upgrade: explosive pellets.",
+      "item": "upgrade_shotgun_explosive",
+      "cost": 2500,
+      "kind": "upgrade"
+    },
+    {
+      "id": "rocket_homing",
+      "name": "Aim-Steered Homing Rockets",
+      "description": "Earned rocket upgrade: hold fire to steer the rocket.",
+      "item": "upgrade_rocket_homing",
+      "cost": 10000,
+      "kind": "upgrade"
+    }
+  ]
+}

@@ -19,6 +19,9 @@
     "floor_01_heavy": [
       { "role": "zombie_tower_brute_npc", "count": 1 },
       { "role": "zombie_tower_charger_npc", "count": 2 }
+    ],
+    "rpg_grasslands": [
+      { "role": "goblin", "count": 1 }
     ]
   }
 }

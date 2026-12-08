@@ -2,6 +2,7 @@
 
 #include "devtools/terminal.h"
 #include "rpg/rpg-profile-store.h"
+#include "rpg/rpg-shop.h"
 #include "terminal/terminal-state.h"
 #include "profile/local-profile-system.h"
 #include "network/server-gamemode.h"
@@ -122,6 +123,68 @@ void reportResults()
             publishProfileSnapshot(store.snapshot(), true);
     }
 }
+}
+
+void rpgProfileTick()
+{
+    static uint64_t frame = 0;
+    ++frame;
+    // Twice per second is enough for profile binding and I/O result draining.
+    if ((frame % 30u) != 0u) return;
+    if (GAME_STATE != GAME_PLAYING) return;
+
+    std::string world = MimitaNet::serverGamemodeState().mapId;
+    if (world.empty() && !ACTIVE_MAP_PATH.empty())
+        world = std::filesystem::path(ACTIVE_MAP_PATH).stem().string();
+    if (world.empty()) return;
+    std::string player = LocalProfileSystem::instance().currentUsername();
+    if (player.empty()) return;
+
+    auto& store = RpgProfileStore::instance();
+    static std::string boundWorld;
+    static std::string boundPlayer;
+    if (world != boundWorld || player != boundPlayer) {
+        boundWorld = world;
+        boundPlayer = player;
+        store.setScope(world, player);
+
+        RpgProfileState starter;
+        starter.gold = 100;
+        starter.xp = 100;
+        starter.items["swordsword"] = 1;
+        const uint64_t operation = store.enqueueLoadOrSeed(starter);
+        Terminal::instance().addLog(
+            "[RPG DATA] world enter scope=" + world + "/" + player +
+            " operation=" + std::to_string(operation) +
+            " path=" + store.scopePath());
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "rpg.world.enter", "world:" + world,
+            "client bound its RPG profile to the active world and player",
+            MP_CONTEXT.tick,
+            {{"world", world}, {"player", player},
+             {"operation_id", operation}, {"path", store.scopePath()}},
+            __FILE__, __LINE__, __func__);
+    }
+
+    reportResults();
+
+    static uint64_t tickCount = 0;
+    ++tickCount;
+    if ((tickCount % 120u) == 0u && store.pendingCount() < 3) {
+        auto profile = store.snapshot();
+        const uint64_t operation = store.enqueueSave();
+        if (operation != 0) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "rpg.profile.autosave.queued", "rpg-profile-op:" + std::to_string(operation),
+                "periodic world profile autosave queued", MP_CONTEXT.tick,
+                {{"operation_id", operation}, {"revision", profile.revision},
+                 {"gold", profile.gold}, {"xp", profile.xp},
+                 {"items", profile.items.size()}, {"path", store.scopePath()}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
 }
 
 void registerRpgProfileCommands()
@@ -315,4 +378,77 @@ void registerRpgProfileCommands()
                 std::to_string(RpgProfileStore::instance().pendingCount()));
         },
         "2026-11-29", CommandCategory::Inventory});
+
+    Terminal::instance().registerCommand({
+        "rpg_inventory", "Show the world profile gold, XP and owned items",
+        "rpg_inventory",
+        [](const std::vector<std::string>&) {
+            refreshScope();
+            auto profile = RpgProfileStore::instance().snapshot();
+            Terminal::instance().addLog("[RPG] gold=" + std::to_string(profile.gold) +
+                " xp=" + std::to_string(profile.xp) +
+                " items=" + std::to_string(profile.items.size()));
+            for (const auto& [id, quantity] : profile.items)
+                Terminal::instance().addLog("[RPG] item " + id + " x" +
+                    std::to_string(quantity));
+        },
+        "2026-12-08", CommandCategory::Inventory});
+
+    Terminal::instance().registerCommand({
+        "rpg_shop", "List authored RPG shop offers", "rpg_shop",
+        [](const std::vector<std::string>&) {
+            refreshScope();
+            auto& shop = RpgShop::instance();
+            if (shop.offers().empty()) shop.load();
+            const auto profile = RpgProfileStore::instance().snapshot();
+            Terminal::instance().addLog("[RPG SHOP] gold=" +
+                std::to_string(profile.gold) + " offers=" +
+                std::to_string(shop.offers().size()));
+            for (const auto& offer : shop.offers()) {
+                const bool owned = profile.items.find(offer.item) != profile.items.end();
+                Terminal::instance().addLog(
+                    "[RPG SHOP] " + offer.id + " | " + offer.name + " | " +
+                    std::to_string(offer.cost) + "g | " + offer.kind +
+                    (owned ? " | OWNED" : ""));
+            }
+        },
+        "2026-12-08", CommandCategory::Inventory});
+
+    Terminal::instance().registerCommand({
+        "rpg_buy", "Buy an authored RPG shop offer with gold", "rpg_buy <offerId>",
+        [](const std::vector<std::string>& args) {
+            refreshScope();
+            if (args.size() != 1) {
+                Terminal::instance().addLog("[RPG SHOP] usage: rpg_buy <offerId>");
+                return;
+            }
+            RpgProfileState profile;
+            std::string error;
+            const bool ok = RpgShop::instance().purchase(args[0], profile, error);
+            if (ok) {
+                const uint64_t operation = RpgProfileStore::instance().enqueueSave();
+                Terminal::instance().addLog("[RPG SHOP] purchased " + args[0] +
+                    " gold=" + std::to_string(profile.gold) +
+                    " revision=" + std::to_string(profile.revision));
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.shop.purchase", args[0],
+                    "RPG shop purchase committed", MP_CONTEXT.tick,
+                    {{"offer", args[0]}, {"success", true},
+                     {"gold", profile.gold}, {"revision", profile.revision},
+                     {"operation_id", operation}, {"path",
+                      RpgProfileStore::instance().scopePath()}},
+                    __FILE__, __LINE__, __func__);
+            } else {
+                Terminal::instance().addLog("[RPG SHOP] purchase failed: " + error);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.shop.purchase", args[0],
+                    "RPG shop purchase rejected", MP_CONTEXT.tick,
+                    {{"offer", args[0]}, {"success", false}, {"reason", error},
+                     {"gold", RpgProfileStore::instance().snapshot().gold}},
+                    __FILE__, __LINE__, __func__);
+            }
+        },
+        "2026-12-08", CommandCategory::Inventory});
 }

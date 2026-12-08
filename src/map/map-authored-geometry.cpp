@@ -567,8 +567,12 @@ void appendBlockMesh(World& world, const AuthoredBlock& block)
     request.size[0] = block.size.x;
     request.size[1] = block.size.y;
     request.size[2] = block.size.z;
-    request.uvScale[0] = 1.0f;
-    request.uvScale[1] = 1.0f;
+    request.uvScale[0] = block.uvScale.x;
+    request.uvScale[1] = block.uvScale.y;
+    for (int face = 0; face < 6; ++face) {
+        request.faceUvScale[face][0] = block.faceUvScale[face].x;
+        request.faceUvScale[face][1] = block.faceUvScale[face].y;
+    }
     for (int face = 0; face < 6; ++face) {
         std::snprintf(request.materials[face], sizeof(request.materials[face]),
                       "%s", faceMaterial[face].c_str());
@@ -788,6 +792,9 @@ uint64_t authoredGeometrySignatureImpl(const MapObjectiveConfig& config,
         hashString(hash, block.shape);
         hashPod(hash, block.color);
         hashPod(hash, block.opacity);
+        hashPod(hash, block.uvScale);
+        for (const glm::vec2& faceUv : block.faceUvScale)
+            hashPod(hash, faceUv);
         hashPod(hash, block.collision);
         hashPod(hash, block.anchored);
         for (const std::string& face : block.faceMaterials)

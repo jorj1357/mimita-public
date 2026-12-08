@@ -36,6 +36,8 @@
     "airRollRight": { "button": 1 },
     "lookBehind": { "button": 10 },
     "passBall": { "button": 14 },
+    // D-pad down: deterministic wall air-dribble reset (repeatable).
+    "airDribble": { "button": 13 },
     "swivelX": { "axis": 2, "invert": true, "deadzone": 0.12 },
     "swivelY": { "axis": 3, "invert": true, "deadzone": 0.12 }
   }

@@ -102,6 +102,12 @@
       "event": "arena.ball.handoff",
       "field": "error_m",
       "value": 0.2
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "arena.ball.soft_correct",
+      "field": "visible_step_m",
+      "value": 0.005
     }
   ],
   "timeout_seconds": 180,

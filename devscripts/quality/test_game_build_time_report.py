@@ -1,6 +1,111 @@
 import unittest
 import os
 import subprocess
+import runpy
+from pathlib import Path
+
+
+_BUILD_REPORT = runpy.run_path(str(Path(__file__).parents[1] / "build-report.py"))
+phase_accounting = _BUILD_REPORT["phase_accounting"]
+translation_unit_trace_coverage = _BUILD_REPORT["translation_unit_trace_coverage"]
+translation_unit_rows = _BUILD_REPORT["translation_unit_rows"]
+translation_unit_work_summary = _BUILD_REPORT["translation_unit_work_summary"]
+
+
+class BuildTimingAccountingTests(unittest.TestCase):
+    def test_phase_report_separates_exclusive_and_overlapping_wall_time(self):
+        events = [
+            {"event": "phase.started", "phase": "preflight", "elapsed_ms": 0.0},
+            {"event": "phase.started", "phase": "nested", "elapsed_ms": 250.0},
+            {"event": "phase.completed", "phase": "nested", "duration_ms": 500.0,
+             "elapsed_ms": 750.0},
+            {"event": "phase.completed", "phase": "preflight", "duration_ms": 1000.0,
+             "elapsed_ms": 1000.0},
+        ]
+        report = phase_accounting(events, 1250.0)
+
+        self.assertTrue(report["available"])
+        self.assertEqual(report["phase_interval_sum_ms"], 1500.0)
+        self.assertEqual(report["phase_coverage_union_ms"], 1000.0)
+        self.assertEqual(report["phase_overlap_excess_ms"], 500.0)
+        self.assertEqual(report["shared_phase_wall_ms"], 500.0)
+        self.assertEqual(report["exclusive_phase_wall_ms"], 500.0)
+        self.assertEqual(report["unphased_wall_ms"], 250.0)
+        self.assertEqual(report["exclusive_by_phase_ms"], {"preflight": 500.0})
+
+    def test_phase_end_can_be_derived_for_legacy_records(self):
+        report = phase_accounting([
+            {"event": "phase.started", "phase": "compile", "elapsed_ms": 10.0},
+            {"event": "phase.completed", "phase": "compile", "duration_ms": 20.0},
+        ], 100.0)
+        self.assertTrue(report["available"])
+        self.assertEqual(report["phase_end_basis"],
+                         ["derived_from_start_and_duration"])
+        self.assertEqual(report["exclusive_by_phase_ms"], {"compile": 20.0})
+
+    def test_failed_phase_has_a_measured_interval(self):
+        report = phase_accounting([
+            {"event": "phase.started", "phase": "preflight", "elapsed_ms": 4.0},
+            {"event": "phase.failed", "phase": "preflight", "elapsed_ms": 19.5,
+             "duration_ms": 15.5, "result": "failed"},
+        ], 25.0)
+        self.assertTrue(report["available"])
+        self.assertEqual(report["phase_interval_sum_ms"], 15.5)
+        self.assertEqual(report["exclusive_by_phase_ms"], {"preflight": 15.5})
+
+    def test_trace_coverage_counts_terminal_translation_unit_records(self):
+        events = [
+            {"event": "translation_unit.started", "path": "a.cpp"},
+            {"event": "translation_unit.completed", "path": "a.cpp",
+             "source_path": "a.cpp", "object_path": "objects/a.o", "status": "compiled",
+             "queue_wait_ms": 1.25, "compile_duration_ms": 90.0,
+             "started_elapsed_ms": 2.0, "ended_elapsed_ms": 92.0},
+            {"event": "translation_unit.completed", "path": "b.cpp",
+             "status": "skipped", "object_path": "objects/b.o",
+             "queue_wait_ms": 0.0, "compile_duration_ms": 0.0},
+        ]
+        coverage = translation_unit_trace_coverage(events)
+        self.assertEqual(coverage["records"], 2)
+        self.assertEqual(coverage["with_source_identity"], 2)
+        self.assertEqual(coverage["with_source_path_field"], 1)
+        self.assertEqual(coverage["with_object_path"], 2)
+        self.assertEqual(coverage["with_queue_wait_ms"], 2)
+        self.assertEqual(coverage["with_compile_duration_ms_field"], 2)
+        self.assertEqual(coverage["with_started_elapsed_ms"], 1)
+        self.assertEqual(coverage["with_end_elapsed_available"], 1)
+        rows = translation_unit_rows(events)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["source_path"], "a.cpp")
+        self.assertEqual(rows[0]["object_path"], "objects/a.o")
+        self.assertEqual(rows[0]["compile_duration_ms"], 90.0)
+        self.assertEqual(rows[1]["source_path"], "b.cpp")
+        self.assertEqual(rows[1]["compile_invoked"], False)
+        self.assertEqual(rows[1]["compile_duration_ms"], 0.0)
+        work = translation_unit_work_summary(rows)
+        self.assertTrue(work["complete"])
+        self.assertEqual(work["compiler_invocations"], 1)
+        self.assertEqual(work["compile_duration_sum_ms"], 90.0)
+
+    def test_legacy_compile_seconds_are_normalized_to_milliseconds(self):
+        events = [{"event": "translation_unit.completed", "path": "legacy.cpp",
+                   "status": "compiled", "seconds": 0.123}]
+        coverage = translation_unit_trace_coverage(events)
+        row = translation_unit_rows(events)[0]
+        self.assertEqual(coverage["with_compile_duration_ms_field"], 0)
+        self.assertEqual(coverage["with_compile_duration_available"], 1)
+        self.assertEqual(row["compile_duration_ms"], 123.0)
+        self.assertEqual(row["compile_duration_basis"], "legacy_seconds")
+        self.assertIsNone(row["object_path"])
+
+    def test_unknown_legacy_cancel_state_does_not_claim_complete_compile_sum(self):
+        rows = translation_unit_rows([
+            {"event": "translation_unit.completed", "path": "cancelled.cpp",
+             "status": "cancelled", "seconds": 0.8},
+        ])
+        work = translation_unit_work_summary(rows)
+        self.assertFalse(work["complete"])
+        self.assertEqual(work["unknown_invocation_state"], 1)
+        self.assertEqual(work["compile_duration_sum_ms"], 0.0)
 
 from devscripts.game_build_worker import (
     PRIORITY_CLASSES,

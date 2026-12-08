@@ -302,6 +302,21 @@ every 30 ticks.
 - Wall/ceiling driving emerges from suspension + sticky force; remove the
   wall-drive `solverLoss` compensation (`vehicle-system.cpp:3914`) after the
   120 Hz/solver measurement.
+- **R-RL-WALL-GROUND-01 — wall contact is real contact.** While the car is
+  intentionally driving or boosting on a wall or the curved floor-to-wall
+  transition, at least one wheel MUST report a real ray contact and the vehicle
+  MUST report grounded wheels (`wheelsWithContact`/`isOnGround` non-zero), so
+  drive, jump, and air-dribble setup remain available. The wheel-ray and chassis
+  broadphase MUST use exact triangle bounds
+  (`appendExactTriangleCandidatesForAABB`); a chunk/tree cache miss is not an
+  acceptable cause of zero contact. Adhesion alone MUST NOT substitute for
+  contact. Evidence is `vehicle.wall.gap` (ray miss vs hit outside reach) and
+  `vehicle.state.wall_grounded`; acceptance is
+  `rocket_wall_climb_speed_v1` with at least 10 grounded wall samples. The rule
+  applies to every surface, not a wall-only magnet. Mutation check: the test
+  FAILS on a build without the exact broadphase (gen 1109 negative control) and
+  with `wheelContact.reachScale` reduced to 0.05, and PASSES only with real
+  contact.
 
 ## 11. Ball
 
@@ -471,13 +486,13 @@ must be consistent, one pass, and deterministic.
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| active | Rocket League seated chase and ball camera | `rl-freeplay-1to1.md`; `vehicleCameraSettings()` in `src/engine/engine-tick-camera.cpp`, collision query in `src/camera.cpp` | - | 2026-12-07 |
+| active | Rocket League seated chase and ball camera | `rl-freeplay-1to1.md`; `vehicleCameraSettings()` in `src/engine/engine-tick-camera.cpp`, collision query in `src/camera.cpp` | - | 2026-12-08 |
 
-Numbers: `collisionPushbackM`=0.30, `collisionMinDistanceM`=0.90, `collisionResponseInPerSec`=12, `collisionResponseOutPerSec`=7, `distanceResponsePerSec`=18, `surfaceUpResponsePerSec`=12, `minCarDistanceM`=1.40, `ballCam.minCarDistanceM`=1.40, `maxRelativeSpeedMps`=6, `maxAngularSpeedDegPerSec`=360, `distanceM`=2.20, and `ballCam.distanceM`=2.60 (`config/cameras/vehicle-camera.json`).
+Numbers: `collisionPushbackM`=0.30, `collisionMinDistanceM`=0.90, `collisionResponseInPerSec`=12, `collisionResponseOutPerSec`=7, `distanceResponsePerSec`=18, `surfaceUpResponsePerSec`=12, `surfaceUpMaxStepDegPerSec`=120, `airPitchFollow`=0.35, `airPitchMaxDeg`=45, `minCarDistanceM`=1.40, `ballCam.minCarDistanceM`=1.40, `maxRelativeSpeedMps`=6, `maxAngularSpeedDegPerSec`=360, `distanceM`=2.20, and `ballCam.distanceM`=2.60 (`config/cameras/vehicle-camera.json`).
 
-Good events: `vehicle.camera.applied` is emitted on each accepted config revision; `vehicle.camera.state` reports the current config values, `airborne=true` with `surface_up` within 1° of world up during flips, `collision_pushback_m`, and `collision_clearance_conflict=false` while a safe camera pose exists.
-Bad events: stale values after an edit, camera penetration into the car or arena shell, or airborne `surface_up` following car roll.
-Falsifier: a live JSON edit is not reflected on the next camera update, or an airborne full flip rotates the camera down with the chassis.
+Good events: `vehicle.camera.applied` is emitted on each accepted config revision; `vehicle.camera.state` reports the current config values, `airborne=true` with `surface_up_from_world_up_deg` within 1° of world up during flips, a non-zero `air_pitch_applied_deg` and changing `car_pitch_deg` during an airborne flip, `collision_pushback_m`, `collision_budget_bypass`, and `collision_clearance_conflict=false` while a safe camera pose exists.
+Bad events: stale values after an edit, camera penetration into the car or arena shell, airborne `surface_up` following car roll, a flip that leaves `air_pitch_applied_deg` at zero, a support-normal switch that moves `surface_up` more than `surfaceUpMaxStepDegPerSec` in one frame, or `relative_speed_mps` reported as zero on a collision/teleport frame when the rendered pose actually moved.
+Falsifier: a live JSON edit is not reflected on the next camera update, or an airborne full flip rotates the camera roll with the chassis, or produces no pitch change at all.
 
 The local seated Rocket League camera MUST read its presentation and safety
 settings from `config/cameras/vehicle-camera.json` and apply a valid edit during
@@ -494,8 +509,16 @@ When the vehicle is supported by the floor, wall, curved transition, or
 ceiling, the camera up direction MUST follow the contacted support normal so
 the camera stays on the arena-interior side of that surface. While unsupported
 or airborne, camera up MUST remain world-up and MUST NOT follow the car's roll;
-aerial flips therefore do not roll the camera downward. This airborne rule is
-not changed by collision or distance response tuning.
+the chase camera pitch MAY follow a bounded fraction (`airPitchFollow`, clamped
+to `airPitchMaxDeg`) of the car's pitch so an airborne flip reads as up/down
+motion instead of a frozen horizon. This airborne rule is not changed by
+collision or distance response tuning.
+
+Support-normal transitions MUST rotate the up vector along the actual shortest
+arc and MUST NOT interpolate the vector components through zero (opposing
+normals). The per-frame up rotation is capped at `surfaceUpMaxStepDegPerSec`, so
+a seam or support switch cannot snap the view. `surface_up_from_world_up_deg`
+records the transition for evidence.
 
 The collision path MUST preserve the configured world margin and maintain the
 car-clearance floor whenever a pose satisfying both is available. Collision
@@ -506,11 +529,12 @@ move through the arena shell.
 
 Good evidence: `vehicle.camera.state` reports a live-edited value on the next
 camera update; during an airborne full flip its up vector remains within 1° of
-world up and the camera does not roll down with the car; on floor, wall, and
-ceiling samples the camera has no car/world penetration and records the
-configured collision margin. Bad evidence: stale configured values after an
-edit, any camera point inside the car or arena collision shell, or airborne
-camera up following car roll. The live scenario uses `rl_arena` and records
+world up while `air_pitch_applied_deg` is non-zero and the view pitches with the
+car; on floor, wall, and ceiling samples the camera has no car/world penetration
+and records the configured collision margin. Bad evidence: stale configured
+values after an edit, any camera point inside the car or arena collision shell,
+airborne camera up following car roll, or a collision/teleport frame reporting
+zero motion. The live scenario uses `rl_arena` and records
 build/run identity; human visual acceptance remains separate.
 
 - The chase camera must stay inside the arena collision shell while the car is
@@ -849,6 +873,76 @@ linear+angular sleep. These already run inside the 120 Hz island; the
 
 ### Decision log
 
+- **2026-12-08 — Flip availability indicator follows the actual window.**
+
+Decision: the dark-green flip marker is present only while the same
+eligibility predicate that accepts the second jump/dodge is true, including
+`airTimeSinceJump <= profile.jump.doubleJumpWindowSeconds`. As the remaining
+window approaches zero, the marker darkens toward RGB `(1,1,1)`; when eligibility
+expires by timeout, it clears/explodes and plays a dedicated expiry sound once.
+Timeout expiry emits `vehicle.flip.expired`; using the flip remains the separate
+`vehicle.flip.used` path. The current profile window is
+`jump.doubleJumpWindowSeconds = 1.25` seconds. The user's ~1.5-second estimate is
+not a replacement value. Keep fade timing/curve and the final sound asset
+profile-owned and reversible; exact fade parameters remain open for visible
+review. This is a desired-behavior record, not evidence that runtime behavior
+already complies.
+
+Good events: `vehicle.flip.available` only while eligible;
+`vehicle.flip.expired` exactly once with `source=timeout`,
+`window_seconds`, `elapsed_seconds`, `remaining_seconds=0`, and `sound_id`; the
+marker clears after expiry. `vehicle.flip.used` remains the used path and must
+not also emit timeout expiry.
+Bad events: the marker remains after the configured window, expiry sound/effect
+is absent or repeated, or timeout expiry is emitted when the player used the
+flip. Falsifier: `flipAvailable` remains true after
+`airTimeSinceJump > doubleJumpWindowSeconds`, or the visible marker does not
+match the logged eligibility state.
+Numbers: `jump.doubleJumpWindowSeconds` in
+`config/vehicle-profiles/rl_soccar_freeplay.json`; a new profile-owned fade
+setting must be selected during review before implementation.
+Evidence/context: `ctx-acaa88771f13`; `issue-76c1a6c2ff82`.
+
+- **2026-12-08 — Reversible Rocket League tuning stays profile-owned.**
+
+Decision: use the existing vehicle-profile JSON owner for reversible wheel
+envelope, contact-radius, and reach tuning, and make an edit directly when its
+single canonical value and rollback are clear. Report the exact JSON key and
+prior/new values. Do not add a duplicate setting or claim live tuning until a
+profile reload is observed. The request that the wheels extend visibly beyond
+the chassis still needs a measured render/collider comparison; no width value
+was selected in this report.
+Rationale: repeated hardcoded edits slow down simple calibration and obscure
+which wheel shape the solver and renderer consume. A reversible config change
+is safe only when its owner and reload path are known.
+Good evidence: the profile key is read by both the relevant contact/render
+owners, and a live profile reload updates the same wheel envelope in the
+debug view. Bad evidence: a visual-only edit, a second source of truth, or a
+restart-only value described as live.
+Evidence/context: `ctx-acaa88771f13`; `issue-76c1a6c2ff82`.
+
+- **2026-12-08 — Local freeplay ball corrections are all attributable.**
+
+Decision: in one-client/local-server freeplay with no injected network
+impairment, the ball follows one continuous trajectory with no visible snap.
+The server remains authoritative. Every correction must have a recorded,
+explainable cause tied to its input/contact identity and authoritative tick;
+the local host is not assumed to have mathematically zero RTT. Preserve the
+existing single-source pose and prediction owners while diagnosing the first
+divergent state.
+Rationale: the creator observed a ball whose client-predicted direction was
+reversed by a server correction near a wall. This report does not identify the
+first divergent owner or prove the symptom on the current generation.
+Good evidence: matching client/server car-ball contact outcomes and continuous
+rendered motion; every applied correction has a corresponding diagnostic with
+reason, contact/tick identity, state delta, and visible-step measurement.
+Bad evidence: a visible reversal/snap without a matching reason, an
+unaccounted correction, or a correction hidden by diagnostic sampling.
+Use the existing accuracy indicators in §2b (position delta `< 0.01 m`,
+velocity delta `< 0.05 m/s`) in a pinned `rl_arena` run; measure local RTT and
+keep runtime proof separate from human acceptance.
+Evidence/context: `ctx-acaa88771f13`; `issue-76c1a6c2ff82`.
+
 - **2026-12-05 — flip/dodge effects.** A normal dodge flashes bright red
   `(255,1,1)` for about one tick and plays the dodge sound at dodge start. The
   dark green `(1,123,1)` flip-available indicator lives at the base of the car
@@ -1044,9 +1138,58 @@ to make the client authoritative.
   sphere contact remains outside the car/ball proof scope but the ball is not a
   mesh anywhere in the world or vehicle pair path.
 
-### Dribble and camera rate contracts (2026-12-07)
+- **2026-12-08 — airborne camera pitch follow.** The chase view keeps roll
+  locked to world up, but pitches with a bounded fraction of the car's pitch
+  (`airPitchFollow` 0.35, clamp `airPitchMaxDeg` 45) so an airborne flip reads
+  as up/down motion; the previous fixed horizon was reported as "the camera does
+  not move at all when you flip". Ball cam keeps its ball aim. The support-up
+  blend is now an angle rotation capped at `surfaceUpMaxStepDegPerSec` (120),
+  because `normalize(mix(upA, upB))` through opposing normals was the snap/jitter
+  source. `vehicle.camera.state` adds `air_pitch_applied_deg`,
+  `car_pitch_deg`, `surface_up_from_world_up_deg`, and
+  `collision_budget_bypass`; collision/teleport frames now report the motion
+  that actually rendered instead of zero. (Creator context
+  `ctx-9ae3e1e34749`; issue `issue-76c1a6c2ff82`.)
 
-**Roof dribble.** A ball resting on the car roof MUST move with the car and
+### Playtest decisions 2026-12-08 (goal, seat, dribble practice, arena audit)
+
+- **Goal crossing and render.** A goal scores only when the whole ball sphere has
+  crossed the goal-mouth plane and fits inside the mouth
+  (`depth <= halfExtents.x - radius`, `side + radius <= halfExtents.y`,
+  `vertical + radius <= halfExtents.z`). The old surface-overlap box test scored
+  ~1.8 m early. The client renders the part of the ball past the plane inside
+  the mouth near-black `(1/255)` via `uGoalTintEnabled`/`uGoalPlaneX`; scoring
+  stays server-authoritative. (`ctx-9ae3e1e34749`; issue `issue-76c1a6c2ff82`.)
+- **Manual seat entry policy.** RL profiles keep `manualSeatEnter=true` (the F
+  key enters and exits cars by default) but set `exitPrompt=false`, so the
+  in-world "press F" prompt is off by default. The effective policy is emitted as
+  `vehicle.seat.policy` (profile apply and blocked attempt): toggling only the
+  JSON prompt or the default did not change the actual key path.
+- **Air-dribble practice reset.** D-pad down (new `airDribble` binding, raw
+  button 13) sends `va_air_dribble`; the server places the ball on the +Y wall
+  rolling up at 5.5 m/s with matching spin and the car on the same wall at 5 m/s
+  with full boost, at a fixed position every press. This is a practice placement
+  (`arena.air_dribble.setup`), not a physics special case; the ball keeps its own
+  contact solve afterwards.
+- **Arena audit before fill.** Walls come from `assets/maps/rl_arena.glb`, not
+  the authored block list. A "missing wall / no texture / ball escapes" report is
+  first answered by `map.load-success.collision_normals` (wall_x/wall_y/floor_z/
+  slope counts) and the material coverage event; only a missing shell or a hole
+  is filled with flush geometry.
+- **Reconciliation is not visible.** A small authoritative correction is applied
+  to the physics pose and subtracted from `PhysicalEntity::renderOffset`, which
+  decays to zero over 80 ms and is added only by
+  `physicalEntityRenderTransform`. Physics, contact, and scoring keep the exact
+  pose; the rendered ball/car eases instead of jumping. Resets/divergence clear
+  the offset so a real teleport still snaps. `arena.ball.soft_correct` records
+  `render_offset_m` and `visible_step_m` (0 for a smoothed position correction).
+- **Fast wall climb.** The contact-loss window grows with speed (16 ticks at
+  rest, up to 40) and, while a recent wall contact is bridged under
+  throttle/boost, `wall.climbAssistScale` (0.45) cancels part of the outward
+  normal velocity (capped at 4 g). This keeps a boosted floor-to-wall curve
+  contact instead of leaving the wall ballistically; 0 disables it.
+
+### Dribble and camera rate contracts (2026-12-07)**Roof dribble.** A ball resting on the car roof MUST move with the car and
 MUST NOT accumulate repeated vertical bounces. Evidence is `arena.ball.dribble`
 at 10 Hz: `ball_roof_clearance_m` near the ball radius (0.9125 m), stable
 `relative_vertical_speed_mps`, and `bounce_count` not increasing after the ball

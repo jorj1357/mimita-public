@@ -1670,6 +1670,24 @@
         }
       }
     },
+    "npc_reward": {
+      "type": "object",
+      "required": false,
+      "fields": {
+        "gold": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0
+        },
+        "xp": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0
+        }
+      }
+    },
     "npc_spawn": {
       "type": "object",
       "required": false,
@@ -1680,6 +1698,7 @@
           "enum": [
             "",
             "persistent",
+            "persistent_zones",
             "team_roster",
             "round_roster"
           ],

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "id": "rocket_ball_containment_v1",
+  "description": "Arena containment. From inside the playable field, the ball is fired at each side and end wall (outside the goal mouth) at 40 m/s; it must stay inside the playable arena and must not trigger an out-of-bounds reset. Placements start at x=+/-45 or y=+/-35 so the ball is inside the field bounds, not already inside the outer shell.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "fire_plus_y",
+      "command": "ball_set",
+      "args": ["0", "35", "3", "0", "40", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "fire_minus_y",
+      "command": "ball_set",
+      "args": ["0", "-35", "3", "0", "-40", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "fire_plus_x",
+      "command": "ball_set",
+      "args": ["45", "30", "3", "40", "0", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "fire_minus_x",
+      "command": "ball_set",
+      "args": ["-45", "30", "3", "-40", "0", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "status",
+      "command": "ball_status",
+      "args": [],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "arena.ball.set"
+    },
+    {
+      "type": "event_absent",
+      "event": "arena.ball.reset"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "Four 40 m/s shots from inside the field (x=+/-45 at y=30, y=+/-35 at x=0) into the side and end walls bounce or stop without leaving the arena. No arena.ball.reset may occur. An earlier version placed the ball at x=58, which is already inside the outer end-wall shell outside the goal mouth; that placement was invalid."
+}

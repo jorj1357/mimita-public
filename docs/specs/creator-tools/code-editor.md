@@ -5,8 +5,7 @@ scripts, and safely composing existing MiMITA game capabilities.
 **Owner:** creator-tool integration for editor UX and transactions; the
 [Luau world scripting spec](../mods/luau-scripting.md) owns the interpreter,
 sandbox, lifecycle, and script API authority.
-**Status:** DRAFT — target contract; runtime and human interaction evidence
-pending.
+**Status:** DRAFT — target behavior contract.
 **Does not:** expose arbitrary C++ calls, filesystem/network/OS access, or
 client authority; replace the existing world-project, map, NPC, profile,
 interaction, or dialogue owners.
@@ -25,6 +24,118 @@ approved capability registry, diagnostics with source locations, run/stop and
 reload controls, and reversible world edits. The minimum target is authoring
 the complete sandwich-shop loop in this spec; it is not a promise of every
 VSCode or Roblox Studio feature.
+
+## Shared code editing surface
+
+The code editor is a reusable editing surface that other MiMITA tools embed:
+the map, video, audio, animation, and other editors can open and edit their
+code-backed resources through the same document, diagnostics, command, and
+preview interfaces. Opening a resource such as `npc-behavior.lua` from its
+owning tool opens that exact on-disk project file in the in-game editor. The
+same project files are available to external editors and AI coding tools; all
+writers converge through the existing project revision, validation, and
+change-notification path. Import and export preserve the same source and
+identity, rather than creating editor-specific copies.
+
+A new game project opens as a blank world. The creator can add a source file
+and build from there, or use the project GUI to create and reopen a named game
+project. Project folder names and manifests remain owned by
+`world-projects.md`; this editor does not define a competing path scheme.
+
+The in-game terminal is a first-class authoring interface. A command issued in
+the terminal, its editor button, and an AI-driven action invoke the same
+command/action owner and report the same result. The GUI makes common commands
+discoverable and easy to invoke; it does not duplicate their implementation.
+The surface includes run, stop, pause, resume, and single-step simulation
+commands. A time-aligned recording/TAS editor may use the same command and
+input-event surface to author exact per-tick inputs; replay/TAS persistence and
+deterministic playback remain owned by the replay specification.
+
+The code view presents API documentation, examples, search, completion,
+revision history, and the owning engine source behind each exposed API. The
+documentation identifies the engine source and its revision so people and AI
+agents can inspect, repair, fork, and contribute implementations. A shared
+script library records source hashes, authorship, license, and contribution
+ancestry so reusable work can be credited and traced into derived projects.
+
+Project edits from disk, the in-game editor, or an AI tool use one revision and
+conflict model. A collaborator must see the exact project/source hashes before
+live collaboration applies edits. Mismatched revisions fail loudly with the
+paths, hashes, and recovery choices; edits can be forked from a snapshot and
+merged later. Conflict resolution belongs to the version-control/coordination
+owner. A world may choose a version through its declared review or vote flow;
+world-scoped admin authority may resolve that world without changing the
+upstream project. Offline synchronization and peer-held durable content are
+owned by the distribution/world-project specifications.
+
+## Target game-authoring behavior
+
+Luau is a human-readable composition surface over MiMITA's visible engine. A
+creator can author a complete game or rewrite an existing mode by composing
+small reusable capabilities, then fork that project and change its behavior.
+Creators can also inspect and change the C++ implementation behind those
+capabilities. The relation between editable C++ and the Luau API is recorded
+as an open design decision in this spec and the Luau spec; neither document
+assumes hidden engine behavior.
+
+Scripts may subscribe to a common set of object, actor, input, interaction,
+collision, and world events, then request actions through the owning engine
+systems. For example, a touch event can request a part spawn, damage, knockback,
+environment change, player-targeted UI, or sound. One event may drive several
+of these operations. Contact, damage, physics, effects, replication, and player
+profiles still have one authoritative owner each; scripting composes those
+owners instead of creating parallel versions.
+
+Physics authoring composes the engine's physical properties and simulation.
+A creator may request extreme values, such as a cannonball launched at one
+hundred times a typical cannonball speed, and observe the resulting contact,
+destruction, sound, effects, damage, and knockback through their owning
+systems. Grazing contacts and near misses remain distinct events; a near miss
+may request the shared flinch response without being treated as a direct hit.
+The intended world result comes from the authored physics and gameplay rules,
+not from a scripted visual approximation.
+
+Input scripts consume normalized game actions. Keyboard/mouse, controller,
+mobile, NPC, and future-device inputs map into the same action vocabulary, so a
+game rule reacts to `jump` or `move` rather than a specific key, button, or
+touch gesture. Device-specific layouts and assistance remain configurable by
+the owning input system.
+
+Scripts are stored separately from the instances they affect. A script declares
+its target kind and selection rule, then one script can bind to every matching
+NPC, actor, object, or other selected group. Creators can narrow a binding to
+chosen instances or choose an event/tick cadence for a target group. Changing
+shared behavior means editing one script, not editing a copy attached to every
+instance.
+
+Server scripts may request authoritative game behavior through shared owners.
+Client scripts run in a sandbox and control local presentation. The common
+script communication model applies across human players, NPCs, monsters,
+objects, devices, frame rates, and network conditions; differences are data or
+authority context, not special communication mechanisms.
+
+The server remains authoritative for shared state. Clients may predict a local
+action for responsiveness, then reconcile against the server's accepted state
+through the existing networking and prediction owners. Luau does not create a
+second prediction or reconciliation system.
+
+Valid script saves activate automatically at the next safe boundary. A creator
+may also choose an explicit apply/restart flow for a mode that requires it.
+Script reload and project/config change reactions are event-driven. They
+activate when the relevant source or project event occurs, rather than relying
+on a recurring poll. Simulation time remains expressed in game ticks internally
+and can be displayed in seconds using the live server tick rate.
+
+Script failures are visible in both the code editor and in-game notifications,
+with the file, source revision, line, phase, and corrective guidance. The
+failure remains visible until acknowledged or resolved, while the last valid
+revision stays identified. The editor also exposes print output, warnings,
+script activity, network events, and creator-selected inspected values.
+
+The spec defines desired behavior; issues track implementation state, measured
+limits, and remaining work. Product requirements do not become out of scope
+because an implementation is unfinished or costly. This separation does not
+remove the explicit authority, isolation, or evidence contracts below.
 
 ## Evidence contract
 
@@ -67,6 +178,7 @@ VSCode or Roblox Studio feature.
 | `code_editor.script.document.rejected` | A script document path, id, encoding, size, or revision is invalid | `world_id`, `script_id`, `source_hash`, `phase`, `reason`, `active_revision` | Invalid data cannot replace the last valid document |
 | `code_editor.script.package.rejected` | Import/export detects a missing or mismatched script blob/hash | `world_id`, `project_revision`, `script_id`, `expected_hash`, `actual_hash`, `reason` | Corrupt or incomplete script content is not silently accepted |
 | `code_editor.external_change.rejected` | An external project edit fails path, parse, capability, or asset validation | `world_id`, `relative_path`, `reason`, `active_hash` | The last valid project and preview remain usable |
+| `code_editor.collaboration.hash_mismatch` | A collaborator's project or script revision differs from the selected base | `world_id`, `local_revision`, `remote_revision`, `relative_paths`, `local_hashes`, `remote_hashes` | Conflicting content is identified before either side silently overwrites the other |
 
 ### Accuracy indicators
 
@@ -495,6 +607,15 @@ sample.
    existing map-only IDs. Also agree the manifest/version schema, draft shape,
    package file list, path and size caps, and atomic import/promotion behavior.
    Phase 1 implementation is not agreed until this is resolved in both specs.
+5. How should the editable C++ engine surface relate to Luau capabilities?
+   The desired product makes engine implementation visible, editable, and
+   forkable, while scripts compose its behavior and client code remains
+   sandboxed. The user selected reviewed C++ bindings with generated docs;
+   define the metadata and review path with the scripting and capability owners.
+6. Which owner defines the version vote, merge, and world-admin override UX for
+   a live collaborative project, and what outcomes of a vote are valid?
+   The editor requires a loud hash mismatch and fork/merge recovery; it does
+   not assign conflict authority based on network latency.
 
 ## Decision log
 
@@ -673,6 +794,46 @@ exist.
 Evidence/context: user context `ctx-f83b660f8d0a`, issue
 `issue-5534074d9309`; `WorldProjectStore` and the Luau editor own current
 project/script persistence. This is the desired contract, not runtime proof.
+
+### 2026-12-08 — Make the code editor a shared engine-authoring surface
+
+Decision: define the code editor as a reusable document and command surface
+embedded by other creator tools, backed by real project files that also work
+with external editors and AI agents. Luau composes common engine events and
+actions; game input is normalized across devices; scripts hot-activate at a
+safe boundary; and editor diagnostics, API/source documentation, reusable
+script provenance, and collaboration hashes are visible to creators. The
+project goal includes games that replace or fork existing modes and combine
+capabilities in new ways.
+
+Rationale: the user wants code to be a first-class way to create whole games,
+with the editor serving map/audio/video/animation tools as a shared component.
+The disk file and the in-game document must be one source of truth that people
+and AI can inspect and change. The engine should remain understandable and
+forkable, and higher-level editor actions should reuse the same command/API
+owners.
+
+Evidence/context: user context `ctx-24f4ce201a71`; issue
+`issue-5534074d9309`. The C++ extension/security boundary and live-collaboration
+vote/merge authority remain open decisions above.
+
+### 2026-12-08 — Expose C++ capabilities through reviewed bindings
+
+Decision: a C++ function becomes available to Luau through an explicit,
+reviewed capability registration. The registration declares its owner,
+source/revision, execution context, capability, input/output schema, failure
+behavior, and evidence event. The registration generates the Luau binding,
+API documentation, and editor completion from the same metadata. A Lua script
+cannot reflect over arbitrary C++ symbols or expose a function by name alone.
+
+Rationale: the user chose reviewed C++ bindings with generated documentation
+and still wants the engine source visible, editable, and forkable. One
+reviewable declaration makes the script surface powerful and understandable
+without turning client sandboxing into unrestricted native execution.
+
+Evidence/context: user answer following `ctx-24f4ce201a71`; issue
+`issue-5534074d9309`. Binding generation and source-to-live activation remain
+implementation work tracked by the linked issues.
 
 ## Related specifications
 

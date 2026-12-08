@@ -24,3 +24,9 @@ First divergence / root cause: devscripts/dev-loop.py:109-110 sets WAIT_ISSUE_SE
 Impact/recurrence: dozens of identical 'Wait over budget: game-dll-build at game_build' issues and reviewer wakes on 2026-11-21/22 (e.g. issue-1052cb7f28c4, issue-37dde12f63ff, issue-9c77739954f9, issue-61edee02549f, issue-86b3b2ce1e73) - the duplicate flood warned about in this issue's risk field.
 
 Recommended fix (separate owned task, not implemented here): make the game-dll-build budget stage/progress-aware - derive from measured p95 (>=180s) and/or alert only when no new attempt timeline/progress event occurs for N seconds (stall detection) instead of raw elapsed. Suggest appended to issue-9a4503f6ed68 (owner wake-proof-wait). Confidence: high; no gameplay/runtime behavior involved.
+
+## Agent suggestion
+
+### 2026-12-08T07:06:04.926Z — agent-mimita-overseer
+
+RECURRENCE COUNT UPDATE (2026-12-08, direct repository search): rg -l -F 'game-dll-build wait at game_build exceeded the wait budget' docs/issues/build-friction currently returns 398 matching issue files (including this issue itself); 2026-12-08 is represented by one matching file. The shared brain's claimable list also shows five separate issue IDs with the exact same title, though their wait IDs/timings are distinct records and should not be collapsed without retaining their evidence. This confirms the duplicate-ticket pattern already recorded here is still present. Proposal: retain each wait as an append-only occurrence (wait_id, stage, elapsed, progress/build ID), but route identical signatures under one canonical friction issue or parent with typed occurrence links; wake/review the aggregate on threshold or a new cause, not once for each expected long build. Measure duplicate issue creation and reviewer-wake count before/after. Do not delete or bulk-close existing records.

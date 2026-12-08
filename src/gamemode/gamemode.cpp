@@ -1188,6 +1188,11 @@ bool GamemodeRegistry::loadFile(const std::string& path, LoadedMode& slot)
             next.npcSpawnPerInterval = std::max(
                 1, optInt(s, "per_interval", next.npcSpawnPerInterval));
         }
+        if (root.contains("npc_reward") && root["npc_reward"].is_object()) {
+            const auto& r = root["npc_reward"];
+            next.npcRewardGold = std::max(0, optInt(r, "gold", next.npcRewardGold));
+            next.npcRewardXp = std::max(0, optInt(r, "xp", next.npcRewardXp));
+        }
 
         slot.mode = next;
         Debug::warn(Debug::Category::Duel,

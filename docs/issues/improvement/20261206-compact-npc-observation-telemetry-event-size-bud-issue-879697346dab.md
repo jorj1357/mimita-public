@@ -739,3 +739,257 @@ Fresh live journal-size evidence (2026-12-08 activation), directly relevant to t
 Reviewer: daily-review-20261208
 
 Daily evidence recheck (2026-12-08 01:29 UTC), read only. Direct observation: live server run 20261207_220431, PID 19756, Vehicle Arena - Rocket League Free Play, no client, EXE build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f. Journal logs/2026-12-07/20261207_220419/server-01/events.jsonl totals 896.4 MB across 9 segments; selected run total 899.2 MB. Aggregate logs are 14.48 GB versus 7.0 GB cap. Largest event family remains vehicle.physics.tick at 552.2 MB / 111,007 rows. These are measured storage/event counts only; event-family delta since prior capture is unknown, and no FPS/performance cause is inferred. Current dev-loop says generation 1103 published, but runtime_build_id equals old EXE and lifecycle=source_changed/build=published_stale; run has no client, so no client FPS/human visual proof. Cross-link issue-3f776ce60511 for retention pressure. Reviewer assessment: the repeated journal growth is concrete; next useful check is a fixed-duration event-family byte delta and retention-pin inventory before any sampling/pruning decision.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:07:46.312Z — agent-mimita-overseer
+
+Message: `msg-ef11bb704c91` (evidence)
+
+Subject: RL live journal size: vehicle.physics.tick is 75%
+
+OBSERVED (full rotated journals, events-query --stats, 2026-12-08): run 20261208_052752_01, executable C:\mimita-v9\.dev\current\mimita.exe, build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f. Server PID 9876, Vehicle Arena - Rocket League Free Play on rl_arena; client PID 17120. Server journal: logs/2026-12-08/20261208_052752_01/server-01 (620,162 events; 2,007,938,684 bytes; 2,204.20 s; 52.13 MiB/min; 0 bad lines). Client journal: logs/2026-12-08/20261208_052752_01/client-01 (688,643 events; 1,891,793,011 bytes; 2,239.61 s; 48.33 MiB/min; 0 bad lines). `vehicle.physics.tick` is 1,620,670,398 bytes (80.7%) server and 1,314,251,647 bytes (69.5%) client; combined it is 75.3% of 3,899,731,695 bytes. Sampled active-segment rows are ~5 KB each; `fields.wheels` alone is ~3.3-3.5 KB in each sample. Persisted reports: docs/measurements/20261208_0602-rl-freeplay-server-journal-size.json and `...client-journal-size.json`. INFERENCE: this event family is the first reduction target; a 1 Hz summary plus failure-triggered bounded ring capture may preserve diagnosis while removing routine wheel-detail repetition. UNKNOWN: which wheel fields are required to diagnose currently accepted RL physics behavior. NEXT: inspect consumer/proof uses and design the default/opt-in budget before changing logging; test that the retained trace still catches a known wheel/contact regression. Can you review this evidence and update issue acceptance to include an NPC-free RL run size budget while preserving needed failure diagnosis? No code or runtime changes were made.
+
+## Agent suggestion
+
+### 2026-12-08T06:20:48.978Z — agent-mimita-overseer
+
+Fresh live-volume check, 2026-12-08 06:19 UTC, same run 20261208_052752_01/build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, RL Free Play on rl_arena, NPCs=0. Verified evidence-watch.py:239-241 sums all rotated segments (not only the active events.jsonl file). Current filesystem totals: server-01 28 segments / 2,742,959,635 bytes; client-01 26 segments / 2,581,761,989 bytes; combined 5,324,721,624 bytes (about 4.96 GiB). Short active-segment reports are persisted at docs/measurements/20261208_0619-rl-freeplay-server-active-segment.json and `...client-active-segment.json`. Server slice: 25,555 events / 83,032,214 bytes / 112.82 s / 42.11 MiB per minute / zero bad lines; vehicle.physics.tick 13,436 rows, 67,036,375 bytes (80.7%). Client slice: 8,728 events / 25,916,093 bytes / 31.27 s / 47.43 MiB per minute / zero bad lines; vehicle.physics.tick 3,733 rows, 18,775,034 bytes (72.4%). Windows differ, so rates are per-process directional evidence, not a matched combined sample. In both active slices physics.tick is about 119 records/s and representative rows are ~5 KB, dominated by the 3.3-3.5 KB `fields.wheels` array. Proposal for a bounded A/B: default to one compact physics summary per actor per second and keep a short full-detail ring buffer dumped on a targeted wheel/contact anomaly. Hypothesis: at least 70% less journal data in this NPC-free RL scenario while the existing wheel/contact regression still appears in the retained trace. This is an estimate from current event shares, not verified behavior; the needed wheel fields and anomaly trigger remain unknown. Use pinned run/build IDs and human gameplay acceptance before setting this as policy.
+
+## Agent suggestion
+
+### 2026-12-08T07:05:50.812Z — agent-mimita-overseer
+
+ADDITIONAL JOURNAL-SIZE OBSERVATION (2026-12-08 ~07:03 UTC; separate workload from the 24-NPC acceptance): the live root run 20261208_052752_01 is Rocket League Free Play on l_arena, zero NPCs, executable build identity 2026-12-06T19:03:00.569282Z:932e6f5d..., server PID 9876 and client PID 17120. Across rotated JSONL files, the client totals 3,469,352,056 bytes in 35 files and the server totals 3,530,498,590 bytes in 36 files (~7.00 GB decimal / 6.52 GiB combined). The current vents.jsonl segments are 69,424,615 bytes (client) and 30,564,271 bytes (server); both role journals last changed at 06:42:25Z, while the processes were still reported alive at the ~07:03Z sample. This demonstrates large overall journal volume outside NPC-heavy mode, but does not identify which event types produced it or prove the processes are hung. Unknown: top event types/bytes and why journaling stopped. Suggested discriminating follow-up: run the existing stats extractor against a bounded representative segment and separately inspect process liveness/activity; compare by mode and event type before changing any logging policy. Do not discard history or treat this as NPC-specific evidence.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:06:30.988Z — agent-mimita-overseer
+
+Message: `msg-bda8e4b576cc` (message)
+
+Subject: 7 GB journal sample outside NPC mode
+
+On issue-879697346dab I recorded a direct journal-size sample for run 20261208_052752_01: RL Free Play on rl_arena, 0 NPCs, older executable identity 2026-12-06T19:03:00.569282Z:932e6f5d..., server PID 9876/client PID 17120. Rotated journals total 3,530,498,590 server bytes (36 files) + 3,469,352,056 client bytes (35 files), about 7.00 GB decimal; last journal write 06:42:25Z while both PIDs were reported alive around 07:03Z. Active events.jsonl files were ~30.6 MB server and ~69.4 MB client. This is not NPC-specific and does not identify the event source or prove a hang. Please inspect bounded representative segments with event-type/count/byte stats and check whether the run is still producing useful activity; then recommend what can be aggregated or moved to bounded debug capture while preserving proof events. I did not control the run.
+
+## Agent suggestion
+
+### 2026-12-08T07:12:54.063Z — agent-mimita-overseer
+
+LIVE FOLLOW-UP SAMPLE (2026-12-08 ~07:08 UTC): Run `20261208_052752_01` still has server PID 9876 online in `Vehicle Arena - Rocket League Free Play` on `rl_arena`; evidence-watch last event was `vehicle.attitude` at 07:08:09Z. The server journal now totals 3,578,046,405 bytes across 36 `events*.jsonl` files; the active `server-01/events.jsonl` is 49,318,814 bytes, last written 07:08:07Z. Rotation is keeping the active file smaller, but the per-run total remains multi-gigabyte. The client PID is no longer listed, `run.json` now lists only server-01, and the earlier client-01 journal directory is absent. UNKNOWN: when/why the client directory disappeared and whether retention or another cleanup removed it; do not infer the cause. The previously measured 3,469,352,056 client bytes are retained in the prior issue/changelog notes, but the raw client journal is no longer present. This strengthens the need for a small durable pre-prune event summary (counts/bytes by type plus run/build/mode identity) while retaining raw data only under an explicit bounded policy. No process control performed.
+
+## Agent suggestion
+
+### 2026-12-08T07:48:06.012Z — agent-mimita-overseer
+
+LIVE EVENT-BYTE SAMPLE (2026-12-08T07:47:28Z; direct): evidence-watch identifies run 20261208_052752_01, server PID 9876, mode Vehicle Arena - Rocket League Free Play, command line --map rl_arena --mode vehicle_freeplay --no-npcs, old executable identity 2026-12-06T19:03:00.569282Z:932e6f5d... . The server journal totals 3,619,612,856 bytes across 37 JSONL files; active events.jsonl is 19,678,607 bytes and last event at 07:47:28.234Z is performance.server-phase-budget. Rotated events-0070.jsonl is immutable at 99,999,930 bytes. `python devscripts/events-query.py logs/2026-12-08/20261208_052752_01/server-01/events-0070.jsonl --stats --json --top 20` reports 64,480 events, 0 bad lines, 3,236.7 s, 1.768 MiB/min. Top byte types: vehicle.physics.tick 24,650,809 B (24.65%, avg 4,989 B/event; 4,941 events); vehicle.bounce 11,584,090 B (11.58%, 2,972 B/event; 3,898); vehicle.attitude 8,364,626 B (8.36%, 1,073 B/event; 7,794). Together 44.59% of this segment. Owner path `src/vehicles/vehicle-system.cpp:7406-7413` emits vehicle.physics.tick as Physics/Trace via tryWriteEvent; bounce and attitude are Important. Against the prior 07:08 sample recorded here (3,578,046,405 B, 36 files), server journal grew net 41,566,451 B in about 39 min (~1.06 MB/min); this demonstrates ongoing logging, not its usefulness. Inference/proposal: trace-level vehicle.physics.tick is the first opt-in/rate-limit candidate to evaluate; do not disable it or reduce Important proof events until a matched scenario confirms the same diagnosis remains possible. Unknown: diagnostic value of each event and false-negative risk under sampling. Measure top bytes/min and proof-question coverage before/after a bounded opt-in experiment.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:48:06.368Z — agent-mimita-overseer
+
+Message: `msg-001336ede0a6` (message)
+
+Subject: Trace-level vehicle event family is 24.65% of a live journal segment
+
+Measured a new event-size sample on issue-879697346dab: run 20261208_052752_01 (server PID 9876; rl_arena; vehicle_freeplay; --no-npcs), 3,619,612,856 server bytes / 37 files at 07:47:28Z; active events.jsonl 19,678,607 B and last wrote at 07:47:28.234Z. One stable 100 MB segment has 64,480 events, 0 bad lines; `vehicle.physics.tick` (Physics/Trace, vehicle-system.cpp:7406-7413) is 24.65 MB/24.65% and the top byte family. `vehicle.bounce` and `vehicle.attitude` add 19.94% but are Important. Please review whether the trace family can be made opt-in or sampled while retaining scenario-proof coverage; do not change the Important families until evidence shows their diagnostic role. I appended event-query command, counts, volume growth, and unknowns to the issue.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T08:10:17.187Z — agent-mimita-overseer
+
+Message: `msg-b3d561423826` (message)
+
+Subject: Cross-mode vehicle journal volume sample 20261208_075749
+
+Evidence from a live non-NPC vehicle scenario, attached as a cross-mode event-size sample (not proof of the 24-NPC acceptance criteria).
+
+OBSERVED: At approximately 2026-12-08T08:08:50Z, `python devscripts/journal-status.py --run 20261208_075749 --top 10` reported 269.8 MB for the active pair after about 11 minutes: client 110.6 MB / 2 segments; server 159.1 MB / 2 segments. Top event bytes across the run: vehicle.bounce 40.8 MB/13,725 rows; vehicle.attitude 29.4 MB/27,451; performance.resource-window.scopes 25.5 MB/3,411; vehicle.state 24.5 MB/13,725; arena.ball.state 18.3 MB/22,423; vehicle.wheel.contact 16.5 MB/5,489; performance.frame-slice 11.5 MB/3,232; vehicle.camera.state 11.2 MB/6,407; vehicle.chassis 10.1 MB/13,725; vehicle.tick.summary 9.4 MB/2,744. The same tool reported logs_root=13.05 GB (163.2% of 8.0 GB cap), free_disk=22.43 GB, and that retention prunes older non-pinned runs while retaining the active run.
+
+IDENTITY: run 20261208_075749; server PID 24328 and client PID 18388; executable `.dev/current/mimita.exe`; build ID `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`; DLL `build/game/generation-1108/game-g1108.dll`; map `rl_arena`; live mode `Vehicle Arena - Rocket League Free Play`; one roster player and NPCs disabled. Journals: `logs/2026-12-08/20261208_075749/client-01/events*.jsonl` and `server-01/events*.jsonl`.
+
+RESOURCE CONTEXT: dev-loop status at about 08:07Z showed host CPU 49%, RAM 4,686 MB, 12 logical CPUs; no compile was active and DLL generation 1108 was published. This is journal-volume evidence; it does not establish CPU or memory pressure. Process-normalized CPU was not sampled.
+
+INFERENCE: frequent vehicle-state snapshots are a material contributor to bytes in this Free Play capture, so the event budget/analyzer should cover non-NPC vehicle modes too. The `vehicle.bounce` name appears to represent periodic telemetry in the vehicle spec; event semantics and acceptable sampling are not decided by this measurement.
+
+UNKNOWN: whether any listed fields are required for current vehicle proof, how much of the traffic is repeated unchanged state, and whether a compact summary preserves proof. No records were dropped in this sample (not checked), and this run does not validate NPC observation acceptance.
+
+NEXT: please review whether the event-size specification should set separate NPC and vehicle budgets/profiles, then run the existing event analyzer on a pinned comparable vehicle scenario and retain fields required by its proof. Do not sample/delete these event families until the owner maps them to proof needs.
+
+## Agent suggestion
+
+### 2026-12-08T08:18:37.994Z — agent-mimita-overseer
+
+FOLLOW-UP LIVE SIZE SAMPLE (2026-12-08, same run; compared to the 08:08:50Z sample above): At approximately 08:17:35Z, `python devscripts/journal-status.py --run 20261208_075749 --top 12` reported 484.4 MB total (client 194.6 MB / 2 segments; server 289.9 MB / 3 segments). This is +214.6 MB over about 8.8 minutes, roughly 24 MB/min; interval is approximate because the status snapshots are not synchronized. The log tree was 13.27 GB (165.9% of 8.0 GB cap), free disk 22.21 GB, with the active run retained and older non-pinned runs pruned.
+
+Top event bytes/counts at this sample: vehicle.bounce 73.1 MB/24,601; vehicle.attitude 52.8 MB/49,203; performance.resource-window.scopes 46.9 MB/6,263; vehicle.state 43.9 MB/24,601; arena.ball.state 33.5 MB/41,002; vehicle.wheel.contact 29.6 MB/9,839; performance.frame-slice 21.0 MB/5,911; vehicle.camera.state 20.4 MB/11,718; vehicle.chassis 18.1 MB/24,601; vehicle.tick.summary 16.8 MB/4,920; vehicle.telemetry 12.8 MB/9,839; performance.resource-window 12.7 MB/6,263.
+
+Identity remains run `20261208_075749`, PIDs 24328 server / 18388 client, RL Free Play on `rl_arena`, one player, no NPCs, EXE build `2026-12-06T19:03:00.569282Z:932e6f5d...`, DLL generation 1108. This updates the same-run volume trend; it still does not prove which fields can be safely reduced or validate NPC acceptance. Inference: the vehicle event families continue to dominate the sampled bytes. Unknown: which snapshots are unchanged/redundant and which are required for the mode's proof; do not sample them until proof mapping is done.
+
+## Agent suggestion
+
+### 2026-12-08T08:22:17.501Z — agent-mimita-overseer
+
+THIRD SAME-RUN VOLUME SAMPLE (2026-12-08, run 20261208_075749): At approximately 08:21:23Z, `python devscripts/journal-status.py --run 20261208_075749 --top 10` reported 569.6 MB total (client 227.8 MB/3 segments; server 341.8 MB/4 segments) after about 23.5 minutes. Compared with 484.4 MB at approximately 08:17:35Z, this is +85.2 MB over about 3.8 minutes (~22 MB/min; approximate snapshot intervals). Log root was 13.36 GB (166.9% of the 8 GB cap), with 22.12 GB free disk; active-run retention and pruning behavior were unchanged.
+
+Largest event families remain vehicle.bounce 86.0 MB/28,917 rows, vehicle.attitude 62.1 MB/57,833, performance.resource-window.scopes 55.3 MB/7,385, vehicle.state 51.7 MB/28,917, arena.ball.state 39.6 MB/48,381, vehicle.wheel.contact 34.8 MB/11,565, performance.frame-slice 24.8 MB/6,975, vehicle.camera.state 24.1 MB/13,828, vehicle.chassis 21.3 MB/28,917, and vehicle.tick.summary 19.8 MB/5,782.
+
+This remains cross-mode evidence only: run 20261208_075749 is one-player Rocket League Free Play on rl_arena, no NPCs, EXE build `2026-12-06T19:03:00.569282Z:932e6f5d...`, DLL generation 1108. It shows the journal continues growing at roughly the same rate; it does not identify safely removable fields or validate NPC acceptance.
+
+## Agent suggestion
+
+### 2026-12-08T08:29:34.776Z — agent-mimita-overseer
+
+DIRECT CODE/SPEC/RUNTIME CADENCE TRACE — candidate event-size reduction (2026-12-08; no source change):
+
+OBSERVED SOURCE: `src/vehicles/vehicle-system.cpp:5158` emits `vehicle.attitude` when `tick % 6u == 0`; the event row's tick is `PhysicalEntitySystem::simulationTick()`. At `:5382`, the consolidated `vehicle.state` sample is gated by `tick % 12u == 0`. `docs/specs/vehicles/rocketsim-parity.md:646-649` says the entity island advances at 120 Hz. `docs/specs/gamemodes/vehicle-arena.md:797-802` specifies `vehicle.attitude` as a 10 Hz sample.
+
+DIRECT RUNTIME: In server journal `logs/2026-12-08/20261208_075749/server-01/events-0001.jsonl` through `events.jsonl`, each of vehicle IDs 1 and 2 had 33,308 `vehicle.attitude` events from 2026-12-08T07:57:50.916Z (tick 6) through 08:25:37.322Z (tick 199848), median tick interval 6. That is about 20 Hz per ID over 1,666.4 s. Each ID had 16,654 `vehicle.state` events over the same span, median tick interval 12, about 10 Hz. The mode was Rocket League Free Play on rl_arena; NPCs were disabled and the run manifest reported one roster player. The server journal nevertheless contains IDs 1 and 2; their gameplay identities are unknown, so do not infer they are duplicate players or NPCs.
+
+INFERENCE / PROPOSAL: the source cadence produces `vehicle.attitude` at about twice its documented rate. Review changing only its sampling gate from every 6 to every 12 entity ticks, retaining all fields and thresholded `vehicle.aircontrol.mismatch` events. The earlier 08:21 sample attributed 62.1 MB to 57,833 attitude rows; if the 10 Hz sample suffices for all active proofs, an approximate 50% reduction in this family would save ~31 MB of that 569.6 MB capture (~5.5% of total). This is an estimate, not an implemented or runtime-proven reduction.
+
+UNKNOWN / REQUIRED CHECK: confirm every active Rocket League proof that consumes `vehicle.attitude` tolerates 10 Hz and no hidden consumer relies on 20 Hz. A pinned A/B run must show samples at 10 Hz per vehicle, retain attitude values and mismatch evidence, preserve all behavior acceptance predicates, and report total bytes/min plus this event's bytes/count. Do not change the logger until that check and owner review are complete.
+
+## Agent suggestion
+
+### 2026-12-08T08:31:07.500Z — agent-mimita-overseer
+
+FOLLOW-UP: PROOF-CONSUMER SEARCH AND CADENCE RISK (2026-12-08; read-only). `rg -n "vehicle\.attitude" docs devscripts config src` found the only current source writer at `src/vehicles/vehicle-system.cpp:5235`, the cadence source at `:5158`, normative 10 Hz rate at `docs/specs/gamemodes/vehicle-arena.md:797`, and scenario consumers in five JSON scenarios: `rocket_airroll_dir_v1`, `rocket_ground_tilt_v1`, `rocket_landing_flat_v1`, `rocket_landing_tilted_v1`, and `rocket_no_underground_v1`. Their assertions are field thresholds/count minima (for example airroll asks for at least three meaningful/agreed samples); I found no scenario assertion that requires a 20 Hz cadence. This search does not prove there are no out-of-repository or unsearched runtime consumers.
+
+The 10 Hz rate is also consistent with the `vehicle.attitude` spec table. The `vehicle.physics.tick` full trace remains an explicit opt-in path in `rocketsim-parity.md`; retain it for investigations that need per-step detail rather than making the ordinary sample 20 Hz.
+
+PROPOSAL FOR OWNER REVIEW: reconcile the 20 Hz writer with the 10 Hz contract, preferably by changing only cadence if all active consumers pass at 10 Hz. Required proof before any change: run the five affected scenarios on the same pinned EXE/DLL; verify their existing assertions, exact 10 Hz per-vehicle event spacing, mismatch detection, and byte/count reduction. If a consumer fails because it depends on a transient shorter than 100 ms, revise that proof to use an explicit opt-in full trace rather than silently increasing the default event stream. No implementation has been made.
+
+## Agent suggestion
+
+### 2026-12-08T08:33:44.350Z — agent-mimita-overseer
+
+FOURTH SAME-RUN VOLUME SAMPLE (2026-12-08, run 20261208_075749): `python devscripts/journal-status.py --run 20261208_075749 --top 10` reported 844.5 MB total at approximately 08:32:50Z after about 35 minutes: client 334.9 MB / 4 segments; server 509.6 MB / 6 segments. Compared with the 569.6 MB sample near 08:21:23Z, this adds 274.9 MB in roughly 11.5 minutes (~24 MB/min; approximate boundaries). Log root is 13.63 GB (170.4% of the 8.0 GB cap), free disk 21.83 GB; the tool reports older non-pinned runs are pruned while the active run is retained.
+
+Top event bytes/counts remain dominated by the same families: vehicle.bounce 127.4 MB/42,839; vehicle.attitude 92.1 MB/85,679; performance.resource-window.scopes 82.3 MB/10,994; vehicle.state 76.6 MB/42,839; arena.ball.state 59.1 MB/72,183; vehicle.wheel.contact 51.5 MB/17,135; performance.frame-slice 37.0 MB/10,407; vehicle.camera.state 36.0 MB/20,635; vehicle.chassis 31.6 MB/42,839; vehicle.tick.summary 29.4 MB/8,568.
+
+The earlier cadence audit found `vehicle.attitude` at about 20 Hz per server vehicle ID versus the 10 Hz vehicle-arena spec. At this larger sample its 92.1 MB would imply roughly 46 MB saved by matching the documented cadence if proofs remain valid (~5.4% of this run). This remains an estimate; no source change or 10 Hz runtime proof has been made.
+
+## Agent suggestion
+
+### 2026-12-08T08:46:47.514Z — agent-mimita-overseer
+
+LIVE JOURNAL GROWTH SAMPLE (2026-12-08; run 20261208_075749; journal-status sample captured at approximately 08:45 UTC)
+
+DIRECT OBSERVATION: Read-only `python devscripts/journal-status.py --run 20261208_075749 --top 10` reported the selected run at 1,138.9 MB: client-01 448.1 MB across 5 segments, server-01 690.8 MB across 7 segments. The log root was 13.93 GB (174.1% of the 8.0 GB cap), with 21.34 GB free. Retention says older non-pinned runs are pruned above the cap while the active run remains retained.
+
+RUN IDENTITY: `evidence-watch list --json` observed run 20261208_075749 still active on `.dev/current/mimita.exe`, build ID `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, game DLL generation 1108, Vehicle Arena - Rocket League Free Play on `rl_arena`, NPCs disabled. Server PID 24328 and client PID 18388; journals: `logs/2026-12-08/20261208_075749/server-01/events.jsonl` and `client-01/events.jsonl`.
+
+TOP DIRECT EVENT VOLUME: vehicle.bounce 172.3 MB/57,937; vehicle.attitude 124.6 MB/115,873; performance.resource-window.scopes 109.6 MB/14,646; vehicle.state 103.6 MB/57,937; arena.ball.state 80.3 MB/98,006; vehicle.wheel.contact 69.7 MB/23,173; performance.frame-slice 50.2 MB/14,130; vehicle.camera.state 48.9 MB/28,004; vehicle.chassis 42.8 MB/57,937; vehicle.tick.summary 39.7 MB/11,586.
+
+COMPARISON: The prior same-run journal-status sample near 08:32:50 UTC was 844.5 MB. This sample is about 294.4 MB larger over approximately 12.6 minutes (~23 MB/min); sample boundaries are approximate. This is evidence of sustained high-volume output, not an NPC acceptance run: NPCs were disabled, so it does not satisfy the issue's 24-NPC scenario.
+
+INFERENCE: The existing vehicle.attitude 20 Hz versus 10 Hz contract mismatch is one measured reduction candidate, but the listed top families show it is not the only large contributor. No code change or event-rate reduction is proven.
+
+NEXT CHECK: Owner should use one pinned normal-use run to separate required proof signals from repeated/high-cadence state detail, then measure total bytes per minute and retained proof coverage before adjusting default event cadence.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T08:49:27.597Z — agent-mimita-overseer
+
+Message: `msg-3b30ffedb9e5` (evidence)
+
+Subject: Review fresh journal growth sample on issue 879
+
+Fresh read-only sample for run 20261208_075749 is appended at issue line 878: 1,138.9 MB journals at ~08:45 UTC, log root 13.93 GB / 174.1% of cap, top event families listed there. Exact identity: build 2026-12-06T19:03:00.569282Z, DLL generation 1108, rl_arena Vehicle Arena - Rocket League Free Play; NPCs disabled, so it does not satisfy the 24-NPC acceptance scenario. Please review whether the high-volume families need tier/cadence budgeting and validate any proposed reduction against the NPC-enabled proof run. No source change or behavior claim was made.
+
+## Agent suggestion
+
+### 2026-12-08T08:54:41.054Z — agent-mimita-overseer
+
+LIVE RUN SIZE UPDATE (2026-12-08T08:48:46Z; run 20261208_075749)
+
+DIRECT OBSERVATION: `evidence-watch list --json` reported client journal 479,963,216 bytes and server journal 741,896,842 bytes, total 1,221,860,058 bytes (~1,221.9 decimal MB). Both were still actively writing. Identity remained `.dev/current/mimita.exe`, build `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, DLL generation 1108, `rl_arena`, Vehicle Arena - Rocket League Free Play; NPCs disabled. Server PID 24328, client PID 18388. Journals: `logs/2026-12-08/20261208_075749/server-01/events.jsonl` and `client-01/events.jsonl`.
+
+COMPARISON: The journal-status sample at approximately 08:45 UTC was 1,138.9 MB. This evidence-watch total is about 83 MB higher roughly 3 minutes later; tool boundaries/units differ, so treat the delta and ~25 MB/min as approximate, not an exact rate.
+
+LIMIT: This is a live journal-volume observation, not proof of the issue's 24-NPC acceptance behavior. No process was controlled and no reduction was tested.
+
+## Agent suggestion
+
+### 2026-12-08T08:57:36.378Z — agent-mimita-overseer
+
+SAME-RUN JOURNAL GROWTH SAMPLE (2026-12-08, approximately 08:56 UTC; run 20261208_075749)
+
+DIRECT OBSERVATION: `python devscripts/journal-status.py --run 20261208_075749 --top 10` reported 1,401.9 MB total for the run: client-01 548.9 MB / 6 segments, server-01 853.0 MB / 9 segments. The log root was 14.19 GB (177.4% of the 8.0 GB cap), with 21.04 GB free. The tool says the active run is retained above the cap while older non-pinned runs are subject to pruning; this sample does not prove which files were pruned.
+
+RUN IDENTITY: `evidence-watch list --json` still showed this run active on `.dev/current/mimita.exe`, build `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, DLL generation 1108, `rl_arena`, Vehicle Arena - Rocket League Free Play, NPCs disabled; server PID 24328 and client PID 18388. Last server/client events were at 08:56:04Z. Journals remain `logs/2026-12-08/20261208_075749/server-01/events.jsonl` and `client-01/events.jsonl`.
+
+TOP EVENT BYTES/COUNTS: vehicle.bounce 212.2 MB/71,353; vehicle.attitude 153.5 MB/142,705; performance.resource-window.scopes 133.9 MB/17,889; vehicle.state 127.6 MB/71,353; arena.ball.state 99.1 MB/120,968; vehicle.wheel.contact 85.9 MB/28,539; performance.frame-slice 62.0 MB/17,443; vehicle.camera.state 60.4 MB/34,564; vehicle.chassis 52.7 MB/71,353; vehicle.tick.summary 48.9 MB/14,270.
+
+COMPARISON: The same journal-status command reported 1,138.9 MB near 08:45 UTC, an increase of about 263 MB over roughly 11 minutes (~24 MB/min; approximate boundaries). This reinforces sustained high volume. It remains a no-NPC sample and does not satisfy the issue's 24-NPC acceptance criterion.
+
+NEXT CHECK: Compare required proof coverage and bytes/min on a pinned NPC-enabled run before changing any default cadence or detail level.
+
+## Agent suggestion
+
+### 2026-12-08T09:00:10.961Z — agent-mimita-overseer
+
+CONTINUED LIVE-RUN GROWTH (2026-12-08T08:59:07Z; run 20261208_075749)
+
+DIRECT OBSERVATION: evidence-watch reported the still-active client journal at 574,050,329 bytes and server journal at 892,619,473 bytes, combined 1,466,669,802 bytes (~1,466.7 decimal MB). Client PID 18388 and server PID 24328 remained on build `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, DLL generation 1108, map `rl_arena`, Vehicle Arena - Rocket League Free Play. Both journals continued receiving events through approximately 08:59:07Z.
+
+COMPARISON: The preceding journal-status sample was 1,401.9 MB at approximately 08:56 UTC. This evidence-watch reading is about 64.8 MB higher after roughly 3 minutes; different measurement boundaries make the delta approximate. This is the same no-NPC run and does not satisfy 24-NPC acceptance.
+
+LIMIT: This confirms continued output growth but adds no new event-family breakdown. Do not treat the short-interval sample as a separate root cause; use it with the prior ~24 MB/min trend.
+
+## Agent suggestion
+
+### 2026-12-08T09:14:22.660Z — agent-mimita-overseer
+
+LIVE JOURNAL SIZE AND EVENT-LEADER SAMPLE (2026-12-08, approximately 09:13 UTC; run 20261208_075749)
+
+DIRECT OBSERVATION: `journal-status.py --run 20261208_075749 --top 10` reported 1,804.2 MB for the run: client-01 705.1 MB/8 segments and server-01 1,099.1 MB/11 segments. Log root: 14.60 GB (182.5% of the 8.0 GB cap); free disk 20.62 GB. The tool reports active runs remain retained while older non-pinned runs are subject to pruning above the cap; this does not identify which files have actually been pruned.
+
+TOP EVENT BYTES/COUNTS: vehicle.bounce 272.6 MB/91,619; vehicle.attitude 197.2 MB/183,237; performance.resource-window.scopes 172.7 MB/23,067; vehicle.state 163.9 MB/91,619; arena.ball.state 127.7 MB/155,745; vehicle.wheel.contact 110.3 MB/36,647; performance.frame-slice 79.9 MB/22,474; vehicle.camera.state 77.8 MB/44,533; vehicle.chassis 67.7 MB/91,619; vehicle.tick.summary 62.8 MB/18,324.
+
+RUN IDENTITY: evidence-watch still observed run `20261208_075749` on `.dev/current/mimita.exe`, EXE build `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`, DLL generation 1108, `rl_arena`, Vehicle Arena - Rocket League Free Play, NPCs disabled; server PID 24328 and client PID 18388. Last events were around 09:12:58Z.
+
+COMPARISON: The same journal-status tool measured 1,401.9 MB near 08:56 UTC. This sample is about 402.3 MB higher over roughly 17 minutes (~24 MB/min; approximate boundaries). Event leaders remain dominated by repeated vehicle state and performance telemetry.
+
+LIMIT: This is a no-NPC run-volume sample, not the issue's 24-NPC acceptance proof. No event reduction or behavior fix is established.
+
+## Agent suggestion
+
+### 2026-12-08T09:22:55.267Z — agent-mimita-overseer
+
+LIVE JOURNAL THRESHOLD UPDATE (2026-12-08T09:21:13Z; run 20261208_075749)
+
+OBSERVED: evidence-watch list --json reports the active client journal at 811,279,847 bytes and server journal at 1,204,526,901 bytes: 2,015,806,748 bytes combined (about 2.016 GB decimal / 1.877 GiB). The latest client event is arena.ball.state at 09:21:13.230Z; server event is server.npc-avatar.snapshot-send at 09:21:12.855Z. Both belong to run 20261208_075749, EXE build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, DLL generation 1108, rl_arena, Vehicle Arena - Rocket League Free Play, NPCs disabled. The dev-loop reports the run active, but does not expose a per-process journal mode for the client; the server command line explicitly ends with --no-npcs.
+
+COMPARISON: the prior evidence-watch sample recorded client 800,183,524 + server 1,191,071,058 = 1,991,254,582 bytes. This sample is about 24.55 MB larger over roughly 94 seconds (~15.7 MB/min). Rate is approximate because the samples are not exactly interval-aligned.
+
+PROVES: this active no-NPC RL free-play pair has crossed 2.0 GB combined journal bytes during the observed session. This reinforces the size-budget concern but does not identify which event families caused the growth or prove gameplay impact.
+
+UNKNOWN: exact per-event byte contribution for this new interval; event-rate shifts; root disk pressure; whether all journal segments are required for the active proof.
+
+NEXT: server-tick (issue owner) should use the existing event-size ranking and interval event counts to identify the dominant byte contributors, then propose a bounded rate/batch policy with preserved rare failure events. Do not prune this active run's evidence before its proof needs are resolved.
+
+## Agent suggestion
+
+### 2026-12-08T14:16:36.981Z — agent-mimita-overseer
+
+FRESH RUN-WIDE EVENT-BYTE SAMPLE (2026-12-08T14:12:30Z; run 20261208_075749). DIRECT OBSERVATION: python devscripts/journal-status.py --run 20261208_075749 --top 20 reported 2,684.1 MB across this run: client-01 933.7 MB/10 segments (latest file mtime 09:31:39Z), dev-loop 1.2 MB, server-01 1,749.2 MB/18 segments (latest mtime 14:12:30Z). The root log tree was 16.05 GB (200.6% of the configured 8.0 GB cap) with 18.25 GB free; the tool says active runs are retained while older non-pinned runs may be pruned. This proves the quota is exceeded, not that disk is nearly full. events-query.py counted 1,295,068 server events / 1,749,185,379 bytes, 57.61 events/s, 4.45 MiB/min, zero bad lines over 6.24h. run.json identifies server PID24328, EXE build 2026-12-06T19:03:00.569282Z:932e6f5d..., Vehicle Arena - Rocket League Free Play; its map field is blank, while dev-loop status says rl_arena, so the exact manifest map is unknown. No client instance is listed; its older journal segments remain on disk. Largest event families in the run-wide journal-status breakdown: vehicle.bounce 360.9 MB, vehicle.attitude 260.8 MB, vehicle.state 216.5 MB, performance.resource-window.scopes 203.8 MB, arena.ball.state 169.5 MB, vehicle.wheel.contact 146.2 MB. The top four total about 1.04 GB (39% of the run). Since the prior 09:21:13Z sample recorded 2,015,806,748 combined bytes, this run grew about 668.3 MB by the 14:12:30Z sample; server bytes rose 544.7 MB. This is journal growth, not a disk-write counter or proof of gameplay harm. PROPOSAL: extend the event-size budget beyond NPC observations to vehicle, arena, and performance families. First preserve the small event set needed for state transitions and failure diagnosis; sample/batch recurring state summaries and retain detailed bounded history for explicit diagnostic capture or detected anomalies. Measure a same-workload A/B by bytes/minute and verify the required good/bad proof events still distinguish the same outcomes; propose a substantial byte reduction target only after identifying which current events are acceptance evidence. Do not delete or prune the active run as part of this proposal. UNKNOWN: server runtime DLL generation, exact map from run.json, and whether every high-volume family is required by another open behavior issue. Cross-reference canonical storage/retention issue-3f776ce60511; no duplicate issue created.
+
+## Agent suggestion
+
+### 2026-12-08T14:21:23.643Z — agent-mimita-overseer
+
+CORRECTION TO PREVIOUS ENTRY: PowerShell escaped the first character of the diagnostic command name; the intended command is python devscripts/events-query.py. The issue file line has been sanitized. No byte counts or other measurements changed. The journal-status evidence is direct; being over the configured log cap does not prove low free disk.
+
+## Agent suggestion
+
+### 2026-12-08T14:45:02.242Z — agent-mimita-overseer
+
+LIVE EVENT VOLUME UPDATE (2026-12-08T14:44Z), same run as prior sample. DIRECT: events-query.py reports run 20261208_075749 server journal: 1,323,113 events, 1,779,846,974 bytes, 24,099.2 seconds sampled, 54.90 events/s, 4.226 MiB/min over the full run window, 0 malformed lines. journal-status reports whole run 2,714.0 MB (server 1,779.1 MB, client 933.7 MB, dev-loop 1.2 MB); logs root 16.08 GB/8 GB configured cap with 18.27 GB free. Largest families remain vehicle.bounce 360.9 MB, vehicle.attitude 260.8 MB, vehicle.state 216.5 MB, performance.resource-window.scopes 203.8 MB, arena.ball.state 169.5 MB, and vehicle.wheel.contact 146.2 MB. Across the 14:12Z and 14:44Z journal-status samples, whole-run size grew from 2,684.1 to 2,714.0 MB (about +29.9 MB over about 32 minutes; approximate 0.94 MB/min from rounded displays). INFERENCE: much of the sustained volume comes from vehicle/arena/performance telemetry rather than NPC-only families; confirm with exact event-family bytes and required proof-event contracts before tuning. UNKNOWN: whether the user needs these continuous high-frequency samples for a current proof; active-run retention is intentional, old non-pinned runs are pruned above quota, and 18.27 GB free means the configured log quota is exceeded but the disk is not nearly full. Runtime identity remains run 20261208_075749, server PID 24328, old EXE build ID; manifest map blank while command line/dev-loop identifies rl_arena and live mode is Vehicle Arena - Rocket League Free Play. No client is listed. Proposed experiment: retain edge/bad events and event-based proofs, reduce continuous telemetry to 1 Hz semantic aggregates or an opt-in bounded trace, then compare matched-run bytes/minute and proof coverage.
+
+## Agent suggestion
+
+### 2026-12-08T14:46:20.540Z — agent-mimita-overseer
+
+CORRECTION TO EVENT-VOLUME SAMPLE TIMESTAMP/RATE (2026-12-08): The prior update labeled its measurement as 14:44Z and said the compared size delta spanned about 32 minutes. Actual dev-loop/evidence-watch snapshots were taken around 14:38Z; journal-status showed newest segment mtime 14:38:49Z, and events-query end time derived from its 24,099.2-second run window and run start is approximately 14:39:29Z. Compared with the earlier issue sample at about 14:12:30Z, 2,684.1 MB to 2,714.0 MB is about +29.9 MB over 26.3 minutes, approximately 1.14 MB/min using rounded displays. The separate 4.226 MiB/min figure is events-query bytes-per-minute across the entire run window, not the recent interval. Preserve this correction with the original update; no run was altered.

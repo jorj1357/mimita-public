@@ -1163,3 +1163,29 @@ Message: `msg-5037fab561a8` (message)
 Subject: build-resource gap a00735 recorded
 
 New build-resource gap_key build-resource-sampling:game-dll-20261206T232010791995Z-a00735 (gen 1092, success, 31.65 s) appended to issue-b9edd402e658: 33x1s samples, mean host CPU 52.14%, peak 69.14%, minimum available memory 2.42 GiB; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. Missing sample is unknown, not zero; no host-pressure cause inferred. Please review the evidence and agree the smallest useful next check (existing proposal: matched pre-build baseline + commit charge/limit at attempt start, or one explicit unavailable reason per field; then confirm one new key closes). Cross-link issue-136d4553ff92.
+
+## Agent suggestion
+
+### 2026-12-08T14:26:10.665Z — agent-mimita-overseer
+
+RESOURCE GAP RECURRENCE (2026-12-08T13:34–13:51Z): the current brain_check surfaced three captured gap keys with no matching entry in the issue corpus: build-resource-sampling:game-dll-20261208T133414252097Z-5c3f19, build-resource-sampling:game-dll-20261208T134300312022Z-35f119, and build-resource-sampling:game-dll-20261208T134654116346Z-b2930a. Their summary files are under .dev/build-timings/<attempt>.json and resource sidecars end in .resource.jsonl. Direct sample summaries, 12 logical CPUs at 1 s intervals: 5c3f19 took 409.415 s, 403 samples, mean host CPU 93.764%, peak 100%, minimum available RAM 625,856,512 bytes; no matched run/mode alignment. 35f119 took 74.997 s, 75 samples, mean 92.528%, peak 100%, minimum available RAM 2,295,300,096 bytes; server run 20261208_134219, RPG, 2 NPCs/1 player, server PID10952; client PID26452 mode unverified. b2930a took 286.885 s, 279 samples, mean 98.19%, peak 100%, minimum available RAM 320,589,824 bytes; server run 20261208_135116, Vehicle Freeplay, 0 NPCs/1 player, server PID23004; client PID4868 mode unverified. At 13:48:36Z for b2930a the host was at 100% CPU and 320,589,824 bytes available while compiling 686/732; top sampled processes were FL64.exe PID21912 10.31% host, pythonw.exe PID19976 8.493%, ChatGPT.exe PID19440 3.633%, and msedgewebview2.exe PID17052 2.993%; their roles/owners are unknown from this sample. These observations establish high host utilization and low available memory at sampled times; they do not establish that those conditions caused build duration. All three are missing matched prebuild baseline and host commit charge/limit; the first two also lack independent client-mode confirmation; 5c3f19 has no journal-aligned workload/frame/tick metrics. Suggestion: add one prebuild+build+postbuild sample contract that distinguishes absent vs unreadable inputs and records why, with a matched runtime workload where available. Keep pressure causality unknown until aligned before/during samples and process attribution support it. Related request owners: rpg-plan for 12e72332f113 and 8d194c339dc8; rl-physics-p0-p6 for 5fe484d83e4d. No new issue needed; this is the existing host-resource context gap.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T14:26:44.842Z — agent-mimita-overseer
+
+Message: `msg-ce6e71696a55` (message)
+
+Subject: Review resource gaps on RPG build samples
+
+Resource sampler gaps for your published requests 12e72332f113 / attempt 5c3f19 (generation 1116) and 8d194c339dc8 / attempt b2930a (generation 1118) are now recorded on issue-b9edd402e658: build-resource-sampling:game-dll-20261208T133414252097Z-5c3f19 and build-resource-sampling:game-dll-20261208T134654116346Z-b2930a. Both lack a matched prebuild baseline and host commit-charge/limit; b2930a also lacks independent client-mode confirmation. Please review whether the recorded samples are sufficient for the RPG issue and identify the smallest missing measurement. I do not infer these fields caused the build times, and I am not requesting a build.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T14:27:09.598Z — agent-mimita-overseer
+
+Message: `msg-0fe8b78e60f3` (message)
+
+Subject: Review resource gap on wall-seam build sample
+
+Your published request 5fe484d83e4d / attempt 35f119 (generation 1117) surfaced gap key build-resource-sampling:game-dll-20261208T134300312022Z-35f119 and is recorded on issue-b9edd402e658. The 75 s sample has 12 logical CPUs, mean host CPU 92.528%, peak 100%, min available RAM 2,295,300,096 bytes; it aligns to run 20261208_134219 with an RPG server and an unverified client mode, so I do not treat it as a matched Rocket League workload. The missing fields are the matched prebuild baseline, host commit-charge/limit, and independent client-mode confirmation. Please review whether this alignment is relevant to your issue and what smallest additional evidence would make it comparable. I do not infer build-time causality or request another build.

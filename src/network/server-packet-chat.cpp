@@ -833,6 +833,94 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
     // Player-owned ball pass: throw the authored arena ball at the caller's
     // car. Distance owns the speed (far = harder, close = weaker) and the
     // throw carries side spin so the ball is not a straight line.
+    // Deterministic wall air-dribble reset. The client D-pad down forwards
+    // here; the constants are fixed so every press produces the same ball and
+    // car state at the same tick. Practice action, not a physics special case:
+    // the ball still owns its own contact solve after placement.
+    if (commandStr.rfind("va_air_dribble", 0) == 0)
+    {
+        VehicleState* vehicle =
+            VehicleSystem::instance().find(it->second.seatedVehicleId);
+        PhysicalEntity* ball = ArenaBall::find();
+        if (!vehicle)
+        {
+            ack(false, "rejected: no seated vehicle");
+            return;
+        }
+        if (!ball)
+        {
+            ack(false, "rejected: no arena ball");
+            return;
+        }
+        PhysicalEntity* car =
+            PhysicalEntitySystem::instance().find(vehicle->entityId);
+        if (!car)
+        {
+            ack(false, "rejected: car entity missing");
+            return;
+        }
+        // +Y side wall. Field bound 40.54 m; the ball touches the wall and
+        // climbs at 5.5 m/s with the matching roll spin, so it stays a rolling
+        // contact instead of a bounce.
+        constexpr float kWallY = 40.54f;
+        const float ballRadius = std::max(ball->halfExtents.x, 0.01f);
+        const glm::vec3 ballPosition(0.0f, kWallY - ballRadius, 3.0f);
+        const glm::vec3 ballVelocity(0.0f, 0.0f, 5.5f);
+        const glm::vec3 ballSpin(-6.0f, 0.0f, 0.0f);
+        ArenaBall::setState(*ball, ballPosition, ballVelocity, ballSpin);
+        ball->lastContactedWorld = true;
+
+        // Car on the same wall: local +X (forward) is world +Z, local +Z (up)
+        // is world -Y. Placed below the ball with boost at maximum.
+        const float carHalfDepth = std::max(car->halfExtents.z, 0.02f);
+        const glm::vec3 carPosition(0.0f, kWallY - carHalfDepth - 0.02f, 1.2f);
+        const glm::mat3 wallBasis(
+            glm::vec3(0.0f, 0.0f, 1.0f),
+            glm::vec3(-1.0f, 0.0f, 0.0f),
+            glm::vec3(0.0f, -1.0f, 0.0f));
+        car->transform = glm::mat4(wallBasis);
+        car->transform[3] = glm::vec4(carPosition, 1.0f);
+        car->previousTransform = car->transform;
+        car->velocity = glm::vec3(0.0f, 0.0f, 5.0f);
+        car->angularVelocity = glm::vec3(0.0f);
+        car->sleeping = false;
+        car->sleepTicks = 0;
+        car->sleepAnchorValid = false;
+        vehicle->origin = carPosition;
+        vehicle->orientation = glm::quat_cast(wallBasis);
+        vehicle->originVelocity = car->velocity;
+        vehicle->originAngularVelocity = glm::vec3(0.0f);
+        if (auto profile = VehicleSystem::instance().profileFor(*vehicle))
+            vehicle->boostCharge = profile->boost.max;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.air_dribble.setup", std::to_string(vehicle->id),
+            "deterministic wall air-dribble setup applied", tick,
+            {{"vehicle_id", vehicle->id},
+             {"ball_network_id", ball->networkId},
+             {"ball_radius_m", ballRadius},
+             {"ball_position_y", ballPosition.y},
+             {"ball_position_z", ballPosition.z},
+             {"ball_velocity_z", ballVelocity.z},
+             {"car_position_y", carPosition.y},
+             {"car_velocity_z", car->velocity.z},
+             {"deterministic", true},
+             {"ball_position",
+              {ballPosition.x, ballPosition.y, ballPosition.z}},
+             {"ball_velocity",
+              {ballVelocity.x, ballVelocity.y, ballVelocity.z}},
+             {"ball_angular_velocity",
+              {ballSpin.x, ballSpin.y, ballSpin.z}},
+             {"car_position", {carPosition.x, carPosition.y, carPosition.z}},
+             {"car_velocity",
+              {car->velocity.x, car->velocity.y, car->velocity.z}},
+             {"boost_charge", vehicle->boostCharge},
+             {"wall_y", kWallY}},
+            __FILE__, __LINE__, __FUNCTION__);
+        ack(true, "applied: va_air_dribble");
+        return;
+    }
+
     // Reset the arena ball to its authored spawn with zero velocity and spin.
     if (commandStr == "va_ball_reset")
     {

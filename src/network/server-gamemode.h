@@ -340,6 +340,10 @@ struct ServerGamemodeState
 
     bool npcWaves = false;
     bool persistentNpcSpawns = false;
+    // persistent_zones: the authored monster-zone pool is the only NPC spawn
+    // source. Suppresses the generic one-per-interval fallback that would
+    // otherwise add unknown-role actors whenever no zone activated this tick.
+    bool zoneOnlyNpcSpawns = false;
     std::vector<uint32_t> teamRosterNpcIds; // mode-owned fillers for configured team capacities
     // Set when a human joins a live team-roster match; the next fixed tick
     // repairs the actor identity and reconciles one replaced roster NPC.
@@ -388,6 +392,9 @@ struct ServerGamemodeState
     std::unordered_set<std::string> activatedBossTriggers;
     // Per authored damage-volume cadence: entity id -> next tick allowed to hit.
     std::unordered_map<std::string, uint32_t> damageVolumeNextTick;
+    // Per authored healing-volume summary cadence: entity id -> next tick
+    // allowed to write the 1 Hz aggregate journal event.
+    std::unordered_map<std::string, uint32_t> healingPoolNextTick;
     bool bossEncounterActive = false;
     std::string activeBossId;
     std::string activeBossName;

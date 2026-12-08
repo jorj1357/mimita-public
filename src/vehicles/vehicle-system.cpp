@@ -841,11 +841,23 @@ void VehicleSystem::setActiveProfile(const std::string& profileId)
     mActiveProfileId = profileId;
     for (VehicleState& state : mVehicles)
         state.profileId = profileId;
-    // The profile owns the default for the enter/exit prompt; the console
-    // vehicle_exit_prompt command still overrides it for the session.
+    // The profile owns the default for the enter/exit prompt and the manual
+    // seat-enter policy; the console vehicle_exit_prompt command still
+    // overrides the prompt for the session.
     if (VehicleProfileRegistry::ProfilePtr profile =
-            VehicleProfileRegistry::instance().find(profileId))
+            VehicleProfileRegistry::instance().find(profileId)) {
         mExitPrompt = profile->exitPrompt;
+        mManualSeatEnter = profile->manualSeatEnter;
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "vehicle.seat.policy", mActiveProfileId,
+        "effective local seat policy after profile apply", 0,
+        {{"profile", mActiveProfileId},
+         {"manual_seat_enter", mManualSeatEnter ? 1 : 0},
+         {"exit_prompt", mExitPrompt ? 1 : 0},
+         {"manual_exit_allowed", 1},
+         {"blocked", 0}});
 }
 
 VehicleProfileRegistry::ProfilePtr VehicleSystem::profileFor(
@@ -2057,8 +2069,39 @@ void VehicleSystem::pollLocalVehicleKey(uint32_t tick)
     }
 
     // On foot: F enters the nearest car inside that car's configured
-    // interaction radius. Log the candidate even when it is out of range so a
-    // silent F press is diagnosable.
+    // interaction radius, unless the active profile disables manual entry.
+    enterNearestLocalVehicle(tick);
+}
+
+bool VehicleSystem::attemptManualSeatEntry(uint32_t tick)
+{
+    if (mLocalVehicleId != 0)
+        return false;
+    const bool allowed = mManualSeatEnter;
+    enterNearestLocalVehicle(tick);
+    return allowed;
+}
+
+void VehicleSystem::enterNearestLocalVehicle(uint32_t tick)
+{
+    if (!mManualSeatEnter)
+    {
+        static uint32_t sBlockedEnterLogTick = 0;
+        if (sBlockedEnterLogTick == 0 || tick - sBlockedEnterLogTick >= 60u)
+        {
+            sBlockedEnterLogTick = tick;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "vehicle.seat.policy", mActiveProfileId,
+                "F entry blocked by the active profile policy", tick,
+                {{"action", "blocked_enter"},
+                 {"profile", mActiveProfileId},
+                 {"manual_seat_enter", 0},
+                 {"manual_exit_allowed", 1},
+                 {"blocked", 1}});
+        }
+        return;
+    }
     const glm::vec3 playerPos(THE_PLAYER.pos);
     uint32_t bestId = 0;
     uint32_t nearestId = 0;
@@ -2260,6 +2303,42 @@ void VehicleSystem::pollLocalPass(const VehicleState& state, uint32_t tick)
     requestArenaBallPass(state.id, "pad", tick);
 }
 
+void VehicleSystem::pollLocalAirDribble(const VehicleState& state, uint32_t tick)
+{
+    // D-pad down is the deterministic wall air-dribble reset. It is an edge, so
+    // one request per press, and the setup constants live on the server so the
+    // same press produces the same ball/car state every time.
+    if (!state.localDriver || state.inputOverride)
+        return;
+    const bool held = GamepadInput::instance().airDribble();
+    const bool pressed = held && !mPrevAirDribbleHeld;
+    mPrevAirDribbleHeld = held;
+    if (!pressed)
+        return;
+    const bool sent = requestArenaAirDribble(tick);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Physics, StructuredLevel::Important,
+        "arena.air_dribble.request", std::to_string(state.id),
+        "D-pad down requested the deterministic wall air-dribble setup", tick,
+        {{"vehicle_id", state.id}, {"request_tick", tick},
+         {"server_sent", sent}});
+}
+
+bool VehicleSystem::requestArenaAirDribble(uint32_t tick)
+{
+    char command[96];
+    std::snprintf(command, sizeof(command), "va_air_dribble %u",
+                  static_cast<unsigned>(tick));
+    if (::mimita::game::mpContextPtr() &&
+        ::mimita::game::mpContextPtr()->active)
+    {
+        MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                       command);
+        return true;
+    }
+    return false;
+}
+
 void VehicleSystem::updateDrivetrain(VehicleState& state,
                                      const VehicleSpec& spec, float dt)
 {
@@ -2459,6 +2538,48 @@ void VehicleSystem::updateWheel(VehicleState& state, const VehicleSpec& spec,
     const float restDistance = wheelSpec.restLength + wheelSpec.radius;
     const bool inContact =
         hit && hitDistance <= restDistance + wheelSpec.travel;
+
+    // Wall-contact diagnostic. At speed the car can be held near a curved wall
+    // by adhesion while every wheel ray misses or is out of contact range;
+    // grounded_wheels then stays 0 and drive/jump do not work. This bounded
+    // sample shows whether the gap (hit but out of range) or a ray miss is the
+    // first divergence.
+    if (state.localDriver)
+    {
+        const glm::vec3 carUp = glm::normalize(
+            entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f));
+        const float speed = glm::length(entity->velocity);
+        if (std::fabs(carUp.z) < 0.7f && speed > 8.0f)
+        {
+            static uint64_t sLastWallGapTick = 0;
+            const uint64_t nowTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            if (sLastWallGapTick == 0 || nowTick > sLastWallGapTick + 30u)
+            {
+                sLastWallGapTick = nowTick;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.wall.gap", std::to_string(state.id),
+                    "wall wheel ray gap diagnostic", nowTick,
+                    {{"vehicle_id", state.id},
+                     {"speed_mps", speed},
+                     {"car_up_z", carUp.z},
+                     {"chassis_contact", entity->lastContactedWorld},
+                     {"hub", {hub.x, hub.y, hub.z}},
+                     {"axis", {axis.x, axis.y, axis.z}},
+                     {"ray_hit", hit},
+                     {"ray_distance_m", hitDistance},
+                     {"ray_max_distance_m", maxDistance},
+                     {"rest_distance_m", restDistance},
+                     {"travel_m", wheelSpec.travel},
+                     {"in_contact_range", inContact},
+                     {"grounded", wheel.grounded},
+                     {"contact_normal", {normal.x, normal.y, normal.z}},
+                     {"triangle", hitTriangleId}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
+    }
 
     wheel.previousCompression = wheel.compression;
     wheel.grounded = false;
@@ -2811,6 +2932,15 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         int triangleId = -1;
         bool hit = false;
         glm::vec3 bestOrigin = hub;
+        // Continuous wheel query. The ray is the vehicle's only wall contact at
+        // speed; when the car crosses the floor-to-wall seam between 120 Hz
+        // poses the current hardpoint ray can miss while the previous pose was
+        // still on the surface. Sample the suspension along the tick's motion
+        // instead of lengthening the ray (RocketSim/Bullet use rest+radius).
+        const bool previouslyGrounded = wheel.grounded;
+        const glm::vec3 prevHub = glm::vec3(
+            entity->previousTransform * glm::vec4(ws.hub, 1.0f));
+        bool sweptHitAny = false;
         for (int ray = 0; ray < VehicleWheelState::kContactRayCount; ++ray)
         {
             const float offset =
@@ -2821,18 +2951,46 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             float rayDistance = 0.0f;
             glm::vec3 rayNormal(0.0f, 0.0f, 1.0f);
             int rayTriangle = -1;
-            const bool rayHit = raycastCandidates(
+            bool rayHit = raycastCandidates(
                 world, origin, dir, rayLength, candidates, rayDistance,
                 rayNormal, &rayTriangle);
+            glm::vec3 rayOrigin = origin;
+            bool sweptHit = false;
+            if (!rayHit && previouslyGrounded)
+            {
+                const float samples[2] = {0.5f, 0.0f};
+                for (float alpha : samples)
+                {
+                    const glm::vec3 sampleOrigin =
+                        glm::mix(prevHub, hub, alpha) + widthAxis * offset;
+                    float sampleDistance = 0.0f;
+                    glm::vec3 sampleNormal(0.0f, 0.0f, 1.0f);
+                    int sampleTriangle = -1;
+                    if (!raycastCandidates(world, sampleOrigin, dir, rayLength,
+                                           candidates, sampleDistance,
+                                           sampleNormal, &sampleTriangle))
+                        continue;
+                    rayHit = true;
+                    sweptHit = true;
+                    rayOrigin = sampleOrigin;
+                    const glm::vec3 point = sampleOrigin + dir * sampleDistance;
+                    rayDistance = glm::length(point - hub);
+                    rayNormal = sampleNormal;
+                    rayTriangle = sampleTriangle;
+                    break;
+                }
+            }
+            if (sweptHit)
+                sweptHitAny = true;
             wheel.raySampleHit[ray] = rayHit;
-            wheel.raySampleOrigin[ray] = origin;
+            wheel.raySampleOrigin[ray] = rayOrigin;
             wheel.raySampleDistance[ray] = rayHit ? rayDistance : 0.0f;
             if (!rayHit)
             {
                 wheel.raySampleNormal[ray] = -dir;
                 continue;
             }
-            const glm::vec3 rayPoint = origin + dir * rayDistance;
+            const glm::vec3 rayPoint = rayOrigin + dir * rayDistance;
             glm::vec3 seamNormal;
             if (physicalEntityInternalEdgeNormal(world.collisionMesh,
                                                  rayTriangle, rayPoint,
@@ -2842,13 +3000,14 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 rayNormal = -rayNormal;
             rayNormal = glm::normalize(rayNormal);
             wheel.raySampleNormal[ray] = rayNormal;
-            if (!hit || rayDistance < distance)
+            const float contactDistance = glm::length(rayPoint - hub);
+            if (!hit || contactDistance < distance)
             {
                 hit = true;
-                distance = rayDistance;
+                distance = contactDistance;
                 normal = rayNormal;
                 triangleId = rayTriangle;
-                bestOrigin = origin;
+                bestOrigin = rayOrigin;
             }
         }
 
@@ -2856,8 +3015,92 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         wheel.contactTriangleId = triangleId;
         wheel.rayDistance = hit ? distance : 0.0f;
         wheel.rayMaxDistance = rayLength;
+        // Wall-contact diagnostic for the RocketSim path: ray miss vs hit
+        // beyond the suspension reach. Bounded to fast wall/ceiling states.
+        {
+            const glm::vec3 carUp = glm::normalize(
+                entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f));
+            const float speed = glm::length(entity->velocity);
+            if (std::fabs(carUp.z) < 0.7f && speed > 8.0f)
+            {
+                static thread_local uint64_t sLastRlWallGapTick = 0;
+                const uint64_t nowTick =
+                    PhysicalEntitySystem::instance().simulationTick();
+                if (sLastRlWallGapTick == 0 ||
+                    nowTick > sLastRlWallGapTick + 30u)
+                {
+                    sLastRlWallGapTick = nowTick;
+                    int sampleHits = 0;
+                    float sampleMin = 0.0f;
+                    for (int ray = 0;
+                         ray < VehicleWheelState::kContactRayCount; ++ray)
+                    {
+                        if (!wheel.raySampleHit[ray])
+                            continue;
+                        ++sampleHits;
+                        const float d = wheel.raySampleDistance[ray];
+                        sampleMin = sampleMin == 0.0f ? d
+                                                      : std::min(sampleMin, d);
+                    }
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics, StructuredLevel::Important,
+                        "vehicle.wall.gap", std::to_string(state.id),
+                        "RocketSim wheel ray gap diagnostic", nowTick,
+                        {{"vehicle_id", state.id},
+                         {"wheel_index", i},
+                         {"speed_mps", speed},
+                         {"car_up_z", carUp.z},
+                         {"chassis_contact", entity->lastContactedWorld},
+                         {"hub", {hub.x, hub.y, hub.z}},
+                         {"direction", {dir.x, dir.y, dir.z}},
+                         {"ray_length_m", rayLength},
+                         {"rest_m", rest},
+                         {"travel_m", travel},
+                         {"radius_m", radius},
+                         {"ray_hit", hit},
+                         {"ray_distance_m", hit ? distance : 0.0f},
+                         {"sample_hits", sampleHits},
+                         {"sample_min_distance_m", sampleMin},
+                         {"reach_scale", profile.wheelContact.reachScale},
+                         {"swept_hit", sweptHitAny},
+                         {"previous_grounded", wheel.grounded},
+                         {"triangle", triangleId}},
+                        __FILE__, __LINE__, __func__);
+                }
+            }
+        }
         wheel.contactRadius = radius;
         wheel.contactWidth = halfWidth * 2.0f;
+        if (previouslyGrounded && !hit)
+        {
+            // First-loss tick: the wheel was grounded last tick and neither the
+            // current ray nor the swept samples found the surface. Bounded
+            // evidence for the wall-transition owner.
+            static thread_local uint64_t sLastWheelLossTick = 0;
+            const uint64_t lossTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            if (lossTick > sLastWheelLossTick + 5u)
+            {
+                sLastWheelLossTick = lossTick;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.wheel.loss", std::to_string(state.id),
+                    "wheel lost all contact after a grounded tick", lossTick,
+                    {{"vehicle_id", state.id},
+                     {"wheel_index", i},
+                     {"speed_mps", glm::length(entity->velocity)},
+                     {"hub", {hub.x, hub.y, hub.z}},
+                     {"previous_hub",
+                      {prevHub.x, prevHub.y, prevHub.z}},
+                     {"direction", {dir.x, dir.y, dir.z}},
+                     {"ray_length_m", rayLength},
+                     {"swept_samples", 2},
+                     {"swept_hit", sweptHitAny},
+                     {"chassis_contact", entity->lastContactedWorld},
+                     {"car_up", {up.x, up.y, up.z}}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
         wheel.previousCompression = wheel.compression;
         wheel.grounded = false;
         wheel.load = 0.0f;
@@ -4056,7 +4299,7 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // Sixteen ticks at full strength bridges a seam without turning the wall
     // into a permanent magnet: the latch clears as soon as a wheel contact
     // returns or the car leaves the last wall normal.
-    constexpr uint64_t kStickGraceTicks = 16;
+    constexpr uint64_t kStickGraceTicks = 24;
     glm::vec3 groundUp(0.0f);
     int wheelContacts = 0;
     for (const VehicleWheelState& wheel : state.wheels)
@@ -4066,6 +4309,11 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         groundUp += wheel.contactNormal;
         ++wheelContacts;
     }
+    const float climbSpeedNow = glm::length(entity.velocity);
+    // A fast car leaves the curved transition in fewer ticks than a slow one,
+    // so the contact-loss bridge grows with speed (16 ticks at rest, up to 40).
+    const uint64_t graceLimitTicks = std::min<uint64_t>(
+        kStickGraceTicks + static_cast<uint64_t>(climbSpeedNow * 1.5f), 60u);
     if (wheelContacts > 0 && glm::length(groundUp) > 1e-5f)
     {
         groundUp = glm::normalize(groundUp);
@@ -4131,30 +4379,42 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     else if ((
                  state.lastWheelContactTick != 0 &&
                  tick > state.lastWheelContactTick &&
-                 tick <= state.lastWheelContactTick + kStickGraceTicks) ||
+                 tick <= state.lastWheelContactTick + graceLimitTicks) ||
+             (state.lastWallSupportTick != 0 &&
+              tick > state.lastWallSupportTick &&
+              tick <= state.lastWallSupportTick + graceLimitTicks) ||
              (entity.lastContactedWorld &&
               glm::length(entity.lastContactNormal) > 1e-5f &&
               std::fabs(entity.lastContactNormal.z) < 0.7f))
     {
         // Contact-loss grace: a wall/ceiling seam must not zero adhesion the
-        // instant every ray loses the surface. Use the last wheel normal, or
-        // the chassis contact normal when the shell is the only contact, for
-        // up to 16 ticks at full strength. The old half-strength grace was the
-        // reported "doesn't stick the whole time" behavior.
+        // instant every ray loses the surface. Prefer the last real wall/ceiling
+        // wheel normal; a floor contact must not overwrite it, or the force
+        // points along world up and the car leaves the wall (run 20261208_100213:
+        // grace samples with up_z=1.0 applied no wall pull).
         glm::vec3 normal = state.lastWheelContactNormal;
         const char* source = "wheel_grace";
+        uint64_t contactTick = state.lastWheelContactTick;
+        const bool wallRecent =
+            state.lastWallSupportTick != 0 && tick >= state.lastWallSupportTick &&
+            tick <= state.lastWallSupportTick + graceLimitTicks;
+        if ((glm::length(normal) < 1e-5f || std::fabs(normal.z) >= 0.7f) &&
+            wallRecent)
+        {
+            normal = state.lastWallSupportNormal;
+            source = "wheel_wall_grace";
+            contactTick = state.lastWallSupportTick;
+        }
         if (glm::length(normal) < 1e-5f)
         {
             normal = entity.lastContactNormal;
             source = "chassis_contact";
         }
         const uint64_t graceTicks =
-            state.lastWheelContactTick != 0 &&
-                    tick >= state.lastWheelContactTick
-                ? tick - state.lastWheelContactTick
-                : 0u;
+            contactTick != 0 && tick >= contactTick ? tick - contactTick : 0u;
         float scale = 0.0f;
         bool fullStick = false;
+        float climbAssistAccel = 0.0f;
         if (glm::length(normal) > 1e-5f &&
             std::fabs(normal.z) < 0.7f)
         {
@@ -4171,8 +4431,36 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                     : profile.settle.stickyWallGravityScale;
             if (fullStick)
                 scale += wallScale * (1.0f - std::fabs(normal.z));
+            // Grace pull is stronger than steady adhesion: the car must close
+            // the divergence gap before the wheel rays can re-hit (0.46 m
+            // reach). Doubling the sticky acceleration closes 0.5 m in ~0.18 s
+            // at 13-16 m/s instead of hovering just outside contact.
+            if (fullStick)
+                scale *= 2.0f;
             applyPhysicalEntityImpulse(
                 entity, -normal * (scale * gravity * mass * dt), com);
+            // Climb assist. During the same contact-loss window, driving or
+            // boosting up a wall/curve cancels part of the outward normal
+            // velocity so the trajectory curves with the surface instead of
+            // leaving it ballistically. This is the reported "at high speed you
+            // do not stick to the wall" case; it is gated to an actual recent
+            // wall contact and to throttle/boost, and is off at low speed.
+            const float assistScale = profile.wall.climbAssistScale;
+            if (fullStick && assistScale > 0.0f &&
+                climbSpeedNow >= profile.wall.climbAssistMinSpeedMps)
+            {
+                const float outward = glm::dot(entity.velocity, normal);
+                if (outward > 0.0f)
+                {
+                    const float maxAssistAccel = 4.0f * gravity;
+                    climbAssistAccel = std::min(
+                        outward * assistScale / std::max(dt, 1e-4f),
+                        maxAssistAccel);
+                    applyPhysicalEntityImpulse(
+                        entity,
+                        -normal * (climbAssistAccel * mass * dt), com);
+                }
+            }
         }
         else
         {
@@ -4191,9 +4479,10 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"source", source},
                  {"wheel_contacts", 0},
                  {"grace_ticks", graceTicks},
-                 {"grace_limit_ticks", kStickGraceTicks},
+                 {"grace_limit_ticks", graceLimitTicks},
                  {"scale", scale},
                  {"accel_mps2", scale * gravity},
+                 {"climb_assist_mps2", climbAssistAccel},
                  {"full_stick", fullStick},
                  {"speed_mps", glm::length(entity.velocity)},
                  {"chassis_contact", entity.lastContactedWorld},
@@ -5359,6 +5648,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
              {"wheel_mask", state.wheelMask},
              {"support", support},
              {"surface_kind", surfaceKind},
+             {"wall_grounded",
+              surfaceKind == "wall" && grounded > 0 ? 1 : 0},
              {"pitch_input", state.pitchInput},
              {"yaw_input", state.yawInput},
              {"roll_input", state.rollInput},
@@ -6575,6 +6866,7 @@ void VehicleSystem::update(float dt, const World& world)
         // its car as a server mirror and returns before the input path.
         pollLocalBallCam(state, static_cast<uint32_t>(simulationTick));
         pollLocalPass(state, static_cast<uint32_t>(simulationTick));
+        pollLocalAirDribble(state, static_cast<uint32_t>(simulationTick));
 
         if (state.serverMirror && !state.clientPredicted)
         {
@@ -6774,6 +7066,17 @@ void VehicleSystem::update(float dt, const World& world)
                 // than a chunk. Wheel rays must see both owners or a vehicle
                 // can rest on its chassis while all four wheels report air.
                 world.collisionTree.query(wheelBox, sWheelCandidates);
+                // Exact bounds scan. The chunk index and either tree can miss a
+                // long curved-wall triangle; when they do, every wheel ray
+                // reports air while adhesion holds the car near the wall (run
+                // 20261208_094701: grounded_wheels=0 on 14/15 wall samples).
+                appendExactTriangleCandidatesForAABB(world, wheelBox, 0.0f,
+                                                     sWheelCandidates);
+                std::sort(sWheelCandidates.begin(), sWheelCandidates.end());
+                sWheelCandidates.erase(
+                    std::unique(sWheelCandidates.begin(),
+                                sWheelCandidates.end()),
+                    sWheelCandidates.end());
             }
         }
 
@@ -7620,6 +7923,11 @@ void VehicleSystem::update(float dt, const World& world)
         {
             state.lastWheelContactNormal = glm::normalize(anyWheelNormal);
             state.lastWheelContactTick = simulationTick;
+            if (std::fabs(state.lastWheelContactNormal.z) < 0.7f)
+            {
+                state.lastWallSupportNormal = state.lastWheelContactNormal;
+                state.lastWallSupportTick = simulationTick;
+            }
         }
         // Bounce window: first wheel contact after an airborne tick opens a
         // bounded window. The pushback/spring launch can arrive several ticks

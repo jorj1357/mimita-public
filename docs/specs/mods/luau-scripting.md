@@ -1,10 +1,7 @@
 # Luau world scripting (DRAFT)
 
-Status: **DRAFT — Luau 0.748, an in-game scratchpad, and project-backed script
-documents exist in source. Generation 1030 proves only the bounded P0 harness.
-World gameplay bindings, event-driven external-file reload, and authoritative
-world-script lifecycle are not yet runtime-proven. Continue through the owner,
-sandbox, and performance gates below.**
+Status: **DRAFT — target behavior contract.** Implementation status and measured
+operational limits are tracked in the linked issue and evidence records.
 Owner: scripting sandbox (new). Companions:
 [world projects](../world-projects/world-projects.md) (packages and blobs),
 [world overrides](../world-projects/world-overrides.md) (content authority),
@@ -14,39 +11,55 @@ Owner: scripting sandbox (new). Companions:
 
 ## Purpose
 
-Let a world project include small authored scripts that add content behavior —
-a trigger volume that opens a gate, a monster that calls for help, a personal
-skybox on the client — without executing arbitrary code on a player's machine or
-letting a script bypass the game's authoritative owners.
+Let creators use Luau as a readable game-authoring language over MiMITA's
+visible, editable engine. A script can compose a full game or replace a mode,
+from a trigger that opens a gate to a monster that calls for help, a personal
+skybox, a physics-driven cannonball, or a new interaction loop. People can
+inspect and fork the engine implementation behind an API, and use the same
+scripts with the in-game editor, external editors, AI coding tools, and other
+Creator Studio tools.
 
-Luau 0.748 is the selected and pinned interpreter. This spec defines the
-**sandbox, capability, API, ordering, budgets, failure isolation, and evidence**
-for the P0 harness and future world/editor contexts. P0 embeds the compiler and
-VM but exposes no MiMITA engine API.
+This spec defines script contexts, the common event/action surface, authority,
+live-edit lifecycle, failure visibility, and evidence. The code editor is a
+reusable surface; project files remain on disk and are shared with external
+tools through one project identity and revision path. See the companion
+[code editor spec](../creator-tools/code-editor.md).
 
 ## Scope / does not
 
 Does:
 
 - define server and client script contexts and their lifecycles;
-- define the exposed API surface and its capability manifest;
+- define the common event/action API and its capability manifest;
 - define trigger volumes and fixed-tick event delivery;
 - define load/validate/reload/disable behavior and failure isolation;
-- define memory/instruction/time budgets and their evidence;
+- define host-safety containment and failure behavior; measured operating
+  envelopes live in implementation issues and evidence reports;
 - define how a shared world's scripts are approved and pinned.
 - define an isolated `editor` context for previewing and committing explicit,
   undoable project-edit transactions from Luau automation.
+- support authoring full game rules and mode behavior by composing reusable
+  engine capabilities;
+- let creators inspect and fork the C++ implementation behind exposed APIs;
+- use normalized game actions across keyboard/mouse, controller, mobile, NPC,
+  and future input sources;
+- expose common event-driven interactions to all actor and object kinds.
 
 Does not:
 
 - expose arbitrary C++ functions or enable authored gameplay scripts before
   the capability registry, authority, and per-context budgets are reviewed;
 - allow network, filesystem, OS, process, environment, or secret access;
-- allow a script to replace networking, collision, damage, movement, profile,
-  anti-cheat, or anti-cheat-relevant authority;
+- let an unreviewed script call replace networking, collision, damage,
+  movement, profile, anti-cheat, or anti-cheat-relevant authority;
 - allow client scripts to grant themselves server state;
-- define language teaching, a general-purpose programming environment, or a
-  package manager.
+- grant untrusted client scripts host access, secrets, or authority over shared
+  world state.
+
+How C++ source editing and new native capability creation work is an open
+design decision. This spec requires the engine to be inspectable and forkable;
+it does not treat an untrusted Luau call as permission to execute arbitrary
+native code.
 
 ## Spec as a magic wand
 
@@ -57,6 +70,71 @@ is reported and skipped, and the game still boots and the world still plays
 without it. Engineering chooses the interpreter and isolation mechanism. If the
 good events below are observed, no bad event escapes its defined failure path,
 and the creator confirms the behavior, the spec is implemented.
+
+## Common game-authoring surface
+
+Scripts bind to world behavior through common event and action methods, not
+special-case interfaces for humans, NPCs, monsters, objects, or input devices.
+Events include touch/contact, enter/leave, interaction, normalized input,
+damage, near miss, and world changes. A script can connect one event to one or
+many actions, including spawn/remove, damage, knockback, environment changes,
+UI notifications, sound, and authored behavior. Each action routes through the
+single owner for physics, contact, combat, UI, audio, networking, or persistence.
+
+Scripts live in their own project folder and declare their target kind and
+selection rule. One script may bind to every matching NPC, actor, object, or
+other group; creators may narrow the selection to chosen instances. The same
+script may respond to events or run for selected targets each tick or every
+chosen number of ticks. Scheduling is authored in ticks, with seconds converted
+through the active server tick rate. The system does not clone a script onto
+each child it controls.
+
+Authored numeric values are preserved as written, including very large, very
+small, negative, and expression-derived values. The engine does not silently
+clamp a gameplay or physical value to an editor-selected range. Simulation
+results follow the selected engine model, and diagnostics identify invalid or
+non-finite values at their owner rather than substituting a different value.
+Operational failures and measured machine-specific limits belong in evidence
+and issue records; they do not redefine the authored target.
+
+Simulation-facing work uses game ticks as its stable ordering unit. Script
+authors may express waits in ticks or seconds; the runtime maps seconds through
+the active tick rate and makes the current server rate visible. Repeated work
+can be scheduled by a creator-chosen pattern, while event reactions are
+triggered by the source event and do not repeatedly scan for changes.
+
+Saving a valid script activates it automatically at the next safe tick
+boundary. A creator may select a stop/apply/restart flow when a mode needs one.
+External saves, in-game saves, and AI edits use the same project event path and
+activate the same source revision. The terminal is the primary authoring API;
+editor controls and other tool interfaces call the same commands and return
+the same result.
+
+Engine capability documentation and completion are generated from the same
+registry that dispatches calls. Each entry names its C++ owner, source location,
+revision, context, inputs, outputs, and evidence event. The documentation
+explains how an API works and what it can compose. Shared script packages
+retain authorship and derivation links when copied, imported, forked, or
+contributed to the public library.
+
+Script errors are surfaced in both the code editor and in-game notification
+area with source path, source hash, line, failure phase, and a suggested next
+step. Runtime views include prints, warnings, script activity, network events,
+and creator-selected values. The last valid script revision remains visible
+and identifiable after a rejected revision.
+
+The server owns authoritative shared gameplay. Client scripts are sandboxed
+and own local presentation. Shared state changes from server scripts flow
+through the same validated operation path used by common game systems. The
+sandbox is not the entire extensibility model: engine source is visible and
+forkable, and creator-authored extensions must be reviewable and traceable.
+
+Live project collaboration compares exact project and script hashes before
+applying edits. A mismatch identifies the differing paths and hashes and
+offers a fork/merge or version-selection path. Conflict policy, offline
+content recovery, and world-specific voting/admin overrides are owned by the
+project and distribution contracts; latency does not determine whose edit
+wins.
 
 ## Evidence contract
 
@@ -264,13 +342,16 @@ operation targets an unselected project or object. Both include `world_id`,
 
 ### Fast authoring and capability registry
 
-The C++ game owns simulation and exposes a small, versioned capability registry
-to Luau. A registry entry names one reviewed operation, its C++ owner, context
-(`editor`, `server`, or `client`), API version, capability, input/output schema,
-limits, and evidence event. Script code cannot resolve a C++ symbol, inspect
-engine memory, or call an unregistered function. Each entry dispatches through
-its existing owner; bindings do not reimplement movement, navigation,
-collision, damage, weapon authority, inventory, or persistence.
+The C++ game owns simulation and exposes capabilities to Luau through explicit,
+reviewed registrations. A registration names one operation, its C++ owner and
+source revision, context (`editor`, `server`, or `client`), API version,
+capability, input/output schema, host-safety behavior, and evidence event.
+Registration generates the Luau binding, API documentation, and editor
+completion from that one declaration. Script code cannot reflect over C++
+symbols, inspect engine memory, or expose a function by name alone. Each
+registered call dispatches through its existing owner; bindings do not
+reimplement movement, navigation, collision, damage, weapon authority,
+inventory, or persistence.
 
 NPC scripts express policy and orchestration: react to events such as target
 spotted, attacked, or goal completed; select from validated actions and stable
@@ -344,7 +425,7 @@ completion derive from this same registry.
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| draft | creator scripts and live edit | `luau-scripting`; `LuauRuntime::execute`, `WorldProjectStore` | - | 2026-12-07 |
+| draft | creator scripts and live edit | `luau-scripting`; `LuauRuntime::execute`, `WorldProjectStore` | - | 2026-12-08 |
 
 Only versioned capability-registry operations reach C++ owners. A source save
 triggers validation and bytecode compilation; a valid revision activates at its
@@ -352,9 +433,11 @@ declared boundary and an invalid one leaves the prior hash active. NPC scripts
 express bounded decisions through existing actor/navigation/action owners and
 must not add per-frame polling.
 
-Numbers: script limits remain those owned by the Luau runtime; save-to-active
-latency p95 is at most 1,000 ms; the script phase remains inside the configured
-server-tick budget.
+Numbers: authored gameplay and physical values reach their owners without
+arbitrary editor or script-layer clamping. Safe-boundary activation uses the
+active server tick. Measured source-to-active latency, execution cost, memory
+use, and host-safety limits are recorded in implementation issues, not as
+authoring-value limits in this contract.
 
 Good events: `code_editor.external_change.detected`,
 `code_editor.live_reload.applied`, `luau.script.reloaded`, and sampled
@@ -379,7 +462,7 @@ Exposed server API (capability-scoped, all validated):
 
 | API | Purpose | Authority |
 |---|---|---|
-| `world.get_time`, `world.get_weather` (later) | read state | read-only |
+| `world.get_time`, `world.get_weather` | read authored world clock and weather state | read-only |
 | `world.find_actors(filter)`, `world.get_actor(id)` | bounded queries | read-only, capped results |
 | `actor.apply_damage(target, amount, source)` | damage through the shared damage owner | validated, rate-limited |
 | `actor.heal`, `actor.set_speed_multiplier` (whitelist) | bounded actor changes | validated, capped |
@@ -413,8 +496,11 @@ and expose only its validated request shape to Luau.
 Runs on the client's presentation tick; may read replicated state and change
 only local presentation: skybox/fog, local VFX, local UI, camera hints, local
 audio. It may not damage, move, spawn replicated entities, write profile, or
-change authority state. A client script cannot ask the server to trust a value;
-requests go through the same validated server ops as a player action.
+change authority state. A client may predict a local action using the shared
+input/action representation, then reconcile with the server-authoritative
+result through the existing networking owner. A client script cannot ask the
+server to trust a value; requests go through the same validated server ops as
+a player action.
 
 ### Trigger volumes and ordering
 
@@ -517,18 +603,21 @@ Proposed (tune in review):
   harness now compiles and runs one bounded source string per invocation, but
   does not provide a code editor or project/world script behavior.
 
-## Open decisions
+## Engineering decisions tracked in the RPG issue
 
-1. **Sandbox acceptance**: measure binary growth and prove immutable globals,
-   isolation between executions, memory-cap failure, interruption, and hostile
-   source behavior against the pinned Luau dependency on supported compilers.
-   Do not expose a world API until these checks and owner reviews pass.
-2. **Server API final list** and numeric bounds for damage/heal/speed multipliers.
-3. **Client API list** and whether client scripts may spawn local-only FX.
-4. **Approval/signing mechanism** for shared scripts and who signs.
-5. **Script persistence**: whether script-created world flags are profile data
-   (per player) or world data (shared); propose world data with revisioning.
+The product outcome and requested capability categories are fixed by the RPG
+spec. `issue-f671d8d149fd` owns the implementation choices that remain:
 
+- Prove immutable globals, per-context isolation, memory/instruction limits,
+  interruption, and hostile-source containment before enabling each capability.
+- Choose operation-specific numeric bounds and scheduler budgets that preserve
+  fixed 60 Hz gameplay and the 240 FPS client target.
+- Define the approval/signing workflow for imported or shared scripts.
+- Keep player rewards/items in the profile owner and shared map/world flags in
+  the versioned project; each new state category names exactly one owner.
+
+These choices must satisfy the desired behavior above; they do not defer any
+listed API category from the spec.
 ## Review checklist
 
 - [ ] Read rpg.md §Scripting, rpg-vertical-plan.md slice 7, world-projects,
@@ -540,29 +629,48 @@ Proposed (tune in review):
 - [ ] User-selected Luau direction and dependency approval are recorded
       separately; no arbitrary C++ reflection or unsafe API access is possible.
 
-## Migration phases
+## Complete RPG authoring outcome
 
-- **P0 — dependency review and harness (no gameplay; partially proven)**: use upstream's static
-  `Luau.VM` and `Luau.Compiler` dependency closure (`Luau.Common`, `Luau.Ast`,
-  `Luau.Bytecode`, `Luau.Compiler`, `Luau.VM`); omit CLI, Analyzer, and native
-  CodeGen. Carry the MIT license and attribution. Route only these sources
-  through MiMITA's root dev-loop build/source-manifest owner; the root
-  `CMakeLists.txt` is not the production game build path. `config/source-owners.json`
-  must select only the required Luau translation units as `game`; the explicit
-  include roots and definitions belong in `devscripts/game_build_worker.py`,
-  and the pinned submodule revision must be represented by
-  `devscripts/dev_loop/source_identity.py`. Do not let upstream CLI, analysis,
-  test, or sample sources enter the game DLL. The build/runtime harness is now
-  proven for one bounded chunk. Measure binary growth. Still required before
-  world APIs: immutable-global and
-  cross-execution isolation review, memory-cap exhaustion proof, hostile
-  capability tests, and game-owner review. No gameplay API is enabled.
-- **P1 — read-only server API + triggers**: observe touch/leave, log, no writes.
-- **P2 — server ops**: validated damage/entity/profile ops through shared owners.
-- **P3 — client presentation API**: local skybox/VFX/UI only.
-- **P4 — sharing/approval**: signed revision approval and `unapproved` behavior.
+Project Lua composes NPC decisions and attacks, weapon/effect combinations,
+spawn rules, teleport requests, environment settings (fog, rain, ambient color,
+day/night), nearby sounds, block creation/removal, damage, knockback, and item
+grants on touch or interaction. Every call resolves a reviewed, versioned
+generic capability in its existing C++ owner. A missing capability is added
+once to that owner; new content combinations then need no per-content C++ code.
 
+Saving a script activates the next valid project revision as close to zero
+latency as the system can safely achieve. Script edits do not trigger native
+C++ compilation. The visible output pane identifies the source file, line, and
+error; rejected edits preserve the last valid revision. Reload is event-driven,
+not dependent on a periodic one-second poll. Server scripts may request
+server-owned operations, while client scripts request presentation only.
+Scripts cannot access arbitrary files, network, operating-system resources,
+processes, or secrets, and cannot bypass combat, physics, collision, or profile
+owners.
+
+The implementation issue owns phase order, current source paths, build and
+runtime status, unresolved API/security decisions, and measured reload latency.
+Every capability above remains part of this target independent of issue order.
 ## Decision log
+
+### 2026-12-08 — Luau authors complete games through a visible shared engine
+
+Decision: treat Luau as a composition language for complete games and mode
+rewrites, backed by an inspectable and forkable C++ engine. Scripts use common
+events and actions across actors and objects, normalized input actions,
+event-driven activation, and safe-boundary live reload. Server scripts request
+authoritative behavior through shared owners; client scripts remain sandboxed.
+The editor, terminal, external tools, and AI agents share project files,
+revisions, diagnostics, and API documentation.
+
+Rationale: the user wants creators to combine and extend MiMITA capabilities
+without being limited to existing modes or editor buttons, while keeping the
+engine understandable and usable by both Lua and C++ developers.
+
+Evidence/context: user context `ctx-24f4ce201a71`; issue
+`issue-5534074d9309`. The C++ extension mechanism, runtime safety boundary,
+and collaboration conflict authority remain open in the companion code editor
+spec.
 
 ### 2026-12-07 — Luau composes RPG content over existing owners
 
@@ -623,3 +731,11 @@ specification, not implementation or runtime proof.
   compilation only. Context `ctx-f83b660f8d0a`, issue
   `issue-5534074d9309`. This is desired behavior; gameplay bindings and live
   reload remain unproven.
+- 2026-12-08 — RPG scripts must compose the user-selected NPC, combat, item,
+  environment, audio, and world-edit operations through reviewed generic APIs.
+  Saving a valid file activates it as close to zero latency as safe; failures
+  identify file/line and retain the last valid revision. Missing native
+  operations are added once to their existing C++ owners. This supersedes the
+  narrower staged RPG API list; security and numeric-budget choices remain
+  tracked in the RPG issue. Context `ctx-1e88c5f7b76c`,
+  `issue-f671d8d149fd`.

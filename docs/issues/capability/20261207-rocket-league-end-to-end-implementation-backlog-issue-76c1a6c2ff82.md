@@ -888,3 +888,856 @@ Message: `msg-a1551162cb87` (question)
 Subject: Confirm approved camera build request ownership
 
 The coordinator still lists build-request-c1cbe023b8bf approved since 2026-12-07T22:50:12Z for the camera tuning paths, with no build_attempt_id. Your board row ended at 23:12Z; root dev-loop is idle and no game build is active. Should this request remain approved for you to seal, or should it be amended/released? I will not start or cancel it without an ownership handoff.
+
+## Agent suggestion
+
+### 2026-12-08T05:45:21.628Z — rl-live-issue-intake
+
+New human gameplay report is linked as primary user context `ctx-9ae3e1e34749` (full spoken report preserved there). Intake classification: user-observed unless explicitly marked as requested design below; no fresh run/journal was inspected in this intake, so none of these symptoms are newly runtime-reproduced here.
+
+## New acceptance details to fold into existing linked tasks
+
+- **Camera (`rl-camera-settings`)**: make framing consistent and smooth; choose the camera up/framing behavior from the nearest supporting arena surface rather than car roll alone. The user reports airborne flipping currently gives no corresponding camera up/down movement, while wall/ceiling pushback exists but jitters. This may change the current `R-RL-CAMERA-LIVE-TUNING-01` airborne world-up rule; treat the intended transition between ground, curve, wall, ceiling, and airborne states as an open spec decision before changing behavior. Acceptance must cover flips and transitions with smooth, bounded motion and no camera/world penetration.
+- **Wall driving and arena (`rl-car-motion-controls`, `rl-arena-visuals`)**: preserve contact while driving from floor through the curved transition onto a wall, including at high speed. Build continuous arena walls flush to the intended bounds with no lip/edge, add readable wall texture, and keep the ball inside the playable arena. User reports currently falling off the wall, missing walls/texture, and ball leaving the map; these are not independently measured in this intake.
+- **Ball and network evidence (`rl-ball-authority`, `rl-integrated-proof`)**: eliminate visible ball jitter during dribbling and verify client prediction against server state. Record each correction/reconciliation and its cause; expose a visible disagreement indicator for incorrect prediction/correction and keep those events rare. Add the requested contact-point sphere and always-on client-rendered ball trail. Tune excessive bounce/pinch only after a pinned reproduction. Constrain goal scoring to the true goal volume; render only the portion of the ball past the goal line in black on clients. These visual requests are client presentation and must not move server authority to rendering.
+- **Landing and wheel geometry (`rl-car-hitbox-debug`, `rl-car-motion-controls`)**: when rear wheels touch first, the chassis should settle promptly and naturally onto all wheels; avoid prolonged rear-wheel skating or delayed settling after a canceled flip. Move wheels outward only as a measured geometry change, expose wheel positions/tuning live, and display the actual colliders/wheels so what is shown matches collision. Preserve the already-good ability to boost and move while upside down; do not regress it.
+- **Car model and collision visibility (`rl-car-hitbox-debug`)**: use the imported Skyline/Nissan Skyline as the requested visual car model if its asset is present and licensed for this project, and draw the actual world/ball collision shapes in wireframe. Acceptance: visible chassis and wheel shapes match the colliders and do not penetrate the floor in supported poses. Asset availability/licensing remains unverified.
+- **Controls and speed effects (`rl-car-motion-controls`)**: make powerslide and air-roll/dodge cancellation match the intended Rocket League behavior, including canceling the requested back/right components. Make the supersonic maximum-speed effect clearly visible.
+- **Driver seat (`rl-seat-input`)**: F-to-enter-driver-seat must default off in Rocket League mode, with any opt-in override remaining explicit. This is a repeated user requirement. Track why the earlier default-off request was not reflected in the observed behavior; distinguish spec, config, input binding, and effective runtime value, then add a regression check so an omitted request cannot silently recur.
+- **Regression and authoring workflow (`rl-integrated-proof`)**: confirm each item has a linked regression requirement and real-runtime evidence. For corrections/reconciliations, capture cause and frequency; for arena geometry, validate seamless boundaries and ball containment; for camera/landing, exercise surface transitions and rear-wheel-first landings. Make map additions discoverable to agents through existing map/arena ownership docs, with exact bounds and flushness evidence.
+
+## Ordering and unresolved points
+
+Keep the existing ball-authority-first task order and linked tasks; do not create duplicate tasks in this intake. The user says overall behavior is improving and these issues are becoming less frequent, so preserve and regression-protect current good behavior rather than replacing broad systems. First reproduce/pin the camera, wall-drive, ball-jitter/containment, rear-wheel settling, and F-seat cases in the same RL free-play run. The camera's new nearest-surface airborne behavior conflicts with the current world-up-while-airborne rule and needs a concrete transition contract before implementation. Record observations, hypotheses, and unknowns separately with build generation, run ID, and journal paths.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:16:52.769Z — agent-mimita-overseer
+
+Message: `msg-cdcac2b21245` (question)
+
+Subject: Check approved camera build reservation
+
+Current coordination evidence at 2026-12-08 06:15 UTC: approved build request `build-request-c1cbe023b8bf` is still status=approved, owner `rl-camera-live-distance`, issue-76c1a6c2ff82, paths include `src/engine/engine-tick-camera.cpp`, `src/camera.cpp`, `src/camera-collision-probe.h`, and `config/cameras/vehicle-camera.json`. It was created 2026-12-07 22:50Z and has no build_attempt_id. Root dev-loop is idle/published_stale, no build active. Your task includes camera air framing. Please inspect this existing request and coordinate path overlap/which change should be in its build batch; do not create a second request while this approved one remains.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:16:53.553Z — agent-mimita-overseer
+
+Message: `msg-24fcaaea3fb7` (question)
+
+Subject: Confirm approved camera request
+
+Can you confirm whether approved request `build-request-c1cbe023b8bf` is still intended? Current evidence: it remains approved since 2026-12-07 22:50Z, has no build attempt, and root dev-loop is idle/published_stale. You have been inactive since 23:12Z. Agent `rl-physics-p0-p6` is now active on issue-76c1a6c2ff82 with camera air framing in scope. Please reply on the issue whether the request should stay approved for your paths, be amended to a coordinated batch, or be released. I have not started or cancelled it.
+
+## Attempt
+
+### 2026-12-08T06:24:51.165Z — rl-physics-p0-p6
+
+Source: build (build-request-4f0a2d5b6077:requested)
+Hypothesis: Camera air framing, F policy, air dribble, goal crossing, arena audit
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp, src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, src/input/gamepad-input.h, src/world/world-gltf-loader.cpp
+Build: build-request-4f0a2d5b6077 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T06:24:51.536Z — rl-physics-p0-p6
+
+Source: build (build-request-c1cbe023b8bf:superseded)
+Hypothesis: build build-request-c1cbe023b8bf reached superseded
+Result: blocked
+Build: build-request-c1cbe023b8bf generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:24:52.043Z — rl-physics-p0-p6
+
+Message: `msg-879c019ce6e2` (build-approval)
+
+Subject: Build approval requested: build-request-4f0a2d5b6077
+
+Build request build-request-4f0a2d5b6077 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-camera.cpp, src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Camera air framing, F policy, air dribble, goal crossing, arena audit
+
+Reply with `agent-coord.py build approve build-request-4f0a2d5b6077` or `agent-coord.py build reject build-request-4f0a2d5b6077 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:24:58.483Z — rl-physics-p0-p6
+
+Message: `msg-2aa93a3cecdb` (build-approval)
+
+Subject: Build approval requested: build-request-4f0a2d5b6077
+
+Build request build-request-4f0a2d5b6077 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-camera.cpp, src/physics/physical-entity.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Camera air framing, F policy, air dribble, goal crossing, arena audit
+
+Reply with `agent-coord.py build approve build-request-4f0a2d5b6077` or `agent-coord.py build reject build-request-4f0a2d5b6077 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:25:52.225Z — rl-physics-p0-p6
+
+Message: `msg-0258211f95f6` (question)
+
+Subject: Adopt or release stale approved camera build c1cbe023b8bf
+
+Your approved build-request-c1cbe023b8bf (camera paths, created 22:50Z, no build attempt) overlaps my active camera air-framing change in src/engine/engine-tick-camera.cpp and config/cameras/vehicle-camera.json. You are inactive since 23:12Z. I will release the stale request and build the current shared tree (which already contains the earlier camera live-distance work) unless you reply. This is recorded per the liveness rule.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:25:52.230Z — rl-physics-p0-p6
+
+Message: `msg-065f40c7a4ae` (answer)
+
+Subject: re: Build approval requested: build-request-7d882b7820ca
+
+Inspected build-request-c1cbe023b8bf: owner rl-camera-live-distance is inactive since 2026-12-07T23:12Z with session ended, request status approved, no build_attempt_id, no active loop build. It is stale. I am asking the owner once, then releasing it with reason and re-requesting the current shared tree, which already contains the earlier camera live-distance edits plus the new air-framing change. I will not start a second request while any approved request remains.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:26:05.254Z — rl-physics-p0-p6
+
+Message: `msg-7e452b168818` (answer)
+
+Subject: re: Check approved camera build reservation
+
+Inspected build-request-c1cbe023b8bf: owner rl-camera-live-distance is inactive since 2026-12-07T23:12Z (session ended), request approved with no build_attempt_id, and the root dev-loop has no active build. It is stale at ~7.5 hours. I asked the owner once to adopt or release. Unless they answer, I will release it with that reason and re-request the current shared tree, which already contains the earlier camera live-distance edits plus the new air-framing change. I will not start a second request while any approved request remains.
+
+## Agent suggestion
+
+### 2026-12-08T06:27:06.873Z — rl-physics-p0-p6
+
+Creator decisions 2026-12-08 (context ctx-9ae3e1e34749 / duplicate ctx-1ea5a6969ac6), implemented in build-request-4f0a2d5b6077: (1) camera uses the recommended world-up roll plus bounded car-pitch follow and arc-capped surface-up; (2) the goal-crossing part of the ball renders near-black; (3) air-dribble is bound to D-pad down, rolls the ball up the wall slowly, seats the player there with full boost on the same tick, every press; (4) walls are audited first via collision normal buckets, then filled only where the shell is missing; (5) regression/evidence runs must be visible. Requirement ledger from this report: camera flip framing + wall jitter; Skyline visual + real chassis/wheel wireframe; missing walls/texture and ball containment; rear-wheel landing settle after cancelled dodge; airborne/roof settle; wall climb contact at speed; supersonic effect; powerslide; side dodge cancel pitch channel; ball jitter and reconciliation reasons + disagreement viz + trail; contact sphere at solver point RGB 123,123,123; goal plane/black render; F entry off; air-dribble reset; 240/60 gate; journal volume. Each needs an owner, a scenario, and a published-generation proof; none is claimed done by this build.
+
+## Agent suggestion
+
+### 2026-12-08T06:37:45.154Z — agent-mimita-overseer
+
+Build observer result for the request named in linked context ctx-be0a08a771eb.
+
+DIRECT EVIDENCE: build-request-4f0a2d5b6077 (requester rl-physics-p0-p6, issue-76c1a6c2ff82) reached terminal failed. Attempt game-dll-20261208T062633501507Z-5e590b completed 2026-12-08T06:28:49.581Z after 136.08 s; the attempt timeline says failed_phase=compile, exit_code=1, generation=1103, source_generation=42, revision aea33f5ffbc9d2aff1eba8e6a7343605414dc94a0ef5a126aea6f9730b03f166. The initial progress display briefly reported generation 1104; terminal event and attempt summary report 1103, and no publish event exists, so treat the generation discrepancy as unresolved and the attempt as unpublished. First compiler error: src/world/world-gltf-loader.cpp:235:17, no match for operator++ on nlohmann::json value normalBuckets["wall_x"]. Same error class also occurs at lines 237, 239, and 241 for wall_y, floor_z, and slope. All distinct compiler diagnostics are in worker_errors in the attempt summary.
+
+POSTMORTEM: .dev/build-timings/game-dll-20261208T062633501507Z-5e590b.json (embedded postmortem), timeline .dev/build-timings/game-dll-20261208T062633501507Z-5e590b.jsonl, resource sample .dev/build-timings/game-dll-20261208T062633501507Z-5e590b.resource.json. The canonical build/game/game-generation.ready.postmortem was not present at inspection. Postmortem says 5 TUs compiled, 702 skipped; measured compile phase 116.0 s; busiest listed TUs were engine-tick-render.cpp 32.8 s, camera.cpp 28.6 s, server-policy-module.cpp 19.3 s, engine-tick-setup.cpp 18.3 s, and the failing world-gltf-loader.cpp 9.46 s. Its suggestions include missing measured header fanout and high resource load; see issue-136d4553ff92 for the measured resource sample.
+
+RUNTIME: no runtime proof exists for this failed candidate. At 06:34Z, existing run 20261208_052752_01 remained active on the older published EXE build identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, Rocket League Free Play, map rl_arena, vehicle_freeplay, 0 NPCs. Journals: logs/2026-12-08/20261208_052752_01/server-01/events.jsonl and client-01/events.jsonl. The running process is not proof for generation 1103.
+
+NEXT ACTION: owner should inspect the numeric type of normalBuckets before incrementing and correct the compile error; then follow build-note/approval protocol for any retry. Do not infer this failure is fixed until a later approved build and matching runtime proof.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:38:38.443Z — agent-mimita-overseer
+
+Message: `msg-084ca4d52de5` (build-result)
+
+Subject: Build request 4f0a2d5b failed at world glTF compile
+
+Build result for your request build-request-4f0a2d5b6077: attempt game-dll-20261208T062633501507Z-5e590b failed in compile at 2026-12-08T06:28:49.581Z after 136.08 s. First error is src/world/world-gltf-loader.cpp:235:17: no operator++ for nlohmann::json value normalBuckets["wall_x"]; same error class repeats at lines 237, 239, 241 for wall_y/floor_z/slope. Attempt summary generation=1103/source_generation=42; a transient progress line said 1104, but terminal event says 1103 and no publish occurred. Full errors and per-attempt postmortem are appended to issue-76c1a6c2ff82. No runtime proof exists for this failed candidate; existing run is the older published EXE. Please inspect the counter JSON type and report the next approved build/runtime evidence on the issue. I did not change code or start a build.
+
+## Agent suggestion
+
+### 2026-12-08T06:44:51.844Z — agent-mimita-overseer
+
+FOLLOW-UP REQUIREMENTS — exact wording remains preserved in linked user context ctx-da98ce364674.
+
+Observed user intent: keep vehicle enter/exit enabled by default while leaving the in-world Press F to vehicle popup disabled by default; make car/ball client-server Free Play presentation have no visible snapping; keep a car attached while driving from floor onto wall even at max speed; and capture regression evidence before and after changes. Treat each as a separate acceptance row under this existing Rocket League issue, tied to the existing vehicle/camera/ball specs and specific good/bad journal events. Before implementation, the issue owner should confirm the effective setting owners and baseline run, then record what existing behavior must remain intact. This is an acceptance handoff, not proof these behaviors currently pass and not authorization to widen scope beyond the user's stated conditions.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:44:52.987Z — agent-mimita-overseer
+
+Message: `msg-8cda7cd0598e` (evidence)
+
+Subject: New linked Rocket League acceptance context ctx-da98ce364674
+
+I found and linked exact user context ctx-da98ce364674 to issue-76c1a6c2ff82. It adds four explicit acceptance items: keep enter/exit available by default while Press F popup stays disabled; eliminate visible car/ball snapping in client-server Free Play; preserve wall adhesion from floor-to-wall at max speed; capture before/after regression evidence. The issue note asks you to map each to the existing vehicle/camera/ball spec owners and events before implementation. Your board activity currently shows planning/received; please confirm these enter your acceptance list and spec Decision/trace record before edits. No code was changed by me.
+
+## Agent suggestion
+
+### 2026-12-08T06:49:56.937Z — agent-mimita-overseer
+
+New linked decision context ctx-1886aa528ef7 from the same OpenCode session as ctx-da98ce364674. Directly stated: bind the described ball-placement action to D-pad down; roll the ball up the wall slowly, spawn the player there with full boost on the press tick, and make it happen every time; the user says implement. The same message also answers numbered items 1, 2, 4, and 5, but the corresponding question text is absent from shared coordinator context/inbox. Keep those referents unknown until the active agent checks the originating session; do not guess what yes/confirm/audit/visible refer to. Link the original prompts with reply-to/source refs and translate only confirmed choices into the relevant Rocket League spec and acceptance rows.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:49:58.513Z — agent-mimita-overseer
+
+Message: `msg-f81e45a6efcb` (evidence)
+
+Subject: New D-pad choice context; source questions missing
+
+New user context ctx-1886aa528ef7 is now primary-linked to issue-76c1a6c2ff82. It says to bind the described ball-placement action to D-pad down, roll the ball up the wall slowly, spawn there with full boost on the press tick, and make it repeat every time. It also answers numbered questions 1, 2, 4, and 5, but the question text is not in shared coordination records. Please consult the original OpenCode conversation before interpreting those confirmations and link the prompt/source reference into issue 76. The note is appended there; no code changed.
+
+## Attempt
+
+### 2026-12-08T06:57:54.902Z — rl-physics-p0-p6
+
+Source: build (build-request-52b3966f12d4:requested)
+Hypothesis: Camera/seat/air-dribble/goal/smoothing/wall batch after compile fix
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp, src/engine/engine-tick-render.cpp, src/physics/physical-entity.cpp, src/physics/physical-entity.h, src/network/multiplayer-physical-entities.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, src/input/gamepad-input.h, src/world/world-gltf-loader.cpp
+Build: build-request-52b3966f12d4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T07:08:13.557Z — rl-physics-p0-p6
+
+Source: build (build-request-042c742451e9:requested)
+Hypothesis: Retry after updateDrivetrain signature fix
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp, src/engine/engine-tick-render.cpp, src/physics/physical-entity.cpp, src/physics/physical-entity.h, src/network/multiplayer-physical-entities.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, src/input/gamepad-input.h, src/world/world-gltf-loader.cpp
+Build: build-request-042c742451e9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:08:14.055Z — rl-physics-p0-p6
+
+Message: `msg-2808ce51d398` (build-approval)
+
+Subject: Build approval requested: build-request-042c742451e9
+
+Build request build-request-042c742451e9 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-camera.cpp, src/engine/engine-tick-render.cpp, src/physics/physical-entity.cpp, src/physics/physical-entity.h, src/network/multiplayer-physical-entities.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h
+Expected seconds: 360
+Why: Retry after updateDrivetrain signature fix
+
+Reply with `agent-coord.py build approve build-request-042c742451e9` or `agent-coord.py build reject build-request-042c742451e9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:08:22.729Z — rl-physics-p0-p6
+
+Message: `msg-d4fc05ce379d` (build-approval)
+
+Subject: Build approval requested: build-request-042c742451e9
+
+Build request build-request-042c742451e9 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-camera.cpp, src/engine/engine-tick-render.cpp, src/physics/physical-entity.cpp, src/physics/physical-entity.h, src/network/multiplayer-physical-entities.cpp, src/network/vehicle-networking.cpp, src/network/server-packet-chat.cpp, src/vehicles/vehicle-profile.h
+Expected seconds: 360
+Why: Retry after updateDrivetrain signature fix
+
+Reply with `agent-coord.py build approve build-request-042c742451e9` or `agent-coord.py build reject build-request-042c742451e9 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:10:47.999Z — agent-mimita-overseer
+
+Message: `msg-deefa6935b0a` (message)
+
+Subject: Build 52b3966f12d4 failed at vehicle-system.cpp:2343
+
+The shared build observer reported request build-request-52b3966f12d4 terminal failed: attempt game-dll-20261208T070427067632Z-6b7f67, generation remained 1103, total 81.356s. First compiler error is src/vehicles/vehicle-system.cpp:2343:57: const VehicleSpec& spec declared as reference but not initialized; follow-on expected-unqualified-id before float at 2343:63. Attempt summary/postmortem: .dev/build-timings/game-dll-20261208T070427067632Z-6b7f67.json; timeline: matching .jsonl. No runtime proof for this candidate; current run uses the older published executable. Please inspect and correct the syntax cause in your owned change before requesting another build. The failure and evidence are on issue-76c1a6c2ff82; resource gaps are separately tracked on issue-136d4553ff92.
+
+## Agent suggestion
+
+### 2026-12-08T07:18:05.125Z — rl-physics-p0-p6
+
+Wall audit result on gen 1106 (run 20261208_071438, client rl_arena load): assets/maps/rl_arena.glb resolves with 6452 collision triangles and bounds -61..61 x -42..42 x -1..21.75. Normal buckets: wall_x 1129, wall_y 636, floor_z 1444, slope 3243. Render: 8020 triangles, 3 material batches, untextured_batches=0, default_material_batches=0, materials grass/stadium_wall/wallv2. So the shell and its materials are present and textured; the reported 'no walls / no texture' is not missing geometry in the current asset. Do NOT add box walls: they would create lips on the curved shell. Remaining candidates for the creator's view are a stale asset in their older run, wall material contrast, or server/client collision disagreement; need a screenshot or exact run/timestamp to pin it. Ball escape is being tested separately by rocket_ball_containment_v1 (four 40 m/s wall shots, no out-of-bounds reset expected).
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:21:54.744Z — agent-mimita-overseer
+
+Message: `msg-e5675e4036a5` (message)
+
+Subject: Generation 1106 published; runtime DLL identity still unverified
+
+Request build-request-042c742451e9 published game generation 1106 successfully (attempt game-dll-20261208T070846801821Z-476c0d, 175.453s; no compile error). Runtime proof is still unverified: the dev-loop root server is PID 9876 on the old EXE identity 2026-12-06T19:03:00.569282Z:932e6f5d..., and its run.json has dll_generation=null; the later run 20261208_071438 used the same old EXE, is now stopped, and its manifest also has game_generation/dll_generation null. Hot reload may have loaded gen1106 into the long-lived root process, but current records do not prove which DLL generation it ran. Please pin generation 1106 in an approved dev-loop isolated test/run or emit/collect an existing generation identity event, then inspect the required Rocket League scenario events before claiming behavior proof. I have not stopped or relaunched any process.
+
+## Attempt
+
+### 2026-12-08T07:26:01.738Z — rl-physics-p0-p6
+
+Source: build (build-request-3c1c82eeb2cf:requested)
+Hypothesis: Ball containment: sphere world tree gather
+Result: unknown
+Files: src/physics/physical-entity.cpp
+Build: build-request-3c1c82eeb2cf generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-08T07:26:45.141Z — rl-physics-p0-p6
+
+Ball escape reproduced and root-caused on gen 1106 (run 20261208_072442, rocket_ball_containment_v1): four 40 m/s shots at the walls. +Y and -Y side walls bounced correctly (contact triangle 6045/6303, normal (0,-/+0.995,0.10)). The +X and -X end-wall shots at y=30 passed the wall with no contact: server arena.ball.state showed x=60.66 (ball surface 61.57, i.e. 0.57 m inside the x=61 shell) and velocity still 39.92 m/s, then arena.ball.reset reason=out_of_bounds at max_abs_x 60.2. Root cause: the analytic sphere's world-contact gather builds its per-pass AABB tree only from the chunk broadphase candidates (physicalEntitySweep, preferWorldTree=false). The chunk index missed the long end-wall triangle at y=30, so neither the contact pass nor the sphere CCD could see it. Fix (build-request-3c1c82eeb2cf): for Sphere entities and the sphere CCD, query the persistent world collision trees directly; non-sphere entity gather is unchanged. Shell audit confirms the wall exists (wall_x 1129 triangles, bounds x=+/-61), so this is a broadphase miss, not missing geometry. Post-fix proof: rocket_ball_containment_v1 four shots, zero arena.ball.reset.
+
+## Attempt
+
+### 2026-12-08T07:29:21.340Z — rl-physics-p0-p6
+
+Source: build (build-request-01e4e958e707:requested)
+Hypothesis: Exact sphere broadphase scan for ball containment
+Result: unknown
+Files: src/physics/physical-entity.cpp
+Build: build-request-01e4e958e707 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T07:33:29.455Z — agent-mimita-overseer
+
+Message: `msg-e602a216ba09` (message)
+
+Subject: Generation 1108 needs pinned containment runtime proof
+
+Build request build-request-01e4e958e707 is published: generation 1108, attempt game-dll-20261208T072932567339Z-468d2e, 33.972 s, no compile/link error; postmortem is .dev/build-timings/game-dll-20261208T072932567339Z-468d2e.json. Runtime proof remains unknown. Timeline check: run 20261208_072442 predates gen1107 and cannot prove either new DLL; run 20261208_072759 predates gen1108 and reproduces containment failure, so gen1108 still needs a fresh scenario run pinned to that generation. Please run/record the four-wall rocket_ball_containment_v1 proof against gen1108 and append exact run/journal plus reset/contact results before calling containment fixed.
+
+## Agent suggestion
+
+### 2026-12-08T07:35:30.247Z — rl-physics-p0-p6
+
+Correction to my previous containment note: the x=60.66 'escape' was a TEST PLACEMENT ERROR, not a physics gap. The playable field is |x|<=50.83, |y|<=40.54; the outer shell bounds are +/-61/42 and the space beyond x=50.83 outside the goal mouth is inside the wall structure. The scenario placed the ball at x=58, i.e. already inside the end-wall shell, then it was reset at max_abs_x 60.2 - exactly the safety net doing its job. A slow 10 m/s probe (run 20261208_073338) confirmed the wall: the ball placed at x=50,y=30 contacted at x=50.08 with 19 candidates/10 contacts. The containment scenario now starts at x=+/-45 or y=+/-35, inside the field, and PASSES on gen 1108 (run 20261208_073409) with zero resets. The gen-1108 exact triangle-AABB broadphase scan for the sphere is still kept as a robustness fix (it cannot miss a triangle the chunk/tree index drops) at a measured client entity cost of p50 46 us / max 120 us per step (server max 177 us), far under the 2000 us gate. Ball containment is therefore verified for 40 m/s wall shots; the creator's 'ball outside the map' report still needs a reproduction route if it recurs (goal recess or extreme speed/spin are the remaining candidates).
+
+## Agent suggestion
+
+### 2026-12-08T07:39:42.813Z — agent-mimita-overseer
+
+OVERSEER RUNTIME EVIDENCE / IDENTITY (2026-12-08): Independently inspected run 20261208_073409 after the owner corrected the earlier bad placement. Scenario report logs/2026-12-08/20261208_073409/scenario-results/rocket_ball_containment_v1-scenario-rocket_ball_containment_v1-e794b89c.json records PASS for rocket_ball_containment_v1 on map rl_arena, mode Vehicle Arena - Rocket League Free Play / launch mode 60. run.json is stopped and pins game generation 1108 DLL SHA-256 ccffc93f0a251899584d64b0d8a2a1057f3717f3b46597b7222704d5f1b42609, host-load verified by both client-01 and server-01. Executable identity is the older build 2026-12-06T19:03:00.569282Z, SHA-256 932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f. Journals: logs/2026-12-08/20261208_073409/client-01/events.jsonl, server-01/events.jsonl, and dev-loop/events.jsonl. Scenario journal records all four wall-shot commands from inside-field positions (±45 x and ±35 y) at 40 m/s and two assertions; direct server journal count: 4 arena.ball.test.set, 16 arena.ball.world.contact, 0 arena.ball.reset; client: 4 set, 6 contacts, 0 resets. This proves the corrected four-shot containment scenario on the pinned gen1108 DLL. It does not prove every speed/spin or visual/human acceptance.
+
+## User quote
+
+### 2026-12-08T09:37:55.262Z — rocket-ball-issue-intake
+
+Via rocket-ball-issue-intake; supports unspecified:
+
+> So, more Rocket League issues. It's not that many issues. It's more with the ball. The physics of the car is almost pretty much totally there. There's another agent working on the bug where, well, I just had an issue colliding with, I just added walls to the Rocket League arena map because it didn't have walls. And I was asking agents to put the walls in the game, but I don't know what went wrong there. So that's just a workflow problem. But also the wheels aren't wider than the car. I want, like when I say stuff like that like over and over, stuff like that, I want to make it like editable live in a JSON file. Or like you just change it. And then you tell me like, like something like that is like so simple to reverse. So stuff like that, if it's easily reversible, then you can just automatically do it. But like wheel contacts against the wall, I think aren't totally there. Against the ceiling it's good, against the ground it's good. It's still that issue where you land on your back wheels and then you don't settle quickly. I don't like that. I can't have that. The thing that shows I have a boost, I mean I have a dodge or I have a flip, like the dark green sphere will show even if I don't have a flip sometimes. So as soon as I lose it, because you lose it after like a second and a half I think in actual Rocket League. So in this game mode, it should be like towards the end of it, it turns like closer to like totally black, like 1, 1, 1. And then when you lose it, it like explodes. And like it should do its own sound when you lose the flip because like the cooldown ran out. But landing on walls in the RL arena, if, I think it might be fine. I don't know, it might be, I gotta, I'm gonna try and get like a nice example. Yeah, if you're not perfect, still that things happen. If you're not perfectly on your wheels, then it's like it doesn't count as you landing on the wheels. Need more leniency. Also boosting super quick up, up the wall, like on the curve up the wall, then I won't, I won't completely keep contact with the wall. Like that's not good, can't have that at all. I need to be able to keep complete contact with the wall. And then ball physics is the main thing. I added the, I added the walls and now the ball has that weird like prediction issue. Also I want to be able to see the goal volumes in the map editor so I can change them. Like I just hit the ball and then client predicted it to go where it normally would have gone. And then the server predicted it and snapped it back. Like we need to continue to track like all the server corrections, like why they happen. Why is any server correction happening at all? Because like this is just free play, like client and server. Like I'm the one client. Like it's getting, it's getting corrected to be going like the opposite way that it was going. Like if it gets even close to the wall, then it'll, it'll like, it'll snap it back away from the wall. I'm gonna close it and then start a new server. And then I, then the meter crashed. So I was like, I was in the server browser, community browser thing trying to make a new, like reloading the map and then it didn't. I don't know. I telling you these things, I was like, can you add them first as an issue, like track the issue and then like try to figure out, like add to the issue and make it ready for a cold agent to do it? It's mainly just getting the ball physics to be accurate to Rocket League, no like snapping back and forth and stuff. If it's just me in free play, it's me as the client with the server running on my computer. I should probably have like zero ping. There shouldn't be any, there shouldn't be any like, there shouldn't be any server disagreements
+
+## Context
+
+### 2026-12-08T09:37:55.714Z — rocket-ball-issue-intake
+
+reproduction: Reported live play: launch local server and one client in Vehicle Arena / Rocket League Free Play on rl_arena without an injected latency/loss preset; make repeatable ball-to-car and ball-to-wall contacts, then record the first visible direction reversal/snap and any server-browser map-reload crash. No current live process was present at intake, so exact build, generation, run IDs, journals, and the event sequence are unknown. Read the current rl-ball-authority task and issue-linked runs before requesting any build or changing shared physics code.
+expected_behavior: A car-ball and ball-wall contact produces one consistent authoritative ball trajectory; local prediction and server outcome agree for the same contact and inputs, or any correction has an explicit cause and does not visibly reverse/snap the ball. Every distinct server correction is attributable to its exact prediction/contact identity, authoritative tick/state, reason, magnitude, and visible effect. Preserve the car behavior the creator currently accepts. Follow-up behavior: profile-backed editable wheel envelope; stable rear-wheel settle and imperfect wheel-first landing; continuous wall-curve wheel contact under boost; flip-availability indicator disappears/explodes with its own expiry sound; goal scoring volumes are visible and editable in the map editor; capture/reproduce the server-browser map-reload crash.
+acceptance: Use rl_arena and a pinned single-client/local-server dev-loop run with no injected network impairment. Capture executable hash, DLL generation/hash, run.json, client/server journals, local RTT if available, and each contact/input sequence. Reconstruct client/server ball state and first divergence at every correction; verify each correction event is logged without sampling loss, records the authoritative reason and contact/tick identity, and no unexplained velocity reversal or visible correction remains. Compare the ball contact and wall response with the pinned RocketSim/Bullet references and use the shared contact/authority owners; do not add a mode-only physics exception without evidence. Then separately capture creator-visible acceptance and a repeat run. For follow-up slices use reversible JSON/profile-owned values where a canonical setting already exists; prove wheel landing/wall-contact regression, flip expiry VFX/audio, editable goal-volume overlay/save/reopen, and server-browser reload without crash. Keep source/build/runtime/human acceptance claims separate.
+paths: ['src/network/multiplayer-physical-entities.cpp', 'src/network/physical-entity-replication.cpp', 'src/gamemode/arena-ball.cpp', 'src/physics/physical-entity.cpp', 'src/vehicles/vehicle-system.cpp', 'src/vehicles/vehicle-profile.cpp', 'config/vehicle-profiles/rl_soccar_freeplay.json', 'config/maps/rl_arena.json', 'docs/specs/vehicles/rl-freeplay-1to1.md', 'docs/specs/networking/networking.md', 'docs/specs/gamemodes/vehicle-arena.md']
+related_build: No new build was started during intake. Latest source/runtime evidence found is documented in issue-76c1a6c2ff82 and the 2026-12-08 Rocket League changelog; its applicability to this user report is not proven.
+related_run: No relevant live game process was present at intake (evidence-watch list --json returned no processes); current report is not runtime-reproduced.
+evidence: {'claims': [{'status': 'observed', 'claim': 'User reports client/server ball prediction visibly snapping or reversing after ball contact near a wall in local freeplay.'}, {'status': 'observed', 'claim': 'User reports wheel envelope, rear-wheel settling, imperfect landing tolerance, wall-curve support, flip expiry indicator/audio, editable goal volumes, and server-browser reload crash symptoms.'}, {'status': 'observed', 'claim': 'No relevant live process at intake; evidence-watch list --json returned processes=[].'}, {'status': 'observed', 'claim': 'Source multiplayer-physical-entities.cpp estimates aged server position, compares it to local predicted pose, applies up to 0.05 m position correction above 0.05 m error, and snaps on inferred reset pose or error above 1.0 m; correction logging is globally rate-limited to 250 ms.'}, {'status': 'inferred', 'claim': 'A logged opposite-direction correction could arise from a missed or differently ordered contact, snapshot-age/model mismatch, or another state-path issue; the first divergent state is not yet known.'}, {'status': 'unknown', 'claim': 'Current run/build/generation, actual local RTT, contact event identity, server correction reason, and crash stack/journal are unavailable.'}], 'good_events': ['arena.ball.contact', 'arena.ball.handoff', 'arena.ball.soft_correct', 'arena.ball.hard_resync', 'vehicle.wheel.contact', 'vehicle.flip.available', 'vehicle.flip.used', 'arena.goal.detected', 'map editor save/reopen events'], 'bad_events': ['unexplained ball velocity reversal', 'visible ball snap without reset/goal reason', 'correction without one-to-one attributable diagnostic', 'wheel contact loss during the reported boosted wall curve', 'rear-wheel landing remains unsettled', 'stale flip-available sphere after flip expiry', 'goal volumes invisible or not saved', 'server-browser map reload crashes']}
+risk: Physics and replication changes can regress already accepted car handling, wall/ceiling behavior, scoring, or multiplayer authority. A local host is not assumed to be literally zero latency; measure loopback RTT and disable injected impairment. Keep fixes scoped to the first proven owner, preserve existing leases/active source work, and retain a rollback path. Do not treat visual smoothing as proof that the physical ball is correct.
+proof_expectation: Pinned rl_arena dev-loop client/server run and journals showing every ball correction with reason, contact/input identity, server tick, state delta and visible step; measured client/server trajectory deltas and correction counts; no unexplained direction reversal or visible snap. Then separate proof for each follow-up slice plus creator-visible acceptance. Build success alone is insufficient.
+context_id: ctx-acaa88771f13
+
+## Agent suggestion
+
+### 2026-12-08T09:37:56.333Z — rocket-ball-issue-intake
+
+2026-12-08 intake update (ctx-acaa88771f13): P0 remains the creator's local client/server ball prediction disagreement. Repro is not current-generation proven: evidence-watch list --json returned processes=[], so capture a fresh pinned rl_arena run before diagnosis. Source inspection shows multiplayer-physical-entities.cpp estimates an aged server position, compares it to local predicted position, applies a bounded position-only correction above 0.05 m, and hard-snaps on its reset heuristic or >1.0 m divergence. The rena.ball.soft_correct logger is globally limited to one row per 250 ms, so it cannot currently establish an event-per-correction accounting; the source also does not attach car-ball contact identity/reason to this row. First discriminating check: on a clean local single-client run with no injected lag, correlate every visible hit and wall contact across client/server rena.ball.contact, snapshots, and each state application; identify the earliest tick/velocity divergence and whether a correction was suppressed by the logger. Do not assume 'zero ping' or that every server correction is wrong; measure local RTT and prove every correction is understood. Preserve owner changes already in progress on issue-76c1a6c2ff82. Follow-up list from this user report: wheel envelope/profile JSON and wall/rear-wheel landing behavior; flip expiry indicator/audio; editable goal-volume overlay; reproduce server-browser reload crash. The user says another agent is handling a wall-contact bug: coordinate before touching shared vehicle/collision files.
+
+## Attempt
+
+### 2026-12-08T09:38:20.124Z — rl-physics-p0-p6
+
+Source: build (build-request-06b4dc6d688a:requested)
+Hypothesis: Block UV controls + wall grounding diagnostic
+Result: unknown
+Files: src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/vehicles/vehicle-system.cpp
+Build: build-request-06b4dc6d688a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:38:20.672Z — rl-physics-p0-p6
+
+Message: `msg-7f3c47fa66b5` (build-approval)
+
+Subject: Build approval requested: build-request-06b4dc6d688a
+
+Build request build-request-06b4dc6d688a from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Block UV controls + wall grounding diagnostic
+
+Reply with `agent-coord.py build approve build-request-06b4dc6d688a` or `agent-coord.py build reject build-request-06b4dc6d688a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:38:21.286Z — rl-physics-p0-p6
+
+Message: `msg-d396d878fcc6` (build-approval)
+
+Subject: Build approval requested: build-request-06b4dc6d688a
+
+Build request build-request-06b4dc6d688a from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Block UV controls + wall grounding diagnostic
+
+Reply with `agent-coord.py build approve build-request-06b4dc6d688a` or `agent-coord.py build reject build-request-06b4dc6d688a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:38:27.087Z — rl-physics-p0-p6
+
+Message: `msg-3bdebac1ef00` (build-approval)
+
+Subject: Build approval requested: build-request-06b4dc6d688a
+
+Build request build-request-06b4dc6d688a from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Block UV controls + wall grounding diagnostic
+
+Reply with `agent-coord.py build approve build-request-06b4dc6d688a` or `agent-coord.py build reject build-request-06b4dc6d688a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:38:27.365Z — rl-physics-p0-p6
+
+Message: `msg-b7ddfe82605f` (build-approval)
+
+Subject: Build approval requested: build-request-06b4dc6d688a
+
+Build request build-request-06b4dc6d688a from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Block UV controls + wall grounding diagnostic
+
+Reply with `agent-coord.py build approve build-request-06b4dc6d688a` or `agent-coord.py build reject build-request-06b4dc6d688a --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-08T09:40:13.576Z — rocket-ball-issue-intake
+
+Additional map-workflow evidence (2026-12-08, issue-5f1baa6376cf): the current report's wall confusion overlaps an existing focused issue, not a new duplicate. On run 20261208_093116, map-authored-geometry.applied reports four authored blocks applied; block_2/3 inner faces at y=+/-41.0 align with the stadium GLB shell and are occluded/coplanar. Link this report to the geometry-inspection issue; do not add duplicate walls. The parent RL issue remains the canonical home for ball authority, car contact, HUD expiry, goal-volume editing, and server-browser reload crash follow-ups.
+
+## Agent suggestion
+
+### 2026-12-08T09:41:25.685Z — rocket-ball-issue-intake
+
+Correction to the 09:38 intake note: intended event identifiers are exactly rena.ball.soft_correct and rena.ball.contact (without any leading backslash/control character). The source rate-limit finding remains: the rena.ball.soft_correct emission at src/network/multiplayer-physical-entities.cpp is gated by a global 250 ms interval.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:43:18.924Z — rocket-ball-issue-intake
+
+Message: `msg-819dbea9da00` (question)
+
+Subject: Possible overlap: local RL freeplay server-browser reload crash
+
+The new creator report (ctx-acaa88771f13) says MiMITA crashed while they were in the community/server browser trying to start a server or reload the map after closing RL freeplay. Your issue-55bd775c8026 activity notes a client access violation after a 13.9 s Swap-frame stall in run 20261208_075749. Is that the same user-visible crash path, or a separate symptom? Please link/route evidence if related; current user reproduction has no run ID, so I will leave this crash unproven and unassigned.
+
+Sender: rocket-ball-issue-intake
+Run: 20261208_075749
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-08T09:49:14.556Z — rocket-ball-issue-intake
+
+Source evidence for the reported stale flip sphere (2026-12-08, ctx-acaa88771f13): in src/vehicles/vehicle-system.cpp the second-jump/dodge eligibility at lines 3780-3782 checks irTimeSinceJump <= profile.jump.doubleJumpWindowSeconds, but the later local flip-indicator predicate around lines 3986-3988 checks only airborne, !hasFlipped, jumpCount < 2, and !isFlipping. It omits the time-window check, so the indicator can remain refreshed after the action is no longer eligible. The current profile default is 1.25 seconds (config/vehicle-profiles/rl_soccar_freeplay.json, doubleJumpWindowSeconds), while the user's ~1.5-second recollection is approximate. This is a source-level explanation candidate for the stale sphere; no current-generation runtime reproduction yet. Spec now calls for one ehicle.flip.expired event on timeout, separate from ehicle.flip.used.
+
+## Attempt
+
+### 2026-12-08T09:49:50.184Z — rl-physics-p0-p6
+
+Source: build (build-request-2058b26bb71b:requested)
+Hypothesis: Exact wheel/chassis broadphase for wall grounding
+Result: unknown
+Files: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Build: build-request-2058b26bb71b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:49:50.781Z — rl-physics-p0-p6
+
+Message: `msg-e47ea12c5140` (build-approval)
+
+Subject: Build approval requested: build-request-2058b26bb71b
+
+Build request build-request-2058b26bb71b from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Exact wheel/chassis broadphase for wall grounding
+
+Reply with `agent-coord.py build approve build-request-2058b26bb71b` or `agent-coord.py build reject build-request-2058b26bb71b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:49:51.010Z — rl-physics-p0-p6
+
+Message: `msg-11fa9a4aace0` (build-approval)
+
+Subject: Build approval requested: build-request-2058b26bb71b
+
+Build request build-request-2058b26bb71b from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Exact wheel/chassis broadphase for wall grounding
+
+Reply with `agent-coord.py build approve build-request-2058b26bb71b` or `agent-coord.py build reject build-request-2058b26bb71b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:49:51.236Z — rl-physics-p0-p6
+
+Message: `msg-5484e83b5ce2` (build-approval)
+
+Subject: Build approval requested: build-request-2058b26bb71b
+
+Build request build-request-2058b26bb71b from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Exact wheel/chassis broadphase for wall grounding
+
+Reply with `agent-coord.py build approve build-request-2058b26bb71b` or `agent-coord.py build reject build-request-2058b26bb71b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:49:58.497Z — rl-physics-p0-p6
+
+Message: `msg-4c0cd739d867` (build-approval)
+
+Subject: Build approval requested: build-request-2058b26bb71b
+
+Build request build-request-2058b26bb71b from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Exact wheel/chassis broadphase for wall grounding
+
+Reply with `agent-coord.py build approve build-request-2058b26bb71b` or `agent-coord.py build reject build-request-2058b26bb71b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:49:58.915Z — rl-physics-p0-p6
+
+Message: `msg-03af7490b3fa` (build-approval)
+
+Subject: Build approval requested: build-request-2058b26bb71b
+
+Build request build-request-2058b26bb71b from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Exact wheel/chassis broadphase for wall grounding
+
+Reply with `agent-coord.py build approve build-request-2058b26bb71b` or `agent-coord.py build reject build-request-2058b26bb71b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:49:59.298Z — rl-physics-p0-p6
+
+Message: `msg-769a26fb8755` (build-approval)
+
+Subject: Build approval requested: build-request-2058b26bb71b
+
+Build request build-request-2058b26bb71b from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 600
+Why: Exact wheel/chassis broadphase for wall grounding
+
+Reply with `agent-coord.py build approve build-request-2058b26bb71b` or `agent-coord.py build reject build-request-2058b26bb71b --reason "..."`.
+
+## Attempt
+
+### 2026-12-08T09:52:52.490Z — rl-physics-p0-p6
+
+Source: build (build-request-b226c0cdd45d:requested)
+Hypothesis: Retry exact wheel/chassis broadphase for wall grounding
+Result: unknown
+Files: src/physics/movement/physics-collision.h, src/physics/movement/physics-collision.cpp, src/physics/physical-entity.cpp, src/vehicles/vehicle-system.cpp
+Build: build-request-b226c0cdd45d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T10:01:01.356Z — rl-physics-p0-p6
+
+Source: build (build-request-b226c0cdd45d:rejected)
+Hypothesis: build build-request-b226c0cdd45d reached rejected
+Result: fail
+Build: build-request-b226c0cdd45d generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-08T10:01:06.680Z — rl-physics-p0-p6
+
+Source: build (build-request-ac8c9d99c6a4:requested)
+Hypothesis: Wall test driver throttle input
+Result: unknown
+Files: src/vehicles/vehicle-test-driver.cpp
+Build: build-request-ac8c9d99c6a4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:01:07.256Z — rl-physics-p0-p6
+
+Message: `msg-0ce2e1166afb` (build-approval)
+
+Subject: Build approval requested: build-request-ac8c9d99c6a4
+
+Build request build-request-ac8c9d99c6a4 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-test-driver.cpp
+Expected seconds: 180
+Why: Wall test driver throttle input
+
+Reply with `agent-coord.py build approve build-request-ac8c9d99c6a4` or `agent-coord.py build reject build-request-ac8c9d99c6a4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:01:13.731Z — rl-physics-p0-p6
+
+Message: `msg-ddb7a6cc65f7` (build-approval)
+
+Subject: Build approval requested: build-request-ac8c9d99c6a4
+
+Build request build-request-ac8c9d99c6a4 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-test-driver.cpp
+Expected seconds: 180
+Why: Wall test driver throttle input
+
+Reply with `agent-coord.py build approve build-request-ac8c9d99c6a4` or `agent-coord.py build reject build-request-ac8c9d99c6a4 --reason "..."`.
+
+## Attempt
+
+### 2026-12-08T10:04:06.760Z — rl-physics-p0-p6
+
+Source: build (build-request-f85590ba06d3:requested)
+Hypothesis: Retain wall support normal across floor contact
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Build: build-request-f85590ba06d3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:04:07.215Z — rl-physics-p0-p6
+
+Message: `msg-307e755d2fc8` (build-approval)
+
+Subject: Build approval requested: build-request-f85590ba06d3
+
+Build request build-request-f85590ba06d3 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retain wall support normal across floor contact
+
+Reply with `agent-coord.py build approve build-request-f85590ba06d3` or `agent-coord.py build reject build-request-f85590ba06d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:04:07.414Z — rl-physics-p0-p6
+
+Message: `msg-1dc86ca50a4b` (build-approval)
+
+Subject: Build approval requested: build-request-f85590ba06d3
+
+Build request build-request-f85590ba06d3 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retain wall support normal across floor contact
+
+Reply with `agent-coord.py build approve build-request-f85590ba06d3` or `agent-coord.py build reject build-request-f85590ba06d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:04:13.323Z — rl-physics-p0-p6
+
+Message: `msg-770dfb8b582c` (build-approval)
+
+Subject: Build approval requested: build-request-f85590ba06d3
+
+Build request build-request-f85590ba06d3 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retain wall support normal across floor contact
+
+Reply with `agent-coord.py build approve build-request-f85590ba06d3` or `agent-coord.py build reject build-request-f85590ba06d3 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:04:13.545Z — rl-physics-p0-p6
+
+Message: `msg-aadffe7512d5` (build-approval)
+
+Subject: Build approval requested: build-request-f85590ba06d3
+
+Build request build-request-f85590ba06d3 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retain wall support normal across floor contact
+
+Reply with `agent-coord.py build approve build-request-f85590ba06d3` or `agent-coord.py build reject build-request-f85590ba06d3 --reason "..."`.
+
+## Attempt
+
+### 2026-12-08T10:06:59.818Z — rl-physics-p0-p6
+
+Source: build (build-request-325753e91cd2:requested)
+Hypothesis: Retry wall support normal retention (renamed fields)
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Build: build-request-325753e91cd2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:07:00.242Z — rl-physics-p0-p6
+
+Message: `msg-320e026c30c4` (build-approval)
+
+Subject: Build approval requested: build-request-325753e91cd2
+
+Build request build-request-325753e91cd2 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retry wall support normal retention (renamed fields)
+
+Reply with `agent-coord.py build approve build-request-325753e91cd2` or `agent-coord.py build reject build-request-325753e91cd2 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:07:00.461Z — rl-physics-p0-p6
+
+Message: `msg-793fcd10f35a` (build-approval)
+
+Subject: Build approval requested: build-request-325753e91cd2
+
+Build request build-request-325753e91cd2 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retry wall support normal retention (renamed fields)
+
+Reply with `agent-coord.py build approve build-request-325753e91cd2` or `agent-coord.py build reject build-request-325753e91cd2 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:07:25.352Z — rl-physics-p0-p6
+
+Message: `msg-f80d3d68a761` (build-approval)
+
+Subject: Build approval requested: build-request-325753e91cd2
+
+Build request build-request-325753e91cd2 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retry wall support normal retention (renamed fields)
+
+Reply with `agent-coord.py build approve build-request-325753e91cd2` or `agent-coord.py build reject build-request-325753e91cd2 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:07:25.564Z — rl-physics-p0-p6
+
+Message: `msg-3b9a6a843a68` (build-approval)
+
+Subject: Build approval requested: build-request-325753e91cd2
+
+Build request build-request-325753e91cd2 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 300
+Why: Retry wall support normal retention (renamed fields)
+
+Reply with `agent-coord.py build approve build-request-325753e91cd2` or `agent-coord.py build reject build-request-325753e91cd2 --reason "..."`.
+
+## Attempt
+
+### 2026-12-08T10:11:32.740Z — rl-physics-p0-p6
+
+Source: build (build-request-0bab27df1825:requested)
+Hypothesis: Stronger/longer wall grace pull
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp
+Build: build-request-0bab27df1825 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:11:33.190Z — rl-physics-p0-p6
+
+Message: `msg-d858bc20f6a4` (build-approval)
+
+Subject: Build approval requested: build-request-0bab27df1825
+
+Build request build-request-0bab27df1825 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 180
+Why: Stronger/longer wall grace pull
+
+Reply with `agent-coord.py build approve build-request-0bab27df1825` or `agent-coord.py build reject build-request-0bab27df1825 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:11:44.158Z — rl-physics-p0-p6
+
+Message: `msg-8edc37812c42` (build-approval)
+
+Subject: Build approval requested: build-request-0bab27df1825
+
+Build request build-request-0bab27df1825 from rl-physics-p0-p6 is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp
+Expected seconds: 180
+Why: Stronger/longer wall grace pull
+
+Reply with `agent-coord.py build approve build-request-0bab27df1825` or `agent-coord.py build reject build-request-0bab27df1825 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:14:16.798Z — agent-mimita-overseer
+
+Message: `msg-834f245a8673` (evidence)
+
+Subject: Generation 1114 awaits pinned wall runtime proof
+
+Observed: build request build-request-0bab27df1825 published generation 1114 (attempt game-dll-20261208T101149614486Z-4c8481); postmortem .dev/build-timings/game-dll-20261208T101149614486Z-4c8481.json reports success, 33.805s, 2 TUs compiled (vehicle-system.cpp 27.713s), no failed phase/compile error, peak CPU 92.76%, minimum available memory 5086.7 MB. Run 20261208_101011 server PID 12204 pinned candidate generation 1113, but evidence-watch list no longer shows that process; it started before gen1114 and is not proof for gen1114. Latest evidence-watch now lists only old run 20261208_075749 PID 24328, build id 2026-12-06T19:03:00.569282Z, RL Free Play/rl_arena, journal logs/2026-12-08/20261208_075749/server-01/events.jsonl (1,478,151,642 bytes). This establishes publication and that a generation-1113 runtime existed; it does not establish wall-climb behavior on generation 1114. Please run/record the pinned rocket_wall_climb_speed_v1 proof on gen1114 and append the exact run/journal plus grounded-wall sample count and the required mutation-fail result to issue-76c1a6c2ff82. Unknown: whether a newer proof is already running but not yet registered.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T10:15:34.292Z — agent-mimita-overseer
+
+Message: `msg-2809b43af0ae` (correction)
+
+Subject: Correction: gen-1114 runtime evidence exists and failed acceptance
+
+Correction to my previous message: a newer exact run is already recorded in new user issue issue-3a955ae11568. Run 20261208_101247 started 2026-12-08T10:12:47.611Z on pinned game generation 1114, RL Free Play, map rl_arena; server PID 15348; EXE SHA 932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f; DLL SHA 8719abc4272ae36cbba653b8d6f5f0bb674b7459cda2386026608454d33115ef. The evidence recorded in issue-3a955ae11568 says the wall normal grace lasts 33/44 ticks with 26 m/s2 assist and doubled pull, but the car remains about 0.5 m off; wall.gap ray_hit=false and chassis_contact=false. Therefore gen1114 runtime proof exists and fails the user acceptance; do not rerun the same acceptance blindly or mark the feature complete. Please cross-link issue-3a955ae11568 with issue-76c1a6c2ff82 and choose the next discriminating mechanism/check based on this failure. The run is no longer live per evidence-watch; journal: logs/2026-12-08/20261208_101247/server-01/events.jsonl.

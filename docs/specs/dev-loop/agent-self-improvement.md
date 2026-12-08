@@ -20,6 +20,21 @@ Agents may propose improvements at any time. They may not silently change
 build authority, the specification, production deployment, or another agent's
 work.
 
+## Existing owners / reuse map
+
+- `devscripts/agent_coord.py` and the shared coordination database own issue
+  discussions, user context, decision records, and issue-linked evidence.
+- This specification owns proposal quality, evidence labels, reusable-principle
+  lifecycle, and human review boundaries.
+- `docs/workflows/measurement-hypothesis-driven-improvement.md` owns the
+  falsifiable experiment and before/after evidence format.
+- The relevant feature/build specification owns the technical invariant and
+  event contract. Add proposals to its existing issue thread before creating a
+  parallel tracker or principle store.
+
+Extend these owners before introducing another proposal queue or knowledge
+store.
+
 ## When to propose
 
 Create an issue with `kind=improvement` or `kind=capability` when an agent
@@ -73,6 +88,25 @@ discriminating experiment, correctness risk, and what result would disprove it.
 Do not create three duplicate issues or start three changes automatically; if
 the evidence supports fewer than three useful directions, record only those
 and say why. Leave unaccepted follow-up work unowned.
+
+## Clarity and reusable engineering principles
+
+Clarity is a build-quality principle: every report MUST distinguish direct
+measurements, derived values, assumptions, overlaps, and unknowns. When a
+question is unclear, an agent first checks the owning specification, existing
+events, and recorded evidence. It may then make the smallest reasonable
+inference consistent with those sources, but MUST label the inference and name
+the next check that could disprove it. Do not present a plausible explanation
+as an observed fact.
+
+A useful suggestion does not stay only in chat. Append it to the best existing
+issue, cite the evidence and context, and link the relevant specification or
+decision. Preserve a promising one-off as a candidate principle with its
+source and scope; do not wait for repetition to record it. Generalize it into
+an inferred reusable principle only after at least two independent decisions
+or observations support it. Keep the evidence links, review status, and
+conditions that could invalidate it. A principle guides future reasoning; it
+does not override an explicit human decision or stronger specification.
 
 For an explicitly iterative optimization goal, every build requested for that
 goal includes one named, goal-relevant code change selected from measured
@@ -471,3 +505,23 @@ and evidence make a choice understandable, measurable, and revisable.
 Evidence/context: user context `ctx-555147e6b69e`; related issue
 `issue-91e3384b219b`. Target behavior is specified; UI/runtime implementation
 is not claimed.
+
+### 2026-12-08 — Turn useful measurement suggestions into reusable principles
+
+Decision: agents preserve a useful suggestion in the relevant issue, connect it
+to its evidence and specification, and track its scope and review status.
+Reports distinguish measured facts, derived quantities, assumptions, overlap,
+and unknowns. When context is unclear, agents consult the current owner and
+evidence first, make only a bounded inference, label it, and state a
+disconfirming check. A one-off suggestion is recorded as a candidate; it is
+generalized into a reusable inferred principle after at least two independent
+supporting cases.
+
+Rationale: a precise suggestion can expose a broader engineering rule, but
+chat-only advice gets lost and unmarked guesses become mistaken for facts.
+Capturing the source immediately while requiring repeated evidence before
+generalization keeps useful ideas reusable and correctable.
+
+Evidence/context: user request and build-measurement gap, issue
+`issue-136d4553ff92`. This is a process principle; no automatic principle
+inference implementation is claimed.

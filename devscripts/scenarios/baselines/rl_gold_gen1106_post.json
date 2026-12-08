@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "suite": "rl_gold_baseline_v1",
+  "recorded_utc": "2026-12-08T07:23:31Z",
+  "acceptance": "Post-change suite on gen 1106 for the 2026-12-08 camera/seat/air-dribble/goal/smoothing/wall batch; compare against rl_gold_gen1103_pre.json for preserved behavior and the accepted gen-1092 baseline for older regressions.",
+  "builds": [
+    "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f"
+  ],
+  "generations": [
+    1106
+  ],
+  "results": {
+    "rocket_airroll_dir_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071610",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_jump_airroll_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_071629",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_input_rotation_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_071647",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_dodge_360_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071659",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_dodge_cancel_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_071710",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_boost_smooth_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071728",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_jump_min_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071749",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_jump_max_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_071757",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_ground_tilt_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071807",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_landing_flat_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_071828",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_landing_tilted_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071842",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_no_underground_v1": {
+      "result": "INCONCLUSIVE",
+      "observed_result": "INCONCLUSIVE",
+      "run_id": "20261208_071858",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_wall_ceiling_v1": {
+      "result": "FAIL",
+      "observed_result": "FAIL",
+      "run_id": "20261208_071935",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_wall_climb_speed_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072001",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_ball_hit_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072022",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_ball_handoff_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_072045",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_dribble_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_072100",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_ballcam_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072120",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_goal_curve_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_072128",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_rigidbody_settle_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_072144",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_rigidbody_settle_perturbed_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "PASS",
+      "run_id": "20261208_072151",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_settle_fuzz_v1": {
+      "result": "UNSTABLE",
+      "observed_result": "FAIL",
+      "run_id": "20261208_072157",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_camera_rate_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072207",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_seat_policy_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072225",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_air_dribble_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072233",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_goal_early_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072248",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_goal_full_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072302",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    },
+    "rocket_ball_moving_perf_v1": {
+      "result": "PASS",
+      "observed_result": "PASS",
+      "run_id": "20261208_072311",
+      "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+      "game_generation": 1106
+    }
+  }
+}

@@ -23,6 +23,23 @@ failure path, and the desired behavior is observed and felt. If that is not true
 after a 1:1 implementation, the spec is wrong and must be amended — not
 explained away.
 
+### Target behavior never carries a deferral
+
+Write the complete intended behavior as the normative target, as if it will be
+implemented exactly. Do not put implementation status, a missing capability,
+"future work", "next slice", or "after X" into the desired behavior in a way
+that makes the feature optional or narrows the finished result. A spec may
+define the order in which behaviors interact, but it does not schedule or defer
+part of its own target. Put current gaps, dependencies, implementation steps,
+timestamps, commits, and proof status in the linked issue and evidence records.
+The issue tracks progress toward the target; it does not rewrite the target to
+match what has landed so far.
+
+Decision (2026-12-08, user context `ctx-73ae6c7ee174`): the spec is the exact
+ideal behavior; issues describe dated implementation gaps, dependencies, and
+the ordered work needed to reach it. Rationale: language such as "do this after
+X" inside a target had been treated as permission to defer the behavior.
+
 ## Spec quality loop (mandatory)
 
 A spec is not a description of the current code. It is the desired behavior plus

@@ -38,6 +38,8 @@
 #include "gui/hud/player-nameplates.h"
 #include "gui/hud/healthbar-config.h"
 #include "gui/hud/chat-bubble.h"
+#include "rpg/rpg-profile-store.h"
+#include "rpg/rpg-shop.h"
 #include "gui/hud/chat-window.h"
 #include "gui/gui-editor.h"
 #include "ui/hitmarker.h"
@@ -517,8 +519,73 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 }
             }
         }
-        if (!replayViewedActor && player.inventoryOpen)
-            uiDrawText("INVENTORY: [1] Revolver [2-10] Empty", 24, 260, 0.36f, {0.9f,0.9f,1.0f,1.0f});
+        if (!replayViewedActor && player.inventoryOpen) {
+            auto& shop = RpgShop::instance();
+            if (shop.offers().empty()) shop.load();
+            auto& profileStore = RpgProfileStore::instance();
+            auto profile = profileStore.snapshot();
+            static std::string shopMessage;
+            const float panelX = 24.0f;
+            const float panelY = 240.0f;
+            const float panelW = 470.0f;
+            const float rowH = 27.0f;
+            const float panelH = 86.0f + rowH * (float)shop.offers().size();
+            uiDrawRect({panelX - 10.0f, panelY - 32.0f, panelW, panelH},
+                       {0.04f, 0.05f, 0.08f, 0.92f}, "rpg-shop-panel");
+            uiDrawRectOutline({panelX - 10.0f, panelY - 32.0f, panelW, panelH},
+                              {0.45f, 0.75f, 1.0f, 0.8f}, "rpg-shop-border");
+            char header[160];
+            snprintf(header, sizeof(header),
+                     "RPG PROFILE   gold %lld   xp %lld   items %zu",
+                     (long long)profile.gold, (long long)profile.xp,
+                     profile.items.size());
+            uiDrawText(header, panelX, panelY - 20.0f, 0.32f,
+                       {0.95f, 0.95f, 1.0f, 1.0f});
+            float rowY = panelY;
+            for (const auto& offer : shop.offers()) {
+                const bool owned = profile.items.find(offer.item) != profile.items.end();
+                char label[192];
+                snprintf(label, sizeof(label), "%s   %lldg%s",
+                         offer.name.c_str(), (long long)offer.cost,
+                         owned ? "   OWNED" : "");
+                const UIRect row{panelX, rowY, panelW - 24.0f, rowH - 3.0f};
+                const glm::vec4 color = owned
+                    ? glm::vec4(0.20f, 0.28f, 0.24f, 0.95f)
+                    : (profile.gold >= offer.cost
+                        ? glm::vec4(0.14f, 0.22f, 0.34f, 0.95f)
+                        : glm::vec4(0.22f, 0.14f, 0.14f, 0.95f));
+                char buttonId[96];
+                snprintf(buttonId, sizeof(buttonId), "rpg-shop-%s", offer.id.c_str());
+                if (uiButton(engine.window(), label, row, color, buttonId).clicked &&
+                    !owned) {
+                    RpgProfileState out;
+                    std::string error;
+                    if (shop.purchase(offer.id, out, error)) {
+                        profileStore.enqueueSave();
+                        profile = out;
+                        shopMessage = "purchased " + offer.name;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::General, StructuredLevel::Important,
+                            "rpg.shop.purchase", offer.id,
+                            "RPG shop purchase committed from the in-game panel",
+                            0,
+                            {{"offer", offer.id}, {"gold", out.gold},
+                             {"revision", out.revision}},
+                            __FILE__, __LINE__, __func__);
+                    } else {
+                        shopMessage = "failed: " + error;
+                    }
+                }
+                rowY += rowH;
+            }
+            if (!shopMessage.empty())
+                uiDrawText(shopMessage.c_str(), panelX, rowY + 2.0f, 0.26f,
+                           {0.85f, 0.9f, 1.0f, 1.0f});
+            const UIRect closeRow{panelX, rowY + 24.0f, 120.0f, 26.0f};
+            if (uiButton(engine.window(), "Close", closeRow,
+                         {0.22f, 0.18f, 0.18f, 0.95f}, "rpg-shop-close").clicked)
+                player.inventoryOpen = false;
+        }
     }
 
     // ── Hotbar from JSON config ────────────────────────────────────

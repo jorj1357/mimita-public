@@ -157,6 +157,8 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
     profile.rocketsimModel =
         readBool(root, "rocketsimModel", profile.rocketsimModel);
     profile.exitPrompt = readBool(root, "exitPrompt", profile.exitPrompt);
+    profile.manualSeatEnter =
+        readBool(root, "manualSeatEnter", profile.manualSeatEnter);
     profile.gravityMps2 =
         readFloat(root, "gravityMps2", profile.gravityMps2, 0.0f, 100.0f);
 
@@ -339,6 +341,12 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         profile.wall.adhesionMaxNormalUpDot = readFloat(
             wall, "adhesionMaxNormalUpDot",
             profile.wall.adhesionMaxNormalUpDot, -1.0f, 1.0f);
+        profile.wall.climbAssistScale = readFloat(
+            wall, "climbAssistScale", profile.wall.climbAssistScale,
+            0.0f, 1.0f);
+        profile.wall.climbAssistMinSpeedMps = readFloat(
+            wall, "climbAssistMinSpeedMps",
+            profile.wall.climbAssistMinSpeedMps, 0.0f, 100.0f);
         profile.wall.slideGravityScale = readFloat(
             wall, "slideGravityScale", profile.wall.slideGravityScale,
             0.0f, 10.0f);

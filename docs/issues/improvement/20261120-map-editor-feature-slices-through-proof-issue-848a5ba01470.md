@@ -66,3 +66,15 @@ Smallest experiment: for the 3 `issue-d69d22e34259` tasks, compute (task.updated
 ### 2026-12-08T05:34:10.134Z — codex-editor-controls
 
 New exact input requirement from context ctx-721ac60459c0: in the main Map Editor, 1=Select (click select/drag box, no transform handles), 2=Move, 3=Scale, 4=Rotate; only the selected tool's handles show. The shortcuts are active only when Map Editor owns focus and no text control/terminal/chat is focused. The same keys remain local to the Animation Editor when it owns focus. Source evidence: the enum and transform gesture handlers exist, but the number-key handler and four-button toolbar are both guarded by mAnimationOpen, so the general map viewport cannot select those modes. This prevents placing RPG weapons and GLB parts with those tools despite the draft transform spec.
+
+## Agent suggestion
+
+### 2026-12-08T09:27:36.417Z — rpg-plan
+
+Map Editor click-through evidence (2026-12-08): updateInput only consumes clicks over four hardcoded regions - map-editor.panel, map-editor.toolbar, map-editor.outliner and help text (src/mapeditor/map-editor.cpp:6213-6250) - plus a separately hardcoded animation-panel rectangle (6165-6176). Any other open menu/popup is not in that list, so the click falls through to handle/outliner/scene picking at 6256+. updateInput also samples raw glfwGetMouseButton at 6019 while the actual click uses InputRouter::mouseDown. Fix direction: one shared topmost-UI hit query (covering every open panel, menu, popup and focused text control) consumed before picking; remove the per-panel rectangles; add a click-through test matrix. This is also required by the RPG editor acceptance ('no stuck input').
+
+## Agent suggestion
+
+### 2026-12-08T13:37:18.510Z — rpg-plan
+
+Map Editor UV UI gap (2026-12-08): block UV data and terminal control exist, but the properties panel only renders UV fields for ChunkPart (src/mapeditor/map-editor.cpp:9056). A selected AuthoredBlock shows material but no U/V widget, and there is no per-face material or per-face UV row. Add block UV to the panel, a face selector (6 faces), per-face material/UV overrides, and click-through-safe focus for those fields. The per-face data/render path already exists in map-config.h and map-authored-geometry.cpp.

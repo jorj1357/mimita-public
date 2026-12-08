@@ -341,6 +341,25 @@ The summary contains:
 - source-change/follow-up facts and whether the output belongs to the latest
   source generation.
 
+## Existing owners / reuse map
+
+- `devscripts/game_build_worker.py::Progress` owns worker phase and
+  translation-unit events; `scan_entries` owns cache freshness decisions and
+  emits terminal cache-skip records.
+- `devscripts/dev_loop/game_build.py::_attempt_timeline_metrics` consumes one
+  attempt's event stream and `_worker_metrics_summary` attaches bounded
+  metrics to the build result.
+- `devscripts/build-report.py` reads persisted attempt JSON and JSONL for
+  cross-attempt summaries, trace coverage, exclusive phase accounting, and
+  optional per-translation-unit output.
+- `devscripts/quality/test_agent_coord.py` covers worker event production;
+  `devscripts/quality/test_game_build_time_report.py` covers report math and
+  legacy record interpretation.
+
+Extend these owners before adding another timing store or reporter.
+
+## Persisted event contract
+
 The JSONL stream contains one start and one completion row per applicable
 phase and translation unit, including queue delay and cache result when known.
 Each translation-unit row identifies both the normalized source path and the
@@ -351,6 +370,31 @@ identity; and output path on failure. The live progress snapshot shows the
 active source and object destination together. Object paths are rooted in the
 immutable generation/object-cache location actually used, not reconstructed
 from a later generation.
+
+Every translation-unit terminal record, including a cache skip, MUST include
+`source_path`, `object_path`, `status`, `queue_wait_ms`, `compile_duration_ms`,
+`started_utc`, `ended_utc`, `started_elapsed_ms`, and `ended_elapsed_ms`. A
+cache skip records `compile_duration_ms=0`, `compile_invoked=false`, and its
+dependency-check interval separately; its object path is the exact object
+whose freshness was checked. A started compiler row records `submitted_utc`,
+`started_utc`, `started_elapsed_ms`, and queue wait. Its terminal row records
+the same identity, actual compiler duration, end UTC, and end elapsed offset.
+Elapsed offsets are monotonic milliseconds from that attempt's worker start;
+UTC timestamps are for cross-process ordering and display, not duration math.
+
+Phase durations are inclusive wall intervals. A phase may contain translation-
+unit work, and translation-unit wall durations may run concurrently. Therefore
+phase durations and the sum of translation-unit durations MUST be labeled as
+different accounting views and MUST NOT be added together as total build time.
+Each phase completion records its attempt-relative `elapsed_ms` endpoint as
+well as `duration_ms`. Reports MUST show the attempt wall time once, the sum of
+phase interval durations, phase coverage (the union of those intervals),
+overlap among phase intervals, and wall time outside phase coverage when the
+event stream supports those calculations. Per-phase exclusive wall time counts
+only intervals where exactly one phase is active; multiply-covered intervals
+are reported as shared phase time, not assigned twice. TU durations remain a
+separate parallel-work view. Legacy attempts without enough boundaries are
+labeled `unavailable`, never treated as zero overlap.
 
 Every emitted structured build-log line carries a UTC ISO 8601 timestamp and
 attempt-relative monotonic `elapsed_ms`. The file event is authoritative for
@@ -376,6 +420,15 @@ counts, the slowest translation units, cache outcomes, and publication time.
 Where the evidence is available, compare with recent attempts that match build
 mode, toolchain, and cache state. Clearly label a comparison as unavailable
 when those conditions differ or history is insufficient.
+
+`python devscripts/build-report.py --limit 100` summarizes the latest 100 DLL
+attempts. Add `--json --include-translation-units` to include one terminal
+source/object timing row per TU for machine analysis. The report distinguishes
+attempt wall time, phase interval sum/coverage/overlap, phase-exclusive wall
+intervals, unphased wall time, and cumulative TU compile work. Phase wall
+intervals may contain TU work, and TU work may execute concurrently; these
+views MUST NOT be summed together. Legacy attempts are reported with field
+coverage and unavailable timing boundaries instead of inferred values.
 
 Use the measured breakdown to direct investigation:
 
@@ -411,11 +464,17 @@ compiler pipeline. Capture at least:
 5. A compiled source row and a failed compiler row, confirming source path,
    exact object destination, UTC start/end, integer duration/queue milliseconds,
    and compiler diagnostic source line when present.
+6. A cache-skip terminal row with source/object identity and freshness-check
+   boundaries, marked as no compiler invocation.
 
 For each run, reconcile phase durations with total monotonic elapsed time,
 confirm the final result belongs to the recorded source generation, and verify
 the dashboard updates during the active phase. These are build-process claims;
 they do not prove runtime behavior or gameplay acceptance.
+
+The report must keep inclusive phase intervals, exclusive phase intervals,
+overlap, uncovered wall time, and cumulative translation-unit work as separate
+quantities at millisecond precision.
 
 
 ## Header fan-out and incremental build budget (2026-11-15)
@@ -751,3 +810,4 @@ writer cannot block another.
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
 | 2026-12-07 | Persist the exact output object path and millisecond UTC/monotonic boundaries for every translation unit; timestamp structured build-log rows | Makes each compiler action and its destination traceable while keeping per-line telemetry cost observable | User clarification in this session; issue-136d4553ff92 | human |
+| 2026-12-08 | Require source/object identity and explicit start/end boundaries on every TU terminal row, including cache skips; label phase wall intervals separately from exclusive attempt accounting and parallel TU work | Prevents missing object destinations and prevents overlapping or nested durations from being mistaken for additive build time | User request; issue-136d4553ff92 | human |

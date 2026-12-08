@@ -1,0 +1,18 @@
+{
+  "name": "rpg-grasslands",
+  "launch_mode": 82,
+  "launch_visibility": "visible",
+  "map": "grasslands",
+  "map_selection": "configured",
+  "allowed_maps_file": "config/gamemode-good-maps.json",
+  "mode": "rpg",
+  "gamemode": "rpg",
+  "weapon_set": 35,
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "RPG Dev",
+  "server_name": "RPG Grasslands",
+  "server_bind": "127.0.0.1:0"
+}

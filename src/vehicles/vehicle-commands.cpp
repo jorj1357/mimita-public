@@ -536,6 +536,34 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "vehicle_air_dribble",
+        "Apply the deterministic wall air-dribble reset (same as D-pad down)",
+        "vehicle_air_dribble",
+        [](const std::vector<std::string>&) {
+            const uint32_t tick = static_cast<uint32_t>(
+                PhysicalEntitySystem::instance().simulationTick());
+            const bool sent =
+                VehicleSystem::instance().requestArenaAirDribble(tick);
+            Terminal::instance().addLog(
+                sent ? "[VEHICLE] air-dribble setup requested"
+                     : "[VEHICLE] air-dribble setup needs an active session");
+        }});
+
+    Terminal::instance().registerCommand({
+        "vehicle_seat_enter",
+        "Attempt manual seat entry through the active profile policy",
+        "vehicle_seat_enter",
+        [](const std::vector<std::string>&) {
+            const uint32_t tick = static_cast<uint32_t>(
+                PhysicalEntitySystem::instance().simulationTick());
+            const bool allowed =
+                VehicleSystem::instance().attemptManualSeatEntry(tick);
+            Terminal::instance().addLog(
+                allowed ? "[VEHICLE] manual seat entry allowed"
+                        : "[VEHICLE] manual seat entry blocked by profile policy");
+        }});
+
+    Terminal::instance().registerCommand({
         "vehicle_press",
         "Queue a one-shot vehicle control edge (engine/mode/shiftup/shiftdown)",
         "vehicle_press <id> <engine|mode|shiftup|shiftdown>",

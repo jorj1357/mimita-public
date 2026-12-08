@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "id": "rocket_wall_climb_speed_v1",
+  "description": "Fast floor-to-wall climb. The scripted wall drive boosts toward the long side wall and around the curve; the car must keep wall samples and never leave the world. vehicle.stick records the contact-loss grace and climb net assistance, which is the reported 'at high speed you do not stick to the wall' case.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
+  ],
+  "steps": [
+    {
+      "id": "wall_drive",
+      "command": "va_wall_drive",
+      "args": ["7"],
+      "delay_ms_after": 9000
+    },
+    {
+      "id": "stop",
+      "command": "va_wall_drive",
+      "args": ["off"],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.wallrun"
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.state",
+      "field": "surface_kind",
+      "equals": "wall",
+      "minimum": 10
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.state",
+      "field": "wall_grounded",
+      "equals": 1,
+      "minimum": 10
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.stick"
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "vehicle.stick",
+      "field": "climb_assist_mps2",
+      "value": 0.1
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.out_of_world"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.penetration"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "A boosted car keeps wall contact through the floor-to-wall curve at speed: at least 10 wall samples, no out-of-world or penetration event, and at least one contact-loss sample where the climb assist cancels outward velocity. Without the assist the same route leaves the wall ballistically."
+}

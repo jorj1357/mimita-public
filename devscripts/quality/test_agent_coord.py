@@ -870,9 +870,9 @@ class AgentCoordTests(unittest.TestCase):
 
     def test_build_translation_unit_trace_pins_source_and_object(self) -> None:
         try:
-            from devscripts.game_build_worker import Progress
+            from devscripts.game_build_worker import Progress, cache_skipped_translation_unit
         except ModuleNotFoundError:
-            from game_build_worker import Progress
+            from game_build_worker import Progress, cache_skipped_translation_unit
 
         out = Path(self.temporary.name) / "build-trace"
         timing = out / "build-timings.jsonl"
@@ -901,18 +901,44 @@ class AgentCoordTests(unittest.TestCase):
         log_rows = [row for row in events if row["event"] == "build.log_line"]
         self.assertEqual(started["source_path"], "src/example.cpp")
         self.assertEqual(started["object_path"], "build/objects/example.o")
+        self.assertIn("started_elapsed_ms", started)
         self.assertEqual(started["compiler"], "g++ test")
         self.assertEqual(started["flags_identity"], "flags-test")
         self.assertEqual(completed["source_path"], "src/example.cpp")
         self.assertEqual(completed["object_path"], "build/objects/example.o")
         self.assertEqual(completed["compile_ms"], 2.75)
+        self.assertEqual(completed["compile_duration_ms"], 2.75)
+        self.assertTrue(completed["compile_invoked"])
         self.assertEqual(completed["duration_ms"], 2.75)
         self.assertTrue(completed["ended_utc"].endswith("Z"))
+        self.assertIn("ended_elapsed_ms", completed)
         self.assertEqual(completed["build_attempt_id"], "attempt-test")
+        phase_done = next(row for row in events
+                          if row.get("event") == "phase.completed")
+        self.assertIsInstance(phase_done["elapsed_ms"], (int, float))
+        self.assertEqual(phase_done["accounting_scope"],
+                         "inclusive_wall_interval")
         self.assertEqual([row["line"] for row in log_rows],
                          ["compiler diagnostic line 1",
                           "compiler diagnostic line 2"])
         self.assertTrue(all(row["time_utc"].endswith("Z") for row in log_rows))
+
+        skipped = cache_skipped_translation_unit(
+            source_path="src/reused.cpp", object_path="build/objects/reused.o",
+            dependency_check_ms=1.125,
+            check_started_utc="2026-12-07T12:00:01.000Z",
+            check_ended_utc="2026-12-07T12:00:01.001Z",
+            started_elapsed_ms=1000.0, ended_elapsed_ms=1001.125,
+            build_attempt_id="attempt-test", source_generation=7,
+            generation=8, revision="test-revision")
+        self.assertEqual(skipped["event"], "translation_unit.completed")
+        self.assertEqual(skipped["source_path"], "src/reused.cpp")
+        self.assertEqual(skipped["object_path"], "build/objects/reused.o")
+        self.assertEqual(skipped["compile_duration_ms"], 0.0)
+        self.assertFalse(skipped["compile_invoked"])
+        self.assertEqual(skipped["dependency_check_ms"], 1.125)
+        self.assertEqual(skipped["queue_wait_ms"], 0.0)
+        self.assertEqual(skipped["ended_elapsed_ms"], 1001.125)
 
     def test_plan_ready_requires_ready_issue_packet_and_next_check(self) -> None:
         self.begin("plan-agent")

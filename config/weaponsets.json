@@ -328,6 +328,13 @@
       "description": "Authored monster claws for the RPG goblin. Role-only; not offered to players.",
       "role_only": true,
       "weapons": ["monster_goblin_claws", "nothing"]
+    },
+    {
+      "id": 35,
+      "key": "rpg_starter",
+      "name": "RPG Starter",
+      "description": "RPG starter loadout: Swordsword (wooden-sword placeholder) and Nothing.",
+      "weapons": ["swordsword", "nothing"]
     }
   ]
 }

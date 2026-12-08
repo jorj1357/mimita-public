@@ -185,6 +185,13 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"color", {block.color.r, block.color.g, block.color.b, block.color.a}},
             {"opacity", block.opacity},
             {"material_preset", block.materialPreset},
+            {"uv_scale", {block.uvScale.x, block.uvScale.y}},
+            {"face_uv_scale", {block.faceUvScale[0].x, block.faceUvScale[0].y,
+                               block.faceUvScale[1].x, block.faceUvScale[1].y,
+                               block.faceUvScale[2].x, block.faceUvScale[2].y,
+                               block.faceUvScale[3].x, block.faceUvScale[3].y,
+                               block.faceUvScale[4].x, block.faceUvScale[4].y,
+                               block.faceUvScale[5].x, block.faceUvScale[5].y}},
             {"collision", block.collision},
             {"anchored", block.anchored},
             {"enabled", block.enabled}
@@ -745,6 +752,16 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 block.material = item.value("material", std::string{});
                 block.materialPreset = item.value("material_preset",
                     item.value("materialPreset", block.materialPreset));
+                if (item.contains("uv_scale"))
+                    block.uvScale = readMapVec2(item["uv_scale"], block.uvScale);
+                if (item.contains("face_uv_scale") &&
+                    item["face_uv_scale"].is_array()) {
+                    for (int face = 0;
+                         face < 6 && face < item["face_uv_scale"].size(); ++face)
+                        block.faceUvScale[face] =
+                            readMapVec2(item["face_uv_scale"][face],
+                                        block.faceUvScale[face]);
+                }
                 if (item.contains("color"))
                     block.color = readMapVec4(item["color"], block.color);
                 block.opacity = std::clamp(item.value("opacity", block.opacity),

@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "rocket_goal_early_v1",
+  "description": "Goal volume is not a score volume. The ball is placed inside the goal mouth but only partly past the goal plane (centre 0.6 m in front of the full-crossing depth) and must not score. Complements rocket_goal_full_v1, which places the whole sphere past the plane.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "place_partial",
+      "command": "ball_set",
+      "args": [
+        "-50.6",
+        "0",
+        "3.2",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 2500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "arena.ball.set"
+    },
+    {
+      "type": "event_absent",
+      "event": "arena.goal.detected"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "A ball sitting in the goal mouth but not fully past the goal plane does not score: no arena.goal.detected event. The old surface-overlap volume test scored here, ~1.8 m early at the 0.9125 m ball radius."
+}

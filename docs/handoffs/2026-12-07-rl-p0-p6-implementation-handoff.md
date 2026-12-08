@@ -248,6 +248,90 @@ Remaining in this area:
 - Gen 1099 render spikes (`Skybox::Reload`, `BoostPads`, `VehicleWheels`) did
   not reproduce above 1 ms on gen 1103.
 
+## 2026-12-08 07:15 — camera/seat/air-dribble/goal/smoothing/wall batch (gen 1106)
+
+Creator corrections from the 2026-12-08 playtest:
+
+- The press-F **popup** is off by default; entering and exiting cars stays on
+  (`exitPrompt=false`, `manualSeatEnter=true`). `vehicle.seat.policy` proves the
+  effective values.
+- No visible snapping in local client/server freeplay: ball position corrections
+  (<=0.05 m) subtract into `PhysicalEntity::renderOffset`, which decays over
+  80 ms in the render transform. `visible_step_m=0` for every correction.
+- Wall climb at speed: contact-loss grace 16-40 ticks by speed, climb assist
+  0.45/tick (4 g cap) while boosting on a wall/curve.
+- Camera: air pitch follow 0.35 (cap 45 deg), roll stays world-up, surface-up
+  rotates along the real arc at <=120 deg/s.
+- Goal: full-sphere crossing only; the part of the ball past the plane inside the
+  mouth renders near-black.
+- D-pad down: deterministic wall air-dribble reset, repeatable.
+- Arena walls: `map.load-success.collision_normals` audit before any fill.
+
+Proof on gen 1106 (attempt `game-dll-20261208T070846801821Z-476c0d`):
+
+| Scenario | Run | Evidence |
+|---|---|---|
+| camera_rate | `20261208_071438` | air pitch 28.6 deg, surface-up 0.0 deg |
+| seat_policy | `20261208_071456` | manual=1, prompt=0, entry recorded |
+| air_dribble | `20261208_071505` | two identical setups, full boost |
+| goal_early / goal_full | `20261208_071522` / `_071539` | no score at -50.6; score at -51.2 |
+| wall_climb_speed | `20261208_071401` | 13 stick samples, assist 26 m/s^2 |
+| ball_handoff | `20261208_071417` | 15 corrections, `visible_step_m=0` |
+
+Baselines: `rl_gold_gen1103_pre.json` (pre-change) and
+`rl_gold_gen1106_post.json` (post-change). `rocket_settle_fuzz_v1` is the known
+UNSTABLE/FAIL from gen 1092 onward; eight scenarios fail on both 1092 and 1103,
+so they are pre-existing, not this batch.
+
+Arena audit on gen 1106 (run `20261208_071438`): `rl_arena.glb` resolves with
+6452 collision triangles, bounds -61..61 x -42..42 x -1..21.75, wall_x 1129,
+wall_y 636, floor_z 1444, slope 3243; 8020 render triangles in 3 material
+batches (`grass`, `stadium_wall`, `wallv2`), zero untextured/default. The shell
+and texture exist; do not add box walls. Playable field bounds are
+`|x| <= 50.83`, `|y| <= 40.54`; the outer shell is larger.
+
+Containment: an early test placed the ball at x=58 (already inside the end-wall
+shell outside the goal mouth) and reset at max_abs_x 60.2 - a test error, not a
+physics escape. With valid in-field placements (x=+/-45 at y=30, y=+/-35 at
+x=0) four 40 m/s wall shots pass on gen 1108 (`20261208_073409`) with zero
+resets. The sphere broadphase is an exact triangle-AABB scan (client entity cost
+p50 46 us, max 120 us; server max 177 us) so a chunk/tree miss cannot hide a
+wall.
+
+Gen 1108 (`game-dll-20261208T072932567339Z-468d2e`) adds only the exact sphere
+scan; handoff, containment and ball-hit pass on it.
+
+### 2026-12-08 10:15 — wall grounding still open
+
+`issue-3a955ae11568` now owns the wall grounding defect. Evidence across gen
+1109-1114: the car climbs the curve with a real wheel hit (0.32 m, 3/3 rays,
+chassis contact) at 15.9 m/s, then loses every ray and the chassis and flies
+~0.5 m from the wall (13/15 wall samples `grounded_wheels=0`). Fixes tried:
+exact triangle-AABB wheel/chassis candidates (gen 1110), wall-normal retention
+across a floor contact (gen 1113), speed-scaled grace 24+1.5*speed and doubled
+grace pull (gen 1114). None recontacted. RocketSim/Bullet use
+`raylen = suspensionRestLength + wheelRadius`; RL keeps the car near the wall
+through chassis contact/suspension, so a longer ray or a wall magnet is not the
+answer. Gen 1115 added continuous chassis contact at 25/50/75% between poses;
+it emitted **zero** `physics.chassis.sweep` events because the chassis never
+touches the wall at speed. The wheel ray is the only contact owner. Next: a
+swept wheel ray over the tick's motion (or an equivalent contact-preserving
+suspension force) and a first-loss tick trace; do not lengthen the ray.
+
+Gen 1115 focused regression (12 scenarios): 10 PASS; wall_ceiling and
+landing_tilted are the same pre-existing gen-1092 failures; no new failures. `rocket_wall_climb_speed_v1` is intentionally red with a
+10-grounded-sample requirement; the gen-1109 run is its negative control.
+
+Block UV control is implemented (`uv_scale`/`face_uv_scale` end to end, editor
+field now works for blocks). AI geometry inspection is `issue-5f1baa6376cf`.
+
+Journal quota: the live run wrote 6.5 GB because `vehicle_physics` was trace with
+no throttle; startup logs then dropped `logger.started` and blocked every
+isolated run. Traces are now opt-in (`important`), cap temporarily 8 GB.
+
+Open: 240/60 gate clean window, pre-existing suite failures, human feel
+acceptance, wall texture/geometry fill from the collision-normal audit.
+
 ## Open decisions
 
 1. Wheel model: adopt the RocketSim/Bullet single ray plus collision radius,

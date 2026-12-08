@@ -426,6 +426,9 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 correctionM = glm::length(delta);
                 e->transform[3] += glm::vec4(delta, 0.0f);
                 e->previousTransform[3] += glm::vec4(delta, 0.0f);
+                // Physics keeps the exact corrected pose; the render offset
+                // hides the step by easing the visible ball into it.
+                addPhysicalEntityRenderOffset(*e, -delta);
                 mode = "position";
             }
             else if (correction == Correction::SnapReset ||
@@ -440,6 +443,8 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 correctionM = error;
                 mode = correction == Correction::SnapReset
                            ? "snap_reset" : "snap_divergence";
+                // A reset/divergence is a real teleport: snap the visual.
+                clearPhysicalEntityRenderOffset(*e);
             }
 
             static double sLastCorrectionLogMs = 0.0;
@@ -456,6 +461,9 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                      {"snapshot_age_ms", ageMs},
                      {"correction_mode", mode},
                      {"correction_m", correctionM},
+                     {"render_offset_m", glm::length(e->renderOffset)},
+                     {"visible_step_m",
+                      correction == Correction::Position ? 0.0f : correctionM},
                      {"error_m", error},
                      {"error_vector", {errorVec.x, errorVec.y, errorVec.z}},
                      {"local_position",

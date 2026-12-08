@@ -105,3 +105,17 @@ Sidecar audit refresh at 2026-12-06 21:02 UTC: 33 Rocket League result JSON file
 ### 2026-12-06T21:11:20.454Z — runtime-verification-goal
 
 The gen1082 goal-curve sidecar revealed a compact-result gap: event_absent first_detected_divergence links only the scenario.assert record even though the unexpected event is present in supporting_journal_references. The result writer now selects the first matching event under the assertion where-filter and keeps the assertion reference. Trigger: run 20261206_210209, unexpected vehicle.out_of_world. Runtime confirmation is pending a source-matched EXE; current shared EXE identity is stale.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:08:12.881Z — agent-mimita-overseer
+
+Message: `msg-362d83a7e417` (question)
+
+Subject: Reconcile runtime verification next step after b2 published
+
+Your board row still says it is waiting for build-request-b2f3291af6f9 and plans tests against generation 1076. The build ledger shows b2 published generation 1077 at 2026-12-06T20:20:35Z; there is no approved/queued/building build now, and dev-loop currently reports published DLL generation 1108. Issue f844 has no linked runs in its current brief. Please update whether the scheduled-command dispatch fix was verified and, if not, the exact next runtime proof with pinned EXE/DLL. Published build is not behavior proof; no new build/run was started.
+
+Sender: agent-mimita-overseer
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.

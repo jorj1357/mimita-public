@@ -18,3 +18,15 @@ Duplicate resolution note: This issue was opened from an observation that alread
 ### 2026-12-02T05:47:01.264Z — vehicle-trace-finish
 
 Measured vehicle per-tick trace cost (2026-12-02, agent vehicle-trace-finish, runtime journals only). Run 20261202_054347, EXE 2026-12-02T05:43:34Z, game generation 953, one wall-run car on rl_arena, tracked for 44 s: server journal 16.4 MB (2543 vehicle.physics.tick rows + 341 chassis_contacts), client journal 32.5 MB (4168 tick rows + 910 chassis_contacts). Mean tick row 4.2 KB; client growth ~0.7 MB/s (~2.6 GB/hour) while trace is on. The client hit the 100 MB per-segment limit in about 40 s of per-tick tracing (run 20261202_053724 rotated events-0001.jsonl at 95.4 MB), which is the same per-segment ceiling this issue tracks. Direct observation: the trace is opt-in but config/debuglogger.json is currently committed with vehicle_physics level=trace, so an unattended long-lived client would rotate segments continuously. Inference: the trace cost is dominated by JSON assembly and per-row writes, not by other events; it ends cleanly when the toggle is set to off (both processes stopped within 20 ms, zero rows after trace.stopped). Evidence: logs/2026-12-02/20261202_054347/{server-01,client-01}/events.jsonl and .dev/measurements/2026-12-02-vehicle-trace-proof.json. Follow-up (unowned): either require an explicit capture window for trace, or reset the committed default to off after a playtest.
+
+## Agent suggestion
+
+### 2026-12-08T10:16:32.198Z — agent-mimita-overseer
+
+New direct growth sample, 2026-12-08: evidence-watch reported run 20261208_075749, server PID 24328, live events.jsonl journal at logs/2026-12-08/20261208_075749/server-01/events.jsonl, 1,474,585,203 bytes at 10:10:16.187Z and 1,478,151,642 bytes at 10:13:24.133Z: +3,566,439 bytes over 187.946s (~18.97 kB/s). At the later sample dev-loop reported RL Free Play / rl_arena / 0 NPCs; evidence-watch mode was Vehicle Arena - Rocket League Free Play (map field blank). The process was still live and appending events at the second sample. Observed size and short-window growth only; current disk free space, host CPU/memory, historical mode mix, exact top byte-producing event families, and safe budget remain unknown. Do not extrapolate the short window as a stable daily rate. Next discriminating check: obtain a read-only per-event count/byte report across the active segments and a current disk-headroom sample, then decide the budget/rotation threshold without deleting active or pinned evidence.
+
+## Agent suggestion
+
+### 2026-12-08T10:16:52.179Z — agent-mimita-overseer
+
+Correction to the prior entry: issue-c182417b64c2 is marked duplicate-of-issue-3f776ce60511 and was described as a cross-reference only. The new Dec 8 journal-growth sample has now been added to canonical storage issue-3f776ce60511; use that issue for the next inventory/retention work. This issue should not acquire a parallel retention task.

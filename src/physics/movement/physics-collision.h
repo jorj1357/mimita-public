@@ -145,6 +145,20 @@ void appendChunkTrianglesForAABB(
     bool preferWorldTree = true
 );
 
+// Exact broadphase: scan the cached per-triangle AABBs and append every id
+// whose bounds overlap the expanded query. The chunk index and the persistent
+// trees are optimisations that can miss a long shell triangle (a fast ball
+// escaped the end wall, and a boosting car lost wheel contact on the curved
+// wall). Use this for small, safety-critical queries (vehicles, ball) where a
+// miss is a visible physics failure. Falls back to the chunk path when the
+// per-triangle bounds are not built.
+void appendExactTriangleCandidatesForAABB(
+    const World& world,
+    const AABB& queryBounds,
+    float expansion,
+    std::vector<int>& out
+);
+
 // Thin-ray DDA: traverse grid cells along the ray in near-to-far order.
 // Tests ALL triangles in each cell, tracks the closest hit.
 // Stops when the next cell boundary is farther than the closest known hit.

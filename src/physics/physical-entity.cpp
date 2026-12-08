@@ -58,6 +58,7 @@
 #include "map/map_loader.h"
 #include "render/render-command.h"
 #include "render/world-shader.h"
+#include "gamemode/map-config.h"
 
 namespace r = mimita::game::render;
 
@@ -76,6 +77,18 @@ bool aabbOverlapsPadded(const AABB& a, const AABB& b, float pad);
 void resolveEntityContacts(std::vector<PhysicalEntity>& entities);
 float recoverDeepPenetration(PhysicalEntity& e, const World& world,
                              const std::vector<int>& candidates, float maxDepth);
+
+// Exact world broadphase for the analytic sphere. The chunk index and the
+// persistent trees can both miss a long arena shell triangle (run
+// 20261208_072442: the ball passed the x=61 end wall at y=30 with no contact),
+// but a linear AABB scan over the 6.4k triangle bounds is cheap (one sphere,
+// only whet it is awake) and cannot miss by construction.
+void gatherSphereWorldCandidates(const World& world, const AABB& box,
+                                 float expansion, std::vector<int>& out)
+{
+    out.clear();
+    appendExactTriangleCandidatesForAABB(world, box, expansion, out);
+}
 
 void refreshMassProperties(PhysicalEntity& e)
 {
@@ -1652,9 +1665,8 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     sweepBox.max = glm::max(start, end) + glm::vec3(radius);
                     static thread_local std::vector<int> s_ccdCandidates;
                     s_ccdCandidates.clear();
-                    appendChunkTrianglesForAABB(world, sweepBox, 0.05f,
-                                                s_ccdCandidates, "sphereCcd",
-                                                false);
+                    gatherSphereWorldCandidates(world, sweepBox, 0.05f,
+                                                s_ccdCandidates);
                     float nearest = maxDistance;
                     int nearestIndex = -1;
                     for (int index : s_ccdCandidates)
@@ -1763,11 +1775,19 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 s_objectCandidates.clear();
                 // Compatibility: dynamic entity-vs-world keeps the chunk/sub-grid
                 // broadphase so its established embedded-body recovery behavior
-                // is unchanged. The persistent world tree is the primary path for
-                // the player actor and other static-world queries.
-                appendChunkTrianglesForAABB(world, sweepBox, 0.1f,
-                                            s_objectCandidates,
-                                            "physicalEntitySweep", false);
+                // is unchanged. The analytic sphere has no mesh and no legacy
+                // recovery, so it scans the triangle bounds directly: the chunk
+                // index and both trees can miss a long end-wall triangle and the
+                // ball then escapes the arena (run 20261208_072442, x=60.66 at
+                // y=30).
+                if (e.shape == PhysicalEntityShape::Sphere ||
+                    e.vehicleChassis)
+                    gatherSphereWorldCandidates(world, sweepBox, 0.1f,
+                                                s_objectCandidates);
+                else
+                    appendChunkTrianglesForAABB(world, sweepBox, 0.1f,
+                                                s_objectCandidates,
+                                                "physicalEntitySweep", false);
                 if (s_objectCandidates.empty())
                     break;
 
@@ -1902,6 +1922,73 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         world, s_objectMeshes, s_objectCandidates,
                         glm::vec3(e.transform[3]), s_objectContacts, true, -1.0f,
                         worldTree, false, MOVEMENT_FEATURE_SMOOTHNESS, nullptr);
+                }
+                // Continuous chassis contact. A vehicle at 13-16 m/s moves
+                // 0.11-0.13 m per 120 Hz tick and can cross the curved
+                // floor-to-wall seam between two poses: every wheel ray and the
+                // final box then report no contact while the car flies off the
+                // wall. Test the box at intermediate poses inside the same
+                // swept candidate set and use the first real contact; the shared
+                // solver applies the normal correction/impulse at the current
+                // pose. This is chassis CCD, not a wall-only force.
+                if (e.vehicleChassis && s_objectContacts.empty() &&
+                    e.shape == PhysicalEntityShape::Box)
+                {
+                    static thread_local std::vector<RecoveryContact>
+                        s_sweepContacts;
+                    const glm::vec3 fromPos(e.previousTransform[3]);
+                    const glm::vec3 toPos(e.transform[3]);
+                    const glm::quat fromQ = glm::normalize(
+                        glm::quat_cast(glm::mat3(e.previousTransform)));
+                    const glm::quat toQ = glm::normalize(e.orientation);
+                    for (int step = 1; step <= 3; ++step)
+                    {
+                        const float alpha = 0.25f * static_cast<float>(step);
+                        const glm::quat q = glm::normalize(
+                            glm::slerp(fromQ, toQ, alpha));
+                        PhysicalEntity probe = e;
+                        probe.transform = glm::mat4_cast(q);
+                        probe.transform[3] = glm::vec4(
+                            glm::mix(fromPos, toPos, alpha), 1.0f);
+                        probe.orientation = q;
+                        probe.previousTransform = probe.transform;
+                        s_sweepContacts.clear();
+                        collectBoxTriangleContacts(probe, world,
+                                                   s_objectCandidates,
+                                                   s_sweepContacts);
+                        if (s_sweepContacts.empty())
+                            continue;
+                        s_objectContacts = s_sweepContacts;
+                        static thread_local uint64_t sLastSweepLogTick = 0;
+                        if (mSimulationTick > sLastSweepLogTick + 30u)
+                        {
+                            sLastSweepLogTick = mSimulationTick;
+                            const RecoveryContact& c = s_objectContacts.front();
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Physics,
+                                StructuredLevel::Important,
+                                "physics.chassis.sweep",
+                                std::to_string(e.networkId),
+                                "chassis swept contact between fixed poses",
+                                static_cast<uint32_t>(mSimulationTick),
+                                nlohmann::json{
+                                    {"entity_id", e.id},
+                                    {"network_id", e.networkId},
+                                    {"step", step},
+                                    {"alpha", alpha},
+                                    {"contact_count",
+                                     s_objectContacts.size()},
+                                    {"normal",
+                                     {c.normal.x, c.normal.y, c.normal.z}},
+                                    {"penetration", c.penetration},
+                                    {"position",
+                                     {probe.transform[3].x,
+                                      probe.transform[3].y,
+                                      probe.transform[3].z}}},
+                                __FILE__, __LINE__, __func__);
+                        }
+                        break;
+                    }
                 }
                 // The old wheel_floor_support_yield erased upward chassis
                 // contacts while a wheel was grounded. Run 20261206_002739
@@ -2432,6 +2519,8 @@ glm::mat4 physicalEntityRenderTransform(const PhysicalEntity& e)
         }
     }
 
+    position += e.renderOffset;
+
     return glm::translate(glm::mat4(1.0f), position) *
            glm::mat4_cast(rotation);
 }
@@ -2439,6 +2528,38 @@ glm::mat4 physicalEntityRenderTransform(const PhysicalEntity& e)
 glm::vec3 physicalEntityRenderPosition(const PhysicalEntity& e)
 {
     return glm::vec3(physicalEntityRenderTransform(e)[3]);
+}
+
+void addPhysicalEntityRenderOffset(PhysicalEntity& e, const glm::vec3& delta)
+{
+    e.renderOffset += delta;
+    // Bound the catch-up so a burst of corrections cannot drag the visual far
+    // from the body. A larger error is a reset and must snap.
+    const float length = glm::length(e.renderOffset);
+    if (length > 1.0f)
+        e.renderOffset *= 1.0f / length;
+}
+
+void clearPhysicalEntityRenderOffset(PhysicalEntity& e)
+{
+    e.renderOffset = glm::vec3(0.0f);
+}
+
+void updatePhysicalEntityRenderOffsets(float dt)
+{
+    if (dt <= 0.0f)
+        return;
+    constexpr float kCatchUpSeconds = 0.08f;
+    const float decay = std::exp(-dt / kCatchUpSeconds);
+    for (PhysicalEntity& e : PhysicalEntitySystem::instance().entities())
+    {
+        if (e.renderOffset.x == 0.0f && e.renderOffset.y == 0.0f &&
+            e.renderOffset.z == 0.0f)
+            continue;
+        e.renderOffset *= decay;
+        if (glm::dot(e.renderOffset, e.renderOffset) < 1e-8f)
+            e.renderOffset = glm::vec3(0.0f);
+    }
 }
 
 void PhysicalEntitySystem::applyPlayerPush(const Player& player, float dt)
@@ -4016,6 +4137,62 @@ void drawTexturedPhysicalSphere(const Camera& camera, const PhysicalEntity& e)
     r::uniformMatrix4fv(r::worldShader().uniform("view"), 1, &view[0][0]);
     r::uniformMatrix4fv(r::worldShader().uniform("projection"), 1, &proj[0][0]);
     setUniforms(r::worldShader(), camera.pos);
+    // Goal-mouth crossing tint for the arena ball only. The goal geometry comes
+    // from the map config (same numbers the server scores with), so the black
+    // part of the sphere starts exactly at the goal plane.
+    bool goalTint = false;
+    float goalPlaneX = 0.0f;
+    float goalHalfWidth = 0.0f;
+    float goalHeight = 0.0f;
+    if (e.persistenceId == "arena-ball")
+    {
+        for (const ArenaGoalConfig& goal :
+             MapConfigRegistry::instance().current().arena.goals)
+        {
+            if (!goal.enabled)
+                continue;
+            goalTint = true;
+            goalPlaneX = std::fabs(goal.center.x) - goal.halfExtents.x;
+            goalHalfWidth = goal.halfExtents.y;
+            goalHeight = goal.center.z + goal.halfExtents.z;
+            break;
+        }
+    }
+    r::uniform1i(r::worldShader().uniform("uGoalTintEnabled"),
+                 goalTint ? 1 : 0);
+    r::uniform1f(r::worldShader().uniform("uGoalPlaneX"), goalPlaneX);
+    r::uniform1f(r::worldShader().uniform("uGoalHalfWidth"), goalHalfWidth);
+    r::uniform1f(r::worldShader().uniform("uGoalHeight"), goalHeight);
+    if (goalTint)
+    {
+        const glm::vec3 centre =
+            glm::vec3(physicalEntityRenderTransform(e)[3]);
+        const float radius = std::max(e.halfExtents.x, 0.01f);
+        const bool partOverLine = std::fabs(centre.x) + radius > goalPlaneX &&
+                                  std::fabs(centre.y) <= goalHalfWidth &&
+                                  centre.z <= goalHeight;
+        static double sLastGoalTintLogMs = 0.0;
+        const double now = physicalRenderNowMs();
+        if (partOverLine && now - sLastGoalTintLogMs > 500.0)
+        {
+            sLastGoalTintLogMs = now;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Important,
+                "arena.ball.goal_tint", std::to_string(e.networkId),
+                "client ball fragments past the goal plane render black",
+                0,
+                nlohmann::json{
+                    {"network_id", e.networkId},
+                    {"enabled", true},
+                    {"part_over_line", partOverLine},
+                    {"goal_plane_x_m", goalPlaneX},
+                    {"goal_half_width_m", goalHalfWidth},
+                    {"goal_height_m", goalHeight},
+                    {"ball_position", {centre.x, centre.y, centre.z}},
+                    {"ball_radius_m", radius}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
     r::pushState();
     r::activeTexture(0);
     // Authored spheres (the arena ball) do not carry a texture path. A zero
@@ -4031,6 +4208,7 @@ void drawTexturedPhysicalSphere(const Camera& camera, const PhysicalEntity& e)
     r::bindVertexArray(gPhysicalSphereVao);
     r::drawArrays(r::Primitive::Triangles, 0, gPhysicalSphereVertexCount);
     r::bindVertexArray(0);
+    r::uniform1i(r::worldShader().uniform("uGoalTintEnabled"), 0);
     r::popState();
 }
 

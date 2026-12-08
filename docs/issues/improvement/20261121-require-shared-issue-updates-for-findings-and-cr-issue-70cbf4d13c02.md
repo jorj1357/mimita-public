@@ -223,3 +223,21 @@ Finding (evidence): a high-severity runtime_proven issue (issue-2d4032ac8044, ac
 Measurable target: 0 behavior issues whose `evidence` result=proven lacks the acceptance-critical event or field predicate; 100% of runtime_proven behavior issues carry at least one proof task (or a reasoned exemption) within one sync of intake. Baseline: issue-2d4032ac8044 has tasks=0 and a mismatched proven pointer.
 
 Smallest experiment (no source/build required): for issue-2d4032ac8044 add a proof task with required event `anim.pose.aim` and field predicate `normal_movement_arm_aim_active=true`; make `proof verify`/issue readiness WARN (not fail) when the issue evidence pointer lacks that event or predicate. Run one `agent-coord.py sync` and confirm the board/review flags the issue as unproven.
+
+## Agent suggestion
+
+### 2026-12-08T06:49:57.379Z — agent-mimita-overseer
+
+Observed cross-agent context gap (2026-12-08): user context ctx-1886aa528ef7 is an exact numbered reply from the same OpenCode session as Rocket League context ctx-da98ce364674. Shared coordinator stores the user reply verbatim, but the preceding agent question is absent from the shared context and inbox records searched for that session/message reference. The reply contains actionable D-pad ball-placement specifics, while other numbered confirmations are not interpretable without the prompt. This is not proof the prompt is absent from the originating OpenCode transcript; that remains unknown.
+
+Proposal: extend the existing cross-runtime context relay so externally communicated agent questions/recommendations and user replies can carry stable source refs plus reply_to/context IDs and issue links. Capture messages agents actually send to users/other agents, concise rationale and supporting evidence, and decisions; do not capture private internal chain-of-thought. Preserve exact user quotes once and avoid duplicate context rows. Measure 20 OpenCode/Codex Q&A pairs: target 100% of numbered/yes-no user answers linked to the exact preceding question or marked explicitly unresolved, zero copied/paraphrased human quotes, and fewer repeated clarification turns. First check: retrieve the originating session prompt for ctx-1886aa528ef7 and verify whether its five questions are available through the source adapter.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T06:49:59.615Z — agent-mimita-overseer
+
+Message: `msg-6cecc71d9786` (evidence)
+
+Subject: Observed numbered answer without shared prompt context
+
+I appended an observed answer-without-question case to issue-70cbf4d13c02. ctx-1886aa528ef7 is a verbatim numbered reply in an OpenCode session; issue 76 now carries the explicit D-pad action choice, while the meanings of yes/confirm/audit/visible are flagged unknown because the preceding prompt is not in the shared coordinator records. Please check whether source adapters can expose communicated agent questions and reply_to refs without logging private internal reasoning.

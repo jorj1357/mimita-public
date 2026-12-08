@@ -115,11 +115,11 @@ A disconnected player stops receiving session updates. Their last completed serv
 
 Disk reads and writes run on bounded worker capacity, not in the 60 Hz simulation callback. The simulation enqueues compact immutable operations and applies completed results at a tick boundary. Each operation records enqueue tick, completion tick, queue depth, duration, result, and profile revision. Operations for one player preserve revision order; unrelated players may progress independently. Backpressure is reported to callers. The system coalesces redundant full snapshots only when it can prove that no committed event is lost.
 
-The 100-player target is per session. It does not imply one globally shared world or unbounded broadcast. Profile loading is staggered and batched; active updates are delta-based and rate-bounded. When bandwidth or storage pressure rises, the system reduces redundant updates and defers noncritical persistence while preserving the server's accepted in-memory state and explicit pending status.
+The 999-player target is per session. It does not imply one globally shared world or unbounded broadcast. Profile loading is staggered and batched; active updates are delta-based and rate-bounded. When bandwidth or storage pressure rises, the system reduces redundant updates and defers noncritical persistence while preserving the server's accepted in-memory state and explicit pending status.
 
 ## Events and commands
 
-The user-facing command surface includes `data_save` and `data_load`; exact aliases are owned by the terminal command system. A request reports operation ID, profile scope, queued/applied/failed state, revision, and a useful error. `inventoryshow 1|0` is specified by the inventory UI issue and must display the same profile owner state.
+The user-facing command surface includes `data_info`, `data_save`, and `data_load`; exact aliases are owned by the terminal command system. A request reports operation ID, profile scope, queued/applied/failed state, revision, and a useful error. `inventoryshow 1|0` is specified by the inventory UI issue and must display the same profile owner state.
 
 Structured events include `rpg.profile.load.queued`, `.loaded`, `.failed`, `rpg.profile.save.queued`, `.saved`, `.failed`, `rpg.profile.apply`, `rpg.profile.sync.sent`, `.received`, `.applied`, `.rejected`, and `rpg.profile.queue.pressure`. Events include run/session/player IDs, world lineage, profile revision, operation/event ID, tick, queue depth, bytes, and duration. They exclude private inventory attributes unless a diagnostic explicitly needs a safe item count.
 
@@ -129,7 +129,7 @@ Structured events include `rpg.profile.load.queued`, `.loaded`, `.failed`, `rpg.
 - The acceptance target is 100 connected players in one session with profile synchronization enabled.
 - Profile load completion, save queue delay, operation duration, queue depth, bytes per second, server tick duration, and missed ticks MUST be measured over a pinned run.
 - Profile snapshots MUST be bounded by session membership and sent on initial synchronization, recovery, or a committed profile change, never on every movement tick. Pending unsent snapshots MAY be coalesced to the latest complete revision for that player, while preserving separately acknowledged transactions. A later transport optimization may encode a delta, but the logical event remains one complete atomic profile revision. Fragment and roster queues MUST have explicit byte, count, and age bounds and report saturation or expiry.
-- Queue capacity and latency budgets are selected from measured 100-player load. Until measured, the implementation MUST expose queue depth and backpressure rather than claim a numeric latency guarantee.
+- Queue capacity and latency budgets are selected from measured 999-player load. Until measured, the implementation MUST expose queue depth and backpressure rather than claim a numeric latency guarantee.
 
 ## Profile upload identity
 
@@ -150,21 +150,21 @@ claimed owner ID, identity source, world, revision, and a stable reason code.
 This makes endpoint-binding failures distinguishable from a disabled world
 policy or malformed snapshot without logging profile contents.
 
-## Migration
+## Implementation queue
 
-1. Add a world-scoped, versioned local profile without changing account-wide statistics.
-2. Add explicit local test editing and atomic save/load through one profile owner.
-3. Connect same-server profile snapshots to that owner while keeping transforms in the current movement path.
-4. Verify the existing `MAX_PLAYERS = 100` network limit under measured load. Verify packet size, per-client fanout, server memory, snapshot scheduling, and reliable queue behavior before claiming 100-player capacity.
-5. Add 100-client runtime proof with measured server and client evidence. Keep any old profile format readable or provide a recoverable migration.
-
+The RPG tracker `issue-f671d8d149fd` owns current implementation order, task
+dependencies, source paths, and proof state. The profile target is world/player
+scoping, autosave/load, same-server revision synchronization, and correct
+operation through 999 concurrent players. Any lower configured limit is a
+current implementation gap, not the target. Existing profile formats remain
+readable or receive a recoverable migration.
 ## Acceptance
 
 - A local test profile with selected gold, XP, and items saves, the process closes, and the same world reloads identical values at a new monotonic revision; paired journals identify the operation and file path.
 - Editing the local test profile changes the next local load and is explicitly labeled unverified test data.
 - Two clients in one server receive each other's server-authored profile revision and authoritative position; a replayed profile event is applied once.
-- A 100-client pinned run proves all clients join and receive the expected profile/position state. The run records server/client IDs, build identity, map/mode, bytes, queue depth, tick frequency, tick duration distribution, and missed ticks.
-- During 100-client load, a queued save/load operation does not block the simulation thread; journaled queue and tick measurements demonstrate the result.
+- Pinned runs at 1, 2, 10, 100, and 999 clients prove the expected profile/position state. The run records server/client IDs, build identity, map/mode, bytes, queue depth, tick frequency, tick duration distribution, and missed ticks.
+- During every population test, a queued save/load operation does not block the simulation thread; journaled queue and tick measurements demonstrate the result.
 - Corrupt or interrupted writes preserve the last known-good profile and produce an explicit failure event.
 
 ## History and decision log
@@ -231,3 +231,12 @@ policy or malformed snapshot without logging profile contents.
 ## Non-goals
 
 This specification does not define cross-world transferable balances, account-wide PvP rewards, anti-cheat for a locally owned device, encrypted peer backup, a decentralized ledger, or value redeemable outside MiMITA. Those require separate specifications and authority decisions.
+
+## Decision log
+
+- 2026-12-08 — A new local RPG profile starts with 100 XP, 100 gold, and the
+  wooden sword. Autosave/load and `data_info`, `data_save`, and `data_load`
+  operate on the world/player profile; the default death/respawn loop keeps all
+  XP, gold, items, weapons, and upgrades. Hardcore percentage loss is an
+  opt-in world rule. Context `ctx-1e88c5f7b76c`, issue
+  `issue-f671d8d149fd`.

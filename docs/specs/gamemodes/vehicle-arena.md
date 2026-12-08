@@ -180,6 +180,10 @@ Arena data belongs to the map and mode configuration, not vehicle code:
 - arena bounds and walls use authored map geometry,
 - goal volumes are authored zones with a team owner, center, half-extents or
   radius, facing direction, and enabled flag,
+- the Map Editor shows each goal's actual scoring volume as a selectable,
+  editable overlay, including team, center, half-extents/radius, facing, and
+  enabled state. The overlay edits this same authored goal record; it does not
+  create a second visual-only volume or alter arena mesh collision,
 - kickoff positions are authored spawn points with a team tag,
 - the ball spawn is an authored point or the arena center fallback.
 
@@ -1488,6 +1492,25 @@ flat landings, wall adhesion, or recovery feel correct to the player.
 Evidence/context: `ctx-ac600809297f`; `issue-e5a086b0a441`;
 `docs/specs/vehicles/rocketsim-parity.md` §2b;
 `docs/workflows/runtime-scenario-validation.md`.
+
+### 2026-12-08 — Goal scoring volumes are visible and editable in the Map Editor
+
+Decision: expose each authored Vehicle Arena goal scoring volume in the Map
+Editor so the creator can see and edit the same team-owned center, dimensions,
+facing, and enabled state used by server scoring. Save/reopen must preserve the
+authored values, and the server must continue to score from that same record.
+Good events: `map-editor.goal_volume.applied` identifies each visible goal
+overlay and its authored values/revision; `map-editor.transform.committed` with
+`kind=goal_volume` records an edit; after save/reopen, the values match the map
+data; `arena.goal.detected` still proves scoring from the edited volume.
+Bad events: an authored goal has no overlay, the overlay differs from the
+scoring data, a rejected edit changes the map, or save/reopen changes goal
+ownership or geometry. The exact round-trip check is equality of the persisted
+goal fields and the reloaded fields for each goal id.
+Rationale: the creator needs to inspect and adjust scoring geometry directly
+instead of guessing its location from the visible net. Keep the net mesh and
+the scoring volume distinct.
+Evidence/context: `ctx-acaa88771f13`; `issue-76c1a6c2ff82`.
 
 
 ### 2026-12-02 — Rocket League legacy-rule status

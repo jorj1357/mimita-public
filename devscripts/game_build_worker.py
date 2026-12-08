@@ -239,6 +239,49 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def cache_skipped_translation_unit(*, source_path: str, object_path: str,
+                                   dependency_check_ms: float,
+                                   check_started_utc: str, check_ended_utc: str,
+                                   started_elapsed_ms: float,
+                                   ended_elapsed_ms: float,
+                                   build_attempt_id: str,
+                                   source_generation: int | None,
+                                   generation: int | None,
+                                   revision: str) -> dict:
+    """Describe a freshness check as a TU terminal record without inventing a compile."""
+    return {
+        "event": "translation_unit.completed",
+        "path": source_path,
+        "source_path": source_path,
+        "object_path": object_path,
+        "status": "skipped",
+        "cache_result": "hit",
+        "compile_invoked": False,
+        "seconds": 0.0,
+        "compile_ms": 0.0,
+        "compile_duration_ms": 0.0,
+        "duration_ms": 0.0,
+        "queue_wait_ms": 0.0,
+        "dependency_check_ms": round(dependency_check_ms, 3),
+        "check_started_utc": check_started_utc,
+        "check_ended_utc": check_ended_utc,
+        "submitted_utc": "",
+        "started_utc": check_started_utc,
+        "ended_utc": check_ended_utc,
+        "started_elapsed_ms": round(started_elapsed_ms, 3),
+        "ended_elapsed_ms": round(ended_elapsed_ms, 3),
+        "elapsed_ms": round(ended_elapsed_ms, 3),
+        "wall_time": check_ended_utc,
+        "build_attempt_id": build_attempt_id,
+        "source_generation": source_generation,
+        "generation": generation,
+        "revision": revision,
+        "progress_write_ms": 0.0,
+        "record_overhead_ms": 0.0,
+        "scan_phase": "object_cache_scan",
+    }
+
+
 def parse_gcc_time_report(output: str, *, max_rows: int = 48) -> dict:
     """Parse a bounded GCC ``-ftime-report`` block for timing JSONL.
 
@@ -583,6 +626,7 @@ class Progress:
             "total": total,
             "completed": 0,
             "compiled": 0,
+            "compile_attempted": 0,
             "skipped": 0,
             "failed": 0,
             "cancelled": 0,
@@ -750,6 +794,7 @@ class Progress:
                 "source_path": path, "object_path": object_path,
                 "time_utc": started_utc,
                 "elapsed_ms": round((started - self.started_monotonic) * 1000, 3),
+                "started_elapsed_ms": round((started - self.started_monotonic) * 1000, 3),
                 "queue_wait_ms": round(queue_wait_ms, 3),
                 "submitted_utc": submitted_utc,
                 "build_attempt_id": self.data.get("build_attempt_id"),
@@ -778,8 +823,12 @@ class Progress:
             self.data["last_completed"] = path
             self.data["current"] = active[-1] if active else ""
             self.data["completed"] += 1
+            compile_invoked = bool(active_started)
             if status == "compiled":
                 self.data["compiled"] += 1
+            if compile_invoked:
+                self.data["compile_attempted"] = int(
+                    self.data.get("compile_attempted") or 0) + 1
                 self.data["compile_sum_ms"] = round(
                     float(self.data.get("compile_sum_ms") or 0) + ms, 3)
                 prior_min = self.data.get("compile_min_ms")
@@ -795,7 +844,7 @@ class Progress:
                 self.data["cancelled"] += 1
             if self.data.get("phase") == "compile":
                 self.data["pending"] = max(0, int(self.data.get("pending", 0)) - 1)
-            if status in ("compiled", "failed"):
+            if compile_invoked and status in ("compiled", "failed", "cancelled"):
                 entry = {"path": path, "seconds": round(ms / 1000.0, 3), "status": status}
                 slowest = self.data["slowest"]
                 slowest.append(entry)
@@ -809,8 +858,11 @@ class Progress:
                 "source_path": path,
                 "object_path": object_path or active_started.get("object_path", ""),
                 "status": status,
-                "seconds": round(ms / 1000.0, 3),
-                "compile_ms": round(ms, 3),
+                "seconds": round((ms if compile_invoked else 0.0) / 1000.0, 3),
+                "task_elapsed_ms": round(ms, 3),
+                "compile_ms": round(ms if active_started else 0.0, 3),
+                "compile_duration_ms": round(ms if active_started else 0.0, 3),
+                "compile_invoked": compile_invoked,
                 "dependency_check_ms": round(check_elapsed_ms, 3),
                 "queue_wait_ms": round(queue_wait_ms, 3),
                 "check_started_utc": check_started_utc,
@@ -819,7 +871,9 @@ class Progress:
                 "started_elapsed_ms": round(started_elapsed_ms or
                     float(active_started.get("elapsed_ms", 0.0)), 3),
                 "ended_utc": ended_utc,
-                "duration_ms": round(ms, 3),
+                "ended_elapsed_ms": round(
+                    (time.monotonic() - self.started_monotonic) * 1000, 3),
+                "duration_ms": round(ms if active_started else 0.0, 3),
                 "wall_time": ended_utc,
                 "elapsed_ms": round((time.monotonic() - self.started_monotonic) * 1000, 3),
                 "build_attempt_id": self.data.get("build_attempt_id"),
@@ -992,7 +1046,9 @@ class Progress:
             if phase:
                 self.data.setdefault("phase_durations_ms", {})[phase] = phase_duration_ms
                 ended = {"event": "phase.completed", "phase": phase,
-                         "time_utc": utc_now(), "duration_ms": phase_duration_ms}
+                         "time_utc": utc_now(), "duration_ms": phase_duration_ms,
+                         "elapsed_ms": round((now - self.started_monotonic) * 1000, 3),
+                         "accounting_scope": "inclusive_wall_interval"}
                 self.data.setdefault("timeline", []).append(ended)
                 self._timing_locked({**ended,
                                      "build_attempt_id": self.data.get("build_attempt_id"),
@@ -1018,7 +1074,9 @@ class Progress:
                 duration_ms = round((now - self.phase_started_monotonic) * 1000, 3)
                 self.data.setdefault("phase_durations_ms", {})[previous] = duration_ms
                 ended = {"event": "phase.completed", "phase": previous,
-                         "time_utc": utc, "duration_ms": duration_ms}
+                         "time_utc": utc, "duration_ms": duration_ms,
+                         "elapsed_ms": round((now - self.started_monotonic) * 1000, 3),
+                         "accounting_scope": "inclusive_wall_interval"}
                 self.data.setdefault("timeline", []).append(ended)
                 self._timing_locked({**ended,
                                      "build_attempt_id": self.data.get("build_attempt_id"),
@@ -1030,10 +1088,12 @@ class Progress:
             self.data.setdefault("timeline", []).append({
                 "event": "phase.started", "phase": phase, "time_utc": utc,
                 "elapsed_ms": round((now - self.started_monotonic) * 1000, 3),
+                "accounting_scope": "inclusive_wall_interval",
             })
             self._timing_locked({
                 "event": "phase.started", "phase": phase, "time_utc": utc,
                 "elapsed_ms": round((now - self.started_monotonic) * 1000, 3),
+                "accounting_scope": "inclusive_wall_interval",
                 "build_attempt_id": self.data.get("build_attempt_id"),
                 "revision": self.data.get("revision"),
             })
@@ -1904,15 +1964,40 @@ def build(args: argparse.Namespace) -> int:
     def early_fail(phase: str, message: str, exit_code: int,
                    **fields) -> int:
         now = time.monotonic()
+        ended_elapsed_ms = round((now - attempt_started) * 1000, 3)
+        prior_starts = [row for row in early_progress.get("timeline", [])
+                        if row.get("event") == "phase.started"
+                        and row.get("phase") == phase
+                        and isinstance(row.get("elapsed_ms"), (int, float))]
+        started_elapsed_ms = (float(prior_starts[-1]["elapsed_ms"])
+                              if prior_starts else None)
+        failure_event = {
+            "event": "phase.failed", "phase": phase, "time_utc": utc_now(),
+            "elapsed_ms": ended_elapsed_ms,
+            "accounting_scope": "inclusive_wall_interval", "result": "failed",
+        }
+        if started_elapsed_ms is not None:
+            failure_event["started_elapsed_ms"] = started_elapsed_ms
+            failure_event["duration_ms"] = round(
+                max(0.0, ended_elapsed_ms - started_elapsed_ms), 3)
         early_progress.update({
             "status": "failed", "phase": phase, "failed_phase": phase,
             "error": message, "updated_utc": utc_now(),
             "elapsed_s": round(now - attempt_started, 3),
         })
-        early_progress.setdefault("timeline", []).append({
-            "event": "phase.failed", "phase": phase, "time_utc": utc_now(),
-            "elapsed_ms": round((now - attempt_started) * 1000, 3),
-        })
+        early_progress.setdefault("timeline", []).append(failure_event)
+        early_progress["timeline"] = early_progress["timeline"][-128:]
+        if timing_path is not None:
+            try:
+                timing_path.parent.mkdir(parents=True, exist_ok=True)
+                with timing_path.open("a", encoding="utf-8", newline="\n") as handle:
+                    handle.write(json.dumps({**failure_event,
+                        "build_attempt_id": attempt_context.get("build_attempt_id"),
+                        "revision": attempt_context.get("revision")},
+                        separators=(",", ":")) + "\n")
+                    handle.flush()
+            except OSError:
+                pass
         try:
             write_json_atomic(progress_path, early_progress)
         except OSError:
@@ -1931,11 +2016,15 @@ def build(args: argparse.Namespace) -> int:
         if not completed:
             started = now
             phase_event = {"event": "phase.started", "phase": name, "time_utc": utc,
-                           "elapsed_ms": round((now - attempt_started) * 1000, 3)}
+                           "elapsed_ms": round((now - attempt_started) * 1000, 3),
+                           "started_elapsed_ms": round((now - attempt_started) * 1000, 3),
+                           "accounting_scope": "inclusive_wall_interval"}
         else:
             duration_ms = round((now - (started or now)) * 1000, 3)
             phase_event = {"event": "phase.completed", "phase": name,
-                           "time_utc": utc, "duration_ms": duration_ms}
+                           "time_utc": utc, "duration_ms": duration_ms,
+                           "elapsed_ms": round((now - attempt_started) * 1000, 3),
+                           "accounting_scope": "inclusive_wall_interval"}
             fields["phase_duration_ms"] = duration_ms
         phase_event.update(fields)
         early_progress.update({
@@ -2671,28 +2760,22 @@ def build(args: argparse.Namespace) -> int:
                                           "dependency_check_ms": round(entry_ms, 3)})
                 continue
             skipped += 1
-            scan_rows.append({
-                "sequence": base_completed + skipped,
-                "path": item["path"],
-                "status": "skipped",
-                "seconds": 0.0,
-                "compile_ms": 0.0,
-                "dependency_check_ms": round(entry_ms, 3),
-                "queue_wait_ms": 0.0,
-                "check_started_utc": check_started_utc,
-                "submitted_utc": "",
-                "started_utc": check_started_utc,
-                "started_elapsed_ms": round(awaiting, 3),
-                "wall_time": utc_now(),
-                "elapsed_ms": round((time.monotonic() - progress.started_monotonic) * 1000.0, 3),
-                "build_attempt_id": progress.data.get("build_attempt_id"),
-                "source_generation": progress.data.get("source_generation"),
-                "generation": progress.data.get("generation"),
-                "revision": progress.data.get("revision"),
-                "progress_write_ms": 0.0,
-                "record_overhead_ms": 0.0,
-                "scan_phase": "object_cache_scan",
-            })
+            check_ended_utc = utc_now()
+            check_ended_elapsed_ms = round(
+                (time.monotonic() - progress.started_monotonic) * 1000.0, 3)
+            skip_row = cache_skipped_translation_unit(
+                source_path=source_path, object_path=str(obj),
+                dependency_check_ms=entry_ms,
+                check_started_utc=check_started_utc,
+                check_ended_utc=check_ended_utc,
+                started_elapsed_ms=awaiting,
+                ended_elapsed_ms=check_ended_elapsed_ms,
+                build_attempt_id=str(progress.data.get("build_attempt_id") or ""),
+                source_generation=progress.data.get("source_generation"),
+                generation=progress.data.get("generation"),
+                revision=str(progress.data.get("revision") or ""))
+            skip_row["sequence"] = base_completed + skipped
+            scan_rows.append(skip_row)
             if not quiet and (time.monotonic() - last_snapshot >= 0.25
                               or index == len(scan_list)):
                 progress.bulk_file_events(scan_rows)

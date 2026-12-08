@@ -2264,6 +2264,7 @@ void MapEditor::syncChunkPropertyFields()
         const AuthoredBlock* block = blockFor(ref);
         if (!block) return;
         material = block->material;
+        uv = block->uvScale;
     } else {
         const ChunkPart* part = chunkPartFor(ref);
         if (!part) return;
@@ -2659,6 +2660,25 @@ bool MapEditor::setSelectedChunkPartUvScale(float u, float v)
             "UV edit rejected because selection is empty", 0,
             {{"selection", ""}}, __FILE__, __LINE__, __func__);
         return false;
+    }
+    MapConfigRegistry& reg = MapConfigRegistry::instance();
+    if (mSelection.front().kind == EditorObjectKind::Block)
+    {
+        AuthoredBlock* block = reg.findBlockMutable(mSelection.front().id);
+        if (!block)
+            return false;
+        block->uvScale = glm::vec2(std::max(0.001f, u),
+                                   std::max(0.001f, v));
+        reg.markChanged();
+        rebuildAuthoredRenderGeometry();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.block-uv", block->id,
+            "authored block UV scale edited in the map editor", 0,
+            {{"block", block->id}, {"u", u}, {"v", v}},
+            __FILE__, __LINE__, __func__);
+        notify("uv scale applied to " + block->id);
+        return true;
     }
     ChunkPart* part = chunkPartFor(mSelection.front());
     AuthoredChunk* chunk = chunkFor(mSelection.front());

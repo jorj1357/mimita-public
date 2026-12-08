@@ -195,6 +195,40 @@ bool RpgProfileStore::setXp(int64_t value)
     return true;
 }
 
+bool RpgProfileStore::addGold(int64_t delta)
+{
+    if (delta <= 0) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_.gold > kMaxTestValue - delta) return false;
+    state_.gold += delta;
+    ++state_.revision;
+    return true;
+}
+
+bool RpgProfileStore::addXp(int64_t delta)
+{
+    if (delta <= 0) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_.xp > kMaxTestValue - delta) return false;
+    state_.xp += delta;
+    ++state_.revision;
+    return true;
+}
+
+bool RpgProfileStore::purchase(int64_t cost, const std::string& itemId)
+{
+    if (cost < 0 || cost > kMaxTestValue || !safeId(itemId)) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_.gold < cost) return false;
+    const auto owned = state_.items.find(itemId);
+    if (owned != state_.items.end() && owned->second > 0) return false;
+    if (state_.items.size() >= kMaxItems && owned == state_.items.end()) return false;
+    state_.gold -= cost;
+    state_.items[itemId] = 1;
+    ++state_.revision;
+    return true;
+}
+
 bool RpgProfileStore::setPlaytime(int64_t value)
 {
     if (value < 0 || value > kMaxTestValue) return false;
@@ -350,34 +384,47 @@ uint64_t RpgProfileStore::enqueueLoad()
     return id;
 }
 
+uint64_t RpgProfileStore::enqueueLoadOrSeed(const RpgProfileState& starter)
+{
+    if (starter.gold < 0 || starter.gold > kMaxTestValue ||
+        starter.xp < 0 || starter.xp > kMaxTestValue ||
+        starter.playtimeTicks < 0 || starter.playtimeTicks > kMaxTestValue ||
+        starter.items.size() > kMaxItems)
+        return 0;
+    for (const auto& [id, quantity] : starter.items) {
+        if (!safeId(id) || quantity <= 0 || quantity > kMaxTestValue) return 0;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (queue_.size() + completed_.size() + (active_ ? 1u : 0u) >= 256) return 0;
+    const std::string path = profilePath(worldId_, playerId_).string();
+    std::error_code existsError;
+    const bool exists = std::filesystem::exists(path, existsError);
+    const bool fresh = state_.revision == 0 && state_.gold == 0 &&
+                       state_.xp == 0 && state_.playtimeTicks == 0 &&
+                       state_.items.empty();
+    if (!exists && !existsError && fresh) {
+        state_ = starter;
+        state_.revision = 1;
+        const uint64_t id = nextOperationId_++;
+        queue_.push_back({OperationKind::Save, id, state_.revision, path, state_});
+        wake_.notify_one();
+        return id;
+    }
+
+    const uint64_t id = nextOperationId_++;
+    queue_.push_back({OperationKind::Load, id, state_.revision, path, {}});
+    wake_.notify_one();
+    return id;
+}
+
 std::deque<RpgProfileOperationResult> RpgProfileStore::takeResults()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     std::deque<RpgProfileOperationResult> results;
     while (!completed_.empty()) {
-        CompletedOperation completed = std::move(completed_.front());
+        results.push_back(std::move(completed_.front().result));
         completed_.pop_front();
-        if (completed.result.action == "load" && completed.result.success) {
-            const std::string activePath = profilePath(worldId_, playerId_).string();
-            if (state_.revision == completed.result.revision &&
-                completed.result.path == activePath) {
-                const uint64_t baseRevision = std::max(
-                    state_.revision, completed.loaded.revision);
-                if (baseRevision == std::numeric_limits<uint64_t>::max()) {
-                    completed.result.success = false;
-                    completed.result.message = "profile revision exhausted";
-                } else {
-                    completed.loaded.revision = baseRevision + 1;
-                    state_ = std::move(completed.loaded);
-                    completed.result.applied = true;
-                    completed.result.revision = state_.revision;
-                }
-            } else {
-                completed.result.success = false;
-                completed.result.message = "load superseded by local edits";
-            }
-        }
-        results.push_back(std::move(completed.result));
     }
     return results;
 }
@@ -412,6 +459,30 @@ void RpgProfileStore::workerLoop()
         } else {
             completed.result.success = loadProfile(operation.path, completed.loaded,
                                                    completed.result.message);
+            if (completed.result.success) {
+                // Apply the loaded profile on the worker thread so no render or
+                // fixed-tick path has to poll the result queue. A local edit
+                // made after the load was queued wins and supersedes the load.
+                std::lock_guard<std::mutex> lock(mutex_);
+                const std::string activePath = profilePath(worldId_, playerId_).string();
+                if (state_.revision == operation.revision &&
+                    operation.path == activePath) {
+                    const uint64_t baseRevision = std::max(
+                        state_.revision, completed.loaded.revision);
+                    if (baseRevision == std::numeric_limits<uint64_t>::max()) {
+                        completed.result.success = false;
+                        completed.result.message = "profile revision exhausted";
+                    } else {
+                        completed.loaded.revision = baseRevision + 1;
+                        state_ = std::move(completed.loaded);
+                        completed.result.applied = true;
+                        completed.result.revision = state_.revision;
+                    }
+                } else {
+                    completed.result.success = false;
+                    completed.result.message = "load superseded by local edits";
+                }
+            }
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);

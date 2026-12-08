@@ -71,6 +71,15 @@ struct VehicleCameraSettings
     float collisionResponseOutPerSec = 7.0f;
     float distanceResponsePerSec = 18.0f;
     float surfaceUpResponsePerSec = 12.0f;
+    // Surface-up smoothing is an angle rotation, not a component mix: two
+    // opposing support normals (floor -> ceiling) mix through zero and made the
+    // camera snap. The step cap bounds the per-frame rotation during a seam or
+    // support-normal switch.
+    float surfaceUpMaxStepDegPerSec = 120.0f;
+    // Airborne framing: keep roll locked to world up, but let the view pitch
+    // with the car so a flip reads as a flip. 0 = old fixed pitch.
+    float airPitchFollow = 0.35f;
+    float airPitchMaxDeg = 45.0f;
     bool keepCarInView = true;
     float minCarScreenMargin = 0.12f;
     // Presentation budget: the camera may follow the car, but its own motion
@@ -165,6 +174,13 @@ const VehicleCameraSettings& vehicleCameraSettings()
                 settings.surfaceUpResponsePerSec = readBounded(
                     "surfaceUpResponsePerSec",
                     settings.surfaceUpResponsePerSec, 0.1f, 60.0f);
+                settings.surfaceUpMaxStepDegPerSec = readBounded(
+                    "surfaceUpMaxStepDegPerSec",
+                    settings.surfaceUpMaxStepDegPerSec, 1.0f, 720.0f);
+                settings.airPitchFollow = readBounded(
+                    "airPitchFollow", settings.airPitchFollow, 0.0f, 1.0f);
+                settings.airPitchMaxDeg = readBounded(
+                    "airPitchMaxDeg", settings.airPitchMaxDeg, 0.0f, 89.0f);
                 settings.keepCarInView = root.value(
                     "keepCarInView", settings.keepCarInView);
                 settings.minCarScreenMargin = root.value(
@@ -431,6 +447,33 @@ static void logCameraState(const Camera& cam, uint32_t tick,
         (double)cam.yaw,(double)cam.pitch,(double)cam.roll,(double)cam.fov};
     e.tolerance = 0.001;
     StructuredLogger::instance().write(e);
+}
+
+// Rotate a unit vector toward another along the shortest arc, capped at `deg`.
+// `axisHint` only disambiguates the exact-antiparallel case (a support jump
+// from floor straight to ceiling); real transitions pass through the wall, so
+// the axis comes from the actual cross product.
+glm::vec3 rotateUnitToward(const glm::vec3& from, const glm::vec3& to,
+                           float deg, const glm::vec3& axisHint)
+{
+    const glm::vec3 a = glm::normalize(from);
+    const glm::vec3 b = glm::normalize(to);
+    const float dot = glm::clamp(glm::dot(a, b), -1.0f, 1.0f);
+    const float angle = glm::degrees(std::acos(dot));
+    if (angle < 1e-4f)
+        return b;
+    glm::vec3 axis = glm::cross(a, b);
+    if (glm::length(axis) < 1e-4f)
+    {
+        axis = glm::cross(a, axisHint);
+        if (glm::length(axis) < 1e-4f)
+            axis = glm::cross(a, glm::vec3(1.0f, 0.0f, 0.0f));
+        if (glm::length(axis) < 1e-4f)
+            axis = glm::cross(a, glm::vec3(0.0f, 1.0f, 0.0f));
+    }
+    axis = glm::normalize(axis);
+    const float step = glm::radians(glm::min(angle, std::max(0.0f, deg)));
+    return glm::normalize(glm::angleAxis(step, axis) * a);
 }
 
 void engineTickCamera(Engine& engine, float dt)
@@ -1319,6 +1362,41 @@ void engineTickCamera(Engine& engine, float dt)
         if (VehicleSystem::instance().localSeatWorld(seatPosition, seatForward)) {
             VehicleState* localVehicle = VehicleSystem::instance().find(
                 VehicleSystem::instance().localVehicleId());
+            // Support frame, computed once per frame. The airborne pitch follow
+            // needs to know whether the car is supported, and the camera up
+            // vector below needs the same support normal.
+            glm::vec3 targetUp(0.0f, 0.0f, 1.0f);
+            bool cameraSupported = false;
+            float carPitchDeg = 0.0f;
+            float airPitchAppliedDeg = 0.0f;
+            glm::vec3 carForwardAxis(1.0f, 0.0f, 0.0f);
+            if (localVehicle)
+            {
+                const PhysicalEntity* cameraChassis =
+                    PhysicalEntitySystem::instance().find(
+                        localVehicle->entityId);
+                if (cameraChassis)
+                {
+                    carForwardAxis = glm::normalize(
+                        cameraChassis->orientation *
+                        glm::vec3(1.0f, 0.0f, 0.0f));
+                    carPitchDeg = glm::degrees(std::asin(
+                        glm::clamp(carForwardAxis.z, -1.0f, 1.0f)));
+                    const glm::vec3 carUp = glm::normalize(
+                        cameraChassis->orientation *
+                        glm::vec3(0.0f, 0.0f, 1.0f));
+                    glm::vec3 contactNormal =
+                        localVehicle->lastWheelContactNormal;
+                    if (glm::length(contactNormal) < 1e-4f &&
+                        glm::length(cameraChassis->lastContactNormal) > 1e-4f)
+                        contactNormal = cameraChassis->lastContactNormal;
+                    cameraSupported = localVehicle->wheelMask != 0 ||
+                        cameraChassis->lastContactedWorld;
+                    if (cameraSupported)
+                        targetUp = glm::length(contactNormal) > 1e-4f
+                            ? glm::normalize(contactNormal) : carUp;
+                }
+            }
             if (localVehicle) {
                 // Vehicle camera owner. Presentation only: it never feeds back
                 // into the car controls, which stay car-local. Ball cam eases
@@ -1365,6 +1443,10 @@ void engineTickCamera(Engine& engine, float dt)
                           cam.distanceResponsePerSec},
                          {"surface_up_response_per_sec",
                           cam.surfaceUpResponsePerSec},
+                         {"surface_up_max_step_deg_s",
+                          cam.surfaceUpMaxStepDegPerSec},
+                         {"air_pitch_follow", cam.airPitchFollow},
+                         {"air_pitch_max_deg", cam.airPitchMaxDeg},
                          {"ball_cam_distance_m", cam.ballCamDistanceM},
                          {"ball_cam_height_m", cam.ballCamHeightM},
                          {"ball_cam_min_car_distance_m",
@@ -1460,6 +1542,18 @@ void engineTickCamera(Engine& engine, float dt)
                     targetPitch = cam.pitchDeg;
                     rate = cam.momentumRate;
                 }
+                // Airborne chase framing: keep roll world-locked (surface_up
+                // stays world up) but pitch the view with the car so a flip
+                // reads as a flip instead of a fixed horizon. Ball cam already
+                // tracks the ball in 3D, so it keeps its own aim.
+                if (!cameraSupported && localVehicle && !localVehicle->ballCam)
+                {
+                    airPitchAppliedDeg = std::clamp(
+                        cam.airPitchFollow * carPitchDeg,
+                        -cam.airPitchMaxDeg, cam.airPitchMaxDeg);
+                    targetPitch = std::clamp(
+                        targetPitch + airPitchAppliedDeg, -85.0f, 85.0f);
+                }
                 if (pad.lookBehind())
                     targetYaw += cam.lookBehindYawDeg;
 
@@ -1524,39 +1618,19 @@ void engineTickCamera(Engine& engine, float dt)
                 // Surface-relative camera frame. On the floor this stays world
                 // up. On a wall the support normal pushes the camera into the
                 // arena; on the ceiling it pushes down away from the ceiling.
-                // In the air, follow the car up but bias toward world up so an
-                // inverted flip does not make the chase view unusable.
-                glm::vec3 targetUp(0.0f, 0.0f, 1.0f);
-                bool cameraSupported = false;
-                if (localVehicle)
-                {
-                    const PhysicalEntity* chassis =
-                        PhysicalEntitySystem::instance().find(
-                            localVehicle->entityId);
-                    if (chassis)
-                    {
-                        const glm::vec3 carUp = glm::normalize(
-                            chassis->orientation * glm::vec3(0.0f, 0.0f, 1.0f));
-                        glm::vec3 contactNormal =
-                            localVehicle->lastWheelContactNormal;
-                        if (glm::length(contactNormal) < 1e-4f &&
-                            glm::length(chassis->lastContactNormal) > 1e-4f)
-                            contactNormal = chassis->lastContactNormal;
-                        cameraSupported = localVehicle->wheelMask != 0 ||
-                            chassis->lastContactedWorld;
-                        if (cameraSupported)
-                        {
-                            targetUp = glm::length(contactNormal) > 1e-4f
-                                ? glm::normalize(contactNormal) : carUp;
-                        }
-                        // In air, retain world up. Following 65% of car-up
-                        // rotated the chase view downward during flips.
-                    }
-                }
+                // The transition rotates along the real arc (never a component
+                // mix through zero) and the per-frame step is capped, so a
+                // support-normal switch cannot snap the view.
                 const float upBlend = 1.0f - std::exp(
                     -vehicleCam.surfaceUpResponsePerSec * dt);
-                sVehicleSurfaceUp = glm::normalize(glm::mix(
-                    sVehicleSurfaceUp, targetUp, upBlend));
+                const float upAngleDeg = glm::degrees(std::acos(glm::clamp(
+                    glm::dot(sVehicleSurfaceUp, targetUp), -1.0f, 1.0f)));
+                const float upMaxStepDeg =
+                    std::max(1.0f, vehicleCam.surfaceUpMaxStepDegPerSec) * dt;
+                const float upStepDeg =
+                    glm::min(upAngleDeg * upBlend, upMaxStepDeg);
+                sVehicleSurfaceUp = rotateUnitToward(
+                    sVehicleSurfaceUp, targetUp, upStepDeg, carForwardAxis);
 
                 // Rocket League stiffness: 1.0 is 1:1 (no trailing lag and no
                 // hidden spring), 0.5 trails three car lengths at top speed,
@@ -1641,6 +1715,7 @@ void engineTickCamera(Engine& engine, float dt)
                 static glm::vec3 sPrevCameraBudgetTarget{0.0f};
                 static float sCameraRelativeSpeed = 0.0f;
                 static bool sCameraBudgetInitialised = false;
+                static bool sCameraBudgetBypassed = false;
                 const glm::vec3 budgetTargetStep =
                     sVehicleCameraFollowTarget - sPrevCameraBudgetTarget;
                 if (!sCameraBudgetInitialised)
@@ -1649,6 +1724,7 @@ void engineTickCamera(Engine& engine, float dt)
                     sPrevCameraBudgetPos = camera.pos;
                     sPrevCameraBudgetTarget = sVehicleCameraFollowTarget;
                     sCameraRelativeSpeed = 0.0f;
+                    sCameraBudgetBypassed = false;
                 }
                 else if (!cameraLastCollisionHit() &&
                          glm::length(budgetTargetStep) < 2.0f)
@@ -1667,14 +1743,23 @@ void engineTickCamera(Engine& engine, float dt)
                     }
                     sCameraRelativeSpeed = glm::length(relativeStep) /
                         std::max(dt, 1e-5f);
+                    sCameraBudgetBypassed = false;
                     sPrevCameraBudgetPos = camera.pos;
                     sPrevCameraBudgetTarget = sVehicleCameraFollowTarget;
                 }
                 else
                 {
+                    // Collision or a teleport moved the camera outside the
+                    // budget. Report the motion that actually rendered instead
+                    // of claiming zero, so a watchdog can tell "budget ignored
+                    // for collision" from "camera did not move".
+                    const glm::vec3 cameraStep =
+                        camera.pos - sPrevCameraBudgetPos;
+                    sCameraRelativeSpeed = glm::length(
+                        cameraStep - budgetTargetStep) / std::max(dt, 1e-5f);
+                    sCameraBudgetBypassed = true;
                     sPrevCameraBudgetPos = camera.pos;
                     sPrevCameraBudgetTarget = sVehicleCameraFollowTarget;
-                    sCameraRelativeSpeed = 0.0f;
                 }
 
                 // Bounded presentation sample: 10 Hz is enough to see a whip
@@ -1733,6 +1818,18 @@ void engineTickCamera(Engine& engine, float dt)
                               vehicleCam.distanceResponsePerSec},
                              {"surface_up_response_per_sec",
                               vehicleCam.surfaceUpResponsePerSec},
+                             {"surface_up_max_step_deg_s",
+                              vehicleCam.surfaceUpMaxStepDegPerSec},
+                             {"air_pitch_follow", vehicleCam.airPitchFollow},
+                             {"air_pitch_max_deg", vehicleCam.airPitchMaxDeg},
+                             {"air_pitch_applied_deg", airPitchAppliedDeg},
+                             {"air_pitch_abs_deg", std::fabs(airPitchAppliedDeg)},
+                             {"car_pitch_deg", carPitchDeg},
+                             {"surface_up_from_world_up_deg",
+                              glm::degrees(std::acos(glm::clamp(
+                                  glm::dot(sVehicleSurfaceUp,
+                                           glm::vec3(0.0f, 0.0f, 1.0f)),
+                                  -1.0f, 1.0f)))},
                              {"supported", cameraSupported},
                              {"airborne", !cameraSupported},
                              {"fov_deg", activeFov},
@@ -1740,6 +1837,7 @@ void engineTickCamera(Engine& engine, float dt)
                              {"pitch_deg", camera.pitch},
                              {"linear_speed_mps", linearSpeed},
                              {"relative_speed_mps", sCameraRelativeSpeed},
+                             {"collision_budget_bypass", sCameraBudgetBypassed},
                              {"angular_speed_deg_s", angularSpeed},
                              {"max_relative_speed_mps",
                               vehicleCam.maxRelativeSpeedMps},

@@ -1201,6 +1201,22 @@
       "expect_gamemode": "vehicle_freeplay",
       "require_client_connection": true,
       "require_mode_start": false
+    },
+    "82": {
+      "name": "RPG - Grasslands",
+      "server_args": [
+        "--mode",
+        "rpg",
+        "--gamemode",
+        "rpg"
+      ],
+      "client_args": [],
+      "map": "grasslands",
+      "expect_map": "grasslands",
+      "expect_mode": "rpg",
+      "expect_gamemode": "rpg",
+      "require_client_connection": true,
+      "require_mode_start": true
     }
   }
 }

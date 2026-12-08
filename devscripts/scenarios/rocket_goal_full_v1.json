@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "id": "rocket_goal_full_v1",
+  "description": "Full-sphere goal crossing. The ball centre is placed at the goal centre x, so the whole sphere is past the goal-mouth plane and inside the mouth; arena.goal.detected must fire with full_sphere_crossing=true. Paired with rocket_goal_early_v1, which must not score.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "place_full",
+      "command": "ball_set",
+      "args": [
+        "-51.2",
+        "0",
+        "3.2",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "arena.goal.detected"
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "arena.goal.detected",
+      "field": "full_sphere_crossing",
+      "value": 1
+    },
+    {
+      "type": "event_field_all_between",
+      "event": "arena.goal.detected",
+      "field": "ball_radius_m",
+      "min": 0.9,
+      "max": 0.92
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "A ball whose whole sphere has crossed the goal-mouth plane scores exactly once, with full_sphere_crossing=true and the ball radius recorded. A ball that is merely near the goal does not score (rocket_goal_early_v1)."
+}

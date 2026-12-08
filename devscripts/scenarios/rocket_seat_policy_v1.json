@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "id": "rocket_seat_policy_v1",
+  "description": "Effective seat policy. In Rocket League freeplay the in-world 'press F' prompt must be off by default, while entering and exiting cars stays allowed. The scenario exits, re-enters through the same code path as the F key, and requires the policy event to report prompt off plus a real seat entry.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
+  ],
+  "steps": [
+    {
+      "id": "exit",
+      "command": "vehicle_exit",
+      "args": [],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "enter_attempt",
+      "command": "vehicle_seat_enter",
+      "args": [],
+      "delay_ms_after": 900
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.seat.policy"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "vehicle.seat.policy",
+      "field": "exit_prompt",
+      "value": 0
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "vehicle.seat.policy",
+      "field": "manual_seat_enter",
+      "value": 1
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "vehicle.seat.policy",
+      "field": "blocked",
+      "value": 0
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "vehicle.seat.entered",
+      "value": 1
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "The RL profile reports exit_prompt=false and manual_seat_enter=true, the pilot exits and re-enters through the same path as the F key, and a seat entry is recorded. The popup is off without disabling car entry/exit."
+}

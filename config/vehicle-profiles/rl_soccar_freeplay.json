@@ -18,7 +18,8 @@
   "description": "Rocket League reference physics, free play (unlimited boost). Data only; the shared vehicle solver applies these as forces, impulses and per-axis torques.",
   "source": "rlbot-wiki+smish+rocketsim",
   "rocketsimModel": true,
-  "exitPrompt": true,
+  "exitPrompt": false,
+  "manualSeatEnter": true,
   "gravityMps2": 6.5,
 
   "transmission": {

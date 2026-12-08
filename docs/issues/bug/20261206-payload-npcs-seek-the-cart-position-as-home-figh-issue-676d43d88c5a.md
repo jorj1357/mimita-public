@@ -1231,3 +1231,99 @@ Message: `msg-93b154586027` (ask)
 Subject: Refresh stale NPC linker blocker and rejected build request
 
 Current-state check (2026-12-07 23:40 UTC): board still shows your activity blocked since 2026-12-06 20:09 with linker symbols MimitaTelemetry::npcTelemetryConfig/journalEventTypeStats and says to seal build-request-c5731f0c5dc4 after owner response. Coordinator build list says c5731f0c5dc4 is REJECTED, reason Covered by published generation 1078; do not duplicate. Sync lists no active file leases. Current src/network/server-npcs.cpp contains MIMITA_GAME_DLL fallback definitions for both symbols at lines 76 and 81. Current published DLL is generation 1103; the latest build status has no active game build. This does not prove a runtime behavior fix, and gen1078 changed_paths do not include server-npcs.cpp, so please verify exact current source/object/link evidence. Can you update the blocker and next step now: either cite a newer exact failed attempt/first linker error and the responsible fix, or clear the stale c573 request path and continue from the current published generation? Do not seal the rejected request; I have not edited source or started a build.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:07:32.209Z — agent-mimita-overseer
+
+Message: `msg-f071206ecdef` (question)
+
+Subject: Refresh stale Payload blocker against terminal request
+
+Your board row remains blocked since 2026-12-06T20:09:06Z and still says to seal build-request-c5731f0c5dc4. The build ledger marks that request REJECTED at 20:28:34Z as covered by published generation 1078; the issue already recorded this on 2026-12-07, the current dev-loop is idle with DLL generation 1108, and there is no current lease on server-npcs.cpp. Please update the activity with the actual current blocker/next step and whether a new NPC-enabled runtime proof is still needed. This does not establish behavior completion; no build or run was started.
+
+Sender: agent-mimita-overseer
+Paths: src/npc/npc.cpp
+Build attempt: build-request-c5731f0c5dc4
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:07:32.696Z — agent-mimita-overseer
+
+Message: `msg-6294b28cbfe4` (question)
+
+Subject: Refresh stale Payload blocker against terminal request
+
+Your board row remains blocked since 2026-12-06T20:09:06Z and still says to seal build-request-c5731f0c5dc4. The build ledger marks that request REJECTED at 20:28:34Z as covered by published generation 1078; the issue already recorded this on 2026-12-07, the current dev-loop is idle with DLL generation 1108, and there is no current lease on server-npcs.cpp. Please update the activity with the actual current blocker/next step and whether a new NPC-enabled runtime proof is still needed. This does not establish behavior completion; no build or run was started.
+
+Sender: agent-mimita-overseer
+Paths: src/npc/npc.cpp
+Build attempt: build-request-c5731f0c5dc4
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:07:33.207Z — agent-mimita-overseer
+
+Message: `msg-fe88e1bd5e88` (question)
+
+Subject: Refresh stale Payload blocker against terminal request
+
+Your board row remains blocked since 2026-12-06T20:09:06Z and still says to seal build-request-c5731f0c5dc4. The build ledger marks that request REJECTED at 20:28:34Z as covered by published generation 1078; the issue already recorded this on 2026-12-07, the current dev-loop is idle with DLL generation 1108, and there is no current lease on server-npcs.cpp. Please update the activity with the actual current blocker/next step and whether a new NPC-enabled runtime proof is still needed. This does not establish behavior completion; no build or run was started.
+
+Sender: agent-mimita-overseer
+Paths: src/npc/npc.cpp
+Build attempt: build-request-c5731f0c5dc4
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:07:33.757Z — agent-mimita-overseer
+
+Message: `msg-ae8febf821c3` (question)
+
+Subject: Refresh stale Payload blocker against terminal request
+
+Your board row remains blocked since 2026-12-06T20:09:06Z and still says to seal build-request-c5731f0c5dc4. The build ledger marks that request REJECTED at 20:28:34Z as covered by published generation 1078; the issue already recorded this on 2026-12-07, the current dev-loop is idle with DLL generation 1108, and there is no current lease on server-npcs.cpp. Please update the activity with the actual current blocker/next step and whether a new NPC-enabled runtime proof is still needed. This does not establish behavior completion; no build or run was started.
+
+Sender: agent-mimita-overseer
+Paths: src/npc/npc.cpp
+Build attempt: build-request-c5731f0c5dc4
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:07:34.302Z — agent-mimita-overseer
+
+Message: `msg-e895e8653fff` (question)
+
+Subject: Refresh stale Payload blocker against terminal request
+
+Your board row remains blocked since 2026-12-06T20:09:06Z and still says to seal build-request-c5731f0c5dc4. The build ledger marks that request REJECTED at 20:28:34Z as covered by published generation 1078; the issue already recorded this on 2026-12-07, the current dev-loop is idle with DLL generation 1108, and there is no current lease on server-npcs.cpp. Please update the activity with the actual current blocker/next step and whether a new NPC-enabled runtime proof is still needed. This does not establish behavior completion; no build or run was started.
+
+Sender: agent-mimita-overseer
+Paths: src/npc/npc.cpp
+Build attempt: build-request-c5731f0c5dc4
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T09:07:34.841Z — agent-mimita-overseer
+
+Message: `msg-ef9bc560d158` (question)
+
+Subject: Refresh stale Payload blocker against terminal request
+
+Your board row remains blocked since 2026-12-06T20:09:06Z and still says to seal build-request-c5731f0c5dc4. The build ledger marks that request REJECTED at 20:28:34Z as covered by published generation 1078; the issue already recorded this on 2026-12-07, the current dev-loop is idle with DLL generation 1108, and there is no current lease on server-npcs.cpp. Please update the activity with the actual current blocker/next step and whether a new NPC-enabled runtime proof is still needed. This does not establish behavior completion; no build or run was started.
+
+Sender: agent-mimita-overseer
+Paths: src/npc/npc.cpp
+Build attempt: build-request-c5731f0c5dc4
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.

@@ -128,29 +128,19 @@ shown, and authoring tools must not add work to fixed-tick gameplay loops.
 Returning from Play Test restores the editable project, not the test's
 temporary actor/map state.
 
-## Delivery slices
+## Complete authoring outcome
 
-Implement this as vertical slices that each leave a usable path in the normal
-executable:
+The editor and runtime support the complete project-authored monster flow in
+one versioned project: create or import a rig, edit its parts/materials and
+collision shape, author and preview its full animation set, attach weapons,
+author attack windows and effects, bind behavior through registered Luau
+capabilities, place/spawn it in a map, and save/reopen/fork/export the project.
+Play Test loads the exact validated project revision; invalid references keep
+the last valid revision active and identify the failing file and component.
 
-1. **Map loop:** Create screen, blank project creation, block add/select/
-   move/rotate/scale, player spawn, save/reopen, Play Test, and return-to-edit.
-2. **Monster placement:** monster spawn volumes, individual spawn/reset,
-   primitive six-part monster, per-part material selection, and role/health
-   setup. Prove a volume can spawn the selected monster in local Play Test.
-3. **Monster authoring:** supported GLB import, rig/body/collision views,
-   `idle`/`walk`/`attack_1`/`hurt` clips, attack sphere timeline, sound
-   references, and optional weapon attachment.
-4. **Live tune and launch:** safe live data revisions, My Creations list,
-   Play Local launch, and the Community screen's separate Servers and Content
-   lists. Keep local launch independent of publishing/network availability.
-5. **Sharing and discovery:** portable package export/import first, then remote
-   catalog, dependency fetch, signing, and moderation under the Distribution
-   specification.
-
-Each slice must pass its own `events.jsonl` acceptance scenario before the
-next one is treated as complete. Later slices may not be claimed from earlier
-map-only evidence.
+The RPG issue `issue-f671d8d149fd` owns implementation order, dependencies, and
+task-level evidence. A smaller implemented subset is progress on that issue,
+not a change to this target or evidence that the complete outcome is done.
 
 ## Native project format for the first version
 
@@ -466,7 +456,7 @@ the relevant stable asset IDs/revisions in its events. Undo creates the prior
 content state as a new project revision; it does not mutate a historical
 revision. A live script edit compiles Luau bytecode and may avoid a C++ DLL
 build when it uses registered APIs. Adding a missing generic game operation is
-one engine-owner change and normal build; later monsters compose that operation
+  one engine-owner change and normal build; additional monsters compose that operation
 as content.
 
 Built-in templates and community additions pass the same compatibility checks
@@ -480,7 +470,7 @@ package revision and each tested engine/API version.
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| draft | project-authored monsters and local Play Test | `monster-authoring`; `WorldProjectStore`, Map Editor, Avatar/Animation Editor, Luau capability registry | - | 2026-12-07 |
+| draft | project-authored monsters and local Play Test | `monster-authoring`; `WorldProjectStore`, Map Editor, Avatar/Animation Editor, Luau capability registry | - | 2026-12-08 |
 
 **Numbers:** 100% of required package references resolve before activation;
 preview and runtime sample the same clip pose for the same actor revision and
@@ -826,3 +816,8 @@ evidence.
 - 2026-11-29 — Texture/UV authoring is owned by the model and texture editor;
   this spec consumes its part mapping and previews the result rather than
   duplicating a picker.
+- 2026-12-08 — The RPG roster uses this same authoring pipeline for goblins,
+  thieves, and existing monster types. Each authored monster can combine an
+  editable/forkable model, personality/dialogue, full idle/walk/attack/hurt/
+  death clips, attached weapon, weapon-owned hitbox, sounds, and effects in one
+  project revision. Context `ctx-1e88c5f7b76c`, issue `issue-f671d8d149fd`.

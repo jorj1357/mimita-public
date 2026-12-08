@@ -1411,6 +1411,7 @@ are extended rather than duplicated.
 | Event | Required fields | Proves |
 |---|---|---|
 | `map-editor.scene.applied` | map_id, project_id, block_count, chunk_count, rendered_block_count, rendered_chunk_count, empty_chunk_count, hidden_count, render_revision, collision_triangles, revision, result | every authored block/chunk reached the renderer; empty chunks are represented |
+| `map-editor.goal_volume.applied` | map_id, goal_id, team, center, half_extents, facing, enabled, revision, render_revision, result | the authored Vehicle Arena scoring volume is visible and its overlay matches the goal record |
 | `map-editor.object.deleted` | map_id, project_id, kind, id, chunk_id, part_count, connector_count, spawn_count, revision, saved_revision, result | Delete/X/Ctrl+X removed the selected chunk/part/block and persisted |
 | `map-editor.chunk.visibility.applied` | map_id, project_id, kind, id, visible, revision, result | visibility applied |
 | `map-editor.chunk.placement.applied` | map_id, chunk_id, origin_m, yaw_deg, bounds_min_m, bounds_max_m, render_revision, collision_triangles, result | chunk placed/rendered |
@@ -1678,3 +1679,15 @@ Animation Editor retains its own controls. Rationale: source had the numbered
 toolbar and key handler only inside the animation-editor-open branch; general
 map-object transforms had no corresponding numeric mode selector. The previous
 spec required direct shortcuts but did not record these exact bindings.
+
+Decision log (2026-12-08, user context `ctx-acaa88771f13`, issue
+`issue-76c1a6c2ff82`): expose Vehicle Arena goal scoring volumes as selectable
+Map Editor overlays and allow their authored team, center, dimensions, facing,
+and enabled state to be edited and saved. The overlay and server scoring use
+the same goal record; it is not a second collision or rendering authority.
+`map-editor.goal_volume.applied` proves the overlay reached the editor scene;
+`map-editor.transform.committed` with `kind=goal_volume` proves the edit;
+save/reopen must preserve the goal fields exactly, and `arena.goal.detected`
+continues to prove scoring. A missing/stale overlay or differing saved/scoring
+values fails. This is an authoring requirement; runtime support is not yet
+verified.
