@@ -52,6 +52,71 @@ model thinking time: internal inference duration is recorded only when the
 platform exposes a reliable measurement. Use the phase data to find and remove
 avoidable work over time.
 
+## Issue work clocks and two completion levels
+
+An issue may represent an idea long before implementation begins. Preserve
+`idea_created_utc` separately from `ready_for_work_utc` and
+`first_intentional_work_utc`. The delivery work clock starts when a person or
+agent begins purposeful issue work, including planning, specification,
+investigation, or editing. Merely creating, reading, claiming, or assigning an
+issue does not start this clock. The first transition into a purposeful issue
+phase records it once; later activations do not reset it.
+
+Track two independent endpoints:
+
+- **Level 1 (`runtime_proven`)**: all required runtime proof predicates and
+  required regression checks for the issue pass on the exact pinned artifact
+  and run. Store `level1_proven_utc`, build/generation/run identities, journal
+  references, and regression result references. A build success alone cannot
+  satisfy Level 1.
+- **Level 2 (`human_accepted`)**: Level 1 evidence plus a human records
+  acceptance of the same observed result. Store `human_accepted_utc`, human
+  reviewer identity, and the accepted artifact/run. A Level 1 issue without
+  human acceptance remains in the human-review queue; it is not silently
+  treated as Level 2.
+
+The current coordination CLI records the caller and supplied reviewer name but
+does not authenticate a human identity. Agents must never submit Level 2 for
+themselves; they present the review queue and wait for an explicit user action.
+Until the caller is authenticated by a trusted UI/session, Level 2 is an
+auditable acceptance claim, not cryptographic proof of who accepted it.
+
+Report `idea_to_work_start_ms`, `ready_to_work_start_ms`,
+`work_start_to_level1_ms`, `idea_to_level1_ms`, `work_start_to_level2_ms`, and
+`idea_to_level2_ms` independently. A missing milestone is pending/unknown, not
+zero. Keep issue age, active agent effort, external wait, and wall-clock
+delivery latency as separate measures. Parallel agents may have overlapping
+effort intervals; do not sum overlapping wall intervals and label the result
+elapsed time.
+
+## Millisecond interval accounting
+
+Every lifecycle transition is an append-only event with a stable event ID,
+issue/task/agent identity, stage name, status/result, canonical UTC ISO 8601
+timestamp, and monotonic elapsed milliseconds when measured in one process.
+Store new UTC timestamps to millisecond precision (or better when available).
+Use a monotonic clock for within-process durations and UTC timestamps for
+cross-session, restart, and long-lived issue spans. Record the clock/process
+identity needed to interpret each monotonic interval. Do not subtract monotonic
+values across process restarts.
+
+From `first_intentional_work_utc` to Level 1, assign elapsed intervals to named
+stages such as planning, editing, review, build queue, build, test queue, test,
+blocked, waiting for an owner, and runtime investigation. Between activations,
+the issue ledger must show its persisted waiting/blocked/review state rather
+than leaving an unexplained gap. Each closed interval records start, end, and
+`duration_ms`; open intervals are visible as open and compute elapsed duration
+from the current clock. Use stage boundaries to account for elapsed time at
+millisecond resolution; do not emit one event per millisecond. If clock
+correction, missing events, machine downtime, or telemetry failure prevents
+reliable allocation, expose the interval as `unknown` with its bounds and
+reason. Never invent precision beyond the clock source.
+
+The issue timeline exposes idea, readiness, first purposeful work, stage
+changes, Level 1 proof, and Level 2 human acceptance as separate events. The
+review queue lists issues with Level 1 proof whose Level 2 acceptance is
+pending, together with the exact artifact/run and remaining human check.
+
 ## Change classes
 
 Measure classes separately so an unavoidable cold link is not hidden inside a
@@ -184,3 +249,20 @@ See [agent self-improvement](agent-self-improvement.md).
   pending without using a stale unpinned executable.
 - The spec contains a measured budget and outlier rule, not a zero-second
   promise.
+- A new issue has separate idea, ready, first-work, Level 1, and Level 2
+  timestamps; planning counts as purposeful work while issue creation/claiming
+  alone does not.
+- Level 1 requires pinned runtime predicates and regression checks; Level 2
+  records explicit human acceptance of that same result and appears in the
+  review queue until accepted.
+- Agents do not record their own Level 2 acceptance; the recorded reviewer
+  identity is clearly labeled as unauthenticated by the current CLI.
+- Lifecycle reports expose stage intervals in integer milliseconds and every
+  unallocated interval as unknown with a reason; effort, waits, and wall-clock
+  latency remain distinct.
+
+## Decision log
+
+| Date | Decision | Rationale | Context | Agreed by |
+|---|---|---|---|---|
+| 2026-12-07 | Start the delivery work clock on the first purposeful issue phase; report Level 1 runtime/regression proof and Level 2 human acceptance separately | Preserves time spent planning, measures automation progress before human review, and creates an explicit review queue | User clarification in this session; issue-136d4553ff92 | human |

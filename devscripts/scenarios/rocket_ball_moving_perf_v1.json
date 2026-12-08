@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "rocket_ball_moving_perf_v1",
+  "description": "Visible ball-moving performance measurement. Launch mode 73 kicks the ball at 12 m/s and the car drives through the same route. performance.frame-slice and PERFORMANCE_SPIKE identify the render/physics owner while the ball is awake; this is a measurement scenario, not a feel acceptance.",
+  "launch": {
+    "launch_mode": 73,
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "drive_1",
+      "command": "vehicle_input",
+      "args": ["local", "0.8", "0", "0.2", "1", "0"],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "drive_2",
+      "command": "vehicle_input",
+      "args": ["local", "0.8", "0", "-0.3", "1", "0"],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "coast",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 1200
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "physics.ball.world"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "Measurement only: a visible client runs with an awake moving ball and records frame slices plus sphere-world candidate/tested counts. No FPS threshold is claimed by this scenario."
+}

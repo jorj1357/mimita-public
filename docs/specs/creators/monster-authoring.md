@@ -419,6 +419,92 @@ Adding a new document type or field requires a versioned schema and a clear
 runtime owner. Do not copy textures, sounds, movement values, attack logic, or
 animation clips into the map when a stable asset or definition reference works.
 
+## One monster across Map Editor, Animation Editor, weapon authoring, and Luau
+
+These tools are views over one world project and its versioned dependency graph.
+The monster keeps stable IDs for its avatar/rig, clips, attacks, weapon,
+materials, sounds, behavior script, and actor preset. Each item remains in the
+file and runtime owner from the table above. A map stores a monster ID or spawn
+pool reference; it never embeds a second copy of the monster definition.
+
+The editor handoff works as one loop:
+
+1. **Map Editor selects the project context.** Create/open the project, place a
+   player spawn and the monster's individual preview or bounded spawn volume,
+   then choose the monster ID to edit. Map editing owns placement and map
+   environment; it does not clone monster rig, attack, or weapon data.
+2. **Monster/Avatar Editor edits the actor package.** Import or create its rig,
+   map parts, set origin and attachments, materials, collision, and the actor
+   preset. Missing optional clips use the documented fallback and are shown as
+   missing; they are never represented as authored.
+3. **Animation Editor edits clip and weapon pose.** Select the same monster and
+   clip, orbit the preview camera, scrub/step each fixed tick, edit limb and
+   weapon attachment poses, keyframes and interpolation, then save the clip
+   revision to its owning project asset. Attack animation is presentation; it
+   does not turn damage on by itself.
+4. **Attack authoring binds gameplay to that pose.** In the attack timeline,
+   select the same clip and weapon/attachment IDs, author windup/active/recovery
+   and per-tick hit shapes, then bind the shared damage/effect definition and
+   sound markers. The server combat owner consumes the saved attack definition
+   and uses the same fixed-tick pose evaluator. A weapon model or animation
+   marker cannot independently apply damage.
+5. **Luau Code Editor connects behavior.** A server script references the
+   stable monster, attack, weapon, and spawn IDs. It reacts to bounded gameplay
+   events and requests registered actor/navigation/combat/profile operations.
+   It does not copy numeric tuning or write health, collision, damage, or
+   rewards. Client scripts may request presentation such as sound or VFX only.
+6. **Validate and Play Test the complete revision.** Save stages the project's
+   dependency closure (including JSON, clips, weapon/effect data, scripts, and
+   referenced assets). Validation either accepts the whole candidate or leaves
+   the last valid revision active and names the broken reference. Play Test
+   loads the exact accepted revision into the local authoritative server. The
+   creator can return to the same project, edit any owner view, save, and test
+   again without restarting the process.
+
+Every editor reports the same `project_id` and `project_revision` and includes
+the relevant stable asset IDs/revisions in its events. Undo creates the prior
+content state as a new project revision; it does not mutate a historical
+revision. A live script edit compiles Luau bytecode and may avoid a C++ DLL
+build when it uses registered APIs. Adding a missing generic game operation is
+one engine-owner change and normal build; later monsters compose that operation
+as content.
+
+Built-in templates and community additions pass the same compatibility checks
+before shared play: manifest/API version, rig parts and clip channels, weapon
+attachment, attack references, effect/sound/model/texture dependencies, and
+script capabilities. A package that fails one check cannot partially replace
+the current project revision. The community test report identifies the
+package revision and each tested engine/API version.
+
+### R-MONSTER-EDITOR-PIPELINE-01 — All editor views resolve to one playable revision
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | project-authored monsters and local Play Test | `monster-authoring`; `WorldProjectStore`, Map Editor, Avatar/Animation Editor, Luau capability registry | - | 2026-12-07 |
+
+**Numbers:** 100% of required package references resolve before activation;
+preview and runtime sample the same clip pose for the same actor revision and
+tick; every active attack tick matches the saved hit-shape track; an invalid
+dependency applies zero fields from the candidate; content-only edits using
+existing capabilities do not trigger a C++ DLL build.
+
+**Good events:** `monster.ready`, `monster.preview.spawned`,
+`anim.editor.override.saved`, `monster.attack.definition.loaded`,
+`monster.attack.hit`, `monster.tuning.applied`, `map-editor.spawn-volume.applied`,
+`code_editor.live_reload.applied`, and `monster.saved` identify the same
+`project_id`/revision and stable component IDs across the creator loop.
+
+**Bad events:** `monster.asset.missing`, `monster.rig.rejected`,
+`monster.live_apply.rejected`, `monster.attack.invalid`, and
+`code_editor.live_reload.rejected` identify the failing component and preserve
+the last valid revision. An authority attempt from Lua never changes gameplay.
+
+**Falsifier:** an editor changes an unversioned copy; the animation preview
+differs from runtime at the same tick/revision; an animation marker alone
+causes a hit; a script changes protected state or calls an unregistered API; a
+partial package becomes active; or content-only edits using existing APIs
+require a C++ build or process restart.
+
 ## Monster authoring workflow
 
 1. **Create/import avatar.** Import a supported multipart model, map mesh nodes
@@ -724,6 +810,12 @@ evidence.
 - [Procedural Infinite World and XXITY](../procedural-infinite-world/procedural-infinite-world.md)
 
 ## Decision log
+
+- 2026-12-07 — Connect Map Editor, Monster/Avatar Editor, Animation Editor,
+  weapon/attack authoring, and Luau through one versioned project dependency
+  graph. Editors own distinct views and files, while validation and Play Test
+  consume one complete revision; simulation/damage authority remains in shared
+  C++ owners. Context `ctx-4e793ac1e736`, RPG tracker `issue-f671d8d149fd`.
 
 - 2026-11-29 — The in-game monster path is end-to-end: model import and
   part/collision mapping (`model-and-texture-editor.md`), clips and transport

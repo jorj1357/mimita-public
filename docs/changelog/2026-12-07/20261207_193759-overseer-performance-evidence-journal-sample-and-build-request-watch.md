@@ -25,41 +25,40 @@
 
 # Pre-existing changes
 
-- Exact status output:
-- Files not created or modified by this session:
+- The shared checkout already contained many concurrent source, config, spec, test, issue, and changelog changes. The generated status/build snapshot below is not an ownership claim; this session changed no source/config/build inputs.
+- This session appended issue-linked oversight evidence through coordinator messages only; no live process was started, stopped, adopted, or relaunched.
 
 # Requested behavior
 
+Continue the MiMITA overseer watch: investigate the claimed Pipes hitch/performance improvement from pinned changelogs and runtime evidence, route useful recurring journal/coordinator evidence, and keep build/runtime ownership safe.
+
 # Decision record (required for every source or config change)
 
-Repeat this block once per change. A source or config change with no rejected
-alternative or no falsifiable check is incomplete.
-
-## Change: <one line>
-- Problem and observed evidence (run/issue link):
+## Change: Evidence review and issue-linked handoffs; no source/config change
+- Problem and observed evidence (run/issue link): the new Pipes report shows projectile phase cost 7.6 to 1.04 ms/tick across non-isolated runs and explicitly says no GPU offload was found; a fresh RL Free Play run accumulated 3,528,809,900 client/server journal bytes; an old approved build request remains listed while dev-loop reports game-build idle.
 - Options considered:
-  1. <option> - rejected because <reason or measurement>
-  2. <option> - chosen
-- Why this option:
-- Falsifiable check (event or metric that proves it worked):
-- Rollback:
+  1. Claim the projectile change, GPU work, or PC restart definitively caused the smoother feel - rejected because attribution is not isolated: the measured candidate bundled changes and the user's exact session is not pinned.
+  2. Chosen: preserve measured facts and unknowns, notify existing owners, and request controlled evidence through their current issues.
+- Why this option: it advances the user's hypothesis and reliability work without changing shared code, disturbing the live run, or bypassing the one-builder rule.
+- Falsifiable check (event or metric that proves it worked): the existing issues now contain the new evidence/owner handoffs; a future one-variable Payload A/B must pin identical workload/artifacts and compare projectile and tick distributions while preserving behavior. This session claims no A/B or performance pass.
+- Rollback: issue discussions are append-only; correct a mistaken measurement with a dated follow-up. No source/config/runtime state changed.
 
 # Specification alignment
 
-- Current specification paths:
-- Exact requirements:
-- Why the change follows the specification:
-- Conflicts or decisions:
+- Current specification paths: `docs/specs/performance/performance.md`; `docs/specs/performance/server-tick-budget.md`; `docs/specs/performance/perf-report-overlay.md`; `docs/workflows/measurement-hypothesis-driven-improvement.md`.
+- Exact requirements: client frame and server tick acceptance are separate; missing or invalid evidence is not a pass; performance hypotheses require pinned matched measurements; root dev-loop remains the only build authority.
+- Why the change follows the specification: the review distinguishes correlated cost reduction from isolated causality, reports the live run identity and journal sizes, and routes build status to its owner without starting work.
+- Conflicts or decisions: a one-variable A/B remains unperformed; the current live Rocket League Free Play run cannot substitute for the Payload projectile workload; approved build request `build-request-8a7cf301874f` remains pending owner clarification.
 
 # Exact implementation changes
 
-## File: `path/to/file`
+## Files: existing issue threads
 
-- Lines/functions/headings:
-- Old content or behavior:
-- New content or behavior:
-- Reason:
-- Why unrelated behavior is preserved:
+- Lines/functions/headings: appended issue-linked messages to `issue-2be3a893dc5e` (projectile A/B next step), `issue-3f776ce60511` (fresh 3.53 GB run sample), `issue-91e3384b219b` (intermittent board lock sample), and `issue-433863e8495b` (stale approved request clarification).
+- Old content or behavior: these issues lacked this activation's evidence and owner handoffs.
+- New content or behavior: each thread now includes direct observations, what they prove, unknowns, and a concrete next step.
+- Reason: preserve operational evidence where the responsible owners already track the work.
+- Why unrelated behavior is preserved: no source, config, specification, or process state was changed.
 
 # Changed files and reverse steps
 

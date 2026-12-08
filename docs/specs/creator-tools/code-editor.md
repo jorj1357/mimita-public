@@ -33,6 +33,9 @@ VSCode or Roblox Studio feature.
 | Event | When | Required fields | Proves |
 |---|---|---|---|
 | `code_editor.workspace.opened` | A world project opens in the in-game editor | `pid`, `world_id`, `project_revision`, `script_count` | The workspace is inside the identified game process |
+| `code_editor.workspace.folder_revealed` | The creator opens or reveals project files | `world_id`, `project_revision`, `action` (`open_folder`/`open_in_vscode`), `shown_in_explorer`, `workspace_layout` | The editable folder is discoverable in the selected tool |
+| `code_editor.external_change.detected` | A project file changes outside MiMITA and the watcher sees its new hash | `world_id`, `relative_path`, `old_hash`, `new_hash`, `change_source` | External edits enter the same project revision path |
+| `code_editor.external_change.applied` | An external edit validates and updates the open preview | `world_id`, `relative_path`, `source_hash`, `preview_revision`, `apply_latency_ms` | The running editor preview reflects the saved file |
 | `code_editor.script.saved` | A script revision passes syntax and manifest validation | `world_id`, `script_id`, `revision`, `source_hash`, `api_version`, `capabilities` | The saved script is versioned and its authority is explicit |
 | `code_editor.script.diagnostic` | An editor diagnostic is produced | `world_id`, `script_id`, `source_hash`, `severity`, `code`, `line`, `column` | Errors point to the actual source revision and location |
 | `code_editor.world.play_started` | The edited project starts a test session | `world_id`, `project_revision`, `script_hashes`, `run_id` | Playtest uses the visible project revision |
@@ -63,6 +66,7 @@ VSCode or Roblox Studio feature.
 | `code_editor.scratchpad.layout_invalid` | A validly parsed scratchpad layout omits a required presentation element or its required text/geometry | `pid`, `buffer_id`, `layout_path`, `missing_elements` | The scratchpad draws no feature-specific fallback GUI; fixing the JSON layout can restore it live |
 | `code_editor.script.document.rejected` | A script document path, id, encoding, size, or revision is invalid | `world_id`, `script_id`, `source_hash`, `phase`, `reason`, `active_revision` | Invalid data cannot replace the last valid document |
 | `code_editor.script.package.rejected` | Import/export detects a missing or mismatched script blob/hash | `world_id`, `project_revision`, `script_id`, `expected_hash`, `actual_hash`, `reason` | Corrupt or incomplete script content is not silently accepted |
+| `code_editor.external_change.rejected` | An external project edit fails path, parse, capability, or asset validation | `world_id`, `relative_path`, `reason`, `active_hash` | The last valid project and preview remain usable |
 
 ### Accuracy indicators
 
@@ -174,6 +178,51 @@ manifest. Acceptance requires one pinned MiMITA client to open a saved
 document, edit and save it, then reopen or check it out and match source hash
 and project head without restarting the EXE. A stale-head attempt must leave
 the editor dirty and the current project head unchanged.
+
+### P0.4 — One editable project folder for MiMITA and VS Code
+
+The in-game **Create** action creates and opens a project in Map Editor.
+**Save** commits a validated project version through `WorldProjectStore`.
+**Open Folder** reveals the project's editable working folder in Windows
+Explorer and shows its full path. **Open in VS Code** launches VS Code for that
+same folder when installed; otherwise the editor still reveals the folder so it
+can be opened manually. VS Code is not a runtime dependency and does not become
+a second project writer.
+
+The creator-facing folder layout is owned by
+`docs/specs/world-projects/world-projects.md`. It contains `map.json`,
+`project.json` (the project manifest), `assets/`, and `scripts/`. Immutable,
+content-addressed versions remain managed by `WorldProjectStore`. External
+file changes are validated and imported through that store before they affect
+the preview or a saved revision. Paths must stay inside the selected project.
+Invalid JSON, script metadata, or assets leave the active revision unchanged
+and report the relative path and reason.
+
+For `.luau` source edits, an OS file-change notification queues the changed
+document. MiMITA waits for an atomic save to finish, reads and hashes the
+complete file, validates its path and metadata, compiles it to Luau bytecode,
+and stages the candidate revision. The editor preview applies a valid revision
+at its next declared safe boundary. A bad edit keeps the last known-good source
+and preview active. The watcher is event-driven; a bounded reconciliation scan
+may recover missed notifications but is not the normal edit trigger. Measure
+save-to-preview latency separately from the 60 Hz gameplay tick and 240 FPS
+render targets.
+
+Ctrl+S saves the focused script or map document in its owning editor, with a
+visible dirty/saved state. Focus ownership must be clear so one keypress cannot
+silently save the wrong document. VS Code's normal save uses the external-change
+path. In-game Save commits a recoverable project revision; Open Folder always
+reveals the folder the game actually uses.
+
+Acceptance: create a project, reveal and open its folder in VS Code, edit and
+save `scripts/<id>.luau`, observe the new source hash and successful preview
+reload in the same MiMITA PID, then commit and reopen the project with matching
+map, manifest, script, and asset hashes. Introduce a syntax error and an invalid
+path; both preserve the last valid preview and project head. No C++/DLL build or
+process restart occurs for a script-only edit whose APIs already exist.
+Project ownership and external file validation follow
+`R-WORLD-PROJECT-WORKSPACE-01`; script capability and safe reload follow
+`R-LUAU-EDIT-01`.
 
 ### Project and authoring surface
 
@@ -607,6 +656,23 @@ style without restarting `mimita.exe`.
 
 Evidence/context: GUI contract `docs/specs/gui/guiv2.md`; goal issue
 `issue-5534074d9309`.
+
+### 2026-12-07 — Make the project folder the shared creator workspace
+
+Decision: the in-game editor and external editors work on one visible project
+folder, with `WorldProjectStore` validating and versioning changes. Add Create,
+Save, and Open Folder actions; use file-change events for external edits,
+validate and compile scripts before staging them, and apply valid revisions at
+safe boundaries. A reconciliation scan is fallback only.
+
+Rationale: creators need a quick save-and-see loop while project hashes,
+recovery, capability approval, and last-known-good behavior keep one owner.
+Script-only edits do not build the C++ DLL when their registered APIs already
+exist.
+
+Evidence/context: user context `ctx-f83b660f8d0a`, issue
+`issue-5534074d9309`; `WorldProjectStore` and the Luau editor own current
+project/script persistence. This is the desired contract, not runtime proof.
 
 ## Related specifications
 

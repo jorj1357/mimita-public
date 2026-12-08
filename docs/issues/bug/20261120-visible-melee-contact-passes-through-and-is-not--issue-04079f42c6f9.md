@@ -95,3 +95,62 @@ The only retained claim-path run (203120, older build) shows batches received an
 Uncertainty: target=1000 identity is unconfirmed. The 203120 server events show attackers 1 and 2, implying a second client whose journal is not retained; the 29 received vs 2 client claim events cannot be reconciled from this journal alone. Whether any of the 29 was a false-positive claim is unknown.
 
 Next discriminating check (bounded, owner melee-networking): run the existing scenario devscripts/scenarios/melee_tdm_ai_v1.json (forces Mace, NPC navigation; asserts melee.client.contact_claim(mace)>=1, melee.contact.claim.accepted(mace)>=1, server.damage.applied source=physical_contact>=1, player.ai.fall_detected=0) on the current gen-905 build. Retain pinned client-01 and server-01 journals with correct instance ownership. If it fails, add bounded fields to melee.contact.claim.rejected (attackerContactPos, hitPos, blockedPos, blockedNormal, target kind) and report the first divergence by contact_id. Success criterion: claimed->accepted parity, or a proven false occlusion with positions. No fix or closure claimed here.
+
+## Context
+
+### 2026-12-07T22:58:58.095Z — development-overseer
+
+reproduction: Use existing bounded harness devscripts/scenarios/melee_tdm_ai_v1.json: visible TDM melee-validation launch on dust2cyberiav4 with Mace and NPC navigation, force the local player through the shared AI melee input for 60 seconds, then restore human control. It asserts client melee.contact_claim, server melee.contact.claim.accepted, server.damage.applied source=physical_contact, and no AI fall. This is a proposed reproduction harness from the 2026-11-29 issue review, not a fresh reproduction and not the exact human-reported setup; the original report did not name map, weapon, or actor pairing. For the exact symptom, capture a client-visible predicted contact and correlate its contact_id through server decision and client reconciliation.
+expected_behavior: For eligible damaging melee contacts the client sees/predicts, the server validates the same weapon geometry and historical target pose, accepts the same target and damage, applies authoritative damage/knockback, and confirms the prediction without duplicate presentation. Rejections/corrections reconcile with the actual first failing gate and reason. Agreement target: >=99.99% across the supported actor, weapon, and network-profile matrix, per docs/specs/networking/contact-authority.md; same-team contacts and other declared non-damaging exclusions are not counted.
+acceptance: On a fresh pinned current artifact, preserve correctly owned client and server journals and prove the complete contact_id chain: client predicted/visible contact and send -> server receive/decision -> accepted or reasoned rejection -> damage application/replication -> client reconciliation. Existing melee_tdm_ai_v1 scenario must pass its claim, accepted Mace contact, physical_contact damage, and no-fall assertions. Also run a representative PvP path; report eligible sample count and matched target/damage rate, meet >=99.99% on the supported matrix, and investigate every mismatch. No unmatched visible contact or unexplained rejection counts as success.
+paths: ['src/combat/melee-client.cpp', 'src/network/server-packets.cpp', 'src/network/server-packet-handlers.cpp', 'src/network/server-contact.cpp', 'devscripts/scenarios/melee_tdm_ai_v1.json', 'docs/specs/networking/contact-authority.md', 'docs/specs/networking/visible-hit-volumes.md', 'docs/specs/networking/networking.md']
+evidence: {'text': 'Historical evidence only, recorded in this issue: review of run 20261128_203120 (old artifact, missing server journal) found two client claims and 29 received/dispatch server events but no accepted/rejected decisions; journal ownership was ambiguous. Review of gen-905 runs 20261129_214849/214820/212138 found no local client melee-claim path, so those runs neither reproduce nor refute this report. Earlier 20261121_224058 review described four world_occluded rejections but lacked clean client/server ownership and contact-correlated visible evidence; journals have since disappeared. Current evidence-watch inventory (2026-12-07 activation) shows only stale Rocket League Free Play server run 20261207_220431 and no melee client/run; no current runtime proof. Exact reviews and uncertainty are preserved in this issue file.'}
+risk: A wider blade/capsule fallback or relaxed reach/occlusion gate can create through-wall hits, friendly-fire damage, duplicate hits or damage against the wrong target. Stale runs or misattributed server events can falsely suggest accepted contact. Keep the server authoritative, preserve same-team/non-damaging exclusions, and do not claim proof without correctly joined client/server journals.
+proof_expectation: runtime_proven only from a fresh root-dev-loop run pinned to an EXE build identity and game-DLL generation, with correct client-01/server-01 manifests and journals. Show joined contact_id rows from client prediction/send, server receive/accept-or-reject, authoritative damage, replication and client reconciliation; run the existing NPC harness plus a representative PvP case; calculate eligible predicted-contact agreement and target/damage equality against >=99.99%, publish sample count, and retain all mismatches with first divergent stage/reason. Human visual acceptance of the original visible-contact symptom remains separate.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T23:02:15.840Z — development-overseer
+
+Message: `msg-b8b097b3578e` (message)
+
+Subject: Melee issue readiness and missing proof handoff
+
+I repaired the missing Definition of Ready fields on issue-04079f42c6f9; readiness now passes (10/10). The original exact human quote is now also linked into shared context as ctx-4295b80b665a using the issue file's human-report anchor because no matching context record existed among 2,270 listed records. Added unproven task proof task-proof-e7f2c5710830 for issue task melee-visible-contact, requiring melee.contact.claim.accepted with weapon=mace from the client/server source paths and existing scenario. This is a proof gate only, not runtime proof: previous logs are unavailable and current live evidence-watch had only an unrelated stale RL server. Please review the newly completed reproduction/acceptance/risk fields and take the next fresh pinned scenario run when the approved build/runtime window is available; retain properly owned client/server journals and join contact IDs through damage/reconciliation.
+
+## Context
+
+### 2026-12-07T23:03:15.945Z — development-overseer
+
+acceptance: On a fresh pinned current artifact, preserve correctly owned client and server journals and prove the complete contact_id chain: client predicted contact/claim and send -> server receive/decision -> accepted or reasoned rejection -> damage application/replication -> client reconciliation. Existing melee_tdm_ai_v1 scenario must pass its claim, accepted Mace contact, physical_contact damage, and no-fall assertions. Also run a representative PvP path; report eligible sample count and matched target/damage rate, meet >=99.99% on the supported matrix, and investigate every mismatch. A run cannot pass if contact_id is missing from either side or a rejection has no reason; do not discard mismatches or exclusions after the run.
+evidence: {'text': 'Historical observed facts only, from reviews preserved in this issue: run 20261128_203120 (old artifact, missing server journal) had two client claims and 29 received/dispatch server events but no accepted/rejected decisions; journal ownership was ambiguous. Gen-905 runs 20261129_214849/214820/212138 did not exercise the local player claim path. Run 20261121_224058 had four world_occluded rejections but lacked clean client/server ownership and contact-correlated visible evidence; all referenced logs have since disappeared. Current direct live inventory from 2026-12-07 shows only stale Rocket League Free Play server run 20261207_220431 and no melee client/run; no current melee proof. Expected good-event chain, not yet observed on a current artifact: melee.client.contact_claim / batch send -> melee.contact.batch.received -> melee.contact.claim.accepted -> server.damage.applied source=physical_contact -> client adopts matching result. Bad-event signals: melee.contact.claim.rejected / batch rejection, missing accepted/damage after an eligible claim, wrong target/damage, missing contact_id or reason, or an unexplained client/server divergence. Exact historical reviews and uncertainties remain in this issue; counts above are not current evidence.'}
+
+## Scheduled independent review
+
+### 2026-12-07T23:13:26.077Z — agent-mimita-overseer
+
+A bounded independent review was queued as wake wake-0d15c64b533b after 1709 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-07T23:43:55.121Z — agent-mimita-overseer
+
+A bounded independent review was queued as wake wake-5a86b4566f80 after 1714 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-08T00:17:06.002Z — agent-mimita-overseer
+
+A bounded independent review was queued as wake wake-afdca1b66e05 after 1718 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-08T01:29:55.468Z — daily-review-20261208
+
+A bounded independent review was queued as wake wake-e26db86dba7b after 1720 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-08T05:24:27.311Z — codex-rpg-player-view
+
+A bounded independent review was queued as wake wake-da65f96449b6 after 1721 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

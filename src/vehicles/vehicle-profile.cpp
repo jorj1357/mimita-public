@@ -203,6 +203,17 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         profile.jump.immediateDeltaVelMps = readFloat(
             jump, "immediateDeltaVelMps", profile.jump.immediateDeltaVelMps,
             0.0f, 100.0f);
+        profile.jump.minJumpHoldTicks = static_cast<int>(readFloat(
+            jump, "minJumpHoldTicks",
+            static_cast<float>(profile.jump.minJumpHoldTicks), 0.0f, 120.0f));
+        profile.jump.maxJumpHoldTicks = static_cast<int>(readFloat(
+            jump, "maxJumpHoldTicks",
+            static_cast<float>(profile.jump.maxJumpHoldTicks), 0.0f, 120.0f));
+        if (profile.jump.maxJumpHoldTicks < profile.jump.minJumpHoldTicks)
+            profile.jump.maxJumpHoldTicks = profile.jump.minJumpHoldTicks;
+        profile.jump.extraJumpDeltaVelMps = readFloat(
+            jump, "extraJumpDeltaVelMps", profile.jump.extraJumpDeltaVelMps,
+            0.0f, 100.0f);
         profile.jump.sustainedAccelMps2 = readFloat(
             jump, "sustainedAccelMps2", profile.jump.sustainedAccelMps2,
             0.0f, 500.0f);
@@ -247,6 +258,9 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
             0.0f, 100.0f);
         profile.flip.pitchLockSeconds = readFloat(
             flip, "pitchLockSeconds", profile.flip.pitchLockSeconds, 0.0f, 5.0f);
+        profile.flip.cancelOppositeThreshold = readFloat(
+            flip, "cancelOppositeThreshold",
+            profile.flip.cancelOppositeThreshold, 0.0f, 1.0f);
         profile.flip.initialDeltaVelMps = readFloat(
             flip, "initialDeltaVelMps", profile.flip.initialDeltaVelMps,
             0.0f, 100.0f);
@@ -418,6 +432,9 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         profile.ballHit.extraImpulseMaxDeltaVelMps = readFloat(
             hit, "extraImpulseMaxDeltaVelMps",
             profile.ballHit.extraImpulseMaxDeltaVelMps, 0.0f, 500.0f);
+        profile.ballHit.extraImpulseMinRelativeSpeedMps = readFloat(
+            hit, "extraImpulseMinRelativeSpeedMps",
+            profile.ballHit.extraImpulseMinRelativeSpeedMps, 0.0f, 100.0f);
         profile.ballHit.extraImpulseCurve = readCurve(
             hit, "extraImpulseCurve", profile.ballHit.extraImpulseCurve);
         profile.ballHit.carBallFriction = readFloat(

@@ -301,6 +301,10 @@ struct VehicleState {
     bool jumpHeld = false;
     bool jumpHeldPrev = false;
     bool jumpPressed = false;
+    // Deterministic 60 Hz hold model: 1-5 ticks is minimum jump, 6-15 ramps
+    // linearly to maximum. The value is the extra delta-v already applied.
+    float jumpExtraAppliedMps = 0.0f;
+    uint32_t jumpHoldTicks = 0;
     // Latches a hold that outlived the minimum jump, so the sustained force is
     // not cancelled by a late or dropped held-state packet.
     bool jumpHoldLatched = false;
@@ -319,6 +323,13 @@ struct VehicleState {
     glm::vec3 flipAxisWorld{0.0f};
     glm::vec3 flipAxisLocal{0.0f};
     glm::vec3 dodgeWorldDir{0.0f};
+    // Input channels that started the dodge. Cancel compares only these
+    // channels, so air roll held with a yaw dodge cannot drift the cancel
+    // direction.
+    float dodgeInputPitch = 0.0f;
+    float dodgeInputYaw = 0.0f;
+    float dodgeInputRoll = 0.0f;
+    bool flipCancelLatch = false;
     int flipResetCount = 0;
     bool wheelOnBall = false;
     uint64_t lastFlipResetTick = 0;

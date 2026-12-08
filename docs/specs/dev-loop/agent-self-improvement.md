@@ -341,6 +341,51 @@ boundary, evidence, and human approval needed.
 - Existing specifications and TODO text are not edited to resolve a proposal
   without user clarification.
 
+## Human preferences and non-goals
+
+Repeated human choices to reject, defer, modify, or stop work are first-class
+decision records, not informal agent memory. Keep the exact source message and
+context link. Each record states its scope (project, mode, workflow, or global),
+what was decided, the human's reason when given, affected issue/behavior links,
+current evidence and numbers, and a review or supersede condition. Separate a
+human-stated reason from an agent's inferred principle; never silently widen a
+one-off “I don't want this” into a universal prohibition.
+
+An issue/decision card presents a short plain-language explanation: what the
+item is, why it is or is not active, what it unlocks, the evidence and metrics,
+and the current decision. It provides a direct **Open file** action for the
+selected issue, spec, or source path. One click opens that exact existing target
+in the associated editor or its containing folder; it must not send the human
+to search for an ID or path. If the target is missing, report the missing path
+and keep the decision visible.
+
+The active queue may retire a stale recommendation by marking its record
+superseded or closed with the reason and replacement. Preserve the append-only
+decision and evidence history. A recurring principle may be proposed after at
+least two independent decisions with matching scope and supporting evidence;
+show the contributing records and label it as an inference until reviewed.
+An inferred principle never auto-rejects an issue or prevents an agent from
+surfacing new contrary evidence.
+
+Good events:
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `coord.preference.recorded` | a human preference/non-goal decision is recorded | `preference_id`, `context_id`, `scope`, `decision`, `issue_id` | the choice is linked to its exact source and scope |
+| `coord.preference.opened` | the Open file action succeeds | `preference_id`, `target_kind`, `target_path`, `result` | the human reached the exact issue/spec/source file |
+| `coord.preference.principle.proposed` | a reusable principle is surfaced | `principle_id`, `source_preference_ids`, `evidence_count`, `status` | the inference shows its supporting cases and review state |
+| `coord.preference.superseded` | an active recommendation is retired or replaced | `preference_id`, `replacement_id`, `reason` | the active queue changed while history remains |
+
+Bad event: `coord.preference.open_failed` identifies `preference_id`,
+`target_path`, and `reason`; the card stays visible and must offer the exact
+path for recovery instead of disappearing.
+
+Accuracy indicators: 100% of recorded decisions link to a source context and
+scope; 100% of Open file actions for existing checkout paths resolve to that
+path; no inferred principle is applied as a hard rule without review; every
+retired active recommendation keeps its original decision and evidence in the
+history.
+
 ## Automatic efficiency and awareness proposals
 
 The dev-loop, a reviewer, or any agent may open an `efficiency`/`performance`
@@ -394,6 +439,12 @@ The target is to reduce queue waits, DLL build time, EXE requirements, and
 - A human can see the proposed solution, evidence for and against, tradeoffs,
   and the exact metric target.
 - No proposal changes authority or production without human approval.
+- A human can open an issue/decision card, understand its reason and evidence,
+  and reach its exact issue/spec/source file with one direct action.
+- Each proposed reusable principle links at least two independent decisions,
+  is labeled as inferred until reviewed, and can be challenged by new evidence.
+- A retired recommendation leaves the active queue but remains available in
+  the append-only history with its outcome.
 
 ## Decision log
 
@@ -404,3 +455,19 @@ Decision: The shared brain should retain each exact outward human, agent, or con
 Rationale: The user reports recurring advice that is not retained as a decision (for example, requiring an idle PC before testing), so later agents repeat it without showing whether it was followed or why. A durable ledger can make prior advice discoverable while preserving exact quotes and distinguishing evidence from an agent's recommendation. For game behavior, user-visible code-and-play checks establish whether the feature works; quiet, controlled runs are reserved for performance comparisons where host noise would confound measurements. Stable accepted behavior can then gain automated regression coverage to reduce repeated manual work.
 
 Evidence/context: User context `ctx-d91b67620409`; related issues `issue-91e3384b219b` and `issue-89c11130189a`.
+
+### 2026-12-07 — Explain human non-goals and open their evidence directly
+
+Decision: show human choices as scoped, evidence-linked cards with a plain
+explanation and a one-action link to the exact issue/spec/source file. Preserve
+the human's words and reason separately from inferred patterns. Surface a
+candidate principle only with multiple supporting decisions, and retire stale
+recommendations from active work by superseding them without deleting history.
+
+Rationale: repeatedly searching for the issue or file hides why work was
+rejected and makes it easy to re-propose the same unwanted work. Direct access
+and evidence make a choice understandable, measurable, and revisable.
+
+Evidence/context: user context `ctx-555147e6b69e`; related issue
+`issue-91e3384b219b`. Target behavior is specified; UI/runtime implementation
+is not claimed.

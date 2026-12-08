@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "rocket_jump_min_v1",
+  "description": "Verify the minimum jump under the deterministic 60 Hz hold model. Hold jump for about 5 client ticks, release, and assert the extra applied delta-v stays at the minimum.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
+  ],
+  "steps": [
+    {
+      "id": "jump",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 90
+    },
+    {
+      "id": "release",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "0", "0", "0"],
+      "delay_ms_after": 1200
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.jump.hold"
+    },
+    {
+      "type": "event_field_any_at_most",
+      "event": "vehicle.jump.hold",
+      "field": "hold_ticks",
+      "value": 6
+    },
+    {
+      "type": "event_field_any_at_most",
+      "event": "vehicle.jump.hold",
+      "field": "extra_applied_mps",
+      "value": 0.05
+    }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "A 5-tick hold produces the immediate minimum jump and no extra ramp impulse."
+}

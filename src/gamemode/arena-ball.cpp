@@ -15,6 +15,8 @@
 #include "impact/destructible-world-config.h"
 #include "devtools/terminal.h"
 #include "physics/physical-entity.h"
+#include "game/resident-state-module.h"
+#include "network/multiplayer-context.h"
 
 namespace ArenaBall
 {
@@ -115,8 +117,11 @@ ArenaBallSpawn spawnFromMap(const MapObjectiveConfig& config, std::string* error
 
     removeExistingBall();
 
+    // The ball is an analytic sphere. Do not author a tessellated triangle
+    // soup: the world path and the car-ball pair path both use exact
+    // sphere-vs-triangle/box tests, and a 512-triangle proxy would reintroduce
+    // internal-edge normals and a non-spherical contact surface.
     std::vector<CollisionTriangle> triangles;
-    buildSphereCollisionTriangles(triangles, glm::vec3(0.0f), radius);
 
     glm::mat4 transform(1.0f);
     transform[3] = glm::vec4(ball.spawn, 1.0f);
@@ -142,23 +147,18 @@ ArenaBallSpawn spawnFromMap(const MapObjectiveConfig& config, std::string* error
     // Rocket League's ball has one decay: drag 0.03/s. Replace the global
     // object damping instead of adding to it.
     entity->linearDampingOverride = ball.linearDamping;
-    // One decay for the ball, not two: the spin was being braked at 0.4/s
-    // while travel only decayed at 0.03/s, so contact friction converted the
-    // missing spin into a 0.25 m/s^2 linear drag and a 3.6 m/s roll died in
-    // 14 s (run 20261126_175118, ball asleep at x = -15.5 mid-field). Spin and
-    // travel now decay together at the ball's single drag constant, so it
-    // keeps rolling.
-    entity->angularDamping = ball.linearDamping;
-    // Setting angularDamping alone does nothing: a negative override means the
-    // global 1.5/s object damping wins. Replace it with the same single decay
-    // as travel so the ball's spin and speed die together.
-    entity->angularDampingOverride = ball.linearDamping;
-    // A rolling sphere at the 60 m/s linear cap needs v/r = 65.7 rad/s, so a
-    // 6 rad/s spin cap makes rolling impossible: the ball slides for the whole
-    // roll and contact friction eats the speed (measured 4.0 m/s^2 instead of
-    // the 0.03/s drag reference). The cap is set at the rolling requirement so
-    // the ball can actually roll.
-    entity->maxAngularSpeed = 66.0f;
+    // RocketSim's ball body sets only linear damping; Bullet's angular damping
+    // stays at 0. The old MiMITA path reused the linear drag and separately
+    // braked spin, which coupled contact friction into extra linear drag.
+    entity->angularDamping = ball.angularDamping;
+    entity->angularDampingOverride = ball.angularDamping;
+    // RocketSim BALL_MAX_ANG_SPEED = 6 rad/s. The old 66 rad/s value was a
+    // MiMITA rolling workaround, not the reference; keep it configurable.
+    entity->maxAngularSpeed = std::max(ball.maxAngularSpeed, 0.01f);
+    // Creator decision: the arena ball has no linear speed cap in freeplay.
+    // A zero override disables the global object cap for this entity.
+    entity->maxLinearSpeedOverride =
+        ball.maxSpeed > 0.0f ? ball.maxSpeed : 0.0f;
     entity->gravityScale = ballGravityScale(ball.gravityMps2);
     entity->collidesWithActors = true;
     entity->motion = PhysicalEntityMotion::Dynamic;
@@ -213,6 +213,8 @@ ArenaBallSpawn spawnFromMap(const MapObjectiveConfig& config, std::string* error
             {"radius", radius},
             {"visual_radius", ball.visualRadius},
             {"mass", entity->mass},
+            {"collision_shape", "analytic_sphere"},
+            {"collision_triangles", entity->localTriangles.size()},
             {"position", {ball.spawn.x, ball.spawn.y, ball.spawn.z}}},
         __FILE__, __LINE__, __FUNCTION__);
     return entity->networkId;
@@ -231,8 +233,11 @@ bool reset(PhysicalEntity& ball, const MapObjectiveConfig& config)
     ball.friction = data.friction;
     ball.linearDamping = data.linearDamping;
     ball.linearDampingOverride = data.linearDamping;
-    ball.angularDamping = data.linearDamping;
-    ball.angularDampingOverride = data.linearDamping;
+    ball.angularDamping = data.angularDamping;
+    ball.angularDampingOverride = data.angularDamping;
+    ball.maxAngularSpeed = std::max(data.maxAngularSpeed, 0.01f);
+    ball.maxLinearSpeedOverride =
+        data.maxSpeed > 0.0f ? data.maxSpeed : 0.0f;
     ball.gravityScale = ballGravityScale(data.gravityMps2);
     ball.transform = glm::mat4(1.0f);
     ball.transform[3] = glm::vec4(data.spawn, 1.0f);
@@ -262,8 +267,7 @@ PhysicalEntity* find()
 }
 
 void setState(PhysicalEntity& ball, const glm::vec3& position,
-              const glm::vec3& velocity,
-              const glm::vec3& spin = glm::vec3(0.0f))
+              const glm::vec3& velocity, const glm::vec3& spin)
 {
     // Same discipline as reset(): the ball must never keep a stale contact,
     // sleep anchor, or previous transform from the pose it was moved out of.
@@ -470,6 +474,20 @@ void registerArenaBallCommands()
                 return;
             }
             requestState(position, velocity, spin);
+            // In multiplayer the server owns the ball. Forward the same placement
+            // so a console/scenario command sets both the local prediction and
+            // the authoritative copy instead of leaving them diverged.
+            if (auto* mp = ::mimita::game::mpContextPtr();
+                mp && mp->active)
+            {
+                char command[320];
+                std::snprintf(
+                    command, sizeof(command),
+                    "va_ball_set %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f",
+                    position.x, position.y, position.z, velocity.x,
+                    velocity.y, velocity.z, spin.x, spin.y, spin.z);
+                MimitaNet::mpSendServerCommand(*mp, command);
+            }
             Terminal::instance().addLog(
                 "[BALL] placed x=" + std::to_string(position.x) +
                 " y=" + std::to_string(position.y) +

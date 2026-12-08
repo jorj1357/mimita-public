@@ -34,6 +34,13 @@ struct VehicleBoostProfile {
 // Jump height is an output of gravity and these values, never a target.
 struct VehicleJumpProfile {
     float immediateDeltaVelMps = 2.9167f;   // 291.667 uu/s
+    // Creator-selected deterministic hold model, in 60 Hz client ticks.
+    // 1..min is the minimum jump; min+1..max ramps linearly to the extra
+    // delta-v; above max stays at the maximum. The old continuous
+    // sustainedAccel fields remain for backwards-compatible profile reads.
+    int minJumpHoldTicks = 5;
+    int maxJumpHoldTicks = 15;
+    float extraJumpDeltaVelMps = 2.9166f;
     float sustainedAccelMps2 = 14.5833f;    // 1460 uu/s^2
     float sustainedWindowSeconds = 0.2f;    // JUMP_MAX_TIME
     float minSustainSeconds = 0.025f;       // JUMP_MIN_TIME
@@ -69,6 +76,10 @@ struct VehicleFlipProfile {
     float zDampStartSeconds = 0.15f;
     float zDampEndSeconds = 0.21f;
     float directionCancelThreshold = 0.1f;
+    // A deliberate opposite input at or above this cosine magnitude latches a
+    // full cancel: dodge torque goes to zero and the flip-axis spin is damped.
+    // Below it the cancel remains proportional.
+    float cancelOppositeThreshold = 0.5f;
 };
 
 // Per-axis angular acceleration and damping. There is no shared budget: each
@@ -121,6 +132,8 @@ struct VehicleBallHitProfile {
     float extraImpulseZScale = 0.35f;
     float extraImpulseForwardScale = 0.65f;
     float extraImpulseMaxDeltaVelMps = 46.0f;
+    // Do not apply the car->ball intent impulse to a resting roof dribble.
+    float extraImpulseMinRelativeSpeedMps = 3.0f;
     std::vector<glm::vec2> extraImpulseCurve{
         {0.0f, 0.65f}, {5.0f, 0.65f}, {23.0f, 0.55f}, {46.0f, 0.30f}};
     float carBallFriction = 2.0f;

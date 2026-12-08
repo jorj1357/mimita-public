@@ -1,9 +1,10 @@
 # Luau world scripting (DRAFT)
 
-Status: **DRAFT — Luau 0.748 and the in-process P0 harness are implemented in
-game generation 1030; world APIs, editor UI, persistent scripts, and live
-reload remain unimplemented. Continue only through the owner, sandbox, and
-performance gates below.**
+Status: **DRAFT — Luau 0.748, an in-game scratchpad, and project-backed script
+documents exist in source. Generation 1030 proves only the bounded P0 harness.
+World gameplay bindings, event-driven external-file reload, and authoritative
+world-script lifecycle are not yet runtime-proven. Continue through the owner,
+sandbox, and performance gates below.**
 Owner: scripting sandbox (new). Companions:
 [world projects](../world-projects/world-projects.md) (packages and blobs),
 [world overrides](../world-projects/world-overrides.md) (content authority),
@@ -261,6 +262,111 @@ request outside the editor manifest and `luau.editor.scope.denied` when an
 operation targets an unselected project or object. Both include `world_id`,
 `script_id`, `api`, and `reason`; a denial changes no project data.
 
+### Fast authoring and capability registry
+
+The C++ game owns simulation and exposes a small, versioned capability registry
+to Luau. A registry entry names one reviewed operation, its C++ owner, context
+(`editor`, `server`, or `client`), API version, capability, input/output schema,
+limits, and evidence event. Script code cannot resolve a C++ symbol, inspect
+engine memory, or call an unregistered function. Each entry dispatches through
+its existing owner; bindings do not reimplement movement, navigation,
+collision, damage, weapon authority, inventory, or persistence.
+
+NPC scripts express policy and orchestration: react to events such as target
+spotted, attacked, or goal completed; select from validated actions and stable
+IDs; and request work from the shared NPC/navigation/combat owners. JSON
+continues to hold easily tuned values such as ranges, cooldowns, and weights.
+Lua must not add a second owner for values or formulas already owned by C++ or
+JSON. The script scheduler uses event delivery and bounded decision phases;
+scripts do not poll every frame or run an unbounded loop.
+
+For RPG projects, the same registry composes actor and encounter content. A
+project may describe a primitive or imported rig, stable part IDs and material
+references, origin and attachment transforms, animation clips, sound markers,
+weapon/effect references, spawn-volume rules, and event-driven behavior. The
+in-game Map, Model/Texture, Monster, and Animation editors manipulate those
+same versioned project assets; their preview, per-tick animation stepping,
+camera orbit, keyframe interpolation, mesh painting, and drag transforms must
+round-trip through the same content representation.
+
+Content scripts select and connect these definitions; numeric tuning such as
+health, speed, spawn intervals, caps, and damage remains in project-owned JSON
+where the current owner defines it. A script can request a spawn or attack,
+but the existing authoritative spawn/combat owners decide whether it is valid
+and apply it. Profile rewards, inventory, damage, collision, and fixed-tick
+simulation never become client-owned because the content was written in Lua.
+If a desired operation has no registered API, implement it once in its existing
+C++ owner, review its authority and performance budget, and register that
+operation. Combining existing registered capabilities must not require a DLL
+build or a new C++ edit for each monster, weapon, or effect.
+
+Each content package is validated as a whole before Play Test or sharing:
+manifest and API versions, stable IDs, rig/clip bindings, weapon and effect
+references, sounds/models/textures, script capabilities, and project-relative
+paths must all resolve. A compatibility failure identifies the exact content
+and dependency and leaves the previous valid project revision usable. Built-in
+templates and community packages use the same compatibility checks.
+
+RPG acceptance uses the existing monster-authoring and project event contracts:
+one valid project revision resolves all of its rig/clip/weapon/effect/sound and
+spawn references together; one invalid dependency rejects the candidate as a
+whole; every accepted spawn, attack, and reward still produces evidence from
+its authoritative owner. Run compatibility checks against the built-in
+templates and community additions supported by the declared API version. A
+package test pass proves compatibility for that version pair only; it does not
+prove balance, visual quality, multiplayer scale, or 240 FPS.
+
+Weapon and special-effect authoring follows the same boundary. Scripts may
+compose registered weapon actions and existing effect/recipe IDs through their
+owning registries. They do not create arbitrary render, collision, or damage
+code. Adding a new C++ capability requires a normal C++ build once; subsequent
+script-only edits use the already-built registry and require no C++/DLL build.
+Luau still compiles changed source to bytecode before it can run.
+
+Saving a project `.luau` file inside MiMITA or in an external editor queues an
+OS file-change event. After the write is stable, the host validates the path,
+source, manifest, capabilities, and project revision, then compiles a candidate
+without running compilation on the fixed gameplay tick. A successful candidate
+is activated at the next declared safe boundary; a failed candidate leaves the
+last good script active. The primary trigger is event-driven. A bounded
+reconciliation scan can recover missed file events but is not the normal
+reload loop. Record save-to-activation latency, compile time, script-phase
+time, and memory separately.
+
+Required evidence: `luau.script.reloaded` or
+`code_editor.live_reload.applied` identifies old/new source hash, script,
+project revision, activation boundary, and measured save-to-activation
+latency. Syntax, stale revision, denied API, and budget failures emit their
+existing bad events and preserve the active hash. API documentation and
+completion derive from this same registry.
+
+### R-LUAU-EDIT-01 — Registered APIs and safe live script edits
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | creator scripts and live edit | `luau-scripting`; `LuauRuntime::execute`, `WorldProjectStore` | - | 2026-12-07 |
+
+Only versioned capability-registry operations reach C++ owners. A source save
+triggers validation and bytecode compilation; a valid revision activates at its
+declared boundary and an invalid one leaves the prior hash active. NPC scripts
+express bounded decisions through existing actor/navigation/action owners and
+must not add per-frame polling.
+
+Numbers: script limits remain those owned by the Luau runtime; save-to-active
+latency p95 is at most 1,000 ms; the script phase remains inside the configured
+server-tick budget.
+
+Good events: `code_editor.external_change.detected`,
+`code_editor.live_reload.applied`, `luau.script.reloaded`, and sampled
+`luau.api.call` report the source hashes, capability, and activation boundary.
+Bad events: `code_editor.live_reload.rejected`, `luau.api.denied`,
+`luau.tick.budget_exceeded`, or `luau.authority.attempt`; each preserves the
+prior active script and authoritative state.
+
+Falsifier: a script can call an unregistered function, writes protected state,
+fails to activate within the budget after a valid save, or disrupts the
+configured gameplay tick budget.
+
 ### Server context
 
 Runs inside a dedicated **script phase** on the authoritative fixed tick, after
@@ -458,6 +564,24 @@ Proposed (tune in review):
 
 ## Decision log
 
+### 2026-12-07 — Luau composes RPG content over existing owners
+
+Decision: make the capability registry a cross-cutting RPG authoring layer,
+not a feature deferred until all RPG slices are finished. Use it to compose
+actor parts, project assets, animation/sound references, weapons, effects,
+spawn rules, and bounded behavior. Keep high-cost simulation and authority in
+existing C++ owners; add missing generic operations once, then reuse them from
+content. Keep numeric tuning and asset references in project data where those
+owners already use JSON.
+
+Rationale: the same core capabilities should produce reusable built-in and
+community content without one C++ implementation per monster, while server
+authority and performance budgets remain testable.
+
+Evidence/context: `ctx-6f811417a3b6`, `issue-f671d8d149fd`, and the existing
+`docs/specs/creators/monster-authoring.md` content workflow. This decision is
+specification, not implementation or runtime proof.
+
 - 2026-11-29 — Luau was documented as a candidate and gated pending explicit
   product direction. Rationale: arbitrary code execution is a security
   boundary; the game must boot and play without scripts.
@@ -491,3 +615,11 @@ Proposed (tune in review):
   does not pass sandbox/API, editor, state-transfer, or Creator Studio
   workload gates. Context `ctx-5762bdd1075c`, issue
   `issue-5534074d9309`.
+- 2026-12-07 — Keep performance-critical mechanisms in C++ and expose
+  reviewed, versioned operations to Luau for NPC policy, weapon composition,
+  and authored effects. Use event-triggered source reload and safe-boundary
+  activation; JSON remains the owner for ordinary numeric tuning. New native
+  operations need a C++ build; edits using registered operations need bytecode
+  compilation only. Context `ctx-f83b660f8d0a`, issue
+  `issue-5534074d9309`. This is desired behavior; gameplay bindings and live
+  reload remain unproven.

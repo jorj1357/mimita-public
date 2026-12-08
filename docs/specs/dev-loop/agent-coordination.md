@@ -136,6 +136,28 @@ Active time is phase time outside `build_wait`, `test_wait`, `waiting`, and
 activity for seven days. Estimate versus actual is reported as a diagnostic and
 never closes an issue.
 
+Issue delivery clocks use explicit milestones. `issue.created` is the idea
+timestamp; `plan_ready_utc` records readiness when that gate is used;
+`first_intentional_work_utc` is set once when an attached session first enters
+planning, investigation, specification, editing, implementation, or review.
+Session receipt, issue creation, claim, or assignment alone does not start the
+delivery clock. Level 1 records `runtime_proven_utc` only after all required
+pinned runtime proof predicates and regression checks pass. Level 2 records
+`human_accepted_utc` only when a human accepts that same artifact/run. A Level 1
+issue awaiting human acceptance remains open in the read-only human review
+queue. Reports expose idea-to-start, start-to-Level-1, idea-to-Level-1,
+start-to-Level-2, and idea-to-Level-2 durations independently.
+
+Append-only issue stage intervals use canonical UTC ISO 8601 boundaries and
+integer `duration_ms`, plus monotonic elapsed time and clock/process identity
+when available. The ledger persists a waiting or blocked stage between agent
+activations so the post-start wall interval is accounted for; if a gap cannot
+be attributed, report an explicit bounded `unknown` interval. Monotonic values
+are compared only within one process lifetime. Per-agent effort, issue-level
+wall time, external wait, and overlapping parallel work are reported
+separately. Millisecond precision comes from recording transitions; it does not
+mean emitting one event per millisecond.
+
 A planned issue becomes claimable cold with:
 
 ```text

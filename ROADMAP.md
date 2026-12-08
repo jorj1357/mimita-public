@@ -2,8 +2,10 @@
 
 ## Current priority — 2026-11-17
 
-This order is authoritative for product work. Owner specifications still define
-the behavior of each item; this section only decides what comes first.
+These are the broad outcomes the project is pursuing. The ranked issue queue
+below decides the default next task by leverage; owner specifications still
+define each task's behavior. Hot reload and performance remain active,
+higher-priority workstreams, but they are not a gate that blocks every feature.
 
 1. **Finish Cutover-1 and live-development cleanup.** Close the remaining
    cold/hot ownership gaps, prove safe generation swaps, and make live editing
@@ -20,9 +22,98 @@ the behavior of each item; this section only decides what comes first.
 5. **Long-horizon directions.** Distributed storage, collaboration, OS-like
    integration, and cross-platform backends remain later work.
 
-Feature work must not start ahead of the current priority merely because it is
-more visible. Do not start blockchain, cross-platform, or OS-like integration
-work before Cutover-1 and performance are proven.
+Do not promote visible leaves over foundational blockers without an explicit,
+evidence-backed queue decision. Long-horizon blockchain, cross-platform, and
+OS-like integration remain backlog until their prerequisites are met or the
+ranked queue is deliberately revised.
+
+## Issue-level ranked queue (2026-12-07)
+
+The five priorities above are product outcomes, not five gates that freeze all
+other work. Maintain one visible issue queue from rank `#1` onward as the
+single authority for concrete task order; it must not become a second roadmap.
+Every ranked entry identifies its issue, why it has that rank, prerequisite
+issues, what completing it unlocks, latest evidence, next proof, owner, and
+state. Queue entries link back to one of the five priorities above.
+
+New evidence can change the order. For example, a proven fast edit path may
+move creator tooling ahead because it shortens iteration on several dependent
+features. Record proposals, objections, and supporting evidence in the relevant
+issue threads. When a rank changes, update this file with the old and new rank,
+date, reason, dependency/unlock effect, and context or issue reference. Do not
+silently move a task because it is newer or more visible.
+
+Use these states consistently:
+
+- **Ranked** — has a numbered place in the queue and is eligible for work in
+  that order.
+- **Backlog** — considered but unranked; it has no promised start date.
+- **Deferred** — still wanted, but intentionally held until a specific date;
+  record the reason and review date. On that date, complete it or put it back
+  into the ranked queue. An indefinite hold is backlog, not deferred.
+- **Dropped** — a decision that the item will not be done; record why so it is
+  not repeatedly rediscovered as active work.
+
+The first issue-level ranking review is tracked by
+[`issue-4392f56334ef`](docs/issues/improvement/20261121-review-and-sort-the-new-autonomy-vehicle-and-pla-issue-4392f56334ef.md).
+That review fills the issue-level ranks and dependency/unlock links while
+retaining the five outcomes as broad labels.
+
+### Queue v1 ordering principles
+
+Order work by foundational leverage, using a roots → trunk → branches → leaves
+model. A root capability supports many other capabilities; a leaf improves one
+mode, asset, or interaction. Prefer work that unlocks or improves many later
+issues, but do not make rank a ban on useful lower-ranked work.
+
+For each comparison, consider in this order:
+
+1. **Hard prerequisites and reach:** can other work be tested or used without
+   this? Does it fix a shared failure such as player/object spawning, collision,
+   or persistence across modes?
+2. **Iteration multiplier:** does it shorten the idea-to-reality loop through
+   build, hot reload, diagnosis, or AI workflow improvements, thereby speeding
+   fixes across many issues?
+3. **Cross-mode leverage:** how many modes, creators, and players benefit, and
+   how many downstream issues become unblocked?
+4. **Quality floor:** does it make the game usable enough to enjoy and validate,
+   including stable performance and dependable networking? A root may outrank a
+   multiplier when it is a hard blocker.
+5. **Evidence, cost, and risk:** prefer a bounded slice with a quick falsifiable
+   result when leverage is similar; use measured results rather than guesses.
+6. **Current user pull and learning value:** keep enjoyable or exploratory work
+   active when it fits capacity, creates useful evidence, or resolves a close
+   priority call. State what higher-ranked work it competes with and avoid
+   letting side work silently starve the roots.
+
+Comparison examples guide discussion; they are not a permanent fixed ranking.
+Shorten idea-to-reality time before broad performance tuning when it makes
+performance iteration much faster. Consider AI workflow/diagnosis improvement
+ahead of hand-authoring every regression check when it can reliably produce and
+review those checks. Treat AI self-improvement versus a stronger base model as
+a close, evidence-led comparison. Put performance ahead of network polish when
+the frame/tick quality floor is not met, while keeping player spawning and
+basic networking as hard roots. Put shared map/object authoring ahead of
+mode-specific content once physics and spawning make its play tests meaningful.
+A lower-ranked issue can still be worked on for fun or learning; record that
+choice and its opportunity cost.
+
+The queue ranks outcomes and their enabling work, not whole subjects forever.
+Rocket League and other fun modes can remain active at a lower rank while their
+work yields useful evidence. Hot reload and performance remain active,
+higher-priority workstreams; they do not have to be “finished forever” before
+content work proceeds. Pick scoped tasks from them, and do not let an open
+quality workstream silently displace the queue's next foundational blocker.
+
+Decision log — 2026-12-07, user contexts `ctx-9cc8f58f9aeb` and
+`ctx-6f811417a3b6`, issue `issue-4392f56334ef`: use one ranked issue queue
+under this roadmap; require rank rationale and dependency/unlock links; allow
+evidence-backed reordering; reserve “Deferred” for a date-bound hold. Rank by
+foundational leverage (roots before trunks, branches, leaves), then iteration
+speed, breadth, quality floor, evidence/cost, and user pull/learning value.
+Unranked ideas are backlog; items we decide not to build are dropped. Broad
+outcomes are labels, not gates preventing lower-ranked work; record tradeoffs so
+side work does not silently starve foundations.
 
 ---
 

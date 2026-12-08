@@ -55,6 +55,11 @@ double lastMouseInputTime = -1.0;
                           float maxPitch, float maxRoll);
     void updateMouse(double xpos, double ypos);
     void follow(const glm::vec3& target, const glm::vec3& offset, float stiffness);
+    // Vehicle chase camera: distance along the look-back tangent and height
+    // along the support normal. On a wall the height pushes into the arena;
+    // on a ceiling it pushes down away from the ceiling.
+    void followSurface(const glm::vec3& target, const glm::vec3& surfaceUp,
+                       float distance, float height);
     void smoothCollision(const glm::vec3& playerPos, const World& world, float dt, float stiffness, bool stiffnessEnabled, bool collisionEnabled, bool collisionPushEnabled = true, float collisionPushback = 0.3f);
     void applyBodycamPose(const glm::vec3& targetPosition,
                           const glm::vec3& targetFront,

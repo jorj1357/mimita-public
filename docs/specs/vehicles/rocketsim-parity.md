@@ -780,18 +780,35 @@ response that satisfies the observable contract.
 
 ### 5.5 Ball
 
-- Sphere radius `0.9125`, mass `30`, drag `0.03/s`, max speed `60`.
+- RocketSim pinned reference `RLConst.h`: radius `0.9125 m`, mass `30 kg`,
+  drag `0.03/s`, friction `0.35`, restitution `0.6`,
+  `BALL_MAX_ANG_SPEED=6 rad/s`, `BALL_MAX_SPEED=60 m/s`,
+  `BALL_REST_Z=0.9315 m`. `Ball.cpp` uses `btSphereShape` and sets only linear
+  damping; Bullet's angular damping stays 0.
+- MiMITA deviation (creator decision 2026-12-07): the arena ball has **no
+  linear speed cap**. `maxLinearSpeedOverride=0` bypasses the global object
+  cap; a positive map `maxSpeed` restores one. This is intentional and is not
+  RocketSim parity.
 - Car-to-ball intent impulse: z scale `0.35`, forward scale `0.65`, max delta
-  `46 m/s`, at most once every two ticks.
+  `46 m/s`, at most once every two ticks. MiMITA deviation (2026-12-07): apply
+  it only when relative speed is at least `3 m/s`
+  (`extraImpulseMinRelativeSpeedMps`). The RocketSim curve starts at 0.65 even
+  at zero speed, which made a resting roof dribble feed itself; real hits are
+  well above 3 m/s.
 - `va_ball_reset` returns the ball to the authored spawn with zero velocity
   and spin. `va_ball_pass` leads the car by `0.45 s` of velocity and scales
   speed with distance and car speed.
-- Spin is physical rolling: `omega = v / r`, capped near 66 rad/s (RocketSim's
-  `6` is recorded as a source conflict; a rolling 30 m/s ball needs ~33).
+- Spin uses the RocketSim `6 rad/s` cap and zero angular damping. The old
+  MiMITA 66 rad/s cap and 0.03 angular damping were a rolling workaround and
+  are no longer the default; both are map-config editable.
 - Rest height follows the authored collision radius on our floor
   (`0.9025 m` for the 0.9125 m Soccar ball); RocketSim's `0.9315` includes a
   mesh margin this floor does not have. The difference is recorded, not
   silently rounded.
+- The collision shape is an analytic sphere equivalent to RocketSim's
+  `btSphereShape`: no local triangle proxy, exact sphere-vs-world-triangle
+  contact, sphere-vs-body/car contact, centre±radius world AABB, and
+  `2/5 m r²` inertia. The ball spawn records `collision_triangles=0`.
 
 ---
 
@@ -1294,3 +1311,5 @@ decision log, is the creator-approved behavior.
 | 2026-12-05 | Boost FX values move to `config/effects/vehicle-boost.json` (color/alpha/endAlpha/scale/halfSize/spawn interval/sound) with hot reload. | Creator could not see through the full-alpha boost orb; effects should be editable without a rebuild | `issue-9a83c12db29a`; `config/effects/vehicle-boost.json` |
 | 2026-12-06 | A settled vehicle passes only with all four wheels or on its roof; any stable side, edge, or corner rest fails, and settling must emerge from shared physics with minimal special cases. | User clarified the allowed pose classes and requested natural rigid-body settling; numeric rest thresholds and human visual acceptance remain separate | `issue-dad84e4e7c50`; user clarification, 2026-12-06 |
 | 2026-12-07 | Organize the reported Rocket League work under `issue-76c1a6c2ff82` with the ball authority handoff first; preserve the recently improved landing behavior; track camera, collision visualization, controls, seat entry, arena visuals, and integrated performance proof as separate ordered tasks. | Existing parent physics and focused ball/control issues already track related work; one visible backlog prevents the new report from fragmenting, while each behavior still needs its owning spec and live proof. | `ctx-6aa70afae491` (verbatim request); `ctx-0831e922a85b`; `issue-76c1a6c2ff82`; `issue-52c98d955e08` |
+| 2026-12-07 | Ball handoff is position-only and age-compensated; ball snapshots are 60 Hz; the client contact request carries a delta velocity; the ball has no linear cap by default; spin cap is RocketSim 6 rad/s with zero angular damping; wall adhesion uses a 16-tick full-strength grace; jump uses 1-5/6-15 60 Hz hold ticks; side-dodge cancel uses a per-channel latch; the vehicle camera uses a surface-relative frame and a separate ball-cam profile. | Live run `20261207_190347_01`: 1558 soft corrections (p50 0.455 m, max 24.771 m), 28 resyncs up to 51.14 m, and a 6.7 m/s one-snapshot brake; the old 10 m/s cap applied to total velocity. The user also reported wall stick loss, side-dodge cancel failure, and requested the fixed-tick jump model. | `ctx-22b9053f85c6` (verbatim request); `issue-76c1a6c2ff82`; `issue-9a83c12db29a`; `rl-freeplay-1to1.md` §17 |
+| 2026-12-07 | The arena ball is an analytic sphere: no local triangle proxy, exact sphere-vs-world-triangle contact, dedicated sphere-vs-body/car pair contact, centre±radius AABB, and `2/5 m r²` inertia. | User: "can u do p1 make the ball 100% a sphere". The old 16x32 proxy was still used by the entity pair path even though the world path had an analytic branch. | `ctx-22b9053f85c6`; `issue-76c1a6c2ff82`; `rl-freeplay-1to1.md` §11/§17 |

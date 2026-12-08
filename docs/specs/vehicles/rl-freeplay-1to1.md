@@ -281,14 +281,17 @@ every 30 ticks.
   `vehicle.side.recovery` torque + small hop after 24 ticks, with a 240-tick
   cooldown. The target is the nearest stable face. It never snaps the pose and
   may not leave the car resting on an edge or corner.
-- **Wall adhesion continuity:** adhesion requires a wheel contact; if the last
-  ray contact is lost, a bounded **7-tick** grace (58 ms at 120 Hz) uses the
-  last contact normal so a seam does not drop the car instantly. Every
-  `vehicle.stick` sample and grace sample carries a `wheels` array with ray
-  origin, ray direction, ray distance/max distance, contact point, normal,
-  hit triangle, suspension length/force, and the chassis-contact flag.
-  Wheel/suspension force changes use one computed force set per 120 Hz tick
-  (§12b).
+- **Wall adhesion continuity:** adhesion uses a wheel contact when one exists.
+  If the last ray contact is lost, a bounded **16-tick** grace (133 ms at
+  120 Hz) at full strength uses the last wheel normal, or the chassis contact
+  normal when the shell is the only contact, so a seam or a wall-to-ceiling
+  curve does not drop the car. The old 7-tick half-strength grace was the
+  reported "doesn't stick the whole time" behavior. Every `vehicle.stick`
+  sample and grace sample carries `source` (`wheel_grace`/`chassis_contact`),
+  a `wheels` array with ray origin, ray direction, ray distance/max distance,
+  contact point, normal, hit triangle, suspension length/force, and the
+  chassis-contact flag. Wheel/suspension force changes use one computed force
+  set per 120 Hz tick (§12b).
 - **Powerslide:** steer angle is the normal speed curve blended with
   `POWERSLIDE_STEER_ANGLE_FROM_SPEED_CURVE` by `handbrakeVal`; friction uses
   `HANDBRAKE_LAT_FRICTION_FACTOR_CURVE` (0.1) and
@@ -304,10 +307,21 @@ every 30 ticks.
 
 - Dynamic sphere, mass 30 kg, radius 0.9125 m, gravity 6.5 m/s².
 - Linear damping 0.03; restitution 0.6; friction 0.35 against the arena.
-- Angular speed cap 6 rad/s.
+- Angular speed cap 6 rad/s (`BALL_MAX_ANG_SPEED`); angular damping 0
+  (RocketSim sets only linear damping). Both are map-config editable.
+- Linear speed: creator decision for MiMITA freeplay is **no cap**. The
+  per-entity `maxLinearSpeedOverride` is 0 for the arena ball, so the global
+  object cap does not apply. A positive map `maxSpeed` restores a cap.
+- Collision shape is an analytic sphere, matching RocketSim's `btSphereShape`
+  behavior. The ball has no local triangle soup (`collision_triangles=0`);
+  world contact uses exact sphere-vs-triangle closest point, body/car contact
+  uses sphere-vs-surface, and the world AABB/inertia use the radius. The old
+  16x32 triangle proxy is removed.
 - Car-ball: friction 2.0, restitution 0; one contact per hit.
 - Ball out of bounds resets with `arena.ball.reset`; no silent teleport.
 - Ball runs at the same 120 Hz step as the car.
+- Ball snapshots are sent at 60 Hz while the arena ball exists; ordinary
+  physical entities remain at 30 Hz.
 
 ## 12. Car-ball contact and scoring
 
@@ -340,15 +354,32 @@ same simulation every tick and the server is the arbiter.
   have `car_velocity_before = [0,0,0]`; 29/29 server rows are nonzero.** The
   client ball is hitting a zero-velocity mirror, so its impulses diverge from
   the server.
-- Reconciliation uses the dedicated `arena-ball` block. The current
-  velocity-preserving correction adds a bounded position-error velocity
-  (`desired = serverVelocity + errorVector * 2.5/s`, capped at 10 m/s) and
-  blends the live velocity/angular velocity by 0.20; it never moves the pose.
-  Hard snap only for a detected server reset pose (near centre with server
-  speed < 1 m/s) or a >25 m safety divergence, and logs `reason`. Run `030120`
-  shows repeated ~4.3 m `arena.ball.hard_resync` and one **50.34 m** resync at
-  `t=483.49`; the 52 m client/server delta at `t=483.57` (client spawn, server
-  `(-50.2, 13.7, 1.33)` at `-6.5 m/s`) is that failure.
+- Reconciliation uses the dedicated `arena-ball` block and is
+  **position-only**. The old velocity-preserving correction capped
+  `serverVelocity + errorVector * 2.5` at 10 m/s, so every fast ball was
+  braked toward 10 m/s at 20% per 30 Hz snapshot. Run `20261207_190347_01`
+  measured 1558 `arena.ball.soft_correct` rows (p50 0.455 m, p90 7.385 m,
+  max 24.771 m), 28 hard resyncs (max 51.14 m), and a 21.98/39.25 -> 18.56/33.15
+  m/s cut in one snapshot with an identical server velocity. That is the
+  reported beach-ball behavior.
+- Current contract: age-compensate the server state
+  (`serverPosition + serverVelocity * age + 0.5 g age^2`), leave velocity and
+  spin untouched, and correct position by a bounded 0.05 m per snapshot when
+  the error is 0.05-1.0 m. Snap pose + velocity only for a detected server
+  reset pose or an error over 1.0 m, and record `correction_mode`.
+- Age is estimated from the measured inter-snapshot interval (half interval,
+  capped at 50 ms), not from an assumed 60 Hz server tick. Proof run
+  `20261207_205533` showed the old tick assumption pinning every sample at
+  `snapshot_age_ms=100` because the server tick advanced at ~54 Hz, which
+  created a false ~0.8 m extrapolation error. A server timestamp is the WAN
+  follow-up; localhost freeplay is the current proof target.
+- The client contact request sends a **delta velocity** (`after - before`),
+  not the absolute after-velocity. The server validates ball proximity (5 m),
+  delta size (<= 46 m/s), and same-contact dedupe, then adds the delta to its
+  ball. It must never assign the client's future absolute velocity.
+- `arena.ball.handoff` is a 1 Hz sample; `arena.ball.soft_correct` is emitted
+  only when a correction is applied (<= 4 Hz). Both carry snapshot age, error,
+  correction mode, and client/server velocity.
 - Every `arena.ball.contact` row now records the local `tick`, `network_tick`,
   ball/car position, car orientation, ball angular velocity before/after, and
   whether the ball is `server_simulated`/`client_predicted`. This is the
@@ -436,6 +467,52 @@ must be consistent, one pass, and deterministic.
 
 ## 12c. Camera
 
+### R-RL-CAMERA-LIVE-TUNING-01 - Live safety and airborne framing
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Rocket League seated chase and ball camera | `rl-freeplay-1to1.md`; `vehicleCameraSettings()` in `src/engine/engine-tick-camera.cpp`, collision query in `src/camera.cpp` | - | 2026-12-07 |
+
+Numbers: `collisionPushbackM`=0.30, `collisionMinDistanceM`=0.90, `collisionResponseInPerSec`=12, `collisionResponseOutPerSec`=7, `distanceResponsePerSec`=18, `surfaceUpResponsePerSec`=12, `minCarDistanceM`=1.40, `ballCam.minCarDistanceM`=1.40, `maxRelativeSpeedMps`=6, `maxAngularSpeedDegPerSec`=360, `distanceM`=2.20, and `ballCam.distanceM`=2.60 (`config/cameras/vehicle-camera.json`).
+
+Good events: `vehicle.camera.applied` is emitted on each accepted config revision; `vehicle.camera.state` reports the current config values, `airborne=true` with `surface_up` within 1° of world up during flips, `collision_pushback_m`, and `collision_clearance_conflict=false` while a safe camera pose exists.
+Bad events: stale values after an edit, camera penetration into the car or arena shell, or airborne `surface_up` following car roll.
+Falsifier: a live JSON edit is not reflected on the next camera update, or an airborne full flip rotates the camera down with the chassis.
+
+The local seated Rocket League camera MUST read its presentation and safety
+settings from `config/cameras/vehicle-camera.json` and apply a valid edit during
+the current run without restarting or rebuilding. A change MUST take effect on
+the next camera update and MUST NOT require leaving the vehicle mode.
+
+The config owns the chase/ball-cam distance, minimum car clearance, world
+collision margin and minimum collision distance, camera-distance response
+rate, and surface-up response rate. These fields MUST be observable in
+`vehicle.camera.state` alongside the effective distance, camera distance,
+support/airborne state, collision result, and `snap_reason`.
+
+When the vehicle is supported by the floor, wall, curved transition, or
+ceiling, the camera up direction MUST follow the contacted support normal so
+the camera stays on the arena-interior side of that surface. While unsupported
+or airborne, camera up MUST remain world-up and MUST NOT follow the car's roll;
+aerial flips therefore do not roll the camera downward. This airborne rule is
+not changed by collision or distance response tuning.
+
+The collision path MUST preserve the configured world margin and maintain the
+car-clearance floor whenever a pose satisfying both is available. Collision
+safety has priority over the configured camera response speed. If a requested
+pose cannot satisfy both clearances, the camera MUST choose a collision-free
+pose and report the limiting condition in `snap_reason`; it MUST NOT silently
+move through the arena shell.
+
+Good evidence: `vehicle.camera.state` reports a live-edited value on the next
+camera update; during an airborne full flip its up vector remains within 1° of
+world up and the camera does not roll down with the car; on floor, wall, and
+ceiling samples the camera has no car/world penetration and records the
+configured collision margin. Bad evidence: stale configured values after an
+edit, any camera point inside the car or arena collision shell, or airborne
+camera up following car roll. The live scenario uses `rl_arena` and records
+build/run identity; human visual acceptance remains separate.
+
 - The chase camera must stay inside the arena collision shell while the car is
   on the floor, walls, curved transitions, or ceiling.
 - `Camera::smoothCollision` samples the desired camera point and four offset
@@ -522,7 +599,8 @@ Good events:
   `accel_mps2 = scale × 6.5`; the `wheels` array carries each ray origin,
   direction, distance/max distance, contact point/normal, triangle, suspension
   length/force, and `chassis_contact`; a wall/ceiling run does not drop to zero
-  wheel contacts inside the 7-tick grace.
+  wheel contacts inside the 16-tick grace, and a grace row carries
+  `source=wheel_grace|chassis_contact` and full-strength `scale`.
 - `vehicle.side.recovery`: `target_roof`/`wheels_dot`/`roof_dot` show the nearest
   stable face, `rest_ticks = 24`, and `cooldown_until_tick` is 240 ticks later;
   the car ends on wheels or roof.
@@ -536,6 +614,15 @@ Good events:
   Client rows record the **local predicted car** velocity, not the zero-velocity
   mirror. Rows carry `network_tick`, ball/car position, car orientation, ball
   angular before/after, and `server_simulated`/`client_predicted`.
+- `arena.ball.dribble`: 10 Hz while the ball is above the car; carries
+  `relative_position`, `relative_velocity`, `relative_vertical_speed_mps`,
+  `ball_roof_clearance_m`, `bounce_count`, and the contact point/normal. A
+  roof dribble must not grow `bounce_count`; the deterministic case is
+  `rocket_dribble_v1` on launch mode 80.
+- `vehicle.camera.state`: 10 Hz camera motion sample with position, target,
+  distance, configured distance/height, yaw/pitch, linear/relative/angular
+  speed, surface up, collision state, and `snap_reason`. `rocket_camera_rate_v1`
+  caps relative motion and angular turn during sustained turns.
 - `arena.ball.soft_correct`: `error_vector`, `correction_velocity`, and the
   local/server positions; a >0.25 m error is reduced over time without moving
   the pose.
@@ -560,8 +647,8 @@ Bad events:
 - a no-input full dodge whose actual landing rotation is outside 340–370°;
 - `vehicle.side.recovery` that fires before `cooldown_until_tick`, does not
   choose the nearest face, or does not end on wheels/roof within 0.5 s;
-- `vehicle.stick` with zero wheel contacts before the 7-tick grace or a grace
-  row with `grace_ticks > 7`;
+- `vehicle.stick` with zero wheel contacts before the 16-tick grace or a grace
+  row with `grace_ticks > 16`;
 - `vehicle.physics.bounce_detected` with `rebound_mps > 0.05`;
 - lateral slip that cancels all sideways velocity in one tick without load;
 - client-only score or ball teleport;
@@ -714,8 +801,9 @@ the differential harness alone is not acceptance.
 5. **Powerslide steering curve (P1).** Blend RocketSim's
    `POWERSLIDE_STEER_ANGLE_FROM_SPEED_CURVE` by `handbrakeVal`; add the
    handbrake long/lat friction factors. Baseline: only the normal curve is used.
-6. **Wall adhesion continuity (P1).** Bounded 2–4 tick grace from the last
-   contact normal; per-wheel ray/normal/suspension logging. Baseline: contacts
+6. **Wall adhesion continuity (P1).** Bounded 16-tick full-strength grace from
+   the last wheel or chassis contact normal; per-wheel ray/normal/suspension
+   logging. Baseline: contacts
    fall 4 → 1 → zero.
 7. **Friction circle cap (P2).** Bullet's `maximp = load × dt × frictionSlip`
    on the shared solver path.
@@ -728,8 +816,8 @@ pending): air-control cap is 5.5 in both profiles (dodge stays 9.5);
 `vehicle.landing` carries actual rotation through touchdown; cancel has
 exponential residual-spin damping with `vehicle_cancel`; roof/chassis stick
 righting is allowed without wheel contact; `containArenaVehicle` clamps to the
-nearest valid region; `vehicle.stick` carries per-wheel ray data with a 7-tick
-grace; edge recovery runs while rocking with a 240-tick cooldown and a
+nearest valid region; `vehicle.stick` carries per-wheel ray data with a 16-tick
+full-strength grace; edge recovery runs while rocking with a 240-tick cooldown and a
 nearest-face target; `vehicle.contact.torque` logs `r`/`J`/`r × J`;
 `arena.ball.contact` carries the per-contact poses/ticks and the ball uses a
 velocity-preserving position correction; `rlParityWheels` is compute-then-apply;
@@ -877,7 +965,7 @@ differential against RocketSim, flat throttle/dodge/landing/wall/ball within
 §14 tolerances, tick budget measured.
 
 **Phase 4 — edge, wall, powerslide (P1).** Contact-normal edge recovery
-(no `vehicle.rest.edge`), 2–4 tick adhesion grace with per-wheel evidence, and
+(no `vehicle.rest.edge`), 16-tick full-strength adhesion grace with per-wheel evidence, and
 the powerslide steering curve. Acceptance: no stuck corner; wall/ceiling drive
 keeps contact; medium-speed powerslide U-turn is tighter than normal steering.
 
@@ -898,3 +986,91 @@ not an inherent cost of server authority. The 90/90 client ball contacts with
 `car_velocity_before = [0,0,0]` (vs 29/29 nonzero on the server), the 52 m
 divergence, and the repeated 4.3 m resyncs are exactly such bugs, not a reason
 to make the client authoritative.
+
+## 17. 2026-12-07 implementation decisions
+
+- **Ball handoff is position-only.** Removed the total-velocity cap and the
+  0.20 velocity mix from the `arena-ball` reconciliation. The server snapshot
+  is age-compensated (`serverPosition + serverVelocity*age + 0.5*g*age^2`) and
+  only the pose is corrected, by at most 0.05 m per snapshot. Velocity/spin
+  change only on a reset or a >1 m divergence. Evidence: live run
+  `20261207_190347_01` had 1558 corrections (p50 0.455 m, max 24.771 m), 28
+  resyncs up to 51.14 m, and a 21.98/39.25 -> 18.56/33.15 m/s cut in one
+  snapshot. Rejected keeping the spring with a smaller cap: any velocity spring
+  ties ball speed to snapshot rate.
+- **Ball snapshots are 60 Hz while the arena ball exists.** Ordinary
+  entities remain 30 Hz. The client contact request now carries a delta
+  velocity, not an absolute after-velocity; the server validates proximity
+  (5 m), delta size (<=46 m/s), and same-contact dedupe before adding it.
+- **Ball cap.** Creator decision: no linear ball cap in MiMITA. The per-entity
+  `maxLinearSpeedOverride=0` bypasses the global 60 m/s object cap; a positive
+  map `maxSpeed` restores one. This intentionally differs from RocketSim's
+  60 m/s `BALL_MAX_SPEED`.
+- **Ball spin.** Use RocketSim `BALL_MAX_ANG_SPEED=6 rad/s` and Bullet's zero
+  angular damping, both map-config editable. The old 66 rad/s cap and 0.03
+  angular damping were MiMITA rolling workarounds.
+- **Wall adhesion.** A 16-tick full-strength grace uses the last wheel normal
+  or the chassis contact normal. The old 7-tick half-strength grace was the
+  reported "doesn't stick the whole time" behavior. This is a bounded seam
+  bridge, not a permanent magnet.
+- **Jump hold.** Creator-selected 60 Hz tick model: 1-5 ticks minimum, 6-15
+  linear ramp to maximum, above 15 maximum; release applies the current ramp
+  value once and never latches. `immediateDeltaVelMps` stays the minimum and
+  `extraJumpDeltaVelMps` is the additional delta-v at maximum.
+- **Side dodge cancel.** Store the dodge input channels separately and compare
+  only those channels. A deliberate opposite input (cosine magnitude >= 0.5)
+  latches a full cancel: dodge torque 0 and flip-axis spin damped until
+  landing. The old proportional `opposing` value was 0.15-0.37 in the live
+  run, so `cancel_scale` stayed 0.63-0.85 and the spin stayed at the 9.5 rad/s
+  cap.
+- **Camera.** Vehicle chase position is built in a surface frame:
+  distance along the look-back tangent, height along the support normal. On a
+  wall this pushes into the arena; on a ceiling it pushes down. Ball cam has
+  its own distance/height/pitch/FOV/stiffness and a 1.4 m car-distance floor,
+  and the ball-cam pitch is clamped so the chassis stays in frame.
+- **Camera live behavior.** Make car/world clearance and camera-distance/surface-up
+  response settings live JSON controls. While airborne, keep camera up aligned
+  with world up so a car flip does not lower or roll the view; retain support-
+  normal framing while grounded on any arena surface. Collision safety remains
+  authoritative over smoothing. Rationale: the hardcoded airborne 0.65 car-up
+  blend makes the view follow flips, and the hardcoded collision/response values
+  cannot be tuned in the active game. Evidence/context: user clarification in
+  `issue-76c1a6c2ff82`; `R-RL-CAMERA-LIVE-TUNING-01`.
+- **Analytic sphere (P1).** The ball no longer authors a 512-triangle proxy.
+  `PhysicalEntityShape::Sphere` now has an analytic world contact path, an
+  analytic sphere-vs-body/car pair path, a centre±radius world AABB, and the
+  RocketSim `2/5 m r²` inertia. The spawn event records
+  `collision_shape=analytic_sphere` and `collision_triangles=0`. A player-on-foot
+  sphere contact remains outside the car/ball proof scope but the ball is not a
+  mesh anywhere in the world or vehicle pair path.
+
+### Dribble and camera rate contracts (2026-12-07)
+
+**Roof dribble.** A ball resting on the car roof MUST move with the car and
+MUST NOT accumulate repeated vertical bounces. Evidence is `arena.ball.dribble`
+at 10 Hz: `ball_roof_clearance_m` near the ball radius (0.9125 m), stable
+`relative_vertical_speed_mps`, and `bounce_count` not increasing after the ball
+settles. The deterministic case is `rocket_dribble_v1` (launch mode 80). Bad
+events: `bounce_count` keeps growing while the car holds still, or the ball
+leaves the roof with no car input. Falsifier: a 2 s stationary hold with more
+than one vertical sign flip.
+The car-to-ball extra intent impulse is gated to `>= 3 m/s` relative speed
+(`extraImpulseMinRelativeSpeedMps`) so a resting roof contact cannot feed
+itself; the curve starts at 0.65 even at zero speed. Real hits remain above
+3 m/s and still emit `arena.ball.extra_impulse`.
+
+**Camera motion budget.** The chase camera MUST stay within the configured
+`maxRelativeSpeedMps` (6.0) for its own motion around the target and
+`maxAngularSpeedDegPerSec` (360) for yaw/pitch easing, except when
+`snap_reason=respawn|teleport|collision`. Evidence is `vehicle.camera.state` at
+10 Hz. The deterministic case is `rocket_camera_rate_v1`: sustained right and
+left turns. Bad events: a sample above the relative or angular budget without a
+snap reason, or a visible per-frame camera jump. Falsifier: a constant turn
+produces a camera angular sample above 360 deg/s without a snap.
+
+**Live camera safety tuning.** Rule `R-RL-CAMERA-LIVE-TUNING-01` owns the
+camera's live clearance/response settings and airborne framing. Config edits
+are presentation-only and take effect on the next camera update. Airborne
+camera up remains world-aligned through a flip; supported wall/ceiling camera
+up follows the surface normal. Collision safety cannot be relaxed into car or
+arena penetration by changing response settings.

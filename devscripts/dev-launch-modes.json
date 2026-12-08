@@ -996,6 +996,58 @@
       "require_client_connection": false,
       "require_mode_start": false
     },
+    "73": {
+      "name": "Vehicle Arena - RL ball handoff probe",
+      "server_args": [
+        "--mode",
+        "vehicle_freeplay",
+        "--gamemode",
+        "vehicle_freeplay",
+        "--no-npcs"
+      ],
+      "client_args": [
+        "--map",
+        "rl_arena"
+      ],
+      "env": {
+        "MIMITA_INPUT_CAPTURE": "always",
+        "MIMITA_NPC_NAV_PREWARM": "0",
+        "MIMITA_ARENA_BALL_KICK": "12,0,4"
+      },
+      "map": "rl_arena",
+      "expect_map": "rl_arena",
+      "expect_mode": "vehicle_freeplay",
+      "expect_gamemode": "vehicle_freeplay",
+      "expect_npcs": 0,
+      "require_client_connection": true,
+      "require_mode_start": false
+    },
+    "80": {
+      "name": "Vehicle Arena - RL roof dribble probe",
+      "server_args": [
+        "--mode",
+        "vehicle_freeplay",
+        "--gamemode",
+        "vehicle_freeplay",
+        "--no-npcs"
+      ],
+      "client_args": [
+        "--map",
+        "rl_arena"
+      ],
+      "env": {
+        "MIMITA_INPUT_CAPTURE": "always",
+        "MIMITA_NPC_NAV_PREWARM": "0",
+        "MIMITA_ARENA_BALL_KICK": "0,0,0,-39.80,0,1.48"
+      },
+      "map": "rl_arena",
+      "expect_map": "rl_arena",
+      "expect_mode": "vehicle_freeplay",
+      "expect_gamemode": "vehicle_freeplay",
+      "expect_npcs": 0,
+      "require_client_connection": true,
+      "require_mode_start": false
+    },
     "74": {
       "name": "Vehicle Arena - clean rolling-ball drag probe",
       "server_args": [

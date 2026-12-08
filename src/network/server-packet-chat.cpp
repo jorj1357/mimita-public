@@ -788,6 +788,48 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
+    // Server-authoritative test placement. The client console `ball_set`
+    // forwards this so a scenario can place the ball after the car settles.
+    if (commandStr.rfind("va_ball_set ", 0) == 0)
+    {
+        float values[9] = {};
+        const int parsed = std::sscanf(
+            commandStr.c_str(),
+            "va_ball_set %f %f %f %f %f %f %f %f %f",
+            &values[0], &values[1], &values[2], &values[3], &values[4],
+            &values[5], &values[6], &values[7], &values[8]);
+        PhysicalEntity* ball = ArenaBall::find();
+        if (!ball || parsed != 9)
+        {
+            ack(false, "rejected: malformed va_ball_set");
+            return;
+        }
+        const glm::vec3 position(values[0], values[1], values[2]);
+        const glm::vec3 velocity(values[3], values[4], values[5]);
+        const glm::vec3 spin(values[6], values[7], values[8]);
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+            !std::isfinite(position.z) || !std::isfinite(velocity.x) ||
+            !std::isfinite(velocity.y) || !std::isfinite(velocity.z) ||
+            !std::isfinite(spin.x) || !std::isfinite(spin.y) ||
+            !std::isfinite(spin.z))
+        {
+            ack(false, "rejected: non-finite va_ball_set");
+            return;
+        }
+        ArenaBall::setState(*ball, position, velocity, spin);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.ball.set", std::to_string(ball->networkId),
+            "server-authoritative ball placement command", tick,
+            {{"network_id", ball->networkId},
+             {"position", {position.x, position.y, position.z}},
+             {"velocity", {velocity.x, velocity.y, velocity.z}},
+             {"angular_velocity", {spin.x, spin.y, spin.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        ack(true, "applied: va_ball_set");
+        return;
+    }
+
     // Player-owned ball pass: throw the authored arena ball at the caller's
     // car. Distance owns the speed (far = harder, close = weaker) and the
     // throw carries side spin so the ball is not a straight line.
@@ -937,32 +979,54 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
             PhysicalEntitySystem::instance().simulationTick();
         const float ballPositionError = glm::length(
             clientBallPosition - glm::vec3(ball->transform[3]));
-        const float speed = glm::length(clientBallAfter);
-        // Client and server tick origins differ (the test run was ~467 ticks
-        // apart at the same wall time), so a raw tick-age window rejected every
-        // valid request as stale. Ball position, speed, and same-contact dedupe
-        // are the real validation; the tick delta is recorded.
+        const glm::vec3 clientDelta = clientBallAfter - clientBallBefore;
+        const float deltaSpeed = glm::length(clientDelta);
+        // The client is a prediction ahead of the server, so its absolute
+        // after-velocity belongs to a different tick. Apply the contact's
+        // velocity change (a delta/impulse) to the server ball instead of
+        // overwriting the server trajectory with the client's future state.
+        const float serverBeforeError =
+            glm::length(ball->velocity - clientBallBefore);
+        const float serverAfterError =
+            glm::length(ball->velocity - clientBallAfter);
+        // Client and server tick origins differ (the live run was thousands of
+        // ticks apart), so a raw tick-age window rejected valid requests as
+        // stale. Ball position, delta size, and same-contact dedupe are the
+        // real validation; the tick delta is recorded.
         const int64_t tickDelta = static_cast<int64_t>(serverTick) -
                                   static_cast<int64_t>(requestTick);
         const bool recent = true;
-        const bool nearBall = ballPositionError <= 20.0f;
-        const bool sane = std::isfinite(speed) && speed <= 60.0f;
+        // A 40 m/s ball moves ~2 m in one RTT; 5 m accepts prediction lag
+        // without accepting a request for a different ball position.
+        const bool nearBall = ballPositionError <= 5.0f;
+        const bool sane = std::isfinite(deltaSpeed) && deltaSpeed <= 46.0f;
         const uint64_t contactDelta =
             ball->lastInteractionTick > requestTick
                 ? ball->lastInteractionTick - requestTick
                 : requestTick - ball->lastInteractionTick;
         const bool alreadyResolved =
             ball->lastInteractionTick != 0 && contactDelta <= 2u;
-        const bool applied = recent && nearBall && sane && !alreadyResolved;
+        // The server may already have resolved the same contact with its own
+        // car. If its velocity is closer to the client's after-state than its
+        // before-state, do not add the delta again.
+        const bool alreadyApplied =
+            serverAfterError + 0.05f < serverBeforeError &&
+            serverAfterError < 1.0f;
+        const bool applied = recent && nearBall && sane && !alreadyResolved &&
+                             !alreadyApplied;
         const char* reason = !recent       ? "stale_request"
                              : !nearBall   ? "ball_position_error"
-                             : !sane       ? "implausible_speed"
+                             : !sane       ? "implausible_delta"
                              : alreadyResolved ? "server_already_resolved"
+                             : alreadyApplied ? "server_already_applied"
                                                : "applied";
         const glm::vec3 velocityBefore(ball->velocity);
         if (applied)
         {
-            ball->velocity = clientBallAfter;
+            glm::vec3 delta = clientDelta;
+            if (deltaSpeed > 46.0f && deltaSpeed > 1e-6f)
+                delta *= 46.0f / deltaSpeed;
+            ball->velocity += delta;
             ball->sleeping = false;
             ball->sleepTicks = 0;
             ball->sleepAnchorValid = false;
@@ -989,6 +1053,12 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
               {clientBallBefore.x, clientBallBefore.y, clientBallBefore.z}},
              {"client_ball_velocity_after",
               {clientBallAfter.x, clientBallAfter.y, clientBallAfter.z}},
+             {"client_delta_velocity",
+              {clientDelta.x, clientDelta.y, clientDelta.z}},
+             {"client_delta_speed_mps", deltaSpeed},
+             {"server_before_error_mps", serverBeforeError},
+             {"server_after_error_mps", serverAfterError},
+             {"already_applied", alreadyApplied},
              {"server_ball_velocity_before",
               {velocityBefore.x, velocityBefore.y, velocityBefore.z}},
              {"server_ball_velocity_after",

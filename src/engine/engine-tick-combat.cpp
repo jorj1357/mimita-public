@@ -195,11 +195,16 @@ void engineTickCombat(Engine& engine, float dt)
         for (int i = 0; i < clientSteps; ++i)
             clientProceduralTeleportShieldTick();
         MIMITA_PERF_SCOPE("Combat::PhysicsEntities");
-        PersistentPhysicsSystem::instance().update(dt, world, player, npcSystem, &camera);
+        {
+            MIMITA_PERF_SCOPE("PhysicsEntities::Persistent");
+            PersistentPhysicsSystem::instance().update(
+                dt, world, player, npcSystem, &camera);
+        }
         {
             // Feed the entity/destruction physics cost into PerfTimes so the
             // overlay/report shows the real physics number (it was only a
             // spike-scope before and never appeared in the breakdown).
+            MIMITA_PERF_SCOPE("PhysicsEntities::AdvanceKinematics");
             Perf::ScopedTimer entityPhysics("PhysicsEntities");
             PhysicalEntitySystem::instance().advanceKinematics(dt, world);
         }

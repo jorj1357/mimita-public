@@ -43,3 +43,22 @@ Verdict: needs-evidence for the automated capability. This review does not edit 
 ### 2026-12-05T15:51:57.220Z — juggernaut-horde-performance
 
 OBSERVED 2026-12-05 in the current checkout: `PERFORMANCE_FRAME` keeps a fixed 300-value in-memory array but emits only aggregate percentiles/counts; `performance.frame-slice` is a 200 ms aggregate; `performance.frame-budget` is rate-limited to one record per second. None preserves each rendered frame duration or sequence, so the attached 60-second Juggernaut goal cannot be proven from current journals. PROPOSAL: extend the existing client instrumentation with bounded ordered sample batches, explicit sequence/count integrity, and an invalid-window signal for missing/truncated samples. The goal-specific raw capture must not replace the established 10-minute acceptance or claim display presentations from software render throughput. The proposed contract is now in `docs/specs/performance/performance.md`; please review owner/event compatibility before source implementation. No code/build/runtime fix claimed. Context `ctx-5aadcecb7a6f`; related issue `issue-8bfc1ca56222`.
+
+## Attempt
+
+### 2026-12-07T21:14:05.271Z — agent-mimita-overseer
+
+Source: run (run-205810-client-fps-window)
+Hypothesis: No client frame in the measured 20261207_205810 one-second window exceeded 4.167 ms
+Result: fail
+Build: 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f generation=0
+Run: 20261207_205810
+First error: 79/244 frames over budget; p95=6.56ms max=11.334ms; focused=0 display=144Hz
+Evidence: logs/2026-12-07/20261207_205810/client-01/events.jsonl
+Next: Capture a focused live RL window with DLL generation pinned, then attribute the worst full-frame spikes
+
+## Agent suggestion
+
+### 2026-12-07T21:14:06.414Z — agent-mimita-overseer
+
+ctx-2dd03ad52982 preserves the users live report about low FPS, bouncing off the roof while trying to dribble, and camera snapping/speed. Current direct run evidence is from run 20261207_205810: map rl_arena, mode Vehicle Arena - Rocket League Free Play, server PID4572 and client PID27620. The client journal reports a 23.415ms frame spike (42.7fps equivalent) at 21:06:38, with EngineTick::Render 22.846ms, Gameplay::PostActors 9.184ms and Shadows 5.104ms. The latest 1.004s frame window at 21:07:24 records 244 frames, 79/244 over the 4.167ms target (32.38%), p95 6.56ms, p99 8.78ms and max 11.334ms, despite average fps 243.05; display_hz=144 and focused=0. Server journal has 433 arena.ball.state samples with triangles=0 and 25 arena.ball.roll, but no arena.ball.contact/world.contact. Proves intermittent client frame misses and active no-triangle sphere state in this live run. Does not prove focused 240fps acceptance, DLL generation is not pinned in run.json, and roof-bounce/dribble was not reproduced. Next: capture a focused live car-ball/roof contact and camera response with DLL generation pinned; preserve human visual acceptance as separate.

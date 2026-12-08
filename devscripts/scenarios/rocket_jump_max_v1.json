@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "rocket_jump_max_v1",
+  "description": "Verify the maximum jump under the deterministic 60 Hz hold model. Hold jump past 15 client ticks and assert the full extra delta-v is applied and the hold ends at the maximum.",
+  "launch": {
+    "launch_mode": 60,
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
+  ],
+  "steps": [
+    {
+      "id": "jump",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "release",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "0", "0", "0"],
+      "delay_ms_after": 1200
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.jump.hold"
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "vehicle.jump.hold",
+      "field": "hold_ticks",
+      "value": 15
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "vehicle.jump.hold",
+      "field": "extra_applied_mps",
+      "value": 2.5
+    }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "A hold past 15 client ticks applies the full extra delta-v and ends the hold at the maximum."
+}

@@ -343,6 +343,23 @@ The summary contains:
 
 The JSONL stream contains one start and one completion row per applicable
 phase and translation unit, including queue delay and cache result when known.
+Each translation-unit row identifies both the normalized source path and the
+exact object output path selected for that attempt. It records submitted,
+compile-start, and compile-end UTC timestamps; monotonic `duration_ms` and
+`queue_wait_ms`; result; attempt/revision/generation identity; compiler/toolchain
+identity; and output path on failure. The live progress snapshot shows the
+active source and object destination together. Object paths are rooted in the
+immutable generation/object-cache location actually used, not reconstructed
+from a later generation.
+
+Every emitted structured build-log line carries a UTC ISO 8601 timestamp and
+attempt-relative monotonic `elapsed_ms`. The file event is authoritative for
+translation-unit boundaries; compiler diagnostic lines retain their original
+content and source/line/column when supplied by the compiler. Do not fabricate
+line-level progress for compilers that emit none. Keep timestamps and durations
+at millisecond precision or better when available, while batching writes where
+per-line persistence would materially slow the build. Report telemetry-write
+cost separately so logging overhead remains measurable.
 Cache-skip rows may be appended in bounded batches; the live snapshot remains
 bounded and no journal event is required for each skip. Every terminal attempt
 also writes `build/game/last-attempt.json` with its attempt ID, revision,
@@ -391,6 +408,9 @@ compiler pipeline. Capture at least:
    aggregate phase time.
 4. A scheduler or memory wait when one occurs, showing that wait separately
    from compiler time.
+5. A compiled source row and a failed compiler row, confirming source path,
+   exact object destination, UTC start/end, integer duration/queue milliseconds,
+   and compiler diagnostic source line when present.
 
 For each run, reconcile phase durations with total monotonic elapsed time,
 confirm the final result belongs to the recorded source generation, and verify
@@ -725,3 +745,9 @@ generations. If disk remains below the configured reserve after pruning, the
 attempt fails with `disk_low` before compile. Progress, timing, and summary
 writes use unique temporary names and bounded atomic-replace retries so one
 writer cannot block another.
+
+## Decision log
+
+| Date | Decision | Rationale | Context | Agreed by |
+|---|---|---|---|---|
+| 2026-12-07 | Persist the exact output object path and millisecond UTC/monotonic boundaries for every translation unit; timestamp structured build-log rows | Makes each compiler action and its destination traceable while keeping per-line telemetry cost observable | User clarification in this session; issue-136d4553ff92 | human |

@@ -1,6 +1,7 @@
 // C:\important\quiet\n\mimita-priv-v7\src\camera.cpp
 // mar 6 2026 i think this works
 // its just old
+// Owner spec: docs/specs/vehicles/rl-freeplay-1to1.md#R-RL-CAMERA-LIVE-TUNING-01
 
 #include "camera.h"
 #include "camera-collision-probe.h"
@@ -24,10 +25,24 @@ glm::vec3 sBodycamAngularVelocity{0.0f};
 glm::vec3 sBodycamPositionVelocity{0.0f};
 float sLastCameraCollisionDistance = 1.0e9f;
 bool sLastCameraCollisionHit = false;
+float sNextCollisionIntoSurfacePerSec = 12.0f;
+float sNextCollisionAwayFromSurfacePerSec = 7.0f;
+bool sHasNextCollisionResponseOverride = false;
 }
 
 float cameraLastCollisionDistance() { return sLastCameraCollisionDistance; }
 bool cameraLastCollisionHit() { return sLastCameraCollisionHit; }
+void cameraSetNextCollisionResponseRates(float intoSurfacePerSec,
+                                         float awayFromSurfacePerSec) {
+    if (!std::isfinite(intoSurfacePerSec) ||
+        !std::isfinite(awayFromSurfacePerSec))
+        return;
+    sNextCollisionIntoSurfacePerSec =
+        std::clamp(intoSurfacePerSec, 0.1f, 60.0f);
+    sNextCollisionAwayFromSurfacePerSec =
+        std::clamp(awayFromSurfacePerSec, 0.1f, 60.0f);
+    sHasNextCollisionResponseOverride = true;
+}
 
 void Camera::updateMouse(double xpos, double ypos) {
     if (ignoreHostMouse) {
@@ -70,6 +85,25 @@ void Camera::follow(const glm::vec3& target, const glm::vec3& offset, float stif
         + right * offset.x
         - front * (-offset.y)
         + glm::vec3(0, 0, offset.z);
+}
+
+void Camera::followSurface(const glm::vec3& target, const glm::vec3& surfaceUp,
+                           float distance, float height) {
+    glm::vec3 upDir = glm::length(surfaceUp) > 1e-5f
+        ? glm::normalize(surfaceUp)
+        : glm::vec3(0.0f, 0.0f, 1.0f);
+    glm::vec3 back = -front;
+    // Floor keeps the established look-back vector (its small pitch component
+    // is part of the current feel). Wall/ceiling remove the component that
+    // would point into the surface, then add height along the surface normal.
+    if (upDir.z < 0.7f) {
+        back -= upDir * glm::dot(back, upDir);
+        if (glm::length(back) < 1e-4f)
+            back = -front;
+    }
+    if (glm::length(back) > 1e-5f)
+        back = glm::normalize(back);
+    mDesiredPos = target + back * distance + upDir * height;
 }
 
 void Camera::updateVectors() {
@@ -192,6 +226,13 @@ void Camera::smoothCollision(
     bool collisionPushEnabled,
     float collisionPushback
 ) {
+    const float collisionIntoSurfacePerSec =
+        sHasNextCollisionResponseOverride
+            ? sNextCollisionIntoSurfacePerSec : 12.0f;
+    const float collisionAwayFromSurfacePerSec =
+        sHasNextCollisionResponseOverride
+            ? sNextCollisionAwayFromSurfacePerSec : 7.0f;
+    sHasNextCollisionResponseOverride = false;
     sLastCameraCollisionHit = false;
     sLastCameraCollisionDistance = 1.0e9f;
     // First frame: snap instantly
@@ -273,7 +314,8 @@ void Camera::smoothCollision(
         pos = targetPos;
         mPrevCollisionPos = targetPos;
     } else {
-        float smoothSpeed = hit ? 12.0f : 7.0f;
+        const float smoothSpeed = hit ? collisionIntoSurfacePerSec
+                                      : collisionAwayFromSurfacePerSec;
         mPrevCollisionPos = glm::mix(mPrevCollisionPos, targetPos, std::min(1.0f, smoothSpeed * dt));
         pos = mPrevCollisionPos;
     }

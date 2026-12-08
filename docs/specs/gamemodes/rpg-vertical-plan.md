@@ -67,10 +67,14 @@ fixed unless the user changes them.
    line. Rate-limited.
 6. **Per-world overrides win** over shipped defaults; adding a field preserves
    existing values; a fork explicitly chooses inherit vs reset.
-7. **Luau last, with dependency and sandbox review.** No interpreter exists
-   today. The user selected Luau for authored worlds and editor automation;
-   the upstream package/build spike and hostile-script acceptance must pass
-   before implementation. Unapproved shared/downloaded scripts remain denied.
+7. **Luau is a cross-cutting authoring layer, with dependency and sandbox
+   review.** Use Luau to compose authored monster behavior, animation/weapon
+   references, spawn rules, zone behavior, and existing effect recipes through
+   registered owners. It is not merely a final optional slice. A capability
+   that does not exist in C++ must first be added once to its proper owner and
+   registered; new content combinations should not need a C++ edit. Project
+   JSON remains appropriate for stable numeric configuration and asset
+   references. Unapproved shared/downloaded scripts remain denied.
 
 ## User-ask coverage check
 
@@ -198,22 +202,68 @@ Each slice: goal, owner spec, primary paths, acceptance, proof. Status is as of
 - **Acceptance:** walking on a wood-material surface plays the wood set; default
   remains on unmapped surfaces.
 
-### Slice 7 — Luau scripting (last; dependency and sandbox review required)
+### Slice 7 — Luau capability integration and RPG composition
 
 - **Goal:** authored server and client scripts; server scripts run authoritatively
   and emit events, client scripts run locally for VFX; trigger volumes fire
-  `onTouch` on the intersecting tick; expose spawn, gold, skybox, sounds, VFX;
-  reuse for arm-flip smoothing.
+  `onTouch` on the intersecting tick; expose reviewed capabilities for spawn,
+  profile transactions, skybox, sounds, VFX, actor behavior, and weapon/effect
+  composition. Client scripts may request presentation, never claim authoritative
+  damage, spawning, or rewards. Reuse this surface for RPG content and other
+  modes rather than creating a parallel RPG scripting runtime.
 - **Spec:** `docs/specs/mods/luau-scripting.md` (DRAFT; good/bad event contract,
   sandbox caps, capability API, approval).
-- **Implementation prerequisite:** no interpreter is currently in `external/`.
-  The user has selected Luau for in-game world authoring and editor automation;
-  integrate the pinned upstream candidate only after its license/build review,
-  capability-owner review, and hostile-script/sandbox acceptance. Shared or
-  downloaded scripts still require explicit pinned-revision approval and may
-  not execute as native binaries.
+- **Current implementation evidence:** the Luau compiler/runtime harness and
+  in-process execution path exist (`src/luau/luau-runtime.cpp`), and the
+  code-editor/project source path exists. The spec records generation 1030
+  proof for arithmetic, malformed-source rejection, and runaway-loop
+  interruption. That does not prove world-authoring APIs, event-driven live
+  reload, the actor/package lifecycle, or gameplay authority bindings. Verify
+  current dependency/build records before any native dependency work.
+- **Remaining prerequisites:** capability-owner review and hostile-script/
+  sandbox acceptance for each newly exposed API. Shared or downloaded scripts
+  still require explicit pinned-revision approval and may not execute as native
+  binaries.
 - **Acceptance:** one script fires `onTouch` from a trigger volume and changes
-  the client skybox; server and client scripts are visibly distinct.
+  the client skybox; a project-defined goblin resolves its rig, clips, sounds,
+  weapon/effect references, behavior, and spawn rules; server and client scripts
+  are visibly distinct; invalid or incompatible content is rejected as one
+  project revision.
+
+### 2026-12-07 creator direction — compose the RPG roster from reusable parts
+
+The target creator can make an actor from a reusable rig or primitive parts,
+assign per-part materials, origin and attachment transforms, add a weapon and
+hit volume, author idle/walk/attack/hurt/death clips, bind sounds and effect
+recipes, and select movement/combat tuning. A goblin should be expressible as
+project-owned content and behavior that references these stable assets and
+registered game capabilities. The in-game editors remain available for visual
+work such as posing, per-tick animation preview, camera orbit, keyframe editing,
+mesh/face painting, and live transform dragging; they edit the same project
+revision as scripts.
+
+Lua is the composition and decision layer. It requests spawn schedules and
+bounded NPC decisions from the authoritative spawn, actor, navigation, weapon,
+damage, effects, and profile owners. Gold/XP rewards and accepted inventory
+remain server-owned. It must not move combat, collision, physics, persistence,
+or 60 Hz state ownership to client scripts. When a needed operation is absent,
+add and review one generic C++ capability in its existing owner, then reuse it
+from Lua; do not fork one implementation per monster or mode.
+
+The first playable RPG proof should use one grasslands map, one player spawn,
+one authored goblin, one attack, one reward transaction, and save/reload. Grow
+the reusable roster and authoring surface from that vertical slice. Spawn
+limits, “at least one alive” behavior, hit-volume approximation, actor-count
+budgets, and seeded/deterministic NPC simulation need explicit owner decisions
+and measured evidence before implementation. Client-only claims for hits,
+spawns, or rewards are not an accepted scaling shortcut.
+
+Compatibility is a release gate for authored content: validate package
+manifest/API versions, rig and clip compatibility, weapon/effect references,
+sound/model dependencies, and script capabilities together. Run a passing
+compatibility suite for built-in templates and community additions before
+allowing a package into a shared session; incompatible content is rejected
+without replacing the last valid project revision.
 
 ## Gaps to create specs/issues for
 
@@ -238,15 +288,18 @@ Closed 2026-11-29 by `rpg-spec-author` (creator workflow, per user request):
   `docs/specs/creators/monster-authoring.md`.
 - **Per-world overrides** → `docs/specs/world-projects/world-overrides.md`.
 - **Inventory screen** → `docs/specs/gui/inventory.md`.
-- **Luau** → `docs/specs/mods/luau-scripting.md` (DRAFT; upstream dependency and sandbox review pending).
+- **Luau** → `docs/specs/mods/luau-scripting.md` (runtime harness exists;
+  gameplay capability bindings, live project lifecycle, and sandbox/API review
+  remain incomplete).
 
 Still open:
 
 1. **RPG weapon effects** (slice 1/2): how `docs/specs/effects/effects.md`
    definitions bind to authored weapons and their active frames.
-2. **Luau implementation** (slice 7): upstream dependency/build spike, owner
-   review, and hostile-script sandbox acceptance before any authored script
-   executes.
+2. **Luau RPG capability bindings** (cross-cutting slice 7): owner review and
+   hostile-script sandbox acceptance before gameplay APIs execute. Compiler
+   and isolated harness work already have separate proof; do not repeat that
+   as if it were the missing RPG integration.
 
 ## Execution order (critical path)
 
@@ -257,7 +310,7 @@ Slice 1 (goblin spawn+look+death+reward)  ── needs Slice 0 for reward write
 Slice 2 (authoring: world/skybox/materials)  ── independent, parallel
 Slice 5 (NPC chat)  ── independent, parallel
 Slice 6 (surface footsteps)  ── depends on Slice 2 material ids
-Slice 7 (Luau)  ── last, after dependency and sandbox review
+Slice 7 (Luau capability layer)  ── incremental across slices after runtime and sandbox gates
 ```
 
 Recommended first five, in order:
@@ -284,6 +337,14 @@ Recommended first five, in order:
 - NPC chat exploration: `issue-761c7ed90bd5`
 
 ## Decision log
+
+- 2026-12-07 — Reframe Luau as the reusable composition layer for RPG actors
+  and encounters, not as a final feature after all other RPG work. Keep hot
+  simulation and authority in existing C++ owners; expose missing generic
+  capabilities once, then author new monsters and combinations as project
+  content. Preserve the in-game editors for visual authoring and keep JSON for
+  stable values/references. Context `ctx-6f811417a3b6`; umbrella
+  `issue-f671d8d149fd`.
 
 - 2026-12-04 — Luau is the selected in-game scripting direction for authored
   worlds and editor automation. The prior product-direction human gate is

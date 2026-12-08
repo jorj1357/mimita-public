@@ -77,6 +77,16 @@ void appendChunkTrianglesForAABB(
 ) {
     auto t0 = std::chrono::steady_clock::now();
 
+    // An actor mesh with no triangles has no bounds. Clamping an inverted box
+    // (min = FLT_MAX, max = -FLT_MAX) to the world extent and swapping the axes
+    // turns that into the ENTIRE world, so an empty body used to gather every
+    // collision triangle in the map on every fixed step. An empty query means
+    // no candidates.
+    if (queryBounds.min.x > queryBounds.max.x ||
+        queryBounds.min.y > queryBounds.max.y ||
+        queryBounds.min.z > queryBounds.max.z)
+        return;
+
     if (!isFiniteAABB(queryBounds))
     {
         CHUNK_WARN("[CHUNK GUARD] caller=%s Non-finite queryBounds min=(%f %f %f) max=(%f %f %f)\n",

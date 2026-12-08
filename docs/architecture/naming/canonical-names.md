@@ -111,7 +111,8 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | Music editor/DAW | `audio_editor` | `audio_editor.project.*`, `audio_editor.media.*`, `audio_editor.transport.*`, `audio_editor.export.*`, `audio_editor.tempo.*`, `audio_editor.voice.*`; see `docs/specs/creator-tools/mimita-daw.md` |
 | Generated actor voice | `voice` | `voice.preset.*`, `voice.line.*`, `voice.generation.*`, `voice.provider.*`, `voice.audio.*`; see `docs/specs/live-voice-generation/live-voice-generation.md` |
 | Starter text-to-speech presets | `voice_neutral`, `voice_bright`, `voice_deep`, `voice_boy`, `voice_girl`, `voice_feminine`, `voice_masculine`, `voice_whisper`, `voice_shout`, `voice_creepy`, `voice_warm` | fictional editable styles, each with its own preset ID/revision; see `docs/specs/live-voice-generation/live-voice-generation.md` |
-| In-game code/place editor | `code_editor` | `code_editor.workspace.*`, `code_editor.script.*`, `code_editor.world.*`, `code_editor.automation.*`, `code_editor.live_reload.*`, `code_editor.project.*`, `code_editor.api.*`, `code_editor.authority.*`, `code_editor.scratchpad.*`; see `docs/specs/creator-tools/code-editor.md` |
+| In-game code/place editor | `code_editor` | `code_editor.workspace.*`, `code_editor.external_change.*`, `code_editor.script.*`, `code_editor.world.*`, `code_editor.automation.*`, `code_editor.live_reload.*`, `code_editor.project.*`, `code_editor.api.*`, `code_editor.authority.*`, `code_editor.scratchpad.*`; see `docs/specs/creator-tools/code-editor.md` |
+| In-game Map Editor | `map-editor` | `map-editor.transform.*`, `map-editor.scene.*`, `map-editor.project.*`; see `docs/specs/entity-editor/entity-editor.md` |
 | Shared GUI renderer batch evidence | `ui.render.batch_flush`, `ui.render.batch_flush_failed` | bounded renderer submission diagnostics; see `docs/specs/gui/guiv2.md` |
 | Luau world and editor scripts | `luau` | `luau.runtime.compile.*`, `luau.runtime.execution.*`, `luau.runtime.state.*`, `luau.script.*`, `luau.trigger.*`, `luau.api.*`, `luau.tick.*`, `luau.memory.*`, `luau.world.*`, `luau.authority.*`, `luau.client.*`, `luau.editor.*`; see `docs/specs/mods/luau-scripting.md` |
 | Sandwich-world Luau capability surface | `npc.request_goal`, `inventory.combine`, `profile.grant_currency`, `actor.say` | bounded, owner-backed API entries for the sample creator world; see `docs/specs/mods/luau-scripting.md` |
@@ -125,6 +126,7 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | CLI | `issue attempt add` / `issue attempt list` | not `issue log`, `issue try`, `attempts` |
 | CLI | `issue repair` / `issue metrics` | strip control characters / first-attempt report |
 | Event | `coord.issue.attempt` | domain `coord`, subject `issue`, verb `attempt` |
+| Human preference and non-goal ledger | `coord.preference` | `coord.preference.recorded`, `coord.preference.opened`, `coord.preference.open_failed`, `coord.preference.principle.proposed`, `coord.preference.superseded`; exact source, scope, and rationale remain linked; see `docs/specs/dev-loop/agent-self-improvement.md` |
 | Prompt | `DO ISSUE <id>` / `issue brief --prompt` | display phrase; the stored id is the issue id |
 | Spec | `docs/specs/dev-loop/agent-issue-contract.md` | kebab-case |
 

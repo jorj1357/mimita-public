@@ -389,3 +389,71 @@ conflict checks. Keep version creation and atomic working-copy writes in the
 existing store; only advance the editor baseline after the store verifies the
 new immutable revision. This closes the P0.2 open/run loop without introducing
 a second script writer.
+
+## Creator-facing editable workspace target (2026-12-07)
+
+### R-WORLD-PROJECT-WORKSPACE-01 — One discoverable editable project tree
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | local creator-owned 3D world projects | `world-projects`; `WorldProjectStore` | - | 2026-12-07 |
+
+The in-game editor and external editor work on the same project tree. Create,
+Save, and Open Folder address that same stable project identity. Every external
+change is validated and versioned through `WorldProjectStore` before it changes
+the active preview or immutable project head. Invalid changes preserve the last
+valid revision; migration preserves project IDs and verified content hashes.
+
+Numbers: source size/count and content-hash limits are the existing project
+schema limits in §Creator Studio Luau document persistence; path resolution
+must remain under the selected workspace root.
+
+Good events: `code_editor.workspace.opened`,
+`code_editor.workspace.folder_revealed`, `code_editor.external_change.applied`,
+and `world-project.version-saved` identify the project and validated revision.
+Bad event: `code_editor.external_change.rejected` records the project-relative
+path and leaves the last valid project head active.
+
+Falsifier: the editor reveals a folder other than the active project, a valid
+external edit cannot be reopened with the same hashes, or an invalid/malicious
+path changes files outside the selected workspace.
+
+On Windows, a newly created 3D world project has one discoverable working
+folder under `%LOCALAPPDATA%\Mimita\Creations\3D\<project-id>\`. Its first
+working layout is:
+
+```text
+<project-id>/
+  map.json
+  project.json       # project manifest and metadata
+  assets/            # creator-owned source assets and dependencies
+  scripts/           # creator-authored .luau files
+```
+
+`project.json` is the manifest; do not add a second `manifest.json` with
+duplicated identity. `WorldProjectStore` remains the single validator and
+version owner. A watched external save is imported as a bounded working-copy
+operation, validated, hashed, and then made visible to the running editor. The
+game does not execute arbitrary external paths. In-game Save creates or updates
+the immutable project version from that validated workspace. An invalid or
+conflicting external change keeps the last valid working revision and project
+head. New project creation never overwrites a folder with an existing ID.
+
+Migration preserves existing project IDs and content hashes, verifies copied
+map/script/asset hashes before switching, and retains the old copy until
+verification passes. `MIMITA_WORLD_PROJECTS` remains an explicit root override.
+
+Acceptance: Create opens the new project in Map Editor; Open Folder reveals its
+working path; an external editor can change `map.json` or a project script;
+validation updates the same open preview; Save commits a version; close/reopen
+preserves the verified project tree. A failed migration or external edit never
+deletes or replaces the last known-good project.
+
+Decision log (2026-12-07, user context `ctx-f83b660f8d0a`, issue
+`issue-5534074d9309`): provide a human-visible Local AppData workspace with
+`map.json`, `project.json`, `assets/`, and `scripts/`, while preserving
+`WorldProjectStore` as the sole validator/version owner. Keep the current
+`WorldProjects` root readable and migrate only after a hash-verified copy.
+Rationale: VS Code and the in-game editor must edit the same understandable
+files without splitting version history or risking existing creations. This
+path is a desired contract and has not been implemented or runtime-proven.

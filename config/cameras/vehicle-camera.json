@@ -37,5 +37,42 @@
   "swivelYawRateDeg": 120.0,
   "swivelPitchRateDeg": 80.0,
   // Instant look-behind offset (R3).
-  "lookBehindYawDeg": 180.0
+  "lookBehindYawDeg": 180.0,
+
+  // Hard floor so a collision cannot pull the camera inside the chassis.
+  "minCarDistanceM": 1.40,
+  // Live safety/response tuning. Collision wins over the normal movement rate.
+  "collisionPushbackM": 0.30,
+  "collisionMinDistanceM": 0.90,
+  "collisionResponseInPerSec": 12.0,
+  "collisionResponseOutPerSec": 7.0,
+  "distanceResponsePerSec": 18.0,
+  "surfaceUpResponsePerSec": 12.0,
+  "keepCarInView": true,
+  "minCarScreenMargin": 0.12,
+  // Presentation budget: the camera may follow the car, but its own motion
+  // around the car and its angular turn are capped so the view feels
+  // consistent. Collision/respawn bypass the linear budget.
+  "maxRelativeSpeedMps": 6.0,
+  "maxAngularSpeedDegPerSec": 360.0,
+
+  // Ball cam uses its own body. It is higher and slightly farther back so a
+  // ball below/above the car does not hide the chassis, and it keeps a car
+  // distance floor for dribbles and flip resets.
+  // Close preset remains distanceM/heightM/pitchDeg/fovDeg above.
+  // Presets (Rocket League units: FOV / height / angle / distance):
+  //   Lethamyr      110 / 110 / -4 / 270, stiffness 0.55, swivel 5.00, transition 1.50
+  //   SquishyMuffinz 110 / 100 / -5 / 270, stiffness 0.40, swivel 7.00, transition 1.30
+  //   JZR           110 / 100 / -5 / 270, stiffness 0.50, swivel 5.00, transition 1.50
+  //                  (community-reported; not on Liquipedia's player list)
+  "ballCam": {
+    "distanceM": 2.60,
+    "heightM": 1.20,
+    "pitchDeg": -5.0,
+    "fovDeg": 110.0,
+    "stiffness": 1.0,
+    "minCarDistanceM": 1.40,
+    "keepCarInView": true,
+    "minCarScreenMargin": 0.12
+  }
 }

@@ -694,3 +694,15 @@ context_id: ctx-e3b19a4afefc
 ### 2026-12-07T08:53:11.746Z — codex-rpg-editor-path
 
 Correction to the prior continuation entry: the canonical launch mode id is rpg_goblin, the gamemode id is goblin_test, and the current test map id is atdm. A text-rendering escape corrupted two tokens in that entry; these plain-text ids supersede the malformed render.
+
+## Agent suggestion
+
+### 2026-12-07T20:50:07.386Z — codex-rpg-authoring
+
+New RPG authoring direction from ctx-6f811417a3b6: Luau should be a cross-cutting composition layer, not the last RPG feature. Use reusable primitive/imported rigs, per-part materials/origin/attachments, editor-authored per-tick clips, sounds, weapon/effect references, project JSON tuning, spawn limits and zone environment. The goblin should be the first playable content vertical, while the in-game editors and project files share one versioned representation. C++ owns fixed-tick physics/collision/damage/spawn authority and profile rewards; Lua selects/composes registered capabilities. A missing generic capability is added once in its existing C++ owner, then reused by new content. Community packages need whole-project compatibility checks. Open decisions needing measured proof: spawn floor/cap semantics, hit-volume metric/shape, many-player NPC workload and whether any deterministic seed approach is viable. Do not treat client-claimed hits/spawns/rewards as the scaling solution.
+
+## Agent suggestion
+
+### 2026-12-07T22:07:03.708Z — codex-monster-toolchain
+
+Integration proposal from ctx-4e793ac1e736: connect Map Editor, Monster/Avatar Editor, Animation Editor/weapon pose, attack authoring, and Luau through one versioned project dependency graph. Map Editor owns placement/spawn pools; avatar tools own rig/parts/materials; Animation Editor owns clip and weapon pose; attack authoring binds the same clip/attachment IDs to per-tick active hit shapes and shared damage/effect owners; server Luau references stable IDs and requests registered operations only. Whole-project validation publishes or rejects one candidate revision, and Play Test loads the exact saved revision. Require cross-owner project_revision evidence, preview/runtime pose parity by tick, exact attack active-window parity, zero partial apply on invalid references, compatibility tests for built-in/community packages, and no C++ DLL build for content edits using registered APIs. Current in-tree evidence: Luau harness exists without game bindings; animation UI previews clips and its source comment says keyframe/live-scrub editing is still to grow; monster-authoring is largely a desired editor spec, not end-to-end runtime proof.

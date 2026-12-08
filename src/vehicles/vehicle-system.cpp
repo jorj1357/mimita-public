@@ -3304,6 +3304,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         hitParams.zScale = profile.ballHit.extraImpulseZScale;
         hitParams.forwardScale = profile.ballHit.extraImpulseForwardScale;
         hitParams.maxDeltaVelMps = profile.ballHit.extraImpulseMaxDeltaVelMps;
+        hitParams.minRelativeSpeedMps =
+            profile.ballHit.extraImpulseMinRelativeSpeedMps;
         const int points = std::clamp(
             static_cast<int>(profile.ballHit.extraImpulseCurve.size()), 1, 4);
         hitParams.curvePoints = points;
@@ -3501,6 +3503,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             state.flipTimer = 0.0f;
             state.jumpTimer = 0.0f;
             state.jumpHoldLatched = false;
+            state.jumpExtraAppliedMps = 0.0f;
+            state.jumpHoldTicks = 0;
+            state.flipCancelLatch = false;
             state.airTimeSinceJump = 0.0f;
             // Keep the apex of the jump we just finished until it has been
             // reported, otherwise the landing tick overwrites it with 0.
@@ -3619,6 +3624,8 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             state.isJumping = true;
             state.jumpTimer = 0.0f;
             state.jumpHoldLatched = false;
+            state.jumpExtraAppliedMps = 0.0f;
+            state.jumpHoldTicks = 0;
             state.airTimeSinceJump = 0.0f;
             state.takeoffHeightM = entity.transform[3].z;
             state.apexHeightM = state.takeoffHeightM;
@@ -3632,6 +3639,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                  {"profile", profile.id},
                  {"jump_count", state.jumpCount},
                  {"delta_vel_mps", profile.jump.immediateDeltaVelMps},
+                 {"min_hold_ticks", profile.jump.minJumpHoldTicks},
+                 {"max_hold_ticks", profile.jump.maxJumpHoldTicks},
+                 {"extra_delta_mps", profile.jump.extraJumpDeltaVelMps},
                  {"predicted_apex_m",
                   (profile.jump.immediateDeltaVelMps *
                    profile.jump.immediateDeltaVelMps) /
@@ -3696,12 +3706,17 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                 }
                 state.flipRotationRad = 0.0f;
                 state.flipCancelLogged = false;
+                state.flipCancelLatch = false;
                 // Flip cancel is car-relative: remember the stick direction in
-                // the car's own input axes. Comparing against world vectors made
-                // the check fire spuriously once the car had rotated.
+                // the car's own input axes. Keep the channels separate; summing
+                // yaw and roll made a yaw dodge impossible to cancel while air
+                // roll was held.
                 state.flipCancelLocal = glm::vec2(state.pitchInput,
                                                   state.yawInput +
                                                       state.rollInput);
+                state.dodgeInputPitch = state.pitchInput;
+                state.dodgeInputYaw = state.yawInput;
+                state.dodgeInputRoll = state.rollInput;
                 state.isJumping = false;
 
                 const float vertical = state.pitchInput;
@@ -3944,31 +3959,59 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         }
     }
 
-    // Sustained jump force. Height is an output of this plus gravity, never a
-    // target pose.
-    if (state.isJumping)
+    // Creator-selected deterministic hold model. The physics tick is 120 Hz,
+    // so two ticks are one 60 Hz client tick. A tap (1-5 ticks) keeps the
+    // immediate minimum jump; 6-15 ticks ramps the extra delta-v linearly to
+    // the maximum; above 15 holds the maximum. Releasing applies the ramp
+    // value for the release tick once and ends the hold, so a short tap can
+    // never latch into a maximum jump.
+    const bool wasJumping = state.isJumping;
+    if (state.hasJumped && state.jumpStartedTick != 0)
     {
-        if (state.jumpTimer >= profile.jump.minSustainSeconds &&
-            state.jumpHeld)
-            state.jumpHoldLatched = true;
-        const bool sustain =
-            state.jumpTimer < profile.jump.minSustainSeconds ||
-            ((state.jumpHeld || state.jumpHoldLatched) &&
-             state.jumpTimer < profile.jump.sustainedWindowSeconds);
-        if (sustain)
+        const uint64_t heldTicks120 =
+            tick >= state.jumpStartedTick ? tick - state.jumpStartedTick : 0;
+        const uint32_t holdTicks = static_cast<uint32_t>(
+            std::min<uint64_t>(heldTicks120 / 2u, 1000u));
+        state.jumpHoldTicks = holdTicks;
+        const int minTicks = std::max(profile.jump.minJumpHoldTicks, 0);
+        const int maxTicks =
+            std::max(profile.jump.maxJumpHoldTicks, minTicks);
+        const float span =
+            static_cast<float>(std::max(1, maxTicks - minTicks));
+        const float frac = std::clamp(
+            (static_cast<float>(holdTicks) - static_cast<float>(minTicks)) /
+                span,
+            0.0f, 1.0f);
+        const float targetExtra = profile.jump.extraJumpDeltaVelMps * frac;
+        const float delta = targetExtra - state.jumpExtraAppliedMps;
+        if (delta > 1e-5f && (state.jumpHeld || holdTicks > 0))
         {
-            float accel = profile.jump.sustainedAccelMps2;
-            if (state.jumpTimer < profile.jump.minSustainSeconds)
-                accel *= profile.jump.preMinAccelScale;
-            applyPhysicalEntityImpulse(entity, up * (accel * mass * dt), com);
+            applyPhysicalEntityImpulse(entity, up * (delta * mass), com);
+            state.jumpExtraAppliedMps = targetExtra;
         }
-        else
-        {
+        if (state.isJumping &&
+            (!state.jumpHeld ||
+             holdTicks >= static_cast<uint32_t>(maxTicks)))
             state.isJumping = false;
-        }
     }
     if (state.hasJumped)
         state.jumpTimer += dt;
+    if (wasJumping && !state.isJumping)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.jump.hold", std::to_string(state.id),
+            "deterministic 60 Hz jump hold completed", tick,
+            {{"vehicle_id", state.id},
+             {"hold_ticks", state.jumpHoldTicks},
+             {"hold_seconds", static_cast<float>(state.jumpHoldTicks) / 60.0f},
+             {"min_hold_ticks", profile.jump.minJumpHoldTicks},
+             {"max_hold_ticks", profile.jump.maxJumpHoldTicks},
+             {"extra_applied_mps", state.jumpExtraAppliedMps},
+             {"apex_height_m", state.apexHeightM},
+             {"jump_count", state.jumpCount}},
+            __FILE__, __LINE__, __func__);
+    }
 
     // Surface adhesion still pulls for a few ticks after a jump, so a jump from
     // a wall or ceiling leaves the surface instead of sticking.
@@ -4008,7 +4051,12 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     // Wheel contact only. At rest this is 0.5 g into the surface; with
     // throttle or forward speed the wall/ceiling term rises to 1.5 g, which is
     // what keeps a car on a curved wall while boosting.
-    constexpr uint64_t kStickGraceTicks = 7;
+    // A seam between wall cells can drop every wheel ray for a few ticks. The
+    // old 7-tick, half-strength grace left a boosting car peeling off the wall.
+    // Sixteen ticks at full strength bridges a seam without turning the wall
+    // into a permanent magnet: the latch clears as soon as a wheel contact
+    // returns or the car leaves the last wall normal.
+    constexpr uint64_t kStickGraceTicks = 16;
     glm::vec3 groundUp(0.0f);
     int wheelContacts = 0;
     for (const VehicleWheelState& wheel : state.wheels)
@@ -4080,31 +4128,56 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                 __FILE__, __LINE__, __func__);
         }
     }
-    else if (state.lastWheelContactTick != 0 &&
-             tick > state.lastWheelContactTick &&
-             tick <= state.lastWheelContactTick + kStickGraceTicks &&
-             std::fabs(state.lastWheelContactNormal.z) < 0.7f)
+    else if ((
+                 state.lastWheelContactTick != 0 &&
+                 tick > state.lastWheelContactTick &&
+                 tick <= state.lastWheelContactTick + kStickGraceTicks) ||
+             (entity.lastContactedWorld &&
+              glm::length(entity.lastContactNormal) > 1e-5f &&
+              std::fabs(entity.lastContactNormal.z) < 0.7f))
     {
         // Contact-loss grace: a wall/ceiling seam must not zero adhesion the
-        // instant every ray loses the surface. Use the last wheel normal for
-        // up to 7 ticks (58 ms at 120 Hz) and half strength.
-        const glm::vec3 normal = state.lastWheelContactNormal;
-        const bool fullStick = std::fabs(state.throttle) > 0.05f ||
-                               std::fabs(state.speed) > 0.25f ||
-                               state.boostInput > 0.05f;
-        float scale = (gVehicleStickyScaleOverride >= 0.0f
-                           ? gVehicleStickyScaleOverride
-                           : profile.settle.stickyForceGravityScale) *
-                      0.5f;
-        const float wallScale =
-            gVehicleStickyWallOverride >= 0.0f
-                ? gVehicleStickyWallOverride
-                : profile.settle.stickyWallGravityScale;
-        if (fullStick)
-            scale += 0.5f * wallScale *
-                     (1.0f - std::fabs(normal.z));
-        applyPhysicalEntityImpulse(
-            entity, -normal * (scale * gravity * mass * dt), com);
+        // instant every ray loses the surface. Use the last wheel normal, or
+        // the chassis contact normal when the shell is the only contact, for
+        // up to 16 ticks at full strength. The old half-strength grace was the
+        // reported "doesn't stick the whole time" behavior.
+        glm::vec3 normal = state.lastWheelContactNormal;
+        const char* source = "wheel_grace";
+        if (glm::length(normal) < 1e-5f)
+        {
+            normal = entity.lastContactNormal;
+            source = "chassis_contact";
+        }
+        const uint64_t graceTicks =
+            state.lastWheelContactTick != 0 &&
+                    tick >= state.lastWheelContactTick
+                ? tick - state.lastWheelContactTick
+                : 0u;
+        float scale = 0.0f;
+        bool fullStick = false;
+        if (glm::length(normal) > 1e-5f &&
+            std::fabs(normal.z) < 0.7f)
+        {
+            normal = glm::normalize(normal);
+            fullStick = std::fabs(state.throttle) > 0.05f ||
+                        std::fabs(state.speed) > 0.25f ||
+                        state.boostInput > 0.05f;
+            scale = gVehicleStickyScaleOverride >= 0.0f
+                        ? gVehicleStickyScaleOverride
+                        : profile.settle.stickyForceGravityScale;
+            const float wallScale =
+                gVehicleStickyWallOverride >= 0.0f
+                    ? gVehicleStickyWallOverride
+                    : profile.settle.stickyWallGravityScale;
+            if (fullStick)
+                scale += wallScale * (1.0f - std::fabs(normal.z));
+            applyPhysicalEntityImpulse(
+                entity, -normal * (scale * gravity * mass * dt), com);
+        }
+        else
+        {
+            normal = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
         if (tick > state.lastStickyLogTick + 15u)
         {
             state.lastStickyLogTick = tick;
@@ -4115,8 +4188,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                 {{"vehicle_id", state.id},
                  {"profile", profile.id},
                  {"up_z", normal.z},
+                 {"source", source},
                  {"wheel_contacts", 0},
-                 {"grace_ticks", tick - state.lastWheelContactTick},
+                 {"grace_ticks", graceTicks},
                  {"grace_limit_ticks", kStickGraceTicks},
                  {"scale", scale},
                  {"accel_mps2", scale * gravity},
@@ -4450,22 +4524,39 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             // 10*dt of spin, which felt like an instant stop.
             float cancelScale = 1.0f;
             const float cancelDamping = vehicleCancelDamping();
-            const glm::vec2 stickLocal(state.pitchInput,
-                                       state.yawInput + state.rollInput);
+            // Compare only the channels that started this dodge. For a side
+            // dodge that is yaw (or roll), not yaw+roll; air roll held during a
+            // yaw dodge no longer cancels the cancel.
+            float cancelDot = 0.0f;
+            float dodgeEnergy = 0.0f;
+            float currentEnergy = 0.0f;
+            auto addCancelChannel = [&](float dodge, float current) {
+                if (std::fabs(dodge) <= 0.1f)
+                    return;
+                cancelDot += dodge * current;
+                dodgeEnergy += dodge * dodge;
+                currentEnergy += current * current;
+            };
+            addCancelChannel(state.dodgeInputPitch, state.pitchInput);
+            addCancelChannel(state.dodgeInputYaw, state.yawInput);
+            addCancelChannel(state.dodgeInputRoll, state.rollInput);
             if (state.flipTimer <= profile.flip.pitchLockSeconds &&
-                glm::dot(state.dodgeWorldDir, state.dodgeWorldDir) > 1e-6f &&
-                glm::dot(stickLocal, stickLocal) > 0.01f &&
-                glm::dot(state.flipCancelLocal, state.flipCancelLocal) > 0.01f)
+                dodgeEnergy > 1e-4f && currentEnergy > 1e-4f)
             {
-                const float against = glm::dot(
-                    glm::normalize(stickLocal),
-                    glm::normalize(state.flipCancelLocal));
-                if (against < -profile.flip.directionCancelThreshold)
+                const float cosine =
+                    cancelDot / std::sqrt(dodgeEnergy * currentEnergy);
+                if (cosine < -profile.flip.directionCancelThreshold)
                 {
-                    const float opposing =
-                        std::clamp(-against, 0.0f, 1.0f) *
-                        std::min(1.0f, glm::length(stickLocal));
-                    cancelScale = std::clamp(1.0f - opposing, 0.0f, 1.0f);
+                    const float opposing = std::clamp(-cosine, 0.0f, 1.0f);
+                    if (opposing >= profile.flip.cancelOppositeThreshold)
+                    {
+                        state.flipCancelLatch = true;
+                        cancelScale = 0.0f;
+                    }
+                    else
+                    {
+                        cancelScale = std::clamp(1.0f - opposing, 0.0f, 1.0f);
+                    }
                     airControlAllowed = true;
                     if (!state.flipCancelLogged)
                     {
@@ -4478,8 +4569,9 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
                             "vehicle.flip.cancel", std::to_string(state.id),
                             "flip cancel input scales the dodge torque", tick,
                             {{"vehicle_id", state.id},
-                             {"against", against},
+                             {"cosine", cosine},
                              {"opposing", opposing},
+                             {"latch", state.flipCancelLatch},
                              {"cancel_scale", cancelScale},
                              {"flip_timer", state.flipTimer},
                              {"flip_spin", flipSpin},
@@ -4542,6 +4634,18 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             state.flipRotationRad +=
                 glm::length(entity.angularVelocity) * dt;
         }
+    }
+    else if (state.flipCancelLatch && state.hasJumped &&
+             vehicleCancelDamping() > 0.0f &&
+             glm::dot(state.flipAxisWorld, state.flipAxisWorld) > 1e-6f)
+    {
+        // A cancel requested after the torque window still has to remove the
+        // residual flip-axis spin. Keep it until landing; the latch clears on
+        // the next ground reset or dodge.
+        const glm::vec3 flipAxis = glm::normalize(state.flipAxisWorld);
+        const float spin = glm::dot(entity.angularVelocity, flipAxis);
+        const float decay = std::exp(-vehicleCancelDamping() * dt);
+        entity.angularVelocity += flipAxis * (spin * (decay - 1.0f));
     }
     if (stall && state.isFlipping)
         airControlAllowed = true;

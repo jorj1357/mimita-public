@@ -787,15 +787,31 @@ class AgentCoordTests(unittest.TestCase):
             "time-agent", issue_id=issue["id"], notes="activation")
         session = started["session_id"]
         time.sleep(0.01)
+        self.store.work_phase("time-agent", session, "planning")
+        time.sleep(0.01)
         self.store.work_phase("time-agent", session, "editing")
         time.sleep(0.01)
         self.store.work_phase("time-agent", session, "build_wait",
                               wait_reason="queue")
+        time.sleep(0.01)
         self.store.work_end("time-agent", session, state="done")
         summary = self.store.issue_time(issue["id"])
         self.assertEqual(summary["activation_count"], 1)
         self.assertGreater(summary["active_ms"], 0)
         self.assertGreater(summary["wait_ms"], 0)
+        self.assertTrue(summary["first_intentional_work_utc"])
+        self.assertIsNotNone(summary["idea_to_work_start_ms"])
+        self.assertIsNotNone(summary["recorded_stage_union_ms"])
+        self.assertIsNotNone(summary["unclassified_wall_ms"])
+        phase_clock = self.store.conn.execute(
+            "SELECT started_monotonic_ns,ended_monotonic_ns,"
+            "started_process_instance_id,ended_process_instance_id "
+            "FROM work_phases WHERE session_id=? AND name='planning'",
+            (session,)).fetchone()
+        self.assertGreater(phase_clock["started_monotonic_ns"], 0)
+        self.assertGreater(phase_clock["ended_monotonic_ns"], 0)
+        self.assertEqual(phase_clock["started_process_instance_id"],
+                         phase_clock["ended_process_instance_id"])
         self.assertIn(summary["age_bucket"],
                       {"<1h", "<1d", "<1w", "<1m", "<1y", ">1y"})
         self.assertTrue(summary["age_text"])
@@ -806,10 +822,97 @@ class AgentCoordTests(unittest.TestCase):
         self.assertIn("issue.created", kinds)
         self.assertIn("work.start", kinds)
         self.assertIn("work.end", kinds)
+        self.assertIn("issue.work_started", kinds)
         report = self.store.time_report(limit=5)
         self.assertTrue(any(row["issue_id"] == issue["id"]
                             for row in report["by_issue"]))
         self.assertEqual(report["by_agent"][0]["agent"], "time-agent")
+
+    def test_issue_two_completion_levels_and_review_queue(self) -> None:
+        self.begin("milestone-agent")
+        issue = self.add_issue("milestone-agent", "Two completion levels")
+        now = "2026-12-07T12:00:00.000Z"
+        regression_report = self.root / "regression-report.json"
+        regression_report.write_text('{"result":"pass"}\n', encoding="utf-8")
+        with self.store.conn:
+            self.store.conn.execute(
+                "INSERT INTO issue_evidence(evidence_id,issue_id,proof_kind,"
+                "build_generation,dll_sha256,runtime_id,run_id,matched_events,result,"
+                "captured_by,created_utc,verified_utc) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("evidence-runtime-test", issue["id"], "integration", 42,
+                 "a" * 64, "runtime-test", "run-test", '["player.spawned"]',
+                 "proven",
+                 "milestone-agent", now, now))
+        attempt = self.store.issue_attempt_add(
+            "milestone-agent", issue["id"], source="regression",
+            result="pass", evidence_path=str(regression_report))
+        level1 = self.store.issue_milestone_level1(
+            "milestone-agent", issue["id"],
+            runtime_evidence_id="evidence-runtime-test",
+            regression_attempt_id=attempt["id"])
+        self.assertEqual(level1["level"], "level1")
+        self.assertEqual(self.store.issue_review_queue()[0]["issue_id"],
+                         issue["id"])
+        level2 = self.store.issue_milestone_human_accept(
+            "milestone-agent", issue["id"],
+            runtime_evidence_id="evidence-runtime-test", reviewer="admin",
+            note="Reviewed and accepted the pinned runtime result")
+        self.assertEqual(level2["level"], "level2")
+        self.assertEqual(self.store.issue_review_queue(), [])
+        summary = self.store.issue_time(issue["id"])
+        self.assertEqual(summary["level1_state"], "runtime_proven")
+        self.assertEqual(summary["level2_state"], "human_accepted")
+        self.assertIsNotNone(summary["level1_to_level2_ms"])
+        kinds = {row["kind"] for row in self.store.issue_timeline(issue["id"])}
+        self.assertIn("issue.level1", kinds)
+        self.assertIn("issue.level2", kinds)
+
+    def test_build_translation_unit_trace_pins_source_and_object(self) -> None:
+        try:
+            from devscripts.game_build_worker import Progress
+        except ModuleNotFoundError:
+            from game_build_worker import Progress
+
+        out = Path(self.temporary.name) / "build-trace"
+        timing = out / "build-timings.jsonl"
+        progress = Progress(
+            out, "test-revision", 1, 1, "normal", out / "object-cache", 0,
+            {"build_attempt_id": "attempt-test", "timing_path": str(timing),
+             "source_generation": 7})
+        progress.set(compiler="g++ test", flags_identity="flags-test")
+        progress.set_phase("compile", pending=1)
+        started_utc, started_elapsed = progress.start_source(
+            "src/example.cpp", queue_wait_ms=12.5,
+            submitted_utc="2026-12-07T12:00:00.000Z",
+            object_path="build/objects/example.o")
+        progress.record("compiled", "src/example.cpp", 2.75,
+                        queue_wait_ms=12.5, started_utc=started_utc,
+                        started_elapsed_ms=started_elapsed,
+                        object_path="build/objects/example.o")
+        progress.log("compiler diagnostic line 1\ncompiler diagnostic line 2")
+        progress.finish("ok")
+        events = [json.loads(line) for line in timing.read_text(
+            encoding="utf-8").splitlines()]
+        started = next(row for row in events
+                       if row["event"] == "translation_unit.started")
+        completed = next(row for row in events
+                         if row["event"] == "translation_unit.completed")
+        log_rows = [row for row in events if row["event"] == "build.log_line"]
+        self.assertEqual(started["source_path"], "src/example.cpp")
+        self.assertEqual(started["object_path"], "build/objects/example.o")
+        self.assertEqual(started["compiler"], "g++ test")
+        self.assertEqual(started["flags_identity"], "flags-test")
+        self.assertEqual(completed["source_path"], "src/example.cpp")
+        self.assertEqual(completed["object_path"], "build/objects/example.o")
+        self.assertEqual(completed["compile_ms"], 2.75)
+        self.assertEqual(completed["duration_ms"], 2.75)
+        self.assertTrue(completed["ended_utc"].endswith("Z"))
+        self.assertEqual(completed["build_attempt_id"], "attempt-test")
+        self.assertEqual([row["line"] for row in log_rows],
+                         ["compiler diagnostic line 1",
+                          "compiler diagnostic line 2"])
+        self.assertTrue(all(row["time_utc"].endswith("Z") for row in log_rows))
 
     def test_plan_ready_requires_ready_issue_packet_and_next_check(self) -> None:
         self.begin("plan-agent")

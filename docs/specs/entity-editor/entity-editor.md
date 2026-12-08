@@ -121,7 +121,8 @@ Enter            apply the focused position field
 Focused text fields support typing, selection, clipboard copy/cut/paste, and
 local undo/redo. Their keyboard handling takes priority over map selection and
 transform shortcuts, so typing or editing a field cannot copy, cut, paste, undo,
-or redo map objects. Ctrl+S still saves the map while a field is focused.
+or redo map objects. Ctrl+S saves the map while a Map Editor field is focused;
+the Luau source editor takes save-key ownership while its source pane is focused.
 
 The bottom help strip is intentionally removed. The only persistent hint is:
 
@@ -168,10 +169,10 @@ rot       <x> <y> <z>       scale <x> <y> <z>
 The three position fields are editable. Click a field, type a number, and press
 Enter to apply the position. The edit uses the same undo, collision refresh, and
 autosave path as a handle drag. `Esc` cancels the text focus. Rotation and scale
-are displayed for blocks, entities, routes, the cart origin, and GLB nodes;
-editable rotation/scale overrides for GLB nodes are the next slice. GLB
-overrides currently persist position only. This follows the 2026-11-01 user
-direction to tune rotations in the editor without repeatedly editing JSON.
+are displayed for blocks, entities, routes, the cart origin, and GLB nodes.
+Map objects require editable rotation and scale fields and viewport gizmos;
+display-only transforms are not complete transform authoring. Apply changes
+through the same undo, preview, collision refresh, and autosave path as position.
 
 Blocks and chunk parts also have editable `size [x] [y] [z]` fields. Press Enter
 to apply positive dimensions, or drag the negative axis endpoint handles to
@@ -313,11 +314,10 @@ client and dedicated server apply the translation to that node's vertex/triangle
 range. Removing the override restores the original GLB translation; undo,
 cancel, and reload use the same path.
 
-Position is the only persisted GLB property in this slice. The properties panel
-also displays the GLB base rotation and scale for inspection. Editable GLB
-rotation/scale overrides require storing base vertex positions and a delta
-transform, and are the next slice. The old override matrix path remains intact
-for loading existing files.
+GLB overrides persist position, rotation, and scale relative to the source
+node. The implementation retains base vertex positions and applies a delta
+transform without corrupting existing GLB files. Existing files without
+overrides keep their original transform.
 
 ### GLB material assignment (future; data layer exists)
 
@@ -1575,3 +1575,106 @@ authors the graph and values.
 
 Acceptance: a saved weld graph reloads with the same endpoints/thresholds, and a
 malformed weld is rejected with both block ids.
+
+## General map-object transform gizmos and live preview (2026-12-07)
+
+### R-MAP-EDITOR-TRANSFORM-01 — Transform preview matches saved map data
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | authored map objects in Map Editor | `entity-editor`; `src/mapeditor/map-editor.cpp` | - | 2026-12-07 |
+
+Every supported selected map object exposes move, rotate, and scale through
+viewport gizmos and numeric fields. A gesture previews immediately, commits as
+one undoable revision, and updates the same project data used by Save and
+Playtest. Renderer and collision owners consume that revision; the editor does
+not maintain a parallel transform.
+
+Numbers: gizmo dimensions and pick distance use `config/mapeditor.json`;
+collision and physics remain fixed at 60 Hz under `R-PERF-CLIENT-240-01` and
+`R-NPC-SERVER-60HZ-01` budgets.
+
+Good events: `map-editor.transform.committed` and
+`map-editor.scene.applied` identify the committed transform and rendered
+revision. Bad event: `map-editor.transform.rejected` identifies the attempted
+gesture and reason; the last valid document and collision remain active.
+
+Falsifier: a listed object cannot rotate/scale, its transform is lost on
+save/reopen, or Playtest renders/collides using a different revision.
+
+The existing `1` Select / `2` Move / `3` Scale / `4` Rotate animation-editor
+controls do not satisfy general world-object authoring. The viewport Map Editor
+must provide the same clear transform modes for selected authored map objects:
+blocks, entities, chunk parts, connectors where transforms are meaningful, GLB
+node overrides, and placed creator objects such as weapon pickups. The active
+mode is visible in the toolbar and has a direct keyboard shortcut. Use the
+following exact shortcuts while the main Map Editor owns input:
+
+| Key | Tool | Visible viewport behavior |
+|---|---|---|
+| `1` | Select | Show the selection cursor only. Clicking selects an object; dragging on empty viewport space draws a selection box. No transform handles are shown. |
+| `2` | Move | Show move axis/plane handles only. |
+| `3` | Scale | Show scale handles only. |
+| `4` | Rotate | Show rotation rings only. |
+
+The toolbar and keyboard select the same single active mode. Switching modes
+never commits a transform. Numeric shortcuts are consumed only while the Map
+Editor owns focus and no text field, terminal, chat, or other focused control
+owns the key; typing a `1` through `4` into a field must remain text input.
+When the Animation Editor owns focus, its animation-preview controls retain
+their own focus-scoped behavior and do not change the main Map Editor tool.
+
+Move shows axis and plane handles; Scale shows positive axis handles and
+non-zero bounded dimensions; Rotate shows three independently pickable axis
+rings. The properties panel exposes numeric position, rotation, and scale for
+precise entry. A transform gesture is one undoable operation. Multi-selection
+uses the visible selection center as pivot; rotation and scale use the active
+world/local orientation shown in the gizmo. Save/reload preserves every value.
+GLB node overrides store position, rotation, and scale relative to the source
+node, so existing GLBs without overrides retain their authored transforms.
+
+During a drag, render preview follows input on the next available render frame.
+Gameplay collision and damage remain on the fixed 60 Hz path. Small affected
+collision regions update incrementally; expensive map-wide collision rebuilds
+are queued until the gesture ends, with a visible rebuilding state and the last
+valid collision data retained until replacement is ready. Cancel/undo restores
+the previous document and preview. This reuses the existing selection,
+transform, undo, scene-apply, and collision owners; it must not add a second
+transform or collision implementation.
+
+Good event: `map-editor.transform.committed` once per completed gesture with
+`map_id`, `project_id`, `gesture_id`, `kind`, `id`, `transform_mode`,
+`from_transform`, `to_transform`, `revision`, `preview_updates`,
+`collision_update_ms`, and `result`. `map-editor.scene.applied` continues to
+prove that authored data reached the renderer. Bad event:
+`map-editor.transform.rejected` includes `map_id`, `gesture_id`, `kind`, `id`,
+`reason`, and `active_revision`; a rejected gesture changes neither the map nor
+the preview.
+
+Acceptance: for a block, GLB node, and placed weapon pickup, press `1`, `2`, `3`,
+and `4` in the main Map Editor and observe exactly the corresponding tool and
+only its handles; verify `1` click/box selection and verify typing those digits
+in a focused text field does not switch tools. Move, rotate, and scale in the
+viewport; observe the preview before releasing the mouse; undo and redo; save,
+reload, and reopen; then start play mode and verify visible geometry and
+collision match the saved transform. Measure drag frame-time distributions and
+collision refresh time on the pinned run. A render preview or successful save
+alone does not prove collision or runtime behavior.
+
+Decision log (2026-12-07, user context `ctx-f83b660f8d0a`, issue
+`issue-5534074d9309`): make general map-object move/rotate/scale gizmos and
+frame-live preview a first-class authoring contract. Rationale: the current
+editor exposes transform values and move/resize paths, but display-only
+rotation/scale and animation-only gizmos do not let a creator fully build and
+place weapons in a map. Keep simulation and collision ownership unchanged.
+Falsifier: any listed object cannot rotate/scale, fails save/reopen, or renders
+the new transform while retaining old collision after play begins.
+
+Decision log (2026-12-08, user context `ctx-721ac60459c0`, issue
+`issue-848a5ba01470`): bind main Map Editor keys `1`/`2`/`3`/`4` to Select,
+Move, Scale, and Rotate respectively, showing only the selected tool's handles.
+Keep the shortcuts focus-scoped so fields still receive digits and the
+Animation Editor retains its own controls. Rationale: source had the numbered
+toolbar and key handler only inside the animation-editor-open branch; general
+map-object transforms had no corresponding numeric mode selector. The previous
+spec required direct shortcuts but did not record these exact bindings.

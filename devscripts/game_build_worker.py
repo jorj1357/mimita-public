@@ -714,9 +714,23 @@ class Progress:
     def log(self, line: str) -> None:
         with self.lock:
             self._append_locked(line)
+            for line_index, log_line in enumerate(str(line).splitlines() or [""]):
+                self._timing_locked({
+                    "event": "build.log_line",
+                    "line": log_line,
+                    "line_index": line_index,
+                    "time_utc": utc_now(),
+                    "elapsed_ms": round(
+                        (time.monotonic() - self.started_monotonic) * 1000, 3),
+                    "build_attempt_id": self.data.get("build_attempt_id"),
+                    "revision": self.data.get("revision"),
+                    "compiler": self.data.get("compiler", ""),
+                    "flags_identity": self.data.get("flags_identity", ""),
+                })
 
     def start_source(self, path: str, *, queue_wait_ms: float = 0.0,
-                     submitted_utc: str = "") -> tuple[str, float]:
+                     submitted_utc: str = "",
+                     object_path: str = "") -> tuple[str, float]:
         with self.lock:
             started = time.monotonic()
             started_utc = utc_now()
@@ -729,15 +743,21 @@ class Progress:
                 "elapsed_ms": round((started - self.started_monotonic) * 1000, 3),
                 "queue_wait_ms": round(queue_wait_ms, 3),
                 "submitted_utc": submitted_utc,
+                "object_path": object_path,
             }
             self._timing_locked({
                 "event": "translation_unit.started", "path": path,
+                "source_path": path, "object_path": object_path,
                 "time_utc": started_utc,
                 "elapsed_ms": round((started - self.started_monotonic) * 1000, 3),
                 "queue_wait_ms": round(queue_wait_ms, 3),
                 "submitted_utc": submitted_utc,
                 "build_attempt_id": self.data.get("build_attempt_id"),
                 "revision": self.data.get("revision"),
+                "compiler": self.data.get("compiler", ""),
+                "flags_identity": self.data.get("flags_identity", ""),
+                "source_generation": self.data.get("source_generation"),
+                "generation": self.data.get("generation"),
             })
             self._write_locked()
             return started_utc, round((started - self.started_monotonic) * 1000, 3)
@@ -746,6 +766,7 @@ class Progress:
                *, check_started_utc: str = "", check_elapsed_ms: float = 0.0,
                queue_wait_ms: float = 0.0, started_utc: str = "",
                started_elapsed_ms: float = 0.0,
+               object_path: str = "",
                diagnostics: dict | None = None) -> None:
         with self.lock:
             record_started = time.perf_counter()
@@ -785,6 +806,8 @@ class Progress:
             file_event = {
                 "sequence": self.data["completed"],
                 "path": path,
+                "source_path": path,
+                "object_path": object_path or active_started.get("object_path", ""),
                 "status": status,
                 "seconds": round(ms / 1000.0, 3),
                 "compile_ms": round(ms, 3),
@@ -795,6 +818,8 @@ class Progress:
                 "started_utc": started_utc or active_started.get("started_utc", ""),
                 "started_elapsed_ms": round(started_elapsed_ms or
                     float(active_started.get("elapsed_ms", 0.0)), 3),
+                "ended_utc": ended_utc,
+                "duration_ms": round(ms, 3),
                 "wall_time": ended_utc,
                 "elapsed_ms": round((time.monotonic() - self.started_monotonic) * 1000, 3),
                 "build_attempt_id": self.data.get("build_attempt_id"),
@@ -814,7 +839,8 @@ class Progress:
                 suffix = " FAIL" if status == "failed" else ""
                 self._append_locked(
                     f"[CXX ] {self.data['completed']}/{self.data['total']} "
-                    f"{ms / 1000.0:.2f}s {path}{suffix}")
+                    f"{ms / 1000.0:.2f}s {path} -> "
+                    f"{file_event['object_path']}{suffix}")
             progress_write_started = time.perf_counter()
             self._write_locked()
             file_event["progress_write_ms"] = round(
@@ -2282,13 +2308,14 @@ def build(args: argparse.Namespace) -> int:
     def compile_one(item: dict, obj: Path, dep: Path, submitted: float,
                     submitted_utc: str
                     ) -> tuple[str, dict, float, str, float, str, float,
-                               dict | None]:
+                               dict | None, str]:
         if stop_event.is_set():
-            return ("skipped", item, 0.0, "", 0.0, "", 0.0, None)
+            return ("skipped", item, 0.0, "", 0.0, "", 0.0, None,
+                    str(obj))
         queue_wait_ms = (time.monotonic() - submitted) * 1000.0
         started_utc, started_elapsed_ms = progress.start_source(
             item["path"], queue_wait_ms=queue_wait_ms,
-            submitted_utc=submitted_utc)
+            submitted_utc=submitted_utc, object_path=str(obj))
         started = time.perf_counter()
         source_path = normalized(item["path"])
         report_requested = source_path in timing_report_paths
@@ -2333,23 +2360,24 @@ def build(args: argparse.Namespace) -> int:
                 return ("cancelled", item, elapsed_ms,
                         "cancelled after another translation unit failed",
                         queue_wait_ms, started_utc, started_elapsed_ms,
-                        diagnostics)
+                        diagnostics, str(obj))
             cancel_active_compile_processes()
             return ("failed", item, elapsed_ms, output,
                     queue_wait_ms, started_utc, started_elapsed_ms,
-                    diagnostics)
+                    diagnostics, str(obj))
         return ("compiled", item, elapsed_ms, "", queue_wait_ms,
-                started_utc, started_elapsed_ms, diagnostics)
+                started_utc, started_elapsed_ms, diagnostics, str(obj))
 
     def record_compile_result(result: tuple) -> str:
         (status, item, elapsed_ms, output, queue_wait_ms,
-         started_utc, started_elapsed_ms, diagnostics) = result
+         started_utc, started_elapsed_ms, diagnostics, object_path) = result
         if status == "skipped":
             return status
         progress.record(status, item["path"], elapsed_ms, output,
                         queue_wait_ms=queue_wait_ms,
                         started_utc=started_utc,
                         started_elapsed_ms=started_elapsed_ms,
+                        object_path=object_path,
                         diagnostics=diagnostics)
         if status == "failed":
             failures.append({"path": normalized(item["path"]),
@@ -2402,7 +2430,7 @@ def build(args: argparse.Namespace) -> int:
                         "cancelled before a compile slot became available",
                         0.0, submitted_utc,
                         (submitted - progress.started_monotonic) * 1000.0,
-                        None)
+                        None, str(obj))
             try:
                 return compile_one(item, obj, dep, submitted, submitted_utc)
             finally:

@@ -134,8 +134,8 @@ void mpProcessPhysicalEntitySpawnEventPacket(
 
     if (event->sourceKind == PHYSICAL_ENTITY_SOURCE_SPHERE)
     {
-        buildSphereCollisionTriangles(base, glm::vec3(0.0f),
-                                      std::max(halfExtents.x, 0.001f));
+        // Analytic sphere: no local triangle soup. The client uses the same
+        // exact sphere-vs-world and sphere-vs-body paths as the server.
     }
     else if (event->sourceKind == PHYSICAL_ENTITY_SOURCE_GLB &&
         event->modelPath[0] != '\0' && (event->reserved & 2u) == 0u)
@@ -216,9 +216,11 @@ void mpProcessPhysicalEntitySpawnEventPacket(
         e->friction = ball.friction;
         e->linearDamping = ball.linearDamping;
         e->linearDampingOverride = ball.linearDamping;
-        e->angularDamping = ball.linearDamping;
-        e->angularDampingOverride = ball.linearDamping;
-        e->maxAngularSpeed = 66.0f;
+        e->angularDamping = ball.angularDamping;
+        e->angularDampingOverride = ball.angularDamping;
+        e->maxAngularSpeed = std::max(ball.maxAngularSpeed, 0.01f);
+        e->maxLinearSpeedOverride =
+            ball.maxSpeed > 0.0f ? ball.maxSpeed : 0.0f;
         const float worldGravity = std::fabs(
             MimitaImpact::DestructibleWorldConfig::instance().objectGravity());
         e->gravityScale =
@@ -360,26 +362,74 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                                       entry.angularVelocity[2]);
         if (e->persistenceId == "arena-ball")
         {
-            // Locally predicted ball. Reconcile toward the server copy instead
-            // of overwriting, so a hit stays immediate and the ball never
-            // jumps between the local and server pose. A reset pose is the only
-            // reason to snap; a large divergence is a logged safety net.
+            // Locally predicted ball. The server snapshot is the correction
+            // source, but it represents a past tick. Compare against the
+            // snapshot at its actual age and correct the pose, never the
+            // velocity. A velocity spring here braked fast balls (the reported
+            // "beach ball") and made a resting ball tremble.
+            if (e->lastStateTick != 0 &&
+                static_cast<int32_t>(event->header.tick - e->lastStateTick) <= 0)
+                continue;
+
             const double now = physicalStateNowMs();
-            e->lastNetworkPoseMs = now;
+            // The snapshot represents the server send time. Estimate its age
+            // from the measured inter-snapshot interval: half an interval is
+            // the expected delay to the middle of the current sample. The old
+            // tick-based estimate assumed a 60 Hz server; the live server ran
+            // at ~54 Hz, so the estimate drifted to the 100 ms clamp and
+            // produced a false ~0.8 m extrapolation error. A server timestamp
+            // remains the WAN follow-up; localhost freeplay is the current
+            // proof target.
+            static double sLastBallSnapshotMs = 0.0;
+            const double intervalMs = sLastBallSnapshotMs > 0.0
+                ? std::clamp(now - sLastBallSnapshotMs, 1.0, 100.0)
+                : 16.7;
+            sLastBallSnapshotMs = now;
+            const double ageMs = std::min(50.0, intervalMs * 0.5);
+            const float age = static_cast<float>(ageMs / 1000.0);
+
             const glm::vec3 localPosition(e->transform[3]);
-            const glm::vec3 errorVec = serverPosition - localPosition;
+            const glm::vec3 localVelocity(e->velocity);
+            const float worldGravity =
+                MimitaImpact::DestructibleWorldConfig::instance().objectGravity();
+            const glm::vec3 expectedServerPosition =
+                serverPosition + serverVelocity * age +
+                glm::vec3(0.0f, 0.0f,
+                          0.5f * worldGravity * e->gravityScale * age * age);
+            const glm::vec3 errorVec = expectedServerPosition - localPosition;
             const float error = glm::length(errorVec);
             const float serverSpeed = glm::length(serverVelocity);
             const float serverCenterDistance =
                 glm::length(serverPosition - glm::vec3(0.0f, 0.0f, 0.9125f));
             const bool serverResetPose =
                 serverCenterDistance < 0.75f && serverSpeed < 1.0f;
-            const char* hardReason = nullptr;
+
+            enum class Correction { None, Position, SnapReset, SnapDivergence };
+            Correction correction = Correction::None;
             if (serverResetPose && error > 0.25f)
-                hardReason = "server_reset_pose";
-            else if (error > 25.0f)
-                hardReason = "divergence_safety";
-            if (hardReason)
+                correction = Correction::SnapReset;
+            else if (error > 1.0f)
+                correction = Correction::SnapDivergence;
+            else if (error > 0.05f)
+                correction = Correction::Position;
+
+            float correctionM = 0.0f;
+            const char* mode = "none";
+            if (correction == Correction::Position)
+            {
+                // Move both poses by the same bounded delta so the render
+                // interpolation stays continuous. Never touch velocity.
+                glm::vec3 delta = errorVec * 0.35f;
+                const float deltaLength = glm::length(delta);
+                if (deltaLength > 0.05f)
+                    delta *= 0.05f / deltaLength;
+                correctionM = glm::length(delta);
+                e->transform[3] += glm::vec4(delta, 0.0f);
+                e->previousTransform[3] += glm::vec4(delta, 0.0f);
+                mode = "position";
+            }
+            else if (correction == Correction::SnapReset ||
+                     correction == Correction::SnapDivergence)
             {
                 e->transform = glm::mat4_cast(glm::normalize(orientation));
                 e->transform[3] = glm::vec4(serverPosition, 1.0f);
@@ -387,89 +437,70 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 e->orientation = glm::normalize(orientation);
                 e->velocity = serverVelocity;
                 e->angularVelocity = serverAngular;
-                static double sLastBallResyncLogMs = 0.0;
-                if (now - sLastBallResyncLogMs > 1000.0)
-                {
-                    sLastBallResyncLogMs = now;
-                    StructuredLogger::instance().writeEvent(
-                        StructuredCategory::Network,
-                        StructuredLevel::Important,
-                        "arena.ball.hard_resync",
-                        std::to_string(e->networkId),
-                        "predicted ball snapped to a server reset", 0,
-                        {{"network_id", e->networkId},
-                         {"reason", hardReason},
-                         {"error_m", error},
-                         {"network_tick",
-                          PhysicalEntitySystem::instance().simulationTick() / 2},
-                         {"local_position", {localPosition.x,
-                                             localPosition.y,
-                                             localPosition.z}},
-                         {"server_position", {serverPosition.x,
-                                              serverPosition.y,
-                                              serverPosition.z}},
-                         {"server_speed_mps", serverSpeed}},
-                        __FILE__, __LINE__, __func__);
-                }
+                correctionM = error;
+                mode = correction == Correction::SnapReset
+                           ? "snap_reset" : "snap_divergence";
             }
-            else
+
+            static double sLastCorrectionLogMs = 0.0;
+            if (correction != Correction::None &&
+                now - sLastCorrectionLogMs >= 250.0)
             {
-                // Velocity-preserving correction. The old path mixed only the
-                // server velocity, so a position error had no term pulling it
-                // back and 3.69 m soft-correct errors never converged. Add a
-                // bounded velocity toward the server pose, then blend that
-                // target into the live velocity. Never move the pose here.
-                const glm::vec3 velocityBefore = e->velocity;
-                glm::vec3 desired = serverVelocity + errorVec * 2.5f;
-                const float desiredSpeed = glm::length(desired);
-                constexpr float kMaxCorrectionSpeed = 10.0f;
-                if (desiredSpeed > kMaxCorrectionSpeed)
-                    desired *= kMaxCorrectionSpeed / desiredSpeed;
-                e->velocity = glm::mix(e->velocity, desired, 0.20f);
-                e->angularVelocity =
-                    glm::mix(e->angularVelocity, serverAngular, 0.20f);
-                if (error > 0.25f)
-                {
-                    static double sLastBallSoftCorrectMs = 0.0;
-                    if (now - sLastBallSoftCorrectMs > 500.0)
-                    {
-                        sLastBallSoftCorrectMs = now;
-                        StructuredLogger::instance().writeEvent(
-                            StructuredCategory::Network,
-                            StructuredLevel::Important,
-                            "arena.ball.soft_correct",
-                            std::to_string(e->networkId),
-                            "predicted ball corrected toward the server pose",
-                            0,
-                            {{"network_id", e->networkId},
-                             {"error_m", error},
-                             {"network_tick",
-                              PhysicalEntitySystem::instance().simulationTick() / 2},
-                             {"local_position", {localPosition.x,
-                                                 localPosition.y,
-                                                 localPosition.z}},
-                             {"server_position", {serverPosition.x,
-                                                  serverPosition.y,
-                                                  serverPosition.z}},
-                             {"error_vector", {errorVec.x, errorVec.y,
-                                               errorVec.z}},
-                             {"correction_velocity",
-                              {desired.x - serverVelocity.x,
-                               desired.y - serverVelocity.y,
-                               desired.z - serverVelocity.z}},
-                             {"velocity_before",
-                              {velocityBefore.x, velocityBefore.y,
-                               velocityBefore.z}},
-                             {"velocity_after", {e->velocity.x,
-                                                 e->velocity.y,
-                                                 e->velocity.z}},
-                             {"server_velocity", {serverVelocity.x,
-                                                   serverVelocity.y,
-                                                   serverVelocity.z}}},
-                            __FILE__, __LINE__, __func__);
-                    }
-                }
+                sLastCorrectionLogMs = now;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "arena.ball.soft_correct", std::to_string(e->networkId),
+                    "predicted ball corrected from the aged server snapshot", 0,
+                    {{"network_id", e->networkId},
+                     {"server_tick", event->header.tick},
+                     {"snapshot_age_ms", ageMs},
+                     {"correction_mode", mode},
+                     {"correction_m", correctionM},
+                     {"error_m", error},
+                     {"error_vector", {errorVec.x, errorVec.y, errorVec.z}},
+                     {"local_position",
+                      {localPosition.x, localPosition.y, localPosition.z}},
+                     {"server_position",
+                      {serverPosition.x, serverPosition.y, serverPosition.z}},
+                     {"expected_server_position",
+                      {expectedServerPosition.x, expectedServerPosition.y,
+                       expectedServerPosition.z}},
+                     {"local_velocity",
+                      {localVelocity.x, localVelocity.y, localVelocity.z}},
+                     {"server_velocity",
+                      {serverVelocity.x, serverVelocity.y, serverVelocity.z}},
+                     {"velocity_after",
+                      {e->velocity.x, e->velocity.y, e->velocity.z}}},
+                    __FILE__, __LINE__, __func__);
             }
+
+            static double sLastHandoffLogMs = 0.0;
+            if (now - sLastHandoffLogMs >= 1000.0)
+            {
+                sLastHandoffLogMs = now;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "arena.ball.handoff", std::to_string(e->networkId),
+                    "client/server ball handoff sample", 0,
+                    {{"network_id", e->networkId},
+                     {"server_tick", event->header.tick},
+                     {"snapshot_age_ms", ageMs},
+                     {"error_m", error},
+                     {"correction_mode", mode},
+                     {"local_position",
+                      {localPosition.x, localPosition.y, localPosition.z}},
+                     {"expected_server_position",
+                      {expectedServerPosition.x, expectedServerPosition.y,
+                       expectedServerPosition.z}},
+                     {"local_velocity",
+                      {localVelocity.x, localVelocity.y, localVelocity.z}},
+                     {"server_velocity",
+                      {serverVelocity.x, serverVelocity.y, serverVelocity.z}}},
+                    __FILE__, __LINE__, __func__);
+            }
+
+            e->lastNetworkPoseMs = now;
+            e->lastStateTick = event->header.tick;
             continue;
         }
         if (e->clientPredicted)

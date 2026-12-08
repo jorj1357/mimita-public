@@ -45,6 +45,12 @@
     // JUMP_MAX_TIME 0.2 s, JUMP_MIN_TIME 0.025 s, pre-min scale 0.62,
     // sticky 325 uu/s^2 for 3 ticks, DOUBLEJUMP_MAX_DELAY 1.25 s.
     "immediateDeltaVelMps": 2.9167,
+    // Creator-selected hold model in 60 Hz client ticks: 1-5 = minimum jump,
+    // 6-15 = linear ramp to maximum, >15 = maximum. extraJumpDeltaVelMps is
+    // the additional delta-v at the maximum, so max total = 5.8333 m/s.
+    "minJumpHoldTicks": 5,
+    "maxJumpHoldTicks": 15,
+    "extraJumpDeltaVelMps": 2.9166,
     "sustainedAccelMps2": 14.5833,
     "sustainedWindowSeconds": 0.2,
     "minSustainSeconds": 0.025,
@@ -71,6 +77,9 @@
     // Live override: vehicle_dodge <max> [pitchAccel] [rollAccel].
     "maxAngularVelocity": 9.5,
     "pitchLockSeconds": 1.0,
+    // Opposite input at/above this cosine latches a full cancel: dodge torque
+    // goes to zero and the flip-axis spin is damped until landing.
+    "cancelOppositeThreshold": 0.5,
 
     // FLIP_INITIAL_VEL_SCALE 500 uu/s and the forward-speed scaling factors.
     "initialDeltaVelMps": 5.0,
@@ -184,6 +193,9 @@
     "extraImpulseZScale": 0.35,
     "extraImpulseForwardScale": 0.65,
     "extraImpulseMaxDeltaVelMps": 46.0,
+    // A resting roof dribble must not receive the hit intent impulse; real
+    // hits are well above 3 m/s relative speed.
+    "extraImpulseMinRelativeSpeedMps": 3.0,
     "extraImpulseCurve": [
       [0.0, 0.65],
       [5.0, 0.65],

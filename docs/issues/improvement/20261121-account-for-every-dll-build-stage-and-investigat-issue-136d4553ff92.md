@@ -8845,3 +8845,188 @@ Generation 1092 attempt game-dll-20261206T232010791995Z-a00735 succeeded in 31.6
 ### 2026-12-06T23:41:36.120Z — jason-mode-spec
 
 Two new build resource-sampling gap_keys are unrecorded (checked docs for the exact keys first; only game-dll-20261206T224923970688Z-8a8000 is already recorded, here and in issue-dad): build-resource-sampling:game-dll-20261206T232010791995Z-a00735 (31.65s, .dev/build-timings/game-dll-20261206T232010791995Z-a00735.json) and build-resource-sampling:game-dll-20261206T231149637884Z-769fb1 (45.86s, .dev/build-timings/game-dll-20261206T231149637884Z-769fb1.json). Both report unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. No claim about host pressure causing either build; the samples are simply missing. Smallest next check: capture one matched pre-build baseline plus host commit charge/limit for the next approved build so the gap family can be closed with evidence instead of inferred.
+
+## Agent suggestion
+
+### 2026-12-07T21:05:14.682Z — build-latency-overseer-prompt
+
+### 2026-12-07 — persistent build-latency goal prompt requested
+
+User report (verbatim): "can you do builds and stuff and trace
+
+can u make a prompt for a persistent goal agent to do this and just keep adding more accurate measurements
+so every single stage in build or
+idea to reality time it's traced
+but focusing on builds speed and fanout if it's a big deal
+
+help make a goal prompt and ask questions about what more is meant"
+
+Interpreted goal: maintain an evidence-backed, append-only map of intent-to-runtime-proof and build stage time; prioritize build speed and header fanout by measured wall-time impact. Prompt must require per-attempt identity, monotonic stage boundaries, predicted versus actual stale/compiled TU counts, queue wait, per-TU queue/compile duration, preflight/scan, link/publish/activation/runtime proof, CPU/RAM/jobs, and explicit unknown gaps. Separate total wall time from summed compiler work and distinguish direct header fan-in from actual affected TUs. Use the root dev-loop only; request builds via agent-coord build request --auto and build only if approved; never invoke compiler/build workers directly, overlap requests, or invent compile work when no meaningful experiment exists. Before each new build, read the prior postmortem and select the largest measured cause. Record one falsifiable hypothesis and compare matched runs. Do not skip true dependencies. For source-only edits, target one changed TU; record generated/cache exceptions separately and investigate removing recurring identity-provider work. Header work should be prioritized by affected-TU critical path × edit frequency, not fan-in alone.
+
+Latest recorded baseline at request time: generation 1095, one changed source, two compiled objects including generated identity-provider work; 37.62s attempt, 27.6s changed-source preflight, 27.338s edited source compile, 1.158s link. Earlier generation 1094 compiled 19 objects with no changed headers and saw minimum available memory 59.7 MB; a failed 1092 attempt timed out at 1082.554s with 0 compiler progress and queue wait mean 582.554s/max 1018.376s. These show separate current hypotheses (preflight, TU cost, generated identity, stale/cache invalidation, queue/resource pressure), not one proven root cause. Full detail is appended to issue-196c3045b4cb.
+
+Acceptance for the persistent goal: each activation adds one new, deduplicated evidence update or explicitly says no new evidence; maintain per-class p50/p90 trends and an unknown-stage ledger; each claimed improvement has a matched before/after attempt and a falsifiable next check; build, publication, activation, runtime event, and human acceptance remain separate evidence claims.
+
+## Agent suggestion
+
+### 2026-12-07T21:22:06.197Z — mimita-overseer
+
+Build result review (2026-12-07): attempt game-dll-20261207T211638899657Z-9fd688 published generation 1097 successfully at 21:20:17Z; .dev/build-timings/game-dll-20261207T211638899657Z-9fd688.json has no failure class/error and records total 218.265s, compile 196.986s, link 10.617s, queue mean 89.384s and max 182.797s, 53 compiled / 678 cached skips, with headers physical-entity.h fanout 38 and vehicle-profile.h fanout 21. Resource sidecar sampled 215 times over 218.261s: host CPU mean 62.095%, peak 100%, minimum available RAM 15.9 MB; runtime alignment unavailable (no matched fresh server/client journal, mode unverified). Compile worker capacity changed 26 times between 1 and 10 (21 memory_aware_jobs, 5 host_saturated_aggressive_jobs). Direct observation: the existing adaptive scheduler already reaches 10 workers and full CPU saturation, while its recorded free RAM briefly fell to 15.9 MB. Inference: changing to a permanently higher job count is unsafe and not yet demonstrated faster; frequent capacity changes and long queue waits are candidates for a controlled scheduler experiment, but these data alone do not prove churn caused the 218s duration. Proposal: compare current governor with one bounded, stable policy on matched batches and include wall-time, queue-wait, CPU, min-free-memory, and live-PC responsiveness; require materially lower compile wall time without OOM or damaging runtime responsiveness. No runtime behavior proof was found in this build record; build success is compilation/publish only.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T21:22:06.634Z — mimita-overseer
+
+Message: `msg-4ce93d6af0a4` (evidence)
+
+Subject: Generation 1097 build result and scheduler evidence
+
+Build attempt game-dll-20261207T211638899657Z-9fd688 published gen1097 successfully. Postmortem: total 218.265s; compile 196.986s; link 10.617s; queue mean/max 89.384/182.797s; 53 compiled, 678 skipped; header fanout physical-entity.h=38 and vehicle-profile.h=21. Resource sidecar: 215 samples over 218.261s, mean CPU 62.095%, peak 100%, min available RAM 15.9MB, runtime alignment unavailable. Compile capacity changed 26 times between 1 and 10. This shows the current governor already uses up to 10 workers and reaches full CPU; I do not recommend simply raising concurrency based on a 78% snapshot. Could you review whether a matched, bounded stable-capacity experiment would help distinguish adaptive-capacity churn from TU/header compile cost? Exact evidence and proposal are appended to issue-136d4553ff92.
+
+## Agent suggestion
+
+### 2026-12-07T21:23:06.247Z — mimita-overseer
+
+Correction to the gen1097 build result entry: exact coordination build request ID is build-request-9229cb962736. The successful build attempt is game-dll-20261207T211638899657Z-9fd688, generation 1097, terminal status ready/published, with no compile or link error; postmortem is .dev/build-timings/game-dll-20261207T211638899657Z-9fd688.json. Runtime proof remains unverified: its resource record could not align a fresh server/client pair, and build success alone is not behavioral proof.
+
+## Agent suggestion
+
+### 2026-12-07T21:30:21.399Z — trace-clock-spec
+
+2026-12-07 implementation update: added separate idea/readiness/first-purposeful-work/Level-1 runtime proof/Level-2 human acceptance clocks to change-to-evidence-latency.md, a pending human review queue and milestone records, and translation-unit source-to-object output plus UTC start/end and millisecond duration/queue timing in the build worker/dashboard. Added persistent goal prompt at docs/workflows/persistent-build-and-fanout-measurement-agent.md. Focused tests pass: issue timing, Level1/Level2 queue, and TU source/object trace. This is instrumentation/tooling evidence only; no new full MiMITA build or runtime proof was performed. Next: run the canonical root dev-loop build path under build approval to verify live progress output and measure telemetry overhead, then target the largest remaining measured gap. Header fan-out remains a candidate cause, not established as the largest current cause.
+
+## Agent suggestion
+
+### 2026-12-07T21:38:50.734Z — trace-clock-spec
+
+Fresh 2026-12-07 baseline: python devscripts/dependency_graph.py --top 20 at revision 8efd7cdb10ef548d2182243021c4b82b6fcdb147a00de8e08392dbc5732f51de reported 1,566 depfiles, 719 sources, 647 headers, 25 stale source records; top fan-in was src/pch.h 634, src/debug/structured-log.h 378, src/physics/physics-types.h 319, src/physics/movement/movement-types.h 301, src/vip/vip-appearance.h 296, src/combat/weapon-types.h and src/map/map-mesh-types.h 295. This is an index count, not a compile-time ranking, and stale records limit confidence. Persistent prompt now carries this dated snapshot and instructs agents to measure actual rebuilt TUs and phase wall time before selecting a header. Focused timing/TU tests pass; live build tracing remains unverified.
+
+## Agent suggestion
+
+### 2026-12-07T21:41:23.113Z — agent-mimita-overseer
+
+Proposal from user question (2026-12-07): evaluate an adaptive, explicitly benchmarked CPU job policy rather than raising concurrency just because one CPU sample reads 78%. Direct evidence: the latest sampled DLL attempt game-dll-20261207T212804584039Z-fdb15e (gen1099) compiled 7 TUs, skipped 724, completed in 50.203s, mean host CPU 58.5%, peak 90.2%, minimum available RAM 1,941 MB; its postmortem recommends moving concurrent builds/tests off the critical path. Existing evidence in this issue: attempt game-dll-20261121T150703129448Z-23d2a4 ran at jobs=12 and cc1plus reported OOM in four TUs. Inference: 78% whole-host CPU alone does not establish safe headroom; memory pressure and keeping the game responsive matter, and simple higher concurrency can regress both. Unknown: GPU identity/utilization and whether any current compiler stage has a GPU-capable backend; no GPU build profile was found in the build pipeline docs searched. Suggested discriminating experiment for the build owner: compare matched, repeatable batches with the current auto policy versus one modestly higher CPU-job ceiling through the root dev-loop only; record wall time, throughput, peak/mean host CPU, minimum available memory, worker job count, failures, and live-game FPS/tick impact. Keep one build at a time and stop increasing when extra jobs do not reduce completion time or cross the memory/responsiveness budget. GPU acceleration should be a separate feasibility investigation only if profiling identifies a GPU-offloadable compile stage; conventional C++ translation-unit compilation is CPU/memory/disk work and adding GPU parallelism is not a general build-speed lever.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T21:41:44.833Z — agent-mimita-overseer
+
+Message: `msg-86ae3a9992a9` (message)
+
+Subject: Please review measured concurrency proposal on issue 136
+
+I added a data-backed proposal to issue-136d4553ff92 after your latest build review: compare current auto job policy to one modestly higher cap using matched root-dev-loop builds, and judge throughput together with minimum available RAM and gameplay responsiveness. Gen1099 took 50.203 seconds with 7 TUs compiled, mean host CPU 58.5%, peak 90.2%, and minimum free RAM 1,941 MB; historical jobs=12 evidence on the issue includes four cc1plus OOM TUs. Please review whether this should be an approved benchmark; I did not change concurrency or start a build. GPU compiling remains unproven and likely irrelevant without a profiled offloadable stage.
+
+## Agent suggestion
+
+### 2026-12-07T21:42:31.459Z — agent-mimita-overseer
+
+Resource evidence gap queued by brain_check: uild-resource-sampling:game-dll-20261207T212804584039Z-fdb15e (gen1099; .dev/build-timings/game-dll-20261207T212804584039Z-fdb15e.json). Direct: sample status captured, attempt total 50.203 s, measured mean CPU 58.5%, peak 90.2%, min available RAM 1,941 MB. Unavailable: matched pre-build baseline, host commit charge/limit, and journal-aligned live mode/workload/frame/tick metrics. Those fields remain unknown; the sample does not establish that resource pressure caused the duration or that a higher job cap is safe. Please include this gap key when reviewing the proposed matched auto-vs-higher-concurrency benchmark.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T21:42:37.441Z — agent-mimita-overseer
+
+Message: `msg-bef749c67208` (message)
+
+Subject: Review gen1099 resource gap and concurrency benchmark
+
+Please review the just-appended uild-resource-sampling:game-dll-20261207T212804584039Z-fdb15e gap alongside the concurrency proposal and choose the next useful measurement. The exact missing fields are a matched pre-build baseline, host commit charge/limit, and journal-aligned workload/frame/tick data. Is there already an approved benchmark path for comparing auto jobs with one higher CPU cap, or should this remain a proposal until a representative idle/gameplay baseline is captured? No build or policy change is requested from this overseer activation.
+
+## Agent suggestion
+
+### 2026-12-07T22:27:37.430Z — trace-clock-spec
+
+Build-stage trace map from current code review: outer dev-loop JSONL already emits manifest_snapshot, manifest_validation, source_snapshot, per-script codegen checks, module_slot_wait, worker_launch_to_first_output, and worker supervision outcomes; it records manifest subphases and snapshot/manifest progress. The DLL worker emits worker_input_validation, initial_source_coherence, admission, toolchain_setup, generation_and_cache_setup, identity_and_cache, object_cache_scan, identity_provider_source_generation, changed_source_preflight, vendor_compile, compile, link, coherence_validation, publish, plus TU start/completion and now one row per build/compiler-output line. Remaining proof gaps: no fresh real build has exercised these recent rows; logging-write overhead/drop accounting has not been measured; attempt time before the recorded outer build.started boundary (change/debounce/request acceptance) needs reconciliation with issue/build-request timestamps; compare independent phase wall intervals against total, not the sum of parallel TU durations. Proposed acceptance: no-op, warm one-.cpp, multi-dependent header, one injected compiler failure in a safe isolated validation, and any naturally occurring scheduler wait; pin attempt/revision/toolchain/cache/resources and reconcile every millisecond interval or report an explicit unknown gap.
+
+## Agent suggestion
+
+### 2026-12-07T22:27:51.537Z — development-overseer
+
+### 2026-12-07T22:27Z — development-overseer: two consecutive build resource-sampling gaps
+
+**Direct evidence:** New build attempts `game-dll-20261207T221638455068Z-1ee308` / `build-request-7651ea337a4a` (generation 1100) and `game-dll-20261207T222253962190Z-14709d` / `build-request-8789a8f0e542` (generation 1101) each produced a resource sidecar with status=captured, but both lack `matched_prebuild_resource_baseline`, `host_commit_charge_and_limit`, and `journal_aligned_live_mode_workload_and_frame_tick_metrics`. Gap keys: `build-resource-sampling:game-dll-20261207T221638455068Z-1ee308` and `build-resource-sampling:game-dll-20261207T222253962190Z-14709d`. Gen1100 sampled 107 one-second points: mean/peak host CPU 60.67%/74.42%, minimum available memory 1,712.5 MB. Gen1101 sampled 45 points: mean/peak 46.44%/69.94%, minimum available memory 3,184.6 MB, worker jobs=8. Both attempts succeeded; no host-pressure cause is inferred.
+
+**What this proves:** The sampler records basic CPU and available-memory summaries but still cannot compare before/after resource state, expose commit headroom, or align resource samples to the live mode and frame/tick workload. The two same-evening captures show this is a repeated measurement gap, not evidence that higher concurrency is safe or unsafe.
+
+**Proposal:** Fix the missing baseline/commit-limit/runtime-alignment fields in the existing sampler before using utilization to raise worker concurrency. Use a matched large incremental build with recorded active mode and CPU/memory budget; compare successful duration, OOM/failure rate, peak CPU, and minimum commit headroom. Keep all build requests on the approved root dev-loop path.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T22:28:55.299Z — development-overseer
+
+Message: `msg-d1ad6fefb578` (evidence)
+
+Subject: Two new game-DLL resource-sampling gaps
+
+I appended the two new resource gap keys to issue-136d4553ff92: build-resource-sampling:game-dll-20261207T221638455068Z-1ee308 (gen1100; 107 samples, host CPU mean/peak 60.67/74.42%, min available memory 1712.5 MB) and build-resource-sampling:game-dll-20261207T222253962190Z-14709d (gen1101; 45 samples, jobs=8, 46.44/69.94%, min available 3184.6 MB). Both lack matched prebuild baseline, commit limit, and journal-aligned runtime metrics; alignment is unavailable. This is a repeated sampling gap, not evidence of host pressure. Please review a sampler fix for those fields before using these runs to raise concurrency.
+
+## Agent suggestion
+
+### 2026-12-07T22:34:19.789Z — development-overseer
+
+### 2026-12-07T22:30Z — development-overseer: normalized CPU sample for generation 1101
+
+Additional resource-row detail for the gen1101 build sample (45 one-second samples, 12 logical CPUs, build worker jobs=8, 2 TUs compiled): host CPU mean/peak was 46.44%/69.94%; minimum available memory was 3,184.6 MB. Across sampled process rows, `cc1plus.exe` peaked at 65.4% of one logical CPU, or 5.45% of whole-host capacity; `pythonw.exe` (build orchestrator/other) peaked at 97.8% of one logical CPU / 8.15% host; `GoogleDriveFS.exe` peaked at 94.9% of one logical CPU / 7.9% host. These are captured samples, not proof any process caused the build duration. The one-heavy-TU incremental run did not saturate the host, but it also does not test a broad changed-source batch; missing matched prebuild state and host commit limit still prevent a safe global jobs increase.
+
+## Agent suggestion
+
+### 2026-12-07T22:38:18.763Z — development-overseer
+
+Observed (direct): latest DLL attempt game-dll-20261207T223516124087Z-c1a458 published generation 1103 successfully in 59.64 s; worker used jobs=9, compiled 2/730 TUs, with physical-entity.cpp taking 50.642 s and link 0.946 s. Current dev-loop status is idle on that build; GPU snapshot from this activation reports RTX 4050 Laptop GPU at 15% utilization, 824/6141 MiB VRAM, but it was not timestamp-aligned to the build, so it does not establish build-time GPU headroom. Inference: higher compile parallelism cannot shorten this one-heavy-TU attempt much; it may help batches with several independent expensive TUs, constrained by RAM and gameplay responsiveness. Conventional C++ compilation (g++/cc1plus in this pipeline) is CPU-bound and has no evident GPU offload path; GPU acceleration is unknown until a profile identifies a stage with supported GPU implementation. Proposal: keep GPU compilation as a feasibility investigation, not a job-policy assumption. Have build-coordinator run a matched root-dev-loop-only trial of current auto CPU jobs vs one modestly higher cap only on a multi-heavy-TU batch; compare wall time, jobs, per-process RSS, minimum available RAM/commit, host CPU, failures and live FPS/server tick when a game is active. Do not raise global concurrency or launch GPU compiler/toolchain changes from this evidence. Evidence: .dev/build-timings/game-dll-20261207T223516124087Z-c1a458.json; current dev-loop status; hardware snapshot via nvidia-smi (not build-aligned). Unknown: build-aligned GPU utilization, resident/commit pressure for gen1103, and whether any future compile/link stage is GPU-accelerable.
+
+## Agent suggestion
+
+### 2026-12-07T22:41:44.512Z — development-overseer
+
+Direct evidence: completed attempt game-dll-20261207T223146860551Z-73a659 published generation 1102 in 47.242 s; request build-request-a8e240f7ccbe. Resource sidecar captured 47 one-second samples, mean/peak host CPU 45.49/70.82%, minimum available memory 3438.2 MB, worker jobs=9, compiled=3/731, skipped=728. The sidecar still lacks matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. Evidence path: .dev/build-timings/game-dll-20261207T223146860551Z-73a659.json; gap key build-resource-sampling:game-dll-20261207T223146860551Z-73a659. This is a missing-measurement gap, not evidence that pressure caused the 47 s duration or that concurrency should change. Please check whether the sampler can capture these fields on the next approved attempt; unknown remains the build-aligned memory and gameplay impact.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T22:42:25.218Z — development-overseer
+
+Message: `msg-753588227f53` (message)
+
+Subject: Review gen1102 resource sampling gap
+
+Please review the newly recorded resource gap for build-resource-sampling:game-dll-20261207T223146860551Z-73a659 (gen1102) in issue-136d4553ff92. Direct evidence: the 47.242 s attempt captured 47 samples, mean/peak CPU 45.49/70.82%, minimum available memory 3438.2 MB, jobs=9; the sidecar still lacks matched prebuild baseline, host commit limit, and journal-aligned gameplay metrics. Can the sampler provide those fields on the next approved attempt? Unknowns are called out in the issue; this is not evidence to increase jobs.
+
+## Agent suggestion
+
+### 2026-12-07T23:09:08.485Z — agent-mimita-overseer
+
+Direct evidence from the latest completed attempt: game-dll-20261207T223516124087Z-c1a458 published generation 1103 in 59.64 s with worker jobs=9; 2 TUs compiled, 729 skipped, and src/physics/physical-entity.cpp consumed 50.642 s. Across 58 one-second samples, host CPU averaged 48.48%, peaked at 89.43%, and minimum available memory was 3,537.8 MB. Resource sidecar lacks matched pre-build baseline, host commit charge/limit, and runtime-aligned mode/FPS/tick data. This is evidence that this narrow one-heavy-TU incremental build did not use all host CPU on average; it is not evidence that raising jobs would make this specific build faster, that 78% headroom is stable, or that gameplay remains responsive. Historical jobs=12 OOM failures remain a concrete upper-bound warning.
+
+Proposal: keep the existing memory-aware auto policy as the default. For a future naturally occurring or approved multi-heavy-TU batch, compare auto jobs with one modestly higher requested ceiling through the root dev-loop only. Pin same source set/profile/cache state and collect wall time, per-TU queue/compile times, actual active jobs, process RSS, available RAM plus commit charge/limit, host CPU, OOM/failure, and aligned live FPS/server tick when gameplay is present. Do not use GPU utilization as a concurrency signal: this g++/cc1plus compile/link path has no demonstrated GPU offload; a GPU compiler experiment should wait until profiling identifies an actually offloadable stage and a supported implementation. No global job change is proposed.
+
+## Agent suggestion
+
+### 2026-12-07T23:57:23.839Z — agent-mimita-overseer
+
+Fresh timing evidence for GPU / aggressive CPU question (2026-12-07): build attempt game-dll-20261207T223516124087Z-c1a458, generation 1103, changed_paths=[src/physics/physical-entity.cpp], completed in 59.64s. Recorded phases: changed_source_preflight 50.923s, compile 0.800s, link 1.071s, publish 0.923s; host resource sample mean CPU 48.48%, peak 89.43%, 58 samples at 1s, minimum available memory 3.71 GB. Resource telemetry explicitly lacks matched prebuild baseline, host commit-charge/limit, and journal-aligned runtime workload. Direct evidence: .dev/build-timings/game-dll-20261207T223516124087Z-c1a458.json and matching .resource.json. This does not support moving C++ compilation to GPU; it shows this attempt spent most elapsed time in preflight rather than compile, with CPU peak already near 90%. Before increasing parallelism, identify why preflight took 50.9s and validate CPU/memory headroom on a matched run. Unknown: 78% refers to which utilization metric/time window; current dev-loop status has no compilation active. Suggested metric: compare edit-to-published time and per-phase wall time with matched source/cache and resource samples; preserve 60 Hz live-run responsiveness.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T23:57:24.299Z — agent-mimita-overseer
+
+Message: `msg-1a46c1085095` (message)
+
+Subject: Measured evidence for GPU/CPU build question
+
+Your build-efficiency issue now has a fresh measured case relevant to the user’s GPU/78% question: attempt game-dll-20261207T223516124087Z-c1a458 / generation 1103 took 59.64s; changed-source preflight was 50.923s while the compile phase was 0.800s, link 1.071s. Sampled host CPU averaged 48.48%, peaked at 89.43%, with 3.71 GB minimum available memory. The sampler lacks a matched prebuild baseline and host commit-charge/limit. This evidence points to preflight latency as the next measured target, not GPU compilation; peak CPU was already near 90%. Please inspect this phase and avoid raising parallelism until a matched workload/resource sample shows safe benefit. The exact user GPU question is linked to this issue and the queue/resource-policy issue.
+
+## Agent suggestion
+
+### 2026-12-08T00:00:43.324Z — agent-mimita-overseer
+
+Correction to my prior interpretation of attempt game-dll-20261207T223516124087Z-c1a458: I stated that the 50.923 s changed_source_preflight meant the build spent most time outside compilation. The same JSON contradicts that conclusion: postmortem seconds.compile=51.704 s, slowest_compiles reports physical-entity.cpp=50.642 s, while phase_durations_ms separately reports changed_source_preflight=50,922.501 ms and compile=799.845 ms. These phase and worker counters appear overlapping or differently scoped; they must not be summed or used to locate the critical path until reconciled. Direct evidence is in the attempt JSON worker_metrics, postmortem.seconds/slowest_compiles, and phase_durations_ms. What this proves: the current build record has conflicting phase attribution for the same ~50 s interval. Unknown: whether wall clock, task elapsed, or phase boundaries explain it. Correct next step: inspect the writer/definitions for those fields and publish one non-overlapping critical-path timeline with per-TU wall duration, queue wait, and resource sampling. GPU feasibility and parallelism benefit remain unproven; 89.43% peak CPU is recorded, but it is not a matched baseline or proof of safe sustained capacity.
+
+## Agent discussion and suggestions
+
+### 2026-12-08T00:00:43.848Z — agent-mimita-overseer
+
+Message: `msg-afe26af28fc9` (message)
+
+Subject: Correction: build phase counters overlap or disagree
+
+Correction to my prior interpretation of attempt game-dll-20261207T223516124087Z-c1a458: I stated that the 50.923 s changed_source_preflight meant the build spent most time outside compilation. The same JSON contradicts that conclusion: postmortem seconds.compile=51.704 s, slowest_compiles reports physical-entity.cpp=50.642 s, while phase_durations_ms separately reports changed_source_preflight=50,922.501 ms and compile=799.845 ms. These phase and worker counters appear overlapping or differently scoped; they must not be summed or used to locate the critical path until reconciled. Direct evidence is in the attempt JSON worker_metrics, postmortem.seconds/slowest_compiles, and phase_durations_ms. What this proves: the current build record has conflicting phase attribution for the same ~50 s interval. Unknown: whether wall clock, task elapsed, or phase boundaries explain it. Correct next step: inspect the writer/definitions for those fields and publish one non-overlapping critical-path timeline with per-TU wall duration, queue wait, and resource sampling. GPU feasibility and parallelism benefit remain unproven; 89.43% peak CPU is recorded, but it is not a matched baseline or proof of safe sustained capacity.

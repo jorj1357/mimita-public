@@ -1185,6 +1185,10 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 out.linearDamping = std::max(0.0f, ball.value("linearDamping", out.linearDamping));
                 out.gravityMps2 = std::clamp(ball.value("gravityMps2", out.gravityMps2), 0.0f, 200.0f);
                 out.maxSpeed = std::max(0.0f, ball.value("maxSpeed", out.maxSpeed));
+                out.maxAngularSpeed = std::max(
+                    0.0f, ball.value("maxAngularSpeed", out.maxAngularSpeed));
+                out.angularDamping = std::max(
+                    0.0f, ball.value("angularDamping", out.angularDamping));
             }
             if (arena.contains("goals") && arena["goals"].is_array()) {
                 for (const auto& item : arena["goals"]) {

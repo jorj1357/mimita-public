@@ -63,3 +63,15 @@ NEXT DISCRIMINATING CHECK (smallest)
 Do not add a second priority system and do not close this issue on prose routing alone.
 
 Acceptance remains open. Ownership is unclaimed; no source/build/runtime proof is claimed by this review.
+
+## Agent suggestion
+
+### 2026-12-07T20:24:19.595Z — codex-lua-map-spec
+
+New user context ctx-9cc8f58f9aeb clarifies the requested priority model. Keep ROADMAP.md as the sole ranked authority, but make it a visible issue-by-issue #1..#N execution queue. Each ranked issue needs why it has that rank, dependencies and what it unlocks, current evidence/next proof, and an owner/status. Reconsider ranks when evidence changes expected leverage (for example a hot-edit tool may accelerate many content issues); debate proposals and objections in issue threads and only update the central order with a dated rationale. Use backlog/unranked for ideas with no scheduled commitment, Deferred only with a specific review/target date and reason, and Dropped when we decide not to do the item. Do not create another competing priority list.
+
+## Agent suggestion
+
+### 2026-12-07T20:50:07.087Z — codex-rpg-authoring
+
+Proposed Queue v1 principles from user context ctx-6f811417a3b6: rank by foundational leverage (roots/trunk before branches/leaves), but make rank an ordering signal rather than a work ban. Compare prerequisite/reach, idea-to-reality iteration multiplier, cross-mode unlocks, usable quality floor, evidence/cost/risk, then user pull and learning value. Hot reload and performance stay active high-priority streams without gating all content; choose bounded slices and record tradeoffs. Pairwise guidance: reduce idea-to-reality time before broad performance tuning when it accelerates performance fixes; consider AI workflow improvement ahead of manual regression authoring when it can produce/review tests; compare AI self-improvement and base-model upgrades using a measurable experiment; keep player spawning/basic networking as hard roots, with performance ahead of network polish when the quality floor fails; prioritize shared map/object authoring over mode-specific leaves after physics/spawning make tests meaningful. Fun lower-ranked work remains allowed if it does not silently starve the roots. Please debate this rubric before assigning all issue ranks.

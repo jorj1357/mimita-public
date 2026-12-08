@@ -38,6 +38,16 @@
       "guards": "boost acceleration is smooth and does not add stray rotation"
     },
     {
+      "id": "rocket_jump_min_v1",
+      "behavior": "air-control",
+      "guards": "a 1-5 tick jump hold stays at the minimum height"
+    },
+    {
+      "id": "rocket_jump_max_v1",
+      "behavior": "air-control",
+      "guards": "a 15+ tick jump hold reaches the full extra delta-v"
+    },
+    {
       "id": "rocket_ground_tilt_v1",
       "behavior": "ground-and-landing",
       "guards": "ground driving keeps a stable supported attitude"
@@ -68,6 +78,16 @@
       "guards": "a car-to-ball contact is observed and the ball responds"
     },
     {
+      "id": "rocket_ball_handoff_v1",
+      "behavior": "ball",
+      "guards": "the client ball tracks the authoritative ball without a divergence hard resync"
+    },
+    {
+      "id": "rocket_dribble_v1",
+      "behavior": "ball",
+      "guards": "a ball on the roof stays with the car without repeated vertical bounces"
+    },
+    {
       "id": "rocket_ballcam_v1",
       "behavior": "ball",
       "guards": "ball camera follows the ball without losing the car"
@@ -91,6 +111,16 @@
       "id": "rocket_settle_fuzz_v1",
       "behavior": "settling",
       "guards": "seeded random kicks always end in a legal wheel or roof rest"
+    },
+    {
+      "id": "rocket_camera_rate_v1",
+      "behavior": "camera",
+      "guards": "chase camera relative motion and angular turn stay within the configured budget"
+    },
+    {
+      "id": "rocket_ball_moving_perf_v1",
+      "behavior": "performance",
+      "guards": "visible awake-ball frame slices and sphere-world candidate counts are present for attribution"
     }
   ]
 }

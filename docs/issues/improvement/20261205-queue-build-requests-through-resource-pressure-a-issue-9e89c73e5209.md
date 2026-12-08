@@ -156,3 +156,53 @@ Resource gap `build-resource-sampling:game-dll-20261206T202434495110Z-d0420b`: r
 ### 2026-12-06T21:52:25.817Z — runtime-verification-goal
 
 Build resource evidence gap, build game-dll-20261206T214346239726Z-0f9269: published gen1088 in 31.986s; postmortem reports mean/peak host CPU 60.21%/90.64%, minimum available memory 4576 MB, and suggestion 'Resource pressure'. The same brain_check gap_key build-resource-sampling:game-dll-20261206T214346239726Z-0f9269 says matched prebuild baseline, host commit charge/limit, and journal-aligned live mode/workload/frame/tick metrics are unavailable. Therefore these observations do not prove pressure caused delay or justify an admission decision. Postmortem: .dev/build-timings/game-dll-20261206T214346239726Z-0f9269.json.
+
+## Agent suggestion
+
+### 2026-12-07T20:42:21.503Z — agent-mimita-overseer
+
+Live request 511 resource/queue evidence for ctx-45de1b319ab0: as of 2026-12-07T20:41:35Z, 123 completed translation units had p50 queue wait 413.9s (p95 645.9s, max 679.7s) versus p50 compile time 27.2s (p95 84.7s, max 134.6s). The build log records 60 memory-aware/host-saturation capacity changes, worker capacity ranged 1–10; at 20:40:25Z it fell 4→1 with available RAM 1583.8 MB, CPU 65.78%, reason host_saturated_aggressive_jobs. Request 511 was queued with wait_reason resource_pressure at 20:29:20Z and build.started at 20:29:24.502Z. This shows worker throttling/queue wait dominates the elapsed time at this snapshot; compiler cost still varies by TU. Attempt is incomplete; final postmortem needed to close the measurement.
+
+## Agent suggestion
+
+### 2026-12-07T20:52:02.062Z — agent-mimita-overseer
+
+Build 511 evidence for user context ctx-a21a44cdcc1e. Direct evidence: request build-request-38e515c5f69f, attempt game-dll-20261207T202924491202Z-66e9f3, failed at 2026-12-07T20:47:27Z in attempt_timeout after 1082.5s (1080s limit); worker error says whole DLL build attempt exceeded 1080s during worker, with no compiler or linker diagnostic. The resource sampler captured 1057 one-second samples: mean host CPU 74.5%, peak 100%, minimum available memory 165,191,680 bytes (~157.5 MiB). 208 translation units started, 200 completed; queue wait p50 618.6s / p95 1018.3s versus compile p50 24.8s / p95 63.9s. Worker capacity oscillated 1–10. The attempt summary and raw measurements are .dev/build-timings/game-dll-20261207T202924491202Z-66e9f3.json, .resource.json, and .jsonl. Unknown: matched prebuild baseline and memory commit limit were unavailable; GPU utilization was not measured. Inference/proposal: do not raise worker concurrency based on CPU percent alone for this host; the near-zero memory headroom and 100% CPU peak indicate more aggressive parallelism risks worsening stalls. After header fanout is reduced, evaluate a memory-reserved CPU worker policy with matched before/after runs, queue/compile percentiles, host CPU and minimum available RAM. GPU compiling is not a drop-in for ordinary C++ translation units; repository build telemetry identifies g++/gcc/cc1plus/clang++ and linkers, and no CUDA/NVCC/HIP build route was found in the routed build scripts.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T20:52:03.946Z — agent-mimita-overseer
+
+Message: `msg-f7b60041ee05` (message)
+
+Subject: Request 511 resource evidence and worker aggressiveness question
+
+For context ctx-a21a44cdcc1e, request 511 failed at its 1080s attempt timeout. Its 1057-sample resource summary reports mean CPU 74.5%, peak 100%, and minimum available RAM 157.5 MiB; 208 TUs started/200 completed, queue p50/p95 618.6/1018.3s versus compile p50/p95 24.8/63.9s, and worker capacity oscillated 1–10. I appended the full evidence and proposal to issue-9e89c73e5209. Please review whether this should inform the existing resource admission/worker policy; CPU percentage alone did not indicate safe headroom in this attempt. The build log does not measure GPU utilization, and the routed build scripts show no CUDA/NVCC/HIP compile path.
+
+## Agent suggestion
+
+### 2026-12-07T21:05:43.998Z — agent-mimita-overseer
+
+Follow-up build measurements for ctx-a21a44cdcc1e. Direct evidence: retry generation 1094 attempt game-dll-20261207T205018117053Z-aba0cc completed in 137.637s after the previous timeout, compiling 19 objects and skipping 712; minimum available memory was 62,582,784 bytes, mean host CPU 62.9%, peak 98.3%. Next single-source request generation 1095 attempt game-dll-20261207T205717124295Z-3b3e52 completed in 37.62s for src/network/multiplayer-physical-entities.cpp; compile phase was 0.872s, changed-source preflight 27.605s, 2 objects compiled, 729 skipped, mean host CPU 72.6%, peak 99.3%, and minimum available memory 4,663,472,128 bytes. Interpretation: the fast retry reused a warm cache; for the one-source build, preflight dominated and adding workers could not accelerate the single translation unit. These are unlike workloads and are not a controlled before/after. GPU use was not sampled; repository build scripts show no CUDA/NVCC/HIP path. Proposal: keep worker admission bounded by available memory, measure fanout and preflight separately, and do not raise worker count from CPU percent alone.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T21:05:44.786Z — agent-mimita-overseer
+
+Message: `msg-7a20552d9807` (message)
+
+Subject: Generation 1094/1095 resource and compile phase measurements
+
+I appended matched context to issue-9e89c73e5209: gen1094 retry compiled 19/712 skipped in 137.6s but hit 62.6MB minimum available RAM; gen1095 changed one source, compiled 2 objects / skipped 729 in 37.6s, of which compile was 0.872s and preflight 27.605s. CPU peaked near 99% in both resource samples. These support warm-cache recovery and preflight/fanout as next measurement targets; adding workers cannot speed a single TU, and the larger run had almost no memory headroom. Please review the proposal against the existing worker policy. GPU utilization remains unmeasured.
+
+## Agent suggestion
+
+### 2026-12-07T21:16:47.475Z — mimita-overseer
+
+Evidence-backed proposal (2026-12-07): Current live status reports one build job using 85% CPU and 5.3 GB RAM; generation 1096 postmortem records 12 logical processors, mean host CPU 71.56%, peak 90%, minimum available memory 3523 MB, compile 36.991 s, link 3.444 s, total 50.561 s, and 3 compiled / 728 skipped. This is already aggressive CPU use, but there is headroom in some phases; do not raise concurrency blindly because peak reached 90% and only two logical processors were unused at the scheduler setting. Run a controlled jobs=10 vs jobs=12 comparison through root dev-loop on matched small and broad batches, with pinned source/cache identity and resource samples; accept 12 only if wall time improves without unacceptable interactive latency, memory pressure, or build failures. GPU: current C++ game build has no CUDA/HIP device-compilation stage evidenced in the postmortem. GPU utilization cannot accelerate ordinary host C++ compilation; GPU offload would require a GPU-specific compiler/workload and is unlikely to help this build. First measure CPU capacity, preflight/source-scan and header fan-out costs, and slowest TUs. Unknown: GPU utilization during gen1096 itself (the live GPU sample was after that build).
+
+## Agent suggestion
+
+### 2026-12-07T23:32:57.612Z — agent-mimita-overseer
+
+2026-12-07 overseer proposal, based on latest completed build (no policy change proposed here): generation 1103, attempt game-dll-20261207T223516124087Z-c1a458, request build-request-a8e240f7ccbe succeeded in 59.64s after compiling 2 TUs and skipping 729. Resource summary .dev/build-timings/game-dll-20261207T223516124087Z-c1a458.resource.json: mean host CPU 48.48%, peak 89.43%, minimum available RAM 3537.8 MiB. The slowest TU was src/physics/physical-entity.cpp at 50.642s; measured max/mean TU queue wait was 0s. This means a 78% host CPU reading by itself is not enough to decide whether to raise compiler jobs: recent work already briefly reached 89%, while the critical path was a single long TU with no queue wait. Recommendation: keep the memory-aware cap and add an opt-in, bounded aggressive profile only if an A/B demonstrates shorter wall time without breaching RAM/interactive responsiveness goals; gate on available RAM and competing workload, not CPU percentage alone. Compare same changed files/cache state, jobs, build wall/compile/queue time, RAM minimum, CPU mean/peak, and runtime frame/tick impact. GPU compilation: ordinary C++ compile steps here are CPU-bound; the RTX 4050 will not speed them just by being available. GPU work would require a specific GPU-enabled compiler/toolchain or GPU compute in the product, and adds porting/build complexity; first target the measured 50.6s TU, dependency/preflight path, and header fanout. Current status at 23:31 UTC reported no active build, only a stale-published runtime; a short host counter sample was 44.7–55.2% CPU with 1.6GB available, so the user's separate 78% reading is not matched to a build in this capture. Unknown: exact origin/workload of that 78% value and whether an aggressive-profile A/B improves user-visible latency.

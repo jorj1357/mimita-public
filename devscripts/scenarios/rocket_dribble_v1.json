@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "id": "rocket_dribble_v1",
+  "description": "Roof-dribble probe. Launch mode 80 places the ball on the car's roof; the car holds still, then drives forward. arena.ball.dribble records relative pose/velocity and vertical bounce count at 10 Hz so the first bounce owner is visible.",
+  "launch": {
+    "launch_mode": 80,
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle_ball",
+      "wait_seconds": 3
+    }
+  ],
+  "steps": [
+    {
+      "id": "place_ball",
+      "command": "ball_set",
+      "args": ["-39.80", "0", "1.48", "0", "0", "0"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "hold",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "drive",
+      "command": "vehicle_input",
+      "args": ["local", "0.5", "0", "0", "1", "0"],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "coast",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "arena.ball.spawned"
+    },
+    {
+      "type": "event_present",
+      "event": "arena.ball.dribble"
+    },
+    {
+      "type": "event_present",
+      "event": "physics.ball.pair"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "physics.ball.pair",
+      "field": "tested_count",
+      "value": 128
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "arena.ball.dribble",
+      "field": "bounce_count",
+      "value": 1
+    },
+    {
+      "type": "event_field_any_between",
+      "event": "arena.ball.dribble",
+      "field": "ball_roof_clearance_m",
+      "minimum": 0.5,
+      "maximum": 1.5
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "The ball starts on the roof and moves with the car without repeated vertical bounces. arena.ball.dribble exposes relative pose, relative velocity, roof clearance, and bounce_count."
+}

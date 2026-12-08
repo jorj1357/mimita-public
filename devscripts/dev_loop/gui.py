@@ -726,7 +726,11 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         details.append(subphase_text)
     active_sources = progress.get("active_sources")
     if isinstance(active_sources, list) and active_sources:
-        details.append("compiling: " + ", ".join(str(item) for item in active_sources[:3]))
+        active_started = progress.get("active_source_started") or {}
+        for source in active_sources[:3]:
+            row = active_started.get(source, {}) if isinstance(active_started, dict) else {}
+            destination = str(row.get("object_path") or "object destination unknown")
+            details.append(f"compiling: {source} -> {destination}")
     elif progress.get("scan_current"):
         details.append("prepass current: " + str(progress["scan_current"]))
     elif progress.get("current"):
@@ -3326,11 +3330,13 @@ def run(status_provider: Callable[[], dict],
             lines.append(f"attempt started {progress['started_utc']}")
         active_sources = progress.get("active_sources")
         if isinstance(active_sources, list) and active_sources:
-            lines.append("currently compiling: " + ", ".join(str(path) for path in active_sources[:4]))
+            lines.append("currently compiling:")
             active_started = progress.get("active_source_started") or {}
             for path in active_sources[:4]:
                 started = active_started.get(path, {}) if isinstance(active_started, dict) else {}
-                lines.append(f"  {path}  queued {float(started.get('queue_wait_ms') or 0):.0f} ms")
+                destination = str(started.get("object_path") or "object destination unknown")
+                lines.append(f"  {path} -> {destination}  queued "
+                             f"{float(started.get('queue_wait_ms') or 0):.0f} ms")
 
         notes = progress.get("notes") if isinstance(progress.get("notes"), list) else []
         if notes:
@@ -3376,7 +3382,9 @@ def run(status_provider: Callable[[], dict],
                 queue_wait = float(item.get("queue_wait_ms") or 0)
                 if queue_wait:
                     detail += f"  ·  {queue_wait:.0f} ms queued"
-                lines.append(f"  {result}  {item.get('path', '')}  ·  {detail}")
+                destination = str(item.get("object_path") or "object destination unknown")
+                lines.append(f"  {result}  {item.get('path', '')} -> "
+                             f"{destination}  ·  {detail}")
 
         phase = str(progress.get("phase") or "")
         phase_elapsed = float(progress.get("phase_elapsed_ms") or 0) / 1000.0

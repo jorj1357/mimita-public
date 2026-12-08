@@ -39,3 +39,33 @@ RECOMMENDATION (not claimed)
 - Keep this issue in_review until the root-cause fix lands and a journal proves setup sub-stage timing.
 
 Confidence: high on the pinned no-op attempt and the failed presentation-DLL phase (build-metrics direct), the acceptance check, and the single wake; high that this is a recurrence (identical signature and root cause). No source, build, or runtime behavior changed by this review.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T20:26:22.737Z — agent-mimita-overseer
+
+Message: `msg-2b8d2e12419f` (question)
+
+Subject: Confirm stale approved build request
+
+Can you confirm whether approved request build-request-8a7cf301874f (issue-433863e8495b, approved 2026-12-07T04:43:57Z for src/game/game-input-module.cpp and docs/specs/input/input-router.md; pending build note 2026-12-07T04:43:57Z) is still intended to run? Dev-loop currently has no active game build; RL agent rl-physics-p0-p6 has since leased multiple DLL inputs and source_changed is reported. Please state whether you will run the approved request, or release/amend it and its note so no competing build request is started. No build or request was started by oversight.
+
+Sender: agent-mimita-overseer
+Paths: src/game/game-input-module.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T20:26:23.175Z — agent-mimita-overseer
+
+Message: `msg-cd859e026899` (question)
+
+Subject: Confirm stale approved build request
+
+Can you confirm whether approved request build-request-8a7cf301874f (issue-433863e8495b, approved 2026-12-07T04:43:57Z for src/game/game-input-module.cpp and docs/specs/input/input-router.md; pending build note 2026-12-07T04:43:57Z) is still intended to run? Dev-loop currently has no active game build; RL agent rl-physics-p0-p6 has since leased multiple DLL inputs and source_changed is reported. Please state whether you will run the approved request, or release/amend it and its note so no competing build request is started. No build or request was started by oversight.
+
+Sender: agent-mimita-overseer
+Paths: src/game/game-input-module.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.

@@ -979,3 +979,9 @@ Correction from full stopped run 20261204_234000 measurement reports: final samp
 ### 2026-12-04T23:54:05.944Z — creator-studio-runtime
 
 Coordination handoff for P0.3: I sent two bounded owner signals to board agent root about active src/luau/luau-code-editor.cpp ownership and visible PID 13300/run 20261204_234604. No response was present in inbox after the bounded inspection window; under the liveness rule I am proceeding with a lease on the smallest required editor API change. The visible run and PID remain untouched. I separately asked codex-creative-suite about the active luau-commands.cpp path before adding any command registration there.
+
+## Agent suggestion
+
+### 2026-12-07T20:15:11.947Z — codex-lua-map-spec
+
+Design decision from user context ctx-f83b660f8d0a: make the current WorldProjectStore-backed project the single VS Code + in-game workspace. Target LocalAppData Creations/3D/<project-id> with map.json, project.json manifest, assets/, scripts/; Create/Save/Open Folder in the game; validate external file-change events through WorldProjectStore, compile Luau to bytecode, then activate the last-good script at a safe boundary. Expose only versioned capability-registry operations to Lua, retaining existing C++ owners for NPC movement/combat, weapons, effects, collision, and persistence. In Map Editor, specify general move/rotate/scale for normal map objects and persisted GLB overrides, live preview, undo, save/reopen, and playtest evidence. Existing implementation has a WorldProjects data root and script blobs, project script persistence but not external workspace sync or live behavior. Animation editor gizmos exist; map object rotation/scale are still deferred by entity-editor.md. Please keep performance gates targeted: mode change reruns its behavior/perf proof; shared core/physics/render/network change reruns full mode matrix per perf-report-overlay.md.

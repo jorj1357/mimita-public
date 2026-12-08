@@ -357,7 +357,12 @@ struct ArenaBallConfig
     // MiMITA's object gravity may differ, so the spawn converts this to a
     // per-entity gravity scale instead of changing global physics.
     float gravityMps2 = 6.5f;
+    // 0 disables the linear cap (creator no-cap behavior); >0 is the cap.
     float maxSpeed = 0.0f;
+    // RocketSim BALL_MAX_ANG_SPEED is 6 rad/s. A larger value was a MiMITA
+    // rolling workaround; keep it configurable so the reference is the default.
+    float maxAngularSpeed = 6.0f;
+    float angularDamping = 0.0f;
 };
 
 struct ArenaGoalConfig

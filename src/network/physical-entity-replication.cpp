@@ -117,12 +117,15 @@ void serverReplicatePhysicalEntities(SOCKET sock,
 
     std::vector<const PhysicalEntity*> replicable;
     std::unordered_set<uint32_t> liveNetworkIds;
+    bool hasArenaBall = false;
     for (const PhysicalEntity& e : system.entities())
     {
         if (entityIsReplicable(e))
         {
             replicable.push_back(&e);
             liveNetworkIds.insert(e.networkId);
+            if (e.persistenceId == "arena-ball")
+                hasArenaBall = true;
         }
     }
 
@@ -194,9 +197,12 @@ void serverReplicatePhysicalEntities(SOCKET sock,
             ++it;
     }
 
-    // Transform broadcast at 30 Hz (every other 60 Hz tick). The reliable
-    // events above carry membership; this only keeps visible motion smooth.
-    if ((tick & 1u) != 0u)
+    // Transform broadcast at 30 Hz (every other 60 Hz tick) for ordinary
+    // bodies. The arena ball is sent every tick: its fast trajectory needs the
+    // fresher authoritative sample for age-compensated reconciliation. The
+    // reliable events above carry membership; this only keeps visible motion
+    // smooth.
+    if (!hasArenaBall && (tick & 1u) != 0u)
         return;
 
     PhysicalEntityStatePacket statePkt{};

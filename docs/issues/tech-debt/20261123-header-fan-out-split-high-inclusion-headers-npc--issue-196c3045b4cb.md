@@ -337,3 +337,70 @@ Cross-link: issue-f9cc49c2ea26. Measured fanout at the cold-rebuild incident: sr
 ### 2026-12-06T18:59:01.270Z — agent-mimita-overseer
 
 PROPOSAL (ctx-9c99db38fc9f): Evaluate header fan-out as a causal chain, not only 'split headers': narrower owner-specific declarations -> fewer dependent TUs invalidated -> fewer TUs compiled and lower critical-path seconds. Track second/third-order effects in the same root-dev-loop comparison: transitive include growth, per-TU compile time, object-cache hit/miss and invalidation reason, dependency scan/snapshot/link cost, queue/resource waits, source/API churn, and behavior/runtime proof. Use one measured pilot header, preserve API/layout semantics, and compare exact dependency graph and compiler identity before/after; reject a split that reduces fan-out but increases total edit-to-published time or causes stale-cache/runtime defects. State predicted consequences explicitly before the build, then compare them with observed results.
+
+## Agent suggestion
+
+### 2026-12-07T20:42:21.194Z — agent-mimita-overseer
+
+Measured active-build evidence for user context ctx-45de1b319ab0, request 511 / attempt game-dll-20261207T202924491202Z-66e9f3. At 2026-12-07T20:41:35Z the attempt log held 213 cache.invalidation rows: 137 from src/camera.h, 48 from src/gamemode/map-config.h, 11 from src/physics/physical-entity.h, 2 each from vehicle-profile.h and vehicle-types.h, plus 13 missing/invalid dependency files. dependency_graph.py --affected src/camera.h returns 157 source files. Of 730 source candidates, 517 were skipped and 123 TUs had completed at the sample; build was still running. This directly explains a 150-plus compile selection as several changed headers invalidating their dependents, especially camera.h and map-config.h. The postmortem is not yet available, so do not treat this sample as the final completed count.
+
+## Agent suggestion
+
+### 2026-12-07T20:52:05.503Z — header-fanout-plan
+
+### 2026-12-07 — admin: target repeat-edit compile count, not a promise about every header edit
+
+User requirement (verbatim): "edit 1 file = compile 1 file not like edit 1 thing adn compile 150 things". The interpreted target is: after one-time boundary cleanup, a leaf .cpp edit compiles one TU; repeated edits to implementation behavior stay in that .cpp. A semantic edit to a shared header must still rebuild every true dependent, so the plan must shrink dependency edges and stabilize interfaces rather than skip correct rebuilds.
+
+Read-only baseline on 2026-12-07: dependency_graph.py --top 20 reported revision 75c64f6ce2e2a9abfe7537d1ba6637da3c327d4b6f314dacf221e0cd1e7a4a4e, 1,555 depfiles, 719 sources, 647 headers, and 28 stale sources. Largest project headers: structured-log.h 378, physics-types.h 319, movement-types.h 301, map-mesh-types.h and vip-appearance.h 295, weapon-types.h 294, config.h 290, avatar-rig.h 288, actor-body.h 281, player.h 253. PCH is 634 and should remain stable/system-only. Because depfiles include 28 stale sources, refresh the graph from a completed canonical build before selecting the first code pilot. Current dev-loop status showed an active game build/cleanup state, so no build was requested.
+
+Proposed sequence:
+1. Establish an immutable current graph artifact and rank candidates by actual unique invalidated TUs × their measured compile critical path, edit frequency, and ownership; separate changed-source/preflight, compile, and full-DLL link costs.
+2. Use a .cpp-only control: a saved leaf implementation change should compile exactly its one TU (plus any explicitly documented generated identity/cache exceptions). If it does not, fix cache/preflight causes separately from header fanout.
+3. Migrate incrementally, not as a big-bang rewrite: choose one owned, behavior-neutral seam; move implementation-only includes into .cpp files, forward-declare types where legal, move non-template inline method bodies out of headers, and replace aggregate includes with cohesive narrow interfaces. Preserve object layout/ABI; do not move live fields across DLL boundaries in a fanout cleanup.
+4. After each tranche, compare compiler depfile closure and actual compiled objects. Require every true dependent to rebuild. Keep the useful umbrella as a compatibility facade only when needed, then migrate consumers in small batches. First targets are headers with frequent edits and measured compile cost; high fan-in alone is not enough.
+5. Add a ratcheting gate for changed headers: no new dependents on an over-budget header, exact predicted affected-TU count in the build note, and a blocking check only after the baseline is refreshed and the report-only gate is trustworthy. Existing issue notes a stale allowlist/gate integration problem; resolve that before claiming enforcement.
+6. Repeat one header edit and a .cpp-only edit on a comparable idle host. Track affected/compiled TU counts, compile wall and critical path, preflight, link time, cache invalidations, CPU/RAM, and exact attempt IDs. Header cleanup cannot remove a monolithic DLL link floor; module/link work remains a separately measured track.
+
+Acceptance: leaf .cpp edit => 1 compiled TU; a narrow stable header edit => only its genuinely affected consumers; zero skipped true dependents; no unexplained extra compiles; no behavior/layout change in a header-only tranche. Keep separate measured goals for compile count and time-to-live, because linking and activation can remain costs even after compilation reaches one file. This continues the existing issue/spec plan; it does not authorize a whole-repo rewrite.
+
+## Agent suggestion
+
+### 2026-12-07T20:59:31.655Z — header-fanout-analysis
+
+### 2026-12-07 — current dependency graph and build-cost evidence
+
+Read-only measurement by header-fanout-analysis:
+- Command: python devscripts/dependency_graph.py --top 30
+- Graph revision 75c64f6ce2e2a9abfe7537d1ba6637da3c327d4b6f314dacf221e0cd1e7a4a4e; 1,558 depfiles; 719 sources; 647 headers; 26 stale source depfiles. Counts are not a pristine current baseline until stale depfiles are refreshed.
+- Top project header fan-in: structured-log.h 378; physics-types.h 319; movement-types.h 301; map-mesh-types.h and vip-appearance.h 295; weapon-types.h 294; config.h 290; avatar-rig.h 288; debug-log.h 282; actor-body.h 281; player.h and actor-final-pose.h 253. pch.h is 634 and must remain stable/system-only.
+- Exact affected-TU queries: camera.h 157; gamemode/map-config.h 79; vehicles/vehicle-types.h 25. These are more useful for estimating a change than raw fan-in.
+
+Measured build examples (timing artifacts, UTC):
+1. game-dll-20261207T205018117053Z-aba0cc, generation 1094, success, 137.637s total. 19 compiled, 712 skipped. No changed headers in current.json. Timing: changed-source preflight 50.801s; worker compile sum 117.173s / compile phase 66.391s; link 5.870s; object scan 4.112s; queue wait max 48.532s, mean 8.934s. Slowest TUs: vehicle-system.cpp 50.401s, terminal/weapon-commands.cpp 48.354s, terminal/network-commands.cpp 41.730s, physical-entity.cpp 40.692s. The 19 were four declared changed sources, eight empty object files, six TUs invalidated by older camera.h/map-config.h/vehicle-types.h dependencies, and the generated identity provider. This attempt is not evidence of a single new header changing and causing all 19. Its reported header_fanout=157 has no per-header attribution, while changed_headers is empty; treat that field as unresolved attribution, not measured causal fanout. Resource sample: 136 one-second samples, mean CPU 62.9%, peak 98.3%, minimum available memory 59.7 MB.
+2. game-dll-20261207T202924491202Z-66e9f3, failed after 1082.554s at the 1080s attempt timeout. It had five changed headers and 13 changed source paths, but worker progress recorded zero compiled objects and no compile/link phase metrics. Queue wait mean 582.554s, max 1018.376s; mean CPU 74.48%, peak 100%, minimum available memory 157.5 MB. This is evidence of severe waiting/resource contention, but cannot quantify its actual header compile cost because the worker emitted no compile metrics.
+3. A recent no-op record game-dll-20261206T220946731361Z-72227c reports 7.929s total. Two-source warm builds on Dec 6 took 31.650s and 45.860s; both reported two compiled objects and 0.6s compiler time, while changed-source preflight took 21.7s and 30.8s respectively.
+
+Assessment: header fanout is a real cost when shared headers change (camera.h closure is 157; map-config.h 79), but these recent records do not establish that it is the single largest build cost overall. One successful recent attempt was dominated by preflight plus actual TU compilation, with severe low-memory samples; the 18-minute failure was dominated by queue wait and had no compiler work metrics. The one-file-to-one-compile goal should be measured separately from time-to-live: after a .cpp-only edit, expect one TU, but preflight and whole-DLL link can still add time. For a header edit, rebuild every true dependent, then reduce the closure through narrower stable interfaces.
+
+Next measurement: capture a fresh depfile graph after the active build; for representative one-.cpp and one-header changes, reconcile predicted affected TUs with actual cache invalidations and compiled paths; record preflight, compile wall, per-TU times, queue wait, link, and minimum free memory. Fix missing attribution for the latest header_fanout=157 vs changed_headers=[] before using that number as causal evidence. No build was requested by this analysis.
+
+## Agent suggestion
+
+### 2026-12-07T21:00:36.769Z — header-fanout-analysis
+
+### 2026-12-07 addendum — latest one-source attempt
+
+After the earlier scan, dev-loop status reported generation 1095 published. build/game/current.json and .dev/build-timings/game-dll-20261207T205717124295Z-3b3e52.json report one changed source (src/network/multiplayer-physical-entities.cpp), no changed headers, 2 objects compiled / 729 skipped, total attempt 37.620s (worker 31.801s), preflight 27.602s, compile sum 28.464s, link 1.158s, publish 0.426s, queue wait max 0.001s. Slowest source TU was multiplayer-physical-entities.cpp at 27.338s. The second compiled object is generated identity-provider work (current.json reports identity_provider_compile_ms=554; generation identity is a known recurring generated input). This is a near-1:1 source-to-compile result, but strict 1:1 is still blocked by generated identity compilation, and total edit-to-publish time is currently dominated by preflight plus the one TU compile. Resource sample: 136 samples, mean CPU 72.62%, peak 99.28%, minimum available RAM 4447.4 MB. This newer measurement supersedes the earlier status claim that the latest generation was 1094.
+
+## Agent suggestion
+
+### 2026-12-07T21:30:27.595Z — trace-clock-spec
+
+Cross-linked measurement update (2026-12-07): TU records now expose source path, exact object output path, queue wait, and millisecond UTC/elapsed boundaries; the persistent build/fan-out goal prompt is docs/workflows/persistent-build-and-fanout-measurement-agent.md. Current fan-in counts alone do not prove header fan-out is the dominant build delay. Next experiment should compare a warm single-.cpp attempt with a controlled header edit, record affected-source count and actual rebuilt TUs, and compare total wall-time phases under pinned cache/toolchain/resource conditions. Focused TU trace test passes; no new build was run.
+
+## Agent suggestion
+
+### 2026-12-07T21:38:50.994Z — trace-clock-spec
+
+Fresh 2026-12-07 fan-in snapshot from python devscripts/dependency_graph.py --top 20: 719 source TUs, 647 headers, 25 stale source depfiles; top reported fan-in src/pch.h 634, structured-log.h 378, physics-types.h 319, movement-types.h 301, vip-appearance.h 296, weapon-types.h and map-mesh-types.h 295. Counts do not prove build cost, and stale depfiles limit confidence. Next should refresh dependency evidence and compare each candidate's actual rebuilt TUs and wall-time impact under pinned build conditions.

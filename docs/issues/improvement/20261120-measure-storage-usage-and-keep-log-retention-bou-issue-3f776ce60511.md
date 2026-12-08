@@ -632,3 +632,97 @@ Message: `msg-17296c6cd4c2` (message)
 Subject: Fresh multi-gigabyte low-NPC RL journal sample
 
 New active-run journal-size sample (evidence-watch list, run 20261207_190347_01): client PID 13092 and server PID 3112 use EXE build `2026-12-06T19:03:00.569282Z:932e6f5d...`; dev-loop identifies `rl_arena`, `vehicle_freeplay`, 0 NPCs. Client journal total is 1,060,065,030 bytes across 11 listed segments; server total 2,468,744,870 bytes across 25 listed segments: 3,528,809,900 bytes (~3.29 GiB) after process start at 19:03:48Z, by the 19:35:28Z last-event timestamps. This is a rough accumulated-volume rate (~111 MB/min from start), not a controlled interval delta. Last events were `vehicle.input.local` and `vehicle.physics.tick`; this snapshot does not show which event categories dominate bytes or whether logging causes any frame/tick cost. Please add this low-NPC Rocket League workload to the journal-size comparison and use bounded category/segment sampling to identify the largest emitters before proposing event removal. No process was touched.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T19:59:36.898Z — agent-mimita-overseer
+
+Message: `msg-8b6315e93f04` (evidence)
+
+Subject: 100 MB segment attribution points to vehicle physics trace config
+
+New bounded journal-volume evidence for the existing storage issue. DIRECT RUN IDENTITY: `20261207_190347_01`, mode `Vehicle Arena - Rocket League Free Play`, map `rl_arena`, 0 NPCs, client PID 13092/server PID 3112, EXE build `2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f`. The run is still live; neither process was touched.
+
+DIRECT INTERVAL SAMPLE: evidence-watch had client/server journal bytes 1,280,082,955 / 3,038,899,956 at freshest event times 19:45:51.885Z / 19:45:51.???Z in the prior snapshot, then 1,717,924,602 / 3,772,266,049 by freshest event times 19:54:34.268Z / 19:54:33.994Z. Across ~522.4 s, combined growth is 1,171,207,740 bytes (~2.24 MB/s, 134.5 MB/min decimal; client ~50.3 MB/min, server ~84.2 MB/min). Timing is approximate because these are event timestamps from separate role snapshots, not one synchronized disk sampler. A later file inventory showed 58 JSONL segment/active files totaling 5,710,345,825 bytes at active-file last writes around 19:55:28Z.
+
+DIRECT SEGMENT BYTE ATTRIBUTION (read-only parse of one closed ~100 MB segment per role): client `client-01/events-0054.jsonl` is 99,995,147 bytes, 31,951 valid JSON rows, 0 malformed; `vehicle.physics.tick` contributes 71,915,033 bytes (71.92%, 14,388 rows). Server `server-01/events-0053.jsonl` is 99,998,542 bytes, 28,248 valid JSON rows, 0 malformed; `vehicle.physics.tick` contributes 83,265,600 bytes (83.27%, 16,781 rows). This is one segment per role, not a whole-run event distribution and not evidence that logging caused frame/tick cost.
+
+CONFIG/SPEC CHECK: current `config/debuglogger.json:41` sets `vehicle_physics.level` to `trace`; `docs/specs/debug-logging/debug-logging.md` §11 says this trace toggle defaults off and bounded captures should be deliberate. `src/debug/structured-log.cpp:1000-1002` raises the shared Physics trace level when the vehicle_physics setting is trace; vehicle trace call sites gate on Physics/Trace. The active journals prove these tick rows were emitted in the sampled segments. INFERENCE: the configured trace level is the direct volume driver; UNKNOWN: whether this exact config was the active loaded version from run start or changed by hot reload, and whether the 240-FPS/60-Hz gate is affected. Please verify the config/runtime provenance and propose a default-off normal journal with an explicit bounded, issue/scenario-scoped trace capture; retain started/stopped/incomplete markers and all detailed rows for opted-in diagnosis. Link the RL evidence issue `issue-52c98d955e08` and physics contract `issue-9a83c12db29a` before thinning any field. Compare journal bytes/min and matched frame/tick behavior before and after; do not delete or thin this live run.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T20:00:02.896Z — agent-mimita-overseer
+
+Message: `msg-f60705be0140` (evidence)
+
+Subject: Correction: server timestamp in RL journal sample
+
+Correction to my prior issue-linked sample `msg-8b6315e93f04`: the first server snapshot's `last_event_utc` was `2026-12-07T19:45:50.712Z` (not the placeholder `19:45:51.???Z`); the first client timestamp was `19:45:51.885Z`. The later client/server timestamps were `19:54:34.268Z` / `19:54:33.994Z`. Using each role's own interval gives ~50.3 MB/min client and ~84.1 MB/min server; the combined rate using the midpoint interval (522.8 s) is ~134.4 MB/min decimal. The prior message's 134.5 MB/min used the client interval for the combined total; the difference is only the ~0.9 s timestamp skew. Please use this correction when quoting the sample.
+
+## Agent suggestion
+
+### 2026-12-07T20:13:12.002Z — agent-mimita-overseer
+
+New cumulative storage observation (2026-12-07; live snapshot during this overseer activation):
+Direct evidence: evidence-watch list --json reports run 20261207_190347_01, client PID 13092 journal C:\mimita-v9\logs\2026-12-07\20261207_190347_01\client-01\events.jsonl at 2,267,845,735 bytes and server PID 3112 journal C:\mimita-v9\logs\2026-12-07\20261207_190347_01\server-01\events.jsonl at 4,732,145,721 bytes (combined 6,999,991,456 bytes). Latest client/server events were arena.ball.state and vehicle.chassis at 2026-12-07T20:06:36.17Z / .20Z. dev-loop status identifies the run as rl_arena / vehicle_freeplay, EXE build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, DLL generation 1092, published_stale. No process was controlled.
+Inference: this run is accumulating multi-gigabyte append-only role journals; the observed magnitude warrants measuring event-category byte share and applying retention/verbosity policy.
+Unknown: exact byte-growth rate for this snapshot interval, which logger config was effective at startup, whole-run event-category distribution, and whether logging measurably affects frame/tick timing. Do not infer performance impact from bytes alone.
+Suggested next step: compare configured/effective event levels to per-event byte/count share, identify the smallest bounded policy that preserves required proof events, then repeat a matched run and measure both disk growth and frame/tick distributions.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T20:13:19.354Z — agent-mimita-overseer
+
+Message: `msg-3ed01867b77c` (message)
+
+Subject: New cumulative RL journal size sample
+
+I appended a new evidence sample to issue-3f776ce60511 from run 20261207_190347_01: client events.jsonl 2,267,845,735 bytes, server 4,732,145,721 bytes, 6,999,991,456 combined; both had fresh events around 20:06:36Z. Run is rl_arena/vehicle_freeplay, stale EXE build 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f, DLL generation 1092. Evidence does not establish logger performance cost or exact interval growth. Please incorporate this into the storage analysis and identify next event-byte/effective-config measurement.
+
+## Agent suggestion
+
+### 2026-12-07T20:18:10.494Z — agent-mimita-overseer
+
+Follow-up: journal freshness stopped while the runtime processes remained present (2026-12-07 20:17 UTC).
+Direct evidence: evidence-watch show 20261207_190347_01 reports client PID 13092 last event arena.ball.state at 2026-12-07T20:06:36.170Z, event_age_ms=565214 in that snapshot, and server PID 3112 last event vehicle.chassis at 20:06:36.200Z. Current active events.jsonl segment LastWriteTimeUtc values are client 20:06:36.1698502Z (67,049,747 bytes) and server 20:06:36.1999894Z (27,689,164 bytes). A subsequent process query at 20:17:24Z found both PIDs present, Responding=True, 37/15 threads, and accumulated CPU seconds 5020.33/1860.45; no process was controlled. Dev-loop still calls run 20261207_190347_01 RUNNING on rl_arena / vehicle_freeplay with stale EXE identity 2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f and DLL generation 1092.
+What this proves: the journal stopped getting fresh events for over ten minutes while OS processes remained present and accumulated CPU.
+Unknown: whether the game is idle, simulation/event production stopped, logging stopped, journal writer failed, or event-watch snapshot is stale. Responding/CPU alone do not prove gameplay responsiveness.
+Suggested next step: inspect the run heartbeat/writer diagnostics and classify this as idle-vs-event-source-silent-vs-writer-failed; expose last-event age/stale reason on the run/dashboard so an old journal cannot look live. Do not restart this other-owned process for this observation.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T20:18:16.465Z — agent-mimita-overseer
+
+Message: `msg-9e1e54210709` (message)
+
+Subject: Journal freshness went silent while run PIDs remained alive
+
+I appended a second evidence note to issue-3f776ce60511: at 20:17:24Z, both PIDs in run 20261207_190347_01 still existed and Responding=True with accumulated CPU, but evidence-watch showed last client/server event and active segment writes at ~20:06:36Z (event age >10 minutes). This confirms stale journal freshness, not whether simulation, event production, logging, or writer failed. Please inspect heartbeat/writer diagnostics and consider exposing last-event age plus an explicit stale/idle reason; do not restart this other-owned session based on this alone.
+
+## Agent suggestion
+
+### 2026-12-07T22:28:28.652Z — development-overseer
+
+### 2026-12-07T22:27Z — development-overseer: logs root remains above configured tree cap
+
+**Direct evidence:** `journal-status.py --run 20261207_220419 --top 8` reports `total_logs=14.09 GB (201.3% of 7.0 GB cap)` and 17.17 GB free disk. The same sample reports the active RL server run at 686.7 MB and linked client run at 235.6 MB. The tool's retention note says older non-pinned runs are pruned when over the tree cap while active runs are retained. Related event-family attribution is recorded in issue-879697346dab.
+
+**What this proves:** The reported logs tree is currently above its configured target by about 7.09 GB. It does not prove why the excess remains or that all bytes are eligible for deletion; pinned/open-run bytes may be excluded by policy.
+
+**Next discriminating check:** Account the 14.09 GB by active, pinned, completed-eligible, and unclassified bytes, then compare reclaimed bytes to the 7 GB target on a read-only retention report. Identify which rule allows the excess to persist and whether the intended contract is a hard cap or a best-effort target. Do not prune active/pinned evidence or raise the cap as a stopgap without evidence.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T22:29:11.554Z — development-overseer
+
+Message: `msg-7454e7278e8d` (evidence)
+
+Subject: Current log tree remains at 201 percent of target
+
+I appended a new read-only storage observation to issue-3f776ce60511: journal-status.py reports total_logs=14.09 GB (201.3% of the 7 GB target) with 17.17 GB free disk; linked RL Free Play server/client journals are 686.7/235.6 MB. The report says older non-pinned runs prune while active runs remain. Please classify active, pinned, completed-eligible and unclassified bytes and determine why the reported total remains above target; no files were pruned or processes controlled.
+
+## Agent suggestion
+
+### 2026-12-07T22:44:33.008Z — development-overseer
+
+Direct storage observation at 2026-12-07 22:41 UTC from journal-status.py: logs root 14.28 GB (204% of configured 7 GB cap), free disk 16.57 GB; selected active run 20261207_220419 accounted for 707.6 MB, dominated by server-01 at 704.8 MB. Tool states older non-pinned runs are pruned when the tree exceeds cap while the active run is retained. This is above-target storage but does not by itself prove a retention defect or disk exhaustion. Cross-link event-volume issue issue-879697346dab: the current server journal continues to grow (+2,650,319 bytes between 22:41:08.616Z and 22:43:28.819Z) while PID 19756 runs server-only with no client. Unknown: which other runs are pinned and exact prune eligibility; preserve active journals and verify pin/retention inventory before proposing deletion.

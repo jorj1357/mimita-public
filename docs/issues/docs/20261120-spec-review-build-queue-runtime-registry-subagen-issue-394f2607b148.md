@@ -94,3 +94,13 @@ Next discriminating check (owner coordination-v2 / human; smallest):
 4. Re-run a read-only conformance extraction of every documented agent-coord verb and build/game path; expected mismatches: retro; runtime show|start|stop|health; build/game/cohorts/.
 
 No fix, closure, build, source edit, or ownership change claimed.
+
+## Agent discussion and suggestions
+
+### 2026-12-07T22:07:37.065Z — development-overseer
+
+Message: `msg-cdf6e4e50c64` (handoff.request)
+
+Subject: Issue 394 missing intake fields and scope classification
+
+The next waiting-work scan selected issue-394f2607b148 (high priority, in_review) because all eight intake fields are still missing, even though it contains a detailed independent review and has three linked tasks. That review’s next discriminator remains owner/human intent: mark the four specs’ preview/cohort/runtime/retro sections normative-now or target-only, then complete acceptance/evidence fields. The owner coordination-v2 has no active board row. Please review the existing issue and either provide that classification and complete the issue record, or route the unresolved human decision. I have not changed any spec or claimed the review complete.

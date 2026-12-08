@@ -150,6 +150,10 @@ struct PhysicalEntity {
     // needs this: Rocket League's only ball decay is drag 0.03/s, and the
     // global object damping would otherwise triple it.
     float linearDampingOverride = -1.0f;
+    // Linear-speed cap override. Negative uses the global object cap, zero
+    // disables the cap, and a positive value is the entity's own cap. The
+    // arena ball uses zero for the creator's no-cap behavior.
+    float maxLinearSpeedOverride = -1.0f;
     // Angular equivalent. The global object angular damping is far too strong
     // for a flipping chassis, so a vehicle replaces it.
     float angularDampingOverride = -1.0f;
@@ -331,6 +335,10 @@ struct PhysicalEntityBallHitParams {
     float zScale = 0.35f;
     float forwardScale = 0.65f;
     float maxDeltaVelMps = 46.0f;
+    // A resting/dribbling roof contact must not receive the hit intent impulse.
+    // The impulse curve starts at 0.65 even at zero speed, so without a floor a
+    // slow roof roll feeds itself. Real hits are well above this floor.
+    float minRelativeSpeedMps = 3.0f;
     // Piecewise-linear (relative speed m/s, factor), sorted by speed.
     glm::vec2 curve[4] = {{0.0f, 0.65f}, {5.0f, 0.65f},
                           {23.0f, 0.55f}, {46.0f, 0.30f}};

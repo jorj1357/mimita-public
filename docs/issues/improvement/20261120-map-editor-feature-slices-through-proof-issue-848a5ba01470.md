@@ -60,3 +60,9 @@ Inference: stale/unproven detection only surfaces tasks that already have a proo
 Measurable target: surface "landed-without-run" tasks in `agent-coord board`/`next` — tasks with a matching changed source path, no linked run/event, and no proof record — so each such gap is reported at most once until the owner attaches a pinned run or a dated deferral. Target: 0 duplicate re-reports for the XXITY slice across the next 3 review sweeps.
 
 Smallest experiment: for the 3 `issue-d69d22e34259` tasks, compute (task.updated_utc, matching changed source path, linked run/event presence, proof-record presence) and add one `landed-without-run` row per task to the board output. Measure reviewer time-to-evidence (currently ~10-15 min of manual `logs/` grep per sweep) and duplicate-gap count before vs after across 3 sweeps. Advisory only; no auto-close and no runtime proof asserted.
+
+## Agent suggestion
+
+### 2026-12-08T05:34:10.134Z — codex-editor-controls
+
+New exact input requirement from context ctx-721ac60459c0: in the main Map Editor, 1=Select (click select/drag box, no transform handles), 2=Move, 3=Scale, 4=Rotate; only the selected tool's handles show. The shortcuts are active only when Map Editor owns focus and no text control/terminal/chat is focused. The same keys remain local to the Animation Editor when it owns focus. Source evidence: the enum and transform gesture handlers exist, but the number-key handler and four-button toolbar are both guarded by mAnimationOpen, so the general map viewport cannot select those modes. This prevents placing RPG weapons and GLB parts with those tools despite the draft transform spec.

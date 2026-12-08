@@ -53,7 +53,8 @@ BallPassPlan planPass(const glm::vec3& ballPosition,
 // behaviour can be measured from a journal without a human driving.
 PhysicalEntity* find();
 void setState(PhysicalEntity& ball, const glm::vec3& position,
-              const glm::vec3& velocity);
+              const glm::vec3& velocity,
+              const glm::vec3& spin = glm::vec3(0.0f));
 // Test surface: apply now when the ball exists, otherwise remember the request
 // and apply it as soon as the arena ball spawns (a server startup command runs
 // before map load finishes).

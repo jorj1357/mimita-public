@@ -137,3 +137,18 @@ SOURCE AUDIT: docs/regressions/performance/perf-240-60-code-audit-REG-2026-12-01
 INFERENCE: The latest report cannot be attributed to one source change. The 99-NPC / visible-all-actors target is far beyond the sampled clean scene; event-average FPS alone will hide the 4.167 ms tail failures. The 240 cap therefore remains unproven for the target workload.
 
 NEXT CHECK: Use the same pinned EXE and DLL, 99 or 100 visible actors, identical map/effects and 60+ seconds, collect all frame-budget windows including p99.99/max and over-budget count, then change one C4–C7 owner at a time and repeat. Keep visual 240-Hz acceptance separate.
+
+## Triage
+
+### 2026-12-07T23:55:57.671Z — agent-mimita-overseer
+
+Summary: Define and prove two independent performance gates: every rendered client frame meets the 4.167 ms / 240 FPS budget in a valid visible-window sample, and the authoritative simulation maintains 60 Hz tick budget. A single scenario command may report both, but must not conflate them; invalid or missing evidence is inconclusive.
+Owner: (unchanged)
+Priority: (unchanged)
+
+## Context
+
+### 2026-12-07T23:55:57.988Z — agent-mimita-overseer
+
+risk: Combining client render throughput with server simulation frequency can produce a false pass; low-refresh or unfocused windows, missing frame samples, stale binaries, and journal gaps invalidate proof.
+proof_expectation: Use pinned executable/build identity and canonical runtime journal. Report the complete client frame-time sample and visible display refresh separately from authoritative server tick samples; client gate is every accepted frame <=4.167 ms under R-PERF-CLIENT-240-01, server gate is >=99.99% fixed ticks <=16.667 ms with zero hard snapshot timeouts and zero >100 ms server-tick-stall events. A 60 Hz display can establish render throughput only, not visible 240 Hz presentation. Missing, contaminated, or identity-mismatched evidence is INCONCLUSIVE, never PASS. Relate to issue-e69d9b2c3837 for its unified one-command durable gate.

@@ -5,7 +5,9 @@
       "gravityMps2": 6.5,
       "linearDamping": 0.029999999329447746,
       "massKg": 30.0,
-      "maxSpeed": 60.0,
+      "maxSpeed": 0.0,
+      "maxAngularSpeed": 6.0,
+      "angularDamping": 0.0,
       "radius": 0.9125000238418579,
       "restitution": 0.6000000238418579,
       "spawn": [

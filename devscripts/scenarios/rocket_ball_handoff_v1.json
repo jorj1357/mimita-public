@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "id": "rocket_ball_handoff_v1",
+  "description": "Measure the client/server arena-ball handoff after the P0 position-only reconciliation change. Launch mode 73 kicks the spawned ball at 12 m/s and the client emits arena.ball.handoff once per second; arena.ball.soft_correct is emitted only when a correction is applied. This scenario tests a moving ball independently of whether the scripted car reaches it.",
+  "launch": {
+    "launch_mode": 73,
+    "visibility": "headless",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "drive_1",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_2",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_3",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "coast",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "status",
+      "command": "ball_status",
+      "args": [],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "arena.ball.spawned"
+    },
+    {
+      "type": "event_present",
+      "event": "arena.ball.handoff"
+    },
+    {
+      "type": "event_present",
+      "event": "physics.ball.world"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "physics.ball.world",
+      "field": "tested_count",
+      "value": 128
+    },
+    {
+      "type": "event_present",
+      "event": "physics.advance_kinematics"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "physics.advance_kinematics",
+      "field": "entity_us_per_step",
+      "value": 2000
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "physics.advance_kinematics",
+      "field": "recovery_skipped_no_mesh",
+      "value": 1
+    },
+    {
+      "type": "event_field_any_at_most",
+      "event": "arena.ball.handoff",
+      "field": "error_m",
+      "value": 0.2
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "The client ball tracks the authoritative moving ball without a divergence hard resync. arena.ball.handoff records the aged snapshot error; a normal localhost freeplay run stays under 0.2 m for the kicked-ball flight."
+}

@@ -37,6 +37,7 @@ DEFAULT_QUESTION_MINUTES = 5
 LONG_QUESTION_MINUTES = 15
 LEASE_CHECK_MINUTES = 10
 EVENT_LEVEL = "IMPORTANT"
+PROCESS_INSTANCE_ID = uuid.uuid4().hex
 
 
 def hidden_subprocess_kwargs() -> dict:
@@ -521,6 +522,20 @@ class CoordStore:
                 body TEXT NOT NULL DEFAULT '',
                 created_utc TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS issue_milestones (
+                milestone_id TEXT PRIMARY KEY,
+                issue_id TEXT NOT NULL,
+                level TEXT NOT NULL,
+                actor TEXT NOT NULL DEFAULT '',
+                reviewer TEXT NOT NULL DEFAULT '',
+                runtime_evidence_id TEXT NOT NULL DEFAULT '',
+                regression_attempt_id TEXT NOT NULL DEFAULT '',
+                runtime_id TEXT NOT NULL DEFAULT '',
+                game_generation INTEGER NOT NULL DEFAULT 0,
+                run_id TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                created_utc TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS issue_evidence (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 evidence_id TEXT NOT NULL UNIQUE,
@@ -657,6 +672,13 @@ class CoordStore:
                 session_id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 started_utc TEXT NOT NULL,
+                started_monotonic_ns INTEGER NOT NULL DEFAULT 0,
+                ended_monotonic_ns INTEGER NOT NULL DEFAULT 0,
+                started_process_id INTEGER NOT NULL DEFAULT 0,
+                ended_process_id INTEGER NOT NULL DEFAULT 0,
+                started_process_instance_id TEXT NOT NULL DEFAULT '',
+                ended_process_instance_id TEXT NOT NULL DEFAULT '',
+                clock_source TEXT NOT NULL DEFAULT 'utc',
                 ended_utc TEXT NOT NULL DEFAULT '',
                 elapsed_ms INTEGER NOT NULL DEFAULT 0,
                 wait_reason TEXT NOT NULL DEFAULT '',
@@ -792,6 +814,22 @@ class CoordStore:
                 self.conn.execute(
                     "ALTER TABLE work_sessions ADD COLUMN resume_phase "
                     "TEXT NOT NULL DEFAULT ''")
+        phase_columns = {str(row[1]) for row in self.conn.execute(
+            "PRAGMA table_info(work_phases)")}
+        additions = {
+            "started_monotonic_ns": "INTEGER NOT NULL DEFAULT 0",
+            "ended_monotonic_ns": "INTEGER NOT NULL DEFAULT 0",
+            "started_process_id": "INTEGER NOT NULL DEFAULT 0",
+            "ended_process_id": "INTEGER NOT NULL DEFAULT 0",
+            "started_process_instance_id": "TEXT NOT NULL DEFAULT ''",
+            "ended_process_instance_id": "TEXT NOT NULL DEFAULT ''",
+            "clock_source": "TEXT NOT NULL DEFAULT 'utc'",
+        }
+        with self.conn:
+            for name, definition in additions.items():
+                if name not in phase_columns:
+                    self.conn.execute(
+                        f"ALTER TABLE work_phases ADD COLUMN {name} {definition}")
 
     def _ensure_issue_columns(self) -> None:
         existing = {str(row[1]) for row in self.conn.execute(
@@ -800,6 +838,7 @@ class CoordStore:
             "plan_path": "TEXT NOT NULL DEFAULT ''",
             "estimate_hours": "REAL NOT NULL DEFAULT 0",
             "plan_ready_utc": "TEXT NOT NULL DEFAULT ''",
+            "first_intentional_work_utc": "TEXT NOT NULL DEFAULT ''",
         }
         with self.conn:
             for name, definition in additions.items():
@@ -2595,6 +2634,57 @@ class CoordStore:
         active_ms = sum(item["active_ms"] for item in by_agent.values())
         wait_ms = sum(item["wait_ms"] for item in by_agent.values())
         task_ids = [task["id"] for task in self.issue_show(issue_id).get("tasks", [])]
+        milestones = [dict(item) for item in self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE issue_id=? "
+            "ORDER BY created_utc,milestone_id", (issue_id,))]
+        level1 = next((item for item in reversed(milestones)
+                       if item.get("level") == "level1"), None)
+        level2 = next((item for item in reversed(milestones)
+                       if item.get("level") == "level2" and level1
+                       and item.get("runtime_evidence_id") ==
+                       level1.get("runtime_evidence_id")), None)
+        first_work_utc = str(issue.get("first_intentional_work_utc") or "")
+        first_work = parse_utc(first_work_utc)
+        ready = parse_utc(issue.get("plan_ready_utc", ""))
+        level1_time = parse_utc(level1.get("created_utc", "")) if level1 else None
+        level2_time = parse_utc(level2.get("created_utc", "")) if level2 else None
+
+        def duration_ms(start, end):
+            if start is None or end is None:
+                return None
+            return max(0, int((end - start).total_seconds() * 1000))
+
+        wall_since_work_ms = duration_ms(first_work, now)
+        unknown_unclassified_ms = None
+        recorded_stage_union_ms = None
+        if first_work is not None:
+            tracking_end = level1_time or now
+            span_ms = duration_ms(first_work, tracking_end) or 0
+            intervals = []
+            phase_rows = self.conn.execute(
+                "SELECT p.started_utc,p.ended_utc FROM work_phases p "
+                "JOIN work_sessions s ON s.session_id=p.session_id "
+                "WHERE s.issue_id=? ORDER BY p.started_utc", (issue_id,))
+            for phase in phase_rows:
+                phase_start = parse_utc(phase["started_utc"])
+                phase_end = parse_utc(phase["ended_utc"]) or now
+                if phase_start is None or phase_end <= first_work:
+                    continue
+                left = max(phase_start, first_work)
+                right = min(phase_end, tracking_end)
+                if right > left:
+                    intervals.append((left, right))
+            intervals.sort(key=lambda item: item[0])
+            merged = []
+            for left, right in intervals:
+                if not merged or left > merged[-1][1]:
+                    merged.append([left, right])
+                elif right > merged[-1][1]:
+                    merged[-1][1] = right
+            recorded_stage_union_ms = sum(
+                duration_ms(left, right) or 0 for left, right in merged)
+            unknown_unclassified_ms = max(
+                0, span_ms - int(recorded_stage_union_ms or 0))
         evidence = [dict(item) for item in self.conn.execute(
             "SELECT * FROM issue_evidence WHERE issue_id=? ORDER BY id",
             (issue_id,))]
@@ -2611,6 +2701,8 @@ class CoordStore:
                 "SELECT * FROM task_proofs WHERE task_id IN (" + placeholders +
                 ") ORDER BY id", task_ids)]
         stamps = [issue.get("created_utc", "")]
+        stamps.extend(item.get("created_utc", "") for item in milestones)
+        stamps.append(first_work_utc)
         for session in sessions:
             stamps.append(session.get("started_utc", ""))
             stamps.append(session.get("ended_utc", ""))
@@ -2645,6 +2737,24 @@ class CoordStore:
             "priority": issue.get("priority", ""),
             "created_utc": issue.get("created_utc", ""),
             "updated_utc": issue.get("updated_utc", ""),
+            "ready_for_work_utc": issue.get("plan_ready_utc", ""),
+            "first_intentional_work_utc": first_work_utc,
+            "level1_proven_utc": level1.get("created_utc", "") if level1 else "",
+            "level2_human_accepted_utc": level2.get("created_utc", "") if level2 else "",
+            "level1_state": "runtime_proven" if level1 else "pending",
+            "level2_state": ("human_accepted" if level2 else
+                             "awaiting_human_acceptance" if level1 else
+                             "awaiting_level1"),
+            "idea_to_work_start_ms": duration_ms(created, first_work),
+            "ready_to_work_start_ms": duration_ms(ready, first_work),
+            "work_start_to_level1_ms": duration_ms(first_work, level1_time),
+            "idea_to_level1_ms": duration_ms(created, level1_time),
+            "work_start_to_level2_ms": duration_ms(first_work, level2_time),
+            "idea_to_level2_ms": duration_ms(created, level2_time),
+            "level1_to_level2_ms": duration_ms(level1_time, level2_time),
+            "wall_clock_since_work_start_ms": wall_since_work_ms,
+            "recorded_stage_union_ms": recorded_stage_union_ms,
+            "unclassified_wall_ms": unknown_unclassified_ms,
             "age_seconds": round(age_seconds, 3),
             "age_text": self._age_text(age_seconds),
             "age_bucket": self._age_bucket(age_seconds),
@@ -2697,6 +2807,18 @@ class CoordStore:
             issue.get("title", ""))
         add(issue.get("plan_ready_utc", ""), "issue.plan_ready",
             issue.get("owner", ""), str(issue.get("plan_path", "")))
+        add(issue.get("first_intentional_work_utc", ""),
+            "issue.work_started", issue.get("owner", ""),
+            "first purposeful planning, investigation, or implementation")
+        for milestone in self.conn.execute(
+                "SELECT * FROM issue_milestones WHERE issue_id=? "
+                "ORDER BY created_utc,milestone_id",
+                (issue_id,)):
+            item = dict(milestone)
+            add(item.get("created_utc", ""), "issue." + item.get("level", "milestone"),
+                item.get("reviewer") or item.get("actor", ""),
+                f"{item.get('note','')} run={item.get('run_id','')} "
+                f"generation={item.get('game_generation',0)}")
         for quote in self.conn.execute(
                 "SELECT * FROM issue_quotes WHERE issue_id=? ORDER BY id",
                 (issue_id,)):
@@ -3062,6 +3184,136 @@ class CoordStore:
             rows = self.conn.execute(
                 "SELECT * FROM issue_evidence ORDER BY id DESC LIMIT 100")
         return [dict(row) for row in rows]
+
+    def issue_milestone_level1(self, agent: str, issue_id: str, *,
+                               runtime_evidence_id: str,
+                               regression_attempt_id: int) -> dict:
+        """Record Level 1 only when pinned runtime and regression evidence pass."""
+        self.require_agent(agent)
+        self._issue_row(issue_id)
+        evidence = self.conn.execute(
+            "SELECT * FROM issue_evidence WHERE evidence_id=? AND issue_id=?",
+            (runtime_evidence_id, issue_id)).fetchone()
+        if evidence is None or evidence["result"] != "proven":
+            raise CoordError("Level 1 requires verified issue runtime evidence", 2)
+        if (evidence["proof_kind"] != "integration"
+                or not json.loads(evidence["matched_events"] or "[]")):
+            raise CoordError(
+                "Level 1 requires proven integration events from a runtime journal", 2)
+        if not evidence["run_id"] or not evidence["dll_sha256"]:
+            raise CoordError("Level 1 runtime evidence must pin a run and DLL hash", 2)
+        regression = self.conn.execute(
+            "SELECT * FROM issue_attempts WHERE id=? AND issue_id=?",
+            (int(regression_attempt_id), issue_id)).fetchone()
+        if (regression is None or regression["source"] != "regression"
+                or regression["result"] != "pass"
+                or not regression["evidence_path"]):
+            raise CoordError(
+                "Level 1 requires a passing regression attempt with an evidence path", 2)
+        try:
+            regression_evidence = self._artifact_path(regression["evidence_path"])
+        except (OSError, RuntimeError) as error:
+            raise CoordError(f"invalid regression evidence path: {error}", 2) from error
+        if not regression_evidence.is_file():
+            raise CoordError("Level 1 regression evidence file is missing", 2)
+        existing = self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level1' "
+            "AND runtime_evidence_id=? AND regression_attempt_id=? "
+            "ORDER BY created_utc DESC LIMIT 1",
+            (issue_id, runtime_evidence_id, str(regression_attempt_id))).fetchone()
+        if existing is not None:
+            return dict(existing)
+        milestone_id = new_id("milestone")
+        now = utc_now()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO issue_milestones(milestone_id,issue_id,level,actor,"
+                "runtime_evidence_id,regression_attempt_id,runtime_id,"
+                "game_generation,run_id,note,created_utc) "
+                "VALUES (?,?, 'level1',?,?,?,?,?,?,?,?)",
+                (milestone_id, issue_id, agent, runtime_evidence_id,
+                 str(regression_attempt_id), evidence["runtime_id"],
+                 int(evidence["build_generation"] or 0), evidence["run_id"],
+                 "verified runtime evidence and passing regression evidence", now))
+            self.conn.execute(
+                "UPDATE issues SET updated_utc=? WHERE id=?", (now, issue_id))
+        self.event("coord.issue.level1_proven", agent, issue=issue_id,
+                   milestone=milestone_id, runtime_evidence=runtime_evidence_id,
+                   regression_attempt=regression_attempt_id,
+                   run=evidence["run_id"], generation=evidence["build_generation"])
+        return dict(self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE milestone_id=?",
+            (milestone_id,)).fetchone())
+
+    def issue_milestone_human_accept(self, agent: str, issue_id: str, *,
+                                     runtime_evidence_id: str,
+                                     reviewer: str, note: str) -> dict:
+        """Record explicit human acceptance of the Level 1 artifact/run."""
+        self.require_agent(agent)
+        self._issue_row(issue_id)
+        reviewer = str(reviewer or "").strip()
+        note = str(note or "").strip()
+        if not reviewer or not note:
+            raise CoordError("human acceptance requires reviewer and note", 2)
+        level1 = self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level1' "
+            "AND runtime_evidence_id=? ORDER BY created_utc DESC LIMIT 1",
+            (issue_id, runtime_evidence_id)).fetchone()
+        if level1 is None:
+            raise CoordError("human acceptance requires matching Level 1 proof", 2)
+        existing = self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level2' "
+            "AND runtime_evidence_id=? AND reviewer=? ORDER BY created_utc DESC LIMIT 1",
+            (issue_id, runtime_evidence_id, reviewer)).fetchone()
+        if existing is not None:
+            return dict(existing)
+        milestone_id = new_id("milestone")
+        now = utc_now()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO issue_milestones(milestone_id,issue_id,level,actor,"
+                "reviewer,runtime_evidence_id,runtime_id,game_generation,run_id,"
+                "note,created_utc) VALUES (?,?, 'level2',?,?,?,?,?,?,?,?)",
+                (milestone_id, issue_id, agent, reviewer, runtime_evidence_id,
+                 level1["runtime_id"], int(level1["game_generation"] or 0),
+                 level1["run_id"], note, now))
+            self.conn.execute(
+                "UPDATE issues SET updated_utc=? WHERE id=?", (now, issue_id))
+        self.event("coord.issue.human_accepted", agent, issue=issue_id,
+                   milestone=milestone_id, reviewer=reviewer,
+                   runtime_evidence=runtime_evidence_id,
+                   run=level1["run_id"], generation=level1["game_generation"])
+        return dict(self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE milestone_id=?",
+            (milestone_id,)).fetchone())
+
+    def issue_review_queue(self, limit: int = 100) -> list[dict]:
+        rows = []
+        for issue in self.issue_list(limit=1000):
+            if issue.get("state") in ("done", "cancelled", "closed"):
+                continue
+            level1 = self.conn.execute(
+                "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level1' "
+                "ORDER BY created_utc DESC LIMIT 1", (issue["id"],)).fetchone()
+            if level1 is None:
+                continue
+            accepted = self.conn.execute(
+                "SELECT 1 FROM issue_milestones WHERE issue_id=? AND level='level2' "
+                "AND runtime_evidence_id=? LIMIT 1",
+                (issue["id"], level1["runtime_evidence_id"])).fetchone()
+            if accepted is None:
+                rows.append({
+                    "issue_id": issue["id"], "title": issue["title"],
+                    "owner": issue.get("owner", ""),
+                    "level1_proven_utc": level1["created_utc"],
+                    "runtime_evidence_id": level1["runtime_evidence_id"],
+                    "game_generation": level1["game_generation"],
+                    "run_id": level1["run_id"],
+                    "reviewer_check": "Review the exact pinned runtime result",
+                })
+            if len(rows) >= max(1, int(limit)):
+                break
+        return rows
 
     def issue_trace(self, issue_id: str) -> dict:
         return {"issue": self.issue_show(issue_id),
@@ -3947,8 +4199,12 @@ class CoordStore:
                 "VALUES (?,?,?,?,?,'active','received',?,?)",
                 (session_id, agent, task_id, issue_id, message_id, now, notes))
             self.conn.execute(
-                "INSERT INTO work_phases(session_id,name,started_utc,state,notes) "
-                "VALUES (?,?,?,'active',?)", (session_id, "received", now, notes))
+                "INSERT INTO work_phases(session_id,name,started_utc,"
+                "started_monotonic_ns,started_process_id,"
+                "started_process_instance_id,clock_source,state,notes) "
+                "VALUES (?,?,?,?,?,?,'perf_counter_ns','active',?)",
+                (session_id, "received", now, time.monotonic_ns(), os.getpid(),
+                 PROCESS_INSTANCE_ID, notes))
         self.activity_set(
             agent, task_id=task_id, issue_id=issue_id, phase="received",
             activity="work session started", next_step="planning")
@@ -3974,15 +4230,25 @@ class CoordStore:
             "ORDER BY id DESC LIMIT 1", (session_id,)).fetchone()
         if phase is None:
             return
-        try:
-            elapsed = max(0, int((datetime.datetime.fromisoformat(
-                now.replace("Z", "+00:00")) - datetime.datetime.fromisoformat(
-                str(phase["started_utc"]).replace("Z", "+00:00"))).total_seconds() * 1000))
-        except ValueError:
-            elapsed = 0
+        same_process = (phase["started_process_instance_id"] ==
+                        PROCESS_INSTANCE_ID)
+        end_monotonic = time.monotonic_ns() if same_process else 0
+        if same_process and int(phase["started_monotonic_ns"] or 0) > 0:
+            elapsed = max(0, int((end_monotonic -
+                                  int(phase["started_monotonic_ns"])) / 1_000_000))
+        else:
+            try:
+                elapsed = max(0, int((datetime.datetime.fromisoformat(
+                    now.replace("Z", "+00:00")) - datetime.datetime.fromisoformat(
+                    str(phase["started_utc"]).replace("Z", "+00:00"))).total_seconds() * 1000))
+            except ValueError:
+                elapsed = 0
         self.conn.execute(
-            "UPDATE work_phases SET ended_utc=?, elapsed_ms=?, state='done' "
-            "WHERE id=?", (now, elapsed, phase["id"]))
+            "UPDATE work_phases SET ended_utc=?, elapsed_ms=?, "
+            "ended_monotonic_ns=?,ended_process_id=?,"
+            "ended_process_instance_id=?,state='done' WHERE id=?",
+            (now, elapsed, end_monotonic, os.getpid(), PROCESS_INSTANCE_ID,
+             phase["id"]))
 
     def work_phase(self, agent: str, session_id: str, name: str, *,
                    wait_reason: str = "", build_id: str = "",
@@ -4006,13 +4272,26 @@ class CoordStore:
         with self.conn:
             self._close_active_work_phase(session_id, now)
             self.conn.execute(
-                "INSERT INTO work_phases(session_id,name,started_utc,state,"
-                "wait_reason,build_id,run_id,notes) VALUES (?,?,?,'active',?,?,?,?)",
-                (session_id, name, now, wait_reason, build_id, run_id, notes))
+                "INSERT INTO work_phases(session_id,name,started_utc,"
+                "started_monotonic_ns,started_process_id,"
+                "started_process_instance_id,clock_source,state,wait_reason,"
+                "build_id,run_id,notes) "
+                "VALUES (?,?,?,?,?,?,'perf_counter_ns','active',?,?,?,?)",
+                (session_id, name, now, time.monotonic_ns(), os.getpid(),
+                 PROCESS_INSTANCE_ID, wait_reason, build_id, run_id, notes))
             self.conn.execute(
                 "UPDATE work_sessions SET phase=?, resume_phase=?, "
                 "notes=CASE WHEN ?<>'' THEN ? ELSE notes END WHERE session_id=?",
                 (name, resume_phase, notes, notes, session_id))
+            issue_id = str(row["issue_id"] or "")
+            if issue_id and name not in self._WAIT_PHASES and name not in (
+                    "received", "done"):
+                self.conn.execute(
+                    "UPDATE issues SET first_intentional_work_utc="
+                    "CASE WHEN first_intentional_work_utc='' THEN ? "
+                    "ELSE first_intentional_work_utc END, updated_utc=? "
+                    "WHERE id=?",
+                    (now, now, issue_id))
         self.activity_set(
             agent, task_id=str(row["task_id"]), issue_id=str(row["issue_id"]),
             phase=name, activity=name, wait_reason=wait_reason,
@@ -5874,6 +6153,19 @@ def create_parser() -> argparse.ArgumentParser:
                    help="include the append-only timeline and evidence list")
     i = isub.add_parser("time")
     i.add_argument("issue_id")
+    i = isub.add_parser("review-queue")
+    i.add_argument("--limit", type=int, default=100)
+    i = isub.add_parser("milestone")
+    msub = i.add_subparsers(dest="milestone_command", required=True)
+    m = msub.add_parser("level1")
+    m.add_argument("issue_id")
+    m.add_argument("runtime_evidence_id")
+    m.add_argument("regression_attempt_id", type=int)
+    m = msub.add_parser("human-accept")
+    m.add_argument("issue_id")
+    m.add_argument("runtime_evidence_id")
+    m.add_argument("--reviewer", required=True)
+    m.add_argument("--note", required=True)
     i = isub.add_parser("age")
     i.add_argument("issue_id")
     i = isub.add_parser("timeline")
@@ -6413,6 +6705,19 @@ def run(args: argparse.Namespace) -> object:
                 return store.issue_brief(args.issue_id, cold=args.cold)
             if args.issue_command == "time":
                 return store.issue_time(args.issue_id)
+            if args.issue_command == "review-queue":
+                return store.issue_review_queue(limit=args.limit)
+            if args.issue_command == "milestone":
+                if args.milestone_command == "level1":
+                    return store.issue_milestone_level1(
+                        agent, args.issue_id,
+                        runtime_evidence_id=args.runtime_evidence_id,
+                        regression_attempt_id=args.regression_attempt_id)
+                if args.milestone_command == "human-accept":
+                    return store.issue_milestone_human_accept(
+                        agent, args.issue_id,
+                        runtime_evidence_id=args.runtime_evidence_id,
+                        reviewer=args.reviewer, note=args.note)
             if args.issue_command == "age":
                 return store.issue_age(args.issue_id)
             if args.issue_command == "timeline":

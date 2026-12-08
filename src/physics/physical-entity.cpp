@@ -1520,6 +1520,22 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
     constexpr double kFixedDt = 1.0 / 120.0;
     constexpr int kMaxSteps = 10;
     int steps = 0;
+    // Bounded step-cost evidence for the arena ball. The analytic sphere skips
+    // the whole-world recovery gather; this sample makes a regression back to a
+    // per-step world scan visible in the journal instead of only in a spike.
+    bool ballAwake = false;
+    int awakeDynamicEntities = 0;
+    for (const PhysicalEntity& e : mEntities)
+    {
+        if (e.motion != PhysicalEntityMotion::Dynamic || e.sleeping)
+            continue;
+        ++awakeDynamicEntities;
+        if (e.persistenceId == "arena-ball")
+            ballAwake = true;
+    }
+    const auto akStart = std::chrono::steady_clock::now();
+    int recoverySkippedNoMesh = 0;
+    double entityBodyUs = 0.0;
     while (mFixedAccumulator >= kFixedDt && steps++ < kMaxSteps)
     {
         mFixedAccumulator -= kFixedDt;
@@ -1527,6 +1543,10 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
         for (FixedTickCallback callback : mFixedTickCallbacks)
             if (callback)
                 callback((float)kFixedDt, world);
+        // Entity-loop cost only. The fixed callbacks (vehicle update) belong to
+        // their own scopes and made a whole-call average unable to distinguish
+        // the ball's world gather from ordinary car work.
+        const auto entityStart = std::chrono::steady_clock::now();
         for (PhysicalEntity& e : mEntities)
         {
             if (e.serverDriven || e.ruleDriven ||
@@ -1590,8 +1610,11 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     postDampingAngularSpeed > e.maxAngularSpeed)
                     e.angularVelocity *= e.maxAngularSpeed / postDampingAngularSpeed;
                 // Configurable linear-speed cap so a collision glitch cannot
-                // fling an object across the map.
-                const float maxSpeed = objectPhysics.objectMaxSpeed();
+                // fling an object across the map. A per-entity override lets
+                // the arena ball disable it (0) without changing other props.
+                const float maxSpeed = e.maxLinearSpeedOverride >= 0.0f
+                    ? e.maxLinearSpeedOverride
+                    : objectPhysics.objectMaxSpeed();
                 if (maxSpeed > 0.0f)
                 {
                     const float speed = glm::length(e.velocity);
@@ -1719,8 +1742,24 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 s_objectMeshes[0].previousTransform = e.previousTransform;
                 s_objectMeshes[0].desiredTransform = e.transform;
                 s_objectMeshes[0].localTriangles = &e.localTriangles;
-                const AABB sweepBox = makeSweptActorMeshAABB(
-                    s_objectMeshes, glm::vec3(0.0f));
+                AABB sweepBox;
+                if (e.shape == PhysicalEntityShape::Sphere)
+                {
+                    // Analytic sphere: no local triangles to bound. Sweep the
+                    // centre plus radius across the previous->current motion.
+                    const float radius = std::max(e.halfExtents.x, 0.01f);
+                    const glm::vec3 previous(e.previousTransform[3]);
+                    const glm::vec3 current(e.transform[3]);
+                    sweepBox.min = glm::min(previous, current) -
+                        glm::vec3(radius + 0.10f);
+                    sweepBox.max = glm::max(previous, current) +
+                        glm::vec3(radius + 0.10f);
+                }
+                else
+                {
+                    sweepBox = makeSweptActorMeshAABB(
+                        s_objectMeshes, glm::vec3(0.0f));
+                }
                 s_objectCandidates.clear();
                 // Compatibility: dynamic entity-vs-world keeps the chunk/sub-grid
                 // broadphase so its established embedded-body recovery behavior
@@ -1759,18 +1798,40 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     const float sphereRadius =
                         std::max(e.halfExtents.x, 0.01f);
                     const glm::vec3 center(e.transform[3]);
-                    for (int index : s_objectCandidates)
+                    // The chunk broadphase can hand back thousands of triangles
+                    // for a dense arena patch. The old mesh path pruned them
+                    // through worldTree; the sphere branch must do the same or a
+                    // moving awake ball scans the whole list every 120 Hz step
+                    // (the live 80 ms Combat::PhysicsEntities spike).
+                    static thread_local std::vector<int> s_sphereCandidates;
+                    s_sphereCandidates.clear();
+                    AABB sphereBounds;
+                    sphereBounds.min = center -
+                        glm::vec3(sphereRadius + 0.02f);
+                    sphereBounds.max = center +
+                        glm::vec3(sphereRadius + 0.02f);
+                    const bool useWorldTree =
+                        worldTree && !worldTree->empty();
+                    if (useWorldTree)
+                        worldTree->query(sphereBounds, s_sphereCandidates);
+                    const std::vector<int>& sphereCandidates =
+                        useWorldTree ? s_sphereCandidates : s_objectCandidates;
+                    int sphereTested = 0;
+                    int sphereContacts = 0;
+                    for (int index : sphereCandidates)
                     {
                         if (index < 0 ||
                             index >= static_cast<int>(
                                          world.collisionMesh.triangles.size()))
                             continue;
+                        ++sphereTested;
                         const CollisionTriangle& triangle =
                             world.collisionMesh.triangles[index];
                         Contact contact;
                         if (!sphereTriangleContact(center, sphereRadius,
                                                    triangle, contact))
                             continue;
+                        ++sphereContacts;
                         // The authored collision normals always point toward
                         // the playfield (buildBoxCollisionTriangles and the
                         // inward-oriented profile winder). Never flip by the
@@ -1794,6 +1855,35 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         recovery.triangleIndex = index;
                         recovery.label = "sphereWorld";
                         s_objectContacts.push_back(recovery);
+                    }
+                    static thread_local uint64_t sLastBallWorldLogTick = 0;
+                    if (e.persistenceId == "arena-ball" &&
+                        mSimulationTick > sLastBallWorldLogTick + 60u)
+                    {
+                        sLastBallWorldLogTick = mSimulationTick;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Physics,
+                            StructuredLevel::Important,
+                            "physics.ball.world",
+                            std::to_string(e.networkId),
+                            "ball sphere world candidate pruning sample",
+                            static_cast<uint32_t>(mSimulationTick),
+                            nlohmann::json{
+                                {"entity_id", e.id},
+                                {"network_id", e.networkId},
+                                {"radius_m", sphereRadius},
+                                {"chunk_candidates", s_objectCandidates.size()},
+                                {"sphere_candidates",
+                                 sphereCandidates.size()},
+                                {"tested_count", sphereTested},
+                                {"contact_count", sphereContacts},
+                                {"used_world_tree", useWorldTree},
+                                {"position", {center.x, center.y, center.z}},
+                                {"previous_position",
+                                 {e.previousTransform[3].x,
+                                  e.previousTransform[3].y,
+                                  e.previousTransform[3].z}}},
+                            __FILE__, __LINE__, __func__);
                     }
                 }
                 else if (e.shape == PhysicalEntityShape::Box &&
@@ -2038,7 +2128,13 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 if (e.motion == PhysicalEntityMotion::Dynamic)
                 {
                     const float rec = objectPhysics.recoveryFeatureRadius();
-                    if (rec > 0.1f)
+                    // recoverDeepPenetration only inspects the body's own
+                    // triangle soup, so a body without one (the analytic
+                    // sphere) cannot recover and must not gather candidates.
+                    // The old call built its box from the empty mesh and
+                    // queried the whole world every fixed step (gen 1101 live:
+                    // 8 ms/step, 255 KB/step while the ball was airborne).
+                    if (rec > 0.1f && !e.localTriangles.empty())
                     {
                         AABB recBox = makeSweptActorMeshAABB(s_objectMeshes,
                                                              glm::vec3(0.0f));
@@ -2050,6 +2146,10 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                                                     "entityRecovery", false);
                         recoveryPenetration = recoverDeepPenetration(
                             e, world, s_objectCandidates, rec);
+                    }
+                    else if (rec > 0.1f)
+                    {
+                        ++recoverySkippedNoMesh;
                     }
                 }
                 // Do not freeze while recovering from penetration.
@@ -2097,6 +2197,8 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 e.lastContactPenetration = 0.01f;
             }
         }
+        entityBodyUs += std::chrono::duration<double, std::micro>(
+            std::chrono::steady_clock::now() - entityStart).count();
         resolveEntityContacts(mEntities);
         ConstraintSystem::instance().solve((float)kFixedDt);
 
@@ -2182,6 +2284,33 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
     }
     if (steps >= kMaxSteps && mFixedAccumulator >= kFixedDt)
         mFixedAccumulator = 0.0;
+    if (ballAwake)
+    {
+        const double elapsedUs =
+            std::chrono::duration<double, std::micro>(
+                std::chrono::steady_clock::now() - akStart).count();
+        static thread_local uint64_t sLastAkSummaryTick = 0;
+        if (sLastAkSummaryTick == 0 ||
+            mSimulationTick > sLastAkSummaryTick + 60u)
+        {
+            sLastAkSummaryTick = mSimulationTick;
+            const int stepCount = std::max(steps, 1);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.advance_kinematics",
+                std::to_string(mSimulationTick),
+                "arena ball fixed-step cost sample",
+                static_cast<uint32_t>(mSimulationTick),
+                nlohmann::json{
+                    {"steps", steps},
+                    {"elapsed_us", elapsedUs},
+                    {"us_per_step", elapsedUs / stepCount},
+                    {"entity_us_per_step", entityBodyUs / stepCount},
+                    {"recovery_skipped_no_mesh", recoverySkippedNoMesh},
+                    {"awake_dynamic_entities", awakeDynamicEntities}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
 
     // Fragment lifecycle: age detached pieces, then remove ones that are too
     // small, too old, or beyond the total cap. All thresholds are config-driven
@@ -2527,6 +2656,16 @@ AABB entityWorldAABB(const PhysicalEntity& e)
 AABB entityWorldAABBAt(const PhysicalEntity& e, const glm::mat4& pose)
 {
     AABB box;
+    // An analytic sphere has no local triangle soup. Its world bound is the
+    // centre ± radius, independent of the orientation.
+    if (e.shape == PhysicalEntityShape::Sphere)
+    {
+        const glm::vec3 centre(pose[3]);
+        const float radius = std::max(e.halfExtents.x, 0.01f);
+        box.min = centre - glm::vec3(radius);
+        box.max = centre + glm::vec3(radius);
+        return box;
+    }
     // Destructible geometry is always contained in the source box, so the world
     // bound is a transform of ±halfExtents — no per-triangle scan in a hot loop.
     if (e.destructible.enabled)
@@ -2568,9 +2707,11 @@ bool entityCanMove(const PhysicalEntity& e)
 {
     // A client mirror follows server transforms and must never be pushed by
     // local entity-vs-entity resolution.
+    const bool hasCollider = e.shape == PhysicalEntityShape::Sphere
+        ? e.halfExtents.x > 0.0f
+        : !e.localTriangles.empty();
     return !e.serverDriven && e.collidesWithActors &&
-           e.motion != PhysicalEntityMotion::Static &&
-           !e.localTriangles.empty();
+           e.motion != PhysicalEntityMotion::Static && hasCollider;
 }
 
 // Collects contacts for `actor` vs `other` using the shared actor-vs-mesh
@@ -2605,6 +2746,144 @@ void collectPairDirection(
                                  false, -1.0f, otherTree);
 
     std::swap(scratchWorld.collisionMesh, *view.meshCache);
+}
+
+// Analytic sphere-vs-entity contact. The sphere has no triangle soup; the
+// other body's cached world surface is tested with the exact sphere-triangle
+// closest-point routine. The deepest contact is returned with the normal
+// pointing out of `other` toward the sphere.
+bool sphereEntityContact(const PhysicalEntity& sphere,
+                         const PhysicalEntity& other,
+                         RecoveryContact& out)
+{
+    if (sphere.shape != PhysicalEntityShape::Sphere)
+        return false;
+    const glm::vec3 centre =
+        glm::vec3(sphere.transform[3]) +
+        sphere.orientation * sphere.centerOfMass;
+    const float radius = std::max(sphere.halfExtents.x, 0.01f);
+    const EntitySurfaceCacheView view = cachedEntitySurface(other);
+    if (!view.meshCache || view.meshCache->triangles.empty())
+        return false;
+    // Pair bodies can also carry dense GLB surfaces. Query the cached tree
+    // instead of testing every triangle; without this the ball pair path can
+    // spend tens of milliseconds per fixed step near a detailed prop.
+    AABB sphereBounds;
+    sphereBounds.min = centre - glm::vec3(radius + 0.02f);
+    sphereBounds.max = centre + glm::vec3(radius + 0.02f);
+    static thread_local std::vector<int> s_pairCandidates;
+    s_pairCandidates.clear();
+    const bool usePairTree = view.tree && !view.tree->empty();
+    if (usePairTree)
+        view.tree->query(sphereBounds, s_pairCandidates);
+    float bestPenetration = -1.0f;
+    Contact best;
+    int bestTriangle = -1;
+    int pairTested = 0;
+    int pairContacts = 0;
+    const auto testPairTriangle = [&](int index) {
+        if (index < 0 ||
+            index >= static_cast<int>(view.meshCache->triangles.size()))
+            return;
+        ++pairTested;
+        Contact contact;
+        if (!sphereTriangleContact(centre, radius,
+                                   view.meshCache->triangles[index], contact))
+            return;
+        ++pairContacts;
+        if (contact.penetration > bestPenetration)
+        {
+            bestPenetration = contact.penetration;
+            best = contact;
+            bestTriangle = index;
+        }
+    };
+    if (usePairTree)
+    {
+        for (int index : s_pairCandidates)
+            testPairTriangle(index);
+    }
+    else
+    {
+        for (size_t index = 0; index < view.meshCache->triangles.size();
+             ++index)
+            testPairTriangle(static_cast<int>(index));
+    }
+    if (sphere.persistenceId == "arena-ball")
+    {
+        static thread_local uint64_t sLastBallPairLogTick = 0;
+        const uint64_t pairTick =
+            PhysicalEntitySystem::instance().simulationTick();
+        if (sLastBallPairLogTick == 0 ||
+            pairTick > sLastBallPairLogTick + 60u)
+        {
+            sLastBallPairLogTick = pairTick;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physics.ball.pair", std::to_string(sphere.networkId),
+                "ball sphere pair candidate pruning sample",
+                static_cast<uint32_t>(pairTick),
+                nlohmann::json{
+                    {"ball_network_id", sphere.networkId},
+                    {"other_id", other.id},
+                    {"other_network_id", other.networkId},
+                    {"other_persistence_id", other.persistenceId},
+                    {"other_triangles",
+                     view.meshCache->triangles.size()},
+                    {"pair_candidates",
+                     usePairTree ? s_pairCandidates.size() : 0},
+                    {"tested_count", pairTested},
+                    {"contact_count", pairContacts},
+                    {"used_pair_tree", usePairTree},
+                    {"radius_m", radius},
+                    {"ball_position", {centre.x, centre.y, centre.z}},
+                    {"other_position",
+                     {other.transform[3].x, other.transform[3].y,
+                      other.transform[3].z}}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
+    if (bestTriangle < 0)
+        return false;
+    out.normal = best.normal;
+    out.responseNormal = best.normal;
+    out.surfaceNormal = best.normal;
+    out.point = best.point;
+    out.penetration = best.penetration;
+    out.triangleIndex = bestTriangle;
+    out.label = "spherePair";
+    return true;
+}
+
+// Analytic sphere-vs-sphere contact for completeness (the arena has one ball).
+bool sphereSphereContact(const PhysicalEntity& a, const PhysicalEntity& b,
+                         RecoveryContact& out)
+{
+    if (a.shape != PhysicalEntityShape::Sphere ||
+        b.shape != PhysicalEntityShape::Sphere)
+        return false;
+    const glm::vec3 centreA =
+        glm::vec3(a.transform[3]) + a.orientation * a.centerOfMass;
+    const glm::vec3 centreB =
+        glm::vec3(b.transform[3]) + b.orientation * b.centerOfMass;
+    const float radiusA = std::max(a.halfExtents.x, 0.01f);
+    const float radiusB = std::max(b.halfExtents.x, 0.01f);
+    const glm::vec3 delta = centreA - centreB;
+    const float distance = glm::length(delta);
+    const float sum = radiusA + radiusB;
+    if (distance > sum)
+        return false;
+    const glm::vec3 normal = distance > 1e-5f
+        ? delta / distance
+        : glm::vec3(0.0f, 0.0f, 1.0f);
+    out.normal = normal;
+    out.responseNormal = normal;
+    out.surfaceNormal = normal;
+    out.point = centreB + normal * radiusB;
+    out.penetration = sum - distance;
+    out.triangleIndex = -1;
+    out.label = "sphereSphere";
+    return true;
 }
 
 // Applies one two-body contact. `normal` points from `b` toward `a`. Splits the
@@ -2800,7 +3079,8 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                 lastExtraTick == 0 || extraTick > lastExtraTick + 1;
             if (extraAllowed)
                 lastExtraTick = extraTick;
-            if (extraAllowed && relSpeed > 0.01f)
+            if (extraAllowed &&
+                relSpeed >= gBallHitParams.minRelativeSpeedMps)
             {
                 glm::vec3 hitDir(relPos.x, relPos.y,
                                  relPos.z * gBallHitParams.zScale);
@@ -2834,6 +3114,8 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                         {"ball_network_id", ball.networkId},
                         {"car_network_id", other.networkId},
                         {"relative_speed_mps", relSpeed},
+                        {"min_relative_speed_mps",
+                         gBallHitParams.minRelativeSpeedMps},
                         {"added_vel_mps",
                          {addedVel.x, addedVel.y, addedVel.z}},
                         {"hit_dir", {hitDir.x, hitDir.y, hitDir.z}}},
@@ -2930,6 +3212,79 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
                 {"contact_point", {point.x, point.y, point.z}},
                 {"normal", {normal.x, normal.y, normal.z}}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+
+    // Roof-dribble evidence. A ball resting on the car roof is the reported
+    // "keeps bouncing" case; sample relative pose/velocity and count vertical
+    // sign flips at 10 Hz so the first bounce owner is auditable.
+    if (carBall)
+    {
+        const PhysicalEntity& dribbleBall = arenaBallA ? a : b;
+        const PhysicalEntity& dribbleCar = arenaBallA ? b : a;
+        const glm::vec3 ballPosition(dribbleBall.transform[3]);
+        const glm::vec3 carPosition(dribbleCar.transform[3]);
+        const glm::vec3 relativePosition = ballPosition - carPosition;
+        if (relativePosition.z > 0.25f)
+        {
+            struct DribbleState
+            {
+                uint64_t lastLogTick = 0;
+                int bounceCount = 0;
+            };
+            static thread_local std::unordered_map<uint32_t, DribbleState>
+                sDribble;
+            DribbleState& state = sDribble[dribbleBall.networkId];
+            const glm::vec3 relativeVelocity =
+                dribbleBall.velocity - dribbleCar.velocity;
+            const uint64_t dribbleTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            if (ballVelocityBefore.z < -0.20f &&
+                dribbleBall.velocity.z > 0.20f)
+                ++state.bounceCount;
+            if (state.lastLogTick == 0 ||
+                dribbleTick > state.lastLogTick + 12u)
+            {
+                state.lastLogTick = dribbleTick;
+                const float roofZ =
+                    carPosition.z + 0.20755f + dribbleCar.halfExtents.z;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "arena.ball.dribble",
+                    std::to_string(dribbleBall.networkId),
+                    "ball above the car: roof dribble sample", dribbleTick,
+                    nlohmann::json{
+                        {"network_id", dribbleBall.networkId},
+                        {"car_network_id", dribbleCar.networkId},
+                        {"tick", dribbleTick},
+                        {"network_tick", dribbleTick / 2},
+                        {"ball_position",
+                         {ballPosition.x, ballPosition.y, ballPosition.z}},
+                        {"car_position",
+                         {carPosition.x, carPosition.y, carPosition.z}},
+                        {"relative_position",
+                         {relativePosition.x, relativePosition.y,
+                          relativePosition.z}},
+                        {"relative_velocity",
+                         {relativeVelocity.x, relativeVelocity.y,
+                          relativeVelocity.z}},
+                        {"relative_vertical_speed_mps", relativeVelocity.z},
+                        {"ball_velocity_before",
+                         {ballVelocityBefore.x, ballVelocityBefore.y,
+                          ballVelocityBefore.z}},
+                        {"ball_velocity_after",
+                         {dribbleBall.velocity.x, dribbleBall.velocity.y,
+                          dribbleBall.velocity.z}},
+                        {"ball_speed_mps", glm::length(dribbleBall.velocity)},
+                        {"car_speed_mps", glm::length(dribbleCar.velocity)},
+                        {"roof_z_m", roofZ},
+                        {"ball_roof_clearance_m",
+                         ballPosition.z - roofZ},
+                        {"contact_point", {point.x, point.y, point.z}},
+                        {"normal", {normal.x, normal.y, normal.z}},
+                        {"bounce_count", state.bounceCount}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
     }
 
     if (carBall && gCarBallContactRequestFn)
@@ -3093,6 +3448,36 @@ void resolveEntityContacts(std::vector<PhysicalEntity>& entities)
             const AABB boxB = entityWorldAABB(b);
             if (!aabbOverlapsPadded(boxA, boxB, 0.02f))
                 continue;
+
+            // Exact sphere path: the ball has no triangle mesh, so the generic
+            // actor-mesh pair narrowphase cannot see it. Test the sphere
+            // directly against the other body's real surface instead.
+            const bool sphereA =
+                a.shape == PhysicalEntityShape::Sphere;
+            const bool sphereB =
+                b.shape == PhysicalEntityShape::Sphere;
+            if (sphereA || sphereB)
+            {
+                RecoveryContact contact;
+                bool hit = false;
+                if (sphereA && sphereB)
+                    hit = sphereSphereContact(a, b, contact);
+                else if (sphereA)
+                    hit = sphereEntityContact(a, b, contact);
+                else
+                {
+                    hit = sphereEntityContact(b, a, contact);
+                    if (hit)
+                    {
+                        contact.normal = -contact.normal;
+                        contact.responseNormal = -contact.responseNormal;
+                        contact.surfaceNormal = -contact.surfaceNormal;
+                    }
+                }
+                if (hit)
+                    resolveEntityPairContact(a, b, contact);
+                continue;
+            }
 
             // Both directions use the shared triangle narrowphase so either
             // body's linear + angular motion is swept. Normals are oriented
