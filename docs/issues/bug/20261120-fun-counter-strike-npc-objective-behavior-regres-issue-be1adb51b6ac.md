@@ -1020,3 +1020,9 @@ One pinned FCS/dust2cyberiav4 run on the current published generation (>=1092), 
 brain_check build_resource_gaps: 3 gaps this sync (game-dll-20261206T232010791995Z-a00735, ...T231149637884Z-769fb1, ...T224923970688Z-8a8000), each missing matched_prebuild_resource_baseline / host_commit_charge_and_limit / journal_aligned_live_mode_workload_and_frame_tick_metrics. All three gap_keys are already recorded in issue-136d4553ff92 and issue-b9edd402e658, so I appended no duplicate. Missing sample is unknown, never zero; no host-pressure inference is drawn here.
 
 VERDICT: evidence (newest retained FCS objective journal, gen1088, 2026-12-06: 10 round starts, 4 site-B plants, 3 CT NPC defuse completions at 299 ticks/~60 Hz each, CT won 8/9 rounds; not completion because it is not current generation 1092, has no site-A plant, no authoritative server identity in run.json, a fragile hold with 24 releases, movement/stuck acceptance unmet, and the structured proof is still stale/unproven). Human visual review not performed.
+
+## Scheduled independent review
+
+### 2026-12-10T15:22:18.589Z — codex-architecture-todo-2026-12-10
+
+A bounded independent review was queued as wake wake-78a3e0574c46 after 1902 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

@@ -44,6 +44,7 @@
 #include "network/server.h"
 #include "notifications/notifications.h"
 #include "npc/npc.h"
+#include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
 #include "world/world.h"
@@ -101,6 +102,17 @@ std::string bindDirective(const std::string& source)
 
 struct Script;
 
+struct HeldPart
+{
+    std::uint32_t partId = 0;
+    std::uint32_t constraintId = 0;
+    float distance = 2.0f;
+    float strength = 0.0f;
+    float damping = 0.0f;
+    float maxForce = 0.0f;
+    std::uint64_t lastHoldEventTick = 0;
+};
+
 struct ScriptRuntime
 {
     std::string role = "server";
@@ -121,7 +133,8 @@ struct ScriptRuntime
     LuauScriptHost::ServerTickContext lastTick;
     std::string projectOverride;
     std::unordered_map<std::uint32_t, bool> lastInteract;
-    std::unordered_map<std::uint32_t, std::uint32_t> heldParts;
+    std::unordered_map<std::uint32_t, HeldPart> heldParts;
+    std::unordered_map<std::uint32_t, float> scrollDelta;
 };
 
 struct Script
@@ -364,6 +377,11 @@ glm::vec3 playerForward(const MimitaNet::ServerPlayer& player)
     return glm::normalize(forward);
 }
 
+glm::vec3 playerEye(const MimitaNet::ServerPlayer& player)
+{
+    return player.pos + glm::vec3(0.0f, 0.0f, 1.5f);
+}
+
 // ── API implementations ────────────────────────────────────────────────
 
 int api_log_info(lua_State* L)
@@ -467,6 +485,231 @@ int api_world_get_aim_point(lua_State* L)
     lua_pushnumber(L, point.y); lua_setfield(L, -2, "y");
     lua_pushnumber(L, point.z); lua_setfield(L, -2, "z");
     return 1;
+}
+
+int api_world_raycast(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "world.raycast") ||
+        !requireCapability(*script, "world.raycast"))
+        return 0;
+    Players* players = activePlayers();
+    if (!players)
+        return 0;
+    const std::uint32_t id = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const auto player = players->find(id);
+    if (player == players->end())
+        return 0;
+    float maxDistance = static_cast<float>(luaL_optnumber(L, 2, 10.0));
+    maxDistance = std::clamp(maxDistance, 0.01f, 999999.0f);
+
+    const glm::vec3 origin = playerEye(player->second);
+    const glm::vec3 direction = playerForward(player->second);
+
+    bool hit = false;
+    float bestDistance = maxDistance;
+    glm::vec3 bestPoint(0.0f);
+    glm::vec3 bestNormal(0.0f, 0.0f, 1.0f);
+    std::string bestKind = "world";
+    std::uint32_t bestId = 0;
+
+    World* world = (t_runtime && t_runtime->tick && t_runtime->tick->npcWorld)
+        ? static_cast<World*>(t_runtime->tick->npcWorld) : nullptr;
+    if (world)
+    {
+        float distance = maxDistance;
+        glm::vec3 normal(0.0f);
+        if (rayTraverseGridCells(*world, origin, direction, maxDistance,
+                                 distance, &normal) &&
+            distance <= bestDistance)
+        {
+            hit = true;
+            bestDistance = distance;
+            bestPoint = origin + direction * distance;
+            bestNormal = glm::dot(normal, normal) > 1e-6f
+                ? glm::normalize(normal) : glm::vec3(0.0f, 0.0f, 1.0f);
+            bestKind = "world";
+            bestId = 0;
+        }
+    }
+
+    auto consider = [&](const std::string& kind, std::uint32_t targetId,
+                        const glm::vec3& point, const glm::vec3& normal,
+                        float distance) {
+        if (distance < 0.0f || distance > bestDistance)
+            return;
+        hit = true;
+        bestDistance = distance;
+        bestPoint = point;
+        bestNormal = glm::dot(normal, normal) > 1e-6f
+            ? glm::normalize(normal) : glm::vec3(0.0f, 0.0f, 1.0f);
+        bestKind = kind;
+        bestId = targetId;
+    };
+
+    // Dynamic parts: ray against the transformed box half extents.
+    for (PhysicalEntity& entity : PhysicalEntitySystem::instance().entities())
+    {
+        if (entity.serverDriven || entity.motion == PhysicalEntityMotion::Static)
+            continue;
+        if (entity.halfExtents.x <= 0.0f || entity.halfExtents.y <= 0.0f ||
+            entity.halfExtents.z <= 0.0f)
+            continue;
+        const glm::mat4 inverse = glm::inverse(entity.transform);
+        const glm::vec3 localOrigin = glm::vec3(inverse * glm::vec4(origin, 1.0f));
+        const glm::vec3 localDirection = glm::vec3(inverse * glm::vec4(direction, 0.0f));
+        float near = 0.0f;
+        float far = bestDistance;
+        bool miss = false;
+        for (int axis = 0; axis < 3 && !miss; ++axis)
+        {
+            const float half = (&entity.halfExtents.x)[axis];
+            if (std::fabs(localDirection[axis]) < 1e-6f)
+            {
+                if (localOrigin[axis] < -half || localOrigin[axis] > half)
+                    miss = true;
+                continue;
+            }
+            float t1 = (-half - localOrigin[axis]) / localDirection[axis];
+            float t2 = (half - localOrigin[axis]) / localDirection[axis];
+            if (t1 > t2) std::swap(t1, t2);
+            near = std::max(near, t1);
+            far = std::min(far, t2);
+            if (near > far) miss = true;
+        }
+        if (miss || near < 0.0f || near > bestDistance)
+            continue;
+        const glm::vec3 localPoint = localOrigin + localDirection * near;
+        int surfaceAxis = 0;
+        float surfaceScore = -1.0f;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float half = (&entity.halfExtents.x)[axis];
+            if (half <= 0.0f) continue;
+            const float score = std::fabs(localPoint[axis]) / half;
+            if (score > surfaceScore)
+            {
+                surfaceScore = score;
+                surfaceAxis = axis;
+            }
+        }
+        glm::vec3 localNormal(0.0f);
+        localNormal[surfaceAxis] = localPoint[surfaceAxis] >= 0.0f ? 1.0f : -1.0f;
+        const glm::vec3 worldNormal = glm::normalize(
+            glm::mat3(entity.transform) * localNormal);
+        consider("part", entity.id, origin + direction * near, worldNormal, near);
+    }
+
+    // Actors: approximate the standing capsule with a sphere at chest height.
+    for (auto& entry : *players)
+    {
+        if (entry.first == id)
+            continue;
+        const glm::vec3 center = entry.second.pos + glm::vec3(0.0f, 0.0f, 0.9f);
+        const float radius = 0.55f;
+        const glm::vec3 offset = origin - center;
+        const float b = glm::dot(offset, direction);
+        const float c = glm::dot(offset, offset) - radius * radius;
+        const float discriminant = b * b - c;
+        if (discriminant < 0.0f)
+            continue;
+        float distance = -b - std::sqrt(discriminant);
+        if (distance < 0.0f)
+            distance = -b + std::sqrt(discriminant);
+        if (distance < 0.0f || distance > bestDistance)
+            continue;
+        consider("player", entry.first, origin + direction * distance,
+                 (origin + direction * distance) - center, distance);
+    }
+    if (Npcs* npcs = activeNpcs())
+    {
+        for (auto& entry : *npcs)
+        {
+            const glm::vec3 center = entry.second.body.pos + glm::vec3(0.0f, 0.0f, 0.9f);
+            const float radius = 0.55f;
+            const glm::vec3 offset = origin - center;
+            const float b = glm::dot(offset, direction);
+            const float c = glm::dot(offset, offset) - radius * radius;
+            const float discriminant = b * b - c;
+            if (discriminant < 0.0f)
+                continue;
+            float distance = -b - std::sqrt(discriminant);
+            if (distance < 0.0f)
+                distance = -b + std::sqrt(discriminant);
+            if (distance < 0.0f || distance > bestDistance)
+                continue;
+            consider("npc", entry.first, origin + direction * distance,
+                     (origin + direction * distance) - center, distance);
+        }
+    }
+
+    if (!hit)
+        return 0;
+    lua_newtable(L);
+    lua_pushstring(L, bestKind.c_str()); lua_setfield(L, -2, "kind");
+    lua_pushinteger(L, static_cast<lua_Integer>(bestId)); lua_setfield(L, -2, "id");
+    lua_pushnumber(L, bestDistance); lua_setfield(L, -2, "distance");
+    lua_pushnumber(L, bestDistance); lua_setfield(L, -2, "distance_m");
+    lua_newtable(L);
+    lua_pushnumber(L, bestPoint.x); lua_setfield(L, -2, "x");
+    lua_pushnumber(L, bestPoint.y); lua_setfield(L, -2, "y");
+    lua_pushnumber(L, bestPoint.z); lua_setfield(L, -2, "z");
+    lua_setfield(L, -2, "point");
+    lua_newtable(L);
+    lua_pushnumber(L, bestNormal.x); lua_setfield(L, -2, "x");
+    lua_pushnumber(L, bestNormal.y); lua_setfield(L, -2, "y");
+    lua_pushnumber(L, bestNormal.z); lua_setfield(L, -2, "z");
+    lua_setfield(L, -2, "normal");
+    emitEffect(*script, "luau.world.raycast",
+               json{{"player_id", id}, {"kind", bestKind}, {"target_id", bestId},
+                    {"distance_m", bestDistance}});
+    return 1;
+}
+
+int api_player_input(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "player.input") ||
+        !requireCapability(*script, "player.input"))
+        return 0;
+    Players* players = activePlayers();
+    if (!players)
+        return 0;
+    const std::uint32_t id = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const auto player = players->find(id);
+    if (player == players->end())
+        return 0;
+    const float scroll = (t_runtime && t_runtime->scrollDelta.count(id))
+        ? t_runtime->scrollDelta[id] : 0.0f;
+    lua_newtable(L);
+    lua_pushboolean(L, player->second.input.attackPressed); lua_setfield(L, -2, "attack_held");
+    lua_pushboolean(L, player->second.input.grabHeld); lua_setfield(L, -2, "grab_held");
+    lua_pushboolean(L, player->second.input.interactHeld); lua_setfield(L, -2, "interact_held");
+    lua_pushboolean(L, player->second.attackPktsThisTick > 0); lua_setfield(L, -2, "attack_pressed");
+    lua_pushnumber(L, scroll); lua_setfield(L, -2, "scroll");
+    return 1;
+}
+
+int api_log_warn(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script)
+        return 0;
+    const char* text = luaL_checkstring(L, 1);
+    emitScript(*script, "luau.script.log", "warn", text,
+               StructuredLevel::Important);
+    return 0;
+}
+
+int api_log_error(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script)
+        return 0;
+    const char* text = luaL_checkstring(L, 1);
+    emitScript(*script, "luau.script.log", "error", text,
+               StructuredLevel::Important);
+    return 0;
 }
 
 int api_npc_request_goal(lua_State* L)
@@ -643,7 +886,7 @@ int api_entity_remove_part(lua_State* L)
         for (auto it = t_runtime->heldParts.begin();
              it != t_runtime->heldParts.end();)
         {
-            if (it->second == id)
+            if (it->second.partId == id)
                 it = t_runtime->heldParts.erase(it);
             else
                 ++it;
@@ -746,19 +989,134 @@ int api_part_grab(lua_State* L)
         return 0;
     const std::uint32_t playerId = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
     const std::uint32_t partId = static_cast<std::uint32_t>(luaL_checkinteger(L, 2));
+    Players* players = activePlayers();
     PhysicalEntity* entity = PhysicalEntitySystem::instance().find(partId);
-    if (!entity || entity->serverDriven)
+    if (!players || !entity || entity->serverDriven ||
+        entity->motion != PhysicalEntityMotion::Dynamic)
         return 0;
-    entity->motion = PhysicalEntityMotion::Kinematic;
-    entity->ruleDriven = true;
-    entity->velocity = glm::vec3(0.0f);
-    entity->angularVelocity = glm::vec3(0.0f);
+    const auto playerIt = players->find(playerId);
+    if (playerIt == players->end())
+        return 0;
+
+    float distance = 2.0f;
+    float strength = 0.0f;
+    float damping = 0.0f;
+    float maxForce = 0.0f;
+    if (lua_istable(L, 3))
+    {
+        distance = static_cast<float>(fieldNumber(L, 3, "distance", 2.0));
+        strength = static_cast<float>(fieldNumber(L, 3, "strength", 0.0));
+        damping = static_cast<float>(fieldNumber(L, 3, "damping", 0.0));
+        maxForce = static_cast<float>(fieldNumber(L, 3, "max_force", 0.0));
+    }
+    distance = std::clamp(distance, 0.01f, 999999.0f);
+    const float mass = std::max(0.1f, entity->mass);
+    if (strength <= 0.0f)
+        strength = std::clamp(mass * 40.0f, 60.0f, 20000.0f);
+    if (damping <= 0.0f)
+        damping = 2.0f * std::sqrt(strength * mass) * 0.6f;
+    if (maxForce <= 0.0f)
+        maxForce = std::max(mass * 80.0f, strength * 2.0f);
+
+    releaseHold(*t_runtime, playerId);
+
+    // The spring pulls a dynamic body; it does not teleport and collision stays.
+    entity->motion = PhysicalEntityMotion::Dynamic;
+    entity->serverSimulated = true;
+    entity->ruleDriven = false;
     entity->sleeping = false;
     entity->sleepTicks = 0;
+
+    Constraint constraint;
+    constraint.type = ConstraintType::Spring;
+    constraint.entityA = partId;
+    constraint.entityB = 0;
+    constraint.localAnchorA = glm::vec3(0.0f);
+    constraint.localAnchorB = playerEye(playerIt->second) + playerForward(playerIt->second) * distance;
+    constraint.springStiffness = strength;
+    constraint.springDamping = damping;
+    constraint.maxForce = maxForce;
+    constraint.breakForce = maxForce * 4.0f;
+    constraint.restLength = 0.0f;
+    const std::uint32_t constraintId = ConstraintSystem::instance().add(constraint);
+
+    HeldPart held;
+    held.partId = partId;
+    held.constraintId = constraintId;
+    held.distance = distance;
+    held.strength = strength;
+    held.damping = damping;
+    held.maxForce = maxForce;
+    t_runtime->heldParts[playerId] = held;
+
     if (t_runtime)
-        t_runtime->heldParts[playerId] = partId;
+        t_runtime->scrollDelta.erase(playerId);
     emitEffect(*script, "luau.world.part_grabbed",
-               json{{"player_id", playerId}, {"part_id", partId}});
+               json{{"player_id", playerId}, {"part_id", partId},
+                    {"mass_kg", mass}, {"distance_m", distance},
+                    {"strength", strength}, {"constraint_id", constraintId}});
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+int api_part_set_grab_distance(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "part.set_grab_distance") ||
+        !requireCapability(*script, "part.set_grab_distance"))
+        return 0;
+    const std::uint32_t playerId = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    if (!t_runtime)
+        return 0;
+    const auto held = t_runtime->heldParts.find(playerId);
+    if (held == t_runtime->heldParts.end())
+        return 0;
+    float distance = static_cast<float>(luaL_optnumber(L, 2, held->second.distance));
+    distance = std::clamp(distance, 0.01f, 999999.0f);
+    held->second.distance = distance;
+    emitEffect(*script, "luau.world.part_grab_distance",
+               json{{"player_id", playerId}, {"part_id", held->second.partId},
+                    {"distance_m", distance}});
+    lua_pushnumber(L, distance);
+    return 1;
+}
+
+int api_part_release(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "part.release") ||
+        !requireCapability(*script, "part.release"))
+        return 0;
+    const std::uint32_t playerId = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    if (!t_runtime)
+        return 0;
+    const auto held = t_runtime->heldParts.find(playerId);
+    const std::uint32_t partId = held != t_runtime->heldParts.end()
+        ? held->second.partId : 0;
+    const double throwSpeed = lua_istable(L, 2)
+        ? fieldNumber(L, 2, "throw_speed", 0.0) : 0.0;
+    releaseHold(*t_runtime, playerId);
+
+    if (partId != 0 && throwSpeed > 0.0)
+    {
+        Players* players = activePlayers();
+        PhysicalEntity* entity = PhysicalEntitySystem::instance().find(partId);
+        if (entity && players)
+        {
+            const auto playerIt = players->find(playerId);
+            if (playerIt != players->end())
+            {
+                entity->motion = PhysicalEntityMotion::Dynamic;
+                entity->serverSimulated = true;
+                entity->ruleDriven = false;
+                entity->velocity = playerForward(playerIt->second)
+                    * static_cast<float>(throwSpeed) + glm::vec3(0.0f, 0.0f, 2.0f);
+            }
+        }
+    }
+    emitEffect(*script, "luau.world.part_released",
+               json{{"player_id", playerId}, {"part_id", partId},
+                    {"throw_speed_mps", throwSpeed}});
     lua_pushboolean(L, true);
     return 1;
 }
@@ -780,6 +1138,8 @@ int api_part_throw(lua_State* L)
     if (playerIt == players->end())
         return 0;
     glm::vec3 forward = playerForward(playerIt->second);
+    if (t_runtime)
+        releaseHold(*t_runtime, playerId);
     entity->motion = PhysicalEntityMotion::Dynamic;
     entity->ruleDriven = false;
     entity->serverSimulated = true;
@@ -788,8 +1148,6 @@ int api_part_throw(lua_State* L)
     entity->velocity = forward * static_cast<float>(speed)
         + glm::vec3(0.0f, 0.0f, 2.0f);
     entity->lastInteractionTick = PhysicalEntitySystem::instance().simulationTick();
-    if (t_runtime)
-        t_runtime->heldParts.erase(playerId);
     emitEffect(*script, "luau.world.part_thrown",
                json{{"player_id", playerId}, {"part_id", partId},
                     {"speed", speed},
@@ -964,7 +1322,12 @@ void installApi(lua_State* L)
     installFunction(L, "get_time", api_world_get_time);
     installFunction(L, "find_actors", api_world_find_actors);
     installFunction(L, "get_aim_point", api_world_get_aim_point);
+    installFunction(L, "raycast", api_world_raycast);
     lua_setfield(L, -2, "world");
+
+    lua_newtable(L);
+    installFunction(L, "input", api_player_input);
+    lua_setfield(L, -2, "player");
 
     lua_newtable(L);
     installFunction(L, "request_goal", api_npc_request_goal);
@@ -981,6 +1344,8 @@ void installApi(lua_State* L)
     installFunction(L, "impulse", api_part_impulse);
     installFunction(L, "find_nearest", api_part_find_nearest);
     installFunction(L, "grab", api_part_grab);
+    installFunction(L, "set_grab_distance", api_part_set_grab_distance);
+    installFunction(L, "release", api_part_release);
     installFunction(L, "throw", api_part_throw);
     lua_setfield(L, -2, "part");
 
@@ -998,6 +1363,8 @@ void installApi(lua_State* L)
 
     lua_newtable(L);
     installFunction(L, "info", api_log_info);
+    installFunction(L, "warn", api_log_warn);
+    installFunction(L, "error", api_log_error);
     lua_setfield(L, -2, "log");
 
     installFunction(L, "on_tick", api_on_tick);
@@ -1116,6 +1483,24 @@ void failScript(Script& script, const char* phase, const std::string& error)
     emitEvent("luau.script.failed", phase, error, fields);
 }
 
+void releaseHold(ScriptRuntime& runtime, std::uint32_t playerId)
+{
+    const auto it = runtime.heldParts.find(playerId);
+    if (it == runtime.heldParts.end())
+        return;
+    if (it->second.constraintId != 0)
+        ConstraintSystem::instance().remove(it->second.constraintId);
+    runtime.heldParts.erase(it);
+}
+
+void releaseAllHolds(ScriptRuntime& runtime)
+{
+    for (const auto& entry : runtime.heldParts)
+        if (entry.second.constraintId != 0)
+            ConstraintSystem::instance().remove(entry.second.constraintId);
+    runtime.heldParts.clear();
+}
+
 void closeRuntime(ScriptRuntime& runtime, const char* reason)
 {
     for (auto& script : runtime.scripts)
@@ -1129,7 +1514,7 @@ void closeRuntime(ScriptRuntime& runtime, const char* reason)
     runtime.scripts.clear();
     runtime.signature.clear();
     runtime.hasLoaded = false;
-    runtime.heldParts.clear();
+    releaseAllHolds(runtime);
     runtime.lastInteract.clear();
 }
 
@@ -1554,22 +1939,60 @@ void updateHeldParts(ScriptRuntime& runtime)
     Players* players = activePlayers();
     if (!players)
         return;
+    auto& constraints = ConstraintSystem::instance().constraints();
     for (auto it = runtime.heldParts.begin(); it != runtime.heldParts.end();)
     {
         const auto player = players->find(it->first);
-        PhysicalEntity* entity = PhysicalEntitySystem::instance().find(it->second);
-        if (player == players->end() || !entity)
+        PhysicalEntity* entity = PhysicalEntitySystem::instance().find(it->second.partId);
+        auto constraint = std::find_if(
+            constraints.begin(), constraints.end(),
+            [&](const Constraint& candidate) {
+                return candidate.id == it->second.constraintId;
+            });
+        if (player == players->end() || !entity || constraint == constraints.end())
         {
+            if (constraint != constraints.end())
+                ConstraintSystem::instance().remove(it->second.constraintId);
+            emitEvent("luau.world.part_hold_lost", "hold_lost", {},
+                      json{{"player_id", it->first},
+                           {"part_id", it->second.partId},
+                           {"reason", player == players->end() ? "player_missing"
+                                      : (!entity ? "part_missing"
+                                                 : "constraint_missing")}});
             it = runtime.heldParts.erase(it);
             continue;
         }
-        const glm::vec3 target = player->second.pos
-            + playerForward(player->second) * 2.0f + glm::vec3(0.0f, 0.0f, 0.6f);
-        entity->ruleDriven = true;
-        entity->motion = PhysicalEntityMotion::Kinematic;
+        if (!constraint->enabled)
+        {
+            ConstraintSystem::instance().remove(it->second.constraintId);
+            emitEvent("luau.world.part_hold_lost", "hold_lost", {},
+                      json{{"player_id", it->first},
+                           {"part_id", it->second.partId},
+                           {"reason", "break_force"}});
+            it = runtime.heldParts.erase(it);
+            continue;
+        }
+
+        constraint->localAnchorB = playerEye(player->second)
+            + playerForward(player->second) * it->second.distance;
+        constraint->springStiffness = it->second.strength;
+        constraint->springDamping = it->second.damping;
+        constraint->maxForce = it->second.maxForce;
+        entity->ruleDriven = false;
+        entity->motion = PhysicalEntityMotion::Dynamic;
+        entity->serverSimulated = true;
         entity->sleeping = false;
-        PhysicalEntitySystem::instance().moveKinematic(
-            entity->id, glm::translate(glm::mat4(1.0f), target), 1.0f / 60.0f);
+
+        if (runtime.clock >= it->second.lastHoldEventTick + 60)
+        {
+            it->second.lastHoldEventTick = runtime.clock;
+            emitEvent("luau.world.part_hold", "hold", {},
+                      json{{"player_id", it->first},
+                           {"part_id", it->second.partId},
+                           {"distance_m", it->second.distance},
+                           {"speed_mps", glm::length(entity->velocity)},
+                           {"mass_kg", entity->mass}});
+        }
         ++it;
     }
 }
@@ -1675,6 +2098,7 @@ void serverTick(const ServerTickContext& context)
         updateHeldParts(gServerRuntime);
         runRuntime(gServerRuntime);
         fireServerEvents(gServerRuntime);
+        gServerRuntime.scrollDelta.clear();
     }
     t_runtime = nullptr;
 }
@@ -1731,6 +2155,12 @@ void setProject(const std::string& projectId)
     gServerRuntime.projectOverride = projectId;
     gServerRuntime.forceReload = true;
     gServerRuntime.nextPollMs = 0;
+}
+
+void pushScroll(std::uint32_t playerId, float delta)
+{
+    if (delta != 0.0f)
+        gServerRuntime.scrollDelta[playerId] += delta;
 }
 
 bool fireForPlayer(const std::string& event, std::uint32_t playerId)

@@ -900,3 +900,28 @@ specification, not implementation or runtime proof.
   the active hash preserved. Context `ctx-8269cdc29081`,
   `issue-5534074d9309`; runtime proof clipped to generation 1172 followed in
   the issue thread.
+### 2026-12-10 — grab/raycast/input capabilities, persisted script logs, live loop
+
+Decision: expose the physics-playground primitives through the one capability
+registry and keep the live loop as the primary authoring path:
+
+- `world.raycast(player, max_distance_m)` returns the nearest world/part/actor
+  hit with stable kind/id, point, normal, and metric distance;
+- `part.grab` uses a spring constraint with optional `distance`, `strength`,
+  `damping`, and `max_force`; `part.set_grab_distance` and `part.release` are the
+  wheel/release surface; the body stays dynamic and collides;
+- `player.input(player_id)` exposes held attack/grab/interact, attack-pressed,
+  and one tick of wheel delta; the wheel command is `luau_scroll`;
+- `log.warn` and `log.error` persist to the same `events.jsonl` at Important;
+  `log.info` remains Verbose;
+- the creator edits `.luau` files, reads the same run journal, and edits again;
+  no rebuild for script-only changes. A new native capability still needs one
+  build, after which it is live.
+
+Why: the creator asked for the gravity-gun/playground loop and for
+`events.jsonl` to be the one error log, with no separate Lua logging path.
+
+Context: `ctx-b2ec594c8a99`, `ctx-e1a26f9a2525`, `issue-5534074d9309`.
+Runtime proof is pinned to the generation that first compiles these bindings and
+is recorded in the issue thread, not in this decision entry.
+

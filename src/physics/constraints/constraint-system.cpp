@@ -227,10 +227,40 @@ void solveHingeMotor(Constraint& constraint, PhysicalEntity* a,
     applyAngularImpulse(b, -axis * lambda);
 }
 
-void solveSlider(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
+void solveSpring(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
                  float dt)
 {
-    const glm::vec3 axis = axisWorld(a, constraint.localAxisA);
+    const glm::vec3 anchorA = anchorWorld(a, constraint.localAnchorA);
+    const glm::vec3 anchorB = anchorWorld(b, constraint.localAnchorB);
+    const glm::vec3 error = anchorB - anchorA;
+    const float length = glm::length(error);
+    const glm::vec3 relativeVelocity =
+        pointVelocity(a, anchorA) - pointVelocity(b, anchorB);
+
+    glm::vec3 force = -constraint.springDamping * relativeVelocity;
+    if (length > kEpsilon)
+    {
+        const float extension = 1.0f - constraint.restLength / length;
+        force += constraint.springStiffness * extension * error;
+    }
+    if (constraint.maxForce > 0.0f)
+    {
+        const float magnitude = glm::length(force);
+        if (magnitude > constraint.maxForce)
+            force *= constraint.maxForce / magnitude;
+    }
+
+    const glm::vec3 impulse = force * dt;
+    applyLinearImpulse(a, impulse, anchorA);
+    applyLinearImpulse(b, -impulse, anchorB);
+
+    if (constraint.breakForce > 0.0f && glm::length(force) > constraint.breakForce)
+        constraint.enabled = false;
+}
+
+void solveSlider(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
+                 float dt)
+{    const glm::vec3 axis = axisWorld(a, constraint.localAxisA);
     const glm::vec3 anchorA =
         anchorWorld(a, constraint.localAnchorA);
     const glm::vec3 anchorB =
@@ -382,6 +412,9 @@ void ConstraintSystem::solve(float dt)
                 break;
             case ConstraintType::Slider:
                 solveSlider(constraint, a, b, dt);
+                break;
+            case ConstraintType::Spring:
+                solveSpring(constraint, a, b, dt);
                 break;
         }
 

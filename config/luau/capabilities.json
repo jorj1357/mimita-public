@@ -13,8 +13,36 @@
       "result": "none",
       "owner": "src/luau/luau-script-host.cpp",
       "authority": "diagnostic only",
-      "failure": "rate-limited print; never raises",
+      "failure": "verbose journal line only; use log.warn/log.error for persisted errors",
       "proof_event": "luau.script.print"
+    },
+    {
+      "name": "log.warn",
+      "version": "1",
+      "context": "server+client",
+      "capability": "log.warn",
+      "args": [
+        "text: string"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> StructuredLogger",
+      "authority": "diagnostic only",
+      "failure": "persisted at Important; rate-limited by the script phase budget",
+      "proof_event": "luau.script.log"
+    },
+    {
+      "name": "log.error",
+      "version": "1",
+      "context": "server+client",
+      "capability": "log.error",
+      "args": [
+        "text: string"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> StructuredLogger",
+      "authority": "diagnostic only",
+      "failure": "persisted at Important; rate-limited by the script phase budget",
+      "proof_event": "luau.script.log"
     },
     {
       "name": "world.get_time",
@@ -40,6 +68,20 @@
       "owner": "src/luau/luau-script-host.cpp -> ServerPlayer/ServerNpc maps",
       "authority": "read-only",
       "failure": "empty array; no scan allocation beyond the result",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "player.input",
+      "version": "1",
+      "context": "server",
+      "capability": "player.input",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "{attack_held,grab_held,interact_held,attack_pressed,scroll}",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer input state",
+      "authority": "read-only, server input state",
+      "failure": "zeroed table when the player is absent; scroll is consumed at the end of the tick",
       "proof_event": "luau.api.call"
     },
     {
@@ -124,13 +166,44 @@
       "capability": "part.grab",
       "args": [
         "player_id: integer",
-        "part_id: integer"
+        "part_id: integer",
+        "options?: {distance?: number, strength?: number, damping?: number, max_force?: number}"
       ],
       "result": "applied: boolean",
-      "owner": "PhysicalEntitySystem moveKinematic (ruleDriven)",
+      "owner": "src/luau/luau-script-host.cpp -> ConstraintSystem Spring (world anchor)",
       "authority": "server-authoritative",
-      "failure": "false for absent/replicated parts",
+      "failure": "false for absent/replicated/non-dynamic parts; hold breaks above max_force*4",
       "proof_event": "luau.world.part_grabbed"
+    },
+    {
+      "name": "part.set_grab_distance",
+      "version": "1",
+      "context": "server",
+      "capability": "part.set_grab_distance",
+      "args": [
+        "player_id: integer",
+        "distance_m: number"
+      ],
+      "result": "distance_m: number",
+      "owner": "src/luau/luau-script-host.cpp -> HeldPart",
+      "authority": "server-authoritative",
+      "failure": "returns 0 when the player is not holding a part; clamps to 0.01..999999 m",
+      "proof_event": "luau.world.part_grab_distance"
+    },
+    {
+      "name": "part.release",
+      "version": "1",
+      "context": "server",
+      "capability": "part.release",
+      "args": [
+        "player_id: integer",
+        "options?: {throw_speed?: number}"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp -> ConstraintSystem remove",
+      "authority": "server-authoritative",
+      "failure": "false/no-op when the player is not holding a part",
+      "proof_event": "luau.world.part_released"
     },
     {
       "name": "part.throw",
@@ -143,7 +216,7 @@
         "speed: number"
       ],
       "result": "applied: boolean",
-      "owner": "PhysicalEntitySystem dynamic velocity + shared contact pass",
+      "owner": "ConstraintSystem release + PhysicalEntitySystem dynamic velocity + shared contact pass",
       "authority": "server-authoritative",
       "failure": "false for absent parts/player",
       "proof_event": "luau.world.part_thrown"
@@ -250,6 +323,21 @@
       "authority": "read-only, server ray",
       "failure": "nil when no world hit",
       "proof_event": "luau.api.call"
+    },
+    {
+      "name": "world.raycast",
+      "version": "1",
+      "context": "server",
+      "capability": "world.raycast",
+      "args": [
+        "player_id: integer",
+        "max_distance_m?: number"
+      ],
+      "result": "{kind,id,point,normal,distance} or nil",
+      "owner": "src/luau/luau-script-host.cpp -> rayTraverseGridCells + PhysicalEntity OBB + actor capsule",
+      "authority": "read-only, server ray",
+      "failure": "nil when nothing is hit inside the literal metric range",
+      "proof_event": "luau.world.raycast"
     },
     {
       "name": "npc.request_goal",

@@ -48,6 +48,9 @@ bool loaded();
 // through the same dispatcher; it is not a second gameplay path.
 void setProject(const std::string& projectId);
 bool fireForPlayer(const std::string& event, std::uint32_t playerId);
+// Accumulates one wheel delta for the player's script-visible input. Consumed
+// by the next server script phase and cleared at the end of that tick.
+void pushScroll(std::uint32_t playerId, float delta);
 
 // One-line status for the terminal/editor.
 std::string status();

@@ -18,7 +18,8 @@
 enum class ConstraintType : uint8_t {
     Point,
     Hinge,
-    Slider
+    Slider,
+    Spring
 };
 
 // entityA/entityB are PhysicalEntity ids. An id of 0 means a fixed world
@@ -41,6 +42,8 @@ struct Constraint {
     float springStiffness = 0.0f;
     float springDamping = 0.0f;
     float restLength = 0.0f;
+    // Spring magnitude cap in newtons. 0 leaves the spring uncapped.
+    float maxForce = 0.0f;
 
     bool motorEnabled = false;
     float motorSpeed = 0.0f;

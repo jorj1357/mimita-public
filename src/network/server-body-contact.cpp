@@ -45,6 +45,84 @@ float partRadius(const PhysicalEntity& entity)
                      entity.halfExtents.z, 0.05f});
 }
 
+struct ContactFeature
+{
+    const char* name = "face";
+    float scale = 0.5f;
+    glm::vec3 normal{0.0f, 0.0f, 1.0f};
+    float angle = 1.0f;
+    float angleScale = 1.0f;
+    glm::vec3 point{0.0f};
+};
+
+// Classifies the contact point on the source box by how many face planes it
+// touches. Corner > edge > face follows the creator's physical damage decision.
+ContactFeature classifyContact(const PhysicalEntity& entity,
+                               const glm::vec3& contactWorld,
+                               const glm::vec3& velocity)
+{
+    ContactFeature feature;
+    feature.point = contactWorld;
+    const glm::mat4 inverse = glm::inverse(entity.transform);
+    glm::vec3 local = glm::vec3(inverse * glm::vec4(contactWorld, 1.0f));
+    const glm::vec3 half = entity.halfExtents;
+    int nearAxes = 0;
+    glm::vec3 localNormal(0.0f);
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const float h = (&half.x)[axis];
+        if (h <= 0.0f)
+            continue;
+        const float band = std::min(0.03f, std::max(0.005f, h * 0.12f));
+        const float distance = h - std::fabs(local[axis]);
+        if (distance <= band)
+        {
+            ++nearAxes;
+            local[axis] = std::copysign(h, local[axis] == 0.0f ? 1.0f : local[axis]);
+            localNormal[axis] = local[axis] >= 0.0f ? 1.0f : -1.0f;
+        }
+    }
+    if (nearAxes >= 3)
+    {
+        feature.name = "corner";
+        feature.scale = 3.0f;
+    }
+    else if (nearAxes == 2)
+    {
+        feature.name = "edge";
+        feature.scale = 1.5f;
+    }
+    else
+    {
+        feature.name = "face";
+        feature.scale = 0.5f;
+        // A face hit uses the dominant local axis as its normal.
+        int dominant = 0;
+        float best = -1.0f;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float h = (&half.x)[axis];
+            if (h <= 0.0f) continue;
+            const float score = std::fabs(local[axis]) / h;
+            if (score > best) { best = score; dominant = axis; }
+        }
+        localNormal = glm::vec3(0.0f);
+        localNormal[dominant] = local[dominant] >= 0.0f ? 1.0f : -1.0f;
+    }
+    const glm::vec3 worldNormal = glm::normalize(
+        glm::mat3(entity.transform) * localNormal);
+    feature.normal = worldNormal;
+
+    const float speed = glm::length(velocity);
+    if (speed > 1e-4f)
+    {
+        const float dot = glm::dot(velocity / speed, worldNormal);
+        feature.angle = std::clamp(std::fabs(dot), 0.0f, 1.0f);
+        feature.angleScale = 0.25f + 0.75f * feature.angle;
+    }
+    return feature;
+}
+
 bool rateLimited(std::unordered_map<std::uint64_t, std::uint32_t>& table,
                  std::uint64_t key, std::uint32_t tick, std::uint32_t interval)
 {
@@ -53,6 +131,15 @@ bool rateLimited(std::unordered_map<std::uint64_t, std::uint32_t>& table,
         return true;
     table[key] = tick;
     return false;
+}
+
+glm::vec3 closestPointOnBox(const PhysicalEntity& entity,
+                            const glm::vec3& worldPoint)
+{
+    const glm::mat4 inverse = glm::inverse(entity.transform);
+    glm::vec3 local = glm::vec3(inverse * glm::vec4(worldPoint, 1.0f));
+    local = glm::clamp(local, -entity.halfExtents, entity.halfExtents);
+    return glm::vec3(entity.transform * glm::vec4(local, 1.0f));
 }
 
 void applyPartActorDamage(
@@ -65,8 +152,6 @@ void applyPartActorDamage(
     float speed,
     const glm::vec3& position)
 {
-    const int damage = std::clamp(
-        static_cast<int>(std::lround(entity.mass * speed * 1.5f)), 1, 80);
     const glm::vec3 knockback = speed > 0.01f
         ? glm::normalize(entity.velocity) * std::min(speed * 0.6f, 15.0f)
         : glm::vec3(0.0f);
@@ -82,6 +167,13 @@ void applyPartActorDamage(
         if (rateLimited(g_bodyContact.lastActorHitTick,
                         pairKey(entity.id, player.id), tick, 12))
             continue;
+        const glm::vec3 actorCenter = player.pos + glm::vec3(0.0f, 0.0f, 0.9f);
+        const ContactFeature feature = classifyContact(
+            entity, closestPointOnBox(entity, actorCenter), entity.velocity);
+        const int damage = std::clamp(
+            static_cast<int>(std::lround(entity.mass * speed * 1.5f *
+                                         feature.scale * feature.angleScale)),
+            1, 80);
         ServerActorDamageRequest request;
         request.victim.id = player.id;
         request.victim.kind = ServerActorKind::Player;
@@ -111,7 +203,13 @@ void applyPartActorDamage(
              {"actor_id", player.id},
              {"actor_kind", "player"},
              {"speed", speed},
+             {"speed_mps", speed},
              {"mass", entity.mass},
+             {"mass_kg", entity.mass},
+             {"feature", feature.name},
+             {"feature_scale", feature.scale},
+             {"angle", feature.angle},
+             {"angle_scale", feature.angleScale},
              {"damage", damage},
              {"health_after", result.healthAfter},
              {"killed", result.killed}},
@@ -128,6 +226,13 @@ void applyPartActorDamage(
         if (rateLimited(g_bodyContact.lastActorHitTick,
                         pairKey(entity.id, npc.entityId), tick, 12))
             continue;
+        const glm::vec3 actorCenter = npc.pos + glm::vec3(0.0f, 0.0f, 0.9f);
+        const ContactFeature feature = classifyContact(
+            entity, closestPointOnBox(entity, actorCenter), entity.velocity);
+        const int damage = std::clamp(
+            static_cast<int>(std::lround(entity.mass * speed * 1.5f *
+                                         feature.scale * feature.angleScale)),
+            1, 80);
         ServerActorDamageRequest request;
         request.victim.id = npc.entityId;
         request.victim.kind = ServerActorKind::Npc;
@@ -157,7 +262,13 @@ void applyPartActorDamage(
              {"actor_id", npc.entityId},
              {"actor_kind", "npc"},
              {"speed", speed},
+             {"speed_mps", speed},
              {"mass", entity.mass},
+             {"mass_kg", entity.mass},
+             {"feature", feature.name},
+             {"feature_scale", feature.scale},
+             {"angle", feature.angle},
+             {"angle_scale", feature.angleScale},
              {"damage", damage},
              {"health_after", result.healthAfter},
              {"killed", result.killed}},
@@ -185,6 +296,8 @@ void applyPartPartImpact(std::uint32_t tick, PhysicalEntity& a, PhysicalEntity& 
     const glm::vec3 direction = speed > 0.001f
         ? relative / speed : normal;
     const glm::vec3 point = glm::vec3(a.transform[3]) - normal * partRadius(a);
+    const ContactFeature feature = classifyContact(
+        b, closestPointOnBox(b, glm::vec3(a.transform[3])), relative);
 
     MimitaImpact::ImpactEvent event;
     event.eventId = g_bodyContact.eventSerial++;
@@ -194,12 +307,13 @@ void applyPartPartImpact(std::uint32_t tick, PhysicalEntity& a, PhysicalEntity& 
     event.sourceEntityId = b.id;
     event.targetEntityId = a.id;
     event.worldPoint = point;
-    event.worldNormal = normal;
+    event.worldNormal = feature.normal;
     event.worldDirection = direction;
     event.speed = speed;
     event.mass = b.mass;
     event.radius = partRadius(b);
-    event.damage = std::max(1.0f, b.mass * speed * 0.5f);
+    event.damage = std::max(1.0f, b.mass * speed * 0.5f *
+                                  feature.scale * feature.angleScale);
     event.density = b.density;
     const MimitaImpact::ImpactResult result =
         MimitaImpact::ImpactSystem::instance().submit(event);
@@ -211,7 +325,13 @@ void applyPartPartImpact(std::uint32_t tick, PhysicalEntity& a, PhysicalEntity& 
         {{"part_id", a.id},
          {"other_part_id", b.id},
          {"speed", speed},
+         {"speed_mps", speed},
          {"mass", b.mass},
+         {"mass_kg", b.mass},
+         {"feature", feature.name},
+         {"feature_scale", feature.scale},
+         {"angle", feature.angle},
+         {"angle_scale", feature.angleScale},
          {"damage", event.damage},
          {"cut_created", result.cutCreated},
          {"fractured", result.fractured},

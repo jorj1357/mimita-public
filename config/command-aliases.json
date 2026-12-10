@@ -16,6 +16,7 @@
     "fb": "fullscreen 2",
     "qa": "mapeditor 1",
     "qq": "mapeditor 0",
+    "vb": "va_infboost 1",
     "f": "fullscreen 0",
     "cc": "crate_clear",
     "v": "volume 0.1",

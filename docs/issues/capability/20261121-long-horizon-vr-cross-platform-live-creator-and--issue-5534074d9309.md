@@ -1669,3 +1669,123 @@ Proof: isolated run `20261210_051209` (generation 1173, mode 17 `npc_waves_respa
 Unchanged gaps (unchanged from the earlier review): the compile-stage rejection event still lacks `source_hash`/`active_hash`/`pid`/`relative_path`; NPC goal proof covers 2 live NPCs; native watcher + `mimita.actor.apply_damage_group` (item 4) and remote project distribution (item 6) remain unimplemented. Next: item 4 (event-driven watcher, one grouped damage call, aggregate event) then item 6 (spec-first distribution).
 
 Confidence: high for per-script swap events and state preservation on generation 1173 (pinned run, per-script counts, callback survival, store hash unchanged). "Large project / many scripts" remains unmeasured.
+
+## Attempt
+
+### 2026-12-10T15:51:20.514Z — creator-studio-physics-playground
+
+Source: build (build-request-bea0f3d70d1a:requested)
+Hypothesis: All phases: spring grab + raycast + input + impact v2 + persisted script logs
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/physics/constraints/constraint.h, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp, config/luau/capabilities.json
+Build: build-request-bea0f3d70d1a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T15:51:21.367Z — creator-studio-physics-playground
+
+Message: `msg-acad80e8a1d3` (build-approval)
+
+Subject: Build approval requested: build-request-bea0f3d70d1a
+
+Build request build-request-bea0f3d70d1a from creator-studio-physics-playground is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/physics/constraints/constraint.h, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp, config/luau/capabilities.json
+Expected seconds: 600
+Why: All phases: spring grab + raycast + input + impact v2 + persisted script logs
+
+Reply with `agent-coord.py build approve build-request-bea0f3d70d1a` or `agent-coord.py build reject build-request-bea0f3d70d1a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T15:51:47.907Z — creator-studio-physics-playground
+
+Message: `msg-230949698fdf` (question)
+
+Subject: Build approval ask: physics playground primitives
+
+I have an approved-pending build request build-request-bea0f3d70d1a (auto: peer_active) for the Luau grab/raycast/input + impact v2 + script-log changes. Your leases are docs/specs/hotreload/live-editing-and-hot-reload-architecture.md and docs/ROUTER.md; none of my paths conflict and no active build is running. If you are not editing, please reply 'no objection' (or approve build-request-bea0f3d70d1a); otherwise say which path conflicts. I will auto-approve as auto:no_response after this ask if no response arrives and the resource/window stays healthy.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T15:52:22.650Z — creator-studio-physics-playground
+
+Message: `msg-77706898d08c` (question)
+
+Subject: Second build approval ask: no path conflict
+
+Second ask (same request build-request-bea0f3d70d1a). Your leases are docs only and no build is active; resource is available (CPU ~64%, RAM ~3.2 GB). Please reply no-objection or approve; otherwise I will record no response and auto-approve as auto:no_response, per the two-ask rule. I am not touching docs/specs/hotreload/live-editing-and-hot-reload-architecture.md or docs/ROUTER.md.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T15:52:42.829Z — creator-studio-physics-playground
+
+Message: `msg-6f0eff5a96d9` (build-approval)
+
+Subject: Build approval requested: build-request-bea0f3d70d1a
+
+Build request build-request-bea0f3d70d1a from creator-studio-physics-playground is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/physics/constraints/constraint.h, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp, config/luau/capabilities.json
+Expected seconds: 600
+Why: All phases: spring grab + raycast + input + impact v2 + persisted script logs
+
+Reply with `agent-coord.py build approve build-request-bea0f3d70d1a` or `agent-coord.py build reject build-request-bea0f3d70d1a --reason "..."`.
+
+## User context
+
+### 2026-12-10T15:52:54.347Z — opencode
+
+<!-- user-context:ctx-e0675c8a85d1 -->
+Context: `ctx-e0675c8a85d1`
+Source reference: `ses_d9f57ac84ffeC88CqCyY2QdQ3w:msg_260a85431002iV5B5iT5tnItyC`
+
+> You are a subagent spawned by another session.
+> Read-only build observer in C:\mimita-v9 (Windows, pwsh). Do NOT edit any file, build, start/stop dev-loops, request builds, or kill processes. Only read state.
+> 
+> Watch game-DLL build request `build-request-bea0f3d70d1a` (agent creator-studio-physics-playground, issue issue-5534074d9309) until terminal (published/failed/superseded/cancelled).
+> 
+> Check every 20-30 seconds (`Start-Sleep -Seconds 25`):
+> - `python devscripts/dev-loop.py --status` (lines `game-build ...`)
+> - `python devscripts/agent-coord.py build list --json` for `build-request-bea0f3d70d1a`
+> - newest `.dev/build-timings/game-dll-*.json` summary and `build/game/current.json`
+> 
+> When terminal, report under 35 lines:
+> 1. final status + wall time,
+> 2. published generation and whether current.json advanced past 1173,
+> 3. if failed: first compile/link error verbatim with file:line and the failing TU,
+> 4. newest postmortem path + total/compile/link seconds, compiled vs skipped,
+> 5. for each of these paths, whether it compiled (not skipped) and its seconds: src/luau/luau-script-host.cpp, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp,
+> 6. peak CPU / min free RAM.
+> 
+> If not terminal after 25 minutes, report the current phase and last progress, then stop.
+
+## User context
+
+### 2026-12-10T15:54:56.930Z — opencode
+
+<!-- user-context:ctx-4cc683c8ba57 -->
+Context: `ctx-4cc683c8ba57`
+Source reference: `ses_d9f55cd28ffeHp95c2zPusTjL3:msg_260aa32e6001LllB6ty4HfiIPd`
+
+> You are a subagent spawned by another session.
+> Read-only build observer in C:\mimita-v9 (Windows, pwsh). Do NOT edit files, build, start/stop dev-loops, request builds, or kill/restart any process. The user requires the running EXE to stay alive across the build (hot module reload). Only read state.
+> 
+> Watch game-DLL build request `build-request-bea0f3d70d1a` (agent creator-studio-physics-playground, issue issue-5534074d9309) until terminal.
+> 
+> Check every 20-30 seconds (`Start-Sleep -Seconds 25`):
+> - `python devscripts/dev-loop.py --status` (record `lifecycle=`, `game-build status=`, `generation=`, `run=`, `server pid=`, `client pids=`)
+> - `python devscripts/agent-coord.py build list --json` for `build-request-bea0f3d70d1a`
+> - newest `.dev/build-timings/game-dll-*.json` and `build/game/current.json`
+> 
+> When terminal, report under 40 lines:
+> 1. final request status + wall time,
+> 2. published generation; whether current.json advanced past 1173,
+> 3. if failed: first compile/link error verbatim (file:line) and failing TU,
+> 4. postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. for each path — src/luau/luau-script-host.cpp, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp — whether it compiled (not skipped) and seconds,
+> 6. whether the server/client process identity (pid) changed during the build, and whether any `stop`/`restart`/`relaunch` event appears in `logs/2026-12-10/20261210_154414_01/dev-loop/events.jsonl` (quote the event name if so).
+> 
+> If not terminal after 25 minutes, report the current phase and stop.

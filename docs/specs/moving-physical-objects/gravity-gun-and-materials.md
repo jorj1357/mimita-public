@@ -1,11 +1,13 @@
 # Gravity gun, object presets, physical impact damage, and hit-flinch
 
-Status: DRAFT — future feature. Not part of the current Rocket League physics
-proof. This document is the durable target for later; do not implement it while
-the Rocket League handling slice is still being proven.
-Owner: unassigned.
-Issue: `issue-e5a086b0a441` (parent), with a future dedicated issue when work
-starts.
+Status: IN IMPLEMENTATION (2026-12-10). The creator explicitly asked to build the
+whole feature now, including the newer beam/hand/hum/scroll interaction, literal
+metric ranges, any-valid-target grabbing, mutual actor carry (arcade mode 1),
+and live Luau authoring. The earlier "do not implement during the Rocket League
+proof" note is superseded by the 2026-12-10 decision log entry below.
+Owner: creator-studio-physics-playground (implementation), spec owner shared.
+Issue: `issue-5534074d9309` (authoring umbrella), with a dedicated grab/carry
+issue to be opened when the first slice lands.
 Companions: `docs/specs/moving-physical-objects/moving-physical-objects.md`,
 `docs/specs/vehicles/rocket-league-physics-and-glb.md`,
 `docs/specs/camera/camera.md`, `docs/specs/effects/effects.md`,
@@ -79,12 +81,13 @@ If that is not observed and felt, the spec is wrong.
 
 | Event | When | Fields that prove it | Proves |
 |---|---|---|---|
-| `gravity.grab` | grab accepted | `gun_id`, `entity_id`, `mass`, `distance`, `feature`, `tick` | A valid object was picked |
-| `gravity.hold` | 1 Hz while held | `entity_id`, `distance`, `speed`, `constraint_force`, `tick` | The object is actually held, not teleported |
-| `gravity.release` | release/drop | `entity_id`, `velocity`, `angular_velocity`, `reason` | Momentum is preserved |
-| `gravity.throw` | right-click throw | `entity_id`, `mass`, `impulse`, `velocity`, `camera_velocity` | The throw is mass-aware and inherits aim momentum |
-| `gravity.reject` | grab refused | `entity_id` or `reason`, `mass`, `distance`, `motion`, `tick` | Limits are explicit (too heavy, anchored, out of range) |
-| `physical.impact.damage` | entity hits actor/world | `source_id`, `target_id`, `mass`, `speed`, `energy`, `feature`, `feature_scale`, `damage`, `tick` | Damage is derived from the physical contact |
+| `gravity.grab` | grab accepted | `gun_id`, `entity_id`, `target_kind`, `mass_kg`, `distance_m`, `feature`, `tick` | A valid object was picked |
+| `gravity.hold` | 1 Hz while held | `entity_id`, `distance_m`, `speed_mps`, `constraint_force_n`, `tick` | The object is actually held, not teleported |
+| `gravity.distance` | scroll changes hold distance | `entity_id`, `distance_m`, `tick` | Wheel distance is applied server-side |
+| `gravity.release` | release/drop | `entity_id`, `velocity_mps`, `angular_velocity`, `reason` | Momentum is preserved |
+| `gravity.throw` | right-click throw | `entity_id`, `mass_kg`, `impulse`, `velocity_mps`, `camera_velocity_mps` | The throw is mass-aware and inherits aim momentum |
+| `gravity.reject` | grab refused | `entity_id` or `reason`, `mass_kg`, `distance_m`, `motion`, `tick` | Limits are explicit (too heavy, anchored, out of range) |
+| `impact.body_contact.applied` | entity hits actor/world/part | `part_id`, `actor_id`/`other_part_id`, `mass_kg`, `speed_mps`, `feature`, `feature_scale`, `angle`, `angle_scale`, `damage`, `tick` | Damage is derived from the physical contact (implementation event name; the draft's `physical.impact.damage` row is superseded by this shared event) |
 | `material.fracture` | material fails | `entity_id`, `material`, `mode`, `fragment_count`, `impact_energy`, `feature` | The preset produced the intended failure |
 | `material.bend` | steel yields | `entity_id`, `stress`, `strain`, `dent_depth`, `tick` | Steel deforms instead of shattering |
 | `camera.flinch.begin` | confirmed hit | `intensity`, `damage`, `direction`, `flash_ticks`, `blackout_alpha`, `recovery_ticks` | Flinch strength matches the hit |
@@ -130,6 +133,35 @@ Dedicated weapon/tool, not a console-only command.
 - **F key / interact**: alternative grab/release bind.
 
 Input is sampled on the fixed tick. No input buffer, no cooldown timer.
+
+### 6.1a Creator refinement (2026-12-10, literal)
+
+- **Left mouse button held** while looking at a valid target is the grab input.
+  Release drops; the object keeps its current velocity. Right click throws.
+- On grab, draw a **white beam from the object to the hand**, show the hand
+  extended forward holding it, and play a **low magical hum** loop while held.
+- **Mouse wheel** moves the target closer/farther. Distance is literal meters:
+  minimum **0.01 m**, default reach **10 m**, maximum **999,999 m**. The limit is
+  configuration, not an implementation clamp; the ray/query must use the shared
+  broadphase and record `range_clamped` only when a mode intentionally lowers it.
+- **Any valid target**: crates, monsters, rockets, projectiles, players, NPCs,
+  ragdolled actors, dead actors, actor parts, dropped tools, and bullets. One
+  grabbable contract resolves kind + stable id; do not add a grab path per kind.
+- The beam, hand pose, and hum are client presentation driven by replicated grab
+  state. The server owns target choice, hold constraint, and distance.
+- The held body must not teleport; it is pulled by a spring/constraint and still
+  collides with the world.
+
+### 6.1b Mutual carry (arcade mode 1)
+
+- Players and NPCs can grab each other in **arcade mode 1**; if two ragdolled
+  actors grab each other, both holds compose and both may lift/fly. This is the
+  intended fun.
+- **Mode 2 (realistic)** keeps the same input but does not allow self-lift from
+  mutual holds; holds break under counter-force. Mode selection is world/mode
+  config, not a second physics path.
+- The hold is force/spring based so mutual holds compose; a kinematic tow is only
+  allowed for a single holder in a mode that explicitly opts in.
 
 ### 6.2 Grab rules
 
@@ -435,3 +467,33 @@ Agreed by: creator.
 Decision: steel yields and dents, then tears in large pieces; it never shatters
 like glass. The full deformable mesh may land after the elastic/dent slice.
 Agreed by: creator; implementation depth open.
+
+### 2026-12-10 — implement now, literal metric interaction, any target, mutual carry, live Luau authoring
+
+Decision: build the whole feature now instead of keeping it as a future draft.
+The creator answered the open questions directly:
+
+- grab input is left mouse held while looking at a valid target, with a white
+  beam from the object to the hand, an extended hand pose, and a low magical hum;
+- mouse wheel changes distance; range is literal metric (0.01 m to 999,999 m,
+  default 10 m);
+- valid targets are any valid object (parts, actors, ragdolls, dead actors, actor
+  parts, dropped tools, projectiles, bullets), through one grabbable contract;
+- players and NPCs can both grab each other; two ragdolled actors grabbing each
+  other may both fly in arcade mode 1; realistic mode 2 disallows self-lift;
+- damage is physical: mass × speed × contact feature (corner > edge > face) ×
+  angle, with corner most concentrated and face least;
+- script authoring is live (edit `.luau`, read the same `events.jsonl`, edit
+  again) and AI agents may drive project/script/UI actions; in-game AI is later.
+
+Rationale: the creator wants the fun interaction and the live authoring loop,
+not a further deferred spec. The gravity gun's constraint-based hold and the
+physical damage model already exist as owners; this decision changes priority,
+not the ownership model.
+
+Evidence/context: `ctx-b2ec594c8a99`, `ctx-e1a26f9a2525`,
+`ctx-90dee7515d0a`, `issue-5534074d9309`; implementation is pinned to the
+generation that first compiles the new capability and proven with the run
+journal. This entry supersedes the 2026-12-02 "future feature, spec only"
+entry.
+

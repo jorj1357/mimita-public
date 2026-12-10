@@ -766,6 +766,25 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
+    if (commandStr == "luau_scroll" || commandStr.rfind("luau_scroll ", 0) == 0)
+    {
+        const std::string value = commandStr.size() > 12
+            ? commandStr.substr(12) : std::string();
+        float delta = 0.0f;
+        try
+        {
+            delta = std::stof(value);
+        }
+        catch (...)
+        {
+            ack(false, "rejected: usage luau_scroll <delta>");
+            return;
+        }
+        LuauScriptHost::pushScroll(it->second.id, delta);
+        ack(true, "applied: luau_scroll");
+        return;
+    }
+
     if (commandStr == "rpg_profile_sharing" ||
         commandStr.rfind("rpg_profile_sharing ", 0) == 0)
     {

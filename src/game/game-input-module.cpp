@@ -10,6 +10,7 @@ extern Renderer* gRenderer;
 #include "debug/structured-log.h"
 
 #include <string>
+#include <cstdio>
 #include <nlohmann/json.hpp>
 #include <chrono>
 
@@ -29,6 +30,9 @@ extern Renderer* gRenderer;
 #include "gui/password-popup.h"
 #include "mapeditor/map-editor.h"
 #include "avatar/avatar-editor.h"
+#include "luau/luau-script-host.h"
+#include "network/multiplayer-context.h"
+#include "game/resident-state-module.h"
 
 void requestSendChatMessage(const std::string& message);
 
@@ -144,6 +148,15 @@ void handleGameInputScroll(double xOffset, double yOffset) {
     (void)xOffset;
     Terminal::instance().handleScroll(yOffset);
     UISys::gScrollYOffset = yOffset;
+    // A live world script may use the wheel as a tool input (grab distance).
+    if (yOffset != 0.0 && LuauScriptHost::loaded()) {
+        auto* context = ::mimita::game::mpContextPtr();
+        if (context && context->active) {
+            char command[64];
+            std::snprintf(command, sizeof(command), "luau_scroll %.3f", yOffset);
+            MimitaNet::mpSendServerCommand(*context, command);
+        }
+    }
 }
 
 void handleGameInputDrop(int count, const char** paths) {

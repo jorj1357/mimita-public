@@ -8,15 +8,20 @@ this reference. It does not claim runtime proof.
 | API | Context | Owner | Authority | Proof event |
 |---|---|---|---|---|
 | `log.info` | server+client | `src/luau/luau-script-host.cpp` | diagnostic only | `luau.script.print` |
+| `log.warn` | server+client | `src/luau/luau-script-host.cpp -> StructuredLogger` | diagnostic only | `luau.script.log` |
+| `log.error` | server+client | `src/luau/luau-script-host.cpp -> StructuredLogger` | diagnostic only | `luau.script.log` |
 | `world.get_time` | server+client | `src/luau/luau-script-host.cpp` | read-only | `luau.api.call` |
 | `world.find_actors` | server | `src/luau/luau-script-host.cpp -> ServerPlayer/ServerNpc maps` | read-only | `luau.api.call` |
+| `player.input` | server | `src/luau/luau-script-host.cpp -> ServerPlayer input state` | read-only, server input state | `luau.api.call` |
 | `entity.spawn_part` | server | `src/physics/physical-entity.cpp spawnPart + ImpactSystem::initializeEntity` | server-authoritative; replicated by serverReplicatePhysicalEntities | `luau.world.part_spawned` |
 | `entity.remove_part` | server | `PhysicalEntitySystem::remove` | server-authoritative | `luau.world.part_removed` |
 | `part.set_physics` | server | `PhysicalEntitySystem + refreshEntityMassProperties` | server-authoritative | `luau.world.part_physics` |
 | `part.impulse` | server | `applyPhysicalEntityImpulse` | server-authoritative | `luau.world.part_impulse` |
 | `part.find_nearest` | server | `src/luau/luau-script-host.cpp -> PhysicalEntitySystem` | read-only | `luau.api.call` |
-| `part.grab` | server | `PhysicalEntitySystem moveKinematic (ruleDriven)` | server-authoritative | `luau.world.part_grabbed` |
-| `part.throw` | server | `PhysicalEntitySystem dynamic velocity + shared contact pass` | server-authoritative | `luau.world.part_thrown` |
+| `part.grab` | server | `src/luau/luau-script-host.cpp -> ConstraintSystem Spring (world anchor)` | server-authoritative | `luau.world.part_grabbed` |
+| `part.set_grab_distance` | server | `src/luau/luau-script-host.cpp -> HeldPart` | server-authoritative | `luau.world.part_grab_distance` |
+| `part.release` | server | `src/luau/luau-script-host.cpp -> ConstraintSystem remove` | server-authoritative | `luau.world.part_released` |
+| `part.throw` | server | `ConstraintSystem release + PhysicalEntitySystem dynamic velocity + shared contact pass` | server-authoritative | `luau.world.part_thrown` |
 | `actor.apply_damage` | server | `MimitaNet::applyActorDamage (shared damage owner)` | server-authoritative; confirmed event broadcast | `luau.world.actor_damaged` |
 | `ui.notify` | client | `NotificationSystem::push` | local presentation only | `luau.client.presentation` |
 | `sound.play` | client | `audio playSound` | local presentation only | `luau.client.presentation` |
@@ -24,6 +29,7 @@ this reference. It does not claim runtime proof.
 | `on_interact` | server | `server input interact edge` | callback registration | `luau.trigger.fired` |
 | `on_attack` | server | `server attack packet edge` | callback registration | `luau.api.call` |
 | `world.get_aim_point` | server | `src/luau/luau-script-host.cpp -> rayTraverseGridCells` | read-only, server ray | `luau.api.call` |
+| `world.raycast` | server | `src/luau/luau-script-host.cpp -> rayTraverseGridCells + PhysicalEntity OBB + actor capsule` | read-only, server ray | `luau.world.raycast` |
 | `npc.request_goal` | server | `NpcSystem::requestGoal -> NpcGoal/NpcNavigator` | server-only, bounded duration | `luau.world.npc_goal` |
 | `npc.clear_goal` | server | `NpcSystem::clearGoal` | server-only | `luau.world.npc_goal_cleared` |
 
@@ -34,7 +40,21 @@ this reference. It does not claim runtime proof.
 `log.info(text: string) -> none`
 
 - Context: server+client
-- Failure: rate-limited print; never raises
+- Failure: verbose journal line only; use log.warn/log.error for persisted errors
+
+### `log.warn` (v1)
+
+`log.warn(text: string) -> none`
+
+- Context: server+client
+- Failure: persisted at Important; rate-limited by the script phase budget
+
+### `log.error` (v1)
+
+`log.error(text: string) -> none`
+
+- Context: server+client
+- Failure: persisted at Important; rate-limited by the script phase budget
 
 ### `world.get_time` (v1)
 
@@ -49,6 +69,13 @@ this reference. It does not claim runtime proof.
 
 - Context: server
 - Failure: empty array; no scan allocation beyond the result
+
+### `player.input` (v1)
+
+`player.input(player_id: integer) -> {attack_held,grab_held,interact_held,attack_pressed,scroll}`
+
+- Context: server
+- Failure: zeroed table when the player is absent; scroll is consumed at the end of the tick
 
 ### `entity.spawn_part` (v1)
 
@@ -87,10 +114,24 @@ this reference. It does not claim runtime proof.
 
 ### `part.grab` (v1)
 
-`part.grab(player_id: integer, part_id: integer) -> applied: boolean`
+`part.grab(player_id: integer, part_id: integer, options?: {distance?: number, strength?: number, damping?: number, max_force?: number}) -> applied: boolean`
 
 - Context: server
-- Failure: false for absent/replicated parts
+- Failure: false for absent/replicated/non-dynamic parts; hold breaks above max_force*4
+
+### `part.set_grab_distance` (v1)
+
+`part.set_grab_distance(player_id: integer, distance_m: number) -> distance_m: number`
+
+- Context: server
+- Failure: returns 0 when the player is not holding a part; clamps to 0.01..999999 m
+
+### `part.release` (v1)
+
+`part.release(player_id: integer, options?: {throw_speed?: number}) -> applied: boolean`
+
+- Context: server
+- Failure: false/no-op when the player is not holding a part
 
 ### `part.throw` (v1)
 
@@ -147,6 +188,13 @@ this reference. It does not claim runtime proof.
 
 - Context: server
 - Failure: nil when no world hit
+
+### `world.raycast` (v1)
+
+`world.raycast(player_id: integer, max_distance_m?: number) -> {kind,id,point,normal,distance} or nil`
+
+- Context: server
+- Failure: nil when nothing is hit inside the literal metric range
 
 ### `npc.request_goal` (v1)
 
