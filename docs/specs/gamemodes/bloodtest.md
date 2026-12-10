@@ -1,7 +1,7 @@
 # Bloodtest
 
-**Purpose:** define Bloodtest's repeatable TDM loop, physical-projectile combat,
-body damage and gore, and bodycam presentation.
+**Purpose:** define the Bloodtest mode family, its default sandbox, and shared
+physical-projectile combat, body damage/gore, movement, and bodycam targets.
 **Audience:** gamemode, movement, camera, weapon, actor-damage, effects, and
 multiplayer contributors.
 **Does not:** create a second movement, damage, projectile, camera, or match
@@ -9,13 +9,34 @@ lifecycle owner, or claim runtime/visual acceptance without a pinned live run.
 
 ## Purpose
 
-Bloodtest is a slower, sightline-focused team mode and a testbed for physical
-weapons, body damage, blood/viscera, and body-worn camera presentation. It uses
-the shared team match, spawn, movement, projectile, actor-damage, camera, and
-effects owners. Retrograd is an inspiration for articulated bodies and physical
-reactions, not a promise to reproduce another game's internals.
+Bloodtest is a mode family and a testbed for physical weapons, body damage,
+blood/viscera, articulated movement, and body-worn camera presentation. It uses
+the shared match, spawn, movement, projectile, actor-damage, camera, and effects
+owners. Retrograd, Homigrad, ZCity, and GMod modes are references for the target
+feel, not promises to reproduce their internals.
 
-## Mode contract
+## Variant family
+
+- Selecting the root **Bloodtest** mode enters the free-play **Bloodtest:
+  Sandbox** variant. This is the current default: a physical combat sandbox
+  without TDM scoring or a forced round lifecycle.
+- TDM remains a separate existing mode and is unchanged. Bloodtest's team
+  rules are selected explicitly as **Bloodtest: TDM**; the TDM-specific
+  lifecycle below applies only to that variant.
+- The family supports separately selectable **Bloodtest: Juggernaut**,
+  **Bloodtest: Hunt**, and **Bloodtest: Melee Boss** variants. Variants share
+  Bloodtest's physical combat/body presentation owners and declare their own
+  roster, scoring, respawn, and round rules. Adding a Bloodtest variant does not
+  modify TDM.
+- Hunt is the round-based hidden-role/murder-mystery style: a dead player stays
+  out until the round resolves, then participates in the next round. The
+  mentioned 3:50 is an illustrative wait, not a fixed duration; round length
+  and role rules are variant-owned settings.
+- The legacy team match behavior below is the desired **Bloodtest: TDM**
+  contract. Existing `bloodtest_sandbox` content is consolidated as the root
+  Bloodtest default rather than presented as a competing top-level identity.
+
+## Bloodtest: TDM contract
 
 - Players use shared multiplayer spawning, respawning, inventory, damage,
   projectile, and match lifecycle systems.
@@ -38,11 +59,12 @@ reactions, not a promise to reproduce another game's internals.
   physical ballistic projectile with finite travel time and bullet drop;
   hitscan, instant beams, and hitscan fallback damage are forbidden. The
   planned roster is AK-47, M4A1, FAMAS, Desert Eagle, Judgment revolver,
-  Glock 17, sawed-off double-barrel, AA-12, Uzi, and the existing projectile
-  shotgun. Individual specs define their distinct roles. The user has not yet
+  Glock 17, sawed-off double-barrel, AA-12, Uzi, a new sniper rifle, and the
+  existing projectile shotgun. Individual specs define their distinct roles.
+  The user has not yet
   selected which subset ships in the first playable slice; the mode loadout
   must allow a smaller staged roster without changing projectile authority.
-- The mode uses the `config/movement/movement-slowdm.json` movement profile.
+- Bloodtest: TDM uses the `config/movement/movement-slowdm.json` movement profile.
   The file's current internal preset name is `heavy`; the runtime mapping must
   resolve this requested file unambiguously and give the Bloodtest profile a
   stable mode-facing identifier. Sprint enablement, speed multiplier, and
@@ -85,6 +107,9 @@ reactions, not a promise to reproduce another game's internals.
   magazine capacity.
 - Blood presentation and client blood feedback are enabled through the existing
   presentation policy.
+- Initial Bloodtest maps do not require long sightlines. The map family supports
+  long-sightline layouts as additional authored content without changing the
+  combat or projectile rules.
 
 ## Weapons
 
@@ -105,9 +130,8 @@ reactions, not a promise to reproduce another game's internals.
   resetting ammunition, reload, cooldown, or match state.
 - Firing and impact must not spawn rocket/grenade-style explosion effects. On
   world contact, reuse the shared impact/decal owners to place a material-aware
-  bullet-hole mark and emit a short, pooled debris burst. The first pass may use
-  a 2D debris sprite; small 3D debris is optional if the shared system already
-  supports it within the same fixed-tick and performance limits.
+  3D bullet-hole mark and emit a short, pooled 3D debris burst. Effects use the
+  shared effect owner, pooling, and configured budgets.
 - Mode weapon overrides cover the weapon definition's gameplay and presentation
   fields, with the master weapon schema defining valid fields. Override
   resolution is a deep merge by weapon ID and is applied atomically to players
@@ -123,9 +147,8 @@ reactions, not a promise to reproduce another game's internals.
 - The Judgment starts with six rounds. The Glock 17 starts with 20 loaded and
   100 reserve. Other weapon capacities and final weapon ordering remain
   per-weapon balance decisions.
-- The initial reload behavior uses the existing reload system. The proposed
-  staged T/R cylinder and magazine procedures are follow-on work and require a
-  separate per-weapon state-machine contract before implementation.
+- Manual T/R reload procedures use the existing shared weapon-state system and
+  the per-weapon state-machine contract in `../weapons/reload-modes.md`.
 
 ### Bodycam and hit presentation
 
@@ -136,14 +159,10 @@ reactions, not a promise to reproduce another game's internals.
 - Camera/arm smoothing is presentation and control response. It must not alter
   the 60 Hz authoritative movement/contact simulation or make the weapon fire
   along a direction different from its authoritative physical muzzle.
-- Fall damage is mode-configurable and evaluated from a landing event at the
-  fixed simulation tick. It scales from vertical impact speed above a configured
-  safe threshold; ordinary steps, walkable slopes, and authored stair routes do
-  not count as damaging falls. Initial tuning targets are: no damage below a
-  five-meter fall; about 10 damage for a six-meter fall landing at 30 m/s; and
-  about 90 damage for a twenty-meter fall landing at 60 m/s. These are
-  provisional test points, not a validated curve or instant-kill rule; actual
-  landing speed governs damage and must be measured and tuned.
+- Fall damage is part of the same per-body-part impact-speed damage rule as
+  other world contacts. Each landing contact uses that body's measured impact
+  speed and the shared monotone damage curve; no separate fall-height formula
+  or fall-only instant-kill rule exists.
 - Actor hit presentation uses the shared server-confirmed impact position,
   direction, body part, and damage result. Clients render the blood spray and
   body-layer/part changes immediately from that event, without adding outlines,
@@ -282,13 +301,17 @@ movement, projectile, damage, camera, or match owners.
 
 - **Roster:** the first playable slice is AK-47, Judgment revolver, and the bat.
   Other listed weapons remain planned.
-- **Capacity:** 25v25 is the target, configurable, with `npc_count` 0–25. Load
-  validation starts at 10v10 and scales only after the server holds 60 Hz.
-- **Sandbox:** a separate `bloodtest_sandbox` mode spawns free-roaming NPCs with
-  a `passive`/`aggressive`/`mixed` toggle, instant respawn, and no score.
-- **Respawn:** mode 2 (instant) is the default. Mode 1 (timer) is retained for
-  compatibility. Mode 3 lets the downed player shoot a highlighted respawn
-  target to return immediately; no timer is required. No mode forces dead air.
+- **Bloodtest: TDM capacity:** 25v25 is the target, configurable, with
+  `npc_count` 0–25. Load validation starts at 10v10 and scales only after the
+  server holds 60 Hz.
+- **Bloodtest: Sandbox:** root/default Bloodtest spawns free-roaming NPCs with
+  a `passive`/`aggressive`/`mixed` toggle, instant respawn, and no score. The
+  previous `bloodtest_sandbox` identifier is a compatibility alias, not a
+  second top-level mode.
+- **Respawn:** Bloodtest: TDM defaults to mode 2 (instant). Mode 1 (timer) is
+  retained for compatibility. Mode 3 lets the downed player shoot a highlighted
+  respawn target to return immediately; no timer is required. Sandbox uses
+  instant respawn. Hunt does not respawn a dead actor until its round ends.
 - **AK-47:** 65 damage at 0–20 m, 55 at 50 m, 45 at 80 m+, 3× head. Two body
   shots kill at 50 m. 30-round magazine, 9999 reserve.
 - **Judgment:** 1-shot head, 2-shot body, 3× head, 9999 reserve.
@@ -305,7 +328,8 @@ movement, projectile, damage, camera, or match owners.
   (liver/heart/lung-like) plus a dark cavity and rib hints. No fluid simulation.
 - **Blood:** every hit may place wall blood behind the victim, scaled by force
   and direction. Decals fade after 30 seconds with hard caps.
-- **World impact:** bullets use a small bullet hole plus an optional surface
+- **World impact:** bullets use a small 3D bullet-hole mark (initial diameter
+  0.05 m) plus an optional surface
   shockwave model or primitive. The rocket explosion mark is not used for
   bullets. Profiles are per weapon and JSON-owned.
 - **Camera:** strong but aimable bodycam; two JSON presets (`aimable`,
@@ -441,9 +465,10 @@ movement, projectile, damage, camera, or match owners.
 - **ADS:** per-weapon `ads` maps a camera-aligned sight offset, blend rate, and
   optional FOV. While RMB is held, the right-arm ADS target is locked against
   solver jitter; authoritative muzzle and damage behavior are unchanged.
-- **Projectiles:** AK and Judgement use faster authoritative projectile speeds,
-  larger visible projectiles, stronger glow/trails, and per-projectile dynamic
-  light. Tracer thickness, lifetime, and alpha are per-weapon JSON.
+- **Projectiles:** AK and Judgment use authoritative physical projectiles with
+  no visible tracer or trail. Muzzle flash and material/world impact marks show
+  firing and contact. Projectile visibility, if enabled for debugging, is a
+  development-only overlay and never appears as a gameplay tracer.
 - **Impacts:** Bloodtest bullet holes use a larger per-weapon scale. Bullet
   shockwaves use start alpha 0.5, end alpha 0.0, and 0.1 s (six ticks) with a
   larger start/end scale.
@@ -484,6 +509,214 @@ movement, projectile, damage, camera, or match owners.
 15. Gore chunk debris renders with its configured flesh, bone, or organ material,
     color, and size; no hit produces an untextured near-white block, and bone
     shards never draw as flat white boxes (`issue-48c90c86187d`).
+16. Each Bloodtest variant sustains at least 240 rendered client FPS and 60
+    authoritative server ticks per second in its declared acceptance workload,
+    with target gore/impact effects active. A failed gate blocks acceptance.
+
+## 2026-12-08 Retrograd / Homigrad movement and combat direction
+
+This mode-specific target refines the slower Bloodtest profile. It does not
+change MiMITA's default Source-like movement or shared damage, collision,
+camera, animation, weapon, ragdoll, audio, and effect owners. The intended feel
+is deliberately weighty, difficult to stop or reverse, physically readable,
+and unforgiving. The timings below are initial authoring targets where marked;
+they remain live-tunable and require measured play review.
+
+### Movement and body pose
+
+- Bloodtest uses grounded acceleration and linear deceleration rather than the
+  default mode's instant horizontal velocity changes. From rest, forward input
+  reaches walk speed in about 0.5 seconds (30 ticks). Releasing input reaches a
+  full stop in about 0.5 seconds (30 ticks). Reversing direction first brakes
+  to zero in about 0.5 seconds, then accelerates toward the opposite walk speed
+  in about 0.5 seconds.
+  Strafe movement follows this same momentum rule; lateral direction changes
+  are not instant strafes.
+- Sprint accelerates to 1.2 times walk speed in about 0.2 seconds (12 ticks), drains the
+  shared stamina pool, and lowers the weapon. Releasing sprint returns to the
+  normal weapon pose over 0.3 seconds (18 ticks) and decelerates to normal walk speed using
+  the movement profile. Jumping, sprinting, and melee attacks consume stamina.
+  Crouch changes both the actor stance and camera height through the shared
+  stance/head pose, then returns smoothly on uncrouch.
+- Walking camera bob is derived from the same locomotion phase used by leg IK:
+  footfall phases produce subtle bounded vertical camera motion. It must not be
+  an independent oscillator. Camera position is the actor's eye point with no
+  additional positional offset; look pitch rotates the articulated body about
+  the hip so head, torso, arms, and legs respond as one coherent pose.
+- The body, weapon pose, iron sights, and camera share one authored pose chain.
+  Weapon alignment is calibrated from the actual weapon sight/muzzle transforms
+  and hand grips; no parallel camera-only aim correction may hide a mismatch.
+  AK and Judgment/revolver each expose their sight and grip transforms as
+  editable weapon data. RMB aiming must remain steady when held, including while
+  looking down, and the visible sights, physical muzzle direction, and
+  authoritative projectile direction must agree.
+- Bloodtest has explicit step-up and walkable-surface authoring. The desired
+  angular boundary is 70 degrees from horizontal inclusive as ground and above
+  70 degrees as wall with sliding. Collision configuration and authored
+  per-surface values must resolve through one shared traversal owner; editing
+  `collisions.json` alone is not proof that a surface became walkable. See
+  `../movement/surface-traversal.md` for surface metadata and step-up behavior.
+- Jump costs 5 stamina per jump. A new jump requires the previous jump to have
+  landed and the actor to settle, plus the editable 0.3–0.4 second minimum
+  repeat delay. All timing is fixed-tick and Bloodtest-only; presses before the
+  conditions are met are discarded, not buffered.
+- Stamina capacity defaults to 100. Full sprint consumes the pool in 600 ticks
+  (10 seconds); recovery defaults to 1 stamina per tick when not sprinting.
+  These are editable starting values. At zero stamina, target movement speed is
+  0.5x. At 5 or more stamina, it is 1.0x; the 0–5 response curve is editable.
+- Crouch camera height eases with an editable duration. Camera bob follows all
+  IK footfalls, including lateral and backward walking, using the same sampled
+  footfall phase rather than an independent oscillator.
+
+### Firearms, reload, and combat feedback
+
+- Firearm recoil keeps the existing recoil model. Each shot also plays a quick
+  weapon/arm kick of at most 0.2 seconds (12 ticks): arms rise sharply (about 40 degrees
+  for the pistol example), camera rises slightly (about 5 degrees), and both
+  settle back to the current aim pose. Repeated fire may occur while the weapon
+  is still raised, so shots naturally deviate more at the kick's high point.
+  These angles are calibration targets, not shared constants.
+- Injury applies a configurable movement multiplier based on each damage event.
+  Initial calibration points are 5 damage -> 0.9x walk speed recovering to 1.0x over 6
+  ticks, and 50 damage -> 0.7x recovering over 12 ticks. Each damage tier,
+  multiplier, and recovery duration is JSON-editable. Recovery eases back to
+  1.0x; no separate hard hitstun is added by this rule.
+- Shots use the weapon's physical sights and muzzle. No hitscan tracer is shown.
+  A muzzle flash and a small 3D bullet-hole mark communicate world impacts; the
+  suggested hole is a black sphere about 0.05 m across. A bullet passing close
+  to a player produces a bounded near-miss flinch and a whizz sound without
+  damage. Headshots use the shared damage owner; a sniper headshot at 300 m is
+  intended to deal 350 damage and kill the default 100 HP actor, with the head
+  gore result produced by normal part damage rather than a separate effect-only
+  kill path. The sniper is a new weapon, and its model is authored in-engine
+  with the Map Editor and used through the shared weapon asset path.
+- Revolver manual reload uses the shared weapon-state owner. Press T to enter
+  cylinder-load mode (a forced 0.5 second / 30 tick transition), press R once
+  per round to load one available round (initial target 0.1 seconds / 6 ticks),
+  then press T to leave the mode (a forced 0.5 second / 30 tick transition).
+  Full cylinders ignore R. Firing is unavailable during either transition and
+  load mode. All timings are editable in weapon JSON.
+  Ammo changes are server validated, replicated, and cannot duplicate reserve.
+  AK magazine reload remains weapon-specific and must not inherit the
+  revolver's per-round cylinder behavior.
+
+### Ragdoll, impact, and melee
+
+- Pressing G on tick 1 enters full ragdoll. The earliest get-up request is G on
+  tick 61. That begins a 30-tick (0.5 second) recovery; the actor is fully out
+  of ragdoll by tick 91. These are tick-relative values and JSON-editable.
+- E is the sole action-mode switch between full ragdoll and aim mode. The switch
+  transition is 6 ticks (0.1 second), with a 12-tick (0.2 second) minimum
+  between accepted switches; both are JSON-editable. In aim mode, torso/legs
+  remain physical ragdoll while head/arms/weapon use the shooting pose. Holding
+  W makes only the head lead; torso and arms follow the head, and legs follow
+  the torso. Ragdoll camera orientation uses quaternions and has no pitch clamp.
+- Ragdoll aim mode preserves physical torso/leg ragdoll while head, arms, and
+  held weapon enter the weapon pose; the physical weapon direction is the shot
+  direction. A player may enter ragdoll while airborne and switch to aim mode
+  while sliding, retaining momentum. Space + G adds no scripted launch impulse:
+  looking the articulated body upward creates angular/linear momentum through
+  the body joints, and the resulting lift emerges from that physical motion.
+- Impact damage is based on each physical body part's contact speed for both
+  living actors and ragdolls, through the shared fixed-tick collision/damage
+  path. Initial reference points are 1 damage
+  at 15 m/s, 40 at 30 m/s, 80 at 50 m/s, and 120 at 60 m/s. Damage rises by
+  linear interpolation and continues scaling above 60 m/s with no upper damage
+  cap. There is no special fixed-speed instant-kill branch. Extreme impacts can
+  destroy parts through normal part health and gore layers. Fall damage uses
+  this same part-contact damage rule. Any pose-displacement
+  damage must use measured part displacement and elapsed fixed ticks and must
+  reject teleports/corrections as physical impact.
+- Melee weapon weight affects stamina cost and movement. A heavy axe/sword takes
+  about 0.4 seconds (24 ticks) to equip. An attack has windup, one fixed-tick active
+  contact sample against the physical weapon hit volume, recovery, and return
+  to idle. A heavy attack reduces movement to 0.7x during windup/active, then
+  linearly restores speed during recovery, reaching 1.0x at idle. Weapon mass,
+  stamina cost, timing, and attack pose are weapon data; shared melee collision
+  validates contact.
+
+### Gore and sound
+
+- Bloodtest gore and bullet impacts use pooled 3D particles/decals and
+  instanced geometry. The required 3D presentation must preserve the existing
+  effect owner and fit measured CPU, GPU, memory, and replication budgets.
+  Effect caps, reuse, lifetime, and distance/visibility behavior must prevent
+  repeated gore from causing unbounded resource use.
+- Footstep sound is selected from the contacted surface material (wood, grass,
+  metal, concrete/rock, carpet) at the local player's IK footfall event. Nearby
+  remote actors use replicated foot contacts or an equivalent bounded event;
+  clients must not recompute remote IK solely to decide sound playback. Hurt,
+  near-miss, flesh impact, bone impact, and body-part destruction sounds use
+  authored variation sets (at least three variants for flesh, bone, and
+  destruction) with deterministic event identity for replay.
+- Hit-induced movement slow follows the damage-tier rule above. Hurt sounds and
+  gore do not independently add more movement penalties.
+
+### Additional observable contract
+
+The shared event contract must expose bounded, sampled evidence for movement
+acceleration/braking/reversal, camera-to-IK footfall phase, stance camera height,
+weapon sight/muzzle/hand alignment, reload transitions and ammo conservation,
+ragdoll lock and recovery, per-part impact speed/damage, melee active contact,
+surface footfalls, near-miss effects, and 3D effect budget. Accuracy indicators
+include target speed ramp/stop durations, sight-to-muzzle angular error,
+camera bob phase error, tick-accurate cooldowns, and per-run resource peaks.
+Bad events cover pose jitter, sight/muzzle divergence, stale or duplicated
+ammo, invalid recovery timing, damage from nonphysical teleports, missed or
+multi-tick melee damage, missing surface audio, and effect-budget overflow.
+Events are transition-based or sampled/aggregated, never emitted per render
+frame or per particle.
+
+## Open decisions from the 2026-12-08 request
+
+- Exact ease curve between the 0 and 5 stamina movement multipliers and the
+  grounded-settle threshold after a jump; the editable 100 capacity / 600-tick
+  sprint / 1-per-tick non-sprinting recovery defaults are accepted.
+- Exact attack stamina-cost formula by weapon mass, and whether exhaustion
+  affects melee attack availability beyond the documented speed penalty.
+- The 70-degree slope threshold is measured from horizontal and inclusive as
+  ground. The sliding response for slopes below 70 degrees still needs a
+  numeric drag/slide rule.
+- Whether T/R reload transitions can be cancelled by weapon switching or
+  damage, and detailed animation/ejection behavior for each weapon.
+- Exact event radius and visual/audio intensity for near-miss effects, and
+  voice assets/selection rules. Near-miss flinch/whizz is the first effect slice;
+  other gore/audio features follow in later implementation phases.
+- Exact per-variant configuration identifiers and detailed rules for
+  Juggernaut, Hunt roles, and Melee Boss. The family names/default selection
+  and inheritance boundary are settled above.
+- Visual/effect budgets per subsystem remain to be measured. Bloodtest is not
+  complete until every enabled variant passes the 240 FPS client and 60 Hz
+  authoritative server gates with its target effects active. These are
+  acceptance gates, not proof that current code already meets them.
+
+## Decision log
+
+### 2026-12-08 — Bloodtest weighty combat direction
+
+Decision: Bloodtest's desired movement and combat feel is weighty,
+momentum-based, physically aligned to the head/eye camera, and more unforgiving
+than MiMITA's default movement. The request's numerical examples are initial
+targets where specified; ambiguous details stay open above. Existing shared
+owners remain authoritative.
+Rationale: the user wants a closer Retrograd/Homigrad/ZCity/GMod-inspired feel
+while retaining editable, consistent physics and avoiding special-case damage
+paths.
+Evidence/context: user request in this chat, 2026-12-08.
+Agreed by: user intent recorded; numeric/open decisions await clarification.
+
+### 2026-12-09 — Bloodtest defaults to sandbox and has explicit variants
+
+Decision: root Bloodtest opens Sandbox; TDM remains unchanged and Bloodtest's
+team loop is an explicit Bloodtest: TDM variant. Juggernaut, Hunt, and Melee
+Boss are separate variants. Hunt death lasts to round end, with 3:50 only an
+example. Confirmed movement/reload/ragdoll/damage targets are recorded above;
+the first implementation slice is near-miss flinch/whizz and all variants must
+meet 240 FPS/60 Hz gates before acceptance.
+Rationale: the user clarified that Bloodtest is its own mode family and should
+not inherit or alter generic TDM defaults.
+Evidence/context: user's numbered answers in chat, 2026-12-09.
+Agreed by: user.
 
 Body-layer exposure, part destruction, replicated part state, and force-scaled
 blood remain runtime and human-review acceptance items. Build and configuration

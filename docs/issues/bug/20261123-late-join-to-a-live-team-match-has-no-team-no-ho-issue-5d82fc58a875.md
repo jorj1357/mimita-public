@@ -607,3 +607,55 @@ NEXT DISCRIMINATING CHECK (smallest; executable now)
 - Record fresh proof rows against the five hashes above; a reviewer must not self-approve runtime proof, the owner records them.
 
 VERDICT: needs-evidence (no retained late-join sample exists at this sweep; the published generation already contains the current target bytes; the required gamemode.spawn-new-actor event or an owner reconciliation is still absent; the FFA/teamless check and proof rows remain undone; and submitted evidence keeps decaying before proof is recorded. This is the eleventh consecutive independent sweep.)
+
+## Scheduled independent review
+
+### 2026-12-09T18:33:48.498Z — codex-todo-20261209
+
+A bounded independent review was queued as wake wake-e8712ee00d3a after 1855 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T19:06:38.119Z — codex-rl-report-20261209
+
+A bounded independent review was queued as wake wake-a72192ef16d8 after 1856 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T20:22:07.900Z — runtime-verification
+
+A bounded independent review was queued as wake wake-d621489d23df after 1859 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-09T20:24:37.836Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+INDEPENDENT BOUNDED REVIEW (issue-review-sweeper; wake wake-d621489d23df; read-only: no source edit, build, run, lease, close, or fix claim; 2026-12-09).
+
+OBSERVED FACTS
+- Readiness: ready=true, score 10/10, state=in_review, nominal owner latejoin-team-identity; the 3 tasks (latejoin-team-capacity-spawn, latejoin-team-identity-server, latejoin-team-outlines) remain state=open with empty evidence/method fields and current owner empty (last_expired_owner latejoin-team-identity, heartbeat_timeout, ended 2026-12-08T10:09:03Z).
+- Proof linkage: `proof list --issue issue-5d82fc58a875` returns []. Global `proof status` at this sweep: proven=16, stale=101, exempt=10. The five 2026-11-23 task proofs recompute as 2 unproven (39dbdfdf1222 capacity? identity-server, c63791220bc7 outlines) + 3 stale (8ee0e191b3dd, e54f24bee063, 72fdb2cb02ab); any tasks[].latest_proof "proven" display is verification-time state, not current proof, and prior sweeps verified every cited journal path is purged.
+- Current working-tree hashes (HEAD efe18126 "bunch of stuff"): server-gamemode.cpp FED689BC4DA27F3D66A4843B47B167EF924B8F73B7C015DD3BA0876B3FCC97BC (MODIFIED uncommitted, git diff --stat +72/-18 vs HEAD); server-gamemode.h 92D82FC09BB8D4C862DF0972DFE6EEF10A339B58F0E630672281AB0751FC6C8D; server-npcs.cpp FF3562D17CC936D9FCE5BD8102A3E037854BF8EACA12902C9206FAC0A528C3EA; render-player.cpp 9DCB199C1A6351A2C137535B87C2B2172B26ECCAE5010AC08B1573EE78214787; community-match-client.cpp 879984798F4F3D7167BA20DE682A2E81C511ECB40218009232948A054966EF3C. The other four paths are clean.
+- Published game DLL is generation 1136 (build/game/current.json status=ok, generated 2026-12-09T08:24:33Z, changed_sources=[src/network/server-rpg-drops.cpp]). Its snapshot .dev/build-snapshots/game-dll-20261209T082345386293Z-8f0be3/source matches current live hashes for server-gamemode.h, server-npcs.cpp, render-player.cpp, and community-match-client.cpp, but NOT server-gamemode.cpp (snapshot 74B0A3F7858B9E3BA5CB8B1E09932A050CB1014B093C0FB868D4C96526C03701 vs live FED689BC...), because of the uncommitted edit. So gen1136 does not exercise the current live server-gamemode.cpp bytes.
+- Filtered diff of the uncommitted server-gamemode.cpp edit: `git diff -- src/network/server-gamemode.cpp | rg late-join|spawn-new-actor|team-roster` returns no hits (exit 1). Late-join emits in live source: match.actor.late-join-spawn :2957, match.actor.late-join-assigned :2974, gamemode.spawn-new-actor :3034, gamemode.team-roster-npc.replaced :6093, gamemode.team-roster.resolved :6166.
+- NEW RETAINED EVIDENCE SINCE LAST SWEEP (2026-12-06): none. `rg -l "match.actor.late-join-assigned" logs` returns no files (exit 1) — the 2026-12-02 and 2026-12-04 runs cited by prior sweeps are purged. `rg -l "gamemode.spawn-new-actor" logs` also returns no files; the acceptance-required event has still never been observed in any retained journal while the live-join branch emits match.actor.late-join-spawn.
+
+INFERENCE / UNCERTAINTY
+- Behavior remains implemented in source with no retained current-byte sample. Missing samples are unknown, not zero; nothing observed indicates a regression.
+- The uncommitted server-gamemode.cpp change does not touch the late-join/roster emit lines by keyword-filtered diff, so gen1136 very likely behaves identically on this path — but that is inference from a text filter, not verified byte identity, and the file changed (+72/-18) so runtime re-verification at published bytes is still required.
+- Without an owner reconciliation, gamemode.spawn-new-actor (in proof_expectation and task acceptance context) cannot be satisfied literally: every observed live join emits match.actor.late-join-spawn instead. This ask has gone unanswered across many sweeps.
+- Evidence decay remains the dominant blocker: every discriminating late-join run so far was pruned before proof rows were recorded; task ownership also lapsed 2026-12-08 with no successor recorded.
+
+CONTRARY EVIDENCE
+- Owner review id 290 (2026-11-23, gen565/gen569) recorded full server+client proof; purged journals and stale/missing rows mean it cannot be independently re-verified.
+- The 2026-12-04 run (review id 851) did show joining-client identity/outlines and authoritative opposing-team NPC damage, but on a dirty source_generation 0 build whose journals are now purged; credible contemporaneous record, not re-verifiable current proof.
+
+NEXT DISCRIMINATING CHECK (smallest; executable now)
+- Owner (reclaim first: nominal owner heartbeat expired 2026-12-08, tasks currently unowned) publishes the current server-gamemode.cpp bytes through the normal approved build path so the published snapshot matches all five hashes above, then runs one deliberate tdm-validation or tdm two-client late join where client B connects only after network.mode.start stage=active. Immediately copy and SHA-256 server-01 and BOTH client events*.jsonl into a retained proof artifact before rotation.
+- Verify: match.actor.late-join-assigned team>0; match.actor.late-join-spawn; gamemode.team-roster-npc.replaced; gamemode.team-roster.resolved [5,5]; gamemode.spawn-new-actor (or owner-accepted amendment replacing it with match.actor.late-join-spawn, stated in the issue — do not silently drop it); npc.target-changed target=<joiner>; server.damage.applied target=<joiner> with attacker_team != joiner team AND attacker_type=npc; joining client local-actor-identity found=true team; joining client player_visuals.outline team_identity_known=true for a teammate and an enemy; client-01 sees the joiner. Then one FFA/teamless late join to confirm no assignment.
+- Record fresh proof rows against server-gamemode.cpp FED689BC, server-gamemode.h 92D82FC0, server-npcs.cpp FF3562D1, render-player.cpp 9DCB199C, community-match-client.cpp 87998479. A reviewer must not self-approve runtime proof; the owner records them. Human outline/visual confirmation remains separate.
+- Do not close on existing records. This is the twelfth consecutive independent sweep recording the same unexecuted/ unretained client-side check.
+
+VERDICT: needs-evidence (no retained late-join sample at this sweep; published gen1136 does not contain current live server-gamemode.cpp bytes; gamemode.spawn-new-actor still never observed and unreconciled; FFA check and proof rows outstanding; nominal task ownership lapsed 2026-12-08).

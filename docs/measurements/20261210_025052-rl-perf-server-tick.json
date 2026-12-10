@@ -1,0 +1,28 @@
+## measurement identity
+
+- run: `20261210_025052`
+- game generation: `1160` (dll `7e264ced73ea`)
+- mode/map/profile: `Vehicle Arena - RL ball handoff probe` / `rl_arena` / `vehicle-freeplay`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_025052`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_025052\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_025052\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_025052\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `performance.server-tick-window` | 18 |
+| `performance.server-tick-stall` | 1 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `performance.server-tick-window` | `npc_max_ms` | ms | 18 | 1.018 | 3.407 | 1.897 | 8.439 | 21.794 | 61.332 |
+| `performance.server-tick-window` | `snapshot_max_ms` | ms | 18 | 1.374 | 11.416 | 2.989 | 38.160 | 137.038 | 205.487 |
+| `performance.server-tick-window` | `total_avg_ms` | ms | 18 | 1.607 | 2.357 | 2.112 | 3.597 | 5.851 | 42.423 |
+| `performance.server-tick-window` | `total_max_ms` | ms | 18 | 3.733 | 15.385 | 5.722 | 42.777 | 138.146 | 276.925 |
+| `performance.server-tick-window` | `total_p95_ms` | ms | 18 | 2.337 | 4.562 | 4.003 | 8.212 | 8.669 | 82.112 |
+

@@ -44,6 +44,9 @@ void handleShopRequest(SOCKET sock, const char* buffer, int bytes,
     RpgShopResultPacket result{};
     result.header.type = PACKET_SHOP_RESULT;
     result.header.tick = tick;
+    // R-SHOP-TXN-01: the result is addressed to the buyer. Without this the
+    // client rejects the server's answer as addressed to someone else.
+    result.header.playerId = player.id;
     result.requestId = request->requestId;
     result.eventId = nextReliableGameplayEventId();
     result.eventSessionId = reliableGameplayEventSessionForPlayer(player);
@@ -53,6 +56,9 @@ void handleShopRequest(SOCKET sock, const char* buffer, int bytes,
     if (shop.offers().empty())
         shop.load();
     const RpgShopOffer* offer = offerId.empty() ? nullptr : shop.find(offerId);
+    bool broadcastAccepted = false;
+    RpgProfileState acceptedProfile;
+    bool replayed = false;
     if (!offer)
     {
         copyText(result.reason, sizeof(result.reason), "unknown offer");
@@ -77,17 +83,42 @@ void handleShopRequest(SOCKET sock, const char* buffer, int bytes,
             result.xp = (int32_t)std::min<int64_t>(decision.profile.xp,
                                                    INT32_MAX);
             copyText(result.reason, sizeof(result.reason), decision.reason);
+            replayed = decision.replayed;
+            // Only a new accepted transaction changed the revision; a replay
+            // returns the stored answer and must not re-broadcast.
+            if (decision.applied && !decision.replayed)
+            {
+                broadcastAccepted = true;
+                acceptedProfile = decision.profile;
+            }
         }
     }
 
     queueReliableGameplayEventToPlayer(sock, player, &result, sizeof(result),
         result.eventId, result.eventSessionId, totalPacketsOut);
 
+    if (broadcastAccepted)
+    {
+        // R-SHOP-TXN-01: peers (and the buyer) receive the accepted revision
+        // through the existing profile sync owner; no second profile message.
+        const uint64_t now = nowMs();
+        for (auto& peer : players)
+            queueRpgProfileRevisionToPlayer(peer.first, player.id,
+                                            acceptedProfile, tick, now);
+    }
+
     StructuredLogger::instance().writeEvent(
-        StructuredCategory::General, result.applied ? StructuredLevel::Important
-                                                    : StructuredLevel::Errors,
-        result.applied ? "rpg.shop.purchase.applied" : "rpg.shop.purchase.rejected",
-        std::to_string(player.id), "server-accepted RPG shop transaction", tick,
+        StructuredCategory::General,
+        replayed ? StructuredLevel::Important
+                 : (result.applied ? StructuredLevel::Important
+                                   : StructuredLevel::Errors),
+        replayed ? "rpg.shop.purchase.replayed"
+                 : (result.applied ? "rpg.shop.purchase.applied"
+                                   : "rpg.shop.purchase.rejected"),
+        std::to_string(player.id),
+        replayed ? "replayed shop request returned the stored decision"
+                 : "server-accepted RPG shop transaction",
+        tick,
         {{"player", player.id}, {"offer", offerId},
          {"item", result.itemId}, {"cost", result.cost},
          {"applied", result.applied != 0}, {"reason", result.reason},

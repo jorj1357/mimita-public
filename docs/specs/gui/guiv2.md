@@ -804,6 +804,30 @@ consume or advance the click edge before the owning pass evaluates buttons.
 This keeps hover/label overlays from making named actions such as Leave Room
 appear unresponsive.
 
+**`R-UI-TEXT-FOCUS-01` — gameplay-window text focus and search** (GUI text
+focus owner)
+- One owner routes typed characters and editing keys for gameplay-window text
+  fields (for example the inventory search box). Input priority is terminal >
+  chat > focused UI field > gameplay. Typed characters reach only the focused
+  field; a key release still reaches the gameplay input sink so no movement
+  key stays stuck.
+- Clicking a text field focuses it. Escape unfocuses the field and closes its
+  window. X closes the window only while no text field owns typing, so typing
+  "x" in a search box filters rather than closes. Closing a window clears its
+  field text and focus.
+- Inventory search is a case-insensitive substring match over the display name
+  and the item id. Results keep a stable sort by display name, then id.
+  Category filters still apply on top of the search.
+- Good events: `inventory.ui.search` with `query`, `matches`, `total`, `filter`,
+  and `profile_revision` when the query changes; `inventory.ui.closed` for the X
+  and close-button paths; `gui.window.closed` with its source for an Escape/Tab
+  close; a deterministic `inventory_search <text>` command produces the same
+  filtered `inventory.ui.selection` as typing.
+- Bad: a typed character reaching a gameplay action while a field is focused, a
+  closed window keeping focus or text, a stuck held movement key after focus
+  changes, or a search that matches case-sensitively or ignores the item id.
+- Evidence: issue `issue-f671d8d149fd`, user context `ctx-e762f4bc77fc`.
+
 ---
 
 # **8\. JSON Hot Reload**
@@ -1085,6 +1109,11 @@ shared primitives
 screen/world renderer
 ```
 
+The community server menu's categorized preset catalog, preset summaries, and
+one-action launch behavior are specified in
+[Community Server Presets](community-server-presets.md). That feature reuses
+the shared GUI primitives here and keeps all visible presentation JSON-defined.
+
 ## **Required Automated Tests**
 
 At minimum test:
@@ -1363,3 +1392,27 @@ If these values are valid, trace the path after UI submission through swap.
 Context: `issue-5534074d9309`.
 
 Decision log: on 2026-12-08, gameplay panels become floating windows. Each panel is a window element with position, size, layer, min size, draggable/resizable state, and an open state, stored per screen and live-editable through the same GuiLayout/GuiEditor path. Windows snap to screen edges and to each other and are prevented from overlapping in gameplay; editor mode may free-drag with the existing red overlap warning. The single UI-hit owner is preserved so no click passes through an open window. Rationale: the user asked for GUIs to behave like their own windows without covering each other. Context: ctx-85f3a299ec15, issue-f671d8d149fd.
+
+**`R-GUI-WINDOW-01` — gameplay panels are floating windows** (window
+manager over `GuiLayout`/`GuiEditor`)
+- A gameplay window is a `window` element with `id`, `title`, `x`, `y`, `w`,
+  `h`, `minW`, `minH`, `layer`, `open`, `draggable`, `resizable`, and
+  `snapPx`, stored per screen in `config/gui/rpg-windows.json` and editable
+  through the existing layout/editor path. Code does not own a panel rectangle.
+- Runtime: title-bar drag, corner resize, click-to-front z-order, snap to
+  screen edges and to other open windows within `snapPx`, and overlap
+  prevention for gameplay windows. Editor mode keeps free drag and the red
+  overlap warning. Position/size writes are throttled and hot-reloadable.
+- The single UI-hit owner returns the topmost window under the cursor before
+  scene picking; no click or keyboard action passes through an open window.
+- Good: `gui.window.opened`, `gui.window.moved` (throttled), `gui.window.resized`,
+  `gui.window.snapped`, `gui.window.closed`, each with `window`, `x`, `y`, `w`,
+  `h`, `layer`, and `source` (`drag`/`resize`/`editor`/`snap`).
+- Bad: `gui.window.overlap` in gameplay, a click reaching the scene through an
+  open window, a persisted position that differs from the on-screen rect, or a
+  hardcoded panel rectangle in a draw path.
+- Numbers: drag/resize update within one frame; persistence coalesces to at
+  most one write per 500 ms and on close; two open windows never share interior
+  area in gameplay.
+- Evidence: the RPG shop/inventory panels (`rpgPanel`) and `gui.window.*`
+  journal events in a pinned run; issue `issue-f671d8d149fd`.

@@ -373,6 +373,12 @@ reconciliation scan can recover missed file events but is not the normal
 reload loop. Record save-to-activation latency, compile time, script-phase
 time, and memory separately.
 
+A reload is per script. Scripts are keyed by `script_id`; unchanged scripts
+keep their VM, coroutine, callbacks, and memory across the swap, only added or
+changed scripts compile and restart, and removed scripts stop at the safe
+boundary. A rejected candidate leaves every active script and the canonical
+working store untouched.
+
 Required evidence: `luau.script.reloaded` or
 `code_editor.live_reload.applied` identifies old/new source hash, script,
 project revision, activation boundary, and measured save-to-activation
@@ -590,6 +596,58 @@ through the existing entity/actor replication owner.
 
 The linked implementation issue owns build/runtime status, sandbox validation results, and measured CPU, memory, instruction, call-rate, and latency envelopes. These records do not redefine the desired behavior or clamp authored gameplay values. Project and profile state remain owned by their existing systems.
 
+## v1 implementation contract (2026-12-10)
+
+This section records the concrete first implementation that realizes the target
+above. It does not reduce the target.
+
+- **Script documents.** A project script is a project-relative `.luau` file whose
+  manifest entry carries `script_id`, `context` (`server`/`client`), `kind`
+  (`world` or `editor_automation`), `api_version`, and `capabilities`. The
+  readable source may declare a binding selector with a leading
+  `-- @bind <selector>` line (`world`, `npc`, `npc:<match>`, `player`,
+  `object:<stable-id>`); the selector resolves to stable object identity, never
+  to a folder position. The manifest kind stays the schema-valid world/editor
+  pair so existing project revisions remain readable.
+- **Registry.** Every callable entry is declared once with `name`, `version`,
+  `context`, `capability`, `args`, `result`, `owner` (source path), `authority`,
+  `failure`, and `proof_event`. `config/luau/capabilities.json` is generated from
+  that declaration and is the source for editor completion and documentation.
+  The C++ dispatcher refuses any name absent from the declaration and emits
+  `luau.api.denied`.
+- **Lifecycle.** On authoritative session start the host reads the current
+  project's working scripts, verifies hashes, compiles each candidate, and loads
+  in manifest order. A failed candidate is skipped or, for a reload, leaves the
+  previous script active. `onWorldLoad` runs on load and `onWorldUnload` on stop.
+  A world with no scripts still plays.
+- **Scheduler.** The server script phase runs at the end of the authoritative
+  world step, before replication. Scripts register `on_tick`/`on_interact`/
+  `on_attack` callbacks or run a coroutine; `wait(seconds)` yields a whole number
+  of 60 Hz ticks. The phase has a wall budget and per-call safepoints; exceeding
+  either emits `luau.tick.budget_exceeded` and disables only that script.
+- **Ops.** API calls execute in script call order inside the script phase and
+  dispatch to the existing engine owner. No script writes a gameplay container
+  that the gameplay owners are iterating.
+- **Diagnostics.** The chunk name is the project-relative script path, so
+  compile and runtime messages carry `path:line`. The terminal and the editor
+  output pane show the same message plus `script_id`, `source_hash`, and phase.
+- **External edits.** A bounded reconciliation scan (100 ms) over
+  `working/scripts/*.luau` validates a changed file before it reaches the store;
+  a valid file updates the working copy and activates at the next tick, an
+  invalid file emits the rejection events and leaves the last-good script
+  active. Script edits never rebuild C++.
+- **Measurement.** `reload_latency_ms` is detection-to-activation;
+  `since_reload_ms` on the first behavior event after activation is
+  activation-to-first-effect. Both are reported with run, generation, and
+  source hash.
+
+Decision log (2026-12-10, issue `issue-5534074d9309`): implement the reviewed
+registry, fixed-tick server phase, client presentation context, group selector,
+readable project scripts, and bounded live reload as one vertical slice so the
+gravity-gun world and the existing-mode NPC script use the same API. Event-driven
+`ReadDirectoryChangesW` watching is a follow-up; the bounded scan is the
+reconciliation fallback named above.
+
 ## Review checklist
 
 - [ ] Read rpg.md §Scripting, rpg-vertical-plan.md slice 7, world-projects,
@@ -626,7 +684,108 @@ owners.
 The implementation issue owns phase order, current source paths, build and
 runtime status, unresolved API/security decisions, and measured reload latency.
 Every capability above remains part of this target independent of issue order.
+## Open decisions
+
+- Whether one source document declares both server and client sections, or a
+  project pairs server/client documents that share a revision and API registry.
+- The stable exact-object ID format. It must survive edits; content hashes are
+  revision integrity checks. Group targeting may additionally use stable tags
+  or kind IDs.
+- The account and distributed-storage design: key custody and recovery,
+  encryption, synchronization, and how ownership and authorization are proven.
+  Keep Luau isolated from keys and credentials; route persistence scopes and
+  currency semantics to the data-saving and real-world-value currency owners.
+- The project folder's canonical AppData path and external file-change
+  notification mechanism. Lua source remains portable UTF-8 text, and script
+  execution must not receive general filesystem access.
+- The measured one-second edit-to-visible-change metric. Define start at the
+  external save notification and end at `code_editor.live_reload.applied` plus
+  the first behavior-specific runtime event for that revision; report both
+  intervals so validation and visible effect latency are distinguishable.
+- The generator input and ownership for each project's readable behavior spec:
+  which requirements are creator-authored, which are inferred from assets or
+  scripts, and how generated good/bad events are reviewed before they become
+  acceptance criteria.
+
 ## Decision log
+
+### 2026-12-10 — Luau is a general engine-composition language
+
+Decision: Luau is intended to compose any reviewed engine capability into
+many kinds of experiences, including modes such as chess that do not exist yet.
+The target is a small set of strong, atomic engine operations that creators can
+combine, rather than a separate C++ implementation for each authored game.
+Scripts in an enabled world start automatically and keep running until stopped,
+paused, disabled, failed, or unloaded. Runtime proof uses the existing
+`events.jsonl` system and the bounded good/bad event contract in this spec.
+
+The project starts as a simple editable world with a large flat floor, spawn
+point, starter actor, object hierarchy, script folder, useful templates, and
+reusable sample assets. One script can target many matching objects (for
+example, all hostile NPCs), while exact references select one object and
+selectors match groups by stable tags or IDs. References resolve by project
+identity rather than relative folder depth. Object identity must remain stable
+when object data changes; content hashes verify a revision's bytes and are not
+by themselves a suitable mutable-object identity. The concrete ID format
+remains open for owner review.
+
+Project files should begin as human-readable files under the user's AppData
+project directory and remain editable in-game or in an external editor. Saving
+a Lua file updates the active project and applies valid behavior in the running
+world without compiling C++. Asset edits use the same project history model,
+with hash comparison, recoverable backups, and revision diffs. Luau may compose
+NPC behavior, part spawning, animation, physics settings, and available
+movement modes through their owning engine APIs; missing generic operations are
+added once to their existing owners. Creator-authored behavior may later be
+reviewed and frozen into C++, but that is a separate source-conversion step.
+
+For networking, shared source may define server-authoritative behavior and
+client-local presentation, but each execution context receives only its
+declared capabilities. Server scripts request shared changes through the same
+validated engine owners used by gameplay; accepted server state is replicated
+to clients by the existing network path. Client scripts can request local
+presentation such as fog and cannot directly write shared state. A server may
+request a client presentation action through an explicit validated message or
+replicated event; it does not execute code inside a client's VM. Whether one
+source file contains both context sections or the project uses paired files
+remains open. A capability is not exposed by arbitrary C++ symbol lookup: each
+reviewed registry entry declares its API name/version, context, capability,
+argument and result schema, owner, failure behavior, and proof event, and is
+used to generate the binding, docs, and completion.
+
+World projects and assets are intended to support three explicit persistence
+scopes: one game, a creator-defined group of games, or platform-wide. The user
+also wants a durable platform identity and distributed access to projects,
+assets, and account data, with strong protection for sensitive data. This is a
+product direction, not an approved cryptographic or storage design: key
+custody, recovery, encryption, synchronization, moderation, and server
+authority require review under the account, data-saving, distribution, and
+real-world-value currency specifications. Luau must not receive private keys,
+credentials, or general account authority. The editor's first error surface is
+the terminal; an in-game editor output pane and optional clickable tips should
+reuse the same diagnostics, source revision, and line information. Feedback
+submission is opt-in and must not send project contents or sensitive data
+without explicit review and user action.
+
+Every project should have a generated, human-readable behavior specification
+and event acceptance checklist. For example, a physics-toy project can state
+that interaction spawns a crate, pickup attaches it to the tool, throwing gives
+it velocity, and impacts damage the crate and targets; bounded runtime events
+prove each step. Valid script edits should become visible within one second;
+this is a measured target, not a current result. Agents should be able to read
+the project spec, source, event journal, and current revision to diagnose and
+iterate without guessing.
+
+Rationale: the user wants Lua to unlock new compositions such as chess and
+physics toys from reusable engine primitives, with shared scripts for groups,
+live external editing, portable readable projects, and event-based proof. This
+keeps native code as the owner of authoritative systems while making creator
+content broadly programmable.
+
+Evidence/context: user response recorded under the stable source reference
+`workmode:2026-12-10:luau-authoring-answers` (`ctx-92ce7638086f`); related trackers are
+`issue-5534074d9309` (Creator Studio/Luau) and `issue-f671d8d149fd` (RPG and
+live authoring). No implementation or runtime proof is claimed by this decision.
 
 ### 2026-12-08 — Creator contract: many-to-many bindings, coroutine waits, raw physics, separate programs
 
@@ -728,3 +887,16 @@ specification, not implementation or runtime proof.
   narrower staged RPG API list; security and numeric-budget choices remain
   tracked in the RPG issue. Context `ctx-1e88c5f7b76c`,
   `issue-f671d8d149fd`.
+- 2026-12-10 — A reload swaps scripts independently: scripts keyed by stable
+  `script_id` whose source hash, path, and manifest are unchanged keep their
+  VM, coroutine, callbacks, and memory; only added or changed scripts compile
+  and restart; removed scripts stop at the safe boundary. A rejected candidate
+  leaves every active script untouched. Rationale: a whole-project restart
+  destroyed long-running world state for an unrelated edit and made behavior
+  latency depend on project size. Good events: `luau.script.reloaded` for a
+  changed script (with `from_hash`/`to_hash`), `code_editor.live_reload.applied`
+  once per swap, and unchanged scripts emit no `luau.script.stopped` /
+  `luau.script.started`. Bad events: `code_editor.live_reload.rejected` with
+  the active hash preserved. Context `ctx-8269cdc29081`,
+  `issue-5534074d9309`; runtime proof clipped to generation 1172 followed in
+  the issue thread.

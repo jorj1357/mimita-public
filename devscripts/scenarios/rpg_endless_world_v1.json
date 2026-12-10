@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "id": "rpg_endless_world_v1",
+  "description": "R-RPG-RESPAWN-01: a solo RPG world stays in the active phase (no party-wipe restart), the player remains respawnable at the hub, and the authored shop interaction opens the shop window.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1138,
+    "visibility": "visible",
+    "visible_reason": "the shop interaction and window need a real client",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "gold_seed",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "50000"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "start",
+      "command": "agent.snapshot",
+      "args": [
+        "endless_start"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "map_settle",
+      "wait_seconds": 55
+    }
+  ],
+  "steps": [
+    {
+      "id": "t1",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "f1_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "f1_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "up"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "t2",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "f2_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "f2_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "up"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "t3",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "f3_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "f3_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "up"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "t4",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "f4_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "f4_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "up"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_shop_open",
+      "wait_for_event": "rpg.shop.open",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_interaction",
+      "wait_for_event": "interaction.activated",
+      "where": {
+        "label": "Open Shop"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_window",
+      "wait_for_event": "gui.window.opened",
+      "where": {
+        "window": "shop"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle_25s",
+      "wait_seconds": 25
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "endless_end"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "rpg.shop.open"
+    },
+    {
+      "type": "event_present",
+      "event": "interaction.activated",
+      "where": {
+        "label": "Open Shop"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "gui.window.opened",
+      "where": {
+        "window": "shop"
+      }
+    },
+    {
+      "type": "event_count_at_most",
+      "event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "maximum": 2
+    },
+    {
+      "type": "event_absent",
+      "event": "zombie_tower.attempt-started"
+    },
+    {
+      "type": "event_absent",
+      "event": "gui.window.overlap"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

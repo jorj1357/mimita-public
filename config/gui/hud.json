@@ -2,6 +2,12 @@
   "format": "mimita-gui-layout",
   "version": 3,
   "elements": {
+    "rpgPanel": {
+      "type": "panel",
+      "x": 24, "y": 240, "width": 470, "height": 420,
+      "visible": false,
+      "backgroundColor": [0.04, 0.05, 0.08, 0.92]
+    },
     "hudBg": {
       "type": "panel",
       "x": 830, "y": 9976, "width": 260, "height": 92,

@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "id": "rpg_shop_purchase_matrix_v1",
+  "description": "R-SHOP-TXN-01 regression: server-accepted purchases stay alive and idempotent across valid, duplicate, unaffordable, unknown, replayed request id, and rapid repeat; the buyer must receive and apply the server result.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1130,
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "gold_seed",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "50000"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "free_revolver",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "revolver",
+        "0"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "free_shotgun",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "shotgun",
+        "0"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "free_mace",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "mace",
+        "0"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "start",
+      "command": "agent.snapshot",
+      "args": [
+        "shop_matrix_start"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "steps": [
+    {
+      "id": "buy_valid",
+      "command": "rpg_buy",
+      "args": [
+        "spell_revolver"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_valid",
+      "wait_for_event": "rpg.shop.purchase.applied",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "buy_duplicate",
+      "command": "rpg_buy",
+      "args": [
+        "spell_revolver"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_duplicate",
+      "wait_for_event": "rpg.shop.purchase.rejected",
+      "where": {
+        "reason": "already owned"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "buy_unknown",
+      "command": "rpg_buy",
+      "args": [
+        "not_a_real_offer"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_unknown",
+      "wait_for_event": "rpg.shop.purchase.rejected",
+      "where": {
+        "reason": "unknown offer"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "gold_zero",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "0"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "buy_unaffordable",
+      "command": "rpg_buy",
+      "args": [
+        "spell_shotgun"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_unaffordable",
+      "wait_for_event": "rpg.shop.purchase.rejected",
+      "where": {
+        "reason": "insufficient gold"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "gold_restore",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "50000"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "replay_first",
+      "command": "rpg_buy",
+      "args": [
+        "mace",
+        "9001"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_replay_first",
+      "wait_for_event": "rpg.shop.purchase.applied",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "replay_second",
+      "command": "rpg_buy",
+      "args": [
+        "mace",
+        "9001"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_replay",
+      "wait_for_event": "rpg.shop.purchase.replayed",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "rapid_remove",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "swordsword",
+        "0"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "rapid_first",
+      "command": "rpg_buy",
+      "args": [
+        "iron_sword"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "rapid_second",
+      "command": "rpg_buy",
+      "args": [
+        "iron_sword"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "restore_shotgun",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "shotgun",
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "restore_revolver",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "revolver",
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "restore_mace",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "mace",
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "restore_sword",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "swordsword",
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "restore_gold",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "50000"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "shop_matrix_end"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.applied"
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.rejected",
+      "where": {
+        "reason": "already owned"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.rejected",
+      "where": {
+        "reason": "unknown offer"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.rejected",
+      "where": {
+        "reason": "insufficient gold"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.replayed"
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase",
+      "where": {
+        "success": true
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.profile.sync.applied"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

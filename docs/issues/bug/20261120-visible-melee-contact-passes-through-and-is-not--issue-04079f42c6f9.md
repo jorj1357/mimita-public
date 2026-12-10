@@ -268,3 +268,91 @@ A bounded independent review was queued as wake wake-4cb56634cb5b after 1798 com
 ### 2026-12-08T17:36:15.521Z — build-observability-passive
 
 A bounded independent review was queued as wake wake-160d5348ada4 after 1804 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-08T18:13:09.019Z — observe-next-dll-1221
+
+A bounded independent review was queued as wake wake-18bc246284c8 after 1807 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-08T18:29:41.978Z — observe-next-dll-1221
+
+A bounded independent review was queued as wake wake-1aa71415df78 after 1812 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-08T21:03:57.339Z — root
+
+A bounded independent review was queued as wake wake-8dfd32beee37 after 1815 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T01:14:18.762Z — rpg-shop-build-observer
+
+A bounded independent review was queued as wake wake-2c10eb83b38a after 1816 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T01:44:24.300Z — daily-review-20261209
+
+A bounded independent review was queued as wake wake-a56c84bdaccc after 1821 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T02:19:40.468Z — server-preset-gui
+
+A bounded independent review was queued as wake wake-da52c3aa07c2 after 1825 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T02:35:41.732Z — root_build_observability
+
+A bounded independent review was queued as wake wake-ba529037f6f1 after 1830 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T02:57:28.278Z — server-preset-gui
+
+A bounded independent review was queued as wake wake-33055ad4ac3d after 1835 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T05:47:11.417Z — automatic-issue-context-routing
+
+A bounded independent review was queued as wake wake-5136c14035e7 after 1837 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T06:17:54.447Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-7e0297a47e0a after 1842 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-09T06:21:46.351Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Reviewer: issue-review-sweeper (bounded independent review, wake-7e0297a47e0a). Read-only: no source edits, build, run, close, or fix claim.
+
+Issue/readiness/proof: issue-04079f42c6f9 "Visible melee contact passes through and is not accepted" is in_review, readiness ready=true (10/10, missing=[]). Task melee-visible-contact is open, unowned (last owner melee-networking, heartbeat_timeout 2026-12-08T10:09:03Z), task evidence empty. Latest proof (brief, task-proof-e7f2c5710830, 2026-12-07) is result=unproven with empty run_id/journal/build/generation. Prior reviews: id2 (2026-11-20), id81 (2026-11-22), id659 (2026-11-29). The issue evidence text (inventory of 2026-12-07: only stale Rocket League run 20261207_220431, no melee proof) is now stale.
+
+Observed facts (new since the 2026-12-07 inventory; evidence-watch list at sweep time: processes=[]):
+1) Scan of logs/2026-12-08 and logs/2026-12-09 (548 events*.jsonl files, ~8.39 GB scanned) found melee claim traffic in incidental RPG-Grasslands runs, all on EXE build 2026-12-06T19:03:00.569282Z:932e6f5d...: gen1116 run20261208_134219, gen1118 run20261208_135321, gen1123 run20261208_170133, gen1127 run20261209_011345. No melee_tdm_ai_v1/dust2cyberiav4 scenario run and no PvP melee run in Dec 8-9 run.json files. Clean-ownership counts (parsed fields.contact_id, client claims vs server decisions):
+ - 170133 (gen1123): claims 20, client batches 20, server received 20, accepted 10, rejected 6, claim-only 4. Weapon swordsword, NPC targets 100008-100010, contact_source=blade_fallback.
+ - 135321 (gen1118): claims 1072, batches 1029/1028 received (+1 batch.rejected), accepted 48, rejected 15, claim-only 1009.
+ - 134219 (gen1116): claims 2236, batches 2147/2147, accepted 276, rejected 74, claim-only 1886.
+2) Exact partition in all three clean runs: every decided claim arrived in a batch whose server-side batch.received equipped_weapon='swordsword' (16/16, 63/63, 350/350 decided). Claim-only claims were in empty-equipped batches (1000 of 1009 in 135321; 1841 of 1886 in 134219) plus a sword-batch remainder (4, 8, 45 respectively) that exactly equals the number of claim-only claims sharing target+contact_tick with a decided claim. In 170133 the claim-only ids 3,6,7,12 share target+contact_tick with accepted ids 2,5,5,11. Rejections that are logged are reasoned (170133: reach/out_of_reach x5, bounds/invalid_contact_bounds x1; 134219 also eligibility/target_dead).
+3) Source correspondence (read-only): the generic melee handler is entered only when the server equipped definition is Swordsword+PhysicalContact (src/network/server-packet-handlers.cpp:1632-1642); otherwise the batch falls through to the SpyKnife path and returns at lines 1667-1671 with only a Debug warn, no structured decision. The sword-batch remainder matches the silent dedupe at lines 1115-1118 (same attacker target+contactTick already inserted after an accepted claim at line 1469 -> continue, no log).
+4) Damage/reconciliation exists but is not contact_id-joinable: in 170133, server.damage.applied source=physical_contact by the player (10 events) and client net.prediction.damage.confirmed/npc.damage are present, with health/damage sequences matching accepted claims (e.g. damage 3,15,22,32 to NPC 100008). However server.damage.applied carries no fields.contact_id (its correlation_id is the target id, e.g. "100008"), and none of the client damage/contact events except melee.client.contact_claim carry fields.contact_id. So the acceptance chain "contact_id ... missing from either side = fail" cannot be proven by id through damage/reconciliation.
+5) Latest run 20261209_011345 (gen1127) is not clean proof: server pid 6220 events (159 accepted/20 rejected, bloodtest_bat) are written into client-01/events-0002.jsonl with instance_id=client-01 (pid appears in neither run.json instance: client 3864, server 22696), server-01 retained segment has 54 accepted/0 rejected (swordsword), and intermediate segments are absent (server-01 events-0002..0004, client-01 events-0001 missing).
+
+Inference: The first divergence for claim-only contacts is after client claim/batch send and server batch receipt, before any decision — not scan, claim generation, transport, shape/reach, or occlusion (those log reasoned rejections when the generic handler is entered). Dominant mechanism in the long runs: server equipped_weapon empty at batch receipt, so the generic handler is never entered and the claim is silently dropped. Secondary mechanism: silent dedupe for duplicate target+contact_tick claims. Confidence high for the partition/mechanism (exact across three runs plus source lines); low for symptom attribution and for any eligible-agreement rate, because claim-only does not by itself prove an eligible damaging contact (eligibility was never evaluated on the empty-equipped path, duplicates may be correctly suppressed damage-wise, and no client visible-contact event is joined by contact_id in these incidental runs).
+
+Contrary evidence: When server equipped_weapon='swordsword', the chain works in these same journals (170133: 16/20 decided, accepted weapon/target match the claim, damage and prediction confirmation observed by sequence; 011345 server-01 segment: 54 accepted). So on current generations the defect is intermittent/state-dependent, not a continuous geometry failure — contrary to treating the November gen-905 "claim path not exercised" state as current.
+
+Uncertainty: Why equipped_weapon is empty for 959 (135321) / 1756 (134219) received batches (replication lag, legit unequip/switch, RPG ownership) is not determined by the reviewed fields; per-claim eligibility of claim-only contacts is unknown; client contact_tick is consistently ahead of the client tick in the long runs and was not investigated; no Mace/scenario or PvP sample exists in Dec 8-9 journals.
+
+Next discriminating check (bounded; owner should claim melee-visible-contact): (1) Run pinned melee_tdm_ai_v1 (Mace, dust2cyberiav4) on a current generation with correctly owned journals and report, per contact_id: claim sent, server equipped_weapon at receipt, decision. (2) Add bounded structured reasoned events for the two silent paths — dedupe continue (reason duplicate-contact, sibling contact_id) and generic-handler-not-entered fallthrough (reason equipped_weapon_empty/not_generic_melee, batch_id/contact_ids) — so every sent claim has an accepted-or-reasoned decision. (3) Put contact_id on server.damage.applied and client npc.damage/net.prediction.damage.confirmed (or document the sequence join), since acceptance requires the id chain. (4) Correlate empty-equipped batches with equip/replication events in the same window to separate lag from legit unequip. Success: scenario claim/accepted(Mace)/physical_contact/no-fall passes, every sent claim joined by contact_id through damage and reconciliation, plus a PvP sample with eligible count and matched rate vs >=99.99%. No fix or closure claimed here.

@@ -164,3 +164,27 @@ Occurrence, 2026-12-06T19:17:49Z, lane perf-gate under infra-evidence. A second 
 ### 2026-12-07T04:48:57.470Z — console-all-windows
 
 New recurrence 2026-12-07 ~04:45-04:48Z while attempting approved console-input build request build-request-8a7cf301874f: --request agent-build and --ensure-running each returned daemon/watchdog recovery failed; no control endpoint. .dev/state.json named daemon PID 30976/port 61538; process-snapshot at 04:46:42Z found no candidate checkout processes and did not find stale lock PIDs 12508/30976, but CIM was unavailable. Existing watcher PID 2000 started by recovery logged replacement daemons PID 8056, 5884, 5040 unresponsive to authenticated status, with ambiguous identity or active run/build preserving them; it verified stopping PID 5040. Latest dev-loop status still shows no runtime and 32 pending paths, so no build ran. Exact recovery logs: .dev/dev-loop-watch-2000.log, .dev/dev-loop-watch.log; state .dev/state.json; process evidence .dev/process-snapshots/process_snapshot_20261207_044642.json. Inference: recovery cannot establish a healthy daemon while process identity is ambiguous; root cause unknown because CIM and tasklist were unavailable. Suggested next check: use the existing host process snapshot/ownership evidence to classify every candidate PID before restart and expose the failing startup's stderr/authenticated status response; preserve current pending batch and shared run.
+
+## Agent suggestion
+
+### 2026-12-09T01:43:17.901Z — arm-jitter-live
+
+2026-12-09 recurrence while attempting visible Bloodtest run: python devscripts/dev-loop.py --request launch --launch-mode 61 --no-dashboard --json remained blocked with no active run; status later continued to report the stale daemon PID 4188/control port 58334. dev-loop.py --request stop returned [DEV CONTROL] unable to contact daemon. --ensure-running and dev-loop-watch.py --once --force-source-change did not restore authenticated status. Watcher log: 2026-12-09T01:40:23.695Z, daemon start failed for PID 29112: replacement did not answer authenticated status. Process snapshot 20261209_013949 reported zero relevant processes, but Toolhelp fallback could only report names/PIDs because CIM access was unavailable. Bloodtest isolated run 20261209_013203 loaded server/client, but client timed out at connect before gameplay; no current game process remains. This blocked the user's arm-jitter live reproduction. Next: reconcile state.json PID/control-port against actual checkout-owned processes, repair the one-daemon authenticated control endpoint, verify a fresh --status and successful visible Bloodtest launch; preserve unrelated runs. No daemon was confirmed healthy by this attempt.
+
+## Agent suggestion
+
+### 2026-12-09T02:19:57.076Z — cart-collision-dec08
+
+2026-12-09 recurrence linked from issue-87d8c9c7ffb1: approved build request build-request-c20d74e6d4e1 remains approved, no build attempt/generation started, because dev-loop daemon PID 28444 was gone and watchdog PID 17588 was gone. dev-loop.py --request agent-build --build-request ... returned daemon/watchdog recovery failed; restart through --ensure-running --no-dashboard attempted one replacement (PID 13412) but it failed authenticated status and was stopped by the watcher after three failed checks. Process snapshot at .dev/process-snapshots/process_snapshot_20261209_021906.json: zero checkout candidates; CIM unavailable, Toolhelp fallback; build/run both idle. New watcher attempt log .dev/dev-loop-watch-1960.log. No game pair was running or changed. Root source of this collision fix remains unbuilt until the same approved request reaches a working root dev-loop. This is another live occurrence of the already-open endpoint reliability issue, not a new issue.
+
+## Agent suggestion
+
+### 2026-12-09T02:53:41.206Z — server-preset-gui
+
+Observed 2026-12-09 UTC during community preset task: approved build-request-070532b9bc13 has not started because dev-loop.py --request agent-build and --ensure-running both returned daemon/watchdog recovery failed: no control endpoint. dev-loop --status reports lifecycle=starting, no active build/run, stale published generation 5. Lock PIDs 28032, 2064, 26992, 2000, 29612, 18108 were checked with Get-Process and none exist; no relevant MiMITA game process is running. Watch logs show repeated stale daemon/watcher recovery and ambiguous identity preservation. No resource-pressure evidence observed. Continuing with documented root dev-loop recovery before retrying the same approved request.
+
+## Agent suggestion
+
+### 2026-12-09T02:56:45.214Z — server-preset-gui
+
+Confirmed 2026-12-09T02:57Z: dev-loop command returned no build attempt; approved build-request-070532b9bc13 remains approved and build list shows none running. State file reports daemon_pid=22204 and control_port=62991, but authenticated localhost probe to 127.0.0.1:62991 fails before protocol exchange with PermissionError [WinError 10013] (socket access forbidden). Watcher has repeated daemon health=unresponsive/blocked and replacement did not answer authenticated status; .dev/last-dev-loop-exit.json reports dead pid 28032, exit code unavailable. No active MiMITA run was found. This execution environment currently blocks the root loop control socket, so approved build/runtime proof cannot proceed here; no compiler was invoked. Earlier failed starts left dead/stale lock PIDs. No CPU/RAM pressure sample collected.

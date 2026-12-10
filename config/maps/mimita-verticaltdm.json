@@ -56,30 +56,83 @@
       1.0,
       1.0
     ],
-    "ambient_intensity": 1.0,
+    "ambient_intensity": 1.6000001430511475,
     "cycle_seconds": 240.0,
     "day_intensity": 1.0,
     "daynight_enabled": false,
     "fog_color": [
-      0.699999988079071,
-      0.800000011920929,
-      1.0
+      0.0,
+      0.0,
+      0.0
     ],
-    "fog_density": 0.0020000000949949026,
-    "fog_density_mode": false,
-    "fog_enabled": false,
-    "fog_end_m": 600.0,
-    "fog_start_m": 80.0,
+    "fog_density": 0.07999997586011887,
+    "fog_density_mode": true,
+    "fog_enabled": true,
+    "fog_end_m": 130.0,
+    "fog_start_m": 10.0,
     "night_intensity": 0.25,
     "present": true,
     "rain_enabled": false,
-    "skybox_enabled": false,
-    "skybox_folder": "",
+    "skybox_enabled": true,
+    "skybox_folder": "blue",
     "start_hour": 12.0
   },
   "generate_whole_world": false,
   "generation_zones": [],
-  "glb_objects": [],
+  "glb_objects": [
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:482",
+      "instance_id": "",
+      "material": "",
+      "name": "Cube.499",
+      "position": [
+        356.3011169433594,
+        -56.93598556518555,
+        190.640380859375
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": true
+    },
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:114",
+      "instance_id": "",
+      "material": "",
+      "name": "Cube.134",
+      "position": [
+        416.0850524902344,
+        -37.245819091796875,
+        139.8492431640625
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": true
+    }
+  ],
   "interactions": [],
   "npc_presets": [],
   "vehicles": [],

@@ -384,20 +384,45 @@ same simulation every tick and the server is the arbiter.
   m/s cut in one snapshot with an identical server velocity. That is the
   reported beach-ball behavior.
 - Current contract: age-compensate the server state
-  (`serverPosition + serverVelocity * age + 0.5 g age^2`), leave velocity and
-  spin untouched, and correct position by a bounded 0.05 m per snapshot when
-  the error is 0.05-1.0 m. Snap pose + velocity only for a detected server
-  reset pose or an error over 1.0 m, and record `correction_mode`.
+  (`serverPosition + serverVelocity * age + 0.5 g age^2`), correct position by
+  a bounded 0.05 m per snapshot when the error is 0.05-1.0 m, and adopt the
+  authoritative server velocity/spin on the snapshot boundary when the
+  position error is <=1.0 m and the velocity or angular delta is >0.01. This
+  is a state reset, not a velocity spring: the client does not derive speed
+  from the snapshot rate. Snap pose + velocity for a detected server reset pose
+  or an error over 1.0 m, and record `correction_mode`, `velocity_adopted`,
+  `velocity_delta_mps` and `angular_delta_rps`.
 - Age is estimated from the measured inter-snapshot interval (half interval,
   capped at 50 ms), not from an assumed 60 Hz server tick. Proof run
   `20261207_205533` showed the old tick assumption pinning every sample at
   `snapshot_age_ms=100` because the server tick advanced at ~54 Hz, which
   created a false ~0.8 m extrapolation error. A server timestamp is the WAN
   follow-up; localhost freeplay is the current proof target.
+- A snapshot that arrives after a client main-thread freeze is **stale**, not a
+  contact phase. The client MUST reject a ball snapshot older than the measured
+  client/server tick offset plus a bounded age (0.5 s), record
+  `arena.ball.snapshot.stale`, and label a post-freeze catch-up as
+  `correction_mode=resync_stall` (distinct from `snap_divergence`). Rationale:
+  gen1158 handoff runs `20261210_010036`, `010056`, `010115` each froze for
+  3.7-4.7 s in a blocking main-thread file open
+  (`NtCreateFile -> CreateFileA -> _sopen_s -> fsopen -> basic_filebuf::open ->
+  basic_ifstream`), queued ~4 s of snapshots, drained them at one local tick,
+  and then snapped 4.281/4.339/5.665 m to the fresh snapshot while client and
+  server velocities were nearly identical (`-0.36,1.11` vs `-0.33,1.02`). A
+  missed contact cannot leave velocity identical while position jumps metres;
+  the server ball moved smoothly through the same window. The 1152 PASS run
+  `20261210_001949` had only the 1.58 s startup stall. The freeze is owned by
+  the host/game file-read path, not by the ball-contact delivery.
 - The client contact request sends a **delta velocity** (`after - before`),
   not the absolute after-velocity. The server validates ball proximity (5 m),
   delta size (<= 46 m/s), and same-contact dedupe, then adds the delta to its
-  ball. It must never assign the client's future absolute velocity.
+  ball. For a recent single-client freeplay contact whose request-time ball
+  position is within 0.75 m and whose before-velocity error is within 5 m/s,
+  the server MAY adopt the client's validated after-velocity instead of adding
+  the delta; it still never adopts the client pose. This was added on
+  2026-12-09 after the fresh run showed the server state already diverged by
+  more than 1 m before the delta was applied. Every request records
+  `adopted_client_velocity` and the fallback delta path remains for mismatch.
 - `arena.ball.handoff` is a 1 Hz sample; `arena.ball.soft_correct` is emitted
   only when a correction is applied (<= 4 Hz). Both carry snapshot age, error,
   correction mode, and client/server velocity.
@@ -881,7 +906,196 @@ linear+angular sleep. These already run inside the 120 Hz island; the
 - Do not use speed compensation or pose snapping to hide a contact defect.
 - Keep the creator-accepted controls and the current no-wheel-bounce decision.
 
+### 2026-12-09 recovery rules (creator-approved)
+
+#### R-RL-PROFILE-PARITY-01 — client and server use the same vehicle profile
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | single-client `rl_arena` free play and every RL test run | client mode/profile application; server vehicle spawn | - | 2026-12-09 |
+
+The client local car MUST resolve the same `vehicle_profile` as the server for the active gamemode
+before client prediction is compared with the server. `GamemodeRuntimeResolver::applyClient` applies
+the mode's `vehicleProfile`; the deterministic `rl_soccar` fallback remains only for missing bindings.
+Good events: `vehicle.profile.resolved` with the same `resolved_profile` on client and server, and
+`client.vehicle.profile.applied` when the mode is applied. Bad events: client resolves the fallback
+`rl_soccar` while the server resolves `rl_soccar_freeplay`, or any client/server profile mismatch in a
+pinned run. Acceptance: a fresh `rl_arena` run shows `rl_soccar_freeplay` on both sides before any
+ball or landing parity claim. Evidence/context: `ctx-23b023df2b46`; `issue-dbff2cfc9a6c`;
+`issue-76c1a6c2ff82`.
+
+#### R-RL-LANDING-EVIDENCE-01 — one landing event per fixed-tick touchdown
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | every RL vehicle landing | `src/vehicles/vehicle-system.cpp` landing detector | telemetry-gated detector | 2026-12-09 |
+
+Landing detection runs every fixed tick, not only on the 30-tick telemetry sample. A supported run of
+four real fixed ticks emits exactly one `vehicle.landing` for that airborne period; a subsequent
+unsupported tick re-arms it. Good events: rear-first, front-first, roof and flat landings each emit
+one event with `first_contact`, `impact_vz`, wheel mask and `settled_on_wheels`. Bad events: a landing
+that stays supported but emits zero events, duplicate events for one touchdown, or an event whose
+`first_contact`/wheel mask does not match the visible contact order. Acceptance: the three landing
+scenarios each emit one event on the pinned generation. Evidence/context: `issue-8dae6f73881c`.
+
+#### R-RL-BALL-CORRECTION-01 — every correction is attributable
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | client prediction and server authority for `arena-ball` | `src/network/multiplayer-physical-entities.cpp`; `src/network/server-packet-chat.cpp`; `src/vehicles/vehicle-system.cpp` | 4 Hz correction sample | 2026-12-09 |
+
+Every applied ball correction is recorded with local tick, server tick, request tick, correction mode,
+cause, contact/reset identity when present, client/server pose and velocity, correction size, render
+offset and visible step. The client sends every car-ball contact impulse, either immediately or as a
+bounded accumulated delta; the server dedupes by a mapped tick or contact identity, not by comparing
+the raw client tick to the server tick. A correction above 0.25 m without a recorded reset/goal reason
+is a bad event. Good events: one `arena.ball.soft_correct` row per applied correction (the existing
+event name is reused; the row now carries local tick, last interaction tick and cause), matching
+client/server contact counts, and the §14 `<1 cm / <0.05 m/s` normal-play delta. Bad events: a missing
+correction row, an unattributed >0.25 m step, a dropped sustained contact, or a dedupe that never fires
+across tick origins. Evidence/context: `ctx-e2a98978485b`, `ctx-acaa88771f13`; `issue-2beb0d13af90`.
+
+A stale-snapshot replay is a separate bad event from a contact divergence. When the client's main
+thread freezes, snapshots queue and are applied later in one frame; the resulting jump is not the server
+contact phase and MUST NOT be diagnosed as one. The client rejects snapshots older than the measured
+client/server offset plus 0.5 s, emits `arena.ball.snapshot.stale` with the rejected age, and records a
+post-freeze catch-up as `resync_stall`. A `resync_stall` is still a visible jump and remains a bad event;
+it is attributable to the freeze, not to ball authority. The freeze itself is fixed at its file-read
+owner. Gen1158 evidence: `20261210_010036`, `010056`, `010115` (3.7-4.7 s stall, then a 4-5 m
+`snap_divergence` with matching velocities).
+
+#### R-RL-WALL-SEAM-01 — seam contact exposes its real surface source
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | `rl_arena` shell/authored-block/ceiling seams | wheel ray/contact owner; map collision geometry | - | 2026-12-09 |
+
+Every wall/ceiling wheel contact used for adhesion or grounded state records the surface source
+(`glb` or authored block), solid id, triangle, normal, normal step, ray distance, suspension load and
+the first loss tick. Adhesion still requires a current real wheel ray contact; a seam is fixed at the
+geometry/normal owner, never by increasing the extra-reach envelope or sticky force. The
+authored-block/GLB seam at y=+42 is normal-aligned (`normal_dot 0.9991`) and keeps 1-4 current wheel
+contacts in `rocket_wall_seam_block_v1`; the remaining `wall_extra_reach` use (factor up to 1.41)
+belongs to the wheel-hub-to-shell distance and the GLB bow, not to the seam. Do not remove or reduce the
+envelope as a seam fix; the seam owner is the visual block/shell boundary and the GLB shell collision
+face. Good events:
+`vehicle.wall.seam` with a real source and 10+ grounded wall samples across the seam; `vehicle.special_case`
+for every extended-reach, sweep-recovery or containment activation. Bad events: a stick row with zero
+current wheel contacts, a seam loss with no ray miss or normal step, or a hidden envelope use with no
+special-case row. Evidence/context: `ctx-e2a98978485b`; `issue-3a955ae11568`.
+
+#### R-RL-BALL-TRAIL-01 — always-on 10-tick ball trail
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | `rl_arena` free play presentation | ball render owner | - | 2026-12-09 |
+
+The arena ball draws its last 10 fixed-tick positions, always on in free play, with opacity linearly
+decreasing from 0.5 at the newest sample to 0.0 at the oldest. The trail uses a fixed-size history and
+must not allocate per render frame. Good events: `arena.ball.trail` at 1 Hz with sample count, alpha
+start/end and the current speed; a static framebuffer shows 10 readable samples. Bad events: a
+render-frame history, per-frame allocation, alpha outside 0.5→0.0, or a trail that hides the ball.
+Evidence/context: `ctx-e2a98978485b`; creator approval 2026-12-09 (10 physics ticks, 0.5→0).
+
+#### R-RL-CAMERA-NEAR-BALL-01 — ball-cam near-ball framing
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | seated RL ball cam | `src/engine/engine-tick-camera.cpp`; `config/cameras/vehicle-camera.json` | - | 2026-12-09 |
+
+When ball cam sees the ball, the configured `ballCam.pitchDeg` base (creator-selected -7) is applied
+and a bounded extra downward pitch increases smoothly as the ball gets close, so the car stays in the
+bottom third and the ball toward the top third. All distance, height, pitch, FOV, near-ball distance,
+falloff, extra pitch and response values are live JSON fields. `vehicle.camera.state` reports the
+configured pitch, target pitch, extra pitch, ball distance and car screen margin. Good events: a live
+edit changes the next camera update; near-ball framing keeps the car visible and the ball readable.
+Bad events: the configured pitch ignored while the ball is visible, a hardcoded angle, or the car
+leaving the frame. Evidence/context: `ctx-e2a98978485b`; creator approval 2026-12-09.
+
+#### R-RL-ARENA-BOOSTPAD-ALPHA-01 — boost pads and car boost have separate alpha owners
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | `rl_arena` boost pads and car boost flame | map `boost_pads`; `config/effects/vehicle-boost.json` | - | 2026-12-09 |
+
+Arena boost pads use a map-owned `alpha` (creator-selected 0.3, clamped 0..1, default 0.3) and are
+drawn translucent. The car boost flame uses its own `config/effects/vehicle-boost.json` alpha
+(creator-selected 0.2). The two values are independent and both live-reload. Good events: a pad JSON
+edit changes the next rendered frame; the car flame keeps its own value. Bad events: changing the car
+effect to fix the pads, an opaque pad after the edit, or a pad alpha outside 0..1.
+Evidence/context: `ctx-667268510dd9`, `ctx-e2a98978485b`; creator approval 2026-12-09.
+
 ### Decision log
+
+- **2026-12-10 — Profile parity at spawn is proven harmless; no packet field.**
+  Decision: keep the deterministic `rl_soccar` fallback only for the short
+  pre-mode spawn window and do not add a mode field to Welcome/Join packets.
+  Rationale: gen1159 run `20261210_023305` resolved the client fallback at
+  6.140 s, applied `rl_soccar_freeplay` at 6.912 s, and the first throttle input
+  was at 8.489 s (first input at 6.115 s was neutral). No local prediction with
+  driver input used the fallback profile, and the server had resolved
+  `rl_soccar_freeplay` from 2.874 s. The remaining window is a stationary spawn
+  with no ball contact. Evidence/context: `ctx-93de6f53d168`;
+  `issue-76c1a6c2ff82`. Rejected alternative: a Welcome/Join mode field, which
+  would cost a protocol/header fanout for no observed behavior change.
+
+- **2026-12-10 — The gen1158 ball snap is a client-freeze/stale-snapshot
+  replay, not a missing contact phase.**
+  Decision: fix the blocking main-thread file open and reject stale ball
+  snapshots by age before considering a server ball-contact event. Rationale:
+  runs `20261210_010036`, `010056`, `010115` each froze 3.7-4.7 s in
+  `basic_ifstream::open`, applied queued `server_tick` 608-640 snapshots at
+  `local_tick` 868-880 with `snapshot_age_ms=0.5`, then snapped 4.281/4.339/
+  5.665 m to the fresh snapshot while client/server velocities matched
+  (`-0.36,1.11` vs `-0.33,1.02`). The server ball moved smoothly through the
+  window. A contact event cannot explain identical velocity with a metre-scale
+  position jump and would still require the same jump when the client resumes.
+  The 1152 PASS run `20261210_001949` had only the 1.58 s startup stall.
+  Evidence/context: `ctx-93de6f53d168`; `issue-2beb0d13af90`.
+  Gen1159 proof: five consecutive handoff runs `20261210_023305`, `023402`,
+  `023426`, `023452`, `023516` all have 0 `snap_divergence`, 0 visible step and
+  0 stale-snapshot rows; the 1 Hz handoff p95 is 0.0435-0.0455 m. Car-hit
+  `20261210_023539` is also 0 snaps. The remaining 1.5-2.6 s stalls are
+  startup-only map/render loads, not the mid-run command-file freeze.
+  Rejected alternatives: a reliable ball-contact event (does not fix a freeze
+  and costs a ~192-source packet-header fanout); a larger position cap or more
+  smoothing (hides a bad state and violates the guardrail).
+
+- **2026-12-09 — Velocity/spin reset on the ball snapshot boundary.**
+  Decision: the position correction stays bounded and smoothed, but when the
+  position error is <=1.0 m (the snap threshold) and the server velocity or
+  angular velocity differs by >0.01, the client adopts the server velocity/spin
+  on that snapshot. This is a reset, not a spring; it is recorded as
+  `velocity_adopted`. Rationale: handoff run `20261209_233446` showed the
+  server ball rolling at (-0.39,1.21) while the client kept (0.25,0.86) after
+  the position snap, growing a 5.481 m visible step even though both had floor
+  contact. Position-only reconciliation fixed the pose but left the rolling
+  state wrong. Evidence/context: `ctx-23b023df2b46`; `issue-2beb0d13af90`.
+  Agreed by: creator (approved ball contact/rolling fix).
+
+- **2026-12-09 — Validated client after-velocity adoption.**
+  Decision: when a recent freeplay client contact request has a request-time
+  ball position within 0.75 m and a before-velocity error within 5 m/s, the
+  server adopts the client's after-velocity instead of adding a delta to an
+  already-diverged server state. The server never adopts the client pose; the
+  delta path remains the fallback and every row records
+  `adopted_client_velocity`. Rationale: fresh run `20261209_231249` showed
+  server before-state errors up to 2.38 m/s and four >1 m snaps; adding a delta
+  to a different trajectory preserved the gap. Evidence/context:
+  `ctx-23b023df2b46`; `issue-2beb0d13af90`; `issue-76c1a6c2ff82`.
+  Agreed by: creator (approved handoff end to end).
+
+- **2026-12-09 — Recovery values and owners approved.**
+  Decision: apply the mode's vehicle profile on the client; move landing detection off the 30-tick
+  telemetry gate; record every ball correction and send every contact impulse; add seam source
+  evidence and fix the geometry/normal owner instead of increasing adhesion; set the front/rear wheel
+  hub Y to 0.36/0.38 via `config/vehicles/octane_rl.json`; set arena boost pads alpha 0.3 and car boost
+  flame alpha 0.2; make the ball-cam base -7 and add near-ball downward pitch/framing through
+  `config/cameras/vehicle-camera.json`; add a 10-physics-tick ball trail from alpha 0.5 to 0.0.
+  Rationale: the creator approved the recovery handoff and asked that the values be JSON-editable so
+  they or an AI can tune them live. Evidence/context: `ctx-23b023df2b46`; creator approval in the
+  2026-12-09 implementation session; `issue-76c1a6c2ff82`.
+  Agreed by: creator.
 
 - **2026-12-08 — Flip availability indicator follows the actual window.**
 

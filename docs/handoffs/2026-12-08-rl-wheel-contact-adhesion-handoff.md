@@ -5,14 +5,19 @@
 - Task: `rl-car-contact-first` (P0), owner `rl-contact-plan`, issue
   `issue-76c1a6c2ff82`, bug `issue-3a955ae11568`.
 - Rule: `R-RL-WHEEL-ADHESION-01` in `docs/specs/vehicles/rl-freeplay-1to1.md`.
-- **Published and proven on generation 1124**: zero-contact wall/ceiling
-  adhesion removed; every `vehicle.stick` row is now `source=wheel` with real
-  wheel contacts; F prompt hidden by default with F entry/exit working.
-- **Implemented but NOT yet published/proven**: bounded wall/ceiling contact
-  envelope (`kWallContactExtraReachM = 0.20f`) in `rlParityWheels`, and the
-  test-only `va_pose` command. Request `build-request-eef4b8b31996` is approved
-  and waiting behind another agent's approved request
-  `build-request-1a09a13b2dbc` (`existing-server-join`).
+- **Published and proven on generation 1127**:
+  - zero-contact wall/ceiling adhesion removed (gen1124), every
+    `vehicle.stick` row `source=wheel` with real contacts;
+  - F prompt hidden by default with F entry/exit working (gen1124
+    `rocket_seat_policy_v1` PASS);
+  - bounded wall/ceiling contact envelope closes the wall climb
+    (`rocket_wall_climb_speed_v1` run `20261209_011322` **PASS** on gen1127).
+- **Implemented but proof open**: `va_pose` (client-local; the roof drop's
+  orientation did not survive the server state) and the two landing scenarios.
+- **Known bug blocking landing proof**: `vehicle.landing` detection runs inside
+  the 30-tick telemetry gate, so a quick settle misses the event; filed as
+  `issue-8dae6f73881c`. Runs `20261209_011347` (rear) and `20261209_011358`
+  (roof) failed only/also on `vehicle.landing` count 0.
 
 ## Evidence
 
@@ -44,28 +49,39 @@
 - `build-request-07a5486cb4df`: failed at `codegen:packet_registry_codegen.py`
   (another agent's stale packet registry). The owner regenerated it; `--check`
   now reports `ok packets=86`.
-- `build-request-eef4b8b31996`: approved, proposed, waiting for the build lane.
+- `build-request-936ae68d8a10` (after freeing the lane and regenerating the
+  ledger) got past manifest/codegen and compiled the vehicle files, but failed
+  on the committed ambiguous `publishProfileSnapshot` in
+  `src/terminal/rpg-profile-commands.cpp`. I applied the minimal self-repair
+  (move it out of the anonymous namespace), queued note `6a5f5691cce9`, and
+  signalled the owner.
+- `build-request-f9bb2af6762e` then published **generation 1127** (21:15:48Z).
+  `changed_sources` lists only the RPG repair, but the DLL contains
+  `va_pose`/`extended_reach`/`vehicle.pose.test`, so the vehicle changes are in
+  the artifact (built from cache in the prior attempt).
+- The user committed the tree as `efe18126` while this work was in progress;
+  the vehicle changes and the corrected profile comment are in that commit.
+- Build-note chronology, second batch: the notes were queued after the
+  compiler inputs were saved (gate miss, recorded in `issue-531c4ea6bf3b`);
+  each failed attempt consumed them and they were re-queued
+  (`0190c8672287`/`dd5b9229f202`, `1cd53c5dbbc8`/`0e68e35ee553`,
+  `9941051ae734`/`6caf76956da8`, `d72c36be18d2`/`c6bc55362e6d`).
 - Build notes are re-queued for it (`1cd53c5dbbc8`, `0e68e35ee553`). The second
   batch's notes were queued after the source saves (gate miss, recorded in
   `issue-531c4ea6bf3b`).
 
 ## Next steps
 
-1. Wait for `build-request-1a09a13b2dbc` to reach a terminal state; then submit
-   `build-request-eef4b8b31996` with
-   `dev-loop.py --request agent-build --build-request build-request-eef4b8b31996`.
-2. On publish, run visible:
-   `python devscripts/rl-regression.py --run --only rocket_wall_climb_speed_v1,rocket_landing_rear_wheels_v1,rocket_landing_roof_v1`
-   and record journals. Wall climb must reach >=10 `wall_grounded` samples with
-   every stick row real contact; rear-wheel must settle on wheels; roof must
-   rest on the roof with no edge rest.
-3. If `va_pose` is corrected by the server (client-local pose), move the pose
-   command to the server-authoritative handler in
-   `src/network/server-packet-chat.cpp` (currently owned by `rpg-rewards-shop`).
+1. Fix `issue-8dae6f73881c`: move landing detection out of the 30-tick
+   telemetry gate (per-tick supported-run debounce), then re-run the three
+   landing scenarios.
+2. Make the pose authoritative (server handler in
+   `src/network/server-packet-chat.cpp`, owned by `rpg-rewards-shop`) or accept
+   that `va_pose` is client-local and cannot prove roof rest.
+3. Update the gold baseline with the gen1127 wall PASS and the landing results.
 4. Proper follow-up: fix the `rl_arena` wall collision shell so the wall is
    vertical over the driving band; remove the envelope once the shell is fixed.
 5. Boost effect alpha 0.25 needs the creator's visible review.
-6. Update the gold baseline after the wall and landing scenarios pass.
 
 ## Ownership / leases
 

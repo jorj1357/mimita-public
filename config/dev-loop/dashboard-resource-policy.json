@@ -1,6 +1,14 @@
 {
-  "version": 1,
-  "cpu_limit_percent_whole_host": 1.0,
+  "version": 2,
+  "cpu_target_mean_percent_whole_host": 1.0,
+  "memory_regression_limit_mb": 200,
   "status_refresh_quiet_seconds": 2.0,
+  "status_refresh_idle_seconds": 15.0,
+  "process_scan_idle_seconds": 15.0,
+  "suite_scan_active_seconds": 5.0,
+  "suite_scan_idle_seconds": 30.0,
+  "ui_refresh_active_seconds": 1.0,
+  "ui_refresh_idle_seconds": 5.0,
+  "activity_awake_seconds": 15.0,
   "dashboard_event_queue_capacity": 256
 }

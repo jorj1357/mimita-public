@@ -95,3 +95,46 @@ Message: `msg-e26e9bfc020e` (message)
 Subject: Your note was consumed by the RL build attempt
 
 Coordinator request 510 is now superseded as stale_no_update, no build attempt/generation assigned. Its pending build note 20ef0cc20bab was nevertheless consumed into game-dll-20261207T202924491202Z-66e9f3, request 511 for RL P0-P6. This attempt also consumed the RL note; its requested paths do not include src/game/game-input-module.cpp. Please do not treat this build as proof your console behavior works, and do not start another build from the superseded permit. Please update issue-433863e8495b with whether you intend to resume/park and, if resuming, use a fresh approved request and note. I asked the RL owner to audit the published changed_sources and note attribution; no process was controlled.
+
+## User context
+
+### 2026-12-09T21:19:51.306Z — console-all-windows
+
+<!-- user-context:ctx-1337e6635c86 -->
+Context: `ctx-1337e6635c86`
+Source reference: `codex-workmode:session-17305984860d:user-turn-2026-12-09-deterministic-recurrence-script`
+
+> can u test it and like how do we get events.jsonl for this somehow\nand mkae it \na script not  ai might or might not do it but its liek required that it checks\nalmost liek word match almost\nor \nidk
+
+## User context
+
+### 2026-12-09T21:21:26.109Z — opencode
+
+<!-- user-context:ctx-9cf2c9d8a0a6 -->
+Context: `ctx-9cf2c9d8a0a6`
+Source reference: `ses_da351421fffeWW4JdpIz5MXlld:msg_25caebeb4001jkeibOYx7P585l`
+
+> You are a subagent spawned by another session.
+> You are a read-only build watcher for MiMITA in C:\mimita-v9. Do NOT edit files, do NOT start any build, do NOT run compilers, do NOT start a second dev-loop.
+> 
+> Watch exactly this in-progress game-DLL build attempt until it reaches a terminal state (ready/published, failed, superseded, or cancelled):
+> - build attempt: game-dll-20261209T211804579900Z-cf9db1
+> - expected generation: 1139
+> - source_generation: 64
+> 
+> How to observe (read-only, retry on transient PermissionError / database locked — the builder writes progress.json and the coord DB concurrently):
+> - `python devscripts/dev-loop.py --status` from C:\mimita-v9
+> - read `build/game/current.json` (generation, status) and `build/game/progress.json` if readable
+> - look for the attempt summary under `.dev/build-timings/` matching cf9db1, and its `game-generation.ready.postmortem` if present
+> 
+> Poll with reasonable spacing (the build may take several minutes; use shell sleeps between checks). Stop as soon as the attempt is terminal. Do not poll forever: if ~25 minutes pass without a terminal state, report that as timeout with last observed state.
+> 
+> Return a concise report containing:
+> - build attempt id, final generation (or none), final status
+> - compile/link seconds if reported
+> - first compile or link error verbatim (first error only, with file/line if given), or "no error"
+> - postmortem path if any
+> - whether build/game/current.json changed_sources includes src/game/game-input-module.cpp
+> - elapsed wall time you observed
+> 
+> This is issue-433863e8495b (console in every window, R-INPUT-CONSOLE-01) verification. The parent agent will run a live Main Menu console test after this build publishes. Your report is the wake event.

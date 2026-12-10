@@ -64,6 +64,16 @@ struct VehicleCameraSettings
     float ballCamMinCarDistanceM = 1.40f;
     bool ballCamKeepCarInView = true;
     float ballCamMinCarScreenMargin = 0.12f;
+    // R-RL-CAMERA-NEAR-BALL-01: close-ball framing. The configured base pitch
+    // is respected and a bounded extra downward pitch blends in as the ball
+    // gets close, so the car stays in the bottom third and the ball toward the
+    // top third. All values are live JSON.
+    float ballCamNearDistanceM = 4.0f;
+    float ballCamNearFalloffM = 2.0f;
+    float ballCamNearExtraPitchDeg = -18.0f;
+    float ballCamNearResponsePerSec = 8.0f;
+    float ballCamCarBottomFraction = 0.33f;
+    float ballCamBallTopFraction = 0.33f;
     float minCarDistanceM = 1.40f;
     float collisionPushbackM = 0.30f;
     float collisionMinDistanceM = 0.90f;
@@ -210,6 +220,21 @@ const VehicleCameraSettings& vehicleCameraSettings()
                         "keepCarInView", settings.ballCamKeepCarInView);
                     settings.ballCamMinCarScreenMargin = ballCam.value(
                         "minCarScreenMargin", settings.ballCamMinCarScreenMargin);
+                    settings.ballCamNearDistanceM = ballCam.value(
+                        "nearBallDistanceM", settings.ballCamNearDistanceM);
+                    settings.ballCamNearFalloffM = ballCam.value(
+                        "nearBallFalloffM", settings.ballCamNearFalloffM);
+                    settings.ballCamNearExtraPitchDeg = ballCam.value(
+                        "nearBallExtraPitchDeg",
+                        settings.ballCamNearExtraPitchDeg);
+                    settings.ballCamNearResponsePerSec = ballCam.value(
+                        "nearBallResponsePerSec",
+                        settings.ballCamNearResponsePerSec);
+                    settings.ballCamCarBottomFraction = ballCam.value(
+                        "carBottomFraction",
+                        settings.ballCamCarBottomFraction);
+                    settings.ballCamBallTopFraction = ballCam.value(
+                        "ballTopFraction", settings.ballCamBallTopFraction);
                 }
             }
         }
@@ -1369,6 +1394,10 @@ void engineTickCamera(Engine& engine, float dt)
             bool cameraSupported = false;
             float carPitchDeg = 0.0f;
             float airPitchAppliedDeg = 0.0f;
+            float ballCamTargetPitchDeg = 0.0f;
+            float ballCamExtraPitchDeg = 0.0f;
+            float ballDistanceM = 0.0f;
+            float carScreenMargin = 0.0f;
             glm::vec3 carForwardAxis(1.0f, 0.0f, 0.0f);
             if (localVehicle)
             {
@@ -1500,18 +1529,37 @@ void engineTickCamera(Engine& engine, float dt)
                             physicalEntityRenderPosition(*ball);
                         const glm::vec3 toBall = ballPosition - target;
                         const float length = glm::length(toBall);
+                        ballDistanceM = length;
                         if (length > 0.01f) {
                             targetYaw = glm::degrees(
                                 std::atan2(toBall.y, toBall.x));
-                            targetPitch = glm::degrees(
+                            const float lookAtPitch = glm::degrees(
                                 std::asin(std::clamp(toBall.z / length,
                                                      -0.99f, 0.99f)));
+                            // R-RL-CAMERA-NEAR-BALL-01: respect the
+                            // configured base pitch and add a bounded
+                            // downward bias as the ball gets close. This
+                            // keeps the car in the bottom third and the ball
+                            // toward the top third instead of centering both.
+                            const float falloff =
+                                std::max(cam.ballCamNearFalloffM, 0.01f);
+                            const float nearT = std::clamp(
+                                (cam.ballCamNearDistanceM + falloff - length) /
+                                    falloff,
+                                0.0f, 1.0f);
+                            ballCamExtraPitchDeg =
+                                nearT * cam.ballCamNearExtraPitchDeg;
+                            targetPitch = lookAtPitch + cam.ballCamPitchDeg +
+                                          ballCamExtraPitchDeg;
                             // Keep the chassis in the lower frame when the
                             // ball is directly below; a full -90 pitch hides
                             // the car and ruins dribble/flip-reset reads.
                             targetPitch = std::clamp(targetPitch,
-                                                     -60.0f, 75.0f);
-                            rate = ballCamRate;
+                                                     -75.0f, 75.0f);
+                            ballCamTargetPitchDeg = targetPitch;
+                            rate = std::max(
+                                ballCamRate,
+                                cam.ballCamNearResponsePerSec * nearT);
                         }
                     } else {
                         // Never freeze: if the ball is not replicated yet, follow
@@ -1791,6 +1839,20 @@ void engineTickCamera(Engine& engine, float dt)
                             glm::clamp(glm::dot(frontNow, frontBefore),
                                        -1.0f, 1.0f))) /
                             sCameraStateTimer;
+                        // Vertical screen margin of the car (0 at the frame
+                        // edge, 1 at the centre). This is the evidence the
+                        // creator asked for when tuning ball-cam framing.
+                        const glm::vec3 toCar = target - camera.pos;
+                        const float carDepth = glm::dot(toCar, camera.front);
+                        if (carDepth > 0.01f)
+                        {
+                            const float halfFov = glm::radians(
+                                std::max(camera.fov, 10.0f) * 0.5f);
+                            const float ndcY =
+                                (glm::dot(toCar, camera.up) / carDepth) /
+                                std::max(std::tan(halfFov), 1e-4f);
+                            carScreenMargin = 1.0f - std::fabs(ndcY);
+                        }
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Gui,
                             StructuredLevel::Important,
@@ -1805,6 +1867,15 @@ void engineTickCamera(Engine& engine, float dt)
                               glm::length(camera.pos - target)},
                              {"configured_distance_m", activeDistance},
                              {"configured_height_m", activeHeight},
+                             {"configured_pitch_deg",
+                              ballCam ? vehicleCam.ballCamPitchDeg
+                                      : vehicleCam.pitchDeg},
+                             {"ball_cam_target_pitch_deg",
+                              ballCamTargetPitchDeg},
+                             {"ball_cam_extra_pitch_deg",
+                              ballCamExtraPitchDeg},
+                             {"ball_distance_m", ballDistanceM},
+                             {"car_screen_margin", carScreenMargin},
                              {"min_car_distance_m", activeMinCarDistance},
                              {"collision_pushback_m",
                               vehicleCam.collisionPushbackM},

@@ -11,8 +11,10 @@
 #include "game/resident-state-module.h"
 #include "engine/engine.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include "terminal/terminal-state.h"
+#include "devtools/terminal.h"
 #include "input/input-router.h"
 #include <cstdio>
 #include <vector>
@@ -35,6 +37,10 @@
 #include "replay/replay-factory.h"
 #include "gui/ui-system.h"
 #include "gui/gui-layout.h"
+#include "gui/gui-window.h"
+#include "gui/gui-coord.h"
+#include "gui/gui-text-focus.h"
+#include "gui/ui-text-input.h"
 #include "gui/gui-element-render.h"
 #include "gui/hud/player-nameplates.h"
 #include "gui/hud/healthbar-config.h"
@@ -520,83 +526,403 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 }
             }
         }
-        // R-SHOP-OPEN-01: X closes the panel without trapping input. Handled
-        // before the draw so the panel disappears on the same frame. Reads the
-        // shared input router so agent.input key X drives the same edge.
-        static bool shopXPrev = false;
-        {
-            const bool shopXDown = InputRouter::keyDown(GLFW_KEY_X);
-            if (shopXDown && !shopXPrev && player.inventoryOpen) {
-                player.inventoryOpen = false;
+        // R-SHOP-OPEN-01 / R-GUI-WINDOW-01: shop and inventory are separate
+        // floating windows. X closes the focused window; the window manager
+        // releases or restores the cursor and blocks gameplay clicks.
+        GuiWindowManager& windows = GuiWindowManager::instance();
+        windows.tick();
+        // R-UI-TEXT-FOCUS-01: closing a window clears its text field and focus,
+        // so a closed window can never keep capturing typed characters.
+        if (!windows.isOpen("inventory") &&
+            GuiTextFocus::instance().windowId() == "inventory")
+            GuiTextFocus::instance().clear("inventory");
+        if (!windows.isOpen("shop") &&
+            GuiTextFocus::instance().windowId() == "shop")
+            GuiTextFocus::instance().clear("shop");
+        static bool windowXPrev = false;
+        const bool windowXDown = InputRouter::keyDown(GLFW_KEY_X);
+        // Typing "x" in a focused field must reach the field, not close the
+        // window. X closes only when no text field owns typing.
+        if (windowXDown && !windowXPrev && windows.anyOpen() &&
+            !GuiTextFocus::instance().focused()) {
+            const std::string focused = windows.focused();
+            if (focused == "shop") {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::General, StructuredLevel::Important,
                     "rpg.shop.close", "rpg-shop-panel",
-                    "RPG shop panel closed", 0,
+                    "RPG shop window closed", 0,
+                    {{"reason", "key_x"}}, __FILE__, __LINE__, __func__);
+            } else if (focused == "inventory") {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "inventory.ui.closed", "rpg-inventory-window",
+                    "inventory window closed", 0,
                     {{"reason", "key_x"}}, __FILE__, __LINE__, __func__);
             }
-            shopXPrev = shopXDown;
+            windows.closeFocused("key_x");
         }
-        if (!replayViewedActor && player.inventoryOpen) {
+        windowXPrev = windowXDown;
+        // R-ITEM-DROP-01: Backspace edge drops the held weapon only when
+        // gameplay owns input (no window, terminal, or chat). The terminal
+        // command remains the single drop transaction owner.
+        static bool dropHeldPrev = false;
+        const bool dropHeldDown = InputRouter::keyDown(GLFW_KEY_BACKSPACE);
+        if (dropHeldDown && !dropHeldPrev && !windows.anyOpen() &&
+            !Terminal::instance().isOpen() && !isChatOpen())
+        {
+            const std::string& heldWeaponId = player.equippedWeaponId;
+            if (!heldWeaponId.empty() && heldWeaponId != "nothing")
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rpg.backspace.drop.requested", "rpg-item-drop",
+                    "Backspace edge requested a held-weapon drop", 0,
+                    {{"item_id", heldWeaponId},
+                     {"player", player.username},
+                     {"window_open", windows.anyOpen()},
+                     {"terminal_open", Terminal::instance().isOpen()},
+                     {"chat_open", isChatOpen()}},
+                    __FILE__, __LINE__, __func__);
+                Terminal::instance().execute("item_drop " + heldWeaponId);
+            }
+        }
+        dropHeldPrev = dropHeldDown;
+        if (!replayViewedActor) {
+            GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+            auto screenRect = [&](const UIRect& r) { return cs.designToScreen(r); };
+            auto screenText = [&](const char* text, float x, float y,
+                                  float scale, glm::vec4 color) {
+                uiDrawText(text, cs.designToScreenX(x),
+                           cs.designToScreenY(y), scale, color);
+            };
             auto& shop = RpgShop::instance();
             if (shop.offers().empty()) shop.load();
             auto& profileStore = RpgProfileStore::instance();
             auto profile = profileStore.snapshot();
             static std::string shopMessage;
-            const float panelX = 24.0f;
-            const float panelY = 240.0f;
-            const float panelW = 470.0f;
-            const float rowH = 27.0f;
-            const float panelH = 86.0f + rowH * (float)shop.offers().size();
-            uiDrawRect({panelX - 10.0f, panelY - 32.0f, panelW, panelH},
-                       {0.04f, 0.05f, 0.08f, 0.92f}, "rpg-shop-panel");
-            uiDrawRectOutline({panelX - 10.0f, panelY - 32.0f, panelW, panelH},
-                              {0.45f, 0.75f, 1.0f, 0.8f}, "rpg-shop-border");
-            char header[160];
-            snprintf(header, sizeof(header),
-                     "RPG PROFILE   gold %lld   xp %lld   items %zu",
-                     (long long)profile.gold, (long long)profile.xp,
-                     profile.items.size());
-            uiDrawText(header, panelX, panelY - 20.0f, 0.32f,
-                       {0.95f, 0.95f, 1.0f, 1.0f});
-            float rowY = panelY;
-            for (const auto& offer : shop.offers()) {
-                const bool owned = profile.items.find(offer.item) != profile.items.end();
-                char label[192];
-                snprintf(label, sizeof(label), "%s   %lldg%s",
-                         offer.name.c_str(), (long long)offer.cost,
-                         owned ? "   OWNED" : "");
-                const UIRect row{panelX, rowY, panelW - 24.0f, rowH - 3.0f};
-                const glm::vec4 color = owned
-                    ? glm::vec4(0.20f, 0.28f, 0.24f, 0.95f)
-                    : (profile.gold >= offer.cost
-                        ? glm::vec4(0.14f, 0.22f, 0.34f, 0.95f)
-                        : glm::vec4(0.22f, 0.14f, 0.14f, 0.95f));
-                char buttonId[96];
-                snprintf(buttonId, sizeof(buttonId), "rpg-shop-%s", offer.id.c_str());
-                if (uiButton(engine.window(), label, row, color, buttonId).clicked &&
-                    !owned) {
-                    // Server-accepted transaction: request only; the result
-                    // arrives as PACKET_SHOP_RESULT and refreshes the profile.
-                    if (MimitaNet::mpRequestShopPurchase(MP_CONTEXT, offer.id))
-                        shopMessage = "requested " + offer.name;
-                    else
-                        shopMessage = "purchase needs an active server session";
+            windows.beginFrame();
+            for (const std::string& windowId : windows.drawOrder()) {
+                if (!windows.window(engine.window(), windowId)) continue;
+                const UIRect content = windows.contentRect(windowId);
+                const float rowH = 27.0f;
+                const int maxRows = std::max<int>(
+                    1, (int)((content.h - 60.0f) / rowH));
+                char header[192];
+                if (windowId == "shop") {
+                    snprintf(header, sizeof(header),
+                             "gold %lld   xp %lld   items %zu",
+                             (long long)profile.gold, (long long)profile.xp,
+                             profile.items.size());
+                    screenText(header, content.x, content.y, 0.30f,
+                               {0.95f, 0.95f, 1.0f, 1.0f});
+                    float rowY = content.y + 24.0f;
+                    int drawn = 0;
+                    for (const auto& offer : shop.offers()) {
+                        if (drawn++ >= maxRows) break;
+                        const bool owned =
+                            profile.items.find(offer.item) != profile.items.end();
+                        char label[192];
+                        snprintf(label, sizeof(label), "%s   %lldg%s",
+                                 offer.name.c_str(), (long long)offer.cost,
+                                 owned ? "   OWNED" : "");
+                        const UIRect row{content.x, rowY, content.w - 18.0f,
+                                         rowH - 3.0f};
+                        const glm::vec4 color = owned
+                            ? glm::vec4(0.20f, 0.28f, 0.24f, 0.95f)
+                            : (profile.gold >= offer.cost
+                                ? glm::vec4(0.14f, 0.22f, 0.34f, 0.95f)
+                                : glm::vec4(0.22f, 0.14f, 0.14f, 0.95f));
+                        char buttonId[96];
+                        snprintf(buttonId, sizeof(buttonId), "rpg-shop-%s",
+                                 offer.id.c_str());
+                        if (uiButton(engine.window(), label, row, color,
+                                     buttonId).clicked && !owned) {
+                            if (MimitaNet::mpRequestShopPurchase(MP_CONTEXT,
+                                                                 offer.id))
+                                shopMessage = "requested " + offer.name;
+                            else
+                                shopMessage =
+                                    "purchase needs an active server session";
+                        }
+                        rowY += rowH;
+                    }
+                    if (!shopMessage.empty())
+                        screenText(shopMessage.c_str(), content.x, rowY + 2.0f,
+                                   0.26f, {0.85f, 0.9f, 1.0f, 1.0f});
+                    const UIRect closeRow{content.x, content.y + content.h - 30.0f,
+                                          120.0f, 26.0f};
+                    if (uiButton(engine.window(), "Close", closeRow,
+                                 {0.22f, 0.18f, 0.18f, 0.95f},
+                                 "rpg-shop-close").clicked) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::General,
+                            StructuredLevel::Important, "rpg.shop.close",
+                            "rpg-shop-panel", "RPG shop window closed", 0,
+                            {{"reason", "close_button"}}, __FILE__, __LINE__,
+                            __func__);
+                        windows.closeWindow("shop", "close_button");
+                    }
+                } else if (windowId == "inventory") {
+                    static std::string inventoryFilter = "all";
+                    static std::string inventorySelected;
+                    // R-UI-TEXT-FOCUS-01: the search box owns its state in the
+                    // text-focus owner so commands and the mouse share it.
+                    UITextInputState& inventorySearchState =
+                        GuiTextFocus::instance().field("inventory", "search");
+                    GuiTextFocus::instance().bind("inventory", "search");
+                    auto displayNameOf = [&](const std::string& itemId) {
+                        for (const auto& offer : shop.offers())
+                            if (offer.item == itemId) return offer.name;
+                        return itemId;
+                    };
+                    auto lowerCopy = [](std::string text) {
+                        for (char& c : text)
+                            c = static_cast<char>(
+                                std::tolower(static_cast<unsigned char>(c)));
+                        return text;
+                    };
+                    auto searchMatches = [&](const std::string& itemId) {
+                        const std::string query =
+                            lowerCopy(inventorySearchState.value);
+                        if (query.empty()) return true;
+                        return lowerCopy(displayNameOf(itemId)).find(query) !=
+                                   std::string::npos ||
+                               lowerCopy(itemId).find(query) != std::string::npos;
+                    };
+                    std::vector<std::pair<std::string, int64_t>> ownedItems(
+                        profile.items.begin(), profile.items.end());
+                    std::stable_sort(ownedItems.begin(), ownedItems.end(),
+                        [](const auto& a, const auto& b) {
+                            return a.first < b.first;
+                        });
+                    std::stable_sort(ownedItems.begin(), ownedItems.end(),
+                        [&](const auto& a, const auto& b) {
+                            return lowerCopy(displayNameOf(a.first)) <
+                                   lowerCopy(displayNameOf(b.first));
+                        });
+                    snprintf(header, sizeof(header),
+                             "gold %lld   xp %lld   items %zu   rev %llu",
+                             (long long)profile.gold, (long long)profile.xp,
+                             ownedItems.size(),
+                             (unsigned long long)profile.revision);
+                    screenText(header, content.x, content.y, 0.30f,
+                               {0.95f, 0.95f, 1.0f, 1.0f});
+                    // Category filter + case-insensitive name/id search.
+                    const float filterY = content.y + 24.0f;
+                    const glm::vec4 filterOn{0.16f, 0.30f, 0.48f, 0.98f};
+                    const glm::vec4 filterOff{0.10f, 0.12f, 0.18f, 0.98f};
+                    auto filterButton = [&](const char* label, const char* id,
+                                            const char* value, float x,
+                                            float w) {
+                        if (uiButton(engine.window(), label,
+                                     {content.x + x, filterY, w, 22.0f},
+                                     inventoryFilter == value ? filterOn
+                                                              : filterOff,
+                                     id).clicked) {
+                            inventoryFilter = value;
+                        }
+                    };
+                    filterButton("All", "rpg-inv-filter-all", "all", 0.0f, 54.0f);
+                    filterButton("Weapons", "rpg-inv-filter-weapon", "weapon",
+                                 58.0f, 84.0f);
+                    filterButton("Upgrades", "rpg-inv-filter-upgrade", "upgrade",
+                                 146.0f, 90.0f);
+                    UITextInputOptions searchOptions;
+                    searchOptions.maxLength = 48;
+                    searchOptions.placeholder = "search items";
+                    searchOptions.selectAllOnFocus = true;
+                    searchOptions.interactive = true;
+                    const UIRect searchRect{
+                        content.x + 244.0f, filterY,
+                        std::max(80.0f, content.w - 244.0f - 18.0f), 22.0f};
+                    uiTextInputRender(engine.window(), "rpg-inv-search",
+                                      searchRect, inventorySearchState,
+                                      searchOptions);
+                    auto categoryOf = [&](const std::string& itemId) {
+                        for (const auto& offer : shop.offers())
+                            if (offer.item == itemId) return offer.kind;
+                        return std::string("item");
+                    };
+                    const float listTop = filterY + 30.0f;
+                    const float detailH = 92.0f;
+                    const float listBottom = content.y + content.h - detailH - 40.0f;
+                    float rowY = listTop;
+                    int drawn = 0;
+                    int categoryMatches = 0;
+                    int searchMatchCount = 0;
+                    for (const auto& item : ownedItems) {
+                        const std::string& itemId = item.first;
+                        const int64_t count = item.second;
+                        const std::string category = categoryOf(itemId);
+                        if (inventoryFilter != "all" && category != inventoryFilter)
+                            continue;
+                        ++categoryMatches;
+                        if (!searchMatches(itemId))
+                            continue;
+                        ++searchMatchCount;
+                        if (rowY + rowH > listBottom) break;
+                        ++drawn;
+                        std::string name = displayNameOf(itemId);
+                        char label[224];
+                        snprintf(label, sizeof(label), "%s%s   x%lld   [%s]",
+                                 name.c_str(),
+                                 name == itemId ? " (unknown)" : "",
+                                 (long long)count, category.c_str());
+                        char rowId[128];
+                        snprintf(rowId, sizeof(rowId), "rpg-inv-item-%s",
+                                 itemId.c_str());
+                        const bool selected = inventorySelected == itemId;
+                        if (uiButton(engine.window(), label,
+                                     {content.x, rowY, content.w - 18.0f,
+                                      rowH - 3.0f},
+                                     selected ? glm::vec4(0.20f, 0.34f, 0.46f, 0.98f)
+                                              : glm::vec4(0.12f, 0.18f, 0.24f, 0.95f),
+                                     rowId).clicked) {
+                            inventorySelected = itemId;
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::General,
+                                StructuredLevel::Important,
+                                "inventory.ui.selection", "rpg-inventory-window",
+                                "inventory item selected", 0,
+                                {{"player", player.username},
+                                 {"item_id", itemId}, {"name", name},
+                                 {"category", category},
+                                 {"profile_revision", profile.revision},
+                                 {"source", "mouse"}},
+                                __FILE__, __LINE__, __func__);
+                        }
+                        rowY += rowH;
+                    }
+                    if (drawn == 0)
+                        screenText("No items in this filter", content.x,
+                                   listTop, 0.26f,
+                                   {0.8f, 0.85f, 0.9f, 1.0f});
+                    // R-UI-TEXT-FOCUS-01: sample the effective query once per
+                    // change so the filtered result is provable from the
+                    // journal.
+                    static std::string lastInventorySearch;
+                    if (inventorySearchState.value != lastInventorySearch)
+                    {
+                        lastInventorySearch = inventorySearchState.value;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::General,
+                            StructuredLevel::Important,
+                            "inventory.ui.search", "rpg-inventory-window",
+                            "inventory search filter applied", 0,
+                            {{"player", player.username},
+                             {"query", inventorySearchState.value},
+                             {"matches", searchMatchCount},
+                             {"total", categoryMatches},
+                             {"filter", inventoryFilter},
+                             {"profile_revision", profile.revision},
+                             {"source", "text_focus"}},
+                            __FILE__, __LINE__, __func__);
+                    }
+                    // Detail panel.
+                    const UIRect detail{content.x,
+                                        content.y + content.h - detailH - 36.0f,
+                                        content.w, detailH};
+                    uiDrawRect(screenRect(detail),
+                               {0.07f, 0.10f, 0.15f, 0.96f},
+                               "rpg-inventory-detail");
+                    uiDrawRectOutline(screenRect(detail),
+                                      {0.35f, 0.55f, 0.75f, 0.7f},
+                                      "rpg-inventory-detail-border");
+                    const auto selectedIt = inventorySelected.empty()
+                        ? profile.items.end()
+                        : profile.items.find(inventorySelected);
+                    if (selectedIt != profile.items.end()) {
+                        std::string name = inventorySelected;
+                        std::string description;
+                        std::string kind = "item";
+                        for (const auto& offer : shop.offers())
+                            if (offer.item == inventorySelected) {
+                                name = offer.name;
+                                description = offer.description;
+                                kind = offer.kind;
+                                break;
+                            }
+                        char line[256];
+                        snprintf(line, sizeof(line), "%s   x%lld   %s",
+                                 name.c_str(), (long long)selectedIt->second,
+                                 kind.c_str());
+                        screenText(line, detail.x + 8.0f, detail.y + 6.0f,
+                                   0.28f, {0.95f, 0.97f, 1.0f, 1.0f});
+                        if (!description.empty())
+                            screenText(description.c_str(), detail.x + 8.0f,
+                                       detail.y + 28.0f, 0.24f,
+                                       {0.78f, 0.84f, 0.92f, 1.0f});
+                        if (kind == "weapon") {
+                            if (uiButton(engine.window(), "Equip",
+                                         {detail.x + 8.0f,
+                                          detail.y + detailH - 30.0f,
+                                          100.0f, 24.0f},
+                                         {0.18f, 0.34f, 0.22f, 0.98f},
+                                         "rpg-inv-equip").clicked) {
+                                StructuredLogger::instance().writeEvent(
+                                    StructuredCategory::General,
+                                    StructuredLevel::Important,
+                                    "inventory.equip.requested",
+                                    "rpg-inventory-window",
+                                    "inventory equip requested", 0,
+                                    {{"player", player.username},
+                                     {"item_id", inventorySelected},
+                                     {"profile_revision", profile.revision}},
+                                    __FILE__, __LINE__, __func__);
+                                Terminal::instance().execute(
+                                    "equipweapon " + inventorySelected);
+                                StructuredLogger::instance().writeEvent(
+                                    StructuredCategory::General,
+                                    StructuredLevel::Important,
+                                    "inventory.equip.dispatched",
+                                    "rpg-inventory-window",
+                                    "inventory equip dispatched to the shared weapon owner; weapon.equip.* owns the result",
+                                    0,
+                                    {{"player", player.username},
+                                     {"item_id", inventorySelected},
+                                     {"profile_revision", profile.revision}},
+                                    __FILE__, __LINE__, __func__);
+                            }
+                        } else {
+                            screenText("Passive item (no equip action)",
+                                       detail.x + 8.0f, detail.y + 48.0f,
+                                       0.24f, {0.72f, 0.76f, 0.82f, 1.0f});
+                        }
+                        // R-ITEM-DROP-01: one server transaction moves the copy
+                        // from the profile to a session world entity.
+                        if (uiButton(engine.window(), "Drop",
+                                     {detail.x + (kind == "weapon"
+                                                      ? 116.0f : 8.0f),
+                                      detail.y + detailH - 30.0f,
+                                      100.0f, 24.0f},
+                                     {0.36f, 0.20f, 0.14f, 0.98f},
+                                     "rpg-inv-drop").clicked) {
+                            Terminal::instance().execute(
+                                "item_drop " + inventorySelected);
+                        }
+                    } else {
+                        screenText("Select an item to inspect it",
+                                   detail.x + 8.0f, detail.y + 8.0f, 0.26f,
+                                   {0.7f, 0.76f, 0.84f, 1.0f});
+                    }
+                    // Close.
+                    const UIRect closeRow{content.x,
+                                          content.y + content.h - 30.0f,
+                                          120.0f, 26.0f};
+                    if (uiButton(engine.window(), "Close", closeRow,
+                                 {0.22f, 0.18f, 0.18f, 0.95f},
+                                 "rpg-inventory-close").clicked) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::General,
+                            StructuredLevel::Important, "inventory.ui.closed",
+                            "rpg-inventory-window", "inventory window closed", 0,
+                            {{"reason", "close_button"}}, __FILE__, __LINE__,
+                            __func__);
+                        windows.closeWindow("inventory", "close_button");
+                    }
                 }
-                rowY += rowH;
             }
-            if (!shopMessage.empty())
-                uiDrawText(shopMessage.c_str(), panelX, rowY + 2.0f, 0.26f,
-                           {0.85f, 0.9f, 1.0f, 1.0f});
-            const UIRect closeRow{panelX, rowY + 24.0f, 120.0f, 26.0f};
-            if (uiButton(engine.window(), "Close", closeRow,
-                         {0.22f, 0.18f, 0.18f, 0.95f}, "rpg-shop-close").clicked) {
-                player.inventoryOpen = false;
-                StructuredLogger::instance().writeEvent(
-                    StructuredCategory::General, StructuredLevel::Important,
-                    "rpg.shop.close", "rpg-shop-panel",
-                    "RPG shop panel closed", 0,
-                    {{"reason", "close_button"}}, __FILE__, __LINE__, __func__);
-            }
+            windows.endFrame();
         }
     }
 

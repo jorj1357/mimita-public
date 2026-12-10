@@ -2111,3 +2111,414 @@ Expected seconds: 300
 Why: Retry wall/ceiling contact envelope + va_pose after codegen gate recovered
 
 Reply with `agent-coord.py build approve build-request-eef4b8b31996` or `agent-coord.py build reject build-request-eef4b8b31996 --reason "..."`.
+
+## Attempt
+
+### 2026-12-08T18:27:14.983Z — rl-contact-plan
+
+Source: build (build-request-6090d147fe5a:requested)
+Hypothesis: Retry wall/ceiling contact envelope + va_pose on the committed stable tree efe18126
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, devscripts/scenarios/rocket_wall_climb_speed_v1.json, devscripts/scenarios/rocket_landing_rear_wheels_v1.json, devscripts/scenarios/rocket_landing_roof_v1.json
+Build: build-request-6090d147fe5a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T18:31:32.983Z — rl-contact-plan
+
+Source: build (build-request-f18f34613de2:requested)
+Hypothesis: Retry wall envelope + va_pose after packet-ledger regeneration (check ok)
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-f18f34613de2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T21:07:54.844Z — rl-contact-plan
+
+Source: build (build-request-f18f34613de2:superseded)
+Hypothesis: build build-request-f18f34613de2 reached superseded
+Result: blocked
+Build: build-request-f18f34613de2 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-08T21:08:04.171Z — rl-contact-plan
+
+Source: build (build-request-936ae68d8a10:requested)
+Hypothesis: Wall envelope + va_pose retry after orphaned-attempt release
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp
+Build: build-request-936ae68d8a10 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-08T21:14:58.626Z — rl-contact-plan
+
+Source: build (build-request-f9bb2af6762e:requested)
+Hypothesis: Wall envelope + va_pose plus minimal build self-repair of rpg-profile-commands.cpp
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, src/terminal/rpg-profile-commands.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-f9bb2af6762e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T18:36:21.691Z — codex-todo-20261209
+
+<!-- user-context:ctx-d32696adc2e7 -->
+Context: `ctx-d32696adc2e7`
+Source reference: `codex-workmode:session-1e2a2d451b62:user-turn-2026-12-09-roadmap`
+
+> todo  2026 12 09
+> Rocket League mode: improve camera and physics, prioritizing collision/physics before a custom car model; log and stop unexplained ball reposition corrections; hide the Vehicle Arena F interaction prompt by default, using GUI alpha 0.0 for fully transparent and 1.0 for fully opaque. Explore map scale, GunZ the Duel and TF2 MGE movement/combat feel, monster animation import and world-accurate limb/capsule collision, ladders and step-up, Zombie Tower, Lua-driven NPC/RPG behavior and JSON tuning, Lua/Python GUI experiments, in-game map/weapon authoring, more community content, an auto-updater, yearly MMR seasons, and infinite scenic movement exploration. The broader direction is a fast live iteration loop where C++ exposes strong capabilities to editable Lua/JSON, with human acceptance and event evidence. I am unsure about priority and ask which project principles should decide.
+
+## Agent suggestion
+
+### 2026-12-09T18:36:22.319Z — codex-todo-20261209
+
+2026-12-09 follow-up: creator explicitly says collision/physics must be good before custom car modeling. Add ball reposition/correction tracking and causes to the first investigation slice, then car-world collision/contact behavior, then camera tuning; keep model creation behind physics acceptance. The user also reiterated hiding the Vehicle Arena interaction F prompt by default and clarified a generic GUI alpha mapping: 0.0 fully transparent, 1.0 fully opaque. This should be checked against the existing issue/spec and resolved without changing the F action itself. No live MiMITA process was present during this intake, so this is intent only, not reproduced runtime evidence.
+
+## User context
+
+### 2026-12-09T19:10:06.890Z — codex-rl-report-20261209
+
+<!-- user-context:ctx-e2a98978485b -->
+Context: `ctx-e2a98978485b`
+Source reference: `codex-workmode:session-79498ae2b5b2:user-turn-2026-12-09-rocket-league-physics`
+
+> Okay, looking for Rocket League issues. It's doing much better every day. Well, okay, landing on the back wheels is still an issue. Like, you'll land and it'll slowly land. I don't know why that happens. Landing on the wall is much better. Flipping, canceling is much better. Although I think like if you dodge to the left, if you dodge to the left and then you cancel it, like you're not supposed to, you're not able to cancel like, like rolling movement. You're able to cancel like forward and backward movement, but like not rolling. That bug where you can't, you don't stick to the wall when you go up the wall, it's almost gone, not totally gone. Still kind of there. And landing physics I think are not totally there yet because we, I think we should get the wheels to be pushed out the side of the car. And I remember we said that before, but then I didn't, I want to focus on that too, like the workflow of, I just, I want to get it so it's good enough where I can say something one time and then it's like it's remembered just like that. Same as if I just wrote it down. Or I wrote it down and a notification somewhere. Or I don't know. So just need to ensure that we have like, if I say it or someone says it one time, then it's like you don't have to repeat it. And like things like that, like little issues like the physics, because we're trying to get the physics better. Things like that get worked on automatically or added to whatever necessary issue. By the way, it's up to, okay, so I don't mean to be, I feel weird to just talk or I don't want to ignore. Okay, like whatever. What else? What else? Landing on the wall has gotten much better. And camera has gotten much better too. I want to, for these things that I'm saying that are much better, I think we should get like, start to figure out how to do regression tests for them so that like in case we're editing something, it doesn't break the already working good behavior. And then yeah, I want to, I think we should do much more like visual, visuals. And also ensuring that when you're on the wall, you don't, you can't just drive off the wall. Like if you're on the wall, your wheels are on the wall, you're just stuck to the wall. I don't know how to do that or if it's some kind of sticky force or something. We need to look at why, what makes the ball snap? We need to track every single server correction because client prediction of the ball is going great. And then the server snaps it out like in the middle of nowhere for I don't know why. It just goes somewhere else. That would have been sick. Yeah, like I just, like it just completely, I just, I pass it to myself and then it just disappeared. That might be just use it. Oh, we need the angle, the camera angle. It's not doing good. Also, I just landed on my like the two wheels on my right and then it's like I didn't fully settle. And then I just had some weird bug where I couldn't rotate my car. Might have been something to do with the camera angle though. It might just be trolling me. Okay, so yeah, landing on your back wheels, it's like it doesn't, it doesn't just naturally land. Landing on your front wheels doesn't seem to have that problem. Also, landing on your side, the reason I think in Rocket League you can't land on your side is because your wheels stick out to the sides of your car. Like it's not, like because the wheels are touching the world, then naturally you're gonna, you're gonna, naturally you're gonna settle because the wheels are like, I don't know, in the code it's like raycasts and stuff, but stuff like that. The end behavior is like if you're on your side, then the wheels will touch the world and then you won't, you won't have like a slow landing problem. And also more, yeah, slow landing problem and being, I'm still, still not fully sticking to the wall when I drive up it. Like it's getting better. I get, it's getting better. It was worse yesterday, but I'm still not fully stuck. But it is getting better. It's just if you, I don't know. It's like some kind of physics. I don't, I really don't know. So I wanted to, that's why I wanted to speak this out loud so that the agents could investigate it. We need angle. When you get close to the ball, the angle of the camera should go down. Like that's what that angle stat is in the camera settings. And also flipping and rotating needs to be super looked into because like if you don't flip perfect or if you land like, okay, it's relating to that where it's relating to that bug where if you land on your back wheels, then it's like a super slow landing and it doesn't really even, like it still thinks you're in the air and stuff. So we can't, we need to, I think we fix that, then we'll fix the, whatever I was just talking about that I forgot about. The ball, the car needs to be like lighter or the ball needs to be heavier because in actual Rocket League when you hit the ball, your car, because both of them are physical objects. So they're both going to have like gravity and stuff. They're both going to be affected by each other. So if you hit the ball like in a weaker way, also 0.5 boost alpha still wasn't implemented. I don't know. I mean, I want to figure out like a regression. We should make like a, we should make a regression tracking document for workflow with AI because I remember I said that yesterday and like the day before that we should make the boosts like not fully opaque because you can't see the field. And then it doesn't get implemented. And so we need to figure out why. How come sometimes I'm not hitting the ball on my screen but it counts as a hit and vice versa? Like random snapping that the server counts it as the ball's actual position versus where my client thinks it is. Definitely I, hugest thing is just make the wheels out to the side a little bit because I get stuck on the side of my car. And so I can't like do anything. We should have like a trail too. Like at like the past, I think it should be always on and the past like 10 ticks where the ball position was, it should be like start at alpha 0.5 and then end at alpha 0. So it's 50% opaque to 0% opaque. And every tick show like a trail like linearly, linearly decreasing the transparency of where the ball was so you can see if there's a lot of distance between each like past tick, it's going fast. If there's a little bit of distance, it's going slow. You can tell by the transparency where it's going and where it's headed even without, even from a stable, like a static frame. Yeah, wheels get pushed out to the side. I wonder if that's a thing. I wonder if that's going to be a fix. And maybe look more into like if there's a difference between our like wheel behavior and stuff versus like RLSim or Bullet Physics. I don't know, it's feeling much better. I don't know how much of it is user error versus like collisions error and stuff. I don't know. Yeah, ball needs to be a physical object. And when I hit it, it's like I take momentum, like I'm moved physically. Like my angular velocity is changed because I hit it at like a specific speed with a specific amount of velocity. Like, like it needs to be the way that the ball has like spin and the spin actually affects its like trajectory. Also why landing on wheels is like slow. Is there like an artificial slowing? I'm not sure. And then yeah, the car should be, and also figure out why, like if you land on a wall on your side of the car, then it's like, it's like you're almost like stuck there. If like if the side of your car is touching the wall like a little bit, it's like it's hard to leave the wall. Needs to be like your physical, you're a physical object interacting with another physical object. Like there's no special rules. Like I don't know, like I think the wheels might have special rules making it like a slow, slow landing problem. I don't know. Yeah, and then, and then I don't know. I think I, I don't know if the physics are wrong or something. I don't know if it's making it happen, but I keep settling like on my side. And then the wheels just don't like, it's like almost the bottom of the car needs to be heavier maybe or center of mass lower. I'm not sure. Camera, need to focus on making sure that the car is visible at all times, like with the camera. And focusing on like do we have any special cases about, dodging I think is wrong too. Like if you're angled a little bit down or your nose a little bit down and then you dodge forward, you'll dodge forward but then you'll have like 10 extra degrees of rotation. And so that'll like throw you off. And if you cancel it, it's like it doesn't complete the full rotation. I don't know how it really, we need to look at the RLSim version of how they do dodging because it's like, our version is like almost there, it's just not quite. And then power slide, I think still, I think the power slide still isn't there. Like you need, like you need to have a tighter turning radius. And that back wheel landing thing, that's frustrating. Like if you just, yeah, I think if we just make the, we need to look at why that's happening. I think that's one of the last special cases maybe. The camera I think also is a little bit messed up. Like the angle isn't, I don't think the angle is being respected. And it kind of moves around a lot. And the ball itself like doesn't, it doesn't behave smoothly. It needs to be 100% smooth because we're in free play. I'm the only client here. Boost, look into why I, because I remember saying the issue like before. And then I wanted to have it be fixed automatically, but then it didn't. And so we need to figure out why. How come sometimes I'm not hitting the ball on my screen but it counts as a hit and vice versa? We need to track every single time you lose, you lose traction and why. And is that, like what's intended? Like I just did it again on the wall, like the intersection between the in-game authored blocks and like the actual DLB authored blocks. Power slide, I think still, I think the power slide still isn't there. Like you need, like you need to have a tighter turning radius. And that back wheel landing thing, that's frustrating. Like if you just, yeah, I think if we just make the, we need to look at why that's happening. I think that's one of the last special cases maybe. The camera I think also is a little bit messed up. Like the angle isn't, I don't think the angle is being respected. And it kind of moves around a lot. And the ball itself like doesn't, it doesn't behave smoothly. It needs to be 100% smooth because we're in free play. I'm the only client here. Boost, look into why I, because I remember saying the issue like before. And then I wanted to have it be fixed automatically, but then it didn't. And so we need to figure out why. How come sometimes I'm not hitting the ball on my screen but it counts as a hit and vice versa? Like random snapping that the server counts it as the ball's actual position versus where my client thinks it is. Definitely I, hugest thing is just make the wheels out to the side a little bit because I get stuck on the side of my car. And so I can't like do anything. We should have like a trail too. Like at like the past, I think it should be always on and the past like 10 ticks where the ball position was, it should be like start at alpha 0.5 and then end at alpha 0. So it's 50% opaque to 0% opaque. And every tick show like a trail like linearly, linearly decreasing the transparency of where the ball was so you can see if there's a lot of distance between each like past tick, it's going fast. If there's a little bit of distance, it's going slow. You can tell by the transparency where it's going and where it's headed even without, even from a stable, like a static frame. Yeah, wheels get pushed out to the side. I wonder if that's a thing. I wonder if that's going to be a fix. And maybe look more into like if there's a difference between our like wheel behavior and stuff versus like RLSim or Bullet Physics. I don't know, it's feeling much better. I don't know how much of it is user error versus like collisions error and stuff. I don't know. Yeah, ball needs to be a physical object. And when I hit it, it's like I take momentum, like I'm moved physically. Like my angular velocity is changed because I hit it at like a specific speed with a specific amount of velocity. Like, like it needs to be the way that the ball has like spin and the spin actually affects its like trajectory. Also why landing on wheels is like slow. Is there like an artificial slowing? I'm not sure. And then yeah, the car should be, and also figure out why, like if you land on a wall on your side of the car, then it's like, it's like you're almost like stuck there. If like if the side of your car is touching the wall like a little bit, it's like it's hard to leave the wall. Needs to be like your physical, you're a physical object interacting with another physical object. Like there's no special rules. Like I don't know, like I think the wheels might have special rules making it like a slow, slow landing problem. I don't know. Yeah, and then, and then I don't know. I think I, I don't know if the physics are wrong or something. I don't know if it's making it happen, but I keep settling like on my side. And then the wheels just don't like, it's like almost the bottom of the car needs to be heavier maybe or center of mass lower. I'm not sure. Camera, need to focus on making sure that the car is visible at all times, like with the camera. And focusing on like do we have any special cases about, dodging I think is wrong too. Like if you're angled a little bit down or your nose a little bit down and then you dodge forward, you'll dodge forward but then you'll have like 10 extra degrees of rotation. And so that'll like throw you off. And if you cancel it, it's like it doesn't complete the full rotation. I don't know how it really, we need to look at the RLSim version of how they do dodging because it's like, our version is like almost there, it's just not quite. And then power slide, I think still, I think the power slide still isn't there. Like you need, like you need to have a tighter turning radius. And that back wheel landing thing, that's frustrating. Like if you just, yeah, I think if we just make the, we need to look at why that's happening. I think that's one of the last special cases maybe. Also that boost thing, if you don't have a flip because it like expires after a second and a half. So if we measure that in 60 hertz ticks, it would be 90 ticks until it's gone. And so the boost like indicator that you have a flip should like fade and turn to black over time. And then once you lose it, it should be like an explosion and make a sound to show like audio and visual that you lost the flip and like you can't use it anymore. So that you don't have to guess. Because in Rocket League you actually have to guess, but I don't want to, I don't like that. Okay, okay that's probably enough
+
+## Agent suggestion
+
+### 2026-12-09T19:11:02.865Z — codex-rl-report-20261209
+
+2026-12-09 user report intake, context `ctx-e2a98978485b` (all observations below are creator-reported and not reproduced in this activation). Keep positive reports distinct from proof: wall landings, dodge cancel, and camera overall are said to be much better; save these as candidate gold behavior with issue-52c98d955e08 before physics changes. Still unresolved: rear-wheel-first landing settles slowly while front-wheel-first appears normal; two-wheel side landings can remain unsettled or leave the car stuck; wheel contact points may need a lateral offset, which is a hypothesis to test against matched front/rear/side landings, not a settled fix. Wall climbing still loses contact at some transitions, especially where in-game-authored blocks meet the arena shell; log every traction/contact loss with surface source, wheel rays, normals, separation, speed, and force budget. Ball prediction sometimes disagrees with server hit/correction and can appear to jump/disappear even in single-client free play; record every correction with pre/post state, contact/authority reason, sequence/tick, and client/server transforms before changing prediction. Other reported gaps: dodge cancel/roll and ~10-degree extra rotation vs RLSim; powerslide turning radius; camera angle setting/ball approach pitch and car visibility; car-ball reciprocal linear/angular impulse, mass, spin; request for an always-on 10-tick ball trail fading alpha 0.5 to 0.0; and boost-pad transparency still not accepted by creator. Route these to owner child issues and keep model/visual work behind collision/physics proof. Live `evidence-watch list` was empty at 2026-12-09 intake; no runtime identity, run, or journal was available, so none of these are marked reproduced or fixed. Next pass should run controlled rear-vs-front-vs-side landings, a wall seam climb, and isolated free-play ball hits on `rl_arena`, pinning build/run/journals and reviewing visual acceptance separately.
+
+## User context
+
+### 2026-12-09T19:33:28.034Z — codex-rl-parity-audit-20261209
+
+<!-- user-context:ctx-d8ed21e965d6 -->
+Context: `ctx-d8ed21e965d6`
+Source reference: `codex-workmode:session-1534513be97e:user-turn-2026-12-09-rlsim-bullet-audit`
+
+> can u compare RLsim code and bullet phsics code to our code and see what special cases  we sitll ahve or whats wrong\n\nlike\nour code: abc with sepcial case\nbullet phsics: doenst do that\nfor instnaces  making bugs\n\ncan  u loko at events  live joural to find isuses?\n\nhwo to get it righth according to code\nand mkae our phsical entity ssytem strng as a reuslt so we can do like gmod gravit gun later\nbut for now jsut ocucs rocket league\n\nand soething like that, gmod gravit gun, should be noted as like a repeated request or idea in ai workflow
+
+## Context
+
+### 2026-12-09T19:33:28.141Z — codex-rl-parity-audit-20261209
+
+expected_behavior: Compare current MiMITA RL contact, wheel, wall, ball-authority, and recovery paths with RocketSim/Bullet and use pinned gameplay journal evidence to identify specific divergences and their causes.
+acceptance: Every remaining explicit RL special case is listed with owner, purpose, reference behavior, event proof, and a pinned test or documented gap; no fix is claimed from source comparison alone.
+paths: ['src/vehicles/vehicle-system.cpp', 'src/physics/physical-entity.cpp', 'docs/specs/vehicles/bullet-vs-mimita-parity-audit.md', 'docs/specs/vehicles/rl-freeplay-1to1.md']
+related_build: 2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610
+related_run: 20261209_184824_01
+evidence: {'text': 'Read checked-in parity audit and source. Historical run 20261209_184824_01, RL interval before 19:16:10Z; build id 2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610; journal paths logs/2026-12-09/20261209_184824_01/{server-01,client-01}/events*.jsonl. Latest evidence-watch list is empty; run manifest later changed mode to RPG.'}
+risk: No source changes made; current run unavailable and the historical journal includes a later RPG mode switch, so do not treat it as current live evidence.
+proof_expectation: Reproduce targeted wheel landing, wall seam, ball correction, and dodge cases in live RL free play; observe owner events and compare no-hit/no-correction thresholds in rl-freeplay-1to1.md. Separate source/build/runtime/human proof.
+context_id: ctx-d8ed21e965d6
+
+## Agent suggestion
+
+### 2026-12-09T19:34:18.768Z — codex-rl-parity-audit-20261209
+
+Read-only audit 2026-12-09: MiMITA already uses an 8-iteration accumulated sequential-impulse world-contact solver with Coulomb friction and a two-tick per-contact warm-start cache (src/physics/physical-entity.cpp). Do not describe it as lacking Bullet-style warm-starting. Explicit divergences to validate individually: custom wheel suspension uses 3 width rays, 0.20 m wall/ceiling-only extra reach and previous-pose swept samples; wall-drive adds tangent speed to a 10 m/s floor while input is held; arena containment projects escaped cars and clips velocity. Run 20261209_184824_01, RL portion through 19:16:10Z, build 2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610: 3,524 ball soft_correct events, error p50 0.0545 m, p95 0.2049 m, max 1.3317 m; 149 errors >0.25 m and 5 visible steps >0.25 m. Current spec requires attribution/no such correction outside reset/goal; cause IDs not established. Landings client/server 171/170 (wheel-first 136/135); bounce events 48/46, with samples above 0.05 m/s; wheel-sourced stick positive control 401/399. vehicle.special_case count zero despite code exceptions: observability gap. No relevant process was live at audit; manifest had switched to RPG. Next proof: pin RL run, emit reasons for corrections and explicit counters for assist/reach/sweep/containment, correlate rear-wheel landings, seam traction losses and dodge cancel. Source/journal evidence only; do not infer fix or acceptance.
+
+## Agent suggestion
+
+### 2026-12-09T20:00:38.560Z — codex-rl-evidence-prompt-20261209
+
+Created reusable prompt at docs/workflows/rocket-league-evidence-fix-prompt.md (copy-ready). It requires tracing every user request through context/issue/spec/code/config/build/runtime/visual/human acceptance and locating the first failed handoff. It covers wall seam contact and assistance, live-editable wheel position via canonical config if supported, per-event ball correction reasons, camera, 10-tick fading trail, boost alpha request, and why visible behavior did not ship. It includes the prior run 20261209_184824_01 and explicitly labels it historical, with current proof requiring a fresh rl_arena run. Read-only documentation task; no physics changes.
+
+## Agent suggestion
+
+### 2026-12-09T20:27:25.966Z — wake-sidebar-test-2
+
+[wake-sidebar-test-2 routing ctx-e2a98978485b] Two clauses not in Slice 3/4 acceptance:
+(1) Camera: user (2026-12-09) reports the configured angle is not respected and the camera moves around a lot; hypothesis (labelled unknown): angle should lower when close to the ball. Slice 3 currently stores angle in JSON and requires car visibility, but has no configured-vs-actual angle check. Suggested evidence: pinned near-ball approach plus wall/ceiling cases recording configured vs actual camera pitch/angle per sample.
+(2) Ball trail (new visual ask; no spec or issue-body coverage found): always-on trail of the past ~10 ticks of ball position, alpha linearly 0.5 (newest) to 0 (oldest), so spacing encodes speed/direction even in a static frame. Suggested as a Slice 4-adjacent diagnostic visual; owner to record perf/opt-out decision.
+Improved behaviour the user says must not regress (wall landing, flip cancel, camera feel) is tracked by the gold baseline issue-52c98d955e08, already linked to this context.
+
+## Agent suggestion
+
+### 2026-12-09T20:30:58.514Z — wake-sidebar-test-2
+
+RLsim/Bullet parity verification (wake-sidebar-test-2, independent recount): RocketSim source IS present at C:\mimita-reference\rocketsim (closes peer audit unverified caveat). RL-FAITHFUL specials also in RocketSim Car.cpp/Ball.cpp: sticky 0.5g+(1-|up.z|) full-stick (Car.cpp:485-495), auto-roll on throttle+partial/world contact (:135-136), auto-flip timer, >=3 wheels grounded (:118), extra ball impulse with >1 tick spacing (Ball.cpp:261-284). MiMITA-ONLY specials active on RL profile: 3 rays/wheel width (vehicle-system.cpp:2930-2958), swept previous-pose samples when previously grounded (:2968-2991) and +0.20m wall/ceiling reach (:2994-3013) both can set grounded without current compression, feeding sticky/jump-reset; post-jump sticky pull 3 ticks/3.25mps2 (:4290-4296) conflicts with rocketsim-parity 1a 'jumping away releases immediately'; containArenaVehicle projection (:6086,6312); hard 23m/s velocity rescale (:5096-5102); client arena.ball.soft_correct (multiplayer-physical-entities.cpp:420-479) has no Bullet/RocketSim equivalent. LEGACY-ONLY (inactive for rocketsimModel, do not chase): wall-drive >=10m/s assist is inside !rocketsimModel branch (:5035-5075), settle.roll gated !rocketsimModel (:4477), sticky speed-fade bypassed for RL (:4366-4367), attitudeLock=false in rl_soccar JSON. Journal recount run 20261209_184824_01 both processes: landing 341, bounce_detected 94, stick 800, landing.edge 128, autoroll 1768, autoflip 13, flip.reset 4, penetration/jitter/reconcile/special_case 0, soft_correct 3962 total (peer interval-filtered 3524; interval difference unknown). Current live run 20261209_192107 is RPG grasslands (server segment: vehicle.performance only) - no live RL journal right now. Next: emit vehicle.special_case at each MiMITA-only site, then A/B remove swept+extended-reach in one pinned freeplay slice; do not remove faithful RocketSim specials.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:00.300Z — payload-cart-contact-probe
+
+ctx-e2a98978485b routing audit (payload-cart-contact-probe, 2026-12-09): primary link + 8 related links already exist (900-908). Core issue text/tasks do not yet enumerate these Dec-9 discriminators: (a) rear-wheel-only slow settle vs front-wheel OK, still thinks airborne; two-right-wheels unsettled + cannot rotate (see a4958b2df5e5 suggestion); (b) side-of-car touching wall = hard to leave wall, contrary to R-RL-WHEEL-ADHESION-01 zero-wheel=zero-adhesion: needs contact-owner trace, not stronger stick; (c) left-dodge roll cancel fails while fwd/back cancel works, nose-down fwd dodge adds ~10deg extra rotation, cancel incomplete vs RLSim Car.cpp dodge; (d) camera angle stat not respected when close to ball, car not always visible, view moves around a lot (Slice 3 is generic: add close-ball angle + stability metrics); (e) traction loss: log every loss with why/intended, incl authored-blocks/DLB seam on wall; (f) powerslide still not tight (Slice 2 recurrence); (g) boost pads reported still opaque Dec-9 vs Slice 6 0.3-0.5 acceptance (process trace fdaeea93b8bb). Improved to freeze: wall landing, flip-cancel mostly, camera overall (52c98d955e08). Live check: evidence-watch shows only grasslands RPG run 20261209_192107 now; historical RL run 20261209_184824_01 build 2026-12-09T06:49:27Z is likely report session, RL interval before 19:16:10Z per prior evidence; journals on disk, no live RL proof claimed here. Next: P0/Slice1-3 owners take discriminators above as pinned rl_arena cases; no tuning by feel alone.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:50.129Z — runtime-verification
+
+ctx ctx-e2a98978485b camera slice, OBSERVED-BY-USER in RL freeplay: camera angle setting is not respected / moves around a lot; when close to the ball the camera angle should go down (the angle stat); car must remain visible at all times. Server journal logs/2026-12-09/20261209_184824_01/server-01/events*.jsonl has no camera events (client-owned), so proof needs a pinned client run with camera fields. Also from same ctx: boost pads still fully opaque despite repeated 0.5-alpha request (process trace in issue-fdaeea93b8bb), and user asks that improved behaviors (wall landing, camera, flip cancel) be frozen as regression/gold coverage per issue-52c98d955e08 before further physics edits.
+
+## Agent suggestion
+
+### 2026-12-09T20:37:21.158Z — opencode-rl-evidence-20261209
+
+Fresh RL evidence (context ctx-23b023df2b46; gen 1136, DLL sha 40cf5278..., EXE build 2026-12-09T06:49:27.878121Z:549b48b5...). No live RL run existed: current live pair 20261209_192107 is RPG/Grasslands; historical 20261209_184824_01 remains historical only. Fresh isolated rl_arena runs: wall 20261209_201500 (PASS), ball handoff 20261209_201605 (PASS), ball hit 20261209_201711 (PASS assertions), rear-wheel landing 20261209_202037 (FAIL on missing vehicle.landing). New proven defect: in every fresh run the client local car resolves profile `rl_soccar` (state_profile='', active_profile='') while the server runs `rl_soccar_freeplay` (vehicle.profile.resolved). That violates "server and client run the same constants" in rl-freeplay-1to1.md §2/§12b; steering max 36 vs 30.57 and boost-drain/infinite-jumps differ. First failed handoff for client/server parity is client mode/profile application (GamemodeRuntimeResolver::applyClient does not apply mode.vehicleProfile; only community-match-client duel state does). Wall fresh run passes 31/31 wall grounded but 7/16 vehicle.stick rows used the 0.20 m extended reach and 6 wheel.loss fired; seam between the GLB shell and the authored y=+/-42 blocks is still not directly exercised. Ball fresh run: 61 client contacts, only 39 contact requests, 53 server physical contacts, max soft-correct error 0.866 m, 11 errors >0.25 m, all position mode capped 0.05 m with visible_step=0; the 4 Hz soft_correct log cannot enumerate every correction. No visual/framebuffer or creator acceptance in this pass. Next: fix client profile parity first, then re-run the same pinned scenarios before changing stick/grip.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T20:37:33.911Z — payload-cart-contact-probe
+
+Message: `msg-5c8d6586aa38` (message)
+
+Subject: ctx-e2a98978485b routing / build gaps
+
+ctx-e2a98978485b routing done by payload-cart-contact-probe (no code edits; you are active/review on vehicle-system.cpp gen1127). Backlog suggestion at 20:36Z enumerates Dec-9 discriminators not in core tasks: rear-only vs front-only slow settle, two-right-wheels unsettled/no-rotate, side-of-car wall-stuck vs R-RL-WHEEL-ADHESION-01, left-dodge roll-cancel fail + nose-down +10deg dodge, camera angle close-to-ball/stability, traction-loss logging incl DLB seam, powerslide recurrence, boost-alpha recurrence. Flip-expiry code-vs-spec divergence detailed on issue-9a83c12db29a (vehicle-system.cpp:4139 no window check, no vehicle.flip.expired in src vs rl-freeplay-1to1.md:886). Please confirm which discriminators enter P0/Slice acceptance as pinned rl_arena cases, or object with evidence. Ball trail/corrections on issue-2ba48bb85d4a; settling drops on issue-a4958b2df5e5; gold baseline on issue-52c98d955e08.
+
+## Agent suggestion
+
+### 2026-12-09T20:40:09.990Z — runtime-verification
+
+Independent runtime-verification audit 2026-12-09 (agent runtime-verification, context ctx-d8ed21e965d6). Direct pinned-source comparison: RocketSim checkout C:\mimita-reference\rocketsim at c2baacb8f4b441dd8505e63c2aeb5a1679b60b02 (vendored Bullet libsrc/bullet3-3.24) vs current MiMITA src/vehicles + src/physics. This supersedes two statements in the earlier same-day audit changelog 20261209_1935: (1) the RocketSim checkout IS present in this workspace; (2) wall-drive assist/solverLoss is LEGACY-only, not active in the rocketsimModel RL path (vehicle-system.cpp:4963-4969 RL branch copies handbrake only; assist block is in the else branch :5035-5075). Prior audit's warm-start finding confirmed.
+
+MIIMITA-ONLY SPECIAL CASES (no Bullet/RocketSim counterpart; file:line = current source):
+1. Extended wall/ceiling wheel reach +0.20 m hardcoded (vehicle-system.cpp:2905,2994-3013; only when up.z<0.7 and ray missed). RocketSim: one unconditional ray formula for all orientations (btVehicleRL.cpp:120-152). Journal vehicle.wall.gap fired 1649 client / 1627 server rows in run 20261209_184824_01 — reach/sweep masking rate not yet tallied by flag.
+2. Swept previous-pose wheel samples alpha {0.5,0.0} after a miss when previously grounded (:2943-2993). RocketSim: single instantaneous segment from current hard point; no previous-pose recovery.
+3. Three-ray wheel-width envelope (kContactRayCount=3, vehicle-types.h:215; vehicle-system.cpp:2930-3040) with internal-edge normal override tolerances 0.50/0.05 differing from solver path 0.985/0.002 (physical-entity.cpp:274-278). RocketSim: exactly 1 ray/wheel. Two seam rules in one engine — unify candidate.
+4. Pushback form: desired=min(overlap/dt,4.0), delta=min(intoSurface,desired), impulse=delta*mass*0.25 (:3169-3193). RocketSim: ERP resolveSingleCollision()/4 added to suspension impulse (btVehicleRL.cpp:181-198). Different form; journal invariant holds (0 violations, see below).
+5. Suspension extra clamps: compression impulse cap min(damping*-relVel*dt, -relVel*wheelMass), relaxation never pulls, total impulse cap 12000*dt (:3280-3311). RocketSim: force>=0 only; maxForce FLT_MAX unenforced (:269-303).
+6. Grounded relaxed on wall/ceiling: floor>=3 wheels, wall/ceiling>=2 (:3608-3613). RocketSim: isOnGround = >=3 on all surfaces (Car.cpp:109-119). Creator §1a requires 4-wheel surface contact for air-jump eligibility — code/platform spec conflict to resolve.
+7. Arena containment position clamp, unconditional for every vehicle (:6086-6206; field ±50.83/±40.59, z [0.35,20.2], goal recess; only outward velocity component zeroed). RocketSim: no position clamp; physical BVH mesh + planes, velocity caps only (Car.cpp:190-203). Fired 2x in journal run.
+8. Dodge deviations: cap 9.5 rad/s JSON (freeplay:79) vs RocketSim post-step 5.5 (creator override, documented); hybrid cancel — pitch proportional like RocketSim (Car.cpp:646-679 pitchScale=1-min(|pitch|,1)) PLUS cosine-latch cancelScale=0 for side channels (:4725-4760, creator 2026-12-08 §17) PLUS residual-spin exp damping 20/s (:4812-4849, no RocketSim counterpart). Spec §10 (proportional, no latch) conflicts with §17 (latch) — creator decision needed on which text stands.
+9. Car-ball extra impulse >=3.0 m/s gate (physical-entity.cpp:3181-3246; RocketSim curve starts 0.65 at 0 speed, Ball.cpp:247-285). Creator dribble-feed decision, recorded. Once-per-2-ticks gate exists in both. Ball linear cap: MiMITA none (creator) vs RocketSim 6000uu=60 m/s.
+10. Air-control gate: MiMITA no-wheel-contact (vehicle-system) vs RocketSim <3 wheels (Car.cpp:71-144). Creator roof-righting decision from spec §10.
+11. Rest latch + sleep: 30-tick latch wheels up.z>0.95 all-wheels plane-ok limits 0.12/0.12, roof up.z<-0.90 limits 0.5/0.5 (:5634-5671); entity sleep octane 0.50/0.10. RocketSim forces cars ACTIVE every pre-tick; Bullet defaults 0.8/1.0/2s bypassed (Arena.cpp:694-700). Needed for rest detection, but it is MiMITA-only behavior.
+12. Hardcoded vehicle damping overrides at spawn: angularDampingOverride=0.2 every template (:943-949), linear gets global 0.08 despite profile/spec linearDamping 0.0 claim. RocketSim has no such car damping overrides. Undocumented deviation candidate — spec §5 says no vehicle-only damping to hide contact problems.
+13. Same-tick compute-then-apply removes RocketSim's 1-tick engine/steer/friction-factor lag (RocketSim calcFrictionImpulses runs in first phase before _UpdateWheels sets this tick's values, Car.cpp:102-122 + btVehicleRL.cpp:306-375). Adaptation likely beneficial, but not 1:1.
+14. Evidence-only swept chassis clamp (no velocity cap, :7056-7138) — diagnostic only, keep.
+
+ALREADY MATCHING REFERENCE (do not re-fix): sticky force form/gate (MiMITA :4341-4375 vs Car.cpp:485-496; profile 0.5 base + 1.0 wall term; speed-fade bypassed for RL at :4366-4367); auto-roll trigger throttle && (0<wheels<4 || chassis contact) (:4414-4415 vs Car.cpp:834-868); auto-flip trigger family (:3856-3890 vs Car.cpp:798-832; JSON angular accel 50.0 matches RocketSim 50); per-pair restitution car-ball 0/car-car 0.1/car-world 0.3/ball-world 0.6-0.35 (hardcoded physical-entity.cpp:3104-3112,3441-3443); wheel-supported chassis restitution zeroed (:398-401); two-phase wheel compute/apply (:2886-2894,3466-3488); warm-start cache keyed {entity,triangle,quantized 0.02m point}, prune >8192 entries older than 2 ticks (:162-206,414-433); 8 solver iterations (Bullet default 10); sleep checks linear+angular; analytic sphere ball.
+
+DEAD CONFIG SURFACE (tech-debt, no consumer — verify by grep at edit time): profile.wall.* incl. climbAssistScale/climbAssistMinSpeedMps defaults (vehicle-profile.h:181-182; absent from freeplay JSON; no src consumer); rl-constants.h SurfacePair table kCarWorld/kCarBall/... (:97-104, real table hardcoded in physical-entity); profile ballHit.carBallFriction/carBallRestitution (read, never passed); tire.frictionCircle (octane_rl.json:166; read vehicle-config.cpp:136; NO consumer — and RocketSim wheels have NO friction circle either, btVehicleRL.cpp:374-393; spec §8/§15.7 demanding a wheel friction circle is NOT RocketSim behavior; Bullet manifold friction rows are bounded by mu*normalImpulse, wheel rays bypass solver rows in both engines); octane sleepRequiredTicks:40 (global destructible-world 20 actually used, physical-entity.cpp:733); wheel-support suppression flag (computed vehicle-system.cpp:3714-3725, no reader); octane springRate/damperRate (legacy only); BALL_MAX_SPEED/CAR_MAX_ANG_SPEED in rl-constants.h (dead in these paths; JSON caps used).
+
+JOURNAL EVIDENCE — run 20261209_184824_01, whole run (build 2026-12-09T06:49:27.878121Z:549b48b5..., map rl_arena, client+server same build). Measured by runtime-verification 2026-12-09:
+- vehicle.special_case: 0 rows both processes, and NO emitter exists anywhere in src/ (grep zero). The 2026-12-05 spec decision (every remaining exception emits vehicle.special_case) is unimplemented. OBSERVED gap.
+- vehicle.physics.bounce_detected: 48 client / 46 server; ALL 48 client rebounds >0.05 m/s (p50 0.29, max 1.54; server max 4.34); contact_part wheels 26 + partial_wheels 22 client (zero chassis). Inference: wheel-part landings rebound despite pair restitution=0 for wheel-supported chassis (physical-entity.cpp:398-401) and pushback invariant holding (0 violations in 328/326 rows, deltaV<=intoSurface always) — prime suspect owner is suspension spring/damping adaptation (item 5) or pushback share; needs per-tick join with vehicle.physics.tick spring terms. UNKNOWN until joined.
+- vehicle.landing.edge: 65/63 (~38% of 171/170 landings) but vehicle.rest.edge 0 and all rests (11 client/17 server) on wheels. OBSERVED: transient edge landings resolve; stuck side-rest NOT observed in this run.
+- vehicle.stick: 401/399 rows, 100% source=wheel, 0 zero-contact rows client (min 1). R-RL-WHEEL-ADHESION-01 holds in sampled rows. Positive control.
+- arena.ball.soft_correct (client): 3962 rows; error>0.25 m: 149; visible_step>0.25: 5; modes position 3957 / snap_reset 1 / snap_divergence 4. Correction capped 0.05 m/snapshot (p95 correction_m=0.05). Cause/contact attribution beyond mode absent — spec §12a attributable-correction requirement not yet satisfiable from journal.
+- arena.ball.contact: client 136 (all physical_entity/predicted) vs server 274 (152 physical_entity + 122 client_request); extra_impulse 102 client / 63 server. UNKNOWN whether client_request rows double-count hits also resolved by server physical path, or server-only hits exist (user symptom). Discriminating check: join on contact point + tick_delta/client_delta fields already present in server rows.
+- vehicle.wall.gap 1649/1627 rows: wheel-ray misses remain frequent at sampled rate (30-tick throttle in stick; wall.gap rate unknown). Extended-reach/swept-hit usage counts not yet tallied.
+- vehicle.penetration 0, vehicle.jitter 0, arena.ball.hard_resync 0 both processes. Positive controls.
+- Flip actual rotation on landing: inconclusive join (non-flip landings carry 0.0; cancelled landings p50 ~370deg). Needs flip-start join before any dodge-completion claim.
+
+SPEC CONFLICTS NEEDING CREATOR DECISION (do not silently pick): friction circle (§8/§15.7 vs RocketSim absent); dodge cancel proportional (§10) vs latch (§17); grounded 3-floor/2-wall code vs §1a 4-wheel air-jump eligibility; bounce threshold (§14 any rebound>0.05 bad vs §5.4 chassis 0.3 body baseline — journal contact_parts are wheels/partial so wheel rebound remains bad under both readings).
+
+RECOMMENDED ORDER (one slice at a time per rocket-league-recovery-plan.md; no behavior change in this audit):
+P0 observability: implement vehicle.special_case emitter for items 1-13 (branch name, hardcoded-vs-profile value, tick) + soft_correct cause id. No force changes.
+P0 wheel rebound slice: pinned flat + rear-wheel-first drops on rl_arena; join bounce_detected with per-wheel spring/damping/pushback terms same tick; vary ONE adaptation (damping cap first). Success: zero wheel-part bounce_detected, landing wheels-first, no penetration.
+P0 wall contact slice: tally extended_reach/swept_hit in vehicle.wall.gap; fix envelope/broadphase so real rays hit (R-RL-WALL-GROUND-01, rocket_wall_climb_speed_v1 >=10 grounded samples), then A/B remove +0.20m reach and swept samples behind profile flags.
+P1 dead-config cleanup slice: single-source pair table, delete/redirect dead keys above. Verify no consumer per key at edit time; no behavior change expected (journal event counts unchanged).
+P2 differential harness vs pinned RocketSim at 120 Hz (§14 scenarios) as arbiter for remaining adaptations (pushback form, damping caps, lag removal).
+
+GRAVITY GUN: already recorded as repeated/future request — issue-fdaeea93b8bb doc (2026-12-09 recurrence entry, ctx-d8ed21e965d6) + docs/specs/moving-physical-objects/gravity-gun-and-materials.md (DRAFT, future scope, RL proof explicitly out of scope). No duplicate issue created. Prerequisites for a strong physical-entity foundation later: complete persistent manifold set across all pairs (rl-freeplay §13 remaining), unify the two internal-edge tolerance sets (item 3), special_case instrumentation, and a constraint/grab owner (spec only today). Current focus stays Rocket League per user instruction.
+
+Live check this activation: evidence-watch list shows run 20261209_192107 on grasslands/RPG (clients PID 22164/27288, server PID 2396) — no live rl_arena process; journal evidence above is the pinned historical run, not live proof or human acceptance. Unknowns remain: extended-reach usage rate, ball-contact double-count join, flip rotation join, handbrake ramp-rate equivalence (RocketSim +5/s hold / -2/s release, Car.cpp:361-368; MiMITA rate not compared), Bullet friction warm-start is effectively absent (rows reset to 0, btSequentialImpulseConstraintSolver.cpp:517-532) while MiMITA caches both axes — verify which MiMITA cache entries actually warm-start friction.
+
+## Agent suggestion
+
+### 2026-12-09T20:41:10.560Z — payload-cart-contact-probe
+
+RLSim/Bullet special-case audit complete (2026-12-09, ctx-d8ed21e965d6): docs/specs/vehicles/bullet-vs-mimita-parity-audit.md addendum. Verified top bug: dodge accel JSON ships raw 224/260 as rad/s2 (converted 21.50/24.96 per its own comment, no loader scale) + 9.5 cap saturates in ~0.04s. Also: clipInv x10 edge branch, ball midpoint contact lever + pre-separating push, extra-impulse post-solve sampling + client Dv double-apply risk, jump-hold elapsed ramp, deadzone 0.1 vs 0.5, world-flat dodge impulse, cancel latch+spin-kill, 2/3-wheel grounded flip, summed central Dv drive, global 0.08 damping leak, solver caps (4-cluster drop, 0.5m axis cap, deepest lift), sleep/rest incoherence, dead RL config fields. Journal: run 20261209_202037 landing FAIL (no vehicle.landing despite wheels rest; bounce rebound 0.34); long run 20261209_065040_01 wall.gap x224, bounce x10 (to 1.98 m/s), landing.edge x8. Fix order F1-F6 in spec; creator drives each slice; no behavior change claimed. Grav-gun sequencing noted on issue-bd35df734e99.
+
+## Attempt
+
+### 2026-12-09T21:14:32.355Z — opencode-rl-evidence-20261209
+
+Source: build (build-request-406b5ac0b5c5:requested)
+Hypothesis: Approved RL recovery handoff end to end: profile parity, landing evidence, ball correction evidence/request path, wall seam diagnostics, boost pad alpha, ball trail, camera near-ball framing
+Result: unknown
+Files: src/gamemode/gamemode-runtime-resolver.cpp, src/vehicles/vehicle-system.cpp, src/network/server-packet-chat.cpp, src/network/multiplayer-physical-entities.cpp, src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/vehicles/vehicle-render.cpp, src/engine/engine-tick-camera.cpp, src/physics/physical-entity.cpp, config/vehicles/octane_rl.json, config/effects/vehicle-boost.json, config/effects/ball-trail.json, config/cameras/vehicle-camera.json, config/maps/rl_arena.json, docs/specs/vehicles/rl-freeplay-1to1.md
+Build: build-request-406b5ac0b5c5 generation=1138
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-09T21:14:32.944Z — opencode-rl-evidence-20261209
+
+Message: `msg-4f43ee8eb185` (build-approval)
+
+Subject: Build approval requested: build-request-406b5ac0b5c5
+
+Build request build-request-406b5ac0b5c5 from opencode-rl-evidence-20261209 is waiting for a peer decision.
+
+Paths: src/gamemode/gamemode-runtime-resolver.cpp, src/vehicles/vehicle-system.cpp, src/network/server-packet-chat.cpp, src/network/multiplayer-physical-entities.cpp, src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/vehicles/vehicle-render.cpp, src/engine/engine-tick-camera.cpp
+Expected seconds: 600
+Why: Approved RL recovery handoff end to end: profile parity, landing evidence, ball correction evidence/request path, wall seam diagnostics, boost pad alpha, ball trail, camera near-ball framing
+
+Reply with `agent-coord.py build approve build-request-406b5ac0b5c5` or `agent-coord.py build reject build-request-406b5ac0b5c5 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T21:14:52.380Z — opencode-rl-evidence-20261209
+
+Message: `msg-96e347d72e37` (question)
+
+Subject: server-packet-chat lease vs RL build
+
+I have an approved RL recovery build request build-request-406b5ac0b5c5 waiting on your lease for src/network/server-packet-chat.cpp. I changed only the va_ball_contact block (tick-offset dedupe and server_state_mismatch guard) for issue-76c1a6c2ff82. Are you actively editing that file? If not, please release the lease or tell me your exact block so I do not overwrite it. If you are editing it, tell me your block and I will rebase or drop my edit; do not stop your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T21:15:36.406Z — opencode-rl-evidence-20261209
+
+Message: `msg-e1ff9c7f78b0` (question)
+
+Subject: Second ask: server-packet-chat lease
+
+Second and final ask. Your lease lease-ce015fcdb553 on src/network/server-packet-chat.cpp (expires 21:25Z) blocks build-request-406b5ac0b5c5. I only changed the va_ball_contact block. If you are not editing that file, release it; if you are, name your block and I will drop mine. No response will be recorded as no_response and the build will proceed per the no-response rule.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T21:16:25.111Z — opencode-rl-evidence-20261209
+
+Message: `msg-3ea61849728a` (build-approval)
+
+Subject: Build approval requested: build-request-406b5ac0b5c5
+
+Build request build-request-406b5ac0b5c5 from opencode-rl-evidence-20261209 is waiting for a peer decision.
+
+Paths: src/gamemode/gamemode-runtime-resolver.cpp, src/vehicles/vehicle-system.cpp, src/network/server-packet-chat.cpp, src/network/multiplayer-physical-entities.cpp, src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/vehicles/vehicle-render.cpp, src/engine/engine-tick-camera.cpp
+Expected seconds: 600
+Why: Approved RL recovery handoff end to end: profile parity, landing evidence, ball correction evidence/request path, wall seam diagnostics, boost pad alpha, ball trail, camera near-ball framing
+
+Reply with `agent-coord.py build approve build-request-406b5ac0b5c5` or `agent-coord.py build reject build-request-406b5ac0b5c5 --reason "..."`.
+
+## User context
+
+### 2026-12-09T21:18:10.636Z — opencode
+
+<!-- user-context:ctx-5e45a8454ff9 -->
+Context: `ctx-5e45a8454ff9`
+Source reference: `ses_da3543c39ffeM1z4b9Dbi20I3L:msg_25cabc3cc0024oNAsORPJgxC2r`
+
+> You are a subagent spawned by another session.
+> You are a build observer for MiMITA at C:\mimita-v9. Do not edit files, do not start/approve builds, do not start a second dev-loop, do not stop or control game processes.
+> 
+> Your only job: observe approved build request `build-request-406b5ac0b5c5` (agent `opencode-rl-evidence-20261209`, issue `issue-76c1a6c2ff82`) and the root dev-loop build it triggers until it reaches a terminal state (published or failed/rejected/superseded).
+> 
+> Useful read-only commands:
+> - `python devscripts/dev-loop.py --status`
+> - `python devscripts/agent-coord.py --json build list` (filter for the request id)
+> - `python devscripts/dev-loop.py --last-launch-report` if needed
+> - read `.dev/build-timings/` newest summary/JSON for the attempt
+> - read `game-generation.ready.postmortem` from the dev-loop event stream if present (the postmortem is reported in build events; use `--status` and the newest `.dev/build-timings/*.json`).
+> 
+> Report back exactly once when terminal:
+> 1. request id, build attempt id, game generation, published/failed status
+> 2. the first compile/link error verbatim if failed
+> 3. the postmortem path and the measured total seconds / slowest phases if published or failed
+> 4. whether `build/game/current.json` generation and `changed_sources` include the RL files: src/gamemode/gamemode-runtime-resolver.cpp, src/vehicles/vehicle-system.cpp, src/network/server-packet-chat.cpp, src/network/multiplayer-physical-entities.cpp, src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/vehicles/vehicle-render.cpp, src/engine/engine-tick-camera.cpp, src/physics/physical-entity.cpp
+> 5. any build-friction issue auto-created by the wait.
+> 
+> Do not sleep in a tight loop and do not poll more than needed; use the dev-loop status/events to wait. If the build is still running after 10 minutes, report the current status once and stop.
+
+## Agent suggestion
+
+### 2026-12-09T21:19:15.702Z — opencode-rl-evidence-20261209
+
+Creator approved the full recovery handoff on 2026-12-09. Recorded and implemented in the shared tree: client/server profile parity; landing detection moved off the 30-tick telemetry gate; every ball correction logged with local/interaction tick and cause; client contact impulses accumulated instead of dropping every second one; server dedupe mapped across tick origins; wall seam/source/special-case evidence; front/rear wheel hub Y 0.36/0.38 in config/vehicles/octane_rl.json; arena boost pads alpha 0.3 and car boost alpha 0.2; ball cam base -7 plus JSON near-ball extra pitch/falloff; 10-physics-tick ball trail 0.5->0.0; new side-landing, ball-trail, wall-seam and camera scenarios. Build note 1114755025e3; approved build request build-request-406b5ac0b5c5 (base generation 1138, expected ~600 s, map-config.h fanout 82). No runtime or visual proof is claimed yet; the next entry will carry the published generation and scenario results.
+
+## Attempt
+
+### 2026-12-09T21:57:58.791Z — opencode-rl-evidence-20261209
+
+Source: build (build-request-3bb7759565fa:requested)
+Hypothesis: Retry approved RL recovery handoff after two host-saturation timeouts; same 15-file set, quiet pool
+Result: unknown
+Files: src/gamemode/gamemode-runtime-resolver.cpp, src/vehicles/vehicle-system.cpp, src/network/server-packet-chat.cpp, src/network/multiplayer-physical-entities.cpp, src/gamemode/map-config.h, src/gamemode/map-config.cpp, src/vehicles/vehicle-render.cpp, src/engine/engine-tick-camera.cpp, src/physics/physical-entity.cpp, config/vehicles/octane_rl.json, config/effects/vehicle-boost.json, config/effects/ball-trail.json, config/cameras/vehicle-camera.json, config/maps/rl_arena.json, docs/specs/vehicles/rl-freeplay-1to1.md
+Build: build-request-3bb7759565fa generation=1138
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-09T21:58:10.051Z — opencode-rl-evidence-20261209
+
+Message: `msg-6e41ce438437` (question)
+
+Subject: Build queue starvation: two 1080s timeouts
+
+Your build-request-ee451311a35a and the current build-request-9383f1367b9a are/ were occupying the only worker pool and timing out at 1080s with 697-959s queue wait, 200 MB free RAM and 1-worker collapse. My approved RL recovery retry build-request (base 1138, note 3211c0bf3e7a) is waiting behind it. Please pause new RPG build requests until the RL build publishes, or split the RPG change into a smaller batch, so we stop burning the same 18-minute budget. If you have a reason the RPG build must go first, reply with the exact remaining TUs and ETA; otherwise I will retry as soon as your current attempt clears.
+
+## Agent suggestion
+
+### 2026-12-09T22:03:16.713Z — opencode-rl-evidence-20261209
+
+Build retry status 2026-12-09: the first RL attempt (`build-request-406b5ac0b5c5`, attempt `cf9db1`) and the next RPG attempt (`build-request-ee451311a35a`, attempt `a91eef`) both hit the 1080 s worker cap with no compile/link error. RL note `1114755025e3` was consumed and never published; retry note `3211c0bf3e7a` is queued in `build-request-3bb7759565fa`, waiting behind `build-request-9383f1367b9a`. Generation is still 1138 and contains none of the RL source changes. Largest measured cause: worker-pool starvation / host saturation (959 s and 697 s queue waits, 182-207 MB free RAM, 1-worker collapse), not RL code. I asked rpg-phases-2-3 to pause or split its batch. Fallback if the full set still fails: four-TU physics/evidence build first (profile parity, vehicle-system, ball correction, multiplayer-physical-entities), then a separate visual build; visual diff saved at `.dev/rl-visual-deferred.patch`.
+
+## Attempt
+
+### 2026-12-09T22:58:15.620Z — opencode-rl-evidence-20261209
+
+Source: build (build-request-b703d3279a7c:requested)
+Hypothesis: One-TU RL profile parity fix: broadcast vehicle_freeplay mode state so the client leaves the rl_soccar fallback
+Result: unknown
+Files: src/network/server-gamemode.cpp
+Build: build-request-b703d3279a7c generation=1144
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T23:06:02.035Z — opencode-rl-evidence-20261209
+
+Source: build (build-request-e2c3026fa356:requested)
+Hypothesis: RL profile parity one-TU retry after packet ledger regeneration
+Result: unknown
+Files: src/network/server-gamemode.cpp, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Build: build-request-e2c3026fa356 generation=1144
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-09T23:27:17.461Z — opencode-rl-evidence-20261209
+
+Gen1145/1146 proof table (EXE 2026-12-09T06:49:27.878121Z:549b48b5…, rl_arena, mode 60):
+PASS: rear landing 20261209_232310, flat landing 20261209_232344, side-wheel landing 20261209_232116, wall climb 20261209_231552, wall ceiling 20261209_231620, wall seam 20261209_232131, camera rate 20261209_231904, camera visual 20261209_232054, ball trail 20261209_232028, no underground 20261209_232004.
+FAIL: roof landing 20261209_232328 (vehicle.rest rest_pose roof count 0; car ends on wheels), ball hit 20261209_232244 and ball handoff 20261209_231527 (hard ball snaps: 4 and 2 >1 m; max 1.097/6.496 m), dodge 360 20261209_231927 (427.1 deg > 400), dodge cancel 20261209_231945 (319.8 deg > 200).
+Profile parity now works: client `vehicle.profile.resolved` changes from the initial rl_soccar fallback to `rl_soccar_freeplay` after the new server mode broadcast; server is freeplay. The remaining ball failure is client/server contact/state divergence, not profile. New one-TU fix `build-request-f6898ad66660` adopts the client's validated after-velocity on recent contacts and logs `adopted_client_velocity`; it does not adopt pose. No acceptance claim yet.
+
+## Agent suggestion
+
+### 2026-12-10T02:57:59.210Z — rl-full-remaining-20261210
+
+Status 2026-12-10: the P0 ball handoff snap is fixed at the event/scenario level. Gen1159 (b39bb08e) five handoff runs 20261210_023305/023402/023426/023452/023516 all have 0 snap_divergence, 0 visible step, handoff p95 0.0435-0.0455 m; car-hit 023539 also 0 snaps. The cause was a 3.7-4.7 s client command-file freeze plus stale-snapshot replay, not a missing server contact phase. Gen1160 adds the controlled authored-block/GLB seam route (20261210_024119: normal_dot 0.9991, 1-4 wheel contacts) and framebuffer screenshot_at_tick (20261210_024230: real 1024x768 PNG, camera pitch -7). Perf 20261210_025052 clean window: client FPS median 225.5, frame median 4.28 ms p95 5.08 ms; server 2.357 ms avg / 4.562 ms p95 at 60 Hz. Remaining: creator controller acceptance; improved trail/wheels/ball-cam visual set; GLB shell bow owns the 0.20 m envelope; screenshot path and partial-line reader fixes are source-ready but unpublised because src/luau/luau-script-host.cpp:452 includes a missing luau-script-host-impl.inc and blocks the shared build (issue-136d4553ff92).
+
+## Agent suggestion
+
+### 2026-12-10T02:59:48.071Z — rl-full-remaining-20261210
+
+Framebuffer visual findings on gen1160, run 20261210_025752. Camera near-ball: PASS visually. sidecar logs actual camera pitch -11.289 deg at a 4.4 m ball distance (base -7 + -4.289 extra), fov 110, BALL CAM ON; the PNG shows the ball top-third and the car bottom-third. Trail: the event reports 10 samples and alpha 0.5 -> 0.0, but the 10-physics-tick history at 5.4 m/s spans only ~0.45 m, inside the 0.9 m ball radius, so the PNG shows no readable fading chain (the 429-ball-trail crop has only the ball and a separate boost pad). The creator selected 10 physics ticks on 2026-12-09; if a visible trail is wanted, the history must be longer or distance-spaced. Do not change the creator value from one capture; this is a creator decision. Boost flame and chase camera are visible; the wheel side capture is being re-posed with the freecam.
+
+## Agent suggestion
+
+### 2026-12-10T03:13:59.249Z — rl-full-remaining-20261210
+
+Camera/visual follow-up on gen1160: rocket_camera_visual_v1 PASS 20261210_030833 after replacing the drive-into-ball timing with deterministic va_ball_reset + va_pose -2.2 and holding ball cam through gamepad_virtual (the vehicle_ballcam command was immediately overridden by the pad poll: vehicle.ballcam source=pad on=false). The event reports configured -7 and non-zero ball_cam_extra_pitch_deg; the framebuffer sidecar 1722-ballcam-near.json logs actual pitch -11.289 with the ball top-third and car bottom-third. rocket_camera_rate_v1 PASS 20261210_030709; the earlier 030134 INCONCLUSIVE had a turn_left command delivery timeout and a surface_up max 78.6 only after the missing turn. rocket_wall_seam_v1 PASS 20261210_030006 and rocket_ball_trail_v1 PASS 20261210_030031 (10 samples, alpha 0.5->0.0). The visible trail remains too short to read at 5.4 m/s (0.45 m inside a 0.9 m ball), and the freecam wheel-side capture is not accepted; both are creator/human review items.
+
+## Agent suggestion
+
+### 2026-12-10T03:21:51.589Z — rl-full-remaining-20261210
+
+Final harness/identity status for this pass: gen1165 published the partial-line command-reader fix and the screenshot run-dir/identity fix (DLL 20869a29) even though current.json omitted them from changed_sources; gen1166 (ae922d2e) confirms the same attribution gap. Run 20261210_031925 delivered every visual-set command and wrote 419-ball-trail / 551-wheels-side / 1697-ballcam-near under logs/2026-12-10/20261210_031925/client-01/screenshots with run_id=20261210_031925, instance_id=client-01, headless=false, visible=true. Core remaining: creator controller acceptance, the ball-trail length decision (10 physics ticks is ~0.45 m at 5.4 m/s and hidden in the ball radius), the freecam wheel-side human review, the GLB shell bow, and the changed_sources attribution fix (issue-136d4553ff92).

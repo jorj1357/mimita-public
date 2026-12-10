@@ -1334,3 +1334,817 @@ Files: src/engine/engine-tick-ui-game-hud.cpp
 Build: build-request-3349efa789b4 generation=0
 Run: 
 Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-08T18:10:12.322Z — rpg-shop-build-observer
+
+Message: `msg-50c6f21fb6d7` (question)
+
+Subject: build-request-3349efa789b4 still proposed, batch ready
+
+Observation: build-request-3349efa789b4 (your integration request, RPG shop transaction/hub spawn) is still status=proposed. Dev-loop: status=source_changed, batch_pending=true, batch_generation=12, source_generation=12, no running build; message='Mode 3 batch pending: generation 12, game DLL; run --request batch-build when edits are ready'. Your earlier wait_reason=build_in_progress cited build-request-1a09a13b2dbc, which is now superseded. The only recent attempt was build-request-eef4b8b31996 (rl-contact-plan), failed 17:57Z with 'RuntimeError: source tree changed repeatedly while building the manifest'; it did not include your request id. Question: will you auto-approve/submit this request, or is it intentionally deferred? I am observing only and cannot approve or build.
+
+## Attempt
+
+### 2026-12-09T01:14:54.527Z — rpg-windows-shop-drops
+
+Source: build (build-request-d1e240a4cb04:requested)
+Hypothesis: Fix RPG seed sharing enable order and join publish retry
+Result: unknown
+Files: src/network/multiplayer-context.h
+Build: build-request-d1e240a4cb04 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T01:16:01.214Z — rpg-windows-shop-drops
+
+Source: build (build-request-9f0c0e96e163:requested)
+Hypothesis: Retry after stale packet ledger (source unchanged)
+Result: unknown
+Files: src/network/multiplayer-context.h
+Build: build-request-9f0c0e96e163 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-09T01:16:02.951Z — rpg-windows-shop-drops
+
+Message: `msg-23b140839bd6` (build-approval)
+
+Subject: Build approval requested: build-request-9f0c0e96e163
+
+Build request build-request-9f0c0e96e163 from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry after stale packet ledger (source unchanged)
+
+Reply with `agent-coord.py build approve build-request-9f0c0e96e163` or `agent-coord.py build reject build-request-9f0c0e96e163 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T01:16:07.483Z — rpg-windows-shop-drops
+
+Message: `msg-1d28c8eeb0b8` (build-approval)
+
+Subject: Build approval requested: build-request-9f0c0e96e163
+
+Build request build-request-9f0c0e96e163 from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry after stale packet ledger (source unchanged)
+
+Reply with `agent-coord.py build approve build-request-9f0c0e96e163` or `agent-coord.py build reject build-request-9f0c0e96e163 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T01:16:21.966Z — rpg-windows-shop-drops
+
+Message: `msg-388f8323df7b` (build-approval)
+
+Subject: Build approval requested: build-request-9f0c0e96e163
+
+Build request build-request-9f0c0e96e163 from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry after stale packet ledger (source unchanged)
+
+Reply with `agent-coord.py build approve build-request-9f0c0e96e163` or `agent-coord.py build reject build-request-9f0c0e96e163 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T01:16:27.665Z — rpg-windows-shop-drops
+
+Message: `msg-f871147ba25f` (build-approval)
+
+Subject: Build approval requested: build-request-9f0c0e96e163
+
+Build request build-request-9f0c0e96e163 from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry after stale packet ledger (source unchanged)
+
+Reply with `agent-coord.py build approve build-request-9f0c0e96e163` or `agent-coord.py build reject build-request-9f0c0e96e163 --reason "..."`.
+
+## Attempt
+
+### 2026-12-09T01:18:49.514Z — rpg-windows-shop-drops
+
+Source: build (build-request-9f0c0e96e163:rejected)
+Hypothesis: build build-request-9f0c0e96e163 reached rejected
+Result: fail
+Build: build-request-9f0c0e96e163 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-09T01:18:49.820Z — rpg-windows-shop-drops
+
+Source: build (build-request-29463c7bbd7a:requested)
+Hypothesis: Complete server-accepted shop: sharing enable order, seed retry, packet gate allowlist
+Result: unknown
+Files: src/network/server-packets.cpp
+Build: build-request-29463c7bbd7a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-09T01:18:50.246Z — rpg-windows-shop-drops
+
+Message: `msg-1b5e4edcf075` (build-approval)
+
+Subject: Build approval requested: build-request-29463c7bbd7a
+
+Build request build-request-29463c7bbd7a from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/server-packets.cpp
+Expected seconds: 600
+Why: Complete server-accepted shop: sharing enable order, seed retry, packet gate allowlist
+
+Reply with `agent-coord.py build approve build-request-29463c7bbd7a` or `agent-coord.py build reject build-request-29463c7bbd7a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T01:18:54.310Z — rpg-windows-shop-drops
+
+Message: `msg-c1ac9680e9c9` (build-approval)
+
+Subject: Build approval requested: build-request-29463c7bbd7a
+
+Build request build-request-29463c7bbd7a from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/server-packets.cpp
+Expected seconds: 600
+Why: Complete server-accepted shop: sharing enable order, seed retry, packet gate allowlist
+
+Reply with `agent-coord.py build approve build-request-29463c7bbd7a` or `agent-coord.py build reject build-request-29463c7bbd7a --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-09T01:19:10.014Z — rpg-windows-shop-drops
+
+Findings from the server-accepted shop work (runs 20261209_011345, generation 1127). 1) Fixed: RPG hub spawn now uses authored spawnpoint entities (spawn.server-selected source=authored-spawnpoint, position (0,-64,2.27)). 2) Proven: the authored shop interaction opens and closes via agent F/X (rpg.shop.open target shop_keeper; rpg.shop.close reason key_x; movement after close). 3) Root cause for the inert server purchase: isKnownPacketType() in src/network/server-packets.cpp is a hand-maintained allowlist that does not include PACKET_SHOP_REQUEST (87), so the server drops the request before the dispatch branch runs, even though the generated packet registry lists 87. Added 87 to the allowlist. Tech-debt: replace the numeric-range allowlist with the generated registry (serverPath(type) != Unknown) so future packets cannot be silently dropped. 4) Build policy gap: build-request-29463c7bbd7a stays proposed with reason peer_active even after 3+ recorded asks and --no-response because peer rl-contact-plan reports working=true in phase review with no leases, no path conflict, and no active build; the no-response rule could not be applied by the tool. 5) The client seed publish retry now waits for server acceptance; a manual rpg_profile_sharing 1 accepted revision 171 (rpg.profile.sync.sent). Next: build the allowlist+sharing fix and run the purchase matrix.
+
+## Agent suggestion
+
+### 2026-12-09T06:07:36.899Z — rpg-windows-shop-drops
+
+Phase A purchase matrix on generation 1128 (run 20261209_054929, pinned game_generation=1128, launch mode 82 grasslands) completed on the server side and found a delivery bug. Server events: rpg.profile.sharing.changed source=community_mode_start; rpg.profile.sync.sent revision 172; spawn.server-selected source=authored-spawnpoint (0,-64,2.27); rpg.shop.purchase.applied mace gold 49600 revision 174 request 1; rpg.shop.purchase.rejected 'already owned' request 2; 'unknown offer' request 3; 'insufficient gold' at gold 0 request 5; rapid repeat applied revision 181 + rejected request 10; server pid 13668 alive and responding after every step. Client events: rpg.shop.request.sent only; no rpg.shop.purchase, no applied_locally. Cause: handleShopRequest left RpgShopResultPacket.header.playerId at 0, and mpProcessShopResultPacket rejects a result whose header player id is not the local player, so the buyer never sees any purchase. Also no post-purchase broadcast: no rpg.profile.sync.sent for the purchase revisions, and a client test edit at the same revision as the server purchase was silently ignored with no rpg.profile.sync.rejected event. Replay requestId could not be produced before this fix because the client auto-increments the id. Explosive/homing proofs remain blocked by target setup rather than ownership: the RPG monster zone is ~90m from the player, npc_spawn_near is overridden by authored-zone spawn policy, and teleport near the zone was corrected away (player then engaged goblins). Server profile ownership of upgrade_shotgun_explosive/upgrade_rocket_homing is present. Phase B fix queued: address the result to the buyer, broadcast the accepted revision via enqueueRpgProfileForPlayer, log rpg.profile.sync.rejected for stale/conflicting revisions, log rpg.shop.purchase.replayed from the idempotency cache, replace the hand allowlist with the generated registry serverInbound gate, add an explicit rpg_buy requestId for the replay regression, and add scenario rpg_shop_purchase_matrix_v1.
+
+## Attempt
+
+### 2026-12-09T06:07:44.955Z — rpg-windows-shop-drops
+
+Source: build (build-request-ebf8cab37652:requested)
+Hypothesis: R-SHOP-TXN-01: deliver the server purchase result to the buyer, broadcast the accepted revision, log replay/stale-revision evidence, replace the hand packet allowlist with the generated registry gate, and add the purchase-matrix regression scenario.
+Result: unknown
+Files: src/network/server-rpg-shop.cpp, src/network/server-packets.cpp, src/network/server.h, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/rpg/rpg-shop.cpp, src/rpg/rpg-shop.h, src/network/multiplayer-shop.cpp, src/network/multiplayer-context.h, src/terminal/rpg-profile-commands.cpp, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, devscripts/packet_registry_codegen.py
+Build: build-request-ebf8cab37652 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-09T06:07:45.424Z — rpg-windows-shop-drops
+
+Message: `msg-4dd1356d7408` (build-approval)
+
+Subject: Build approval requested: build-request-ebf8cab37652
+
+Build request build-request-ebf8cab37652 from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/server-rpg-shop.cpp, src/network/server-packets.cpp, src/network/server.h, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/rpg/rpg-shop.cpp, src/rpg/rpg-shop.h, src/network/multiplayer-shop.cpp
+Expected seconds: 900
+Why: R-SHOP-TXN-01: deliver the server purchase result to the buyer, broadcast the accepted revision, log replay/stale-revision evidence, replace the hand packet allowlist with the generated registry gate, and add the purchase-matrix regression 
+
+Reply with `agent-coord.py build approve build-request-ebf8cab37652` or `agent-coord.py build reject build-request-ebf8cab37652 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T06:08:03.485Z — rpg-windows-shop-drops
+
+Message: `msg-66ee6619e22e` (question)
+
+Subject: Second ask: build-request-ebf8cab37652 (no path conflict)
+
+Second build-slot ask for build-request-ebf8cab37652 (R-SHOP-TXN-01: shop result delivery, accepted-revision broadcast, generated packet gate, purchase-matrix scenario). Evidence: your only active lease is docs/changelog/2026-12-09/20261209_0605-weapon-ads-arm-follow-setting.md; path_conflicts=[] for this request; no active build; resource available (3821 MB free, CPU 39.5%). Reply with an objection only if you need the slot; otherwise I will record no response and auto-approve as auto:no_response per policy.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T06:08:21.594Z — rpg-windows-shop-drops
+
+Message: `msg-e16e282452f9` (build-approval)
+
+Subject: Build approval requested: build-request-ebf8cab37652
+
+Build request build-request-ebf8cab37652 from rpg-windows-shop-drops is waiting for a peer decision.
+
+Paths: src/network/server-rpg-shop.cpp, src/network/server-packets.cpp, src/network/server.h, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/rpg/rpg-shop.cpp, src/rpg/rpg-shop.h, src/network/multiplayer-shop.cpp
+Expected seconds: 900
+Why: R-SHOP-TXN-01: deliver the server purchase result to the buyer, broadcast the accepted revision, log replay/stale-revision evidence, replace the hand packet allowlist with the generated registry gate, and add the purchase-matrix regression 
+
+Reply with `agent-coord.py build approve build-request-ebf8cab37652` or `agent-coord.py build reject build-request-ebf8cab37652 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-09T06:14:22.341Z — rpg-windows-shop-drops
+
+Build postmortem for build-request-ebf8cab37652 (attempt game-dll-20261209T060900984167Z-3c161b, 2.986s, failed at codegen:packet_registry_codegen.py exit 1). Cause: the packet ledger was regenerated, then server-packets.cpp was edited again for the O(1) inbound bitset, shifting recorded lines; the codegen gate correctly rejected the stale ledger. Fixed by regenerating again; --check now reports ok packets=86. No compile result is available for the shop changes yet. Separate shared blocker surfaced by the batch cold target: renderer.cpp:292 (resident) calls InputRouter::setPointerLock defined in input-router.cpp (game), so the cold EXE link fails with an undefined reference; filed issue-79cacd8c85d9. The game-DLL target can publish independently because finish_batch_target only restores failed targets. Next: new approved build request with a fresh note, then run rpg_shop_purchase_matrix_v1 on the published generation.
+
+## Attempt
+
+### 2026-12-09T06:14:50.133Z — rpg-windows-shop-drops
+
+Source: build (build-request-cdde7404f5d7:requested)
+Hypothesis: Retry R-SHOP-TXN-01 after regenerating the stale packet ledger; --check is green. Deliver the shop result to the buyer, broadcast the accepted revision, log replay/stale evidence, and add the purchase-matrix regression.
+Result: unknown
+Files: src/network/server-rpg-shop.cpp, src/network/server-packets.cpp, src/network/server.h, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/rpg/rpg-shop.cpp, src/rpg/rpg-shop.h, src/network/multiplayer-shop.cpp, src/network/multiplayer-context.h, src/terminal/rpg-profile-commands.cpp, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, devscripts/packet_registry_codegen.py
+Build: build-request-cdde7404f5d7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-09T06:35:41.775Z — npc-server-perf
+
+Message: `msg-1aae5eff7aa3` (question)
+
+Subject: Cross-agent ownership signal
+
+Your game build cdde7404f5d7 failed compile (831.764s): src/network/server-packets.cpp:3244:51 ambiguous enqueueRpgProfileForPlayer, candidates src/network/server.h:1456 and src/network/server-packets.cpp:89. Is this your active fix path? (npc-server-perf only observing; cold EXE for issue-79cacd8c85d9 linked successfully 06:29Z.)
+
+Sender: npc-server-perf
+Paths: src/network/server-packets.cpp
+Build attempt: game-dll-20261209T061504827927Z-957c24
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-09T06:35:42.103Z — npc-server-perf
+
+Message: `msg-205cc4672ca1` (question)
+
+Subject: Cross-agent ownership signal
+
+Your game build cdde7404f5d7 failed compile (831.764s): src/network/server-packets.cpp:3244:51 ambiguous enqueueRpgProfileForPlayer, candidates src/network/server.h:1456 and src/network/server-packets.cpp:89. Is this your active fix path? (npc-server-perf only observing; cold EXE for issue-79cacd8c85d9 linked successfully 06:29Z.)
+
+Sender: npc-server-perf
+Paths: src/network/server-packets.cpp
+Build attempt: game-dll-20261209T061504827927Z-957c24
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-09T06:36:34.036Z — rpg-windows-shop-drops
+
+Retry build postmortem (build-request-cdde7404f5d7, game attempt game-dll-20261209T061504827927Z-957c24, compile failed after 810.9s). First error: src/network/server-packets.cpp:3244 ambiguous call to enqueueRpgProfileForPlayer, because server.h declared a MimitaNet symbol with the same name as the anonymous-namespace outbox helper. Fix: removed the public declaration, added MimitaNet::queueRpgProfileRevisionToPlayer as the public wrapper next to tickRpgProfileSyncOutbox, and the shop handler now calls the wrapper. Ledger regenerated after the edit; --check ok packets=86. The batch cold EXE target published successfully at 2026-12-09T06:29:17Z, so the earlier renderer InputRouter::setPointerLock link failure is resolved (issue-79cacd8c85d9) and the next batch should be game-only. No game generation contains the shop changes yet; next step is one more approved game-DLL attempt, then the purchase matrix.
+
+## Attempt
+
+### 2026-12-09T06:36:50.979Z — rpg-windows-shop-drops
+
+Source: build (build-request-f8d9d30abb48:requested)
+Hypothesis: Compile fix for R-SHOP-TXN-01: replace the ambiguous anonymous-namespace enqueue with the public queueRpgProfileRevisionToPlayer wrapper; ledger regenerated, --check green.
+Result: unknown
+Files: src/network/server-rpg-shop.cpp, src/network/server-packets.cpp, src/network/server.h, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/rpg/rpg-shop.cpp, src/rpg/rpg-shop.h, src/network/multiplayer-shop.cpp, src/network/multiplayer-context.h, src/terminal/rpg-profile-commands.cpp, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, devscripts/packet_registry_codegen.py
+Build: build-request-f8d9d30abb48 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T06:59:35.443Z — rpg-windows-shop-drops
+
+Source: proof (task-proof-16cf4e387954)
+Hypothesis: verify proof task-proof-16cf4e387954 for rpg-shop-transaction
+Result: fail
+Build:  generation=1130
+Run: 20261209_065531
+First error: journal unavailable: [Errno 13] Permission denied: 'C:\\mimita-v9\\logs\\2026-12-09\\20261209_065531'
+Evidence: logs/2026-12-09/20261209_065531
+Next: run the missing event and re-verify
+
+## Attempt
+
+### 2026-12-09T06:59:49.715Z — rpg-windows-shop-drops
+
+Source: proof (task-proof-419979e51079)
+Hypothesis: verify proof task-proof-419979e51079 for rpg-shop-transaction
+Result: pass
+Build:  generation=1130
+Run: 20261209_065531
+Evidence: logs/2026-12-09/20261209_065531/server-01/events.jsonl
+Next: close the task with this proof
+
+## Agent suggestion
+
+### 2026-12-09T07:00:07.471Z — rpg-windows-shop-drops
+
+Phase B proven on generation 1130 (DLL sha256 51efe283..., published 2026-12-09T06:48:27Z). Scenario rpg_shop_purchase_matrix_v1 passed all 8 assertions on isolated run 20261209_065531 (logs/2026-12-09/20261209_065531): server rpg.shop.purchase.applied spell_revolver rev 186 gold 49250; duplicate/already-owned rejected; unknown offer rejected; insufficient gold rejected; replay requestId 9001 for mace returned the stored decision (rpg.shop.purchase.replayed rev 189 gold 49600, unchanged); buyer client rpg.shop.purchase success=true applied_locally=true; 17 rpg.profile.sync.applied events; no process.crash; both processes stopped cleanly. Task rpg-shop-transaction added and task-proof-419979e51079 verified. The original dropped-result bug and the missing broadcast are fixed. Next: Phase C window model.
+
+## Attempt
+
+### 2026-12-09T07:14:01.766Z — rpg-windows-shop-drops
+
+Source: build (build-request-7afc150031df:requested)
+Hypothesis: R-GUI-WINDOW-01 floating window model: separate shop/inventory windows, snap and overlap prevention, pointer ownership, persistence, gui.window events.
+Result: unknown
+Files: src/gui/gui-window.h, src/gui/gui-window.cpp, src/gui/gui-layout.h, src/gui/gui-layout.cpp, src/gui/gui-editor-commands.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/interaction/world-interaction-runtime.cpp, src/terminal/weapon-commands.cpp, src/input/input-poll.cpp, config/gui/rpg-windows.json, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Build: build-request-7afc150031df generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T07:40:45.687Z — rpg-windows-shop-drops
+
+Source: build (build-request-51e130e60818:requested)
+Hypothesis: R-GUI-WINDOW-01 deterministic proof surface: design-space rpg_window move/resize plus the window scenario.
+Result: unknown
+Files: src/gui/gui-window.h, src/gui/gui-window.cpp, src/terminal/weapon-commands.cpp, devscripts/scenarios/rpg_window_model_v1.json
+Build: build-request-51e130e60818 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-09T07:41:06.740Z — rpg-windows-shop-drops
+
+Phase C window model published in generation 1131 (gui-window.cpp, gui-layout window fields, rpg-windows.json, separate shop/inventory windows, pointer gate, gui.window.* events). Proof status: opening and closing the inventory window works on 1131 (gui.window.opened inventory source=command; X produced inventory.ui.closed reason=key_x and gui.window.closed). The drag did not register because the scenario used pixel title-bar coordinates that depend on the client window size; rpg_window open/close/move/resize design-space commands were added for a deterministic proof. Shop-window interaction proof is blocked by RPG spawn churn: across runs 073137, 073259, 073430 and 073752 the player was observed at (0,-64), (13.96,-67.83), (-10.66,-55.4) and (110.99,-26.3,-19.75) with no movement command, so the shop keeper (0,-60,1, range 12) is often unreachable; interaction.prompt.shown 'Open Shop' did appear briefly on 073430, proving the target and action still resolve. This is the same spawn/respawn instability tracked by the RPG world-entry work, not a window-model defect. Next: publish the rpg_window test surface and run rpg_window_model_v1 on both windows.
+
+## Attempt
+
+### 2026-12-09T07:48:50.945Z — rpg-windows-shop-drops
+
+Source: proof (task-proof-f01dbc1dee1f)
+Hypothesis: verify proof task-proof-f01dbc1dee1f for rpg-window-model
+Result: pass
+Build:  generation=1132
+Run: 20261209_074759
+Evidence: logs/2026-12-09/20261209_074759/client-01/events.jsonl
+Next: close the task with this proof
+
+## Agent suggestion
+
+### 2026-12-09T07:48:51.436Z — rpg-windows-shop-drops
+
+Phase C proven on generation 1132 (DLL game-g1132). Scenario rpg_window_model_v1 passed all 11 assertions on isolated visible run 20261209_074759 (logs/2026-12-09/20261209_074759): inventory window opened source=command and moved to design (700,300); X close produced inventory.ui.closed reason=key_x and gui.window.closed; shop window opened source=command and moved to design (200,200); X close produced rpg.shop.close reason=key_x and gui.window.closed; no gui.window.overlap and no process.crash. Task rpg-window-model added and task-proof-f01dbc1dee1f verified. Human visual acceptance of the window layout is still required. Note for proof authors: agent.input key X tap holds the key down (there is no automatic release); send an explicit key up before the next press. Next: Phase D inventory content (search/filter/detail/equip) on the window model.
+
+## Attempt
+
+### 2026-12-09T07:51:52.971Z — rpg-windows-shop-drops
+
+Source: build (build-request-313c2b281986:requested)
+Hypothesis: Inventory window content: filters, selection, detail, equip dispatch, list/selection events, inventory alias (R-INVENTORY-UI-01).
+Result: unknown
+Files: src/engine/engine-tick-ui-game-hud.cpp, src/terminal/weapon-commands.cpp
+Build: build-request-313c2b281986 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T07:56:28.911Z — rpg-windows-shop-drops
+
+Source: proof (task-proof-1ea829a97541)
+Hypothesis: verify proof task-proof-1ea829a97541 for rpg-inventory-ui
+Result: pass
+Build:  generation=1133
+Run: 20261209_075537
+Evidence: logs/2026-12-09/20261209_075537/client-01/events.jsonl
+Next: close the task with this proof
+
+## Attempt
+
+### 2026-12-09T07:57:03.747Z — rpg-windows-shop-drops
+
+Source: build (build-request-bbebf18cd9e6:requested)
+Hypothesis: Session-only RPG drop/pickup transaction: profile removal, physical entity spawn, server auto-pickup, item_drop command and inventory Drop button (R-ITEM-DROP-01).
+Result: unknown
+Files: src/network/server-rpg-drops.cpp, src/network/server.h, src/network/server-packet-chat.cpp, src/game/server-runtime-module.cpp, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/terminal/rpg-profile-commands.cpp, src/engine/engine-tick-ui-game-hud.cpp
+Build: build-request-bbebf18cd9e6 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-09T07:57:31.684Z — rpg-windows-shop-drops
+
+Phase D proven on generation 1133 (game-g1133). Scenario rpg_inventory_ui_v1 passed all 8 assertions on isolated visible run 20261209_075537 (logs/2026-12-09/20261209_075537): inventory.ui.opened + inventory.ui.list; filter set to Weapons; row rpg-inv-item-revolver selected -> inventory.ui.selection item_id=revolver; Equip button -> inventory.equip.requested + inventory.equip.dispatched + weapon.equip.command_accepted; X close -> inventory.ui.closed reason=key_x; no process.crash. Task rpg-inventory-ui added and task-proof-1ea829a97541 verified. Equip routes through the existing equipweapon owner; free-text search is a documented follow-up because it needs the HUD text focus owner (v1 ships category filters). Next: Phase E drop/pickup build and proof.
+
+## Attempt
+
+### 2026-12-09T08:04:02.325Z — rpg-windows-shop-drops
+
+Source: build (build-request-7b7d90c8804b:requested)
+Hypothesis: Compile fix for R-ITEM-DROP-01 (ambiguous nowMs shadow); same drop/pickup change.
+Result: unknown
+Files: src/network/server-rpg-drops.cpp, src/network/server.h, src/network/server-packet-chat.cpp, src/game/server-runtime-module.cpp, src/rpg/rpg-profile-store.cpp, src/rpg/rpg-profile-store.h, src/terminal/rpg-profile-commands.cpp, src/engine/engine-tick-ui-game-hud.cpp
+Build: build-request-7b7d90c8804b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-09T08:04:29.346Z — rpg-windows-shop-drops
+
+Phase E build postmortem (attempt game-dll-20261209T075712233360Z-229802): failed at compile after 172.0s on server-rpg-drops.cpp:150/179 'call of overloaded nowMs() is ambiguous' because the new file declared an anonymous nowMs() alongside MimitaNet::nowMs() in net_common.h. Fix: deleted the local helper; all calls use the shared one. Same anonymous-namespace shadowing class as the earlier enqueueRpgProfileForPlayer error. No behavior change. Retry request build-request-7b7d90c8804b is approved and building.
+
+## Attempt
+
+### 2026-12-09T08:23:36.869Z — rpg-windows-shop-drops
+
+Source: build (build-request-87e9864003be:requested)
+Hypothesis: R-ITEM-DROP-01 fix: replicate the drop entity and shorten the recapture delay to 250 ms so the client sees the spawn before pickup.
+Result: unknown
+Files: src/network/server-rpg-drops.cpp
+Build: build-request-87e9864003be generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T08:30:54.139Z — rpg-windows-shop-drops
+
+Source: proof (task-proof-f7992f81365e)
+Hypothesis: verify proof task-proof-f7992f81365e for rpg-item-drop
+Result: pass
+Build:  generation=1136
+Run: 20261209_082953
+Evidence: logs/2026-12-09/20261209_082953/server-01/events.jsonl
+Next: close the task with this proof
+
+## Agent suggestion
+
+### 2026-12-09T08:30:54.522Z — rpg-windows-shop-drops
+
+Phase E proven on generation 1136 (game-g1136). Scenario rpg_item_drop_pickup_v1 passed all 7 assertions on isolated visible run 20261209_082953 (logs/2026-12-09/20261209_082953): server rpg.item.dropped instance_id=1 network_id=1 item=mace player=1 position=(11.81,-73.94,2.31) profile_revision=209; client physical_entity.mirror_spawned network_id=1 half_extents=(0.25,0.25,0.25) at the same position; server rpg.item.picked_up instance_id=1 profile_revision=210; 6 rpg.profile.sync.applied; no rpg.item.duplicate_detected, no rpg.item.drop.failed, no process.crash. One-copy conservation holds across drop and pickup. Task rpg-item-drop added and task-proof-f7992f81365e verified. Failed attempts: 075712 ambiguous nowMs (fixed), 082215 drop entity not replicated + 1.5s recapture missed (fixed by replicate=true and 250ms).
+
+## Attempt
+
+### 2026-12-09T20:20:30.384Z — rpg-windows-shop-drops
+
+Source: build (build-request-6c8884c3e79d:requested)
+Hypothesis: R-RPG-RESPAWN-01: endless RPG world, gate the zombie-tower party wipe on runMode, add the endless-world scenario.
+Result: unknown
+Files: src/network/server-gamemode.cpp, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Build: build-request-6c8884c3e79d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T20:43:15.546Z — rpg-windows-shop-drops
+
+Source: build (build-request-ae5f6e39c9d9:requested)
+Hypothesis: Retry R-RPG-RESPAWN-01 after a host-saturation timeout; no code change since the timeout.
+Result: unknown
+Files: src/network/server-gamemode.cpp, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Build: build-request-ae5f6e39c9d9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-09T21:00:15.483Z — rpg-windows-shop-drops
+
+Source: proof (task-proof-aa2314c38f9b)
+Hypothesis: verify proof task-proof-aa2314c38f9b for rpg-endless-world
+Result: pass
+Build:  generation=1138
+Run: 20261209_205738
+Evidence: logs/2026-12-09/20261209_205738/server-01/events.jsonl
+Next: close the task with this proof
+
+## User context
+
+### 2026-12-09T21:01:58.741Z — opencode
+
+<!-- user-context:ctx-aecc0f14d129 -->
+Context: `ctx-aecc0f14d129`
+Source reference: `ses_da3631346ffe9V1juEGXhCCNRX:msg_25c9cecb6001x5s2HAVZfGcgf1`
+
+> MiMITA wake wake-cc269a49fda6 for rpg-phases-2-3 (issue issue-f671d8d149fd). Full instructions: C:\mimita-v9\.dev\agent-wake\logs\2026-12-09T21-01-02.070Z-rpg-phases-2-3.prompt.txt. Read that file, then run `python devscripts/agent-coord.py begin --agent rpg-phases-2-3 --task "wake"` and `sync` before acting.
+
+## Attempt
+
+### 2026-12-09T21:14:32.644Z — opencode-rl-evidence-20261209
+
+Source: build (build-request-ae5f6e39c9d9:superseded)
+Hypothesis: build build-request-ae5f6e39c9d9 reached superseded
+Result: blocked
+Build: build-request-ae5f6e39c9d9 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-09T21:17:02.997Z — rpg-phases-2-3
+
+Source: build (build-request-ee451311a35a:requested)
+Hypothesis: Implement RPG phases 2-3 handoff: server admin password authority, rpg_test_target proof enabler, GuiTextFocus inventory search and Backspace held-weapon drop
+Result: unknown
+Files: src/network/server-packet-chat.cpp, src/terminal/rpg-profile-commands.cpp, src/terminal/debug-commands.cpp, src/terminal/weapon-commands.cpp, src/gui/gui-text-focus.cpp, src/gui/gui-text-focus.h, src/engine/engine-tick-ui-game-hud.cpp, src/game/game-input-module.cpp, config/network/admin.json
+Build: build-request-ee451311a35a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-09T21:18:19.901Z — rpg-phases-2-3
+
+RPG phases 2-3 landed in the working tree pending one build: (1) R-ADMIN-AUTH-01 env/config admin password authority with a 5/60s per-player limit and admin.access.granted/rejected events; (2) admin rpg_test_target <1..4> <1..20> reusing living authored NPC bodies for upgrade proofs; (3) R-UI-TEXT-FOCUS-01 GuiTextFocus owner, inventory name/id case-insensitive search with inventory.ui.search, and gameplay Backspace held-weapon drop. A/B decision: explosive-upgrade absence needs a clean no-upgrade run, so the control ships as devscripts/scenarios/rpg_upgrade_control_v1.json and the positive proofs as rpg_upgrade_proofs_v1.json; both use rpg_test_target. Next: one approved build, then pinned isolated runs.
+
+## User context
+
+### 2026-12-09T21:37:35.157Z — opencode
+
+<!-- user-context:ctx-faac7557b2fd -->
+Context: `ctx-faac7557b2fd`
+Source reference: `ses_da3427790ffecAgTveKPtKgd7U:msg_25cbd887b001BFg6R518FdH0ch`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request through the root dev-loop until it reaches a terminal state, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler. You may run read-only status commands.
+> 
+> Build request: build-request-ee451311a35a (agent rpg-phases-2-3, issue issue-f671d8d149fd).
+> 
+> Steps:
+> 1. Poll at most once every 60 seconds with a bounded loop (e.g. PowerShell Start-Sleep 60) using:
+>    python devscripts/agent-coord.py build list --json  and pick the row whose request_id is build-request-ee451311a35a.
+>    Also read the dev-loop build attempt directories under .dev/build-timings/ for the newest game-dll-*.json created after now, and build/game/current.json.
+>    Stop when the request status is published, failed, rejected, or superseded, or after ~25 minutes.
+> 2. When terminal, report:
+>    - request status + build_attempt_id + published generation (or none)
+>    - first compile/link error if failed
+>    - total_seconds and the top 3 slowest TUs and max queue wait from the postmortem .dev/build-timings/<attempt>.json
+>    - path to the postmortem summary
+>    - the exact `python devscripts/dev-loop.py --status` game-build line
+> 
+> Return a short factual report. Do not interpret beyond the numbers.
+
+## Attempt
+
+### 2026-12-09T21:57:41.949Z — rpg-phases-2-3
+
+Source: build (build-request-9383f1367b9a:requested)
+Hypothesis: Retry RPG phases 2-3 after a shared-batch timeout; completed objects from attempt a91eef persist, only the aborted tail remains
+Result: unknown
+Files: src/network/server-packet-chat.cpp, src/terminal/rpg-profile-commands.cpp, src/terminal/debug-commands.cpp, src/terminal/weapon-commands.cpp, src/gui/gui-text-focus.cpp, src/gui/gui-text-focus.h, src/engine/engine-tick-ui-game-hud.cpp, src/game/game-input-module.cpp, config/network/admin.json
+Build: build-request-9383f1367b9a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T21:57:53.058Z — opencode
+
+<!-- user-context:ctx-73b630ea5f02 -->
+Context: `ctx-73b630ea5f02`
+Source reference: `ses_da32fe257ffefKz8Xp4NpumsOk:msg_25cd01dc50010KTPR7Vp3fPonl`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request through the root dev-loop until terminal, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler.
+> 
+> Build request: build-request-9383f1367b9a (agent rpg-phases-2-3, issue issue-f671d8d149fd). This is a retry; the previous attempt a91eef left completed objects.
+> 
+> Steps:
+> 1. Poll at most once every 45 seconds with a bounded loop using:
+>    python devscripts/agent-coord.py build list --json  and pick the row whose request_id is build-request-9383f1367b9a.
+>    Also read the newest .dev/build-timings/game-dll-*.json created after now.
+>    Stop when status is published, failed, rejected, or superseded, or after ~20 minutes.
+> 2. When terminal, report:
+>    - request status + build_attempt_id + published generation (or none)
+>    - first compile/link error if failed (search worker_output_tail and postmortem)
+>    - total_seconds, compiled count, top 3 slowest TUs, queue_wait_max, min free memory
+>    - postmortem path
+>    - exact `python devscripts/dev-loop.py --status` game-build line
+> 
+> Short factual report only.
+
+## Attempt
+
+### 2026-12-09T22:17:04.287Z — rpg-phases-2-3
+
+Source: build (build-request-00ef810603f7:requested)
+Hypothesis: Second retry: attempt 9bcdc2 completed 716/737 TUs and cached 692; only the ~20-TU tail plus link remains. Host now has ~4 GB free
+Result: unknown
+Files: src/network/server-packet-chat.cpp, src/terminal/rpg-profile-commands.cpp, src/terminal/debug-commands.cpp, src/terminal/weapon-commands.cpp, src/gui/gui-text-focus.cpp, src/gui/gui-text-focus.h, src/engine/engine-tick-ui-game-hud.cpp, src/game/game-input-module.cpp, config/network/admin.json
+Build: build-request-00ef810603f7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T22:17:12.907Z — opencode
+
+<!-- user-context:ctx-9f8992eca6bd -->
+Context: `ctx-9f8992eca6bd`
+Source reference: `ses_da31e2ff1ffeOnOfkarESr1Lf4:msg_25ce1d018002b2KpdauMrCi1m8`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request through the root dev-loop until terminal, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler.
+> 
+> Build request: build-request-00ef810603f7 (agent rpg-phases-2-3, issue issue-f671d8d149fd). This is the third attempt; attempts a91eef and 9bcdc2 already compiled 716/737 TUs.
+> 
+> Steps:
+> 1. Poll at most once every 45 seconds with a bounded loop using:
+>    python devscripts/agent-coord.py build list --json  and pick the row whose request_id is build-request-00ef810603f7.
+>    Also read the newest .dev/build-timings/game-dll-*.json created after now.
+>    Stop when status is published, failed, rejected, or superseded, or after ~20 minutes.
+> 2. When terminal, report:
+>    - request status + build_attempt_id + published generation (or none)
+>    - first compile/link error if failed (search worker_output_tail, postmortem, and the attempt jsonl for failed translation units)
+>    - total_seconds, compiled/skipped counts, top 3 slowest TUs, queue_wait_max, min free memory
+>    - postmortem path
+>    - exact `python devscripts/dev-loop.py --status` game-build line
+> 
+> Short factual report only.
+
+## Attempt
+
+### 2026-12-09T22:37:03.256Z — rpg-phases-2-3
+
+Source: build (build-request-bd788e0688ae:requested)
+Hypothesis: Follow-up to gen 1142: explicit-anchor rpg_test_target for movement-independent upgrade proofs, Backspace polling-edge drop, agent.input BACKSPACE mapping
+Result: unknown
+Files: src/network/server-packet-chat.cpp, src/terminal/rpg-profile-commands.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/game/game-input-module.cpp, src/main-systems.cpp
+Build: build-request-bd788e0688ae generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T22:37:11.015Z — opencode
+
+<!-- user-context:ctx-97ac2a246524 -->
+Context: `ctx-97ac2a246524`
+Source reference: `ses_da30be74effeOI6F7mgPyni3CD:msg_25cf418ba002pvA0V2oMdBahxv`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request until terminal, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler.
+> 
+> Build request: build-request-bd788e0688ae (agent rpg-phases-2-3, issue issue-f671d8d149fd). Incremental on published generation 1142; expect ~5-8 changed TUs.
+> 
+> Steps:
+> 1. Poll at most once every 45 seconds with a bounded loop using:
+>    python devscripts/agent-coord.py build list --json and pick the row for build-request-bd788e0688ae.
+>    Read the newest .dev/build-timings/game-dll-*.json created after now.
+>    Stop when status is published, failed, rejected, or superseded, or after ~20 minutes.
+> 2. Report: request status, build_attempt_id, published generation (or none), first compile/link error if failed, total_seconds, compiled/skipped, postmortem path, and the exact dev-loop status game-build line.
+> 
+> Short factual report only.
+
+## Attempt
+
+### 2026-12-09T22:43:11.307Z — rpg-phases-2-3
+
+Source: build (build-request-f9e490392cda:requested)
+Hypothesis: Fix rpg_test_target token-count parse (3 or 6 tokens) so the explicit-anchor form is accepted
+Result: unknown
+Files: src/network/server-packet-chat.cpp
+Build: build-request-f9e490392cda generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T22:43:18.825Z — opencode
+
+<!-- user-context:ctx-912c38091300 -->
+Context: `ctx-912c38091300`
+Source reference: `ses_da3064a8effeJXUbtDq2Hfd8qD:msg_25cf9b57d001i5Dr308an5VarD`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request until terminal, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler.
+> 
+> Build request: build-request-f9e490392cda (agent rpg-phases-2-3, issue issue-f671d8d149fd). One-TU parser fix on top of generation 1143.
+> 
+> Steps:
+> 1. Poll at most once every 45 seconds with a bounded loop using:
+>    python devscripts/agent-coord.py build list --json and pick the row for build-request-f9e490392cda.
+>    Read the newest .dev/build-timings/game-dll-*.json created after now.
+>    Stop when status is published, failed, rejected, or superseded, or after ~20 minutes.
+> 2. Report: request status, build_attempt_id, published generation (or none), first compile/link error if failed, total_seconds, compiled/skipped, postmortem path, exact dev-loop status game-build line.
+> 
+> Short factual report only.
+
+## Attempt
+
+### 2026-12-09T23:13:49.677Z — rpg-phases-2-3
+
+Source: build (build-request-b33931ea7ec2:requested)
+Hypothesis: Fix the Backspace drop client gate to use the client activeGameMode
+Result: unknown
+Files: src/engine/engine-tick-ui-game-hud.cpp
+Build: build-request-b33931ea7ec2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T23:14:03.415Z — opencode
+
+<!-- user-context:ctx-209b012095d5 -->
+Context: `ctx-209b012095d5`
+Source reference: `ses_da2ea2777ffeGmCU0EjOfLXtpx:msg_25d15d9ce001bU24VQWAX7AFgI`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request until terminal, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler.
+> 
+> Build request: build-request-b33931ea7ec2 (agent rpg-phases-2-3, issue issue-f671d8d149fd). One-TU fix on top of generation 1144.
+> 
+> Poll at most once every 45 seconds with a bounded loop using `python devscripts/agent-coord.py build list --json` and the newest `.dev/build-timings/game-dll-*.json`. Stop when published/failed/rejected/superseded or after ~20 minutes. Report: request status, build_attempt_id, published generation, first error if failed, total_seconds, compiled/skipped, postmortem path, exact dev-loop game-build line. Short factual report.
+
+## Attempt
+
+### 2026-12-09T23:23:11.052Z — rpg-phases-2-3
+
+Source: build (build-request-80a6095ded08:requested)
+Hypothesis: Remove the Backspace drop client mode gate and log the edge
+Result: unknown
+Files: src/engine/engine-tick-ui-game-hud.cpp
+Build: build-request-80a6095ded08 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-09T23:23:21.935Z — opencode
+
+<!-- user-context:ctx-b3e6b60d111a -->
+Context: `ctx-b3e6b60d111a`
+Source reference: `ses_da2e1a0e5ffeunHMuIrdE5VLef:msg_25d1e5f52001pGGwBVlhez7X6Z`
+
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe MY approved whole-game DLL build request until terminal, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler.
+> 
+> Build request: build-request-80a6095ded08 (agent rpg-phases-2-3, issue issue-f671d8d149fd). One-TU fix on top of generation 1146.
+> 
+> Poll at most once every 45 seconds with a bounded loop using `python devscripts/agent-coord.py build list --json` and the newest `.dev/build-timings/game-dll-*.json`. Stop when published/failed/rejected/superseded or after ~20 minutes. Report: request status, build_attempt_id, published generation, first error if failed, total_seconds, compiled/skipped, postmortem path, exact dev-loop game-build line. Short factual report.
+
+## Agent suggestion
+
+### 2026-12-09T23:31:56.999Z — rpg-phases-2-3
+
+Phase 2-3 complete and runtime-proven. Admin auth: rpg_admin_auth_v1 PASS 5/5, run 20261209_223203 gen 1142 (admin.access.granted source=loopback, accepted admin command, wrong_password, rate_limited). Upgrade proofs: rpg_upgrade_proofs_v1 PASS 10/10, run 20261209_230853 gen 1144 (both purchases applied, rpg_test_target moved>=2, weapon.explosion npcs_hit=1, weapon.projectile.steer turn_rate_deg_s=240); A/B rpg_upgrade_control_v1 PASS 6/6, run 20261209_230959 gen 1144 (direct player->NPC hit, no weapon.explosion). Text focus/search: rpg_inventory_search_v1 PASS 5/5, run 20261209_223517 gen 1142 (search, filtered selection, close, cleared on reopen). Backspace drop: rpg_backspace_drop_v1 PASS 2/2, run 20261209_233042 gen 1147 (rpg.backspace.drop.requested then rpg.item.dropped swordsword). Task proofs verified: rpg-admin-auth, rpg-text-focus, rpg-upgrade-proofs, rpg-backspace-drop. Residual: env/config admin branches are code-reviewed only (loopback/reject/limit proven); human visual acceptance of the search field; the Backspace isolated run enables rpg_profile_sharing 1 as test setup.
+
+## Agent suggestion
+
+### 2026-12-10T01:37:50.378Z — luau-world-mode-issue
+
+Cross-link: the new unowned high-priority task creator-studio-luau-world-authoring under issue-5534074d9309 depends on rpg-luau-live-authoring for generic reviewed APIs and live-edit behavior, then proves that those same operations power one existing mode plus a new gravity-gun world. No duplicate RPG issue was created. User context ctx-90dee7515d0a is linked to the Creator Studio issue; follow-up that changes RPG API requirements should be appended here.
+
+## User context
+
+### 2026-12-10T01:38:12.574Z — daily-review-20261210
+
+<!-- user-context:ctx-efa80d883c5e -->
+Context: `ctx-efa80d883c5e`
+Source reference: `ses_da3631346ffe9V1juEGXhCCNRX:msg_25d949b4a001RWUcbZZHRXVNzo`
+
+> rpg-profile-rejoin  rpg-rewards-and-shop  rpg-combat-feedback  i think tehse best first , data saving and rewards importnat, combat feeedback what u mean? we can use existing combat but  what u mean  is there better differnt sytem
+> 
+> 5 can  be after 
+> im not surewhat 6 is 
+> and 7 anturally happens to prove all working 
+> 
+> but that means that stuff ntot in? what does the  issue look like what are these ids hows it work
+
+## Review (decision)
+
+### 2026-12-10T01:38:21.170Z — daily-review-20261210
+
+Reviewer: daily-review-20261210
+
+User direction recorded from context ctx-efa80d883c5e: prioritize `rpg-profile-rejoin`, `rpg-rewards-and-shop`, and `rpg-combat-feedback` first; data saving and rewards are important. Step 5 can follow. The user is unsure what steps 6 and 7 mean and views step 7 as part of proving the complete slice. For combat feedback, they ask whether existing combat should be reused and what the proposed work means. Interpreted decision: keep this ordering in the RPG plan; describe combat feedback in terms of missing user-visible feedback around the existing combat path, and preserve an open question about any additional system until the owner explains the gap. Clarify the issue IDs and what is currently missing in plain language. Do not broaden this into a new combat implementation from the question alone. This records prioritization and open interpretation for rpg-plan review; it does not claim any of these tasks complete.
+
+## Agent suggestion
+
+### 2026-12-10T02:51:38.489Z — npc-lua-live-edit-clarification
+
+Confirmed user intent (ctx-82bc6071f53c): when NPC behavior is not good, the creator should adjust the Luau behavior live instead of rebuilding C++. This is already the direction of task rpg-luau-live-authoring: script-driven NPC policy and near-immediate live edit, while shared movement, pathfinding primitives, collision, and combat execution stay in their existing C++ owners. The linked Creator Studio integration task creator-studio-luau-world-authoring under issue-5534074d9309 now requires a visible proof that one existing mode's NPC behavior changes from a project script without native rebuild, using the same generic capability APIs intended for a new gravity-gun world. Acceptance must report actual external-save-to-reload and reload-to-first-effect latency; the <=1 s target is not yet proven.

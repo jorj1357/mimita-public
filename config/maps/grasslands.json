@@ -367,7 +367,7 @@
       "id": "shop_counter_use",
       "action": "shop.open",
       "prompt": "Open Shop",
-      "target_kind": "entity",
+      "target_kind": "block",
       "target_id": "shop_keeper",
       "range": 12.0,
       "mode": "press",

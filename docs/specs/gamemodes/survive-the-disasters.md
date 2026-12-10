@@ -263,6 +263,16 @@ andu cant reallt even see
 voic chat shoulb e like radio filtered bc u are ogna be  underwarer 
 
 
+# 2026 12 08 2016 jorj  writie like 100 disaster ideas
+
+1. raining crates
+2. raining tacocs
+3. musical chairs
+4. gladiator, spawn and random melee spawns like sword, chainsaw, need more weapons 
+5. slenderman, if u look at him for too long like 120 ticks then u rscreen turns static , teleport ppl to forest 
+6. 
+
+
 
 # Survive the Disasters
 

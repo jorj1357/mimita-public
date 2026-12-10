@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "name": "rl-ball-moving-clean-window",
+  "run": "20261210_025052",
+  "scenario": "rocket_ball_moving_perf_v1",
+  "game_generation": 1160,
+  "dll_sha256": "7e264ced73ea757aad69a4199494d2c7f18d19daf736ded608a0b0063ad3d5b7",
+  "map": "rl_arena",
+  "mode": "Vehicle Arena - RL ball handoff probe",
+  "visibility": "visible",
+  "window": "t=5.4..18.5 s, excluding the first 4.4 s window that contains the 2.3 s first-render stall",
+  "client": {
+    "fps_median": 225.5,
+    "fps_min": 189.8,
+    "fps_max": 259.4,
+    "frame_ms_median": 4.28,
+    "frame_ms_p95": 5.08,
+    "target_fps": 240,
+    "target_frame_ms": 4.17,
+    "verdict": "near target in the clean window; the all-window mean is 78.8 fps only because the first window includes the 2358 ms startup map/render stall"
+  },
+  "server": {
+    "tick_rate_hz": 60,
+    "total_avg_ms_mean": 2.357,
+    "total_p95_ms": 4.562,
+    "total_max_ms": 138.146,
+    "budget_ms": 16.67,
+    "verdict": "within the 60 Hz budget except one startup-adjacent max"
+  },
+  "source_reports": [
+    "docs/measurements/20261210_025052-rl-perf-frame.json",
+    "docs/measurements/20261210_025052-rl-perf-server-tick.json"
+  ],
+  "notes": "Measurement only, not creator feel acceptance. The first-render stall is a separate startup map/geometry load; it is not the removed command-file freeze."
+}

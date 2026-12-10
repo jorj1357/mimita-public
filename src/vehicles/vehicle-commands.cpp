@@ -1237,6 +1237,10 @@ void registerVehicleCommands()
                 glm::mat4_cast(rotation);
             entity->transform = transform;
             entity->previousTransform = transform;
+            // The test pose must rotate the physics orientation too. Setting
+            // only the transform left the roof-drop probe upright (up_dot
+            // 0.999) while the visual box was rolled 180 degrees.
+            entity->orientation = glm::normalize(rotation);
             entity->velocity = glm::vec3(0.0f);
             entity->angularVelocity = glm::vec3(0.0f);
             entity->sleeping = false;
@@ -1246,6 +1250,19 @@ void registerVehicleCommands()
             state->inputOverride = false;
             state->inputOverrideTicks = 0;
             state->pendingInput = VehicleInput{};
+            // The server owns the authoritative body; send the same test pose
+            // so the roof/landing probe is not a client-only teleport.
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active)
+            {
+                char poseCommand[160];
+                std::snprintf(poseCommand, sizeof(poseCommand),
+                              "va_pose %.5f %.5f %.5f %.5f %.5f %.5f",
+                              values[0], values[1], values[2], values[3],
+                              values[4], values[5]);
+                MimitaNet::mpSendServerCommand(
+                    *::mimita::game::mpContextPtr(), poseCommand);
+            }
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Physics, StructuredLevel::Important,
                 "vehicle.pose.test", std::to_string(id),

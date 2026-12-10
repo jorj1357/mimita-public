@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "id": "rocket_screenshot_visual_v1",
+  "description": "Framebuffer proof for R-RL-CAMERA-LIVE-TUNING-01, R-RL-BALL-TRAIL-01, R-RL-ARENA-BOOSTPAD-ALPHA-01 and the wheel visual. Captures the presented client framebuffer after the UI pass at a requested tick, not a desktop window copy. One exact 'now' capture and one intentionally past tick prove the captured/missed sidecar paths.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    }
+  ],
+  "steps": [
+    {
+      "id": "chase",
+      "command": "screenshot_at_tick",
+      "args": ["now", "chase"],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "missed",
+      "command": "screenshot_at_tick",
+      "args": ["1", "missed-past"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "boost",
+      "command": "va_boost_hold",
+      "args": ["on"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "boost-capture",
+      "command": "screenshot_at_tick",
+      "args": ["now", "boost-trail"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "stop",
+      "command": "va_boost_hold",
+      "args": ["off"],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "agent.screenshot.captured"
+    },
+    {
+      "type": "event_present",
+      "event": "agent.screenshot.missed"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "screenshot_at_tick reads the client framebuffer after the UI pass and writes a PNG plus a sidecar with run/build/tick/camera identity. A tick that is already past must be labeled missed, not captured. The capture is not a desktop/window copy."
+}

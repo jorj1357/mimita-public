@@ -35,6 +35,8 @@ struct AnimationRuntimeSettings {
     // arm rotate toward the camera aim target more calmly. Applied at the fixed
     // tick for players, NPCs, and remote replicas.
     float armAimFollowResponseSeconds = 0.0f;
+    // R-ARM-AIM-01: used for weapon ADS arms only, including ADS blend-out.
+    float adsArmAimFollowResponseSeconds = 0.0f;
     std::string deathPresentation = "auto";
     int hurtTierMode = 1;
     float hurtPercentSmallMax = 15.0f;

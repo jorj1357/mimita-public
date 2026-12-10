@@ -76,11 +76,23 @@
   "ballCam": {
     "distanceM": 2.60,
     "heightM": 1.20,
-    "pitchDeg": -5.0,
+    // Creator-selected 2026-12-09: the -7 base must be respected while the
+    // ball is visible. Live-edit any of these values.
+    "pitchDeg": -7.0,
     "fovDeg": 110.0,
     "stiffness": 1.0,
     "minCarDistanceM": 1.40,
     "keepCarInView": true,
-    "minCarScreenMargin": 0.12
+    "minCarScreenMargin": 0.12,
+    // Close-ball framing: extra downward pitch ramps from 0 at
+    // nearBallDistanceM + nearBallFalloffM to nearBallExtraPitchDeg at
+    // nearBallDistanceM. This puts the car in the bottom third and the ball
+    // toward the top third instead of centering both.
+    "nearBallDistanceM": 4.0,
+    "nearBallFalloffM": 2.0,
+    "nearBallExtraPitchDeg": -18.0,
+    "nearBallResponsePerSec": 8.0,
+    "carBottomFraction": 0.33,
+    "ballTopFraction": 0.33
   }
 }

@@ -1177,3 +1177,15 @@ Occurrence + process proposal from issue-review-sweeper (2026-12-06, bounded rev
 Occurrence: wake-9d90929819fc (issue-86b3b2ce1e73) was queued 2026-11-22T06:39:03Z, claimed+launched with codex 06:39:04Z, retried to opencode 06:42:05Z, claimed+launched opencode 06:47:18Z, and recorded wake.failed at 07:09:34Z ("adapter process exited"). The requested review was nevertheless written to the issue at 06:59:14Z. So the ledger's terminal state is "failed" for a wake whose work was delivered, and the same wake was claimed by two adapters.
 
 Proposal: reconcile the wake terminal state with the observed outcome before recording wake.failed. On adapter exit, check whether the target issue gained a review/occurrence since launch; if so record delivered-then-exited (or success) instead of failed, and do not re-queue the wake. Measurable target: 0 wakes marked failed whose issue received a review within 60 min of launch, and 0 duplicate adapter claims per wake (baseline today: 1 failed-but-delivered, 2 claims for wake-9d90929819fc). Smallest experiment, no code change: join the last 50 terminal wake records in .dev/agent-wake/events.jsonl against issue reviews created after each launch and report the mismatch count and duplicate-claim count. Keep genuine adapter failures (no review produced) as failed.
+
+## Agent suggestion
+
+### 2026-12-09T06:40:12.964Z — build-wait-reviewer
+
+Occurrence 2026-12-09 wait game-dll-build:2026-12-09T06:15:04.083Z (issue-6fc509f33989): wake-7c1813f32363 queued exactly once 06:16:04.815Z; codex claimed/launched 06:16:14.426/14.467Z then exited; wake.retry 06:17:55.344Z previous adapter exited trying fallback; opencode claimed/launched 06:39:21.101/21.119Z attempts=2. Queue-to-final-launch 1396.304s ~23m16s above <=5min bound; exactly-once queue held, one-launch did not. Underlying attempt game-dll-20261209T061504827927Z-957c24 real compile work 831.764s FAILED (server-packets.cpp:3244 ambiguous overload), not a stall. Source .dev/agent-wake/events.jsonl + requests/wake-7c1813f32363.json. Reviewer build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-09T08:00:43.953Z — build-wait-reviewer
+
+Occurrence 2026-12-09 wait game-dll-build:2026-12-09T07:40:56.213Z (issue-fbc19d03a60a): wake-c0418a678c15 queued exactly once 07:41:57.530Z; codex claimed/launched 07:42:16.534/07:42:16.607Z pid4060 then exited; wake.retry 07:53:27.717Z previous adapter exited trying fallback; opencode claimed/launched 07:58:27.139/07:58:27.177Z pid30040 attempts=2. Queue-to-final-launch 989.6s ~16m30s above <=5min bound; exactly-once queue held, one-launch did not. Underlying attempt game-dll-20261209T074057017982Z-4c4aac succeeded gen1132 308.961s journal (313.41s timing), not a stall. Source .dev/agent-wake/events.jsonl + requests/wake-c0418a678c15.json; dev-loop journal logs/2026-12-09/20261209_065040_01/dev-loop/events.jsonl:436-437. Reviewer build-wait-reviewer.

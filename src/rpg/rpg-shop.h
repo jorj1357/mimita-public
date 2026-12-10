@@ -17,9 +17,8 @@ struct RpgShopOffer
     bool starter = false;
 };
 
-// Owns the authored RPG shop catalog and the purchase transaction. The
-// profile store owns gold/items; this class only validates the offer and
-// delegates the atomic spend/grant.
+// Owns the authored RPG shop catalog. Purchases are server transactions owned
+// by RpgProfileStore::purchaseSessionProfile; this class only reads offers.
 class RpgShop
 {
 public:
@@ -28,11 +27,6 @@ public:
     bool load(const std::string& path = "config/rpg/shop.json");
     const std::vector<RpgShopOffer>& offers() const { return offers_; }
     const RpgShopOffer* find(const std::string& id) const;
-
-    // Returns false and sets `error` when the offer is unknown, already owned,
-    // or unaffordable. On success `out` is the new profile snapshot.
-    bool purchase(const std::string& offerId, RpgProfileState& out,
-                  std::string& error);
 
 private:
     RpgShop() = default;

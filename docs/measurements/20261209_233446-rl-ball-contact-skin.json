@@ -1,0 +1,27 @@
+## measurement identity
+
+- run: `20261209_233446`
+- game generation: `1149` (dll `fbc1a5bda3ce`)
+- mode/map/profile: `Vehicle Arena - RL ball handoff probe` / `rl_arena` / `vehicle-freeplay`
+- run dir: `C:\mimita-v9\logs\2026-12-09\20261209_233446`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-09\20261209_233446\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-09\20261209_233446\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-09\20261209_233446\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `arena.ball.soft_correct` | 207 |
+| `arena.ball.handoff` | 11 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `arena.ball.handoff` | `error_m` | - | 11 | 0.003 | 0.082 | 0.052 | 0.280 | 0.466 | 0.907 |
+| `arena.ball.soft_correct` | `correction_m` | - | 207 | 0.018 | 0.057 | 0.021 | 0.050 | 5.481 | 11.718 |
+| `arena.ball.soft_correct` | `error_m` | - | 207 | 0.050 | 0.175 | 0.059 | 0.769 | 5.481 | 36.170 |
+| `arena.ball.soft_correct` | `visible_step_m` | - | 207 | 0.000 | 0.031 | 0.000 | 0.000 | 5.481 | 6.500 |
+

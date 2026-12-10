@@ -284,8 +284,11 @@ bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
                                     glm::vec3& outPos,
                                     glm::vec3& outVel,
                                     bool& outOnGround,
-                                    float* penetrationMeters)
+                                    float* penetrationMeters,
+                                    const glm::vec3* previousActorPos)
 {
+    // R-ENTITY-POSE-03/04: authoritative Payload contact includes the full
+    // previous-to-current tick segment, not only endpoint overlap.
     outPos = actorPos;
     outVel = actorVel;
     outOnGround = onGround;
@@ -351,8 +354,85 @@ bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
         std::abs(local.y) < half.y + radius - kContactEpsilon;
     const bool overlapsZ = foot < half.z - kContactEpsilon &&
                            head > -half.z + kContactEpsilon;
-    if (!overlapsX || !overlapsY || !overlapsZ)
-        return false;
+    if (!overlapsX || !overlapsY || !overlapsZ) {
+        if (!previousActorPos)
+            return false;
+
+        // Check the full authoritative 60 Hz movement segment. Endpoint-only
+        // overlap misses a player whose accepted position crosses the whole
+        // cart between two ticks. Transform both endpoints into the cart's
+        // local frame at their respective tick poses so cart motion is relative
+        // motion too (R-ENTITY-POSE-03/04).
+        const glm::mat4 previousInverse =
+            glm::inverse(runtime.previousCartTransform);
+        const glm::vec3 startLocal = glm::vec3(
+            previousInverse * glm::vec4(*previousActorPos, 1.0f));
+        const glm::vec3 delta = local - startLocal;
+        const glm::vec3 expanded =
+            half + glm::vec3(radius, radius, height * 0.5f);
+        const bool startsOutside =
+            std::abs(startLocal.x) > expanded.x + kContactEpsilon ||
+            std::abs(startLocal.y) > expanded.y + kContactEpsilon ||
+            std::abs(startLocal.z) > expanded.z + kContactEpsilon;
+        if (!startsOutside)
+            return false; // leaving the cart volume is allowed
+
+        float enter = 0.0f;
+        float exit = 1.0f;
+        int enterAxis = -1;
+        float enterSign = 0.0f;
+        for (int axis = 0; axis < 3; ++axis) {
+            const float start = startLocal[axis];
+            const float movement = delta[axis];
+            if (std::abs(movement) <= 1e-8f) {
+                if (std::abs(start) > expanded[axis])
+                    return false;
+                continue;
+            }
+            const float tNegative = (-expanded[axis] - start) / movement;
+            const float tPositive = (expanded[axis] - start) / movement;
+            const float axisEnter = std::min(tNegative, tPositive);
+            const float axisExit = std::max(tNegative, tPositive);
+            if (axisEnter > enter) {
+                enter = axisEnter;
+                enterAxis = axis;
+                enterSign = movement > 0.0f ? -1.0f : 1.0f;
+            }
+            exit = std::min(exit, axisExit);
+            if (enter > exit)
+                return false;
+        }
+        if (enterAxis < 0 || enter < 0.0f || enter > 1.0f || exit < 0.0f)
+            return false;
+
+        glm::vec3 contactLocal = startLocal + delta * enter;
+        contactLocal[enterAxis] = enterSign *
+            (expanded[enterAxis] + kContactEpsilon);
+        outPos = glm::vec3(runtime.cartTransform *
+                           glm::vec4(contactLocal, 1.0f));
+
+        // Remove only the component moving into the cart surface. Preserve
+        // tangential movement and carry the cart's outward surface velocity if
+        // the cart itself swept into a stationary player.
+        const glm::mat3 cartBasis(runtime.cartTransform);
+        glm::vec3 localVelocity = glm::inverse(cartBasis) * outVel;
+        if (localVelocity[enterAxis] * enterSign < 0.0f)
+            localVelocity[enterAxis] = 0.0f;
+        const glm::vec3 cartVelocity = runtime.cartDelta * 60.0f;
+        const glm::vec3 localCartVelocity = glm::inverse(cartBasis) * cartVelocity;
+        if (localCartVelocity[enterAxis] * enterSign >
+            localVelocity[enterAxis] * enterSign)
+            localVelocity[enterAxis] = localCartVelocity[enterAxis];
+        outVel = cartBasis * localVelocity;
+        if (enterAxis == 2 && enterSign > 0.0f) {
+            outOnGround = true;
+            if (outVel.z < 0.0f)
+                outVel.z = 0.0f;
+        }
+        if (penetrationMeters)
+            *penetrationMeters = 0.0f;
+        return true;
+    }
 
     const float pushX = (half.x + radius) - std::abs(local.x);
     const float pushY = (half.y + radius) - std::abs(local.y);
@@ -813,6 +893,7 @@ bool payloadRuntimeSelfTest(std::string& report)
                                            0.4f, 1.8f, resolvedPos,
                                            resolvedVel, resolvedGround))
             fail("far actor should not collide with the cart");
+
     }
 
     report += ok ? "PASS\n" : "FAIL\n";

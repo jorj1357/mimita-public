@@ -19,6 +19,7 @@ extern Renderer* gRenderer;
 #include "devtools/terminal.h"
 #include "gui/gui-bindings.h"
 #include "gui/gui-editor.h"
+#include "gui/gui-text-focus.h"
 #include "gui/ui-system-internal.h"
 #include "gui/hud/chat-window.h"
 #include "gui/menus/sign-in-menu.h"
@@ -101,6 +102,12 @@ void handleGameInputKey(int key, int scancode, int action, int mods) {
     if (!chatMsg.empty()) requestSendChatMessage(chatMsg);
     if (consumed) return;
 
+    // R-UI-TEXT-FOCUS-01: a focused gameplay-window field owns typing before
+    // editor shortcuts and gameplay. Terminal and chat were handled above and
+    // still win when they are open.
+    if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
+        GuiTextFocus::instance().handleKey(key, action, mods)) return;
+
     // Route host-dispatched keyboard events through the same editor owners as
     // the resident callback. A focused field gets text editing priority;
     // otherwise the editor handles its map shortcuts.
@@ -124,6 +131,10 @@ void handleGameInputChar(unsigned int codepoint) {
     onlineMenuHandleChar(codepoint);
     handleChatWindowChar(gChatWindowState, codepoint);
     if (MapEditor::instance().handleChar(codepoint)) return;
+    // R-UI-TEXT-FOCUS-01: typed characters reach only the focused gameplay
+    // window field and never gameplay. Terminal and chat keep priority.
+    if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
+        GuiTextFocus::instance().handleChar(codepoint)) return;
     guiBindingsHandleChar(codepoint);
     Terminal::instance().handleChar(codepoint);
     GuiEditor::instance().handleChar(codepoint);

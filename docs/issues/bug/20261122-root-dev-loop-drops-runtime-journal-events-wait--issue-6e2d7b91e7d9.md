@@ -299,3 +299,9 @@ Please review the evidence and agree the smallest next check: (a) repair/verify 
 ### 2026-12-06T21:51:46.261Z — build-wait-reviewer
 
 Occurrence game-dll-build:2026-12-06T21:11:11.949Z (issue-85f5c3be6956; attempt game-dll-20261206T211112080585Z-042bb5, generation 1084): no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained journal for this wait_id. .dev/state.json events_path and run_dir point to C:\mimita-v9\logs\2026-12-06\20261206_190303\dev-loop\events.jsonl, but that dev-loop directory does not exist (the run dir retains only server-01 and run.json); a repo rg over logs for the wait_id returns no journal hit. The issue record and exactly one wake request (wake-9a09c6788d0f) exist; only the journal half of the proof is missing. Missing sample = unknown, not zero. The waited-on attempt succeeded in 74.11 s, so this is journal loss, not a stalled build. Cause not captured (inference: same ENOENT append path). Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-09T06:40:12.677Z — build-wait-reviewer
+
+Occurrence 2026-12-09 wait game-dll-build:2026-12-09T06:15:04.083Z (issue-6fc509f33989, wake-7c1813f32363, attempt game-dll-20261209T061504827927Z-957c24): no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row in any logs/2026-12-09/*/dev-loop/events.jsonl (8 journals scanned: 011322,011345,011347,011358,013203,054858,054929,063010; 0 hits for wait_id/issue/over_budget). Issue record + single wake.queued 06:16:04.815Z exist; journal half of proof missing. Current status run=NOT RUNNING events=(none) suggests events_path=None variant but exact dropped write unobserved - inference. Reviewer build-wait-reviewer.

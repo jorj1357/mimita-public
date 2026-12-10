@@ -1998,10 +1998,35 @@ class CoordStore:
         latest_context = self.user_context_list(limit=5)
         unread_context = self.user_context_list(
             agent, limit=5, unread_only=True)
+        for context in {item["context_id"]: item
+                        for item in [*latest_context, *unread_context]}.values():
+            context_id = str(context.get("context_id") or "")
+            row = self.conn.execute(
+                "SELECT fields FROM events WHERE event=? AND fields LIKE ? "
+                "ORDER BY seq DESC LIMIT 1",
+                ("coord.user_context.recurrence_checked",
+                 f'%"context_id":"{context_id}"%')).fetchone()
+            if row:
+                try:
+                    context["recurrence_check"] = json.loads(
+                        row["fields"] or "{}")
+                except (TypeError, ValueError):
+                    context["recurrence_check"] = {"status": "event_unreadable"}
+        recurrence_by_issue: dict[str, dict] = {}
+        recurrence_sources = [*latest_context, *unread_context]
+        if current_issue_id:
+            recurrence_sources.append(
+                {"canonical_issue_id": current_issue_id})
+        for context in recurrence_sources:
+            issue_id = str(context.get("canonical_issue_id") or "")
+            if issue_id and issue_id not in recurrence_by_issue:
+                recurrence_by_issue[issue_id] = (
+                    self.issue_user_context_recurrence(issue_id))
         return {
             "current_issue": current_issue,
             "latest_user_context": latest_context,
             "unread_user_context": unread_context,
+            "user_context_recurrence": list(recurrence_by_issue.values()),
             "next_work": ({
                 "issue": {key: next_issue.get(key) for key in
                           ("id", "title", "kind", "state", "priority", "owner")},
@@ -2014,7 +2039,13 @@ class CoordStore:
                 "Claim work only when taking responsibility with `next --claim`. "
                 "A message that names one existing issue is linked automatically; "
                 "pass `--issue <id>` when it is not named or when multiple issues "
-                "are discussed. Use `issue suggest` for a separate proposal on an issue."
+                "are discussed. Use `issue suggest` for a separate proposal on an issue. "
+                "Before replying about a possibly repeated user requirement, inspect "
+                "brain_check.user_context_recurrence or run `issue brief <id> --cold`; "
+                "count only linked context quotes about that same requirement, then "
+                "tell the user the supported count and latest implementation/proof state. "
+                "The supplied linked_user_message_count is issue-wide, not automatically "
+                "a count for every requirement on a broad issue."
             ),
         }
 
@@ -2625,11 +2656,16 @@ class CoordStore:
             self._claim_owner("issue", issue_id, owner, agent)
         if context_id:
             self.user_context_link(agent, context_id, issue_id,
-                                   reason="issue intake linked context")
+                                   reason="issue intake linked context",
+                                   append_context=False)
         elif source == "user" and str(quote or "").strip():
             context = self.user_context_add(
-                agent, quote, source="user", priority=priority, issue_id=issue_id)
+                agent, quote, source="user", priority=priority)
             context_id = str(context["context_id"])
+            self.user_context_link(
+                agent, context_id, issue_id,
+                reason="issue intake linked context",
+                append_context=False)
         result = self.issue_show(issue_id)
         result["context_id"] = context_id
         return result
@@ -2752,6 +2788,8 @@ class CoordStore:
 
     def issue_brief(self, issue_id: str, *, cold: bool = False) -> dict:
         issue = self.issue_show(issue_id)
+        issue["user_context_recurrence"] = (
+            self.issue_user_context_recurrence(issue_id))
         try:
             paths = [str(item) for item in json.loads(issue.get("paths") or "[]")]
         except json.JSONDecodeError:
@@ -2892,6 +2930,19 @@ class CoordStore:
         if leases:
             lines += block("ACTIVE LEASES", "\n".join(
                 f"{lease.get('path')} by {lease.get('holder')}" for lease in leases))
+        recurrence = issue.get("user_context_recurrence") or {}
+        if recurrence:
+            lines += block(
+                "USER CONTEXT RECURRENCE",
+                f"{recurrence.get('linked_user_message_count', 0)} distinct "
+                "user messages are linked to this issue. This is an issue-level "
+                "count, not automatically a count for every requirement in a "
+                "broad issue. Count only messages whose quotes match the same "
+                "requirement; source-reference retries count once.\n" +
+                "\n".join(
+                    f"- {item.get('context_id')} {item.get('created_utc')}: "
+                    f"{item.get('quote_excerpt', '')}"
+                    for item in recurrence.get("recent_user_context", [])))
         if tasks:
             lines += ["TASKS:"]
             for task in tasks:
@@ -3341,6 +3392,31 @@ class CoordStore:
                    change=section.lower().replace(" ", "_"), **fields)
         return self.issue_show(issue_id)
 
+    def _append_user_context_to_issue(self, agent: str, issue_id: str,
+                                      context_id: str, quote: str,
+                                      source_ref: str) -> bool:
+        """Append a linked user message once, keyed by its context id."""
+        if not self.publish_docs:
+            return False
+        issue = self._issue_row(issue_id)
+        raw_path = str(issue["doc_path"] or "").strip()
+        path = Path(raw_path) if raw_path else self._issue_doc_path(
+            issue_id, str(issue["title"]), str(issue["kind"]),
+            str(issue["created_utc"]))
+        if not path.is_absolute():
+            path = ROOT / path
+        marker = f"<!-- user-context:{context_id} -->"
+        if path.is_file() and marker in path.read_text(encoding="utf-8"):
+            return False
+        quoted = "\n".join("> " + line for line in quote.splitlines())
+        if not quoted:
+            quoted = ">"
+        body = (f"{marker}\nContext: `{context_id}`\n"
+                f"Source reference: `{source_ref}`\n\n{quoted}")
+        self._issue_append(agent, issue_id, "User context", body,
+                           context=context_id, source_ref=source_ref)
+        return True
+
     def issue_triage(self, agent: str, issue_id: str, *, summary: str = "",
                      owner: str = "", priority: str = "") -> dict:
         self.require_agent(agent)
@@ -3729,11 +3805,15 @@ class CoordStore:
         if not quote:
             raise CoordError("user context quote is required", 2)
         digest = hashlib.sha256(quote.encode("utf-8")).hexdigest()
-        reference = str(source_ref or f"quote:{digest}")
+        # A quote hash identifies content, not a user-message occurrence. A
+        # new source reference must be allowed to record the same words again.
+        # Intake adapters provide stable source references for retry safety;
+        # direct callers without one receive a unique, non-replayable ref.
+        reference = str(source_ref or f"generated:{new_id('source')}")
         now = utc_now()
         existing = self.conn.execute(
-            "SELECT * FROM user_context WHERE source_ref=? OR quote_hash=? "
-            "ORDER BY created_utc LIMIT 1", (reference, digest)).fetchone()
+            "SELECT * FROM user_context WHERE source_ref=? "
+            "ORDER BY created_utc LIMIT 1", (reference,)).fetchone()
         created = False
         if existing is None:
             context_id = new_id("ctx")
@@ -3755,11 +3835,76 @@ class CoordStore:
             if priority == "high":
                 self._queue_high_context_wake(agent, context_id, quote)
         context_id = str(existing["context_id"])
+        if str(existing["quote_hash"] or "") != digest:
+            raise CoordError(
+                f"source reference {reference!r} was already used for a "
+                "different user message", 2)
         if issue_id:
+            current = str(existing["canonical_issue_id"] or "")
+            if current and current != issue_id:
+                raise CoordError(
+                    f"user context {context_id} is already linked to {current}; "
+                    "use context move to correct its route", 2)
             self.user_context_link(agent, context_id, issue_id,
                                    reason="created/linked by issue intake")
         result = self._context_view(self._context_row(context_id))
         result["created"] = created
+        if created and source == "user":
+            # This is a deterministic intake check, not an agent-memory
+            # instruction. Persist the bounded result in the coordination
+            # event stream so every adapter gets the same check and evidence.
+            try:
+                try:
+                    from agent_context_recurrence import check_recurrence
+                except ImportError:
+                    from devscripts.agent_context_recurrence import check_recurrence
+
+                prior = self.user_context_list(limit=501)
+                prior = [item for item in prior
+                         if item.get("context_id") != context_id][:500]
+                recurrence = check_recurrence(result, prior)
+                self.event(
+                    "coord.user_context.recurrence_checked", agent,
+                    context_id=context_id,
+                    quote_hash=digest,
+                    algorithm_version=recurrence["algorithm_version"],
+                    status=recurrence["status"],
+                    candidate_context_count=recurrence.get(
+                        "candidate_context_count", 0),
+                    prior_match_count=recurrence["prior_match_count"],
+                    mention_count=recurrence["mention_count"],
+                    matches=recurrence.get("matches", []),
+                    review_candidates=recurrence.get(
+                        "review_candidates", []),
+                    issue_ids=recurrence.get("issue_ids", []),
+                    session=session)
+            except Exception as exc:
+                recurrence = {
+                    "algorithm_version": "lexical-v1",
+                    "status": "failed",
+                    "new_occurrence": True,
+                    "prior_match_count": 0,
+                    "mention_count": 1,
+                    "matches": [],
+                    "review_candidates": [],
+                }
+                self.event(
+                    "coord.user_context.recurrence_checked", agent,
+                    context_id=context_id, quote_hash=digest,
+                    algorithm_version=recurrence["algorithm_version"],
+                    status="failed", reason=str(exc)[:240],
+                    prior_match_count=0, mention_count=1, session=session)
+            result["recurrence_check"] = recurrence
+        elif not created and source == "user":
+            result["recurrence_check"] = {
+                "algorithm_version": "lexical-v1", "status": "replay",
+                "new_occurrence": False, "prior_match_count": 0,
+                "mention_count": 0, "matches": [],
+                "review_candidates": [],
+            }
+        if issue_id:
+            result["issue_context_recurrence"] = (
+                self.issue_user_context_recurrence(issue_id))
         return result
 
     def _queue_high_context_wake(self, source_agent: str, context_id: str,
@@ -3847,12 +3992,27 @@ class CoordStore:
 
     def user_context_link(self, agent: str, context_id: str, issue_id: str,
                           *, relation: str = "primary",
-                          reason: str = "") -> dict:
+                          reason: str = "",
+                          append_context: bool = True) -> dict:
         self.require_agent(agent)
         context = self._context_row(context_id)
         self._issue_row(issue_id)
         if relation not in ("primary", "related"):
             raise CoordError("context relation must be primary or related", 2)
+        active = self.conn.execute(
+            "SELECT 1 FROM user_context_links WHERE context_id=? AND issue_id=? "
+            "AND relation=? AND active=1 LIMIT 1",
+            (context_id, issue_id, relation)).fetchone()
+        if active is not None:
+            linked = self._context_view(self._context_row(context_id))
+            if (append_context and relation == "primary" and
+                    str(context["source"] or "") == "user"):
+                self._append_user_context_to_issue(
+                    agent, issue_id, context_id, str(context["quote"]),
+                    str(context["source_ref"]))
+            linked["issue_context_recurrence"] = (
+                self.issue_user_context_recurrence(issue_id))
+            return linked
         now = utc_now()
         with self.conn:
             if relation == "primary":
@@ -3872,7 +4032,15 @@ class CoordStore:
                 ("linked", canonical, now, context_id))
         self.event("coord.user_context.linked", agent, context=context_id,
                    issue=issue_id, relation=relation, reason=reason)
-        return self._context_view(self._context_row(context_id))
+        linked = self._context_view(self._context_row(context_id))
+        if (append_context and relation == "primary" and
+                str(context["source"] or "") == "user"):
+            self._append_user_context_to_issue(
+                agent, issue_id, context_id, str(context["quote"]),
+                str(context["source_ref"]))
+        linked["issue_context_recurrence"] = (
+            self.issue_user_context_recurrence(issue_id))
+        return linked
 
     def user_context_move(self, agent: str, context_id: str, issue_id: str,
                           reason: str) -> dict:
@@ -3905,7 +4073,15 @@ class CoordStore:
                 (issue_id, now, context_id))
         self.event("coord.user_context.moved", agent, context=context_id,
                    from_issue=from_issue, to_issue=issue_id, reason=reason)
-        return self._context_view(self._context_row(context_id))
+        context = self._context_row(context_id)
+        if str(context["source"] or "") == "user":
+            self._append_user_context_to_issue(
+                agent, issue_id, context_id, str(context["quote"]),
+                str(context["source_ref"]))
+        moved = self._context_view(self._context_row(context_id))
+        moved["issue_context_recurrence"] = (
+            self.issue_user_context_recurrence(issue_id))
+        return moved
 
     def user_context_lint(self) -> dict:
         rows = [self._context_view(row) for row in self.conn.execute(
@@ -3933,6 +4109,37 @@ class CoordStore:
             "ON l.context_id=c.context_id WHERE l.issue_id=? AND l.active=1 "
             "ORDER BY c.created_utc", (issue_id,)).fetchall()
         return [self._context_view(row) for row in rows]
+
+    def issue_user_context_recurrence(self, issue_id: str) -> dict:
+        """Return a bounded issue-level history for recurrence review.
+
+        This count is not a semantic requirement count: broad issues can hold
+        multiple requirements. Callers must inspect excerpts before reporting
+        a specific requirement's mention count.
+        """
+        contexts = [context for context in self.user_context_for_issue(issue_id)
+                    if str(context.get("source") or "") == "user"]
+        recent = []
+        for context in contexts[-10:]:
+            quote = str(context.get("quote") or "")
+            excerpt = quote if len(quote) <= 800 else quote[:797].rstrip() + "..."
+            recent.append({
+                "context_id": context.get("context_id"),
+                "created_utc": context.get("created_utc"),
+                "quote_excerpt": excerpt,
+            })
+        issue = self.conn.execute(
+            "SELECT title FROM issues WHERE id=?", (issue_id,)).fetchone()
+        return {
+            "issue_id": issue_id,
+            "issue_title": str(issue["title"]) if issue else "",
+            "linked_user_message_count": len(contexts),
+            "recent_context_ids": [
+                context.get("context_id") for context in contexts[-10:]],
+            "recent_user_context": recent,
+            "count_scope": "all linked user messages on this issue; inspect "
+                           "quote relevance before calling it a requirement count",
+        }
 
     def next_work(self, agent: str, *, claim: bool = False) -> dict:
         self.require_agent(agent)
@@ -4892,6 +5099,79 @@ class CoordStore:
             rows = self.conn.execute(
                 "SELECT * FROM build_requests ORDER BY id DESC LIMIT 100")
         return [dict(row) for row in rows]
+
+    def build_request_lifecycle(self, request_ids: list[str]) -> list[dict]:
+        """Return request approval and dev-loop queue UTCs for an attempt."""
+        ids = list(dict.fromkeys(str(item) for item in request_ids if item))
+        if not ids:
+            return []
+        placeholders = ",".join("?" for _ in ids)
+        requests = {
+            str(row["request_id"]): dict(row)
+            for row in self.conn.execute(
+                "SELECT request_id,created_utc,status,kind FROM build_requests "
+                f"WHERE request_id IN ({placeholders})", ids)
+        }
+        lifecycle: dict[str, dict] = {request_id: {} for request_id in ids}
+        for row in self.conn.execute(
+                "SELECT event,fields,created_utc FROM events "
+                "WHERE event IN ('coord.build.approved','coord.build.updated') "
+                "AND (" + " OR ".join("fields LIKE ?" for _ in ids) + ") "
+                "ORDER BY seq", [f"%{request_id}%" for request_id in ids]):
+            try:
+                fields = json.loads(row["fields"] or "{}")
+            except (TypeError, ValueError):
+                continue
+            request_id = str(fields.get("request") or "")
+            if request_id not in lifecycle:
+                continue
+            values = lifecycle[request_id]
+            if row["event"] == "coord.build.approved":
+                values.setdefault("approved_utc", row["created_utc"])
+                values.setdefault("approval_actor", fields.get("actor", ""))
+                values.setdefault("approval_role", fields.get("role", ""))
+                values.setdefault("approval_reason", fields.get("reason", ""))
+            elif fields.get("status") in ("queued", "building"):
+                key = ("queued_utc" if fields["status"] == "queued"
+                       else "building_utc")
+                values.setdefault(key, row["created_utc"])
+
+        # Older coordination databases may retain approval rows but lack the
+        # corresponding event row. Preserve that boundary without treating asks
+        # or objections as approvals.
+        missing_approval_ids = [request_id for request_id in ids
+                                if not lifecycle[request_id].get("approved_utc")]
+        if missing_approval_ids:
+            approval_placeholders = ",".join("?" for _ in missing_approval_ids)
+            for row in self.conn.execute(
+                    "SELECT request_id,actor,role,reason,created_utc "
+                    "FROM build_approvals "
+                    f"WHERE request_id IN ({approval_placeholders}) "
+                    "AND role IN ('auto','build-owner','human','peer') "
+                    "ORDER BY id", missing_approval_ids):
+                values = lifecycle[str(row["request_id"])]
+                values.setdefault("approved_utc", row["created_utc"])
+                values.setdefault("approval_actor", row["actor"])
+                values.setdefault("approval_role", row["role"])
+                values.setdefault("approval_reason", row["reason"])
+        result = []
+        for request_id in ids:
+            request = requests.get(request_id, {})
+            values = lifecycle[request_id]
+            result.append({
+                "request_id": request_id,
+                "requested_utc": request.get("created_utc"),
+                "approved_utc": values.get("approved_utc"),
+                "queued_utc": values.get("queued_utc"),
+                "building_utc": values.get("building_utc"),
+                "approval_actor": values.get("approval_actor", ""),
+                "approval_role": values.get("approval_role", ""),
+                "approval_reason": values.get("approval_reason", ""),
+                "approval_status": (
+                    "measured" if values.get("approved_utc") else "unknown"),
+                "source": "coordination_db" if request else "unavailable",
+            })
+        return result
 
     def build_update(self, agent: str, request_id: str, status: str,
                      *, generation: int = 0, dll_path: str = "",

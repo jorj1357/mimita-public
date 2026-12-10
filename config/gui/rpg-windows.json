@@ -1,0 +1,52 @@
+{
+  "elements": {
+    "inventory": {
+      "backgroundColor": [
+        0.03999999910593033,
+        0.05000000074505806,
+        0.07999999821186066,
+        0.9399999976158142
+      ],
+      "height": 480.0,
+      "layer": 10,
+      "minHeight": 260.0,
+      "minWidth": 420.0,
+      "textColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "title": "Inventory",
+      "type": "window",
+      "width": 560.0,
+      "x": 700.0,
+      "y": 300.0
+    },
+    "shop": {
+      "backgroundColor": [
+        0.03999999910593033,
+        0.05000000074505806,
+        0.07999999821186066,
+        0.9399999976158142
+      ],
+      "height": 420.0,
+      "layer": 10,
+      "minHeight": 220.0,
+      "minWidth": 360.0,
+      "textColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "title": "Shop",
+      "type": "window",
+      "width": 470.0,
+      "x": 200.0,
+      "y": 200.0
+    }
+  },
+  "format": "mimita-gui-layout",
+  "version": 3
+}

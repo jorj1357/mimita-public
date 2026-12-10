@@ -445,6 +445,10 @@ struct VehicleState {
     uint64_t lastSummaryTick = 0;
     uint64_t nextEnginePulseTick = 0;
     uint64_t lastAudioLogTick = 0;
+    // Test-only: after a server-authoritative va_pose, ignore client pose
+    // adoption until this simulation tick. Lets the roof/landing probe run on
+    // the physics owner instead of being reverted by the client pose packet.
+    uint64_t testPoseLockUntilTick = 0;
     bool audioEngineWasOn = false;
     int enginePulsesSinceLog = 0;
     int settleTicks = 0;

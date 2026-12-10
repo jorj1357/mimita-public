@@ -62,34 +62,3 @@ const RpgShopOffer* RpgShop::find(const std::string& id) const
         if (offer.id == id) return &offer;
     return nullptr;
 }
-
-bool RpgShop::purchase(const std::string& offerId, RpgProfileState& out,
-                       std::string& error)
-{
-    if (!loaded_ && !load()) {
-        error = "shop catalog unavailable";
-        return false;
-    }
-    const RpgShopOffer* offer = find(offerId);
-    if (!offer) {
-        error = "unknown offer";
-        return false;
-    }
-    auto& store = RpgProfileStore::instance();
-    const RpgProfileState before = store.snapshot();
-    if (before.items.find(offer->item) != before.items.end()) {
-        error = "already owned";
-        return false;
-    }
-    if (before.gold < offer->cost) {
-        error = "insufficient gold";
-        return false;
-    }
-    if (!store.purchase(offer->cost, offer->item)) {
-        error = "purchase rejected";
-        return false;
-    }
-    out = store.snapshot();
-    error.clear();
-    return true;
-}

@@ -166,7 +166,9 @@ void registerGuiEditorCommands()
                 "config/gui/replay-menu.json",
                 "config/gui/graphics-menu.json",
                 "config/gui/debug-menu.json",
-                "config/gui/duel-match-end.json"
+                "config/gui/duel-match-end.json",
+                "config/gui/hud.json",
+                "config/gui/rpg-windows.json"
             }) {
                 auto& layout = mgr.getLayout(path);
                 int count = (int)layout.elementIds().size();

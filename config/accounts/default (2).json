@@ -1,0 +1,29 @@
+{
+  "settings": {
+    "avatar_name": "abusiveboy",
+    "bloodfx": false,
+    "character_name": "DefaultGuy",
+    "collision_bounce_max_speed": 45.0,
+    "collision_bounce_min_speed": 7.0,
+    "collision_bounce_strength": 0.1599999964237213,
+    "collision_movement_bias": 0.75,
+    "collision_seam_tolerance": 0.03500000014901161,
+    "debug_combat": false,
+    "equipped_slot": 18,
+    "fov": 100.0,
+    "freecam_speed": 18.0,
+    "graphics_preset": "Max",
+    "master_volume": 0.10000000149011612,
+    "music_muted": false,
+    "music_volume": 0.10000000149011612,
+    "outfit_png": "assets/outfits/suitv4debug.png",
+    "resolution": "1024x768",
+    "sensitivity": 0.14884868264198303,
+    "sfx_volume": 0.997368335723877,
+    "weapon_aim_follow_speed": 12.0,
+    "weapon_recoil_decay": 5.0,
+    "weapon_recoil_strength": 22.0,
+    "weapon_sway_strength": 0.11999999731779099,
+    "weapon_weight": 1.0
+  }
+}

@@ -170,6 +170,33 @@ The end-to-end attempt clock begins at accepted request and includes setup,
 cache scan, compilation, linking, validation, publication, and any queue delay
 owned by this attempt.
 
+### Request approval and wait timing
+
+Keep request lifecycle time separate from worker attempt time. For each
+coordination request attached to an attempt, retain the UTC boundaries from
+`coord.build.requested`, any actual `coord.build.approved` decision (never an
+approval ask), the dev-loop's queued/building transition, and the terminal
+published/no-op/failed event. Emit typed
+millisecond durations for request-created-to-terminal, request-created-to-
+approval, approval-to-queued, queued-to-building, building-to-attempt-start,
+and accepted-request-to-terminal. The accepted-request clock begins at
+approval; request-created-to-terminal also includes any approval wait. Read
+the first `coord.build.updated` timestamps with status `queued` and `building`
+from the coordinator event log to distinguish pre-queue delay from time spent
+inside the dev-loop queue. Requests without an approval step mark that interval
+`not_applicable`; missing event boundaries remain `unknown`, never zero. When
+multiple request IDs share one build attempt, preserve one timing row per
+request rather than collapsing different waits into one value. Use the
+coordinator's UTC event timestamps across process boundaries; do not subtract
+monotonic clocks from different processes.
+
+The bounded dashboard history row shows request-created-to-terminal and
+accepted-request-to-terminal beside attempt wall time, with approval-to-queue
+delay and queued-to-building delay separately labeled. This distinguishes
+approval delay, dev-loop queue delay, worker/setup time, and per-translation-
+unit queue wait. A build with no coordination request ID reports request
+timing as unavailable and still shows its attempt wall time.
+
 The no-change warm-build objective is at most one second from worker start to
 validated no-op result on the reference machine, with a separate request-to-
 worker measurement. This is a performance objective to measure, not a promise
@@ -813,6 +840,7 @@ writer cannot block another.
 
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
+| 2026-12-09 | Persist and display per-request creation, approval, dev-loop queue, and terminal timing separately from attempt wall time; use the ready artifact's `published_utc` as successful non-no-op request terminal | Natural attempt 5e50dd spent 195.258 s from request creation to approval, 6.933 s approval-to-queued, 0.038 s queued-to-building, 0.028 s building-to-attempt, and 966.302 s approval-to-ready. The attempt summary completion precedes `ready.json` by 27 ms, while the dashboard history exposed attempt timing only. The acceptance clock alone hides approval delay; the request-created clock alone hides which queue owned it | User's active build-observability goal; issue-136d4553ff92 | agent proposal |
 | 2026-12-08 | Include per-file queue wait and available compiler-profile details beside compile duration for the bounded top five slow TUs in the postmortem | The attempt JSONL already has these typed rows, while the summary kept only compile durations and aggregate queue statistics; the extra view makes the dominant compilation cost directly actionable without rescanning logs | User's active build-observability goal; issue-136d4553ff92 | human |
 | 2026-12-07 | Persist the exact output object path and millisecond UTC/monotonic boundaries for every translation unit; timestamp structured build-log rows | Makes each compiler action and its destination traceable while keeping per-line telemetry cost observable | User clarification in this session; issue-136d4553ff92 | human |
 | 2026-12-08 | Require source/object identity and explicit start/end boundaries on every TU terminal row, including cache skips; label phase wall intervals separately from exclusive attempt accounting and parallel TU work | Prevents missing object destinations and prevents overlapping or nested durations from being mistaken for additive build time | User request; issue-136d4553ff92 | human |

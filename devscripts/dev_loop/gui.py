@@ -1,6 +1,6 @@
 """Native, compact Tk dashboard for the MiMITA dev-loop daemon."""
 
-# R-DASHBOARD-CPU-01: hard-cap the dashboard process and bound diagnostic work.
+# R-DASHBOARD-CPU-01: reduce idle work and bound diagnostic work.
 
 from __future__ import annotations
 
@@ -35,32 +35,47 @@ PANEL_HEIGHT_DEFAULTS = {
     "runtimes": 150, "regression": 260, "coordination": 460, "output": 190,
 }
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_DASHBOARD_CPU_JOB_HANDLE = None
 
 
 def _dashboard_resource_policy() -> dict:
-    """Read the dashboard's bounded CPU and queue policy with safe defaults."""
+    """Read dashboard resource targets, adaptive cadence, and queue policy."""
     policy_path = REPO_ROOT / "config" / "dev-loop" / "dashboard-resource-policy.json"
     policy = {
-        "cpu_limit_percent_whole_host": 1.0,
+        "cpu_target_mean_percent_whole_host": 1.0,
+        "memory_regression_limit_mb": 200,
         "status_refresh_quiet_seconds": 2.0,
+        "status_refresh_idle_seconds": 15.0,
+        "process_scan_idle_seconds": 15.0,
+        "suite_scan_active_seconds": 5.0,
+        "suite_scan_idle_seconds": 30.0,
+        "ui_refresh_active_seconds": 1.0,
+        "ui_refresh_idle_seconds": 5.0,
+        "activity_awake_seconds": 15.0,
         "dashboard_event_queue_capacity": 256,
     }
     try:
         raw = json.loads(policy_path.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict) or raw.get("version") != 1:
-            raise ValueError("expected a version 1 object")
+        if not isinstance(raw, dict) or raw.get("version") != 2:
+            raise ValueError("expected a version 2 object")
     except (OSError, json.JSONDecodeError, ValueError) as error:
         policy["warning"] = f"using safe defaults for {policy_path}: {error}"
         return policy
 
     try:
-        cpu_percent = float(raw.get("cpu_limit_percent_whole_host", 1.0))
-        if not 0.01 <= cpu_percent <= 1.0:
-            raise ValueError("must be between 0.01 and 1.0")
-        policy["cpu_limit_percent_whole_host"] = cpu_percent
+        cpu_target = float(raw.get("cpu_target_mean_percent_whole_host", 1.0))
+        if not 0.1 <= cpu_target <= 5.0:
+            raise ValueError("must be between 0.1 and 5.0")
+        policy["cpu_target_mean_percent_whole_host"] = cpu_target
     except (TypeError, ValueError) as error:
-        policy["warning"] = f"invalid cpu_limit_percent_whole_host: {error}; using 1.0"
+        policy["warning"] = f"invalid CPU target: {error}; using 1.0"
+
+    try:
+        memory_limit_mb = raw.get("memory_regression_limit_mb", 200)
+        if type(memory_limit_mb) is not int or not 32 <= memory_limit_mb <= 200:
+            raise ValueError("must be an integer between 32 and 200")
+        policy["memory_regression_limit_mb"] = memory_limit_mb
+    except (TypeError, ValueError) as error:
+        policy["warning"] = f"invalid measured memory ceiling: {error}; using 200"
 
     try:
         quiet_seconds = float(raw.get("status_refresh_quiet_seconds", 2.0))
@@ -69,6 +84,25 @@ def _dashboard_resource_policy() -> dict:
         policy["status_refresh_quiet_seconds"] = quiet_seconds
     except (TypeError, ValueError) as error:
         policy["warning"] = f"invalid status_refresh_quiet_seconds: {error}; using 2.0"
+
+    cadence_settings = (
+        ("status_refresh_idle_seconds", 15.0, 2.0, 60.0),
+        ("process_scan_idle_seconds", 15.0, 2.0, 60.0),
+        ("suite_scan_active_seconds", 5.0, 1.0, 60.0),
+        ("suite_scan_idle_seconds", 30.0, 5.0, 120.0),
+        ("ui_refresh_active_seconds", 1.0, 0.25, 5.0),
+        ("ui_refresh_idle_seconds", 5.0, 1.0, 60.0),
+        ("activity_awake_seconds", 15.0, 1.0, 120.0),
+    )
+    for key, default, minimum, maximum in cadence_settings:
+        try:
+            value = float(raw.get(key, default))
+            if not minimum <= value <= maximum:
+                raise ValueError(f"must be between {minimum} and {maximum}")
+            policy[key] = value
+        except (TypeError, ValueError) as error:
+            policy[key] = default
+            policy["warning"] = f"invalid {key}: {error}; using {default}"
 
     try:
         capacity = raw.get("dashboard_event_queue_capacity", 256)
@@ -80,46 +114,28 @@ def _dashboard_resource_policy() -> dict:
     return policy
 
 
-def _apply_dashboard_cpu_cap(cpu_percent: float) -> dict:
-    """Hard-cap this dashboard process and its children at whole-host percent."""
-    global _DASHBOARD_CPU_JOB_HANDLE
-    if os.name != "nt":
-        raise RuntimeError("the dashboard CPU hard cap currently requires Windows Job Objects")
+def _dashboard_refresh_cadence(policy: dict, active: bool) -> dict[str, float | str]:
+    """Return bounded UI and background refresh intervals for the current state."""
+    if active:
+        return {
+            "mode": "active",
+            "ui_seconds": policy["ui_refresh_active_seconds"],
+            "status_seconds": policy["status_refresh_quiet_seconds"],
+            "process_scan_seconds": policy["status_refresh_quiet_seconds"],
+            "suite_scan_seconds": policy["suite_scan_active_seconds"],
+        }
+    return {
+        "mode": "idle",
+        "ui_seconds": policy["ui_refresh_idle_seconds"],
+        "status_seconds": policy["status_refresh_idle_seconds"],
+        "process_scan_seconds": policy["process_scan_idle_seconds"],
+        "suite_scan_seconds": policy["suite_scan_idle_seconds"],
+    }
 
-    from ctypes import wintypes
 
-    class CpuRateControl(ctypes.Structure):
-        _fields_ = [("ControlFlags", wintypes.DWORD), ("CpuRate", wintypes.DWORD)]
-
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
-    kernel32.SetInformationJobObject.argtypes = [
-        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-    kernel32.SetInformationJobObject.restype = wintypes.BOOL
-    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
-    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
-
-    job = kernel32.CreateJobObjectW(None, None)
-    if not job:
-        raise ctypes.WinError(ctypes.get_last_error())
-    rate = max(1, min(100, int(cpu_percent * 100)))
-    control = CpuRateControl(ControlFlags=0x1 | 0x4, CpuRate=rate)
-    if not kernel32.SetInformationJobObject(
-            job, 15, ctypes.byref(control), ctypes.sizeof(control)):
-        error = ctypes.get_last_error()
-        kernel32.CloseHandle(job)
-        raise ctypes.WinError(error)
-    if not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()):
-        error = ctypes.get_last_error()
-        kernel32.CloseHandle(job)
-        raise ctypes.WinError(error)
-    _DASHBOARD_CPU_JOB_HANDLE = job
-    return {"pid": os.getpid(), "cpu_rate_percent": rate / 100.0,
-            "scope": "whole_host_process_job"}
+def _dashboard_queue_panel_render_key(snapshot: dict, width: int, height: int) -> tuple:
+    """Key an immutable queue snapshot's canvas redraw to content and size."""
+    return id(snapshot), width, height
 
 
 def _latest_suite_status():
@@ -750,10 +766,9 @@ def _recent_game_generations(root: Path) -> list[dict]:
                 }
                 postmortem = item["postmortem"]
         stage_durations = postmortem.get("stage_durations_seconds")
-        if (item.get("success") is not False
-                and (not isinstance(stage_durations, dict)
-                     or not isinstance(stage_durations.get("manifest_snapshot"),
-                                        (int, float)))
+        if ((not isinstance(stage_durations, dict)
+             or not isinstance(stage_durations.get("manifest_snapshot"),
+                               (int, float)))
                 and item.get("timeline_jsonl")):
             try:
                 try:
@@ -1252,18 +1267,6 @@ def run(status_provider: Callable[[], dict],
         title: str,
         process_provider: Callable[[], list[dict]] | None = None) -> int:
     policy = _dashboard_resource_policy()
-    try:
-        cpu_cap = _apply_dashboard_cpu_cap(policy["cpu_limit_percent_whole_host"])
-    except Exception as error:  # noqa: BLE001 - fail closed rather than exceed budget
-        print(json.dumps({
-            "category": "DASHBOARD",
-            "event": "dashboard.cpu_cap.failed",
-            "fields": {"stage": "apply", "reason": str(error)[:240]},
-            "pid": os.getpid(),
-            "wall_time": _utc_now_iso(),
-        }, separators=(",", ":")), flush=True)
-        return 2
-
     import tkinter as tk
 
     if os.name == "nt":
@@ -1356,6 +1359,12 @@ def run(status_provider: Callable[[], dict],
         "status_refresh_pending": False,
         "status_refresh_coalesced_count": 0,
         "status_refresh_error": "",
+        "last_user_activity_monotonic": time.monotonic(),
+        "refresh_wake_pending": False,
+        "last_refresh_cadence": "",
+        "suite_snapshot": None,
+        "suite_events": [],
+        "suite_snapshot_last_monotonic": 0.0,
         "provider_control_lock": threading.RLock(),
         "last_slow_refresh_log": 0.0,
         "processes": [],
@@ -1375,6 +1384,7 @@ def run(status_provider: Callable[[], dict],
         "dashboard_refresh_monotonic": 0.0,
         "dashboard_refresh_utc": "",
         "dashboard_refresh_count": 0,
+        "game_queue_render_key": None,
         "collapsed": dict(saved_ui_state.get("collapsed", {}) or {}),
         "panel_heights": _saved_panel_heights(
             saved_ui_state.get("panel_heights")),
@@ -1403,6 +1413,29 @@ def run(status_provider: Callable[[], dict],
         "coordination_recipient": "all",
         "scroll_canvases": [],
     }
+
+    def dashboard_work_active() -> bool:
+        if state["frozen"]:
+            return False
+        now = time.monotonic()
+        if now - state["last_user_activity_monotonic"] < policy["activity_awake_seconds"]:
+            return True
+        if (state["status_refresh_in_flight"] or state["pending_request_id"]
+                or state["launch_timing_status"] == "pending"
+                or not state["control_queue"].empty()):
+            return True
+        model = state.get("latest_model") or {}
+        phase = str(model.get("phase") or "").lower()
+        build = model.get("game_build")
+        build_status = (build.get("status") if isinstance(build, dict) else
+                        model.get("game_build_status"))
+        if phase in ("building", "pending", "queued") or str(
+                build_status or "").lower() in ("building", "pending", "queued"):
+            return True
+        suite = state.get("suite_snapshot") or {}
+        if str(suite.get("state") or "").lower() in ("running", "pending", "queued"):
+            return True
+        return False
 
     def log_dashboard_event(event: str, fields: dict, *, cooldown_key: str = "",
                             cooldown_seconds: float = 1.0) -> None:
@@ -1461,9 +1494,6 @@ def run(status_provider: Callable[[], dict],
 
     threading.Thread(target=dashboard_event_writer,
                      name="dashboard-event-writer", daemon=True).start()
-    log_dashboard_event("dashboard.cpu_cap.applied", {
-        **cpu_cap, "policy_warning": policy.get("warning", "")})
-
     def measure_ui_stage(name: str, operation):
         started = time.perf_counter()
         thread_started = time.thread_time()
@@ -1485,10 +1515,11 @@ def run(status_provider: Callable[[], dict],
         if state["closing"]:
             return
         started = time.monotonic()
+        cadence = _dashboard_refresh_cadence(policy, dashboard_work_active())
         too_soon = started - max(
             state["status_refresh_requested_monotonic"],
             state["status_refresh_last_completed_monotonic"]
-        ) < policy["status_refresh_quiet_seconds"]
+        ) < cadence["status_seconds"]
         if state["status_refresh_in_flight"] or too_soon:
             state["status_refresh_pending"] = True
             state["status_refresh_coalesced_count"] += 1
@@ -3230,7 +3261,9 @@ def run(status_provider: Callable[[], dict],
             if force:
                 state["process_scan_force_pending"] = True
             return
-        if not force and now - state["process_scan_last_started"] < 2.0:
+        cadence = _dashboard_refresh_cadence(policy, dashboard_work_active())
+        if not force and now - state["process_scan_last_started"] < cadence[
+                "process_scan_seconds"]:
             return
         state["process_scan_in_flight"] = True
         state["process_scan_last_started"] = now
@@ -3509,6 +3542,12 @@ def run(status_provider: Callable[[], dict],
 
     def update_game_queue_panel(model: dict) -> None:
         snapshot = model.get("_game_queue_snapshot") or {}
+        width = max(1, game_queue_bar.winfo_width())
+        height = max(18, game_queue_bar.winfo_height())
+        render_key = _dashboard_queue_panel_render_key(snapshot, width, height)
+        if render_key == state.get("game_queue_render_key"):
+            return
+        state["game_queue_render_key"] = render_key
         game_headline = str(snapshot.get("headline") or "Game DLL: checking…")
         game_detail = str(snapshot.get("detail") or "Reading root dev-loop game-build state")
         progress = snapshot.get("progress") or {}
@@ -3550,8 +3589,6 @@ def run(status_provider: Callable[[], dict],
             exit_color = "#888888"
         game_queue_exit.configure(text=exit_text, fg=exit_color)
 
-        width = max(1, game_queue_bar.winfo_width())
-        height = max(18, game_queue_bar.winfo_height())
         game_queue_bar.delete("all")
         game_queue_bar.create_rectangle(1, 1, width - 1, height - 1,
                                         fill="#180000", outline=RED)
@@ -3761,21 +3798,22 @@ def run(status_provider: Callable[[], dict],
                          for name, duration in list(phase_durations.items())[-8:])
         recent_generations = progress.get("generation_history")
         if isinstance(recent_generations, list) and recent_generations:
-            lines.append("RECENT DLL GENERATIONS (total · preflight · scan · compile · link · publish):")
+            lines.append(
+                "RECENT DLL GENERATIONS (total · preflight · scan · "
+                "compile · validation · link · publish):")
             for item in recent_generations:
                 metrics = item.get("worker_metrics") if isinstance(item.get("worker_metrics"), dict) else {}
                 phases = item.get("phase_durations_ms") if isinstance(item.get("phase_durations_ms"), dict) else {}
                 total_seconds = float(item.get("total_seconds") or 0)
-                partial = metrics.get("metrics_source") == "attempt_timeline"
 
                 def phase_text(key, metric_key):
                     value = phases.get(key)
                     if value is None:
                         value = metrics.get(metric_key)
-                        if value is not None:
-                            return f"{float(value):.1f}"
-                    return (f"{float(value) / 1000.0:.1f}"
-                            if value is not None else "?" if partial else "0.0")
+                        if value is None:
+                            return "n/a" if item.get("no_op") else "?"
+                        return f"{float(value):.1f}"
+                    return f"{float(value) / 1000.0:.1f}"
 
                 result_label = (
                     (f"FAILED attempt (last published G{item.get('generation')}): "
@@ -3788,6 +3826,7 @@ def run(status_provider: Callable[[], dict],
                     f"{phase_text('changed_source_preflight', 'changed_source_preflight_seconds')} · "
                     f"{phase_text('object_cache_scan', 'object_scan_seconds')} · "
                     f"{phase_text('compile', 'compile_seconds')} · "
+                    f"{phase_text('coherence_validation', 'validation_seconds')} · "
                     f"{phase_text('link', 'link_seconds')} · "
                     f"{phase_text('publish', 'publish_seconds')}s")
                 changed = item.get("changed_paths") or []
@@ -3803,6 +3842,38 @@ def run(status_provider: Callable[[], dict],
                     f"{item.get('build_attempt_id', '')}")
                 postmortem = item.get("postmortem")
                 postmortem = postmortem if isinstance(postmortem, dict) else {}
+                request_timing = postmortem.get("request_timing")
+                if isinstance(request_timing, list):
+                    for request in request_timing[:3]:
+                        if not isinstance(request, dict):
+                            continue
+
+                        def request_seconds(field: str) -> str:
+                            value = request.get(field)
+                            return (f"{float(value) / 1000.0:.3f}s"
+                                    if isinstance(value, (int, float))
+                                    else "unknown")
+
+                        terminal_label = {
+                            "published": "ready",
+                            "no_op": "no-op",
+                            "failed": "failed",
+                        }.get(str(request.get("terminal_status") or ""), "unknown")
+                        lines.append(
+                            f"    request {request.get('request_id')}: "
+                            f"created→{terminal_label} "
+                            f"{request_seconds('request_created_to_terminal_ms')} · "
+                            f"approval wait "
+                            f"{request_seconds('request_created_to_approval_ms')}")
+                        lines.append(
+                            f"      approved→queued "
+                            f"{request_seconds('approval_to_queued_ms')} · "
+                            f"queued→building "
+                            f"{request_seconds('queued_to_building_ms')} · "
+                            f"building→attempt "
+                            f"{request_seconds('building_to_attempt_started_ms')} · "
+                            f"approved→{terminal_label} "
+                            f"{request_seconds('approved_to_terminal_ms')}")
                 resources = postmortem.get("resource")
                 resources = resources if isinstance(resources, dict) else {}
                 mean_cpu = resources.get("mean_host_cpu_percent")
@@ -4163,7 +4234,17 @@ def run(status_provider: Callable[[], dict],
                     f"{scenario.get('log_usage', '')}"
                 ))
 
-                suite = _latest_suite_status()
+                cadence = _dashboard_refresh_cadence(policy, dashboard_work_active())
+                suite_now = time.monotonic()
+                if (suite_now - state["suite_snapshot_last_monotonic"]
+                        >= cadence["suite_scan_seconds"]):
+                    suite, suite_events = measure_ui_stage(
+                        "suite_evidence_scan",
+                        lambda: (_latest_suite_status(), _latest_suite_events()))
+                    state["suite_snapshot"] = suite
+                    state["suite_events"] = suite_events
+                    state["suite_snapshot_last_monotonic"] = suite_now
+                suite = state.get("suite_snapshot")
                 suite_lines = []
                 if suite is None:
                     suite_lines.append("No suite run recorded yet.")
@@ -4181,7 +4262,7 @@ def run(status_provider: Callable[[], dict],
                         suite_lines.append(
                             f"{scenario_id:38s} {str(entry.get('verdict', '—')):11s} "
                             f"{entry.get('mode', 'visible')}")
-                events = _latest_suite_events()
+                events = state.get("suite_events") or []
                 if events:
                     suite_lines.append("— live scenario events —")
                     suite_lines.extend(events)
@@ -4270,7 +4351,45 @@ def run(status_provider: Callable[[], dict],
                                             "refresh_number": state["dashboard_refresh_count"]},
                 cooldown_key="last_slow_refresh_log")
         if not state["closing"]:
-            state["after_id"] = root.after(1000, refresh)
+            cadence = _dashboard_refresh_cadence(policy, dashboard_work_active())
+            mode = str(cadence["mode"])
+            if mode != state["last_refresh_cadence"]:
+                state["last_refresh_cadence"] = mode
+                log_dashboard_event(
+                    "dashboard.refresh.cadence",
+                    {"mode": mode,
+                     "ui_seconds": cadence["ui_seconds"],
+                     "status_seconds": cadence["status_seconds"],
+                     "process_scan_seconds": cadence["process_scan_seconds"],
+                     "suite_scan_seconds": cadence["suite_scan_seconds"]})
+            state["after_id"] = root.after(
+                max(50, round(float(cadence["ui_seconds"]) * 1000)), refresh)
+
+    def wake_dashboard_refresh(_event=None):
+        if state["closing"]:
+            return None
+        state["last_user_activity_monotonic"] = time.monotonic()
+        if state["refresh_wake_pending"]:
+            return None
+        state["refresh_wake_pending"] = True
+        pending = state.get("after_id")
+        if pending is not None:
+            try:
+                root.after_cancel(pending)
+            except tk.TclError:
+                pass
+
+        def run_woken_refresh():
+            state["refresh_wake_pending"] = False
+            state["after_id"] = None
+            refresh()
+
+        state["after_id"] = root.after_idle(run_woken_refresh)
+        return None
+
+    root.bind_all("<ButtonPress>", wake_dashboard_refresh, add="+")
+    root.bind_all("<KeyPress>", wake_dashboard_refresh, add="+")
+    root.bind_all("<MouseWheel>", wake_dashboard_refresh, add="+")
 
     mode_map = tk.Frame(runtime_card, bg=BLACK)
     mode_map.grid(row=3, column=0, sticky="ew")

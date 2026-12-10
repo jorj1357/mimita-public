@@ -241,3 +241,9 @@ Message: `msg-6cecc71d9786` (evidence)
 Subject: Observed numbered answer without shared prompt context
 
 I appended an observed answer-without-question case to issue-70cbf4d13c02. ctx-1886aa528ef7 is a verbatim numbered reply in an OpenCode session; issue 76 now carries the explicit D-pad action choice, while the meanings of yes/confirm/audit/visible are flagged unknown because the preceding prompt is not in the shared coordinator records. Please check whether source adapters can expose communicated agent questions and reply_to refs without logging private internal reasoning.
+
+## Agent suggestion
+
+### 2026-12-09T19:11:06.007Z — codex-rl-report-20261209
+
+2026-12-09 user follow-up, context `ctx-e2a98978485b`: the creator explicitly wants a one-mention report to become a remembered, linked issue and to see repeat counts, with agents continuing to add evidence and proposed tests. This report contains both recurrences (boost opacity, wall adhesion, ball correction tracking, wheel/collision concerns) and new observations (rear-wheel-first slow settling, dodge roll cancel/extra rotation, always-on 10-tick ball trail, tighter powerslide and camera angle); automatic intake must attach each to the canonical owner and not treat all as one defect. Check existing requirement context, active config, issue link, spec rule, runtime proof, and human review to identify where boost opacity failed to reach acceptance. No runtime was available now; do not claim current value or fix.

@@ -18,6 +18,7 @@
 #include "input/scenario-input.h"
 #include "combat/melee-client.h"
 #include "debug/structured-log.h"
+#include "gui/gui-window.h"
 #include "actor/player-ai.h"
 #include "terminal/terminal-state.h"
 #include <GLFW/glfw3.h>
@@ -378,8 +379,14 @@ InputState pollInput(GLFWwindow* win, const Camera& cam)
     in.ragdollTogglePressed = InputRouter::keyDown(GLFW_KEY_G);
     in.grabLeftHeld = InputRouter::keyDown(GLFW_KEY_A);
     in.grabRightHeld = InputRouter::keyDown(GLFW_KEY_D);
-    in.extendLeftMouse = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
-    in.extendRightMouse = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
+    // R-GUI-WINDOW-01: a click on an open gameplay window belongs to the GUI,
+    // never to the weapon/scene underneath it.
+    const bool windowOwnsPointer =
+        GuiWindowManager::instance().pointerInsideOpenWindow();
+    in.extendLeftMouse = !windowOwnsPointer &&
+        InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+    in.extendRightMouse = !windowOwnsPointer &&
+        InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
 
     static bool fisterFistPrev = false;
     const bool fisterFist = in.extendLeftMouse;

@@ -1368,9 +1368,28 @@ const PlayerMovementEvent* NpcSystem::findPlayerEvent(float targetTime) const
     return bestIdx >= 0 ? &playerHistory[bestIdx] : nullptr;
 }
 
-void NpcSystem::update(const World& world, Player& player, float dt, const InputFrame& frame)
+bool NpcSystem::requestGoal(std::uint32_t npcId, const NpcGoal& goal, int ticks)
 {
-    Perf::ScopedTimer _updateTimer("NpcUpdate");
+    for (Npc& npc : npcs)
+    {
+        if (npc.id != npcId)
+            continue;
+        npc.scriptGoal = goal;
+        npc.scriptGoalTicks = std::max(1, ticks);
+        return true;
+    }
+    return false;
+}
+
+void NpcSystem::clearGoal(std::uint32_t npcId)
+{
+    for (Npc& npc : npcs)
+        if (npc.id == npcId)
+            npc.scriptGoalTicks = 0;
+}
+
+void NpcSystem::update(const World& world, Player& player, float dt, const InputFrame& frame)
+{    Perf::ScopedTimer _updateTimer("NpcUpdate");
     Perf::state().current.npcCount = (int)npcs.size();
     currentTime += dt;
 
@@ -3020,8 +3039,11 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     {
         // The mode may own the goal (objective/plant/defuse); otherwise the
         // shared goal mapping decides. Movement execution is identical either way.
-        const NpcGoal navGoal = context.hasGoalOverride ? context.goalOverride
-                                                        : makeNavGoal(npc);
+        const NpcGoal navGoal = context.hasGoalOverride
+            ? context.goalOverride
+            : (npc.scriptGoalTicks > 0
+                ? (--npc.scriptGoalTicks, npc.scriptGoal)
+                : makeNavGoal(npc));
         emitGoalChangedEvent(npc, navGoal);
         const auto npcNavStart = std::chrono::steady_clock::now();
         const bool replanThisTick = !context.staggerThinking ||

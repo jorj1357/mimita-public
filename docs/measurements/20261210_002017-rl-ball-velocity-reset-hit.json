@@ -1,0 +1,26 @@
+## measurement identity
+
+- run: `20261210_002017`
+- game generation: `1152` (dll `bd54cbd435dc`)
+- mode/map/profile: `Vehicle Arena - Rocket League Free Play` / `rl_arena` / `vehicle-freeplay`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_002017`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_002017\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_002017\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_002017\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `arena.ball.soft_correct` | 358 |
+| `arena.ball.contact` | 98 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `arena.ball.soft_correct` | `correction_m` | - | 358 | 0.000 | 0.003 | 0.000 | 0.023 | 0.049 | 1.202 |
+| `arena.ball.soft_correct` | `error_m` | - | 358 | 0.000 | 0.033 | 0.032 | 0.066 | 0.140 | 11.884 |
+| `arena.ball.soft_correct` | `visible_step_m` | - | 358 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+

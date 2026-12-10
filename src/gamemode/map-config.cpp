@@ -467,7 +467,7 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"id", pad.id}, {"kind", pad.kind},
             {"position", {pad.position.x, pad.position.y, pad.position.z}},
             {"radius", pad.radius}, {"rechargeTicks", pad.rechargeTicks},
-            {"enabled", pad.enabled}
+            {"enabled", pad.enabled}, {"alpha", pad.alpha}
         });
     }
     if (current.environment.present) {
@@ -1255,6 +1255,8 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 pad.rechargeTicks = std::max(1, item.value(
                     "rechargeTicks", item.value("recharge_ticks", pad.rechargeTicks)));
                 pad.enabled = item.value("enabled", true);
+                pad.alpha = std::clamp(
+                    item.value("alpha", pad.alpha), 0.0f, 1.0f);
                 next.boostPads.push_back(std::move(pad));
             }
         }

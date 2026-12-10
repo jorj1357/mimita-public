@@ -141,6 +141,10 @@ public:
     // jump/flip state, restore boost, and move the chassis immediately. Used by
     // va_car_reset and the arena goal reset.
     bool resetToPose(uint32_t vehicleId, const glm::vec3& position, float yawDegrees);
+    // Test-only: clear the rest latch after a server-authoritative pose test so
+    // the post-pose landing/rest is measured instead of inheriting the prior
+    // sleep counter.
+    void resetRestState(uint32_t vehicleId);
 
     // Fixed-step callback registered with PhysicalEntitySystem. Applies
     // suspension, tire, drag, and drivetrain forces before entity integration.

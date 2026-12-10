@@ -405,6 +405,25 @@ remains. Revoking or disabling access clears ongoing privileged modes such as
 flight; completed actions such as teleport remain applied. State is not saved
 across server restarts.
 
+**`R-ADMIN-AUTH-01` — server-owned admin password authority** (server command
+handler)
+- The host always has session access. `adminadmin <password>` may also elevate a
+  non-host sender when the receiving server enables password authority.
+- Authority precedence: `MIMITA_ADMIN_PASSWORD` (launch/env override) over
+  `config/network/admin.json` (`enabled: true`, `password`). Default is disabled
+  and no secret is committed to the repository. The existing
+  `config/dev-superadmin.local.json` loopback dev gate remains for local
+  dev-loop servers.
+- When enabled it works from any connection; attempts are rate-limited per
+  player (bounded window), the password is never logged or echoed, and the grant
+  is bound to the session player record. A correct grant emits
+  `admin.access.granted`; a rejection emits `admin.access.rejected` with a
+  reason (`wrong_password`, `rate_limited`, `disabled`, `no_identity`).
+- Bad: a universal hardcoded password, a grant that survives the session, the
+  password in a journal/log/chat result, or a test command reachable without
+  host/admin access.
+- Evidence: `issue-f671d8d149fd`, user context `ctx-e762f4bc77fc`.
+
 Every server host command is authorized by this session access state, not by a
 client claim or a display name. A direct command packet from a player without
 access is rejected by the server. The host client uses the same packet path
@@ -5755,6 +5774,19 @@ The authoritative live-development contract is
 - `config/hot-reload/packet-schema.json` is deprecated and ignored by the
   generator. Add or move packet handling in code, then run
   `python devscripts/packet_registry_codegen.py`; `--check` is the drift gate.
+
+**`R-PACKET-GATE-01` — one generated packet-routing owner** (server inbound
+gate, `isKnownPacketType`)
+- The server accepts an inbound type only when the generated registry records a
+  real dispatch branch for it (`serverInbound(type)`). A handwritten numeric
+  range or name list is not a second routing authority.
+- Good: a packet type present in the registry with a server dispatch branch
+  reaches its handler; `packet_registry_codegen.py --check` passes.
+- Bad: a type routed by the registry is dropped before dispatch by a separate
+  list, or a tombstone/unhandled type is accepted.
+- Evidence: `PACKET_SHOP_REQUEST` (87) was routed but absent from the
+  hand-maintained allowlist, so the server dropped every shop request before
+  the handler. `issue-8e6813073ea0`, `issue-f671d8d149fd`.
 
 ## Single authority and packet split (2026-11-14, normative)
 

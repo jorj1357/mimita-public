@@ -404,3 +404,31 @@ Cross-linked measurement update (2026-12-07): TU records now expose source path,
 ### 2026-12-07T21:38:50.994Z — trace-clock-spec
 
 Fresh 2026-12-07 fan-in snapshot from python devscripts/dependency_graph.py --top 20: 719 source TUs, 647 headers, 25 stale source depfiles; top reported fan-in src/pch.h 634, structured-log.h 378, physics-types.h 319, movement-types.h 301, vip-appearance.h 296, weapon-types.h and map-mesh-types.h 295. Counts do not prove build cost, and stale depfiles limit confidence. Next should refresh dependency evidence and compare each candidate's actual rebuilt TUs and wall-time impact under pinned build conditions.
+
+## User context
+
+### 2026-12-09T21:24:04.019Z — header-fanout-issue-intake
+
+<!-- user-context:ctx-8d38c5c3895a -->
+Context: `ctx-8d38c5c3895a`
+Source reference: `codex:session-13d05c502674:header-fanout-child-plan-20261209`
+
+> can we make aplan like a issue and make it so good that given to a cold agnet it caould do it and the issue solver is header fanout like figure out bc its a child of isuse build times for c++ slow potential solution but nede to figreu otu like most fannout headers wht is including them a script tahat can like auto figure out what is including what an dhten make a more efficient thing woudl be cool but needt o maek a issue and stuff unless alread this was said? do u know the things i alread said like u ahve a chekcer for if i said something multiple times for efficiecny thing so i no repeating
+
+## Agent suggestion
+
+### 2026-12-09T21:24:49.572Z — header-fanout-issue-intake
+
+2026-12-09 user follow-up: Treat this as the focused header-fanout child/workstream of the broader slow C++ build issue issue-136d4553ff92. Existing cold-agent plan already contains a compiler-dependency inventory, per-header affected-TU queries, measured candidate selection, one narrow behavior-neutral pilot, before/after validation, and guardrails. Refine the first deliverable as a generated report from compiler .d files (dependency_graph.py): rank direct include fan-in and transitive affected TUs; for each header list the immediate includers and affected translation units; stamp the build/generation/revision and stale depfile count; distinguish this graph from actual build invalidation and time each phase. Do not write an automatic header rewrite: use the report to propose the smallest ownership-safe split, review it, and test one candidate. Cross-link to issue-136d4553ff92 so fanout is one measured cause in the C++ build-time program, not a duplicate build-time issue. User asked whether this had been said before; issue context history already has three focused header-fanout asks (ctx-81d51e316de5, ctx-00ef544fdd25, ctx-5146810d23b2) plus related broad build-efficiency asks (ctx-9c99db38fc9f, ctx-45de1b319ab0).
+
+## Agent suggestion
+
+### 2026-12-09T21:25:46.992Z — header-fanout-issue-intake
+
+Correction to the report proposal: compiler .d files prove the transitive dependency closure used for rebuild safety, but they do not necessarily identify the immediate source/header that wrote each #include edge. Make the inventory label these as separate graphs. Use the existing .d data for affected-TU closure; for immediate includer relationships, inspect compiler -H/-M-style output or a correct preprocessor/include parser and validate sampled chains against actual compiler output. Report both direct include edges and transitive affected TUs, stale/unresolved inputs, and source revision. Do not call transitive depfile counts direct include counts.
+
+## Agent suggestion
+
+### 2026-12-09T21:30:07.419Z — header-fanout-measurement
+
+Current read-only measurement (2026-12-09): python devscripts/dependency_graph.py --top 30 reported graph revision 4bef5214fed0094b9aba876cf2c69cc462db41b4aa9715487310f707598952b2, 1696 depfiles, 725 sources, 650 headers, 28 stale source depfiles. Top compiler-dependency TU counts from .d data (not verified immediate include edges): 1 pch.h 640; 2 debug/structured-log.h 384; 3 physics/physics-types.h 323; 4 physics/movement/movement-types.h 305; 5 vip/vip-appearance.h 300; 6 combat/weapon-types.h 299; 7 map/map-mesh-types.h 298; 8 entities/avatar-rig.h 293; 9 config.h 290; 10 entities/actor-body.h 286; 11 debug/debug-log.h 282; 12 avatar/avatar-autosave.h 268; 13 avatar/avatar.h 268; 14 gui/hud/chat-bubble.h 257; 15 combat/weapon-collision-config.h 256; 16 entities/player.h 256; 17 physics/movement/actor-final-pose.h 256; 18 physics/config.h 235; 19 map/map_common.h 216; 20 network/packets.h 194. Separate --focus src/network/packets.h also reports 194 source dependents; because .d lists transitive dependencies, this is not evidence that 194 files directly include packets.h. The 28 stale source depfiles limit this snapshot; refresh from a coherent completed build before selecting a header split. This ranks investigation candidates, not proof that any header is unused or safe to split. No files edited; no build requested.

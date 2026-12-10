@@ -940,6 +940,7 @@ gameplay scenarios.
 
 Required coordination events include:
 
+- `coord.user_context.recurrence_checked`
 - `coord.agent.registered`
 - `coord.directive.recorded`
 - `coord.note.appended`

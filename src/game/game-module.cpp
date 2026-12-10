@@ -17,6 +17,7 @@
 #include "game/game-state.h"
 #include "game/resident-state-module.h"
 #include "debug/structured-log.h"
+#include "luau/luau-script-host.h"
 #include "game/server-command-dispatch.h"
 #include "devtools/terminal.h"
 #include "game/server-runtime.h"
@@ -104,6 +105,7 @@ HostResult gameQuiesce(QuiesceMode) {
 }
 
 HostResult gameShutdown() {
+    LuauScriptHost::shutdown();
     mimita::game::shutdownWholeGameEntry();
     gServices = nullptr;
     return HostResult::Ok;

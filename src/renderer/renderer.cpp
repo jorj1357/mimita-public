@@ -23,7 +23,6 @@ extern bool gAiLaunchMode;
 // need camera here
 #include "config.h"
 #include "renderer.h"
-#include "input/input-router.h"
 #include "stb_image.h"
 #include "host/host-image-decode.h"
 #include "host/host-asset-path.h"
@@ -289,7 +288,11 @@ void Renderer::shutdown() {
     destroyCustomCursor();
     // Never leave the desktop cursor clipped to a window that is being
     // destroyed: opening/closing a MiMITA window must not trap the cursor.
-    InputRouter::setPointerLock(false);
+    // Resident-owned release only. The game-owned pointer-lock setter
+    // (src/input/input-router.cpp) must not be referenced from this resident
+    // TU, or the cold EXE target fails to link (issue-79cacd8c85d9); the
+    // game-owned lock-state reset runs on the game tick path instead.
+    mimita::host::releaseResidentCursorClip();
 
     if (window) {
         mimita::host::setResidentWindow(nullptr);

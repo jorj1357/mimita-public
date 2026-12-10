@@ -577,6 +577,8 @@ public:
     bool meleeShieldActive = false;
     float meleeShieldFraction = 1.0f;
     bool inventoryOpen = false;
+    // Open RPG panel tab: 0 = shop, 1 = inventory.
+    int rpgPanelTab = 0;
     int equippedSlot = 0;
     bool hasValidWeapon = false;
     uint8_t networkWeaponState = 0;

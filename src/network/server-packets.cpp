@@ -17,6 +17,7 @@
 #endif
 #include "network/server-gamemode.h"
 #include "network/server-gamemode.h"
+#include "host/generated/packet-registry-v1.h"
 #include "network/packet-route.h"
 #include "network/schema/packet-rpg-profile.h"
 #include "network/community-server-config.h"
@@ -259,10 +260,29 @@ void handleRpgProfileChunk(
     gRpgProfileAssemblies.erase(key);
     RpgProfileState profile;
     if (!parseRpgProfileJson(text, profile) ||
-        profile.revision != packet.profileRevision ||
-        !RpgProfileStore::instance().storeSessionProfile(
-            world, packet.ownerPlayerId, profile))
+        profile.revision != packet.profileRevision)
         return;
+    if (!RpgProfileStore::instance().storeSessionProfile(
+            world, packet.ownerPlayerId, profile))
+    {
+        // R-PROFILE-SYNC-01: a client edit that collides with the server's
+        // accepted revision used to vanish with no evidence. Report it so a
+        // stale/conflicting snapshot is visible instead of silently ignored.
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "rpg.profile.sync.rejected", "player:" +
+                std::to_string(packet.ownerPlayerId),
+            "RPG profile upload not accepted (stale or conflicting revision)",
+            tick,
+            {{"reason_code", "stale_or_conflicting_revision"},
+             {"player_id", packet.ownerPlayerId}, {"world", world},
+             {"client_revision", packet.profileRevision},
+             {"server_revision",
+                 RpgProfileStore::instance().sessionProfileRevision(
+                     world, packet.ownerPlayerId)}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
 
     const uint16_t chunkCount = static_cast<uint16_t>(
         (text.size() + RPG_PROFILE_CHUNK_BYTES - 1) / RPG_PROFILE_CHUNK_BYTES);
@@ -729,6 +749,16 @@ void logMovementValidation(const ServerPlayer& player,
 
 } // namespace
 
+// Public owner for the bounded profile outbox. The queue itself is private to
+// this translation unit, so callers (the shop transaction) go through here.
+void queueRpgProfileRevisionToPlayer(uint32_t targetPlayerId,
+                                     uint32_t ownerPlayerId,
+                                     const RpgProfileState& profile,
+                                     uint32_t tick, uint64_t now)
+{
+    enqueueRpgProfileForPlayer(targetPlayerId, ownerPlayerId, profile, tick, now);
+}
+
 void tickRpgProfileSyncOutbox(
     SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
     uint64_t& totalPacketsOut, uint32_t tick)
@@ -1043,20 +1073,19 @@ static void bindPlayerConnection(ServerPlayer& player,
 
 static bool isKnownPacketType(uint8_t type)
 {
-    // 2026-08-29: TODO use an explicit switch here so future packet types
-    // cannot be silently rejected by an outdated numeric range.
-    if (type >= PACKET_HELLO && type <= PACKET_SERVER_NOTIFICATION)
-        return true;
-    // Newer gameplay packets above the legacy numeric range. Add each here.
-    // Avatar manifest/asset packets are client -> server -> clients, so the
-    // server must accept them or remote avatars and avatar-change capability
-    // resolution never reach the server.
-    return type == PACKET_AVATAR_MANIFEST ||
-           type == PACKET_AVATAR_ASSET_REQUEST ||
-           type == PACKET_AVATAR_ASSET_CHUNK ||
-           type == PACKET_RAGDOLL_STATE ||
-           type == PACKET_VEHICLE_INPUT ||
-           type == PACKET_VEHICLE_SEAT_REQUEST;
+    // R-PACKET-GATE-01: one owner. The generated registry is built from the
+    // packet schema plus the actual server dispatch branches, so a routed
+    // packet cannot be silently dropped by a second hand-maintained list.
+    // Regression: PACKET_SHOP_REQUEST (87) was routed but omitted here.
+    // Built once; the per-packet check stays O(1) in the inbound path.
+    static const std::array<bool, 256> inbound = [] {
+        std::array<bool, 256> bits{};
+        for (const auto& entry : mimita::host::packet_registry::kEntries)
+            if (entry.serverInbound && entry.id < bits.size())
+                bits[entry.id] = true;
+        return bits;
+    }();
+    return inbound[type];
 }
 
 static void countPacketType(ServerPacketStats& stats, uint8_t type)

@@ -1423,3 +1423,21 @@ Paths: src/npc/npc.cpp
 Build attempt: build-request-c5731f0c5dc4
 
 This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-09T02:06:39.644Z — pipes-payload-npc-investigation
+
+Investigation note (2026-12-08): Live-process discovery via evidence-watch list --json returned no MiMITA processes, so this report has no current pinned runtime/journal identity. Source/spec trace confirms this is not simply absent cart-home logic: R-PAYLOAD-NPC-01/04 and the final payload override in src/network/server-gamemode.cpp set every living NPC's travelSlot to the cart. But this does not guarantee path pursuit. When an off-level actor is returning, payloadRouteSpineTarget selects a route-spine entry; when on cart level, code falls back to the cart's current point. The required route-link contract in npc-behavior.md §18.1 is still explicitly proposed, and previous real runs 20261206_210537 and 20261206_213459 rejected global climb-height clamps (zero climb-step, poorer occupancy). Thus the likely underlying gap is route topology/traversal: the cart-home goal is correct, but the navigator lacks a proven legal linked route/rendezvous along the helix, so actors can stop on an intermediate ramp/level or remain at spawn. This is an inference from the current code/spec plus historical runs, not a direct explanation of this report's exact actors. Separate observation: server-gamemode.cpp still assigns defender guard anchors via gPayloadGuardPlan before its later cart override; the final objective override appears to replace that slot, so guard anchors alone do not explain stationary defenders. Next discriminating step: launch a pinned 24-actor mimita-pipes payload runtime on current published source, capture exact server journal and actor ids, compare payload.npc-return/home, npc.nav.result/level-mismatch/route-progress, npc.movement-decision, npc.climb-step/drop-step/nav-gap from spawn through the ramp. First mismatch should identify whether goal selection, missing route link, traversal rejection, or actor movement/collision blocks progress. Current proof state remains unproven; this investigation did not build or run the game.
+
+## Agent suggestion
+
+### 2026-12-09T02:07:04.395Z — pipes-payload-npc-investigation
+
+Investigation note (2026-12-08): evidence-watch list --json returned no MiMITA processes, so this exact report has no current pinned runtime/journal identity. Source/spec trace: cart-home is set for all living payload NPCs by the final payload travelSlot override in src/network/server-gamemode.cpp; that assigns a goal but does not prove pursuit. Off-level Return projects to payloadRouteSpineTarget; on-level movement targets only the cart's current point. The geometry-based route-link contract in npc-behavior.md §18.1 remains proposed. Historical runs 20261206_210537 and 20261206_213459 rejected guessed global climb-rise clamps (zero npc.climb-step and worse occupancy), so the unresolved gap is likely route topology/traversal or moving-cart rendezvous rather than lack of cart target. This is inference, not proven cause of this exact observation. Defender guard anchors are assigned earlier, but final payload override resets travelSlot to the cart, so guard anchors alone do not explain the spawn behavior. Next discriminating proof: pinned 24-actor mimita-pipes run; trace payload.npc-return/home, npc.nav.result/level-mismatch/route-progress, movement-decision, climb-step/drop-step/nav-gap from spawn and across the ramp, find first divergence from target -> legal waypoint -> traversal -> fixed-tick movement. Status remains runtime-unproven; no build/run performed this activation.
+
+## Agent suggestion
+
+### 2026-12-09T02:11:29.888Z — issue-recurrence-intake
+
+Follow-up user requirement (context linked to this issue): whenever this payload NPC issue is discussed or worked, append that turn's new user wording once and add the interpretation/progress/evidence as an append-only entry. This mention asks for that recurrence behavior explicitly. Keep one canonical issue; don't create a new issue for each repeat. Cross-linked process improvement: issue-91e3384b219b.

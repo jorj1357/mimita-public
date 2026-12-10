@@ -42,6 +42,30 @@ enum class PhysicalEntityShape : uint8_t {
     Cone
 };
 
+// One authored runtime part. Scripts and terminal tools pass this to
+// spawnPart(); the physical owner derives mass, collision triangles, and the
+// optional destructible record. Values are not clamped by the caller.
+struct PartSpawnSpec
+{
+    PhysicalEntityShape shape = PhysicalEntityShape::Box;
+    PhysicalEntityMotion motion = PhysicalEntityMotion::Dynamic;
+    glm::mat4 transform{1.0f};
+    glm::vec3 halfExtents{0.5f};
+    float density = 1.0f;
+    float friction = 0.6f;
+    float restitution = 0.0f;
+    float linearDamping = 0.15f;
+    float angularDamping = 2.0f;
+    float gravityScale = 1.0f;
+    uint32_t materialId = 0;
+    bool serverSimulated = true;
+    bool replicate = true;
+    bool collidesWithActors = true;
+    std::string modelPath = "generated:crate-box";
+    std::string texturePath = "assets/textureshq/clouds11.png";
+    std::string persistenceId;
+};
+
 struct PhysicalEntity {
     uint32_t id = 0;
     std::string persistenceId;
@@ -225,6 +249,11 @@ public:
                  const glm::mat4& transform,
                  PhysicalEntityMotion motion,
                  uint32_t materialId = 0);
+
+    // One authored part path: builds the shape's collision triangles, assigns
+    // density-derived mass and raw physics values, and initializes the
+    // destructible record for a box with a material. Returns the stable id.
+    uint32_t spawnPart(const PartSpawnSpec& spec);
 
     // Snapshot the last committed transform before the entity is moved this
     // tick, so relative motion (and swept actor tests) stay correct.

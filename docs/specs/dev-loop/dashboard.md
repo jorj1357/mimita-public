@@ -13,38 +13,62 @@ or a second owner for dev-loop state. In-game presentation remains governed by
 `docs/specs/gui/guiv2.md`; the dev-loop daemon and its lifetime remain governed
 by `docs/specs/dev-loop/dev-loop.md`.
 
-### R-DASHBOARD-CPU-01 - Whole-process CPU limit and bounded dashboard queues
+### R-DASHBOARD-CPU-01 - Natural resource target and bounded dashboard queues
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| active | Windows dashboard process | dev-loop; `devscripts/dev_loop/gui.py` | two-second-only polling optimization | 2026-12-08 |
+| active | Windows dashboard process | dev-loop; `devscripts/dev_loop/gui.py` | two-second-only polling optimization | 2026-12-09 |
 
-The dashboard process, including all its threads, is hard-capped at 1% of total
-host processor capacity. On Windows, configure a private Job Object before
-creating the Tk window or worker threads, with hard-cap CPU rate control set to
-`cpu_limit_percent_whole_host * 100`. The default and maximum are 1.0 percent.
-If the cap cannot be installed, the dashboard exits with a clear diagnostic; it
-must not silently run uncapped. The dev-loop daemon, game clients, servers, and
-other processes are not assigned to this job.
+Do not throttle the dashboard with an OS CPU or memory cap. Reduce idle work
+naturally so controls stay responsive. The target is <=1% mean whole-host CPU
+during a five-minute idle sample. Measure working set and private bytes and
+keep each within the previously requested 200 MiB ceiling. One MiB is not a
+feasible target for a running Python/Tk process; report its measured baseline
+and reductions instead of promising that figure. A CPU target is a regression
+budget, not a Job Object rate.
 
 The policy is read from `config/dev-loop/dashboard-resource-policy.json`:
 
 ```json
 {
-  "version": 1,
-  "cpu_limit_percent_whole_host": 1.0,
+  "version": 2,
+  "cpu_target_mean_percent_whole_host": 1.0,
+  "memory_regression_limit_mb": 200,
   "status_refresh_quiet_seconds": 2.0,
+  "status_refresh_idle_seconds": 15.0,
+  "process_scan_idle_seconds": 15.0,
+  "suite_scan_active_seconds": 5.0,
+  "suite_scan_idle_seconds": 30.0,
+  "ui_refresh_active_seconds": 1.0,
+  "ui_refresh_idle_seconds": 5.0,
+  "activity_awake_seconds": 15.0,
   "dashboard_event_queue_capacity": 256
 }
 ```
 
-Missing or invalid values use safe defaults; the CPU limit can never exceed
-1.0%. CPU throttling may delay rendering and input handling. The dashboard
-accepts a CPU limit from 0.01% through 1.0%, a refresh quiet interval from
-0.1 through 60 seconds, and an event queue capacity from 8 through 4096 records.
-The CPU-rate conversion follows the Windows Job Object contract: percent × 100
-sets the rate in hundredths of a percent.
-([Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_cpu_rate_control_information))
+Missing or invalid values use safe defaults. The idle CPU target is from 0.1%
+through 5.0%, the measured memory ceiling from 32 through 200 MiB, the status
+refresh quiet interval from 0.1 through 60 seconds, and the event queue
+capacity from 8 through 4096 records. Keep worker status reads coalesced and
+off the Tk thread. Re-render the game queue panel only when its immutable
+snapshot or its canvas dimensions change; a resized panel must redraw from the
+latest snapshot. Never delay a button action to finish a status read or panel
+refresh.
+
+When the dashboard is idle, it MUST use a five-second UI refresh and a
+15-second status/process refresh cadence. Recent user input, a pending control
+request, an in-flight status read, or an active build selects the responsive
+cadence: one-second UI refresh and status/process reads no slower than every
+two seconds. A click, key, or scroll MUST wake a refresh immediately and make
+the responsive cadence active for 15 seconds. Tk input handlers remain live
+between refreshes; the cadence may delay passive display updates, never the
+delivery of a user action. When idle polling eventually observes a newly active
+build, it immediately switches to the responsive cadence. Displayed data age
+must remain visible so the slower idle cadence is not mistaken for live data.
+Suite status and recent scenario-event scans use separate five-second active
+and 30-second idle intervals. They must not walk the logs tree on every UI
+refresh. When suite state is `running`, the dashboard stays on active cadence
+until a later suite snapshot reports completion.
 The dashboard
 queues user control commands FIFO and never silently drops them. Status refresh
 requests coalesce to one latest pending refresh, so stale refresh intent is
@@ -55,39 +79,37 @@ dev-loop/server/client `events.jsonl` journals, which remain append-only.
 
 **Evidence contract**
 
-- Good: `dashboard.cpu_cap.applied` records PID, configured percent, and
-  `scope=whole_host_process_job`; `dashboard.work.refresh_coalesced` reports
+- Good: `dashboard.work.refresh_coalesced` reports
   replaced stale refresh intent; `dashboard.events.dropped_oldest` reports a
-  positive dropped count after diagnostic-queue overflow.
-- Bad: `dashboard.cpu_cap.failed` followed by the dashboard continuing to run;
-  a dropped control command; a canonical runtime journal being deleted or
+  positive dropped count after diagnostic-queue overflow; and
+  `dashboard.refresh.cadence` records active/idle cadence transitions.
+- Bad: a dropped control command; a canonical runtime journal being deleted or
   rewritten by the dashboard; or a diagnostic queue growing beyond capacity.
-- Accuracy: Windows job configuration is exactly 1.0% or lower; diagnostic
-  queue size never exceeds its configured capacity; control commands remain
-  FIFO and each receives a result; a five-minute external CPU sample reports
-  dashboard usage no higher than 1.0% whole-host CPU.
-- Falsifier: any matched one-second process CPU sample exceeds 1.0% whole-host
-  after the Job Object is applied, or any accepted control command disappears.
+- Accuracy: the dashboard live resource regression samples for five minutes
+  and requires idle mean whole-host CPU <=1%, working set <=200 MiB, and private
+  bytes <=200 MiB; diagnostic queue size never exceeds its configured capacity;
+  control commands remain FIFO and each receives a result.
+- Falsifier: idle five-minute mean exceeds 1.0% whole-host CPU, either memory
+  counter exceeds 200 MiB, a panel stays stale after a new snapshot/resize, or
+  any accepted control command disappears.
 
-**Failure path:** if Windows rejects Job Object creation, CPU limit setup, or
-assignment of the dashboard PID, emit `dashboard.cpu_cap.failed` and exit
-nonzero before initializing Tk. Under CPU pressure, queued controls may take
-longer; the UI keeps request IDs and visible pending state until a result is
-observed. Queue overflow may discard only dashboard diagnostic records and
-stale refresh intents.
+**Failure path:** resource overage is measured and reported; it must not freeze
+or throttle the UI. Under host pressure, queued controls keep request IDs and
+visible pending state until a result is observed. Queue overflow may discard
+only dashboard diagnostic records and stale refresh intents.
 
-Numbers: `cpu_limit_percent_whole_host`, `status_refresh_quiet_seconds`, and
-`dashboard_event_queue_capacity` (`config/dev-loop/dashboard-resource-policy.json`).
+Numbers: `cpu_target_mean_percent_whole_host`, `memory_regression_limit_mb`,
+`status_refresh_quiet_seconds`, and `dashboard_event_queue_capacity`
+(`config/dev-loop/dashboard-resource-policy.json`).
 
-Good events: `dashboard.cpu_cap.applied`, `dashboard.work.refresh_coalesced`,
+Good events: `dashboard.work.refresh_coalesced`,
 `dashboard.events.dropped_oldest`.
 
-Bad events: `dashboard.cpu_cap.failed` followed by dashboard execution, any
-accepted user control missing its result, or a canonical run journal modified
-by dashboard queue overflow.
+Bad events: any accepted user control missing its result, or a canonical run
+journal modified by dashboard queue overflow.
 
-Falsifier: an external one-second sample above 1% whole-host CPU after cap
-application, a diagnostic queue above capacity, or a missing accepted command.
+Falsifier: an idle five-minute CPU mean above 1%, a diagnostic queue above
+capacity, or a missing accepted command.
 
 ## Live build health
 
@@ -112,19 +134,23 @@ not a cached daemon phase:
 - a prominent large timer for the active attempt or most recently completed
   generation, plus a bounded recent-generation timing history with the changed
   source, compiled/reused counts, pending compile-task count when recorded,
-  phase costs, and attempt ID;
+  request and queue waits, source preflight, cache scan, compile, validation,
+  link, and publish costs, and attempt ID. The row reads the attempt's typed
+  phase durations. A phase that did not run (such as compile/link/publish for a
+  no-op) is shown as `n/a`; a missing measurement is shown as unknown, never
+  `0.0s`;
 - the latest `game.generation.activated` event from the current server's journal
   as runtime proof, clearly separated from the latest published generation.
 
 The worker writes progress at least twice per second, including the
 dependency-prepass phase, so a long prepass cannot look frozen at `1/642`.
-The Tk event loop and visible controls refresh on a one-second cadence when
-CPU budget is available. The expensive status read (daemon/provider status,
-DLL progress and history, and host resource sample) runs no more often than the
-configured quiet interval after a read completes. A newer status request
-replaces an older pending refresh intent. CPU throttling may delay both UI and
-status updates; display the data age rather than implying it is current. Each
-successful status read samples
+The Tk event loop and visible controls use the adaptive active/idle cadence
+defined by `R-DASHBOARD-CPU-01`. The expensive status read (daemon/provider
+status, DLL progress and history, and host resource sample) runs no more often
+than the configured active or idle quiet interval after a read completes. A
+newer status request replaces an older pending refresh intent. Slow status I/O
+may delay fresh data; display its age rather than implying it is current, and
+keep that work off the Tk thread. Each successful status read samples
 current host CPU and available physical RAM, recalculates
 the memory-supported compile-job capacity, and updates the resource pressure tip
 with the rest of the build queue panel. Sampling runs off the Tk thread and does
@@ -268,6 +294,58 @@ python devscripts/dev-loop.py --ensure-dashboard
 
 ### Decision log
 
+- 2026-12-10 — Use adaptive idle cadence: 5-second UI refresh and 15-second
+  status/process polling while idle; return to 1-second UI and 2-second
+  status/process polling after user input, during pending controls, or while a
+  build is active. Cache suite status and recent journal events for 30 seconds
+  while idle and five seconds while active; keep a running suite active until
+  completion. User input wakes a refresh immediately, and Tk input remains live
+  between passive refreshes. Rationale: a live Task Manager point sample showed
+  8.2% dashboard CPU. A probe of the current helper code walked 245 journals
+  and used a mean 0.1625 CPU-seconds for suite status/event discovery per
+  refresh; at one refresh per second on 12 logical CPUs, that is about 1.35%
+  whole-host CPU by itself. This proves a repeated-work source, not the entire
+  dashboard cost. Falsifiable check: five-minute idle mean <=1% whole-host
+  CPU, each memory counter <=200 MiB, buttons respond immediately, control
+  requests stay FIFO, and a build launched through the dashboard receives
+  responsive status updates. Context: `ctx-5ca8525b8899`, issue
+  `issue-acf28dc22c85`.
+
+- 2026-12-09 — Prefer natural idle-work reduction to process throttling; target
+  <=1% mean whole-host CPU while idle, measure memory against the existing
+  200 MiB ceiling, and keep interaction responsive. Render the queue panel only
+  when its immutable snapshot or canvas size changes. Rationale: the user
+  reported that the capped dashboard felt too slow and asked for low resource
+  use without a cap. One MiB is below the Python/Tk runtime footprint, so the
+  regression records working set/private bytes rather than promising 1 MiB.
+  Falsifiable check: a five-minute idle sample is <=1% mean CPU and <=200 MiB
+  per memory counter; a snapshot or resize updates the panel; a control button
+  remains usable while status work is pending. Context: `issue-acf28dc22c85`.
+
+- 2026-12-09 — Previously set hard limits to <=5% whole-host CPU and <=200 MiB
+  process memory, with a 4.5% CPU default. Superseded the same day after the
+  user asked to avoid caps because they made the dashboard feel slow. No
+  `dashboard.cpu_cap.applied` runtime proof was obtained for that transient
+  implementation. Context: `issue-acf28dc22c85`.
+
+- 2026-12-09 — Render the typed coherence-validation duration in each recent
+  DLL history row and distinguish an unrun phase from a missing measurement.
+  Rationale: attempt 5e50dd had a measured 4.790 s coherence validation phase,
+  but the history row's phase sequence omitted validation; older display logic
+  also rendered absent phase values as `0.0s`. Use the existing
+  `phase_durations_ms` from the attempt record and do not add another timing
+  store. Falsifiable check: a captured build with
+  `coherence_validation` displays that duration, a no-op renders non-run
+  compile/link/publish as `n/a`, and absent fields render unknown. Context:
+  `ctx-01416988c916`, issue-136d4553ff92.
+
+- 2026-12-09 — Add a five-minute live resource regression for <=2% whole-host
+  CPU and <=100 MiB working set/private bytes while exercising queue retention.
+  Rationale: the hard CPU cap had only been measured on an isolated busy
+  process, and there was no dashboard memory acceptance. Keep control commands
+  FIFO and lossless; oldest-event eviction remains diagnostic-only. Context:
+  `issue-acf28dc22c85`.
+
 - 2026-12-08 — Supersede the two-second-only status-polling hypothesis with
   `R-DASHBOARD-CPU-01`: hard-cap the entire Windows dashboard process at 1% of
   whole-host CPU capacity, retain user commands FIFO, coalesce stale status
@@ -275,10 +353,14 @@ python devscripts/dev-loop.py --ensure-dashboard
   its bounded queue is full. Rationale: lowering poll frequency alone does not
   bound total process CPU and cannot keep work from accumulating under a strict
   cap. Canonical run journals stay append-only. Falsifiable checks: the applied
-  Job Object reports a <=1.0% rate, external five-minute process measurement
-  stays <=1.0% whole-host, commands return FIFO, and diagnostic queue capacity
-  never exceeds its configured limit. Historical 2026-11-27 two-second polling
+  Job Object reports a <=1.0% rate, the external five-minute dashboard sample
+  stays <=2.0% mean whole-host CPU and <=100 MiB per memory counter, commands
+  return FIFO, and diagnostic queue capacity never exceeds its configured
+  limit. Historical 2026-11-27 two-second polling
   evidence (0.491% whole-host) was confounded and freshness was not verified.
+  A direct isolated process measurement found 1.0401% at a 1.0% setting and
+  0.8984% at 0.9% over 30 seconds, so the default is below the requested ceiling
+  to leave measured headroom; live dashboard measurement remains necessary.
   Context: `issue-acf28dc22c85`.
 
 - 2026-12-06 — Label the worker count as historical when no build is active.

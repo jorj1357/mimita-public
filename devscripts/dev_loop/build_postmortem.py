@@ -10,6 +10,7 @@ It is intentionally dependency-free so the builder can call it inline.
 
 from __future__ import annotations
 
+import datetime
 import json
 from pathlib import Path
 
@@ -33,6 +34,70 @@ def _first_number(*values, default=None) -> float | None:
         if number is not None:
             return number
     return default
+
+
+def _utc_duration_ms(start: object, end: object) -> int | None:
+    if not start or not end:
+        return None
+    try:
+        first = datetime.datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+        last = datetime.datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+        if first.tzinfo is None:
+            first = first.replace(tzinfo=datetime.timezone.utc)
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=datetime.timezone.utc)
+        milliseconds = (last - first).total_seconds() * 1000.0
+        return int(round(milliseconds)) if milliseconds >= 0 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _request_timing_rows(summary: dict) -> list[dict]:
+    lifecycle = summary.get("request_lifecycle")
+    lifecycle = lifecycle if isinstance(lifecycle, list) else []
+    by_id = {str(row.get("request_id") or ""): row
+             for row in lifecycle if isinstance(row, dict)}
+    request_ids = summary.get("request_ids")
+    request_ids = request_ids if isinstance(request_ids, list) else []
+    terminal_utc = (
+        summary.get("ready_utc")
+        if summary.get("success") and not summary.get("no_op")
+        else summary.get("completed_utc"))
+    terminal_status = (
+        "no_op" if summary.get("success") and summary.get("no_op")
+        else "published" if summary.get("success") else "failed")
+    rows = []
+    for request_id in dict.fromkeys(str(item) for item in request_ids if item):
+        source = by_id.get(request_id, {})
+        requested = source.get("requested_utc")
+        approved = source.get("approved_utc")
+        queued = source.get("queued_utc")
+        building = source.get("building_utc")
+        rows.append({
+            "request_id": request_id,
+            "requested_utc": requested,
+            "approved_utc": approved,
+            "queued_utc": queued,
+            "building_utc": building,
+            "attempt_started_utc": summary.get("started_utc"),
+            "terminal_utc": terminal_utc,
+            "terminal_status": terminal_status,
+            "request_created_to_terminal_ms": _utc_duration_ms(
+                requested, terminal_utc),
+            "request_created_to_approval_ms": _utc_duration_ms(
+                requested, approved),
+            "approval_to_queued_ms": _utc_duration_ms(approved, queued),
+            "queued_to_building_ms": _utc_duration_ms(queued, building),
+            "building_to_attempt_started_ms": _utc_duration_ms(
+                building, summary.get("started_utc")),
+            "approval_to_attempt_started_ms": _utc_duration_ms(
+                approved, summary.get("started_utc")),
+            "approved_to_terminal_ms": _utc_duration_ms(
+                approved, terminal_utc),
+            "approval_status": source.get("approval_status", "unknown"),
+            "source": source.get("source", "unavailable"),
+        })
+    return rows
 
 
 def _read_timeline_compile_details(
@@ -385,6 +450,7 @@ def build_postmortem(summary: dict) -> dict:
         "stage_durations_seconds": stage_durations_seconds,
         "stage_durations_source": (
             "postmortem" if stage_durations_seconds else None),
+        "request_timing": _request_timing_rows(summary),
         "resource": {
             "mean_host_cpu_percent": round(mean_cpu, 2) if mean_cpu is not None else None,
             "peak_host_cpu_percent": round(peak_cpu, 2) if peak_cpu is not None else None,
@@ -397,6 +463,8 @@ def build_postmortem(summary: dict) -> dict:
             "compile/link/publish/scan seconds",
             "slowest_compiles top 5",
             "per-TU queue_wait_ms",
+            "request approval and request-to-terminal intervals",
+            "request approval, queue, building, and attempt-start intervals",
             "cache_invalidations",
             "resource mean/peak CPU and minimum free memory",
         ],

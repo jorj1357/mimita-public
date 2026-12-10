@@ -65,6 +65,32 @@ widen the gate with a blanket GLFW allowance.
 GUI, GUI editor, map editor, avatar editor, chat text input, notifications, music
 widget, pause/menu diagnostics, and engine cursor/focus checks use the bridge.
 
+## Decision log
+
+### 2026-12-09 — Resident shutdown releases the desktop clip without a game symbol
+
+Decision: `Renderer::shutdown` (resident, `src/renderer/renderer.cpp`) releases
+the desktop cursor clip through `mimita::host::releaseResidentCursorClip()`
+(resident host layer, `src/host/host-window-registry.cpp`, which calls Win32
+`ClipCursor(nullptr)`). It must not call the game-owned pointer-lock setter in
+`src/input/input-router.cpp`. The game-owned lock-state reset
+(`gPointerLockWanted`, pending look, `firstMouse` baseline) stays with
+`InputRouter::setPointerLock(false)` on the game tick path
+(`src/engine/whole-game-entry.cpp` when the engine stops running), which runs
+before resident shutdown in the normal flow; the resident clip release is an
+idempotent safety net for window destruction.
+Rationale: `config/source-owners.json` assigns `renderer.cpp` to `resident`
+and `input-router.cpp` to `game` (default rule), so a resident reference to
+the game symbol makes the cold EXE target fail to link (undefined reference,
+`issue-79cacd8c85d9`, context `ctx-438a17198296`). Rejected alternatives:
+deleting the shutdown call entirely (could leave the desktop cursor clipped
+to a destroyed window if the game tick never ran) and moving
+`input-router.cpp` to resident ownership (would drag the whole hot input
+owner into the resident set and defeat the hot-reload split).
+Falsifiable check: cold/batch dev-loop target links with no undefined
+game-owned symbol from `renderer.cpp`, and a shutdown run leaves the cursor
+unlocked (no clip trap after window close).
+
 ## Acceptance
 
 - `rg "glfwGetCurrentContext|glfwGetCursorPos|glfwGetWindowSize|..."

@@ -1,7 +1,8 @@
 # Inventory screen
 
-Status: **DRAFT — for review. No implementation is authorized until this spec
-is agreed.**
+Status: **Approved for the RPG window slice (2026-12-09)**. Phases P0-P2
+(read-only list, equip, drop) are authorized on the floating-window model;
+gamepad/touch parity (P3) and shop/reconnect polish (P4) remain follow-ups.
 Owner: RPG GUI / HUD. Companions:
 [NPC dialogue, shops, interact, and drop/pickup](../creators/npc-dialogue-and-shop.md)
 (transaction and world-entity authority),
@@ -65,7 +66,7 @@ Bounded events (edge), common envelope.
 | `inventory.ui.closed` | screen closes | `player_id`, `reason`, `duration_ms` | clean state transition |
 | `inventory.ui.list` | first render of a snapshot | `player_id`, `profile_revision`, `item_count`, `sort`, `query` | what the player saw |
 | `inventory.ui.selection` | focus/selection change | `player_id`, `slot`, `item_id`, `source` (`key`/`mouse`/`gamepad`/`touch`) | one action model across devices |
-| `inventory.equip.requested` / `.applied` | equip flow | `player_id`, `item_id`, `slot`, `profile_revision` | client request vs server-applied result are distinct |
+| `inventory.equip.requested` / `.dispatched` | equip flow | `player_id`, `item_id`, `slot`, `profile_revision` | the inventory surface requested and dispatched to the shared weapon owner; `weapon.equip.*` owns the applied result |
 | `inventory.drop.requested` / `.applied` | drop flow | `player_id`, `item_id`, `position`, `profile_revision`, `event_id` | drop is a transaction, not a local delete |
 | `inventory.ui.refreshed` | new profile revision arrives | `player_id`, `from_revision`, `to_revision`, `item_count` | the screen follows authority |
 | `inventory.ui.tooltip` | hover/focus detail shown (sampled) | `player_id`, `item_id`, `fields` | inspect works without another data source |
@@ -263,6 +264,20 @@ refresh. No client-authoritative mutation at any step.
 - 2026-11-29 — v1 uses one action model for keyboard/mouse, gamepad, and touch,
   with a Drop action instead of drag-to-drop. Rationale: ship a usable screen
   before drag interactions.
+- 2026-12-09 — Equip result ownership: the inventory emits `inventory.equip.requested`
+  and `.dispatched`; the shared weapon owner (`equipweapon`) emits
+  `weapon.equip.*` as the applied result. The inventory never claims an equip
+  success it did not observe. Free-text search is deferred until the HUD text
+  focus owner exists; v1 ships category filters. Rationale: one owner for
+  weapon state and no second keyboard-capture path in gameplay.
+  Context `ctx-e762f4bc77fc`, `issue-f671d8d149fd`.
+- 2026-12-09 — Approved for the RPG window slice on the floating-window model
+  (`R-GUI-WINDOW-01`). P0-P2 (read-only list, equip, drop) are authorized for
+  the next implementation passes; gamepad/touch parity and shop/reconnect
+  polish stay in P3/P4. Rationale: the user approved the RPG GUI plan and the
+  existing shop tab only lists items, so the smallest usable screen is the
+  windowed list plus equip/drop. Context `ctx-e762f4bc77fc`,
+  `issue-f671d8d149fd`.
 
 ---
 

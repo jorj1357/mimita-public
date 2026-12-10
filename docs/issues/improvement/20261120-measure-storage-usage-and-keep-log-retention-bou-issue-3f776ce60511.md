@@ -756,3 +756,11 @@ DIRECT EVENT VOLUME: the journal-status whole-run top event table attributes 360
 WHAT THIS PROVES: the long-lived run continued growing by a measured short-window amount, remains multi-gigabyte including retained client logs, and has identifiable high-byte event families. It does not prove logging causes FPS/tick degradation, that the current config was loaded by this process, or that these events can safely be removed/coalesced. No process was controlled.
 
 NEXT CHECK: preserve the active journal. Use matched 1-minute event-family deltas with run/process/config identity to decide which recurring samples can be summarized or made opt-in while retaining edge/failure evidence; separately inventory active, pinned, eligible and unclassified bytes to explain why the 8 GB target is exceeded. Keep user-visible performance proof separate from storage-volume evidence. This sample is appended to the canonical retention issue; issue-879697346dab remains the NPC-observation-specific thread.
+
+## Review (evidence)
+
+### 2026-12-09T01:42:50.908Z — daily-review-20261209
+
+Reviewer: daily-review-20261209
+
+Daily retention recheck (2026-12-09, journal-status.py read-only): logs total 11.16 GB, 139.5% of the current 8.0 GB cap, with 25.03 GB free disk. Selected completed RPG Grasslands run `20261209_011345` totals 338.3 MB: client 274.9 MB, server 63.4 MB, dev-loop <0.1 MB. Largest client event families by bytes: performance.resource-window.scopes 74.5 MB / 10,017 rows; collision.capsule-world.solve 35.4 MB / 27,288; performance.frame-slice 26.7 MB / 7,461; performance.resource-window 20.5 MB / 10,017; avatar.pose.live 15.6 MB / 9,779. This is direct storage/event-volume evidence; it does not show these events caused performance changes, and the net log-tree change since the prior sample is not attributable because pruning may occur. No process or retention policy was changed. Next: compare a fixed-duration event-family byte delta and review retention pins before changing sampling/pruning.

@@ -1,0 +1,55 @@
+{
+  "backend": "framebuffer",
+  "build_id": "2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610",
+  "camera": {
+    "fov": 110.0,
+    "front": [
+      0.9771595001220703,
+      0.16644825041294098,
+      -0.13211488723754883
+    ],
+    "pitch": -7.5918192863464355,
+    "position": [
+      27.417072296142578,
+      -0.5380269289016724,
+      2.863260269165039
+    ],
+    "yaw": 9.666913032531738
+  },
+  "captured_tick": 532,
+  "error": "",
+  "framebuffer": {
+    "non_black_pixels": 786428,
+    "total_pixels": 786432
+  },
+  "headless": false,
+  "instance_id": "client-01",
+  "journal_path": "",
+  "launch_id": "2026-12-10T02:59:38.871Z",
+  "pid": 24652,
+  "player": {
+    "health": 100,
+    "position": [
+      27.417072296142578,
+      -0.5380269289016724,
+      0.8632603287696838
+    ],
+    "seated_vehicle_id": 2,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "png": "logs\\screenshots\\532-wheels-side.png",
+  "png_sha256": "09878b58ad2a9d93adacae665bf95320d76aca2dae1b1c53237504d933fb591c",
+  "requested_tick": -1,
+  "result": "captured",
+  "run_id": "",
+  "schema_version": 1,
+  "ui_visible": true,
+  "viewport": {
+    "height": 768,
+    "width": 1024
+  }
+}

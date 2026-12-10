@@ -384,9 +384,11 @@ void drawArenaBoostPads(const Camera& camera)
         const float radius = boostPadVisualRadius(pad);
         const bool depleted = arenaBoostPadRemainingSeconds(i) > 0.01f;
         const glm::vec3 center = pad.position + glm::vec3(0.0f, 0.0f, radius);
+        // R-RL-ARENA-BOOSTPAD-ALPHA-01: map-owned alpha, creator-selected 0.3.
+        const float alpha = std::clamp(pad.alpha, 0.0f, 1.0f);
         const glm::vec4 color = depleted
-            ? glm::vec4(0.42f, 0.42f, 0.44f, 1.0f)
-            : glm::vec4(1.0f, 0.86f, 0.12f, 1.0f);
+            ? glm::vec4(0.42f, 0.42f, 0.44f, alpha)
+            : glm::vec4(1.0f, 0.86f, 0.12f, alpha);
         DebugVis::drawFilledSphere(camera, center, radius, color);
     }
 }

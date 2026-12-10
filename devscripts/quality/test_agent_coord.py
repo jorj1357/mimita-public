@@ -725,6 +725,108 @@ class AgentCoordTests(unittest.TestCase):
                             for link in moved["links"]))
         self.assertIn("stale_canonical", self.store.user_context_lint())
 
+    def test_user_context_recurrence_counts_distinct_messages(self) -> None:
+        self.begin("owner")
+        issue = self.add_issue(
+            "owner", "Wheels should stick out", quote="first wording",
+            source="user")
+        issue_id = issue["id"]
+        # issue_add records the human quote as the first linked occurrence.
+        recurrence = self.store.issue_user_context_recurrence(issue_id)
+        self.assertEqual(recurrence["linked_user_message_count"], 1)
+
+        first = self.store.user_context_add(
+            "owner", "make the wheels stick out", session="s1",
+            source_ref="s1:1", issue_id=issue_id)
+        self.assertTrue(first["created"])
+        self.assertEqual(
+            first["issue_context_recurrence"]["linked_user_message_count"], 2)
+
+        # Replaying the same stable source reference is one occurrence.
+        replay = self.store.user_context_add(
+            "owner", "make the wheels stick out", session="s1",
+            source_ref="s1:1", issue_id=issue_id)
+        self.assertEqual(replay["context_id"], first["context_id"])
+        self.assertFalse(replay["created"])
+        self.assertEqual(
+            self.store.issue_user_context_recurrence(issue_id)[
+                "linked_user_message_count"], 2)
+
+        # The same words in a new message are a new occurrence.
+        second = self.store.user_context_add(
+            "owner", "make the wheels stick out", session="s2",
+            source_ref="s2:1", issue_id=issue_id)
+        self.assertNotEqual(second["context_id"], first["context_id"])
+
+        recurrence = self.store.issue_user_context_recurrence(issue_id)
+        self.assertEqual(recurrence["linked_user_message_count"], 3)
+        self.assertIn(first["context_id"], recurrence["recent_context_ids"])
+        self.assertIn(second["context_id"], recurrence["recent_context_ids"])
+        excerpts = {row["context_id"]: row["quote_excerpt"]
+                    for row in recurrence["recent_user_context"]}
+        self.assertEqual(excerpts[first["context_id"]],
+                         "make the wheels stick out")
+
+        brief = self.store.issue_brief(issue_id, cold=True)
+        self.assertEqual(
+            brief["issue"]["user_context_recurrence"][
+                "linked_user_message_count"], 3)
+        self.assertIn("USER CONTEXT RECURRENCE", brief["prompt"])
+        self.assertIn(first["context_id"], brief["prompt"])
+
+        counts = {row["issue_id"]: row["linked_user_message_count"]
+                  for row in self.store.brain_check(
+                      "owner")["user_context_recurrence"]}
+        self.assertEqual(counts.get(issue_id), 3)
+
+    def test_user_context_recurrence_excerpts_are_bounded(self) -> None:
+        self.begin("owner")
+        issue = self.add_issue(
+            "owner", "Long quote", quote="x" * 900, source="user")
+        recurrence = self.store.issue_user_context_recurrence(issue["id"])
+        excerpt = recurrence["recent_user_context"][0]["quote_excerpt"]
+        self.assertEqual(len(excerpt), 800)
+        self.assertTrue(excerpt.endswith("..."))
+
+
+    def test_user_context_recurrence_surfaces_for_current_issue(self) -> None:
+        self.begin("owner")
+        self.begin("reader")
+        issue = self.add_issue("owner", "Say-once current target")
+        first = self.store.user_context_add(
+            "owner", "remember this once", session="s-cur",
+            source_ref="s-cur:1", priority="high", issue_id=issue["id"])
+        second = self.store.user_context_add(
+            "owner", "remember this once", session="s-cur",
+            source_ref="s-cur:2", priority="high", issue_id=issue["id"])
+        self.assertNotEqual(first["context_id"], second["context_id"])
+        moved_issue = self.add_issue("owner", "Say-once moved target")
+        moved = self.store.user_context_move(
+            "owner", second["context_id"], moved_issue["id"],
+            "routing correction")
+        self.assertEqual(
+            moved["issue_context_recurrence"]["linked_user_message_count"], 1)
+        self.assertEqual(
+            self.store.issue_user_context_recurrence(issue["id"])[
+                "linked_user_message_count"], 1)
+        self.store.activity_set("reader", issue_id=issue["id"])
+        for index in range(6):
+            self.store.user_context_add(
+                "owner", f"unrelated recurrence filler {index}",
+                session="s-cur", source_ref=f"s-cur:filler-{index}")
+        brain = self.store.brain_check("reader")
+        counts = {row["issue_id"]: row["linked_user_message_count"]
+                  for row in brain["user_context_recurrence"]}
+        self.assertEqual(counts.get(issue["id"]), 1)
+
+    def test_user_context_source_ref_reuse_with_new_quote_fails(self) -> None:
+        self.begin("owner")
+        self.store.user_context_add(
+            "owner", "original wording", source_ref="s:1")
+        with self.assertRaises(CoordError):
+            self.store.user_context_add(
+                "owner", "changed wording", source_ref="s:1")
+
     def test_issue_add_rejects_missing_required_fields(self) -> None:
         self.begin("owner")
         with self.assertRaises(CoordError) as raised:

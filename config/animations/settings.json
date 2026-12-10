@@ -21,12 +21,18 @@
   // leg sockets lift toward mid-torso by this many metres when crouched.
   "crouchHeightScale": 0.5,
   "crouchLegSocketLiftM": 0.35,
-  "crouchSocketBlendSeconds": 0.12,
+  // "crouchSocketBlendSeconds": 0.12,
+  "crouchSocketBlendSeconds": 0.2,
   "renderPoseInterpolation": true,
   // Mode-wide damped follow for normal-play arms (players, NPCs, remotes).
-  // 0 = pre-2026-12-02 behavior; 0.08 = calm aim follow with about 80 ms lag.
+  // 0 = pre-2026-12-02 behavior; 0.08 = normal-play follow response.
   // Applied once per fixed 60 Hz tick, never per render frame.
+  // "armAimFollowResponseSeconds": 0.16,
   "armAimFollowResponseSeconds": 0.08,
+  // "armAimFollowResponseSeconds": 1.0,
+  // "armAimFollowResponseSeconds": 0.01,
+  // R-ARM-AIM-01: separate response used only for weapon ADS and its blend-out.
+  "adsArmAimFollowResponseSeconds": 0.16,
   "deathPresentation": "auto",
   "hurtTierMode": 1,
   "hurtPercent": {

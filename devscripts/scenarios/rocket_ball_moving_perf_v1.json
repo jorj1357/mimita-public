@@ -4,6 +4,7 @@
   "description": "Visible ball-moving performance measurement. Launch mode 73 kicks the ball at 12 m/s and the car drives through the same route. performance.frame-slice and PERFORMANCE_SPIKE identify the render/physics owner while the ball is awake; this is a measurement scenario, not a feel acceptance.",
   "launch": {
     "launch_mode": 73,
+    "visibility": "visible",
     "reuse_matching_run": false,
     "run_scope": "isolated",
     "profile": "vehicle-freeplay"

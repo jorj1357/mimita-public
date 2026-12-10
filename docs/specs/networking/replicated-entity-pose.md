@@ -54,6 +54,7 @@ snapshot wire layout, and the mechanism used to move a gamemode objective.
 |---|---|---|---|
 | `entity.pose.presented` | 1 Hz aggregate per entity kind | `entity_id`, `kind`, `server_tick`, `sample_age_ms`, `window_ms`, `extrapolated_ms`, `separation_m`, `contact_pose_source` | sampled pose is behind, bounded, and shared by render and contact |
 | `entity.pose.contact` | 1 Hz while the cart resolver moves actors | `entity_id`, `actor_contacts`, `max_separation_m`, `surface_velocity_mps`, `pose_source` | contact uses the authoritative cart pose and resolves strict penetration |
+| `payload.cart.blocked` | bounded event on an on-foot player contact | `actor_id`, `entity_id`, `contact_kind` (`overlap`/`sweep`/`support`), `start_local_m`, `end_local_m`, `resolved_local_m`, `clearance_m`, `pose_source=authoritative` | the authoritative server blocked or supported this player against the cart |
 | `entity.pose.carry` | change edge when support begins, ends, or drifts | `actor_id`, `entity_id`, `local_offset_m`, `surface_velocity_mps` | support carries with the sampled pose and its velocity |
 | `entity.contact.owner` | 1 Hz | `owner`, `arcade`, `multi_owner` | exactly one contact owner is active for the mode |
 | `entity.kinematic.advance` | 1 Hz aggregate | `entity_id`, `advances`, `rule_distance_m`, `actual_distance_m` | a kinematic body advanced once and matches its rule |
@@ -68,6 +69,7 @@ snapshot wire layout, and the mechanism used to move a gamemode objective.
 | `entity.pose.stale` | pose age exceeds `entity_pose.max_sample_age_ms` without a hold/loss notice | the stream stalled |
 | `entity.contact.multi_owner` | two owners resolve the same actor/entity pair in one tick | duplicate contact authority |
 | `entity.kinematic.double_advance` | a server-owned kinematic body advances more than once per rule tick | double integration |
+| `payload.cart.tunnel` | the player's tick segment crosses the expanded cart volume without a block response | the server accepted a player position through the cart |
 
 ### Accuracy indicators
 
@@ -234,7 +236,7 @@ Pending: issue-2debbc25f833
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| active | actor-vs-entity contact | physics/movement; `src/physics/movement/physics-collision-glb-main.cpp` | - | 2026-12-06 |
+| active | actor-vs-entity contact | physics/movement; `src/physics/movement/physics-collision-glb-main.cpp` | - | 2026-12-09 |
 
 Exactly one owner resolves actor-vs-entity contact per actor/entity pair per
 mode. Arcade uses the capsule GLB sweep (world + box entities); non-arcade uses
@@ -245,17 +247,29 @@ push only with a strict penetration test and a directional velocity response; it
 is tracked for retirement once arcade entity contact moves to the shared owner
 (`issue-4e090115e654`).
 
+For Payload players, the server's authoritative cart owner MUST also test the
+player movement segment from the prior 60 Hz position to the candidate position.
+Endpoint overlap alone is insufficient: when a segment enters the cart's
+expanded collision volume, resolve the player to the first contact surface and
+remove only velocity into that surface. Never accept a complete cross-through.
+Client prediction and server authority both block against the cart using their
+permitted pose source. This is one contact behavior with two authority stages,
+not two simultaneous solvers: the client sweep owns prediction; the Payload
+resolver owns authoritative acceptance.
+
 Numbers: `proposed: entity_pose.contact_owners` = 1
 (`config/networkingconfig.json`).
 
 Good events: `entity.contact.owner` with `owner=arcade_capsule|triangle_solver`,
-`arcade` matching the mode, and `multi_owner=false`.
-Bad events: `entity.contact.multi_owner`.
-Falsifier: one tick shows two contact resolutions for the same actor/entity pair
-in one mode, or the cart resolver moves an actor that the active owner already
-resolved at a non-penetrating surface.
+`arcade` matching the mode, and `multi_owner=false`; Payload player contact also
+records `payload.cart.blocked` with the player, cart, authoritative pose, contact
+kind, and nonnegative clearance after resolution.
+Bad events: `entity.contact.multi_owner`; `payload.cart.tunnel`.
+Falsifier: a 60 Hz player segment enters and exits the expanded cart volume while
+the server accepts the endpoint beyond the cart, or one tick shows two contact
+resolutions for the same actor/entity pair.
 
-Pending: issue-2debbc25f833
+Pending: issue-2debbc25f833; issue-87d8c9c7ffb1
 
 ### R-ENTITY-POSE-05 - Corrections converge without snapping
 
@@ -515,3 +529,12 @@ None. The resolutions are recorded in the Decision log:
   pulse, not a simultaneous second sweep. The gate is the mode split; the
   deletion target in `issue-4e090115e654` is corrected to the arcade-only entity
   pass. Evidence: code read + regression record.
+- **2026-12-09 — authoritative Payload contact covers the full tick.** Decision:
+  check the previous-to-current player segment, not only endpoint overlap, and
+  emit bounded evidence naming the player and cart when contact blocks or
+  supports them. Rationale: the 2026-11-21 report was repeated on 2026-12-09;
+  client-only sweeps and event-presence proof did not guarantee that the server
+  accepted a blocked position. The prior task owner expired and fourteen reviews
+  repeated the proof gap without activating implementation. Evidence/context:
+  `issue-87d8c9c7ffb1`, repeat report linked 2026-12-09. Agreed by: user intent;
+  implementation pending pinned runtime proof.

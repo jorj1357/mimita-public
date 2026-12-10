@@ -49,10 +49,6 @@ public:
     // Apply a server-confirmed reward delta. Negative deltas are rejected.
     bool addGold(int64_t delta);
     bool addXp(int64_t delta);
-    // Atomic shop transaction: spend `cost` gold and grant one `itemId`.
-    // Rejects when funds are insufficient, the item is already owned, or the
-    // item cap would be exceeded. Nothing changes on rejection.
-    bool purchase(int64_t cost, const std::string& itemId);
     bool setPlaytime(int64_t value);
     bool setItem(const std::string& itemId, int64_t quantity);
     bool applyCurrentProfileSnapshot(const RpgProfileState& profile);
@@ -60,6 +56,9 @@ public:
                              const RpgProfileState& profile);
     std::vector<std::pair<uint32_t, RpgProfileState>> sessionProfiles(
         const std::string& worldId) const;
+    // Current accepted revision for evidence when a client upload is refused.
+    uint32_t sessionProfileRevision(const std::string& worldId,
+                                    uint32_t playerId) const;
     // R-UPGRADE-*: true when the server-accepted session profile for this
     // player in this world owns the item. Used by server-owned weapon behavior.
     bool sessionProfileOwnsItem(const std::string& worldId, uint32_t playerId,
@@ -70,6 +69,9 @@ public:
     struct RpgShopDecision
     {
         bool applied = false;
+        // True when this answer came from the request-id cache, not a new
+        // transaction. The state is unchanged and nothing is charged.
+        bool replayed = false;
         std::string reason;
         std::string offerId;
         std::string itemId;
@@ -80,6 +82,15 @@ public:
                                 const std::string& offerId, int64_t cost,
                                 const std::string& itemId, uint32_t requestId,
                                 RpgShopDecision& out);
+
+    // Authoritative drop/pickup transaction on the server session profile.
+    // One copy moves between the profile and the world entity per call.
+    bool removeSessionItem(const std::string& worldId, uint32_t playerId,
+                           const std::string& itemId,
+                           RpgProfileState& out, std::string& reason);
+    bool addSessionItem(const std::string& worldId, uint32_t playerId,
+                        const std::string& itemId,
+                        RpgProfileState& out, std::string& reason);
 
     // Client mirror of an accepted server purchase. Applies only a newer
     // server revision; a stale or replayed revision changes nothing.

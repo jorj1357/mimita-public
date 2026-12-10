@@ -5,6 +5,7 @@
 #include <string>
 
 #include "gamemode/gamemode.h"
+#include "vehicles/vehicle-system.h"
 #include "config/gameplay-config.h"
 #include "config/impact-decals-config.h"
 #include "config/player-visuals-config.h"
@@ -335,6 +336,26 @@ void applyAimPolicy(const Gamemode& mode)
 
 void GamemodeRuntimeResolver::applyClient(const Gamemode& mode)
 {
+    // R-RL-PROFILE-PARITY-01: the client local car must resolve the same
+    // vehicle profile as the server. The deterministic rl_soccar fallback in
+    // profileFor() must remain only for input bindings, never as the freeplay
+    // physics profile.
+    if (!mode.vehicleProfile.empty())
+    {
+        VehicleSystem& vehicles = VehicleSystem::instance();
+        const std::string previous = vehicles.activeProfileId();
+        vehicles.setActiveProfile(mode.vehicleProfile);
+        if (previous != vehicles.activeProfileId())
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "client.vehicle.profile.applied", mode.id,
+                "client applied the active gamemode vehicle profile", 0,
+                {{"mode", mode.id},
+                 {"profile", vehicles.activeProfileId()},
+                 {"previous_profile", previous}});
+        }
+    }
     applyHealthbarPolicy(mode);
     applyVisualPolicy(mode);
     applyPresentationPolicy(mode);

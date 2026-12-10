@@ -190,7 +190,8 @@ bool payloadResolveActorAgainstCart(const PayloadRuntime& runtime,
                                     glm::vec3& outPos,
                                     glm::vec3& outVel,
                                     bool& outOnGround,
-                                    float* penetrationMeters = nullptr);
+                                    float* penetrationMeters = nullptr,
+                                    const glm::vec3* previousActorPos = nullptr);
 
 // Cart world position at a route distance (local route frame).
 glm::vec3 payloadRoutePositionAtDistance(const PayloadRuntime& runtime, float distance);

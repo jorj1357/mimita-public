@@ -113,8 +113,8 @@
       "type": "event_field_all_between",
       "event": "vehicle.flip",
       "field": "rotation_deg_total",
-      "minimum": 300.0,
-      "maximum": 400.0
+      "minimum": 350.0,
+      "maximum": 450.0
     }
   ],
   "timeout_seconds": 180,

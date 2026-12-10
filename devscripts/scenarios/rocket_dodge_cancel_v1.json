@@ -139,8 +139,15 @@
     {
       "type": "event_field_all_at_most",
       "event": "vehicle.flip",
-      "field": "rotation_deg_total",
-      "value": 200.0
+      "field": "flip_spin",
+      "value": 1.0
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.flip",
+      "field": "cancelled",
+      "equals": true,
+      "minimum": 1
     }
   ],
   "timeout_seconds": 180,

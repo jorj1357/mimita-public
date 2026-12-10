@@ -607,7 +607,10 @@ void registerDebugCommands()
         });
     };
     Terminal::instance().registerCommand({
-        "adminadmin", "Unlock developer admin commands on a localhost dev-loop server",
+        "adminadmin",
+        "Elevate to server admin when password authority is enabled "
+        "(MIMITA_ADMIN_PASSWORD or config/network/admin.json) or on a "
+        "localhost dev-loop server",
         "adminadmin <password>",
         [](const std::vector<std::string>& args) {
             if (args.size() != 1) {

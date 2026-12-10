@@ -234,6 +234,7 @@ void processRpgProfileChunk(MultiplayerContext& ctx,
         if (!store.storeSessionProfile(world, owner, profile)) return;
         const bool local = owner == ctx.localPlayerId;
         const bool applied = local && store.applyCurrentProfileSnapshot(profile);
+        if (local && applied) ctx.rpgProfilePublished = true;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Network, StructuredLevel::Important,
             "rpg.profile.sync.applied", "player:" + std::to_string(owner),
@@ -1498,19 +1499,23 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
     MIMITA_PERF_SCOPE("Network::MpTick");
     ctx.activeWorld = &world;
     // Seed the server with this client's loaded profile once per connection so
-    // the server can act as the shop/purchase authority. A profile that has not
-    // loaded yet is never published.
+    // the server can act as the shop/purchase authority. Retry until the server
+    // accepts a revision (the RPG world enables profile sharing at mode start,
+    // which can land after the first upload attempt).
     if (ctx.active && ctx.localPlayerId != 0 && !ctx.rpgProfilePublished &&
         !ctx.requiredMapId.empty())
     {
         auto& store = RpgProfileStore::instance();
-        if (store.snapshot().revision > 0)
+        const uint64_t now = nowMs();
+        if (store.snapshot().revision > 0 &&
+            (ctx.lastRpgProfilePublishMs == 0 ||
+             now - ctx.lastRpgProfilePublishMs >= 2000))
         {
             std::string localName = LocalProfileSystem::instance().currentUsername();
             if (localName.empty()) localName = "local-player";
             store.setScope(ctx.requiredMapId, localName);
             publishProfileSnapshot(store.snapshot(), true);
-            ctx.rpgProfilePublished = true;
+            ctx.lastRpgProfilePublishMs = now;
         }
     }
     // Install any completed off-thread mirror cut surface before prediction and

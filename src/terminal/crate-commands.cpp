@@ -118,11 +118,8 @@ void registerCrateCommands()
 
             const glm::vec3 spawnPos = player.pos + dir * distance;
 
-            std::vector<CollisionTriangle> crateTriangles;
-            constexpr float kCrateHalfExtent = 2.5f;
-            buildBoxCollisionTriangles(crateTriangles, glm::vec3(0.0f),
-                                       glm::vec3(kCrateHalfExtent));
-
+            // One authored-part path: the physical owner derives triangles,
+            // density mass, and the destructible record.
             // Material table owns density/health/cut behavior. Load lazily.
             MimitaImpact::MaterialConfig& materials = MimitaImpact::MaterialConfig::instance();
             if (materials.revision() == 0)
@@ -131,38 +128,29 @@ void registerCrateCommands()
             const MimitaImpact::MaterialDefinition& material = materials.find(materialId);
 
             PhysicalEntitySystem& system = PhysicalEntitySystem::instance();
-            const uint32_t id = system.add(
-                crateTriangles,
-                glm::translate(glm::mat4(1.0f), spawnPos),
-                PhysicalEntityMotion::Dynamic,
-                materialId);
+            constexpr float kCrateHalfExtent = 2.5f;
+            PartSpawnSpec spec;
+            spec.shape = PhysicalEntityShape::Box;
+            spec.motion = PhysicalEntityMotion::Dynamic;
+            spec.transform = glm::translate(glm::mat4(1.0f), spawnPos);
+            spec.halfExtents = glm::vec3(kCrateHalfExtent);
+            spec.density = 1.0f;
+            spec.friction = 0.7f;
+            spec.restitution = 0.0f;
+            spec.linearDamping = 0.15f;
+            spec.angularDamping = 2.5f;
+            spec.materialId = materialId;
+            spec.serverSimulated = false;
+            spec.replicate = false;
+            const uint32_t id = system.spawnPart(spec);
             if (PhysicalEntity* e = system.find(id))
             {
                 e->velocity = velocity;
-                e->shape = PhysicalEntityShape::Box;
-                e->halfExtents = glm::vec3(kCrateHalfExtent);
-                // Gameplay density, not the material's physical density: the
-                // crate must stay light enough for a player push. `crate_density`
-                // / `crate_mass` still override this and always re-derive mass
-                // from density * volume.
-                e->density = 1.0f;
-                e->mass = e->density * crateVolume(*e);
-                e->friction = 0.7f;
-                e->restitution = 0.0f;
-                e->linearDamping = 0.15f;
-                e->angularDamping = 2.5f;
                 e->maxAngularSpeed = 6.0f;
                 e->rightingStrength = 28.0f;
                 e->sleepRequiredTicks = 18;
-                e->materialId = materialId;
                 e->strength = material.strength;
-                e->modelPath = "generated:crate-box";
-                e->texturePath = "assets/textureshq/clouds11.png";
                 e->persistenceId = "crate-" + std::to_string(id);
-                // Build the authoritative destructible record (box minus cuts)
-                // and replace the collision mesh with the generated triangles.
-                MimitaImpact::ImpactSystem::instance().initializeEntity(
-                    *e, materialId, glm::vec3(kCrateHalfExtent));
             }
 
             char buf[192];

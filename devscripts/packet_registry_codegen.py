@@ -317,6 +317,8 @@ def generate(packets: list[dict], protocol_version: int, manifest: dict,
         "    const char* name;",
         "    Path server;",
         "    Path client;",
+        "    bool serverInbound;",
+        "    bool clientInbound;",
         "};",
         "",
         "inline constexpr Entry kEntries[] = {",
@@ -325,7 +327,9 @@ def generate(packets: list[dict], protocol_version: int, manifest: dict,
     for row in rows:
         lines.append(
             f'    {{{row["id"]}, "{row["name"]}", '
-            f'Path::{path_names[row["server"]]}, Path::{path_names[row["client"]]}}},')
+            f'Path::{path_names[row["server"]]}, Path::{path_names[row["client"]]}, '
+            f'{"true" if row["server_inbound"] else "false"}, '
+            f'{"true" if row["client_inbound"] else "false"}}},')
     lines.extend([
         "};",
         f"inline constexpr std::size_t kEntryCount = {len(rows)};",
@@ -345,6 +349,18 @@ def generate(packets: list[dict], protocol_version: int, manifest: dict,
         "inline Path clientPath(std::uint16_t id) {",
         "    const Entry* entry = find(id);",
         "    return entry ? entry->client : Path::Unknown;",
+        "}",
+        "",
+        "// R-PACKET-GATE-01: a type is inbound on a side only when the generated",
+        "// scan found a real dispatch branch for it, not merely a reference.",
+        "inline bool serverInbound(std::uint16_t id) {",
+        "    const Entry* entry = find(id);",
+        "    return entry ? entry->serverInbound : false;",
+        "}",
+        "",
+        "inline bool clientInbound(std::uint16_t id) {",
+        "    const Entry* entry = find(id);",
+        "    return entry ? entry->clientInbound : false;",
         "}",
         "",
         "}  // namespace mimita::host::packet_registry",

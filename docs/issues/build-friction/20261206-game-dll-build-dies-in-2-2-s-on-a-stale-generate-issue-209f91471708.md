@@ -70,3 +70,15 @@ Another same-stage recurrence: npc-arrival request build-request-3bfbe67de34c fa
 ### 2026-12-06T20:04:51.406Z — agent-mimita-overseer
 
 Resource gaps recorded from coordinator brain check: `build-resource-sampling:game-dll-20261206T195431879324Z-a9e018` (3.452s preflight failure) lacks matched prebuild baseline, host commit charge/limit, journal-aligned workload/frame/tick metrics, and per-process CPU rate; `build-resource-sampling:game-dll-20261206T195045197076Z-f37bb2` (127.895s compile failure) lacks matched baseline, commit charge/limit, and journal-aligned workload/frame/tick metrics. Both gap keys are being routed once to the resource admission issue. No resource cause is inferred for the codegen or compile errors.
+
+## Agent suggestion
+
+### 2026-12-08T18:31:18.015Z — rl-contact-plan
+
+New occurrence, 2026-12-08T18:27Z, on committed HEAD efe18126. Build attempt game-dll-20261208T182721388074Z-e45d4a failed in 14.93 s at codegen:packet_registry_codegen.py with '[PACKET CODEGEN] ERROR stale config/hot-reload/packet-ledger.json'. The same commit changed src/network/multiplayer-tick.cpp and committed the ledger stale: regenerating to a temp path and diffing showed 94 changed lines, all *_line fields drifting +18 for that one file (1797->1815, 3494->3512, ...), while src/host/generated/packet-registry-v1.h already matched. The tree was clean and the generator unmodified. I ran 'python devscripts/packet_registry_codegen.py' to restore the build as a derived-artifact repair (only config/hot-reload/packet-ledger.json changed, 94 line-number fields); '--check' then reports ok packets=86. So a normal commit that touches packet-referencing source can commit the ledger stale and block every agent build until someone runs the generator. This is the same failure the issue describes and confirms auto-regeneration or a pre-commit/CI check is still missing.
+
+## Agent suggestion
+
+### 2026-12-09T01:26:00.939Z — build-observability-followup
+
+Natural recurrence addendum (2026-12-09): attempt game-dll-20261209T011503304878Z-42054a, request build-request-d1e240a4cb04, failed at packet-registry codegen after 1.968s with no C++ compile. Typed stages: manifest snapshot 0.527s, validation 0.009s, source snapshot 0.478s, resident codegen 0s, packet-registry codegen failure 0.195s. This is consistent with the repeated precompile failure tracked here, but exact stale input/root cause is not established. Resource sample: 3 samples/1.964s, 12 logical CPUs, CPU mean 58.819%, peak 63.333%, minimum free RAM 5,928,534,016B; process attribution unavailable. Artifacts: .dev/build-timings/game-dll-20261209T011503304878Z-42054a.*. Next discriminating check is exact generator stderr/diff on a naturally occurring recurrence; do not count this as a C++ edit or no-op sample.

@@ -8,6 +8,7 @@
 * DOES NOT update gameplay camera movement.
 * DOES NOT persist avatar-creator free-look state.
 * Rule: R-NET-JOIN-01 (local server startup and join ordering).
+* Rule: R-COMMUNITY-PRESET-01 (configured preset launch).
 */
 
 #include "gui-main.h"
@@ -66,6 +67,7 @@
 #include "devtools/terminal.h"
 #include "renderer/renderer.h"
 #include "network/server.h"
+#include "network/server-presets.h"
 #include "network/server-browser.h"
 #include "network/coordinator-client.h"
 #include "gui-bindings.h"
@@ -747,6 +749,57 @@ bool launchServerPresetAndJoin(const MimitaNet::ServerLaunchSettings& settings)
     // Start the local client immediately. The room-file handshake only updates
     // the online listing; it is not a prerequisite for local gameplay.
     queueLocalJoin(gServerLaunchSettings);
+    return true;
+}
+
+bool launchConfiguredServerPreset(const std::string& presetId, std::string& error)
+{
+    error.clear();
+    MimitaNet::ServerPreset preset;
+    if (!MimitaNet::loadServerPreset(presetId, preset, error)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "community.preset.invalid", presetId,
+            "community server preset failed validation", MP_CONTEXT.tick,
+            {{"preset_id", presetId}, {"reason", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+
+    MimitaNet::ServerLaunchSettings settings;
+    settings.serverName = preset.serverName;
+    settings.mapName = preset.mapName;
+    settings.resolvedMapPath = "assets/maps/" + preset.mapName + ".glb";
+    settings.gameMode = preset.gameMode;
+    settings.maxPlayers = preset.maxPlayers;
+    settings.startupNpcsEnabled = preset.startupNpcsEnabled;
+    settings.startupNpcCount = preset.startupNpcCount;
+    settings.autoMapRotation = preset.autoMapRotation;
+    settings.mapRotationMinutes = preset.mapRotationMinutes;
+    settings.discordNotification = preset.discordNotification;
+    settings.weaponSetId = 1;
+    settings.weaponSetExplicit = false;
+    settings.startLocalServer = true;
+    settings.hostPlayerName = AuthSystem::instance().displayName();
+
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "community.preset.launch_requested", preset.id,
+        "launching selected community server preset", MP_CONTEXT.tick,
+        {{"preset_id", preset.id}, {"category", preset.category},
+         {"map", preset.mapName}, {"mode", preset.gameMode},
+         {"weapon_set_policy", preset.weaponSetPolicy}},
+        __FILE__, __LINE__, __func__);
+    if (!launchServerPresetAndJoin(settings)) {
+        error = "shared server launch path rejected preset '" + preset.id + "'";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "community.preset.launch_rejected", preset.id, error,
+            MP_CONTEXT.tick,
+            {{"preset_id", preset.id}, {"reason", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
     return true;
 }
 
@@ -1872,7 +1925,19 @@ void guiMain(GLFWwindow* win, GameState& state)
             }
 
             OnlineMenuResult r = drawOnlineMenu(win);
-            if (r.startServer)
+            if (!r.serverPresetId.empty())
+            {
+                std::string error;
+                if (launchConfiguredServerPreset(r.serverPresetId, error))
+                {
+                    onlineMenuSetServerCode("");
+                    onlineMenuSetActive(false);
+                    state = GAME_PLAYING;
+                }
+                else
+                    onlineMenuSetServerCode(error);
+            }
+            else if (r.startServer)
             {
                 onlineMenuSetServerCode("");
                 if (!gListenServer.active && !gServerProcessLaunched)

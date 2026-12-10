@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "name": "rl-framebuffer-visual-set",
+  "generation": 1160,
+  "dll_sha256": "7e264ced73ea757aad69a4199494d2c7f18d19daf736ded608a0b0063ad3d5b7",
+  "captures": [
+    {
+      "file": "logs/2026-12-10/20261210_031925/client-01/screenshots/419-ball-trail.png",
+      "sidecar": "logs/2026-12-10/20261210_031925/client-01/screenshots/419-ball-trail.json",
+      "run": "20261210_031925",
+      "generation": 1165,
+      "result": "captured",
+      "what": "path/identity proof after the run-directory fix: run_id, instance_id, headless=false, visible=true, journal_path all populated",
+      "identity": {"run_id": "20261210_031925", "instance_id": "client-01", "headless": false, "visible": true}
+    },
+    {
+      "file": "187-chase.png",
+      "sidecar": "187-chase.json",
+      "run": "20261210_024230",
+      "tick": 187,
+      "result": "captured",
+      "what": "chase camera, ball ahead, boost pads, car bottom-center",
+      "camera": {"pitch": -7.0, "fov": 110.0, "position": [-42.1781005859375, 0.01745058037340641, 1.3384294509887695]}
+    },
+    {
+      "file": "574-boost-trail.png",
+      "sidecar": "574-boost-trail.json",
+      "run": "20261210_024230",
+      "tick": 574,
+      "result": "captured",
+      "what": "car boost flame visible from behind at full boost; not the ball trail",
+      "camera": {"pitch": -7.0, "fov": 110.0}
+    },
+    {
+      "file": "429-ball-trail.png",
+      "sidecar": "429-ball-trail.json",
+      "run": "20261210_025752",
+      "tick": 429,
+      "result": "captured",
+      "what": "moving ball at 5.4 m/s with a 10-sample trail event; the 10-physics-tick history is about 0.45 m and is hidden inside the 0.9 m ball radius, so no readable fading chain is visible",
+      "camera": {"pitch": -6.937, "fov": 110.0, "position": [28.976890563964844, -0.04526357725262642, 1.335937261581421]}
+    },
+    {
+      "file": "1722-ballcam-near.png",
+      "sidecar": "1722-ballcam-near.json",
+      "run": "20261210_025752",
+      "tick": 1722,
+      "result": "captured",
+      "what": "ball cam ON at 4.4 m ball distance; ball top-third, car bottom-third; actual pitch -11.289 = base -7 + -4.289 near-ball extra",
+      "camera": {"pitch": -11.289, "fov": 110.0, "position": [-4.4197282791137695, 0.19660019874572754, 1.751414179801941]}
+    },
+    {
+      "file": "532-wheels-side.png",
+      "sidecar": "532-wheels-side.json",
+      "run": "20261210_025938",
+      "tick": 532,
+      "result": "captured but not accepted as a wheel side view",
+      "what": "freecam side attempt; the car is small and a white sphere occludes the view, so the outward hub look is not visually proven",
+      "camera": {"pitch": -7.592, "fov": 110.0, "position": [27.417072296142578, -0.5380269289016724, 2.863260269165039]}
+    }
+  ],
+  "notes": [
+    "These are framebuffer reads (r::readPixels after the UI pass), not desktop copies.",
+    "The sidecar run_id is empty because the run-directory/identity fix is source-ready but unpublished; the parent directory and manifest pin the run.",
+    "The trail and wheel items remain creator-review items; the creator selected 10 physics ticks and the outward hub values, so do not change them from one capture."
+  ]
+}

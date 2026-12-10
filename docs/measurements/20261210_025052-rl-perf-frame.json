@@ -1,0 +1,28 @@
+## measurement identity
+
+- run: `20261210_025052`
+- game generation: `1160` (dll `7e264ced73ea`)
+- mode/map/profile: `Vehicle Arena - RL ball handoff probe` / `rl_arena` / `vehicle-freeplay`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_025052`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_025052\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_025052\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_025052\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `performance.frame-slice` | 72 |
+| `PERFORMANCE_FRAME` | 15 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `PERFORMANCE_FRAME` | `p95_frame_ms` | ms | 15 | 4.674 | 6.826 | 6.482 | 10.291 | 14.010 | 102.388 |
+| `PERFORMANCE_FRAME` | `p99_frame_ms` | ms | 15 | 5.492 | 48.784 | 7.724 | 193.865 | 621.684 | 731.764 |
+| `performance.frame-slice` | `frame_max_ms` | ms | 72 | 4.700 | 42.543 | 7.505 | 16.163 | 2358.483 | 3063.099 |
+| `performance.frame-slice` | `frame_p95_ms` | ms | 72 | 3.597 | 39.024 | 5.949 | 10.790 | 2358.483 | 2809.708 |
+| `performance.frame-slice` | `frame_p99_ms` | ms | 72 | 4.700 | 42.543 | 7.505 | 16.163 | 2358.483 | 3063.099 |
+

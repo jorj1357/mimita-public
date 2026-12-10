@@ -1,0 +1,55 @@
+{
+  "backend": "framebuffer",
+  "build_id": "2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610",
+  "camera": {
+    "fov": 110.0,
+    "front": [
+      0.9925143122673035,
+      -0.007932083681225777,
+      -0.12187034636735916
+    ],
+    "pitch": -7.000058174133301,
+    "position": [
+      -42.1781005859375,
+      0.01745058037340641,
+      1.3384294509887695
+    ],
+    "yaw": -0.45789283514022827
+  },
+  "captured_tick": 187,
+  "error": "",
+  "framebuffer": {
+    "non_black_pixels": 786423,
+    "total_pixels": 786432
+  },
+  "headless": false,
+  "instance_id": "client-01",
+  "journal_path": "",
+  "launch_id": "2026-12-10T02:42:30.871Z",
+  "pid": 26408,
+  "player": {
+    "health": 100,
+    "position": [
+      -39.98958206176758,
+      0.0,
+      0.6902912855148315
+    ],
+    "seated_vehicle_id": 2,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "png": "logs\\screenshots\\187-chase.png",
+  "png_sha256": "7161bbac61644b4ed4be05f4fa367e7a60d075688a1bba7f7a8b748133ce99fc",
+  "requested_tick": -1,
+  "result": "captured",
+  "run_id": "",
+  "schema_version": 1,
+  "ui_visible": true,
+  "viewport": {
+    "height": 768,
+    "width": 1024
+  }
+}

@@ -23,6 +23,7 @@
 #include "config/networking-config.h"
 #include "utils/path_utils.h"
 #include "gui/gui-main.h"
+// Rule: R-COMMUNITY-PRESET-01 (terminal and GUI presets share one launch owner).
 #include "auth/auth-system.h"
 
 
@@ -365,41 +366,18 @@ void registerNetworkCommands()
                 return;
             }
 
-            MimitaNet::ServerPreset preset;
-            std::string error;
-            if (!MimitaNet::loadServerPreset(args[0], preset, error)) {
-                Terminal::instance().addLog("[SERVER PRESET] failed: " + error);
-                return;
-            }
-
             if (MP_CONTEXT.active) {
                 Terminal::instance().addLog("[SERVER PRESET] you're already in a game");
                 return;
             }
 
-            MimitaNet::ServerLaunchSettings settings;
-            settings.serverName = preset.serverName;
-            settings.mapName = preset.mapName;
-            settings.resolvedMapPath = "assets/maps/" + preset.mapName + ".glb";
-            settings.gameMode = preset.gameMode;
-            settings.maxPlayers = preset.maxPlayers;
-            settings.startupNpcsEnabled = preset.startupNpcsEnabled;
-            settings.startupNpcCount = preset.startupNpcCount;
-            settings.autoMapRotation = preset.autoMapRotation;
-            settings.mapRotationMinutes = preset.mapRotationMinutes;
-            settings.discordNotification = preset.discordNotification;
-            settings.startLocalServer = true;
-            settings.hostPlayerName = AuthSystem::instance().displayName();
-
-            if (!launchServerPresetAndJoin(settings)) {
-                Terminal::instance().addLog("[SERVER PRESET] failed to start server through the GUI launch path");
+            std::string error;
+            if (!launchConfiguredServerPreset(args[0], error)) {
+                Terminal::instance().addLog("[SERVER PRESET] failed: " + error);
                 return;
             }
 
-            Terminal::instance().addLog(
-                "[SERVER PRESET] started " + preset.id + " map=" + preset.mapName +
-                " mode=" + preset.gameMode + " npcs=" +
-                (preset.startupNpcsEnabled ? "on" : "off"));
+            Terminal::instance().addLog("[SERVER PRESET] started " + args[0]);
         }
     });
 

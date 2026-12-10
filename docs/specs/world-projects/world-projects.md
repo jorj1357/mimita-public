@@ -364,6 +364,21 @@ unchanged document is a no-op and must not create a redundant version. Phase 1
 persists source only: it does not parse or execute Luau and cannot yet change
 live gameplay.
 
+The working copy also materializes each script as readable UTF-8 text at
+`working/scripts/<file>.luau`; `working/scripts.json` remains the manifest and
+the content-addressed `blobs/sha256` store remains the immutable source. The
+readable file is written by `WorldProjectStore` after the blob, so an external
+editor and the in-game editor edit the same document. An external save is read
+back through the store; it never bypasses path, hash, or size validation. A
+failed validation leaves the prior store content and the prior active script
+revision in place.
+
+Decision log (2026-12-10, issue `issue-5534074d9309`): add readable
+`working/scripts/*.luau` files while keeping the blob store and
+`working/scripts.json` as the canonical revision data. Rationale: creators and
+AI tools must inspect and edit real files without a second writer or a split
+revision.
+
 Good evidence events: `code_editor.script.document.persisted` contains
 `world_id`, `script_id`, revision, source hash, API version, capabilities,
 project revision, and operation ID after a verified version is made current.

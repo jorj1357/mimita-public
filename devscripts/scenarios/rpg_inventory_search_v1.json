@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "id": "rpg_inventory_search_v1",
+  "description": "R-UI-TEXT-FOCUS-01: the inventory search field filters by a case-insensitive substring over the display name and item id, emits inventory.ui.search with the effective query and counts, the filtered row can be selected, and closing the window clears the query and focus.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "inventory rows and the search field are pointer targets",
+    "reuse_matching_run": false,
+    "game_generation": 1142
+  },
+  "setup": [
+    {
+      "id": "gold_seed",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "50000"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "revolver_item",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "revolver",
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 30
+    }
+  ],
+  "steps": [
+    {
+      "id": "open",
+      "command": "openinventory",
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_open",
+      "wait_for_event": "inventory.ui.opened",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_list",
+      "wait_for_event": "inventory.ui.list",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "search",
+      "command": "inventory_search",
+      "args": [
+        "revolver"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "await_search",
+      "wait_for_event": "inventory.ui.search",
+      "where": {
+        "query": "revolver"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "select",
+      "command": "agent.gui_button",
+      "args": [
+        "rpg-inv-item-revolver",
+        "click"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "await_selection",
+      "wait_for_event": "inventory.ui.selection",
+      "where": {
+        "item_id": "revolver"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "close",
+      "command": "agent.gui_button",
+      "args": [
+        "rpg-inventory-close",
+        "click"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "await_close",
+      "wait_for_event": "inventory.ui.closed",
+      "where": {
+        "reason": "close_button"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen",
+      "command": "openinventory",
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_reopen",
+      "wait_for_event": "inventory.ui.opened",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_cleared",
+      "wait_for_event": "inventory.ui.search",
+      "where": {
+        "query": ""
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "inventory_search_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "inventory.ui.search",
+      "where": {
+        "query": "revolver"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "inventory.ui.selection",
+      "where": {
+        "item_id": "revolver"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "inventory.ui.closed",
+      "where": {
+        "reason": "close_button"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "inventory.ui.search",
+      "where": {
+        "query": ""
+      }
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

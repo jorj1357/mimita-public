@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "id": "rpg_admin_auth_v1",
+  "description": "R-ADMIN-AUTH-01: the loopback dev authority grants admin for the session (admin.access.granted source=loopback), an authorized admin command then succeeds, a wrong password is rejected with reason=wrong_password, and repeated attempts hit the 5-per-60s per-player limit with reason=rate_limited. The env/config authority branches share this decision point and are code-reviewed here; the loopback gate is the runnable dev path.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "game_generation": 1142
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "start",
+      "command": "agent.snapshot",
+      "args": [
+        "admin_auth_start"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "steps": [
+    {
+      "id": "grant",
+      "command": "adminadmin",
+      "args": [
+        "admin"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "await_grant",
+      "wait_for_event": "admin.access.granted",
+      "where": {
+        "source": "loopback"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "authorized_command",
+      "command": "player_list",
+      "delay_ms_after": 700
+    },
+    {
+      "id": "await_authorized",
+      "wait_for_event": "network.server-command.result-sent",
+      "where": {
+        "accepted": true
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "wrong1",
+      "command": "adminadmin",
+      "args": [
+        "wrong"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "wrong2",
+      "command": "adminadmin",
+      "args": [
+        "wrong"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "wrong3",
+      "command": "adminadmin",
+      "args": [
+        "wrong"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "wrong4",
+      "command": "adminadmin",
+      "args": [
+        "wrong"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "wrong5",
+      "command": "adminadmin",
+      "args": [
+        "wrong"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "wrong6",
+      "command": "adminadmin",
+      "args": [
+        "wrong"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "await_wrong",
+      "wait_for_event": "admin.access.rejected",
+      "where": {
+        "reason": "wrong_password"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_limited",
+      "wait_for_event": "admin.access.rejected",
+      "where": {
+        "reason": "rate_limited"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "admin_auth_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "admin.access.granted",
+      "where": {
+        "source": "loopback"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "network.server-command.result-sent",
+      "where": {
+        "accepted": true
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "admin.access.rejected",
+      "where": {
+        "reason": "wrong_password"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "admin.access.rejected",
+      "where": {
+        "reason": "rate_limited"
+      }
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

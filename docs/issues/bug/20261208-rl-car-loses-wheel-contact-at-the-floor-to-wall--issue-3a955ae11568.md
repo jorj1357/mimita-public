@@ -90,3 +90,39 @@ After-change evidence on generation 1124 (build attempt game-dll-20261208T170307
 ### 2026-12-08T17:23:31.166Z — rl-contact-plan
 
 Root-cause correction from collision-shell measurement, 2026-12-08. The wall separation is a geometry gap, not a force limit. I extracted the rl_arena.glb collision triangles (8020) and cast the exact wheel rays from the logged hubs. Along the run 20261208_172035 route at y=-40.4 the surface distance grows from 0.337 m at z=4.5 to 0.501 m at z=8.0, 0.579 m at z=11.6 and 0.526 m at z=15.4, then returns to 0.347 m at z=18.8. The wheel ray length is 0.4625 m, so the car is physically parallel to a wall that bows away by up to about 0.24 m between z=6 and z=15, then re-contacts where the top curve returns. Raising wall adhesion from 1.5 g to 2.0 g (run 20261208_172035) did not help because adhesion requires contact; the config change was reverted. The earlier 'centripetal/force-capacity' inference is superseded. Two legitimate fixes: correct the rl_arena wall collision shell so the wall is vertical over the driving band, or add a bounded wall/ceiling-only contact envelope that still requires a real ray hit (no force without contact). A global reachScale increase would also make a hovering car report grounded above the floor, so it is not the preferred shape. The 10 grounded-wall-sample acceptance is correct and currently unachievable against this shell. No further code change in this pass.
+
+## Agent suggestion
+
+### 2026-12-09T19:11:03.916Z — codex-rl-report-20261209
+
+2026-12-09 follow-up from `ctx-e2a98978485b`: creator reports the remaining wall-contact loss is especially at the seam between in-game-authored blocks and the arena shell, while also reporting general improvement. This is not yet reproduced. Extend the wall scenario to capture the seam/surface owner on each wheel query and the first tick traction/contact is lost, including source geometry, hit distance, surface normal, wheel contact count, normal force/adhesion, speed, angular state, and pose. Compare geometrically equivalent adjacent surfaces from each authoring path. Acceptance should establish continuous wall drive over the mixed-source seam at the intended speed without hiding loss via grace or unrelated chassis attraction, while preserving the already-good wall landings.
+
+## Agent suggestion
+
+### 2026-12-09T20:39:04.413Z — opencode-rl-evidence-20261209
+
+Fresh gen1136 evidence (run 20261209_201500, build 2026-12-09T06:49:27.878121Z:549b48b5..., rl_arena, rocket_wall_climb_speed_v1). The scenario now PASSes: 31/31 wall vehicle.state rows report wall_grounded=1 and not airborne, and all 16 vehicle.stick rows have source=wheel with 1-4 contacts. This does not close the report. 7/16 stick rows contain wheels whose ray_max_distance_m was 0.20 m beyond the reference reach (extended_reach path in rlpsParityWheels), and 5/14 vehicle.wall.gap rows used that same extra reach; 6 vehicle.wheel.loss events fired. So the car is still being kept on the wall partly by the +0.20 m envelope, not purely by current wheel support. The authored-block seam was not isolated: rl_arena has two authored wall blocks at y=+/-42 spanning x -39.5..50.5, z about -1.8..17.0, overlapping the GLB shell; the scenario only drives the head-on shell curve. The 2026-12-08 measurement of a ~0.24 m shell bow remains the best geometry lead, and 0.20 m is still short of it. Next discriminating test: drive along and across the y=+/-42 block edge at fixed z and log surface source (GLB triangle vs authored block), per-wheel normal/step, load, and first loss tick. Fix the seam geometry/normal owner; do not raise adhesion or the envelope to hide it.
+
+## Agent suggestion
+
+### 2026-12-09T23:37:01.828Z — opencode-rl-evidence-20261209
+
+Gen1146 wall proof: `rocket_wall_seam_v1` run `20261209_232131` PASS (6 assertions: `vehicle.wall.seam`, `vehicle.special_case`, `vehicle.stick` with wheel_contacts>=1, no out_of_world/penetration); `rocket_wall_climb_speed_v1` run `20261209_231552` PASS; `rocket_wall_ceiling_v1` run `20261209_231620` PASS. The seam event now reports solid id/surface source/normal step; the 0.20 m envelope use is explicit as `vehicle.special_case`. This closes the fresh seam-evidence slice, not the creator's visual acceptance.
+
+## Agent suggestion
+
+### 2026-12-10T02:41:31.669Z — rl-full-remaining-20261210
+
+Seam-test gap found: rocket_wall_seam_v1 starts va_wall_test at (-40,-20,0.35) and drives +Y, but the authored block_2 at y=+42 spans x=-39.48..50.48 and z=-1.78..16.70 (config/maps/rl_arena.json). Starting at x=-40 is just outside the block, so the test exercises the GLB shell only and does not isolate the authored-block/GLB seam the creator reported. Added devscripts/scenarios/rocket_wall_seam_block_v1.json: va_pose 0 40.6 8 0 0 90 places the car on the inner face of block_2 with the wheels into the wall, then va_boost_hold drives +X across the block end at x=50.48 into the shell. Expect vehicle.wall.seam with surface_source/solid_id/triangle change and a real wheel contact. Do not remove the 0.20 m envelope until this route shows the earliest geometry/normal owner.
+
+## Agent suggestion
+
+### 2026-12-10T02:49:13.644Z — rl-full-remaining-20261210
+
+Envelope-vs-seam result on gen1160. The authored-block/GLB boundary is normal-aligned: run 20261210_024119 has authored_block solid 4294967294 -> glb solid 0 with normal_dot 0.9991 and 1-4 current wheel contacts across 50 seam rows; 0 penetration. The wall_extra_reach envelope is not a seam hack: the working climb/ceiling runs 20261210_024447 and 20261210_024513 use it at factor 1.015-1.412 (p50 1.254, 13 rows each), i.e. the wheel is up to ~0.19 m beyond the real ray reach on the GLB shell/ceiling bow, not at the authored-block seam. A 40.85 m placement went out of world once (too close); the 40.60 m placement needed the envelope only because it was 0.155 m outside the real suspension reach. Therefore the 0.20 m envelope must NOT be removed or reduced until the GLB shell collision bow (~0.24 m) is aligned; the seam itself is already aligned. Next owner is the GLB shell collision face, not adhesion and not the authored block. The new route rocket_wall_seam_block_v1 is the controlled seam test; keep va_wall_test for the shell/ceiling climb.
+
+## Agent suggestion
+
+### 2026-12-10T02:49:31.484Z — rl-full-remaining-20261210
+
+Follow-up correction after the 40.70 placement: runs 20261210_024416 (y=40.85) and 20261210_024845 (y=40.70) both FAIL on vehicle.out_of_world, with 0 penetration and the seam normal still aligned. The wall-attached chassis pose is y=40.6; at 40.7+ the chassis half-width intersects the block face and containment pushes the car out. So the 0.20 m envelope is not compensating for a seam step: it covers the wheel-hub-to-wall distance while the chassis is correctly at the wall. Do NOT remove/reduce it for the seam. The seam owner is the visual block/shell boundary and the GLB shell collision bow; the physics normal at the seam is aligned. Scenario rocket_wall_seam_block_v1 is reverted to the passing y=40.6 pose.

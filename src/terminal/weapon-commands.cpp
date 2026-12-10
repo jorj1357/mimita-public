@@ -72,6 +72,9 @@ const char* gWeaponPosePhaseName(int phase)
 #include "config/player-settings.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
+#include "gui/gui-window.h"
+#include "gui/gui-text-focus.h"
+#include "rpg/rpg-profile-store.h"
 #include "entities/player-animation-config.h"
 
 namespace {
@@ -563,11 +566,99 @@ void registerWeaponCommands()
     });
 
     Terminal::instance().registerCommand({
-        "openinventory", "Toggle inventory", "openinventory",
+        "openinventory", "Toggle the inventory window", "openinventory",
         [](const std::vector<std::string>&) {
             Player& player = THE_PLAYER;
-            player.inventoryOpen = !player.inventoryOpen;
-            Terminal::instance().addLog(player.inventoryOpen ? "[INVENTORY] opened" : "[INVENTORY] closed");
+            GuiWindowManager& windows = GuiWindowManager::instance();
+            const bool wasOpen = windows.isOpen("inventory");
+            windows.toggleWindow("inventory", "command");
+            if (!wasOpen) {
+                const auto profile = RpgProfileStore::instance().snapshot();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "inventory.ui.opened", "rpg-inventory-window",
+                    "inventory window opened", 0,
+                    {{"player", player.username},
+                     {"profile_revision", profile.revision},
+                     {"item_count", profile.items.size()},
+                     {"source", "command"}},
+                    __FILE__, __LINE__, __func__);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "inventory.ui.list", "rpg-inventory-window",
+                    "inventory list bound to the profile revision", 0,
+                    {{"player", player.username},
+                     {"profile_revision", profile.revision},
+                     {"item_count", profile.items.size()},
+                     {"sort", "name"}, {"filter", "all"}},
+                    __FILE__, __LINE__, __func__);
+            }
+            Terminal::instance().addLog(windows.isOpen("inventory")
+                ? "[INVENTORY] opened" : "[INVENTORY] closed");
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "inventory", "Toggle the inventory window", "inventory",
+        [](const std::vector<std::string>&) {
+            Terminal::instance().execute("openinventory");
+        }
+    });
+
+    // R-UI-TEXT-FOCUS-01 deterministic test path: set the inventory search
+    // text through the same focus owner the typed-character path uses.
+    Terminal::instance().registerCommand({
+        "inventory_search", "Set the inventory search text and focus its field",
+        "inventory_search [text]",
+        [](const std::vector<std::string>& args) {
+            std::string query;
+            for (std::size_t i = 0; i < args.size(); ++i) {
+                if (i) query += ' ';
+                query += args[i];
+            }
+            GuiTextFocus& focus = GuiTextFocus::instance();
+            focus.setText("inventory", "search", query);
+            focus.field("inventory", "search").focused = true;
+            focus.bind("inventory", "search");
+            if (!GuiWindowManager::instance().isOpen("inventory"))
+                Terminal::instance().execute("openinventory");
+            Terminal::instance().addLog("[INVENTORY] search=\"" + query + "\"");
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "rpg_window", "Open, close, move or resize a gameplay window",
+        "rpg_window <open|close|move|resize> <shop|inventory> [a b]",
+        [](const std::vector<std::string>& args) {
+            auto& windows = GuiWindowManager::instance();
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[WINDOW] usage: rpg_window <open|close|move|resize> <id> [a b]");
+                return;
+            }
+            const std::string& op = args[0];
+            const std::string& id = args[1];
+            if (op == "open") {
+                windows.openWindow(id, "command");
+            } else if (op == "close") {
+                windows.closeWindow(id, "command");
+            } else if ((op == "move" || op == "resize") && args.size() >= 4) {
+                try {
+                    const float a = std::stof(args[2]);
+                    const float b = std::stof(args[3]);
+                    if (op == "move") windows.moveWindow(id, a, b, "command");
+                    else windows.resizeWindow(id, a, b, "command");
+                } catch (...) {
+                    Terminal::instance().addLog("[WINDOW] invalid number");
+                    return;
+                }
+            } else {
+                Terminal::instance().addLog(
+                    "[WINDOW] usage: rpg_window <open|close|move|resize> <id> [a b]");
+                return;
+            }
+            Terminal::instance().addLog("[WINDOW] " + op + " " + id +
+                (windows.isOpen(id) ? " (open)" : " (closed)"));
         }
     });
 

@@ -9,4 +9,8 @@ namespace mimita::host {
 void setResidentWindow(GLFWwindow* window);
 GLFWwindow* residentWindow();
 
+// Release any desktop cursor clip (Win32 ClipCursor). Resident-owned so the
+// renderer shutdown path never needs to call a game-owned input symbol.
+void releaseResidentCursorClip();
+
 }  // namespace mimita::host

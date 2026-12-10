@@ -222,20 +222,6 @@ bool RpgProfileStore::addXp(int64_t delta)
     return true;
 }
 
-bool RpgProfileStore::purchase(int64_t cost, const std::string& itemId)
-{
-    if (cost < 0 || cost > kMaxTestValue || !safeId(itemId)) return false;
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (state_.gold < cost) return false;
-    const auto owned = state_.items.find(itemId);
-    if (owned != state_.items.end() && owned->second > 0) return false;
-    if (state_.items.size() >= kMaxItems && owned == state_.items.end()) return false;
-    state_.gold -= cost;
-    state_.items[itemId] = 1;
-    ++state_.revision;
-    return true;
-}
-
 bool RpgProfileStore::setPlaytime(int64_t value)
 {
     if (value < 0 || value > kMaxTestValue) return false;
@@ -312,6 +298,19 @@ bool RpgProfileStore::storeSessionProfile(const std::string& worldId,
     return true;
 }
 
+uint32_t RpgProfileStore::sessionProfileRevision(const std::string& worldId,
+                                                 uint32_t playerId) const
+{
+    if (playerId == 0) return 0;
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = sessionProfiles_.find(world);
+    if (found == sessionProfiles_.end()) return 0;
+    const auto player = found->second.find(playerId);
+    if (player == found->second.end()) return 0;
+    return player->second.revision;
+}
+
 std::vector<std::pair<uint32_t, RpgProfileState>>
 RpgProfileStore::sessionProfiles(const std::string& worldId) const
 {
@@ -361,6 +360,7 @@ bool RpgProfileStore::purchaseSessionProfile(
     if (cached != shopDecisions_.end())
     {
         out = cached->second;
+        out.replayed = true;
         return true;
     }
 
@@ -410,6 +410,56 @@ bool RpgProfileStore::purchaseSessionProfile(
         shopDecisionOrder_.pop_front();
     }
     out = decision;
+    return true;
+}
+
+bool RpgProfileStore::removeSessionItem(const std::string& worldId,
+                                        uint32_t playerId,
+                                        const std::string& itemId,
+                                        RpgProfileState& out,
+                                        std::string& reason)
+{
+    if (playerId == 0 || !safeId(itemId)) return false;
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& profiles = sessionProfiles_[world];
+    const auto player = profiles.find(playerId);
+    if (player == profiles.end()) { reason = "profile not loaded"; return false; }
+    RpgProfileState& profile = player->second;
+    const auto item = profile.items.find(itemId);
+    if (item == profile.items.end() || item->second <= 0) {
+        reason = "not owned";
+        return false;
+    }
+    if (--item->second <= 0) profile.items.erase(item);
+    ++profile.revision;
+    out = profile;
+    reason.clear();
+    return true;
+}
+
+bool RpgProfileStore::addSessionItem(const std::string& worldId,
+                                     uint32_t playerId,
+                                     const std::string& itemId,
+                                     RpgProfileState& out,
+                                     std::string& reason)
+{
+    if (playerId == 0 || !safeId(itemId)) return false;
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& profiles = sessionProfiles_[world];
+    const auto player = profiles.find(playerId);
+    if (player == profiles.end()) { reason = "profile not loaded"; return false; }
+    RpgProfileState& profile = player->second;
+    const auto item = profile.items.find(itemId);
+    if (item == profile.items.end() && profile.items.size() >= kMaxItems) {
+        reason = "inventory full";
+        return false;
+    }
+    profile.items[itemId] += 1;
+    ++profile.revision;
+    out = profile;
+    reason.clear();
     return true;
 }
 

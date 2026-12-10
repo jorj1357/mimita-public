@@ -2769,6 +2769,19 @@ void mpProcessVehiclePosePacket(MultiplayerContext& ctx,
         VehicleSystem::instance().find(event->vehicleId);
     if (!vehicle)
         return;
+    // A server-authoritative test pose must not be reverted by the client's
+    // next pose packet. Test-only, bounded to 240 ticks.
+    if (vehicle->testPoseLockUntilTick >
+        PhysicalEntitySystem::instance().simulationTick())
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.pose.test_lock", std::to_string(vehicle->id),
+            "ignored client pose while the server test pose is active", 0,
+            {{"vehicle_id", vehicle->id},
+             {"lock_until_tick", vehicle->testPoseLockUntilTick}});
+        return;
+    }
     // The local predicted car owns its own pose; never let a relay move it.
     if (vehicle->localDriver && vehicle->clientPredicted)
         return;

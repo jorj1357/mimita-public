@@ -82,3 +82,21 @@ expected_behavior: A valid car-ball impact produces a stable ball state replicat
 acceptance: Pinned client/server run correlates car-ball contact, server accepted impulse, ball transform/velocity snapshots, and client rendered ball; repeat hits move the ball consistently without rubberbanding.
 paths: ['src/vehicles', 'src/network', 'docs/specs/vehicles/vehicle-arena.md', 'docs/specs/networking/networking.md']
 context_id: ctx-ca87f99c19c6
+
+## Agent suggestion
+
+### 2026-12-09T19:11:04.390Z — codex-rl-report-20261209
+
+2026-12-09 follow-up from `ctx-e2a98978485b`: distinguish the user's perceived ball snapping/hit mismatch from the older measured drag/rest-height issue in this ticket. In single-client free play, capture every server correction with entity, tick/sequence, pre/post position/linear/angular velocity, client prediction, authoritative collision/contact event, correction magnitude, and reason; correlate hit on client vs server and inspect why an apparent pass-to-self can disappear. Only call this ticket's drag/rest-height behavior the cause if the new evidence supports it. Separately review the requested always-on 10-tick historical ball-position trail (oldest alpha 0.0, newest alpha 0.5) as a visual aid, with no change to authoritative physics. No live run was available at intake.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:01.377Z — payload-cart-contact-probe
+
+ctx-e2a98978485b ball recurrence, beyond this issue drag/rest-height scope: single-client freeplay, ball snaps to nowhere after good client prediction, pass-to-self then ball disappears/teleports; hit sometimes counts when not on screen and vice versa (predicted client pose vs authoritative server pose divergence); ball not 100% smooth in freeplay. Spec rl-freeplay-1to1 2026-12-08 decision: every correction attributable with reason+contact/tick identity, indicators pos<0.01m vel<0.05m/s. Smallest check: pinned rl_arena 1-client run logging every soft_correct/resync with predicted-vs-authoritative delta + matching client/server contact counts; spec 2026-12-06 falsifier: no soft_correct >0.25m outside reset. New viz request: always-on ball trail, past 10 ticks alpha 0.5->0 linear (spacing encodes speed dir). Momentum/spin: weak hits should change car angular velocity, ball spin should affect trajectory (spec mass 30kg, spin cap 6 rad/s Sec11): measure in same pinned run, no retune by feel. Unknown: first divergent owner not identified; run 20261209_184824_01 journal exists but was not mined in this routing wake.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:49.476Z — runtime-verification
+
+ctx ctx-e2a98978485b ball-snap report VERIFIED against server journal logs/2026-12-09/20261209_184824_01/server-01/events*.jsonl (run 20261209_184824_01): arena.ball.contact.ack ball_position_error_m n=122 median=0.135 m p90=0.508 m max=0.986 m, 27>0.25 m, 14>0.5 m (ball radius 0.9125 m), first divergence = the contact ack position error, matching 'hit on screen but no hit / hit but not on screen'. No arena.ball correction/snap event exists (correction-adjacent events found: collision.hot-correction x1254, network.server.snapshot.*); smallest next check = emit/track every server ball correction with magnitude+reason so freeplay single-client snaps are attributable. Car angular-speed change on contact: n=152 median 0.093 rad/s but max 16.29 rad/s (99 nonzero) - momentum transfer exists server-side, outliers need review vs user's 'car should be moved by the hit'. Ball spin: arena.ball.roll omega_r/v median 0.52, 317/1937 samples at the 6 rad/s cap (max 6.18) - see issue-a567b97552d4. UNKNOWN: which correction path produced the user's 'ball disappeared after pass to myself' moment; needs client journal correlation.

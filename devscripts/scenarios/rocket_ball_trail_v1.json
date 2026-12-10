@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "id": "rocket_ball_trail_v1",
+  "description": "Always-on 10-tick arena-ball trail. One throttled hit produces a moving ball; the client must emit arena.ball.trail at 1 Hz with 10 fixed-tick samples and alpha 0.5 to 0.0 while the ball render path stays visible.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "drive_1",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_2",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_3",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "visual",
+      "command": "agent.screenshot",
+      "args": ["logs/2026-12-09/ball-trail.bmp"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "drive_4",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "drive_5",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "coast",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "arena.ball.spawned"
+    },
+    {
+      "type": "event_present",
+      "event": "arena.ball.trail"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "arena.ball.trail",
+      "field": "samples",
+      "value": 10
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "arena.ball.trail",
+      "field": "alpha_start",
+      "value": 0.5
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "arena.ball.trail",
+      "field": "alpha_end",
+      "value": 0.0
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "The moving arena ball renders a 10-fixed-tick history with alpha 0.5 at the newest sample and 0.0 at the oldest. The trail is presentation only and never changes ball physics."
+}

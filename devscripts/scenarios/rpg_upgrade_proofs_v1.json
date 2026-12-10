@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "id": "rpg_upgrade_proofs_v1",
+  "description": "R-UPGRADE-EXPLOSIVE-01 + R-UPGRADE-HOMING-01: buy both upgrades and prove the explosive shotgun radial blast hits a second living authored NPC and the rocket steers within the authored turn rate. rpg_test_target places NPCs along the server aim and the shot fires along the same aim. A/B control lives in rpg_upgrade_control_v1.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1144,
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "gold_seed",
+      "command": "data_profile",
+      "args": [
+        "gold",
+        "50000"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "reset_explosive",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "upgrade_shotgun_explosive",
+        "0"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "reset_homing",
+      "command": "data_profile",
+      "args": [
+        "item",
+        "upgrade_rocket_homing",
+        "0"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "survive",
+      "command": "healthme",
+      "args": [
+        "10000"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "npc_wave",
+      "wait_seconds": 40
+    },
+    {
+      "id": "teleport_hub",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "aim_forward",
+      "command": "agent.aim",
+      "args": [
+        "4,-62,2.3"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "start",
+      "command": "agent.snapshot",
+      "args": [
+        "upgrade_proofs_start"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "steps": [
+    {
+      "id": "buy_explosive",
+      "command": "rpg_buy",
+      "args": [
+        "shotgun_explosive"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_buy_explosive",
+      "wait_for_event": "rpg.shop.purchase.applied",
+      "where": {
+        "offer": "shotgun_explosive"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "buy_homing",
+      "command": "rpg_buy",
+      "args": [
+        "rocket_homing"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_buy_homing",
+      "wait_for_event": "rpg.shop.purchase.applied",
+      "where": {
+        "offer": "rocket_homing"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "equip_shotgun",
+      "command": "equipweapon",
+      "args": [
+        "shotgun"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "explosive_targets",
+      "command": "rpg_test_target",
+      "args": [
+        "4",
+        "1"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "blast_fire",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_blast",
+      "wait_for_event": "weapon.explosion",
+      "where": {
+        "weapon": "shotgun"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "equip_rocket",
+      "command": "equipweapon",
+      "args": [
+        "rocket_launcher"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "homing_target",
+      "command": "rpg_test_target",
+      "args": [
+        "1",
+        "15"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "rocket_fire",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "aim_off_axis",
+      "command": "agent.aim",
+      "args": [
+        "30,-40,3.0"
+      ],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "await_steer",
+      "wait_for_event": "weapon.projectile.steer",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 3
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "upgrade_proofs_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.applied",
+      "where": {
+        "offer": "shotgun_explosive"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.purchase.applied",
+      "where": {
+        "offer": "rocket_homing"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "weapon.attack.fired"
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.test_target.moved"
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "rpg.test_target.moved",
+      "field": "moved",
+      "value": 2
+    },
+    {
+      "type": "event_present",
+      "event": "weapon.explosion",
+      "where": {
+        "weapon": "shotgun"
+      }
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "weapon.explosion",
+      "field": "npcs_hit",
+      "value": 1
+    },
+    {
+      "type": "event_present",
+      "event": "weapon.projectile.steer"
+    },
+    {
+      "type": "event_field_any_at_most",
+      "event": "weapon.projectile.steer",
+      "field": "turn_rate_deg_s",
+      "value": 240
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

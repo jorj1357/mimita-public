@@ -109,6 +109,7 @@
 #include "video/video-commands.h"
 #include "sim/sim-context.h"
 #include "engine/engine-tick.h"
+#include "engine/screenshot-at-tick.h"
 #include "combat/weapon-hit.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-registry.h"
@@ -143,6 +144,7 @@ void registerCompetitiveCommands();
 void registerLeaderboardCommands();
 void registerCursorCommands();
 void registerLuauCommands();
+void registerLuauScriptCommands();
 
 // The terminal-state convenience macros are included later with the command
 // declarations; these globals are needed by the early deterministic-command
@@ -996,6 +998,8 @@ void registerAgentCommands()
                 if (name == "GRAVE" || name == "Grave") return GLFW_KEY_GRAVE_ACCENT;
                 if (name == "F" || name == "f") return GLFW_KEY_F;
                 if (name == "X" || name == "x") return GLFW_KEY_X;
+                if (name == "BACKSPACE" || name == "Backspace" ||
+                    name == "backspace") return GLFW_KEY_BACKSPACE;
                 if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
                     return GLFW_KEY_0 + (name[0] - '0');
                 return -1;
@@ -1482,6 +1486,7 @@ void gameInitSubsystems(Engine& engine)
     registerCameraCommands();
     registerGuiEditorCommands();
     registerPostFxCommands();
+    mimita::game::registerScreenshotCommands();
     registerLightingCommands();
     registerDynamicLightCommands();
     registerVideoCommands();
@@ -1494,6 +1499,7 @@ void gameInitSubsystems(Engine& engine)
     registerNpcCommands();
     registerAdminCommands();
     registerLuauCommands();
+    registerLuauScriptCommands();
     registerMapEntityCommands();
     registerCrateCommands();
     registerObjectCommands();

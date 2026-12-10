@@ -1,4 +1,5 @@
 #include "online-menu.h"
+// Rule: R-COMMUNITY-PRESET-01 (categorized community preset selection).
 #include "../gui-layout.h"
 #include "../gui-element-render.h"
 #include "../gui-bindings.h"
@@ -12,7 +13,9 @@
 #include "../../network/server-browser.h"
 #include "../../network/server.h"
 #include "../../network/community-server-config.h"
+#include "../../network/server-presets.h"
 #include "../../auth/auth-system.h"
+#include "../../debug/structured-log.h"
 #include <cstdio>
 #include <cstring>
 #include <cctype>
@@ -30,6 +33,13 @@ std::string mapItemsCache;
 bool browserWsaStarted = false;
 bool browserWasActive = false;
 UIScrollState gServerListScroll;
+std::vector<MimitaNet::ServerPreset> communityPresets;
+bool communityPresetsLoaded = false;
+
+static std::string presetLabel(const MimitaNet::ServerPreset& preset)
+{
+    return preset.displayName;
+}
 
 // Human-readable uptime: "3h 02m", "12m 05s", "45s".
 static std::string formatUptime(uint64_t secs)
@@ -331,7 +341,20 @@ OnlineMenuResult drawOnlineMenu(GLFWwindow* win)
         browserWsaStarted = true;
     }
     if (menuActive && !browserWasActive)
+    {
         MimitaNet::serverBrowserRequestRefresh();
+        std::string presetError;
+        communityPresetsLoaded = MimitaNet::loadServerPresets(communityPresets, presetError);
+        if (!communityPresetsLoaded)
+        {
+            printf("[COMMUNITY PRESET] catalog load failed: %s\n", presetError.c_str());
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "community.preset.invalid", "",
+                "community server preset catalog failed validation", 0,
+                {{"preset_id", ""}, {"reason", presetError}});
+        }
+    }
     browserWasActive = menuActive;
     MimitaNet::serverBrowserTick();
 
@@ -350,6 +373,61 @@ OnlineMenuResult drawOnlineMenu(GLFWwindow* win)
     communityConfig.pollReload();
     b.set("server.mode_items", communityConfig.modeItems());
     b.set("server.weapon_set_items", communityConfig.weaponSetItems());
+    static const std::vector<std::string> categoryOrder = {
+        "Casual", "Competitive", "Competitive++"
+    };
+    std::string categories;
+    for (const std::string& category : categoryOrder) {
+        const bool exists = std::any_of(communityPresets.begin(), communityPresets.end(),
+            [&](const MimitaNet::ServerPreset& preset) { return preset.category == category; });
+        if (exists) {
+            if (!categories.empty()) categories += ",";
+            categories += category;
+        }
+    }
+    b.set("server.preset_category_items", categories);
+    if (b.get("server.preset_category").empty())
+        b.set("server.preset_category", "Casual");
+    const std::string selectedCategory = b.get("server.preset_category");
+    std::string presetItems;
+    const MimitaNet::ServerPreset* selectedPreset = nullptr;
+    for (const auto& preset : communityPresets) {
+        if (preset.category != selectedCategory) continue;
+        const std::string label = presetLabel(preset);
+        if (!presetItems.empty()) presetItems += ",";
+        presetItems += label;
+        if (b.get("server.preset") == label)
+            selectedPreset = &preset;
+        else if (!selectedPreset)
+            selectedPreset = &preset;
+    }
+    b.set("server.preset_items", presetItems);
+    if (selectedPreset) {
+        const std::string label = presetLabel(*selectedPreset);
+        if (b.get("server.preset") != label)
+            b.set("server.preset", label);
+        b.set("server.preset_map", selectedPreset->mapName);
+        b.set("server.preset_mode", selectedPreset->gameMode);
+        b.set("server.preset_weapon_policy", selectedPreset->weaponSetPolicy);
+        static std::string lastLoggedPreset;
+        if (label != lastLoggedPreset) {
+            lastLoggedPreset = label;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "community.preset.selected", selectedPreset->id,
+                "community server preset selected", 0,
+                {{"preset_id", selectedPreset->id},
+                 {"category", selectedPreset->category},
+                 {"map", selectedPreset->mapName},
+                 {"mode", selectedPreset->gameMode},
+                 {"weapon_set_policy", selectedPreset->weaponSetPolicy}});
+        }
+    } else {
+        b.set("server.preset", "");
+        b.set("server.preset_map", "—");
+        b.set("server.preset_mode", "—");
+        b.set("server.preset_weapon_policy", "—");
+    }
     // Log current map selection
     {
         static std::string lastMapSelection;
@@ -450,6 +528,11 @@ OnlineMenuResult drawOnlineMenu(GLFWwindow* win)
         {
             if (!serverRunning)
                 r.startServer = true;
+        }
+        else if (id == "launchPresetButton" && s.clicked)
+        {
+            if (!serverRunning && selectedPreset)
+                r.serverPresetId = selectedPreset->id;
         }
         else if (id == "stopServerButton" && s.clicked)
         {

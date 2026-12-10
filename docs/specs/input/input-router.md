@@ -28,7 +28,22 @@ Good events: `terminal.opened` after the toggle key in Main Menu and other clien
 Bad events: the toggle key reaches the client but no `terminal.opened` follows; an open console is hidden behind the active screen; keyboard input reaches a menu/gameplay handler while the console is open; the second toggle fails to close it.
 Falsifier: a visible, focused client run from any screen state where the toggle press fails to open and visibly render the console, or where console-open keystrokes activate an underlying menu/game action.
 
+**Required proof gate (script, not agent discretion):** every claim that this rule works MUST run the deterministic checker against the exact pinned run's client `events.jsonl` and record its verdict on `issue-433863e8495b`:
+
+```
+python devscripts/check-terminal-events.py <run-id-or-events.jsonl> --cycles 2
+```
+
+The checker word-matches the exact parsed event names `terminal.opened` / `terminal.closed`, requires at least `--cycles` complete opened→closed cycles in strict alternation, and fails closed (exit 1 or 2) on a missing journal, a missing `terminal.closed`, or wrong order. Exit 0 (`PASS`) is required; an agent eyeballing a journal is not a substitute. Triggering the toggle in an isolated test run: `python devscripts/dev-loop.py --command "agent.input terminal_toggle" --client <instance> --expected-run-id <run>` (twice for one cycle), or a physical grave-accent press on a visible focused client.
+
 ## Decision log
+
+### 2026-12-09 — Console proof is a required script check on events.jsonl
+
+Decision: the console-toggle behavior is proven by running `devscripts/check-terminal-events.py` against the pinned run's client `events.jsonl`; the script's exit code is part of the proof record, so future dev-loop runs that claim this behavior must pass it.
+Rationale: the user required a check that does not depend on an agent remembering to look (`ctx-1337e6635c86`), restating the earlier "make it a test future runs have to pass too" requirement (`ctx-1da3106106ee`). A word-match on the exact structured event names is deterministic and fail-closed.
+Evidence/context: `issue-433863e8495b`; user contexts `ctx-08e8b919fe94`, `ctx-1da3106106ee`, `ctx-1337e6635c86`.
+Agreed by: admin (requested behavior); console-all-windows (recorded).
 
 ### 2026-12-07 — Allow console access over every client screen
 

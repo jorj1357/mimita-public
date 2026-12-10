@@ -259,6 +259,9 @@
     "plant_seconds": 3.0
   },
   "bomb_sites": [],
+  // Arena boost pad presentation (R-RL-ARENA-BOOSTPAD-ALPHA-01). Each pad may
+  // set "alpha" 0..1; omitted defaults to 0.3 (creator-selected 2026-12-09).
+  // Edit any pad live; the renderer reads it without a rebuild.
   "boost_pads": [
     {
       "enabled": true,

@@ -336,6 +336,21 @@ sample.
    Record human interaction acceptance separately from source, build, and
    journal evidence.
 
+### v1 editor output and reload (2026-12-10)
+
+The editor exposes an output pane that reads the same runtime diagnostics as the
+terminal: `script_id`, project-relative path, source hash, line, phase
+(`compile`/`runtime`/`capability`), and message. A rejected revision keeps the
+last-good script active and remains listed as a diagnostic. The pane is display
+only; it calls no second validation path.
+
+`working/scripts/*.luau` is the readable document surface. A bounded
+reconciliation scan (100 ms) detects an external save, validates and hashes it
+through `WorldProjectStore`, and activates it at the next server tick. The
+events are `code_editor.external_change.detected`, `.applied`, or `.rejected`
+and `code_editor.live_reload.applied`/`rejected`; `reload_latency_ms` is
+detection-to-activation. This does not rebuild C++.
+
 ## Open decisions
 
 1. The capability registry schema and API versioning need agreement

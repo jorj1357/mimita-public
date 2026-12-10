@@ -1,8 +1,10 @@
 #include "network/server-presets.h"
+// Rule: R-COMMUNITY-PRESET-01 (preset catalog validation and resolution).
 
 #include <algorithm>
 #include <fstream>
 #include <stdexcept>
+#include <unordered_set>
 #include <nlohmann/json.hpp>
 
 #include "utils/path_utils.h"
@@ -47,6 +49,48 @@ std::string readString(const nlohmann::json& object, const char* key,
     return value;
 }
 
+void parsePreset(const std::string& id, const nlohmann::json& object,
+                 ServerPreset& out)
+{
+    if (!object.is_object())
+        throw std::runtime_error("preset '" + id + "' must be an object");
+
+    ServerPreset next;
+    next.id = id;
+    next.displayName = readString(object, "display_name", id);
+    next.category = readString(object, "category", "Casual");
+    if (next.category != "Casual" && next.category != "Competitive" &&
+        next.category != "Competitive++")
+        throw std::runtime_error("preset '" + id + "' has an unknown category");
+    next.serverName = readString(object, "server_name", next.serverName);
+    next.mapName = readString(object, "map", next.mapName);
+    next.gameMode = readString(object, "mode", next.gameMode);
+    next.weaponSetPolicy = readString(object, "weapon_set_policy", "auto");
+    if (next.weaponSetPolicy != "auto")
+        throw std::runtime_error("preset '" + id + "' has an unsupported weapon_set_policy");
+    next.maxPlayers = readUInt(object, "max_players", next.maxPlayers, 1, 999);
+    next.startupNpcsEnabled = readBool(object, "startup_npcs", next.startupNpcsEnabled);
+    next.startupNpcCount = readUInt(object, "npc_count", next.startupNpcCount, 0, 999);
+    next.autoMapRotation = readBool(object, "map_rotation", next.autoMapRotation);
+    next.mapRotationMinutes = readUInt(object, "map_rotation_minutes",
+                                        next.mapRotationMinutes, 1, 9999);
+    next.discordNotification = readBool(object, "discord_notification",
+                                        next.discordNotification);
+    next.joinHost = readBool(object, "join_host", next.joinHost);
+    out = std::move(next);
+}
+
+nlohmann::json loadPresetRoot()
+{
+    std::ifstream file(resolveAssetPath(SERVER_PRESETS_PATH));
+    if (!file.is_open())
+        throw std::runtime_error("file not found: " + std::string(SERVER_PRESETS_PATH));
+    const nlohmann::json root = nlohmann::json::parse(file, nullptr, true, true);
+    if (!root.is_object() || !root.contains("presets") || !root["presets"].is_object())
+        throw std::runtime_error("expected an object named 'presets'");
+    return root;
+}
+
 } // namespace
 
 bool loadServerPreset(const std::string& id, ServerPreset& out, std::string& error)
@@ -54,35 +98,39 @@ bool loadServerPreset(const std::string& id, ServerPreset& out, std::string& err
     error.clear();
     try
     {
-        std::ifstream file(resolveAssetPath(SERVER_PRESETS_PATH));
-        if (!file.is_open())
-            throw std::runtime_error("file not found: " + std::string(SERVER_PRESETS_PATH));
-
-        const nlohmann::json root = nlohmann::json::parse(file, nullptr, true, true);
-        if (!root.is_object() || !root.contains("presets") || !root["presets"].is_object())
-            throw std::runtime_error("expected an object named 'presets'");
+        const nlohmann::json root = loadPresetRoot();
         if (!root["presets"].contains(id))
             throw std::runtime_error("unknown preset '" + id + "'");
 
-        const auto& preset = root["presets"][id];
-        if (!preset.is_object())
-            throw std::runtime_error("preset '" + id + "' must be an object");
+        parsePreset(id, root["presets"][id], out);
+        return true;
+    }
+    catch (const std::exception& e)
+    {
+        error = e.what();
+        return false;
+    }
+}
 
-        ServerPreset next;
-        next.id = id;
-        next.serverName = readString(preset, "server_name", next.serverName);
-        next.mapName = readString(preset, "map", next.mapName);
-        next.gameMode = readString(preset, "mode", next.gameMode);
-        next.maxPlayers = readUInt(preset, "max_players", next.maxPlayers, 1, 999);
-        next.startupNpcsEnabled = readBool(preset, "startup_npcs", next.startupNpcsEnabled);
-        next.startupNpcCount = readUInt(preset, "npc_count", next.startupNpcCount, 0, 999);
-        next.autoMapRotation = readBool(preset, "map_rotation", next.autoMapRotation);
-        next.mapRotationMinutes = readUInt(preset, "map_rotation_minutes",
-                                            next.mapRotationMinutes, 1, 9999);
-        next.discordNotification = readBool(preset, "discord_notification",
-                                            next.discordNotification);
-        next.joinHost = readBool(preset, "join_host", next.joinHost);
-        out = std::move(next);
+bool loadServerPresets(std::vector<ServerPreset>& out, std::string& error)
+{
+    error.clear();
+    try
+    {
+        const nlohmann::json root = loadPresetRoot();
+        std::vector<ServerPreset> loaded;
+        std::unordered_set<std::string> displayNames;
+        loaded.reserve(root["presets"].size());
+        for (auto it = root["presets"].begin(); it != root["presets"].end(); ++it)
+        {
+            ServerPreset preset;
+            parsePreset(it.key(), it.value(), preset);
+            if (!displayNames.insert(preset.displayName).second)
+                throw std::runtime_error("duplicate preset display_name '" +
+                                         preset.displayName + "'");
+            loaded.push_back(std::move(preset));
+        }
+        out = std::move(loaded);
         return true;
     }
     catch (const std::exception& e)

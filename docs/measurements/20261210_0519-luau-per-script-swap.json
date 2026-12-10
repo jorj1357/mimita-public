@@ -1,0 +1,26 @@
+## measurement identity
+
+- run: `20261210_051209`
+- game generation: `1173` (dll `bb707aabb397`)
+- mode/map/profile: `npc_waves_respawn_test` / `npcwavesv2` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_051209`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_051209\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_051209\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_051209\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `luau.world.actor_damaged` | 35 |
+| `luau.script.reloaded` | 2 |
+| `luau.api.denied` | 1 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `luau.script.reloaded` | `reload_latency_ms` | ms | 2 | 20.000 | 21.000 | 21.000 | 21.900 | 22.000 | 42.000 |
+| `luau.world.actor_damaged` | `amount` | - | 35 | 2.000 | 2.857 | 3.000 | 3.000 | 3.000 | 100.000 |
+

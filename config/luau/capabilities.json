@@ -1,0 +1,284 @@
+{
+  "api_version": "1",
+  "generated_by": "devscripts/luau-api-docs.py",
+  "entries": [
+    {
+      "name": "log.info",
+      "version": "1",
+      "context": "server+client",
+      "capability": "log.info",
+      "args": [
+        "text: string"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp",
+      "authority": "diagnostic only",
+      "failure": "rate-limited print; never raises",
+      "proof_event": "luau.script.print"
+    },
+    {
+      "name": "world.get_time",
+      "version": "1",
+      "context": "server+client",
+      "capability": "world.get_time",
+      "args": [],
+      "result": "seconds: number",
+      "owner": "src/luau/luau-script-host.cpp",
+      "authority": "read-only",
+      "failure": "returns 0 before a tick",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "world.find_actors",
+      "version": "1",
+      "context": "server",
+      "capability": "world.find_actors",
+      "args": [
+        "filter: {kind?: 'npc'|'player'|'actor', name?: string}"
+      ],
+      "result": "array<actor_id: integer>",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer/ServerNpc maps",
+      "authority": "read-only",
+      "failure": "empty array; no scan allocation beyond the result",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "entity.spawn_part",
+      "version": "1",
+      "context": "server",
+      "capability": "entity.spawn_part",
+      "args": [
+        "spec: {x,y,z | player,distance, hx,hy,hz, shape?, density?, friction?, restitution?, damping?, angular_damping?, gravity?, material?, vx?,vy?,vz?, anchored?, replicate?}"
+      ],
+      "result": "part_id: integer",
+      "owner": "src/physics/physical-entity.cpp spawnPart + ImpactSystem::initializeEntity",
+      "authority": "server-authoritative; replicated by serverReplicatePhysicalEntities",
+      "failure": "invalid values reach the owner; non-finite body is contained by the owner",
+      "proof_event": "luau.world.part_spawned"
+    },
+    {
+      "name": "entity.remove_part",
+      "version": "1",
+      "context": "server",
+      "capability": "entity.remove_part",
+      "args": [
+        "part_id: integer"
+      ],
+      "result": "removed: boolean",
+      "owner": "PhysicalEntitySystem::remove",
+      "authority": "server-authoritative",
+      "failure": "false when absent",
+      "proof_event": "luau.world.part_removed"
+    },
+    {
+      "name": "part.set_physics",
+      "version": "1",
+      "context": "server",
+      "capability": "part.set_physics",
+      "args": [
+        "part_id: integer",
+        "props: {density?, friction?, restitution?, gravity?, damping?, angular_damping?}"
+      ],
+      "result": "applied: boolean",
+      "owner": "PhysicalEntitySystem + refreshEntityMassProperties",
+      "authority": "server-authoritative",
+      "failure": "false when the part is absent",
+      "proof_event": "luau.world.part_physics"
+    },
+    {
+      "name": "part.impulse",
+      "version": "1",
+      "context": "server",
+      "capability": "part.impulse",
+      "args": [
+        "part_id: integer",
+        "ix: number",
+        "iy: number",
+        "iz: number"
+      ],
+      "result": "applied: boolean",
+      "owner": "applyPhysicalEntityImpulse",
+      "authority": "server-authoritative",
+      "failure": "no-op for non-dynamic or absent",
+      "proof_event": "luau.world.part_impulse"
+    },
+    {
+      "name": "part.find_nearest",
+      "version": "1",
+      "context": "server",
+      "capability": "part.find_nearest",
+      "args": [
+        "player_id: integer",
+        "radius: number"
+      ],
+      "result": "part_id: integer (0 = none)",
+      "owner": "src/luau/luau-script-host.cpp -> PhysicalEntitySystem",
+      "authority": "read-only",
+      "failure": "0 when none",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "part.grab",
+      "version": "1",
+      "context": "server",
+      "capability": "part.grab",
+      "args": [
+        "player_id: integer",
+        "part_id: integer"
+      ],
+      "result": "applied: boolean",
+      "owner": "PhysicalEntitySystem moveKinematic (ruleDriven)",
+      "authority": "server-authoritative",
+      "failure": "false for absent/replicated parts",
+      "proof_event": "luau.world.part_grabbed"
+    },
+    {
+      "name": "part.throw",
+      "version": "1",
+      "context": "server",
+      "capability": "part.throw",
+      "args": [
+        "player_id: integer",
+        "part_id: integer",
+        "speed: number"
+      ],
+      "result": "applied: boolean",
+      "owner": "PhysicalEntitySystem dynamic velocity + shared contact pass",
+      "authority": "server-authoritative",
+      "failure": "false for absent parts/player",
+      "proof_event": "luau.world.part_thrown"
+    },
+    {
+      "name": "actor.apply_damage",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.apply_damage",
+      "args": [
+        "actor_id: integer",
+        "amount: number",
+        "kx?: number",
+        "ky?: number",
+        "kz?: number"
+      ],
+      "result": "applied: boolean, health_after: integer",
+      "owner": "MimitaNet::applyActorDamage (shared damage owner)",
+      "authority": "server-authoritative; confirmed event broadcast",
+      "failure": "rejected result is returned; no client trust",
+      "proof_event": "luau.world.actor_damaged"
+    },
+    {
+      "name": "ui.notify",
+      "version": "1",
+      "context": "client",
+      "capability": "ui.notify",
+      "args": [
+        "text: string"
+      ],
+      "result": "none",
+      "owner": "NotificationSystem::push",
+      "authority": "local presentation only",
+      "failure": "server call is denied and journaled",
+      "proof_event": "luau.client.presentation"
+    },
+    {
+      "name": "sound.play",
+      "version": "1",
+      "context": "client",
+      "capability": "sound.play",
+      "args": [
+        "name: string",
+        "volume?: number"
+      ],
+      "result": "none",
+      "owner": "audio playSound",
+      "authority": "local presentation only",
+      "failure": "unknown id resolves to no audio; server call denied",
+      "proof_event": "luau.client.presentation"
+    },
+    {
+      "name": "on_tick",
+      "version": "1",
+      "context": "server+client",
+      "capability": "on_tick",
+      "args": [
+        "fn: function"
+      ],
+      "result": "none",
+      "owner": "Luau script phase",
+      "authority": "callback registration",
+      "failure": "runtime error disables only that script",
+      "proof_event": "luau.script.started"
+    },
+    {
+      "name": "on_interact",
+      "version": "1",
+      "context": "server",
+      "capability": "on_interact",
+      "args": [
+        "fn: function(player_id)"
+      ],
+      "result": "none",
+      "owner": "server input interact edge",
+      "authority": "callback registration",
+      "failure": "runtime error disables only that script",
+      "proof_event": "luau.trigger.fired"
+    },
+    {
+      "name": "on_attack",
+      "version": "1",
+      "context": "server",
+      "capability": "on_attack",
+      "args": [
+        "fn: function(player_id)"
+      ],
+      "result": "none",
+      "owner": "server attack packet edge",
+      "authority": "callback registration",
+      "failure": "runtime error disables only that script",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "world.get_aim_point",
+      "version": "1",
+      "context": "server",
+      "capability": "world.get_aim_point",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "{x,y,z} or nil",
+      "owner": "src/luau/luau-script-host.cpp -> rayTraverseGridCells",
+      "authority": "read-only, server ray",
+      "failure": "nil when no world hit",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "npc.request_goal",
+      "version": "1",
+      "context": "server",
+      "capability": "npc.request_goal",
+      "args": [
+        "actor_id or array<actor_id>",
+        "goal: {kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?}"
+      ],
+      "result": "applied: integer",
+      "owner": "NpcSystem::requestGoal -> NpcGoal/NpcNavigator",
+      "authority": "server-only, bounded duration",
+      "failure": "unknown ids ignored; normal goal resumes after duration",
+      "proof_event": "luau.world.npc_goal"
+    },
+    {
+      "name": "npc.clear_goal",
+      "version": "1",
+      "context": "server",
+      "capability": "npc.clear_goal",
+      "args": [
+        "actor_id or array<actor_id>"
+      ],
+      "result": "cleared: integer",
+      "owner": "NpcSystem::clearGoal",
+      "authority": "server-only",
+      "failure": "unknown ids ignored",
+      "proof_event": "luau.world.npc_goal_cleared"
+    }
+  ]
+}

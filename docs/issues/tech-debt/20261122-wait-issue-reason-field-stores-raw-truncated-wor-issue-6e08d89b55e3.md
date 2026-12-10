@@ -585,3 +585,9 @@ Related exe-build variant of the unreadable reason field (build-wait-reviewer, 2
 ### 2026-12-06T21:51:07.037Z — build-wait-reviewer
 
 Occurrence on wait game-dll-build:2026-12-06T21:11:11.949Z (issue-85f5c3be6956, attempt game-dll-20261206T211112080585Z-042bb5, generation 1084, source_generation 44): evidence.reason is AGAIN a mid-JSON tail beginning 93.77,"build_attempt_id" and ending record_overhead_ms:18.559, not a readable stage summary. Stale identity also recurs: evidence.build_id=2026-12-06T19:03:00.569282Z (last successful artifact) and generation=1082 (last published), while the in-flight attempt was 042bb5 / generation 1084; that attempt SUCCEEDED in 74.11 s. Root unchanged: dev-loop.py _record_game_build_output stores line.rstrip()[-240:] in game_build_detail; check_wait_budget copies it verbatim and records self.latest_build/self.game_build_generation. No duplicate issue filed; no fix claimed. Reviewer: build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-09T06:40:13.221Z — build-wait-reviewer
+
+Occurrence 2026-12-09 wait game-dll-build:2026-12-09T06:15:04.083Z (issue-6fc509f33989): evidence.reason still truncated progress-JSON fragment starting 5132.693,... ending record_overhead_ms 7.513, embeds generation 1129 while timing JSON .dev/build-timings/game-dll-20261209T061504827927Z-957c24.json records generation 1128. Same dev-loop detail[-240:] mechanism. Reviewer build-wait-reviewer.

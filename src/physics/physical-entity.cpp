@@ -13,6 +13,7 @@
 #include "game/gl-resource-bridge-module.h"
 #include "physics/constraints/constraint-system.h"
 #include "physics/ray-utils.h"
+#include "impact/impact-system.h"
 
 #include <algorithm>
 #include <array>
@@ -21,6 +22,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <numeric>
 #include <stdexcept>
@@ -40,6 +43,7 @@
 #include "physics/movement/collision-aabb-tree.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "config/material-config.h"
+#include "utils/json-comments.h"
 #include "debug/crash-handler.h"
 #include "debug/structured-log.h"
 #include "impact/destructible-geometry.h"
@@ -70,6 +74,50 @@ static bool vehiclePhysicsTraceEnabled() {
 }
 
 namespace {
+
+// R-RL-BALL-TRAIL-01: presentation-only 10-tick arena-ball trail. The config
+// is live-editable; the history is a fixed ring and never allocates in render.
+struct BallTrailFxConfig
+{
+    bool enabled = true;
+    int ticks = 10;
+    float alphaStart = 0.5f;
+    float alphaEnd = 0.0f;
+    float radiusM = 0.18f;
+};
+BallTrailFxConfig gBallTrail;
+std::filesystem::file_time_type gBallTrailWriteTime{};
+
+void loadBallTrailConfig()
+{
+    constexpr const char* kPath = "config/effects/ball-trail.json";
+    std::error_code ec;
+    const auto writeTime = std::filesystem::last_write_time(kPath, ec);
+    if (!ec && gBallTrailWriteTime == writeTime)
+        return;
+    std::ifstream file(kPath);
+    if (!file.is_open())
+        return;
+    nlohmann::json root;
+    try
+    {
+        root = parseJsonConfig(file);
+    }
+    catch (...)
+    {
+        return;
+    }
+    gBallTrail.enabled = root.value("enabled", gBallTrail.enabled);
+    gBallTrail.ticks = std::clamp(
+        root.value("ticks", gBallTrail.ticks), 2, 32);
+    gBallTrail.alphaStart = std::clamp(
+        root.value("alphaStart", gBallTrail.alphaStart), 0.0f, 1.0f);
+    gBallTrail.alphaEnd = std::clamp(
+        root.value("alphaEnd", gBallTrail.alphaEnd), 0.0f, 1.0f);
+    gBallTrail.radiusM = std::clamp(
+        root.value("radiusM", gBallTrail.radiusM), 0.02f, 1.0f);
+    gBallTrailWriteTime = writeTime;
+}
 
 AABB entityWorldAABB(const PhysicalEntity& e);
 AABB entityWorldAABBAt(const PhysicalEntity& e, const glm::mat4& pose);
@@ -1279,6 +1327,83 @@ uint32_t PhysicalEntitySystem::add(
     return mEntities.back().id;
 }
 
+uint32_t PhysicalEntitySystem::spawnPart(const PartSpawnSpec& spec)
+{
+    std::vector<CollisionTriangle> triangles;
+    switch (spec.shape)
+    {
+        case PhysicalEntityShape::Sphere:
+            buildSphereCollisionTriangles(triangles, glm::vec3(0.0f),
+                                          std::max(0.01f, spec.halfExtents.x));
+            break;
+        case PhysicalEntityShape::Box:
+        case PhysicalEntityShape::Cylinder:
+        case PhysicalEntityShape::Cone:
+        case PhysicalEntityShape::Capsule:
+        case PhysicalEntityShape::TriangleMesh:
+        default:
+            buildBoxCollisionTriangles(triangles, glm::vec3(0.0f),
+                                       glm::max(spec.halfExtents, glm::vec3(0.01f)));
+            break;
+    }
+
+    const uint32_t id = add(triangles, spec.transform, spec.motion,
+                            spec.materialId);
+    PhysicalEntity* entity = find(id);
+    if (!entity)
+        return id;
+
+    entity->shape = spec.shape;
+    entity->halfExtents = spec.halfExtents;
+    entity->density = std::isfinite(spec.density) && spec.density > 0.0f
+        ? spec.density : 1.0f;
+    entity->friction = spec.friction;
+    entity->restitution = spec.restitution;
+    entity->linearDamping = spec.linearDamping;
+    entity->angularDamping = spec.angularDamping;
+    entity->gravityScale = spec.gravityScale;
+    entity->serverSimulated = spec.serverSimulated;
+    entity->replicate = spec.replicate;
+    entity->collidesWithActors = spec.collidesWithActors;
+    entity->modelPath = spec.modelPath;
+    entity->texturePath = spec.texturePath;
+    if (!spec.persistenceId.empty())
+        entity->persistenceId = spec.persistenceId;
+    refreshEntityMassProperties(*entity);
+    auto applyAuthoredMass = [&spec](PhysicalEntity& body) {
+        body.density = std::isfinite(spec.density) && spec.density > 0.0f
+            ? spec.density : 1.0f;
+        float volume = 1.0f;
+        if (spec.shape == PhysicalEntityShape::Sphere)
+        {
+            const float radius = std::max(0.001f, spec.halfExtents.x);
+            volume = (4.0f / 3.0f) * 3.14159265358979323846f
+                * radius * radius * radius;
+        }
+        else
+        {
+            const glm::vec3 dimensions = glm::max(spec.halfExtents * 2.0f,
+                                                  glm::vec3(0.001f));
+            volume = dimensions.x * dimensions.y * dimensions.z;
+        }
+        body.mass = std::max(body.density * volume, 0.0001f);
+        refreshEntityMassProperties(body);
+    };
+    applyAuthoredMass(*entity);
+    if (spec.shape == PhysicalEntityShape::Box && spec.materialId != 0)
+    {
+        MimitaImpact::ImpactSystem::instance().initializeEntity(
+            *entity, spec.materialId, spec.halfExtents);
+        // The destructible initializer re-derives mass from its own record;
+        // restore the authored density and mass so the creator's value reaches
+        // the owner rather than being silently replaced.
+        applyAuthoredMass(*entity);
+    }
+    entity->sleeping = false;
+    entity->sleepTicks = 0;
+    return id;
+}
+
 void PhysicalEntitySystem::beginTick()
 {
     for (PhysicalEntity& e : mEntities)
@@ -1848,7 +1973,15 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         const CollisionTriangle& triangle =
                             world.collisionMesh.triangles[index];
                         Contact contact;
-                        if (!sphereTriangleContact(center, sphereRadius,
+                        // The replicated ball can sit exactly at radius above
+                        // the floor. A 2 mm contact skin keeps a client that
+                        // received an exact-radius snapshot from reporting
+                        // zero floor contacts while the server (slightly
+                        // lower) rolls normally. Presentation only; the
+                        // authoritative solver still owns the push-out.
+                        constexpr float kSphereContactSkinM = 0.002f;
+                        if (!sphereTriangleContact(center,
+                                                   sphereRadius + kSphereContactSkinM,
                                                    triangle, contact))
                             continue;
                         ++sphereContacts;
@@ -1897,6 +2030,16 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                                  sphereCandidates.size()},
                                 {"tested_count", sphereTested},
                                 {"contact_count", sphereContacts},
+                                {"candidate_triangles",
+                                 [&] {
+                                     nlohmann::json ids = nlohmann::json::array();
+                                     for (size_t ci = 0;
+                                          ci < s_objectCandidates.size() &&
+                                          ci < 8;
+                                          ++ci)
+                                         ids.push_back(s_objectCandidates[ci]);
+                                     return ids;
+                                 }()},
                                 {"used_world_tree", useWorldTree},
                                 {"position", {center.x, center.y, center.z}},
                                 {"previous_position",
@@ -4444,6 +4587,61 @@ void drawPhysicalEntities(const Camera& camera)
                           : 0.0f},
                      {"texture", e.texturePath}},
                     __FILE__, __LINE__, __func__);
+            }
+        }
+        // R-RL-BALL-TRAIL-01: always-on 10 fixed-tick history. The ring is
+        // fixed-size and presentation-only; physics/contact never reads it.
+        if (e.persistenceId == "arena-ball")
+        {
+            loadBallTrailConfig();
+            static std::array<glm::vec3, 32> sTrailPositions{};
+            static int sTrailCount = 0;
+            static uint64_t sTrailTick = 0;
+            const uint64_t trailTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            if (trailTick != sTrailTick)
+            {
+                sTrailTick = trailTick;
+                const int maxCount = std::clamp(gBallTrail.ticks, 2, 32);
+                const int move = std::min(sTrailCount, maxCount - 1);
+                for (int i = move; i > 0; --i)
+                    sTrailPositions[static_cast<size_t>(i)] =
+                        sTrailPositions[static_cast<size_t>(i - 1)];
+                sTrailPositions[0] = physicalEntityRenderPosition(e);
+                if (sTrailCount < maxCount)
+                    ++sTrailCount;
+            }
+            if (gBallTrail.enabled && sTrailCount > 1)
+            {
+                const int maxCount = std::clamp(gBallTrail.ticks, 2, 32);
+                for (int i = sTrailCount - 1; i >= 1; --i)
+                {
+                    const float t = static_cast<float>(i) /
+                                    static_cast<float>(maxCount - 1);
+                    const float alpha = glm::mix(
+                        gBallTrail.alphaStart, gBallTrail.alphaEnd, t);
+                    DebugVis::drawFilledSphere(
+                        camera, sTrailPositions[static_cast<size_t>(i)],
+                        gBallTrail.radiusM, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+                }
+                static double sLastTrailLogMs = 0.0;
+                const double nowMs = physicalRenderNowMs();
+                if (nowMs - sLastTrailLogMs >= 1000.0)
+                {
+                    sLastTrailLogMs = nowMs;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Rendering,
+                        StructuredLevel::Important,
+                        "arena.ball.trail", "arena-ball",
+                        "arena ball trail sample", 0,
+                        {{"samples", sTrailCount},
+                         {"ticks", maxCount},
+                         {"alpha_start", gBallTrail.alphaStart},
+                         {"alpha_end", gBallTrail.alphaEnd},
+                         {"radius_m", gBallTrail.radiusM},
+                         {"speed_mps", glm::length(e.velocity)}},
+                        __FILE__, __LINE__, __func__);
+                }
             }
         }
         // Ghost ball: once the authoritative ball stream stops, the render

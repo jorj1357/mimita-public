@@ -917,10 +917,25 @@ void serverResetActorPreset()
     d.stateBroadcastPending = true;
 }
 
-void serverStartMode(const ServerGamemodeState& rules)
+// RPG world policy: accept the client's local test profile as the session seed
+// so the server can own shop transactions and upgrade ownership. Applied when
+// the mode/map starts; other modes keep the host opt-in.
+static void enableRpgProfileSharingForCurrentWorld(const char* source)
 {
     ServerGamemodeState& d = serverGamemodeState();
-    d.enabled = true;
+    if (d.mapId.empty()) return;
+    RpgProfileStore::instance().setWorldProfileSharingEnabled(d.mapId, true);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "rpg.profile.sharing.changed", "world:" + d.mapId,
+        "RPG world accepts the local test profile as the session seed", 0,
+        {{"world", d.mapId}, {"enabled", true}, {"source", source}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void serverStartMode(const ServerGamemodeState& rules)
+{
+    ServerGamemodeState& d = serverGamemodeState();    d.enabled = true;
     d.mapOnly = false;
     d.mode = rules.matchMode == "tdm" ? ServerMode::TeamDeathmatch
         : rules.matchMode == "ffa" ? ServerMode::FreeForAll
@@ -962,19 +977,8 @@ void serverStartMode(const ServerGamemodeState& rules)
     d.spawnAnchorIndex = 0;
     d.usedMaps.clear();
     d.usedMaps.insert(rules.mapId);
-    // RPG world policy: accept the client's local test profile as the session
-    // seed so the server can own shop transactions and upgrade ownership.
-    // Other modes keep the host opt-in.
-    if (d.matchMode == "rpg" && !d.mapId.empty()) {
-        RpgProfileStore::instance().setWorldProfileSharingEnabled(d.mapId, true);
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::Network, StructuredLevel::Important,
-            "rpg.profile.sharing.changed", "world:" + d.mapId,
-            "RPG world accepts the local test profile as the session seed", 0,
-            {{"world", d.mapId}, {"enabled", true},
-             {"source", "rpg_world_policy"}},
-            __FILE__, __LINE__, __FUNCTION__);
-    }
+    if (d.matchMode == "rpg" || d.communityMode == "rpg")
+        enableRpgProfileSharingForCurrentWorld("mode_start");
     d.hasPendingManualMap = false;
     d.pendingManualMap.clear();
     d.autoMapRotation = false;
@@ -1324,6 +1328,10 @@ void serverCommunityStartMatch(bool skipIntermission, const std::string& request
     const CommunityMode* cm = communityConfig.modeById(d.communityMode);
     if (!cm) return;  // unknown mode — cannot start
     d.communityMode = cm->id;
+    // The community/map-only RPG path resolves its mode here, after
+    // serverStartMode has already run.
+    if (d.communityMode == "rpg" || cm->gamemodeId == "rpg")
+        enableRpgProfileSharingForCurrentWorld("community_mode_start");
 
     // Use gamemode_id to look up the actual gamemode config.
     // This bridges onlinemodes.json (community menu) to gamemodes/*.json (gameplay rules).
@@ -4641,7 +4649,50 @@ static void serverPayloadTick(ServerGamemodeState& d,
         if (MimitaGamemode::payloadResolveActorAgainstCart(
                 d.payloadRuntime, player.pos, player.vel, player.onGround,
                 PLAYER_RADIUS, PLAYER_HEIGHT, resolvedPos, resolvedVel,
-                resolvedGround, &penetrationM)) {
+                resolvedGround, &penetrationM,
+                player.hasActorCollisionPreviousPos
+                    ? &player.actorCollisionPreviousPos : nullptr)) {
+            const glm::vec3 startLocal = glm::vec3(
+                glm::inverse(d.payloadRuntime.previousCartTransform) *
+                glm::vec4(player.hasActorCollisionPreviousPos
+                              ? player.actorCollisionPreviousPos : player.pos,
+                          1.0f));
+            const glm::vec3 endLocal = glm::vec3(
+                glm::inverse(d.payloadRuntime.cartTransform) *
+                glm::vec4(player.pos, 1.0f));
+            const glm::vec3 resolvedLocal = glm::vec3(
+                glm::inverse(d.payloadRuntime.cartTransform) *
+                glm::vec4(resolvedPos, 1.0f));
+            const glm::vec3 expanded = d.payloadRuntime.cartSize * 0.5f +
+                glm::vec3(PLAYER_RADIUS, PLAYER_RADIUS, PLAYER_HEIGHT * 0.5f);
+            const float clearance = std::max({
+                std::abs(resolvedLocal.x) - expanded.x,
+                std::abs(resolvedLocal.y) - expanded.y,
+                std::abs(resolvedLocal.z) - expanded.z});
+            static uint64_t lastPlayerCartBlockEventMs = 0;
+            const uint64_t contactNow = nowMs();
+            if (lastPlayerCartBlockEventMs == 0 ||
+                contactNow - lastPlayerCartBlockEventMs >= 1000) {
+                lastPlayerCartBlockEventMs = contactNow;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Duel, StructuredLevel::Important,
+                    "payload.cart.blocked", std::to_string(d.payloadCartEntityId),
+                    "authoritative player position blocked by Payload cart",
+                    tick,
+                    nlohmann::json{
+                        {"actor_id", player.id},
+                        {"entity_id", d.payloadCartEntityId},
+                        {"contact_kind", resolvedGround ? "support"
+                            : (penetrationM > 0.0f ? "overlap" : "sweep")},
+                        {"start_local_m", {startLocal.x, startLocal.y,
+                                            startLocal.z}},
+                        {"end_local_m", {endLocal.x, endLocal.y, endLocal.z}},
+                        {"resolved_local_m", {resolvedLocal.x, resolvedLocal.y,
+                                               resolvedLocal.z}},
+                        {"clearance_m", clearance},
+                        {"pose_source", "authoritative"},
+                        {"penetration_m", penetrationM}});
+            }
             player.pos = resolvedPos;
             player.vel = resolvedVel;
             player.onGround = resolvedGround;
@@ -4661,7 +4712,7 @@ static void serverPayloadTick(ServerGamemodeState& d,
                 d.payloadRuntime, npc.body.pos, npc.body.vel,
                 npc.body.ground.onGround, PLAYER_RADIUS * scale,
                 PLAYER_HEIGHT * scale, resolvedPos, resolvedVel,
-                resolvedGround, &penetrationM)) {
+                resolvedGround, &penetrationM, &npc.previousPosition)) {
             continue;
         }
         maxCartPenetrationM = std::max(maxCartPenetrationM, penetrationM);
@@ -7431,7 +7482,10 @@ static void mapEntityRuntimeTick(ServerGamemodeState& d, SOCKET sock,
         }
     }
 
-    if (d.persistentNpcSpawns)
+    // R-RPG-RESPAWN-01: the party-wipe/attempt lifecycle belongs to run mode
+    // only. Gating on persistentNpcSpawns treated a solo RPG death as a party
+    // wipe, which restarted the whole mode and churned the spawn.
+    if (d.zombieTower)
         zombieTowerPartyWipeTick(d, sock, players, npcs, tick, totalPacketsOut);
 }
 
@@ -10581,6 +10635,20 @@ void serverGamemodeTick(SOCKET sock,
     setServerCommunityMode(d.communityMode);
     if (!d.enabled) return;
     d.currentServerTick = tick;
+    // R-RL-PROFILE-PARITY-01: vehicle free play has no duel state packet, so
+    // the client never learned the mode and fell back to rl_soccar. Broadcast
+    // the shared mode state once per second; CommunityMatchClient::onState
+    // then applies mode.vehicleProfile through GamemodeRuntimeResolver.
+    if (d.matchMode == "vehicle_freeplay" || d.matchMode == "vehicle_arena")
+    {
+        static uint64_t sLastVehicleModeBroadcastTick = 0;
+        if (sLastVehicleModeBroadcastTick == 0 ||
+            tick - sLastVehicleModeBroadcastTick >= 120)
+        {
+            sLastVehicleModeBroadcastTick = tick;
+            broadcastDuelState(sock, d, players, totalPacketsOut);
+        }
+    }
     // A live team join needs the roster NPC replacement in the same fixed tick
     // that completes the joiner's identity. Reuse the roster owner but skip its
     // spawn repositioning so surviving NPCs are never teleported mid-match.

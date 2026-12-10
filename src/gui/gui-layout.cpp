@@ -148,6 +148,15 @@ bool GuiLayout::load(const std::string& filePath, const std::string& sectionId)
             e.anchorX = elem.value("anchorX", "left");
             e.anchorY = elem.value("anchorY", "top");
             e.layer = elem.value("layer", 0);
+            // R-GUI-WINDOW-01: floating-window fields are part of the same
+            // live-editable layout data as position/size.
+            e.title = elem.value("title", "");
+            e.minW = elem.value("minWidth", 160.0f);
+            e.minH = elem.value("minHeight", 80.0f);
+            e.snapPx = elem.value("snapPixels", 12.0f);
+            e.open = elem.value("open", false);
+            e.draggable = elem.value("draggable", true);
+            e.resizable = elem.value("resizable", true);
             e.layoutDirection = elem.value("layoutDirection", "");
             e.layoutSpacing = elem.value("layoutSpacing", 0.0f);
             e.layoutAlign = elem.value("layoutAlign", "");
@@ -363,6 +372,14 @@ bool GuiLayout::save(const std::string& filePath) const
         if (e.anchorX != "left") obj["anchorX"] = e.anchorX;
         if (e.anchorY != "top") obj["anchorY"] = e.anchorY;
         if (e.layer != 0) obj["layer"] = e.layer;
+        if (e.type == "window") {
+            if (!e.title.empty()) obj["title"] = e.title;
+            obj["minWidth"] = e.minW;
+            obj["minHeight"] = e.minH;
+            if (e.snapPx != 12.0f) obj["snapPixels"] = e.snapPx;
+            if (!e.draggable) obj["draggable"] = false;
+            if (!e.resizable) obj["resizable"] = false;
+        }
 
         // Appearance
         if (!e.visible) obj["visible"] = false;

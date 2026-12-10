@@ -803,3 +803,62 @@ PROCESS REVIEW
 - This sweep adds one more instance of the proof-journal durability gap (190443 gone within hours of a proven row), but that gap and its fix proposals are already recorded: issue-3f776ce60511 (pin journals cited by open proofs until verify/expire), issue-b396205aaecf (capture summary + journal segments at proof record time), and issue-91e3384b219b (fail closed on contradictory proof rows; escalate after identical verdicts instead of another prose review). No new proposal is warranted in this sweep; appending a duplicate would be noise.
 
 VERDICT: unproven. Compiled in gen 1092; no new Payload cart evidence since review 13, the only new sweeps are non-cart contexts, the proof source pin remains stale for a fifth review with a persistent status/result mismatch, and a fresh proof run's journals were already rotated.
+
+## User quote
+
+### 2026-12-09T02:07:22.295Z — cart-collision-dec08
+
+Via cart-collision-dec08; supports repeat report; confirms original issue remains unresolved:
+
+> paload cart i still dotn collide with nromal, need to 1. fix this and 2. invesitgate why nto fixed bc i thougth i  talked aboutthis before i want to make it so  i sa it 1 time = it happens
+
+## Review (unproven)
+
+### 2026-12-09T02:07:23.673Z — cart-collision-dec08
+
+Reviewer: cart-collision-dec08
+
+2026-12-09 investigation: User repeats the original request after 18 days. The cart issue was never closed and its assigned owner payload-arcade-collision-fix expired by heartbeat timeout on 2026-12-08T10:09:03Z; the work task has been inactive since 2026-11-21. Fourteen scheduled reviews documented the same missing runtime proof, but did not cause code work or wake an owner. The only linked evidence row from gen 843 proved merely that collision.arcade_entity.sweep existed; it did not assert player identity, cart identity, blocking, no penetration, or static-world control. Later sweeps showed client prediction; no persisted run proved server authority. Current source path: serverPayloadTick calls payloadResolveActorAgainstCart for players after movement; this resolver tests endpoint overlap and support, with no previous-position crossing test. The arcade dynamic-box sweep is a separate actor movement path. Hypothesis: an actor can cross the cart between authoritative ticks or get moved beyond its bounds by an accepted client update; endpoint-only server resolution misses it. Verify previous-position provenance and add a sweep-aware server resolution plus a blocking event, then runtime-prove on a pinned Payload run. User's repeated wording is linked as a new quote. No claim of fix yet.
+
+## Attempt
+
+### 2026-12-09T02:14:27.549Z — cart-collision-dec08
+
+Source: build (build-request-c20d74e6d4e1:requested)
+Hypothesis: R-ENTITY-POSE-03/04 authoritative Payload tick sweep and player-block event; user repeated original collision report; source was never runtime-proven
+Result: unknown
+Files: src/gamemode/payload-runtime.cpp, src/gamemode/payload-runtime.h, src/network/server-gamemode.cpp, docs/specs/networking/replicated-entity-pose.md
+Build: build-request-c20d74e6d4e1 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-09T02:19:57.403Z — cart-collision-dec08
+
+Build blocked after code/spec edits: the already-approved request build-request-c20d74e6d4e1 has no build_attempt_id/generation because root dev-loop recovery failed. Cross-link to existing issue-80dfb9ab9c5c, which has the current authenticated-control-endpoint recurrence. No build started; no behavior proof claimed. Keep this cart issue/task open and unproven.
+
+## User quote
+
+### 2026-12-09T02:26:19.437Z — cart-collision-dec08
+
+Via cart-collision-dec08; supports explicit direction to append every repeat/later mention to the existing cart issue:
+
+> does it hav ea issue tracking it  how to mkae it so  we have a issue like ever time we work on this or mention this it gets more addition to the issue trakcer
+
+## Agent suggestion
+
+### 2026-12-09T02:28:20.892Z — cart-collision-dec08
+
+Correction to the Attempt entry: build-request-c20d74e6d4e1 was auto-approved but the root dev-loop failed daemon authenticated-status recovery before creating any build attempt; generation remains 0. The implementation and spec edits are present but uncompiled and runtime-unproven. Keep the issue/task open. Falsifier remains a pinned Payload run showing payload.cart.blocked for the player/cart with contact_kind=sweep, authoritative pose, no penetration/inward velocity, plus a static-world control. Manual intake attached both this repeat and the follow-up quote to this thread; the automatic append-and-escalate behavior is separately proposed on issue-91e3384b219b.
+
+## Attempt
+
+### 2026-12-09T02:45:39.522Z — server-preset-gui
+
+Source: build (build-request-c20d74e6d4e1:superseded)
+Hypothesis: build build-request-c20d74e6d4e1 reached superseded
+Result: blocked
+Build: build-request-c20d74e6d4e1 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause

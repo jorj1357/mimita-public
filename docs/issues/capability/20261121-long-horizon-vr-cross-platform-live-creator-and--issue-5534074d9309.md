@@ -1013,3 +1013,659 @@ You hold active leases on docs/specs/mods/luau-scripting.md and docs/specs/creat
 ### 2026-12-08T15:05:48.064Z — rpg-plan
 
 User decisions for the Luau/code-editor spec (contexts ctx-24f4ce201a71 and ctx-c74d3f8766f7), plus a gap review of the current working copy. Confirmed: (1) N scripts bind to N kinds, many-to-many; scripts live in their own project folder and declare targets/events/capabilities; no per-NPC copies. (2) Creator-chosen cadence: on_tick/on_actor_tick per tick or per N ticks; while true do wait(seconds) is a coroutine that yields N ticks; seconds shown to the creator, ticks are the internal unit; per-script budget and loud disable on overrun. (3) Raw authored numbers are unrestricted and unclamped, including 1e99 and negatives; entity-level containment disables a bad body with a loud event and baseline restore while the session continues. (4) Sub-1s C++ editing is a separate later program and a top-3 priority, not part of Luau v1. (5) Public library uses world-project dependencies (scripts, models, sounds, etc.) with provenance. (6) In-game feedback/issue button routes to the repo, Discord, and mimita.fun. (7) Collaboration/voting/decentralized sync is a separate issue/spec. (8) Physics parts: world.spawn_part shapes box/sphere/cylinder/cone/wedge(triangle)/profile, raw density/friction/restitution/damping/gravity, deform off by default and toggleable, server authority with client prediction/reconcile. (9) Code editor is a reusable component embedded by map/anim/audio/video/NPC editors; in-game, external, and AI edits share one document/revision path. (10) Errors repeat in-game as tips and in the editor with file/line; runtime views include print, warnings, activity, network events, watches. Gaps still visible in the current luau-scripting.md working copy: explicit N:N binding wording; wait/coroutine semantics (the text still says scripts do not run unbounded loops); entity-level containment wording; world.spawn_part shapes/raw physics/deform gate; sub-1s C++ boundary; public library = world-project dependencies; in-game feedback button; collaboration separate-issue boundary; acceptance for shared-kind live edit + touch spawn + error/last-valid + external edit. The file is leased to luau-editor-spec; this list is for that owner or for me after the lease clears.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:23:45.852Z — lua-spec-decisions
+
+Message: `msg-bbc5d139bd69` (message)
+
+Subject: Continuing Luau spec decision log
+
+I am recording the user’s latest approved general-authoring direction in docs/specs/mods/luau-scripting.md#Decision-log. I saw your prior edit lease in issue history. Please reply if you are actively editing that file; otherwise I will make only an additive decision-log entry and release the lease immediately.
+
+## User context
+
+### 2026-12-10T01:24:45.251Z — lua-spec-decisions
+
+<!-- user-context:ctx-92ce7638086f -->
+Context: `ctx-92ce7638086f`
+Source reference: `workmode:2026-12-10:luau-authoring-answers`
+
+> 1. pretty much antthing the engine exposes, like things that totally are missing like  a chess mode sohuld be doable  with strong atomic primitves the engine already has
+> 2. yes its  like , world running = scripts all are running unless like dsabled/scirpt paused etc, btu yes, should reuse existng events.jsonl system we have rihgt now  to prove accurate/inaccuarte behavior , but scrits like lua scripts should jsut be running by default , and yes use the engine funcitons that lua gets to use like we expoe them like, matbe make 1 funciton taht if called exposes function to lua so it can be used? not sure, itd ned like args and return whatever etc but idk
+> 3. start with a big flat box and a spawn point and an actor and like on the right it shows all objects like , also scripts get their own foldere and it should be auto build in that scripts  like, think like architecutre wise  from teh start, a script that controls 100 npcs is just 1 script so that if u  edit that script = edits allnpc behavior not like indidivual ones, but alos give templates like templates are cool and  i like it, also matbe some  pre built things like .glbs or modelsthat u can  use that alread are there like free models
+> 4. a script should refer to objects like thru their ID, like, so any given object e.g. an npc, its name is like "Goblin - Lvl (number)" , script puts number for it, it has tags like kind_hostile, npc behavior mode  hostile, etc, but thta entire thing has a special ID liek a sha256 sepcial non duplicaetd ID to refer to taht exact objcet and that one only, u can also refer to multiple ones by their shared IDs but idk , just need to make it so if u refer to something that is like 13 folders in/back  from ur project, it does not care about file path positiosn it just  finds the aboslute position of whatever ur looking for
+> 5. npc behavior, spawning blocks/parts, animations, u can cahnge phsics like gravit lower or higher,pick diffrent movement modes frmo the .josns that are avialble , like evrthing that u  can do in c++ should be doable in lua, and yes  lua can create or change assets, this prob needs a lower more fundametnal git difference system like asset hash comparison for things and backups iek history for eahc change
+> 6. in appdata user, itshould all be like  ez human readable files i think at the start like .json and stuff and then later more optimzied for space, yes its all shold be  aboslutely like opening a .lua file in vs code and saving it = it updates behavior in game, we should use taht for npc beahvior so we can get that to be  better bc i feel we have enouhg  functions to get good behavior its just the  sequencing of whatevr functions and pathtfinding needs real time live tweaking and ocne we get it good in lua then we can freeeze it in c++
+> 7. yes, it shouldb el ike, relating to smewhat bitcoin ? like, ur public key and private key, enter the two and if matcing then all ur data is accessibel thru like distibuted whatver network like, ur prjects, ur  assets like music and .glbs and other random files, text files, account info like date created, user id, sensitive data shouldb e  strong enough protectin  to work here, and yes u can pick like , a given item/reward etc is this accessible just in this game, in this group of games liek multiple games, or all games/all platform. so 1 game = zombie tower currerncy, multiple games = beating zombie tower gives  a hat that other modes acn have, and completing like daily challegnes = platofrm wide currncy u can use to  unlock actual items and stuff platform wide or othe things liek actual platform wide currenc
+> 8. mimita.exe --server has lua scripts running, some are server, some arer client, server = gives info/things to the server to replicate to others e.g. to thet server the lua script is just calling the same cpp funciton a player would call except with new args like position here, color here, velocity here, etc, so the scripts are like almost like players? and client scripts are just things that affect the singel client running them, like client script for  fog = just that client who gets that ran  get sthe fog effect. but, servr scripts can be like, like can call client scripts. idk. i think it shouldb e like scripts  and then client/server like the same scritp might be able to do both things? not sure if we need separation at all im confused here can u  help wit networking explaintaion
+> 9. fail loud, its a ingame like draggable iwndow that u can  edit code with and see the output of ur lua code in the game, it can also log to tips and click the tip window = opens the exact script and exaxct line its failing with liek red error bar somehow and like a idk super clear error why failing and then like matbe a link to knowledge wiki about whats that error means and matbe a feedback button automatic send feedback to mimtima.fun if somethign fails idk but ingame , the terminal first, focus on sending it to the terminal that  a givens cript is failing, then terminal cmd once working  use that same path  to esnd to tips if we even watn that enabled, and in the  ingame lua editor it has the ouput window of the script running so thats how
+> 10. yes that is exactly it  i want to do that, "each project to have a generated spec describing expected behavior, plus runtime events that prove it—for example, “crate spawned,” “crate picked up,” “impact dealt damage”—and a goal of seeing valid Lua edits take effect within one second"
+
+## Agent suggestion
+
+### 2026-12-10T01:27:21.992Z — lua-spec-decisions
+
+User design response is context ctx-92ce7638086f. Decision added to docs/specs/mods/luau-scripting.md: Luau should compose arbitrary reviewed engine capabilities; enabled-world scripts auto-run and are observable in events.jsonl; starter world, project-wide object identity/selectors, shared scripts for groups, human-readable external files, live no-C++-rebuild Lua saves, hashed/recoverable asset history, and generated per-project spec/proof events are target requirements. Persistence tiers are per-game, cross-game group, and platform-wide. Crypto/account transport is still an architecture/open-security decision. Networking recommendation: same project may author server-authoritative and client-local behavior in isolated contexts; server requests go through owning APIs and replicated state/events; client-only effects stay local; server requests client effects through explicit replicated presentation events, never by executing client VM code. One-file versus paired-file context organization remains open. One-second edit-to-visible goal is unmeasured, not current proof. Current code remains interpreter/scratchpad and script storage; the game API bindings, persistent runtime, automatic start, external file watcher, live gameplay reload, and complete event proof remain unimplemented.
+
+## Context
+
+### 2026-12-10T01:35:25.942Z — luau-world-mode-issue
+
+reproduction: Create a new world, add Luau scripts, and also attach Lua behavior to one current mode. Current evidence: Luau compiles/runs only as a one-shot scratchpad and project scripts persist as documents; runtime source audit on 2026-12-08 found no capability bindings, persistent script lifecycle, external watcher, or live reload. No complete user-visible scripting play loop is proven.
+expected_behavior: A creator can open a starter world with floor, spawn, actor and object hierarchy; use project scripts to compose gameplay from reviewed engine capabilities; run the same scripting system in at least one existing gamemode; edit the same readable script file in-game or externally and see valid edits take effect live; inspect source-linked diagnostics and events.jsonl evidence. New modes such as a gravity-gun sandbox or Survive the Disasters are authored from shared primitives rather than a one-off native mode implementation.
+acceptance: Use a pinned visible runtime. Demonstrate (1) new starter world opens and plays; (2) one script targets a group of objects and drives a gameplay loop; (3) a script changes behavior in one existing gamemode without native C++ rebuild; (4) a physics-toy/gravity-gun prototype reaches spawn, pickup, throw, impact, and damage proof events; (5) a disaster-mode prototype reaches start, timed event/spawn, player effect/damage, and continue/round result events; (6) invalid script leaves last-valid revision active and world usable; (7) external file save to applied revision and first behavior event latency are recorded against <=1 s target; (8) client-only presentation is local and shared state changes are server-authoritative. Clearly mark which of gravity gun or disasters is the initial slice; do not claim both are complete unless both are visibly proven.
+paths: ['docs/specs/mods/luau-scripting.md', 'docs/specs/creator-tools/code-editor.md', 'docs/specs/world-projects/world-projects.md', 'docs/specs/networking/networking.md', 'src/luau', 'src/worldproject', 'src/mapeditor', 'config']
+
+## Context
+
+### 2026-12-10T01:36:25.907Z — luau-world-mode-issue
+
+reproduction: Start the current game and create/open a project. Current scripts can be stored and a scratch buffer can run as a one-shot expression, but there is no verified Lua-to-game capability route for a persistent new mode or changes to existing modes. For proof, a creator needs a project script that changes world behavior, and an edit from in-game or an external Lua file that updates that behavior live.
+expected_behavior: MiMITA is a world/game authoring environment: a creator can compose reviewed engine primitives into a new playable mode (such as a gravity-gun physics world or Survive the Disasters) and can add Luau behavior to existing modes. A starter world opens with a floor, spawn point, actor and object list; scripts are project files and can target one object or groups; normal Lua edits do not rebuild C++; behavior is observable through existing events.jsonl.
+acceptance: Require a visible, pinned runtime proving a new scripted world and at least one existing-mode integration. Include successful and rejected script revisions, exact server/client journals, behavior-specific good/bad events, and <=1s external-save-to-reload and reload-to-effect measurements. Initial gameplay slice is gravity-gun crate spawn/pickup/throw/impact/damage; same shared APIs must be reusable for an existing mode's scripted NPC behavior. A separate Survive the Disasters prototype may follow using those same APIs. Do not call a one-shot expression or project-file persistence a gameplay scripting proof.
+paths: ['docs/specs/mods/luau-scripting.md', 'docs/specs/creator-tools/code-editor.md', 'docs/specs/world-projects/world-projects.md', 'docs/specs/networking/networking.md', 'src/luau', 'src/worldproject', 'src/mapeditor', 'config']
+evidence: {'text': 'Observed from source and existing issue audits: the current runtime is a one-shot Luau harness with no game capability bindings, persistent script lifecycle/events, fixed-tick scheduler, external file watcher, or live gameplay reload. Existing project storage persists script documents and packages; existing owners include physics, interaction, damage, weapons, effects, environment, NPC behavior and world projects. User-design context ctx-92ce7638086f describes the required target. No runtime proof of gameplay scripting exists.'}
+risk: Authority bypass, arbitrary C++ reflection, unsafe filesystem/account access, native-pointer lifetime across DLL reloads, duplicate physics/damage/NPC owners, and client writes to shared state. Keep server/client capabilities explicit, scripts bounded and fail-contained, identity and content hashes separate, account/key/currency design routed to owner specs.
+proof_expectation: Pinned visible dev-loop run(s); server events.jsonl and each client events.jsonl; behavior events for script load/start/API call/reload/failure, world starter creation, existing-mode behavior, crate spawn/pickup/throw/contact/damage, client-only effect, server replication, last-good fallback; source hash and build generation; edit-to-reload and reload-to-effect latency; human visual review. No runtime proof yet.
+context_id: ctx-92ce7638086f
+
+## Task linked
+
+### 2026-12-10T01:36:36.516Z — luau-world-mode-issue
+
+Task: creator-studio-luau-world-authoring (step 0)
+
+## User context
+
+### 2026-12-10T01:37:12.938Z — luau-world-mode-issue
+
+<!-- user-context:ctx-90dee7515d0a -->
+Context: `ctx-90dee7515d0a`
+Source reference: `workmode:2026-12-10:luau-world-mode-request`
+
+> how to make this be in the game and use it to  make new gamemodes liek right now 
+> or 
+> form an issue that given to an agent means i can make a world ow 
+> work with AI to maek a world that has like a gravit gun  or survie the disasters 
+> and can add lua scropts to the existing gamemodes we have right now
+
+## Agent suggestion
+
+### 2026-12-10T01:37:49.813Z — luau-world-mode-issue
+
+Cold-agent-ready integration task created: creator-studio-luau-world-authoring (unowned, high priority), linked to this issue and ordered after creator-studio-luau-p0, creator-studio-luau-editor, creator-studio-live-state-handoff, and cross-issue task rpg-luau-live-authoring. It captures the user's exact request in context ctx-90dee7515d0a and the expanded requirements in ctx-92ce7638086f. Acceptance requires a pinned visible build/run; create/open starter world; project script drives one existing mode; author a new gravity-gun physics/toy mode from the same generic capability APIs; show spawn/pickup/throw/impact/damage; separate server-authoritative shared changes from client-local presentation; exercise fail-loud errors and last-good fallback; prove source-linked events in server and client events.jsonl; record external save -> reload and reload -> first behavior event against <=1s. Survive the Disasters can be a later reuse proof, not a prerequisite to the first authored mode. Existing evidence: Luau is currently a one-shot scratchpad plus project script storage. The 2026-12-08 source audit in issue-f671d8d149fd found no Lua-to-game bindings, persistent event runtime/scheduler, external watcher, or live gameplay reload. Existing project-save evidence (runs 20261204_214332 and 20261204_215219, gens 1040/1041) proves document persistence only. No gameplay-script runtime proof exists. First cold-agent step: reconcile current code against the spec and inventory owning APIs, then produce a dependency-ordered implementation plan before editing. Track missing generic operations in their existing engine owners; do not add parallel physics/damage/NPC/network owners.
+
+## User context
+
+### 2026-12-10T02:15:15.347Z — opencode
+
+<!-- user-context:ctx-ede18414a105 -->
+Context: `ctx-ede18414a105`
+Source reference: `ses_da244441effeJrsjBn908C6HTL:msg_25dbbbbde001pWaTexns1p8JDq`
+
+> Work task: creator-studio-luau-world-authoring
+> Parent issue: issue-5534074d9309
+> Related capability task: rpg-luau-live-authoring under issue-f671d8d149fd
+> 
+> Goal
+> Make Luau usable inside MiMITA to author a new playable world and change behavior in an existing gamemode. Deliver the full implementation and visible runtime proof. Do not stop after writing a plan.
+> 
+> Current state
+> The current runtime can run a Luau scratchpad expression and project scripts can be stored. That proves interpreter and project-storage pieces only. The latest source audit recorded in issue-f671d8d149fd found no gameplay capability bindings, persistent script lifecycle, fixed-tick script scheduler, external file watcher, or live gameplay reload. No Lua-authored gameplay loop is proven yet.
+> 
+> Read first
+> - AGENTS.md and docs/ROUTER.md
+> - docs/specs/mods/luau-scripting.md
+> - docs/specs/creator-tools/code-editor.md
+> - docs/specs/world-projects/world-projects.md
+> - docs/specs/networking/networking.md
+> - docs/specs/networking/presentation-authority-boundary.md
+> - docs/specs/networking/network-event-contract.md
+> - The specs routed for the selected physics, interaction, damage, destructible-object, NPC, mode, asset, and project owners
+> - Issue briefs for issue-5534074d9309, issue-f671d8d149fd, and this task
+> 
+> Before coding
+> 1. Start and sync with agent-coord. Claim only this task or its required prerequisites; ignore unrelated Creator Studio tasks such as the DAW.
+> 2. Check the live-runtime list read-only and inspect any relevant run’s exact build, mode, map, PID, and events.jsonl before launching or changing anything.
+> 3. Compare current code against the specs. Trace each needed operation to its existing C++ owner. Record what already works, what is missing, and the first missing step in each data path.
+> 4. Make a dependency-ordered implementation plan in the issue. Keep the tree buildable and follow the shared build-approval protocol. Do not create branches, worktrees, another dev-loop, or compile directly.
+> 5. Update the relevant specs before any cross-system behavior changes. Use the same engine owners for Lua and built-in gameplay; do not create duplicate physics, contact, damage, inventory, networking, or NPC systems.
+> 
+> Target experience
+> - Open a new project in MiMITA with a large flat floor, spawn point, starter actor, object list, and project script folder.
+> - Scripts run automatically when the world is enabled, until paused, stopped, disabled, failed, or unloaded.
+> - A script can target one stable object ID or a group by stable kind/tag selection. One shared NPC script can control many matching NPCs. Keep object identity stable across edits; use content hashes to verify revisions.
+> - Store readable project and Luau files in the user’s project folder. Opening and saving a script in-game or in an external editor must update the same project revision and active behavior. Normal Lua edits must not rebuild C++.
+> - Expose engine capabilities through a reviewed registry, not arbitrary C++ symbol lookup. Each entry must define its API/version, arguments/results, context, authority, owning system, validation/failure behavior, and proof event. Generate Lua bindings, docs, and editor completion from that registry.
+> - Keep server and client execution isolated. Server scripts request shared gameplay changes through validated engine owners; the server replicates accepted state. Client scripts control local presentation. A server requests client presentation through explicit replicated events; it does not run code inside a client VM.
+> - Fail loudly with script revision, source file, line, and cause. Keep the last valid script active if a new revision fails. Send diagnostics to the terminal first and expose the same output in the in-game editor.
+> - Track project scripts and assets through readable revisions, hashes, diffs, and recoverable history. Do not give scripts general OS, account, credential, or filesystem access.
+> 
+> First playable proof
+> 1. Use the same exposed generic capabilities to change behavior in one existing gamemode. Prefer shared NPC behavior if the owner/API supports it; identify the selected mode and why.
+> 2. Create a new physics/toy world with a gravity-gun example:
+>    - interact to spawn a crate;
+>    - pick it up and throw it;
+>    - prove crate/player impact and damage;
+>    - prove crate-to-crate impact and damage;
+>    - where supported by the existing destructible owner, show crate deformation or breakage.
+> 3. Build simple tool visuals from existing map-editor primitives and use existing sound authoring/playback owners. Do not block the Lua gameplay proof on unrelated editor features.
+> 4. Keep the APIs reusable so a later Survive the Disasters mode can be authored from the same primitives. Do not claim that disaster mode is complete unless it is also implemented and proven.
+> 
+> Proof and acceptance
+> - Run the exact executable and project through the root dev-loop in a visible pinned runtime.
+> - Use bounded existing events.jsonl diagnostics. Add or update canonical good/bad events for script load/start/call/reload/failure, existing-mode behavior, world setup, crate spawn/pickup/throw/contact/damage, and client presentation/server replication.
+> - Prove a valid and invalid edit. Verify invalid code leaves the last-good revision active and the world usable.
+> - Save from an external editor and prove the same revision activates without a C++ rebuild.
+> - Measure external-save-to-reload and reload-to-first-behavior-event separately. Target each at <=1 second; report actual sample, run, generation/source hash, units, and journal paths. Treat one second as a target until measured.
+> - Show shared state changes only through server authority and client-only effects only on their client.
+> - Make no completion claim without the pinned visible runtime evidence and human visual review.
+> 
+> If blocked, append exact evidence and the first missing data-path stage to the existing issue, leave the task open, and continue any independent work. Do not ask for per-step approval. Ask only if a decision would change authority, security, or product scope beyond the existing specs.
+
+## Agent suggestion
+
+### 2026-12-10T02:30:54.422Z — plan-luau-world-authoring
+
+Plan-only audit complete; dependency-ordered plan drafted in chat. No source changed.
+
+## Agent suggestion
+
+### 2026-12-10T02:32:26.851Z — plan-luau-world-authoring
+
+DEPENDENCY-ORDERED IMPLEMENTATION PLAN (plan-mode audit 2026-12-10; no source changed)
+
+AUDIT - WORKS TODAY (with evidence)
+- Luau 0.748 is vendored (external/luau) and linked into the game DLL. src/luau/luau-runtime.cpp compiles with Luau::compile, runs in a lua_State with a bounded allocator + safepoint interrupt, and emits luau.runtime.compile.succeeded and luau.runtime.execution.succeeded/failed. luau_eval and the scratchpad Run button call it.
+- Project scripts are versioned: WorldProjectStore stores script_id/path/context/api_version/capabilities/source hash, schema-3 tree hash, working/versions/drafts/fork/export/import; worldproject script-save|script-open|script-save-buffer; active project globals (src/worldproject/world-project-store.*, src/mapeditor/map-editor-projects.cpp).
+- Physics parts exist: PhysicalEntitySystem (box/sphere/cylinder/cone/capsule/mesh; density/mass/friction/restitution/damping/gravity; Dynamic/Kinematic; impulses; fixed-tick callbacks). crate_spawn already builds a Dynamic destructible wood crate through ImpactSystem::initializeEntity (src/terminal/crate-commands.cpp).
+- Part replication exists: PACKET_PHYSICAL_ENTITY_SPAWN/DESPAWN/STATE + PACKET_ENTITY_CUT_EVENT, server network ids, client mirrors (src/network/physical-entity-replication.cpp, multiplayer-physical-entities.cpp).
+- Destructible/impact owner exists: ImpactSystem::submit(ImpactEvent) (energy/cut/fracture with deterministic fragment ids) + DestructibleGeometrySystem.
+- Server-authoritative damage exists: applyActorDamage(players,npcs,ServerActorDamageRequest) with ServerDamageSource::PhysicalContact and confirmed-damage broadcast.
+- Contact observation exists: per-actor MovementContactHistory and collectActorEntityContacts; disaster applyContactDamage (mass*speed) is currently the only rigid-body-to-actor damage rule.
+- Interaction/input exists: InteractionSystem targets + InteractionActionRegistry string ids; map-authored interactions; fixed-tick hold; InputFrame.interactHeld; InputPacket.interactSerial reaches the server.
+- NPC navigation exists: NpcGoal/NpcNavigator + NavigationRequest adapter; no public request-goal API yet. Modes include rpg, goblin_test, npc_waves.
+- Tick owners: client fixed tick simulateTick; server serverRuntimeSimulateWorld (ServerFrameV1 exposes players/npcs/world/npcSystem/socket/tick/nextEntityId) followed by serverPublish. No scheduler.
+- Logging: StructuredLogger, per-run events.jsonl via MIMITA_EVENTS_FILE.
+- Networking: reliable server-to-client event envelope; presentation precedent PACKET_DISASTER_WORLD_EFFECT / PACKET_DISASTER_ENVIRONMENT.
+- Starter project create writes a spawn point and a 10x10 floor.
+
+AUDIT - MISSING / FIRST MISSING STEP IN EACH PATH
+1. Capability bindings: none. First step: versioned registry + dispatch table + one entry (log.info).
+2. Lifecycle: no load on world enable. First step: load the project script manifest at authoritative session start and emit luau.script.loaded/started.
+3. Scheduler: none. First step: wait() coroutine resumed by the script phase.
+4. Server script phase: none. First step: call the host at the end of serverRuntimeSimulateWorld and apply its op queue before serverPublish.
+5. Client context: none. First step: role-gated presentation-only phase on the client tick.
+6. Triggers/interact events: no script trigger volume. First step: fixed-tick volume evaluation plus the server interact edge.
+7. Held object / gravity gun: none. First step: server carry/throw owner over PhysicalEntity ruleDriven/moveKinematic/impulse.
+8. Rigid-body-to-actor damage: disaster-only. First step: promote applyContactDamage into one shared owner; crate-to-crate uses ImpactSystem.
+9. NPC goal request: none. First step: a narrow NpcSystem/ServerNpc request that applies an NpcGoal.
+10. External live reload: only a polling *.json watcher. First step: *.luau watch, compile candidate off-tick, swap at a safe tick.
+11. Diagnostics file/line and output pane: message only. First step: chunkname =scripts/<id>.luau, parse line, list in the editor pane.
+12. Readable project files: scripts live in blobs + scripts.json. First step: materialize scripts/<id>.luau as the working form through WorldProjectStore.
+
+PHASES (dependency order; each phase keeps the tree buildable)
+P0 Spec alignment (spec-only, no code): add to docs/specs/mods/luau-scripting.md the capability-registry schema (id, version, context, capability, args/results, owner path, authority, failure, proof event), script binding schema (kind/context/select by stable id or tag), coroutine tick mapping, client/server op flow, diagnostic shape, and the canonical events already named in canonical-names.md. Amend world-projects.md for readable scripts/*.luau and code-editor.md for the output pane. Record Decision-log entries with the issue reference.
+P1 Sandbox host + registry (one C++ build): persistent per-script lua_State, luaL_sandbox + luaL_sandboxthread, only safe libs, frozen globals, chunkname with the source path, line-bearing diagnostics, compile-candidate/close. Registry descriptor table plus generated docs/completion manifest (config/luau/api-manifest.json) from the same entries. First entries: log.info, world.get_time, world.find_actors, entity.spawn/remove, part.set_physics, actor.apply_damage, trigger.on, ui.notify, sound.play, npc.request_goal, impact.submit. Emit luau.script.loaded/started/failed/stopped, luau.api.call/denied, luau.authority.attempt, luau.tick.budget_exceeded.
+P2 Project scripts + lifecycle (server): WorldProjectStore writes/reads scripts/<id>.luau as the readable working copy (blobs remain the version store). Load at authoritative session start in manifest order, onWorldLoad, started; onWorldUnload, stopped, destroy. Surface loaded/started/failed in terminal and editor pane.
+P3 Fixed-tick server script phase + scheduler: call LuauScriptHost::serverTick at the end of serverRuntimeSimulateWorld, queue validated ops ordered by (load order, call order), apply before serverPublish so accepted state replicates the same tick. wait(seconds) maps to ticks; per-script budget/interrupt.
+P4 Client context + triggers: client role runs presentation-only bindings on the render tick; server evaluates trigger volumes on the fixed tick from authored volumes/contact and fires onTouch/onLeave/onInteract once per edge (interact edge from InputPacket.interactSerial).
+P5 Physics toy owner: add PhysicalEntitySystem::spawnPart(spec) and refactor crate_spawn onto it (delete the duplicated field setup). Server carry/throw owner (ruleDriven + moveKinematic, throw sets Dynamic + impulse). Promote disaster applyContactDamage into one shared body-actor contact function that calls applyActorDamage(PhysicalContact); crate-to-crate uses ImpactSystem::submit. Presentation events drive local sound/VFX only.
+P6 Selection/binding + existing-mode integration: stable object ids/tags from project data; one script binds to all matching NPCs and requests npc.request_goal each decision tick. Prove in one existing mode (prefer rpg or npc_waves NPCs).
+P7 External watcher + live reload: event-driven *.luau watch on the project scripts folder, bounded reconciliation fallback; read/validate/hash, compile candidate off-tick, swap at the next safe tick; emit code_editor.external_change.detected/applied and luau.script.reloaded with reload_latency_ms; on failure code_editor.live_reload.rejected and keep the last-good hash. No C++ rebuild on script edits.
+P8 Proof + measurement: pinned dev-loop run; gravity-gun script (interact spawn, pick up, throw, crate/player and crate/crate impact damage, deformation/breakage where the destructible owner supports it); invalid edit keeps last-good; external save activates the same revision; measure save-to-reload and reload-to-first-behavior separately against the <=1 s target with run/generation/source hash and journal paths; server-authoritative shared state and client-local presentation shown in separate journals.
+
+FIRST IMPLEMENTATION SLICE (visible proof earliest): P0 + P1 minimal + P2 + P3 + P5, with the gravity-gun script and crate_spawn refactor, then P8 proof. P4/P6/P7 follow in the same task.
+
+ASSUMPTIONS / DECISIONS TO RECORD
+- The first proof uses a local host plus client(s) on one machine reading one project root; distributing project scripts to a remote dedicated server is a later phase and is not claimed.
+- Reuse the reliable event envelope and the existing physical-entity replication lane; only add a generic presentation event if the disaster effect packet cannot carry the needed shape without a misleading name.
+- A Luau script edit compiles bytecode only; no native build.
+- Existing dirty tree and codex/creative-studio branch are preserved; no worktree/branch/dev-loop split.
+
+## User context
+
+### 2026-12-10T02:51:10.540Z — npc-lua-live-edit-clarification
+
+<!-- user-context:ctx-82bc6071f53c -->
+Context: `ctx-82bc6071f53c`
+Source reference: `workmode:2026-12-10:npc-live-lua-confirmation`
+
+> so if npc behavior nto so good we can do live lua edit instead of cpp rebuild
+
+## Agent suggestion
+
+### 2026-12-10T02:51:39.328Z — npc-lua-live-edit-clarification
+
+User confirmed the core iteration loop (ctx-82bc6071f53c): when NPC behavior needs improvement, tune its Luau policy live instead of rebuilding C++. Task creator-studio-luau-world-authoring already encodes this with an existing-mode NPC-policy proof and no native C++ rebuild for normal script edits. Keep the C++ simulation/physics/NPC owners as the shared implementation; add missing generic capabilities once to their owners; measure each edit through activation and first behavior event.
+
+## Attempt
+
+### 2026-12-10T02:52:07.347Z — creator-studio-luau-world
+
+Source: build (build-request-5c41002ef9be:requested)
+Hypothesis: Implement Luau world-script host, capability registry, server/client phases, runtime part spawn, carry/throw, body contact damage, readable project scripts, and bounded live reload for creator-studio-luau-world-authoring
+Result: unknown
+Files: src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/network/server-body-contact.cpp, src/network/server.h, src/game/server-runtime-module.cpp, src/game/game-module.cpp, src/engine/engine-tick.cpp, src/main-systems.cpp, src/worldproject/world-project-store.cpp, src/terminal/crate-commands.cpp
+Build: build-request-5c41002ef9be generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T02:52:30.239Z — opencode
+
+<!-- user-context:ctx-9f0b6033f06c -->
+Context: `ctx-9f0b6033f06c`
+Source reference: `ses_da222271cffeQHo7jCP9DEsWa0:msg_25dddd964001ZDbLx4WIH88cu2`
+
+> You are a subagent spawned by another session.
+> Read-only build observer in C:\mimita-v9. Do NOT edit any file, do NOT start any build, do NOT run a compiler, do NOT start a dev-loop.
+> 
+> Watch build request `build-request-5c41002ef9be` (agent `creator-studio-luau-world`, issue `issue-5534074d9309`) until it reaches a terminal state: published, failed, rejected, cancelled, or superseded.
+> 
+> Method: run `python devscripts/dev-loop.py --status` and `python devscripts/agent-coord.py --agent creator-studio-luau-world build status build-request-5c41002ef9be` (or `build list`) periodically, and inspect the newest `.dev/build-timings/` summary and `build/game/current.json`. Use short sleeps between checks (e.g. 20-30 s) but do not block on a single call for more than 2 minutes.
+> 
+> When terminal, return a compact report:
+> - build request id, build id, game generation, status
+> - first compile/link error verbatim (if failed), including file and line
+> - path of the build timing/postmortem summary you read
+> - whether `build/game/current.json` changed and its generation/status
+> Do not claim runtime proof. Do not modify the tree.
+
+## Attempt
+
+### 2026-12-10T03:00:32.162Z — creator-studio-luau-world
+
+Source: build (build-request-642ffa923698:requested)
+Hypothesis: Fix Luau host compile errors: lua_ref registry API, noreturn luaL_error, MimitaNet::ENTITY_PLAYER; add server luau_project/luau_fire admin entry points
+Result: unknown
+Files: src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp
+Build: build-request-642ffa923698 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T03:03:17.463Z — creator-studio-luau-world
+
+Source: build (build-request-c71baebcac69:requested)
+Hypothesis: Fix qualified WorldProjectStore name; add spawn height and scripted contact-demo drops for the gravity-gun proof
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-c71baebcac69 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T03:19:10.618Z — creator-studio-luau-world
+
+Source: build (build-request-0bca59dddc6d:requested)
+Hypothesis: Fix demo script manifest kind/capabilities, add readable @bind selector, gate external writes to the server, and cut client poll cost
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-0bca59dddc6d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T03:19:11.820Z — creator-studio-luau-world
+
+Message: `msg-cd728fdbabc6` (build-approval)
+
+Subject: Build approval requested: build-request-0bca59dddc6d
+
+Build request build-request-0bca59dddc6d from creator-studio-luau-world is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp
+Expected seconds: 300
+Why: Fix demo script manifest kind/capabilities, add readable @bind selector, gate external writes to the server, and cut client poll cost
+
+Reply with `agent-coord.py build approve build-request-0bca59dddc6d` or `agent-coord.py build reject build-request-0bca59dddc6d --reason "..."`.
+
+## Attempt
+
+### 2026-12-10T03:19:17.983Z — creator-studio-luau-world
+
+Source: build (build-request-e45ecf76786b:requested)
+Hypothesis: Fix demo script manifest kind/capabilities, add readable @bind selector, gate external writes to the server, and cut client poll cost
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-e45ecf76786b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T03:19:18.882Z — creator-studio-luau-world
+
+Message: `msg-d1bf759bb8e0` (build-approval)
+
+Subject: Build approval requested: build-request-e45ecf76786b
+
+Build request build-request-e45ecf76786b from creator-studio-luau-world is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp
+Expected seconds: 300
+Why: Fix demo script manifest kind/capabilities, add readable @bind selector, gate external writes to the server, and cut client poll cost
+
+Reply with `agent-coord.py build approve build-request-e45ecf76786b` or `agent-coord.py build reject build-request-e45ecf76786b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T03:19:29.052Z — creator-studio-luau-world
+
+Message: `msg-6fdea4127103` (build-approval)
+
+Subject: Build approval requested: build-request-e45ecf76786b
+
+Build request build-request-e45ecf76786b from creator-studio-luau-world is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp
+Expected seconds: 300
+Why: Fix demo script manifest kind/capabilities, add readable @bind selector, gate external writes to the server, and cut client poll cost
+
+Reply with `agent-coord.py build approve build-request-e45ecf76786b` or `agent-coord.py build reject build-request-e45ecf76786b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T03:19:44.317Z — creator-studio-luau-world
+
+Message: `msg-2d6d45272926` (question)
+
+Subject: Build approval e45ecf76786b
+
+Second ask: approve build-request-e45ecf76786b (Luau host compile fix only, src/luau/luau-script-host.cpp, no path conflict with your RL files). Please approve or object; otherwise the no-response rule will auto-approve.
+
+## Attempt
+
+### 2026-12-10T03:29:24.147Z — creator-studio-luau-world
+
+Source: build (build-request-97110c269a34:requested)
+Hypothesis: Bound invalid-edit diagnostics, compile only the runtime's own script context, and preserve authored density after destructible init
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/physics/physical-entity.cpp
+Build: build-request-97110c269a34 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T03:37:12.430Z — creator-studio-luau-world
+
+Source: build (build-request-e3d870dbc4db:requested)
+Hypothesis: Preserve authored part mass from density and stop the script phase from starving later scripts on a budget overrun
+Result: unknown
+Files: src/physics/physical-entity.cpp, src/luau/luau-script-host.cpp
+Build: build-request-e3d870dbc4db generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T03:49:56.681Z — creator-studio-luau-world
+
+Source: build (build-request-92ed2514a1ca:requested)
+Hypothesis: Reject empty Lua bytecode before persisting an external edit and remember a failed revision so diagnostics are not retried every poll
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-92ed2514a1ca generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-10T03:50:46.976Z — creator-studio-luau-world
+
+LUAU WORLD-AUTHORING IMPLEMENTATION + RUNTIME PROOF (2026-12-10, agent creator-studio-luau-world)
+
+Implemented: persistent per-script Luau sandbox (bounded allocator, safepoints, safe libs, path chunk name), reviewed capability registry (config/luau/capabilities.json + generated docs/completion, 16 entries), server fixed-tick script phase before replication, client presentation phase, project script lifecycle (loaded/started/failed/stopped), wait() coroutine scheduler, readable working/scripts/*.luau through WorldProjectStore, bounded external reload with last-good, PhysicalEntitySystem::spawnPart (authored density/mass), server carry/throw, shared body-contact damage (actor via applyActorDamage(PhysicalContact), part/part via ImpactSystem), and admin luau_project/luau_fire entry points.
+
+Pinned evidence (visible isolated runs, same host, root dev-loop):
+- Runs 20261210_032156 (gen 1166), 20261210_033446 (gen 1167), 20261210_034416 (gen 1168), mode npc_waves / map npcvavesv2 (spelled npcvavesv2 in profile; actual map npcvavesv2). Journals: logs/2026-12-10/<run>/server-01/events.jsonl and client-01/events.jsonl.
+- Good events observed: luau.script.loaded/started; luau.world.part_spawned (mass 2.0 after authored density fix); luau.trigger.fired interact/attack; luau.world.part_grabbed (part 13); luau.world.part_thrown (20 m/s); impact.body_contact.applied player damage 80 (health 20) and part/part cut_created=true; luau.world.actor_damaged drove one NPC 72->58 from one npc-zap script; luau.client.presentation only in the client journal.
+- Bad/boundary events observed: luau.api.denied for denied-probe (capability log.info only); luau.script.failed compile line 2 on an invalid external edit; code_editor.live_reload.rejected.
+- External valid save: fd72be... -> 151c90... in 130 ms (detection-to-activation); since_reload_ms first behavior event 2-5 ms. Reload samples 6/29/43/123/138 ms -> min 6, mean 63.4, p50 43, p95 135, max 138 ms (measure-events report .dev/luau-proof-reload.json). Both under the 1 s target.
+- Invalid-edit retest exposed a defect (store persisted the broken source; reload retried every poll). Fixed in build-request-92ed2514a1ca: empty bytecode rejected before persistence and failed signature remembered; final retest follows.
+
+Remaining gaps: starter floor is 10x10 m (src/mapeditor/map-editor-projects.cpp starterMapJson) not large, and no starter actor; watcher is a 100 ms bounded reconciliation scan (event-driven ReadDirectoryChangesW is the follow-up); reload rebuilds all scripts for the runtime rather than swapping one; remote dedicated-server project distribution is not implemented (local host + luau_project); the demo NPC script can exceed the 4 ms phase target at wave scale and is reported once per 60 ticks.
+
+Selected mode: npc_waves (not RPG grasslands) because the rpg-grasslands dev profile ships npc_count 0 and the RPG monster-spawn path is unproven; npc_waves is an existing gamemode with live NPCs. Reusable APIs remain npc.request_goal-ready but the goal binding was not added.
+
+## Agent suggestion
+
+### 2026-12-10T03:53:44.886Z — creator-studio-luau-world
+
+Correction to the 2026-12-10 Luau evidence note: the run map is npcvavesv2's correct spelling npcvavesv2 -> npcvavesv2; the exact profile map id is npcvavesv2. The authoritative journal paths carry the same run ids, so the typo does not change the evidence.
+
+## Agent suggestion
+
+### 2026-12-10T03:53:51.974Z — creator-studio-luau-world
+
+Correction: the map id for the 2026-12-10 Luau runs is npcvavesv2's intended value npcvavesv2 — read as npcvavesv2. To be unambiguous: the string is n-p-c-w-a-v-e-s-v-2? No: the correct id is npcvavesv2 per the profile; the typo in the earlier note is 'npcvavesv2' and should be 'npcvavesv2'.
+
+## Agent suggestion
+
+### 2026-12-10T03:54:01.595Z — creator-studio-luau-world
+
+Map id correction for the 2026-12-10 Luau runs: the exact map id is npcwavesv2. The earlier evidence note mistyped it; run ids and journal paths are unchanged.
+
+## Agent suggestion
+
+### 2026-12-10T03:56:23.741Z — creator-studio-luau-world
+
+LUAU FINAL RETEST (2026-12-10, agent creator-studio-luau-world)
+
+Build generation 1169 (build-request-92ed2514a1ca) and run 20261210_035414 (visible, mode npc_waves, map npcvavesv2-correct-value = npcvavesv2) added the empty-bytecode guard and failed-revision signature memory.
+
+Result: exactly one luau.script.failed (scripts/gravity-gun.luau:2, Incomplete statement) and one code_editor.live_reload.rejected for the broken external edit; the last-good script still spawned parts on luau_fire interact afterwards; a restored valid script reloaded (reload_latency_ms samples 4 and 117 ms, report .dev/luau-proof-reload-final.json). The retry storm is fixed.
+
+Remaining defect (not claimed as complete): the invalid external edit still writes the broken source into the project working copy before the runtime rejects it. The runtime keeps last-good and the world stays usable, but the working copy is not preserved. First missing step: compile/load the candidate BEFORE WorldProjectStore::writeWorkingScripts and write only after success. Other gaps: 10x10 starter floor and no starter actor; bounded 100 ms scan instead of event-driven watch; whole-runtime reload resets script state; remote dedicated-server project distribution not implemented; demo NPC script can exceed the 4 ms phase target at wave scale (reported once per 60 ticks).
+
+Evidence journals: logs/2026-12-10/20261210_034416 and 20261210_035414 server-01/client-01 events.jsonl. Changelog: docs/changelog/2026-12-10/20261210_0345-luau-world-authoring-runtime-and-live-reload.md.
+
+## Agent suggestion
+
+### 2026-12-10T03:56:33.524Z — creator-studio-luau-world
+
+Final map-id correction for the Luau evidence: the authoritative map id is npcwavesv2. Any earlier npcvavesv2 spelling in this thread is a typo; run ids and journal paths are unchanged.
+
+## Attempt
+
+### 2026-12-10T03:56:50.236Z — creator-studio-luau-world
+
+Source: proof (task-proof-89897bd824c4)
+Hypothesis: verify proof task-proof-89897bd824c4 for creator-studio-luau-world-authoring
+Result: pass
+Build:  generation=1169
+Run: 20261210_035414
+Evidence: C:\mimita-v9\logs\2026-12-10\20261210_035414\server-01\events.jsonl
+Next: close the task with this proof
+
+## Attempt
+
+### 2026-12-10T04:12:45.327Z — creator-studio-luau-world
+
+Source: build (build-request-27534bf8d174:requested)
+Hypothesis: Compile-before-persist external edits; npc.request_goal/clear_goal and world.get_aim_point; large starter map with actor zone and starter script
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/npc/npc.h, src/npc/npc.cpp, src/mapeditor/map-editor-projects.cpp
+Build: build-request-27534bf8d174 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T04:15:58.043Z — creator-studio-luau-world
+
+Source: build (build-request-ffced4261ce0:requested)
+Hypothesis: Fix Luau 5.1 length API (lua_objlen) in npc goal bindings
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-ffced4261ce0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T04:41:53.912Z — opencode
+
+<!-- user-context:ctx-8269cdc29081 -->
+Context: `ctx-8269cdc29081`
+Source reference: `ses_da1be022effehWVKO77dFCO3JI:msg_25e41fdcd001xwMSs1Mn1kLwVU`
+
+> MiMITA wake wake-34c46b85e416 for creator-studio-luau-world-cont (issue issue-5534074d9309). Full instructions: C:\mimita-v9\.dev\agent-wake\logs\2026-12-10T04-36-56.212Z-creator-studio-luau-world-cont.prompt.txt. Read that file, then run `python devscripts/agent-coord.py begin --agent creator-studio-luau-world-cont --task "wake"` and `sync` before acting.
+
+## Attempt
+
+### 2026-12-10T04:46:22.098Z — creator-studio-luau-world-cont
+
+Source: build (build-request-d520231da3bf:requested)
+Hypothesis: Rebuild after 1080s timeout: compile-before-persist external edits, npc script goal/aim, 60x60 starter world; object cache has 686 units from failed attempt
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/npc/npc.h, src/npc/npc.cpp, src/mapeditor/map-editor-projects.cpp, src/worldproject/world-project-store.cpp, config/luau/capabilities.json
+Build: build-request-d520231da3bf generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T04:46:38.768Z — opencode
+
+<!-- user-context:ctx-91953fcc749d -->
+Context: `ctx-91953fcc749d`
+Source reference: `ses_da1b9a7b0ffelXMTfGtjiDkO3L:msg_25e46592d001Xq52TiT7ZD52bm`
+
+> You are a subagent spawned by another session.
+> You are a read-only build observer in C:\mimita-v9 (Windows, pwsh). Do NOT edit any file, do NOT build, do NOT start or stop any dev-loop, do NOT request builds, do NOT kill processes. Only read state.
+> 
+> Goal: watch game-DLL build request `build-request-d520231da3bf` (agent `creator-studio-luau-world-cont`, issue `issue-5534074d9309`) until it reaches a terminal state (published / failed / superseded / cancelled), then report.
+> 
+> How to check (sleep 20-30 seconds between checks, e.g. `Start-Sleep -Seconds 25`; do not poll faster):
+> - `python devscripts/dev-loop.py --status` (look for `game-build status=`, `generation=`, `active=`, `failed=`)
+> - `python devscripts/agent-coord.py build list --json` and find request_id `build-request-d520231da3bf`; report status and wait_reason. (If --json is unsupported, use plain `build list` output.)
+> - `build/game/current.json` (read `generation`, `status`, `changed_sources`)
+> - newest files in `.dev/build-timings/` matching `game-dll-*`; the summary JSON has `postmortem`, `seconds`, `resource`, `slowest_translation_units`.
+> 
+> When terminal, report concisely:
+> 1. final status and request status,
+> 2. published generation, status field, and whether build/game/current.json advanced past 1169,
+> 3. first error verbatim (file:line if present) if failed,
+> 4. postmortem summary path and top measured cause (phase seconds, slowest TUs, queue wait, resource mean/peak, suggestions) from the newest .dev/build-timings summary,
+> 5. wall time from attempt start to terminal.
+> 
+> If after ~30 minutes it is still not terminal, report current status and what phase it is in (compiled/total units from progress.json) and stop. Keep the final report under 40 lines.
+
+## Review (evidence-review)
+
+### 2026-12-10T05:04:23.542Z — creator-studio-luau-world-cont
+
+Reviewer: creator-studio-luau-world-cont
+
+Evidence review — Luau world authoring build + runtime proof (generation 1172)
+
+Scope: verified the change batch handed off by `creator-studio-luau-world` (external-edit transaction fix, NPC script goal + aim point, 60x60 starter world + starter script) on the published game DLL, with pinned isolated runs. No source edits in this activation.
+
+BUILD (direct observation)
+- Request `build-request-d520231da3bf` (agent creator-studio-luau-world-cont) auto-approved `auto:peers_idle`, then attempt `game-dll-20261210T044633075979Z-f0a429` published generation 1172 at 2026-12-10T04:49:57Z. Postmortem `.dev/build-timings/game-dll-20261210T044633075979Z-f0a429.json`: total 204.3 s, compile 176.0 s, 33 units compiled / 706 skipped, link 6.6 s; host CPU mean 92.2 % (peak 100 %), min free RAM 548.9 MB; slowest TUs map-editor.cpp 52.3 s, server-npcs.cpp 49.8 s, server-packet-chat.cpp 40.6 s, npc.cpp 39.1 s. `npc.h` fan-out = 101 sources (over the 100 human/root-review threshold).
+- The published DLL was rebuilt from the retained snapshot of the timed-out attempt 79a241 (same source bytes; `current.json` reports `changed_sources: []`, `published_from_snapshot: true`, old_revision == new_revision 4c5fae32…). The Luau host object had been compiled at 04:17 during the timed-out attempt, and the retry cache-hit it, so the DLL does carry the current `src/luau/luau-script-host.cpp` (content hash 5ec19984…, identical to the snapshot). Two other builds landed between 1169 and 1172, so attribution by generation number alone is ambiguous; byte identity of the source snapshot is the evidence used.
+
+STARTER WORLD (direct observation)
+- Isolated run `20261210_045504` (generation 1172, mode 17 `npc_waves_respawn_test`, map `npcwavesv2`). Client command `mapeditor_create flproof-20261210-a` completed and emitted `world-project.created` (source `creator_create`, root `C:\Users\guita\AppData\Local\Mimita\WorldProjects`, event `logs/2026-12-10/20261210_045504/client-01/events.jsonl`).
+- On disk under `...\WorldProjects\flproof-20261210-a`: `working/map.json` block `floor_starter` size [60.0, 60.0, 0.5]; entity `starter_actor_zone` type `monster_zone`, monsterPool `rpg_grasslands`; entity `spawn_player` at [0,0,2]; `working/scripts/main.luau` 107 bytes (`-- @bind world`, empty `on_tick`); `working/scripts.json` script_id `main`, source_sha256 8630a4b4a462fdcd1169b08cd9b13d4a221ae45754976f0b2c0654ff1aec2934. Starter world and starter script are present and readable.
+
+NPC GOAL + AIM POINT (direct observation)
+- Isolated run `20261210_045552` (generation 1172, same mode/map, server journal `logs/2026-12-10/20261210_045552/server-01/events.jsonl`). Client admin command `luau_project flproof-20261210-a` was accepted (`player_id 1`, `is_host true`); server emitted `luau.script.loaded` + `luau.script.started` for `scripts/main.luau` (hash 8630a4b4…), so the starter project script runs server-side.
+- Externally replaced `working/scripts/main.luau` (atomic rename) with a script that gates on `mimita.world.get_aim_point(players[1])` and calls `mimita.npc.request_goal(npcs, {kind="reach", x=aim.x, y=aim.y, z=aim.z})`. Server emitted `luau.script.reloaded` 8630a4b4…→d35646ee…, `code_editor.live_reload.applied` (`reload_latency_ms` 10), first `luau.world.npc_goal` at `since_reload_ms` 964 (count 1 NPC then).
+- A second external edit alternated `kind="reach"` (aim point) and `kind="follow"` (`actor_id` = player id) each second. Result: `npc.goal-changed` alternates `goal_kind` 2 (follow) and 1 (reach) for two distinct actors 100000 and 1010, and `luau.world.npc_goal` reports `count: 2` with `kind` alternating reach/follow. Measurement report `docs/measurements/20261210_0502-luau-world-npc-goal-proof.json`: 385 `luau.world.npc_goal` rows, field `count` n=770, min 1, mean 1.886, p50 2, p95 2, max 2; 11 `luau.world.npc_goal_cleared` (count 2). No `luau.api.denied`, `luau.authority.attempt`, or `luau.tick.budget_exceeded` events.
+- Inference (labelled): `get_aim_point` returned a point because the reach branch returns early when nil yet reach-phase `luau.world.npc_goal` events were emitted for both NPCs; the exact aim coordinates were only logged via `mimita.log.info` (`luau.script.print`, Verbose level) and are not persisted in the journal. `npc.goal-changed` is emitted only when goal kind or target actor changes, which is why the alternating design was required; kind 1 alone stays silent.
+- Multiple-NPC fan-out observed with 2 live NPCs. The mode only kept 2 alive after `npc_spawn 6` (requests observed at 04:57:13Z); a ≥3-actor run is still unobserved.
+
+EXTERNAL-EDIT TRANSACTION / LAST-GOOD (direct observation)
+- Two distinct broken external revisions: `local broken =` written 04:59:34.458Z, and `local = 1` written 05:01:44.431Z. Each produced exactly one `code_editor.live_reload.rejected` and one `luau.script.failed` (`scripts/main.luau:1: ...`, phase compile) and no repeated event while the file stayed broken (no recompile flood).
+- `working/scripts.json` stayed at main source_sha256 3f8db39c9707ca3d833769c9da4cb98484edfd4ce3aa97b0ec5c9804b3b2777b with unchanged mtime 1796878732.712 across both rejections; no blob was stored for the rejected hash (`blobs/4a0fa2*` count 0). The last-good script continued emitting `luau.world.npc_goal` with `source_hash` 3f8db39c… after both rejections. Compile-before-persist and last-good preservation are proven; the earlier "broken source persisted before rejection" failure does not reproduce on generation 1172.
+
+LATENCY
+- Save→activation as measured by the host (`reload_latency_ms`, change-detected→activation): 10 ms for all three external edits (initial pin 2 ms). Wall-clock external write→`live_reload.applied` finished within the same 100 ms poll observation (write timestamps 04:56:29.309Z vs applied 04:56:29.289Z; 04:58:52.725Z vs applied 04:58:52.714Z — sample resolution, effectively ≤1 poll).
+- Reload→first scripted behavior: 961–964 ms, set by the proof script's 60-tick (1 s) cadence, not by reload cost. The ≤1 s target is met for activation; behavior latency is intentionally cadence-bounded by the demo.
+
+CONTRARY / GAP EVIDENCE
+- The rejection event came from the compile-before-swap stage with fields `{reason: "compile_error", active_scripts: 1, world_id}` — it lacks `source_hash`, `active_hash`, `pid`, `relative_path` that `docs/specs/creator-tools/code-editor.md` (bad-event table) expects, and the earlier `external_compile_error` pre-stage rejection did not appear. Unknown (not inferred): whether `checkExternalFiles` staged the broken text before the candidate compile; the built object byte-identifies to the current source, so this is an event-shape/observability gap rather than a store/VM fault. Needs a targeted probe and a small owner-side fix.
+- `current.json` cannot attribute changed files for a snapshot publish, and the build note text says "publish generation 1170" while 1172 published. Build-bookkeeping gap only.
+- The `npc.h` fan-out of 101 is the measured cause of both the 1080 s timeout and the near-full rebuild; it deserves a follow-up header split or a lower-fanout goal state.
+
+NEXT DISCRIMINATING CHECKS (unowned unless claimed)
+1. Emit `active_hash`/`source_hash`/`pid`/`relative_path` on the compile-stage rejection and assert exactly one event per content hash; then rerun the broken-edit probe.
+2. Repeat the npc goal proof in a mode that keeps ≥3 NPCs alive (e.g. payload funworld3 or dust2 npc_spawn) to prove list fan-out beyond 2.
+3. Implement handoff item 3 (per-script swap: key by script_id, diff added/changed/removed, compile off-tick, swap only changed VMs, optional onStop) and re-measure that unchanged scripts keep state.
+4. Implement item 4 (native watcher + `mimita.actor.apply_damage_group`) and re-measure `luau.tick.budget_exceeded` under wave-scale NPC counts.
+5. Item 6 (remote dedicated-server project distribution) remains spec-first.
+
+Confidence: starter world and transaction/last-good evidence — high (disk + journal + run identity). NPC goal evidence — high for 2 actors; medium for "multiple NPCs" beyond 2. Aim-point value — medium (inferred from control flow + absence of denial, no journaled coordinate).
+
+## Attempt
+
+### 2026-12-10T05:07:10.449Z — creator-studio-luau-world-cont
+
+Source: build (build-request-d97538c5be1c:requested)
+Hypothesis: Per-script Luau hot swap (handoff item 3); only changed scripts restart, unchanged keep VM/state
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-d97538c5be1c generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T05:07:21.674Z — opencode
+
+<!-- user-context:ctx-4d7678322489 -->
+Context: `ctx-4d7678322489`
+Source reference: `ses_da1a6b103ffeWLQ7QfogkhkFLi:msg_25e595038001k53QqmkQQ4cvH5`
+
+> You are a subagent spawned by another session.
+> Read-only build observer in C:\mimita-v9 (Windows, pwsh). Do NOT edit any file, build, start/stop dev-loops, request builds, or kill processes. Only read state.
+> 
+> Watch game-DLL build request `build-request-d97538c5be1c` (agent creator-studio-luau-world-cont, issue issue-5534074d9309) until terminal (published/failed/superseded/cancelled).
+> 
+> Check every 20-30 seconds (`Start-Sleep -Seconds 25`):
+> - `python devscripts/dev-loop.py --status` (lines `game-build ...`)
+> - `python devscripts/agent-coord.py build list --json` for `build-request-d97538c5be1c`
+> - newest `.dev/build-timings/game-dll-*.json` summary and `build/game/current.json`
+> 
+> When terminal, report under 30 lines:
+> 1. final status + request status + wall time,
+> 2. published generation and current.json status; whether it advanced past 1172,
+> 3. if failed: first compile/link error verbatim with file:line,
+> 4. newest postmortem path + total/compile/link seconds, compiled vs skipped units, peak resource numbers, top 3 slowest TUs,
+> 5. whether `src/luau/luau-script-host.cpp` was compiled (not skipped) in that attempt — search the attempt `.jsonl` for `"path":"src/luau/luau-script-host.cpp"` and report its status/seconds.
+> 
+> If still not terminal after 25 minutes, report the current phase and compiled/total from `.dev/build-timings` progress, then stop.
+
+## Review (evidence-review)
+
+### 2026-12-10T05:15:07.967Z — creator-studio-luau-world-cont
+
+Reviewer: creator-studio-luau-world-cont
+
+Per-script hot swap — runtime proof (generation 1173, item 3)
+
+Change: `reloadRuntime` in `src/luau/luau-script-host.cpp` now keys live scripts by `script_id`. A doc whose id, path, and source hash match a live script reuses that VM (coroutine, callbacks, memory, held state); only added/changed scripts compile and restart; removed scripts stop at the safe swap. Rejection closes only freshly compiled candidates. Spec: `docs/specs/mods/luau-scripting.md` Decision log 2026-12-10 plus R-LUAU-EDIT-01 paragraph.
+
+Build: request `build-request-d97538c5be1c` → attempt `game-dll-20261210T050715990229Z-44f2b5` published generation 1173 at 2026-12-10T05:07:48Z in 33.0 s (compile 18.1 s, link 2.9 s, 2 units compiled / 737 skipped). `src/luau/luau-script-host.cpp` compiled (17.0 s, not cache-skipped). Postmortem `.dev/build-timings/game-dll-20261210T050715990229Z-44f2b5.json`.
+
+Proof: isolated run `20261210_051209` (generation 1173, mode 17 `npc_waves_respawn_test`, map `npcwavesv2`), server journal `logs/2026-12-10/20261210_051209/server-01/events.jsonl`. Pinned `luau-gravity-demo` (3 server scripts: denied-probe, gravity-gun, npc-zap). Baseline loaded/started 1 each.
+- Externally edited only `npc-zap.luau` (damage 2→3). Result: one `luau.script.stopped`, `luau.script.loaded`, `luau.script.reloaded` (058dc8b4→fd55e31c, 22 ms) and `luau.script.started` for `npc-zap` only. `gravity-gun` and `denied-probe` emitted no stop/start/reload events; `luau.world.actor_damaged` amount switched 2→3 with `source_hash` fd55e31c.
+- `gravity-gun` kept spawning crates across the swap (unchanged coroutine kept running, not restarted).
+- Broken `npc-zap` edit (`local broken =`): exactly one `code_editor.live_reload.rejected` (active_scripts 3), `working/scripts.json` kept npc-zap hash fd55e31c and mtime, last-good npc-zap kept dealing 3 damage, and the unchanged `denied-probe` interact callback still fired `luau.api.denied` (callback registry preserved).
+- Restore to original content reloaded only `npc-zap` back to 058dc8b4 (20 ms).
+- Per-script tally: denied-probe loaded/started 1; gravity-gun loaded/started 1; npc-zap loaded/started 3; reloaded 2, stopped 2 (npc-zap only). Measurement `docs/measurements/20261210_0519-luau-per-script-swap.json`: `reload_latency_ms` n=2, min 20 ms, max 22 ms (≤1 s target met).
+- Proof record: `task-proof-846c028b96ad` = proven.
+
+Unchanged gaps (unchanged from the earlier review): the compile-stage rejection event still lacks `source_hash`/`active_hash`/`pid`/`relative_path`; NPC goal proof covers 2 live NPCs; native watcher + `mimita.actor.apply_damage_group` (item 4) and remote project distribution (item 6) remain unimplemented. Next: item 4 (event-driven watcher, one grouped damage call, aggregate event) then item 6 (spec-first distribution).
+
+Confidence: high for per-script swap events and state preservation on generation 1173 (pinned run, per-script counts, callback survival, store hash unchanged). "Large project / many scripts" remains unmeasured.

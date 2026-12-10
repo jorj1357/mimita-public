@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "id": "rocket_screenshot_visual_set_v1",
+  "description": "Framebuffer visual set for the RL acceptance items. The car waits beside the kicked ball so the 10-tick trail is read at full sample count; a freecam keeps the old view while the car rotates 90 degrees for the wheel side; ball cam plus a 2.2 m approach exposes the near-ball extra pitch without driving into the ball. Each capture is a real framebuffer read at a tick with an identity sidecar.",
+  "launch": {
+    "launch_mode": 73,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "ball",
+      "wait_for_event": "arena.ball.spawned",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 0.5
+    }
+  ],
+  "steps": [
+    {
+      "id": "trail-pose",
+      "command": "va_pose",
+      "args": ["30", "0", "1", "0", "0", "0"],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "trail-wait",
+      "wait_seconds": 2.0
+    },
+    {
+      "id": "trail-capture",
+      "command": "screenshot_at_tick",
+      "args": ["now", "ball-trail"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "freecam-on",
+      "command": "freecam",
+      "args": ["1"],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "side-pose",
+      "command": "va_pose",
+      "args": ["32", "0", "1", "90", "0", "0"],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "side-capture",
+      "command": "screenshot_at_tick",
+      "args": ["now", "wheels-side"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "freecam-off",
+      "command": "freecam",
+      "args": ["0"],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "ballcam-on",
+      "command": "vehicle_ballcam",
+      "args": ["local", "on"],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "ball-reset",
+      "command": "va_ball_reset",
+      "delay_ms_after": 300
+    },
+    {
+      "id": "near-pose",
+      "command": "va_pose",
+      "args": ["-2.2", "0", "1", "0", "0", "0"],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "near-capture",
+      "command": "screenshot_at_tick",
+      "args": ["now", "ballcam-near"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ballcam-off",
+      "command": "vehicle_ballcam",
+      "args": ["local", "off"],
+      "delay_ms_after": 100
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "agent.screenshot.captured"
+    },
+    {
+      "type": "event_present",
+      "event": "arena.ball.trail"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "The moving-ball capture shows the 10-tick fading trail; the freecam side pose shows the front/rear hubs outside the body; the ball-cam 2.2 m approach shows the extra downward pitch with the car still in the lower frame. All captures are framebuffer PNGs with sidecars, not desktop copies."
+}

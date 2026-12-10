@@ -209,6 +209,11 @@ public:
     NpcStateMachine stateMachine;
     // Goal -> navigation -> movement pipeline (cached local route).
     NpcNavigator navigator;
+    // Optional authored goal from a world script. The shared update decrements
+    // this counter and uses the goal until it reaches zero, then resumes the
+    // behavior owner's normal goal selection.
+    NpcGoal scriptGoal;
+    int scriptGoalTicks = 0;
     // Capability-aware traversal chosen from the navigator's waypoint info.
     NpcTraversalExecutor traversal;
     // The shared movement executor this actor ran last tick (resolved from the
@@ -400,6 +405,10 @@ public:
     void destroySelected(const std::vector<std::uint32_t>& ids);
     void destroyAll();
     void update(const World& world, Player& player, float dt, const InputFrame& frame);
+    // Authored goal request from a script/owner. Bounded by ticks; the shared
+    // executor still owns steering, pathing, and physics.
+    bool requestGoal(std::uint32_t npcId, const NpcGoal& goal, int ticks);
+    void clearGoal(std::uint32_t npcId);
     // Server hook: simulate a single NPC against a specific player target so
     // each online NPC can target its own nearest live player (instead of a
     // single shared mirror). Advances that NPC's AI, movement, and firing.

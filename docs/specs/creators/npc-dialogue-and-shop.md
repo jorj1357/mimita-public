@@ -160,6 +160,29 @@ pickup, disconnect, and reconnect.
 - Diagnostics MUST NOT log passwords, tokens, or private inventory attributes
   beyond safe counts.
 
+**`R-ITEM-DROP-01` — one-copy session drop and touch pickup** (profile owner +
+physical entity owner)
+- Dropping removes exactly one copy from the server session profile and creates
+  exactly one physical world entity at the release position in the same
+  transaction. A failed spawn rolls the profile change back.
+- The world entity is replicated through the existing physical-entity owner; no
+  second item-entity network owner is created. A recapture delay prevents an
+  instant same-frame re-pickup.
+- Pickup is server range-checked (1.6 m), requires an active living player, adds
+  exactly one copy, removes the entity, and broadcasts the accepted revision.
+  Drops despawn after 60 s or on world reset.
+- Gameplay Backspace edge drops the held weapon when no gameplay window,
+  terminal, or chat owns input. The edge logs `rpg.backspace.drop.requested`
+  with the held item id, then the normal `item_drop` transaction decides.
+- Good: `rpg.item.dropped` with `instance_id`, `network_id`, `item_id`, player,
+  position, revision; client `physical_entity.mirror_spawned`; `rpg.item.picked_up`
+  with the same instance; `rpg.profile.sync.applied` for the new revision;
+  `rpg.backspace.drop.requested` before a Backspace drop.
+- Bad: `rpg.item.duplicate_detected`; a drop or pickup that leaves the copy in
+  both places or in neither; a pickup accepted from outside range; a drop that
+  survives a world reset.
+- Evidence: `issue-f671d8d149fd`, scenario `rpg_item_drop_pickup_v1`.
+
 ## Behavior
 
 ### Interact to talk or open a shop
@@ -319,5 +342,16 @@ unapproved shared/downloaded scripts remain disabled.
   world entity with a configured despawn, and pickup is the same idempotent
   profile transaction. Rationale: one economy authority, no upload-rejection
   blind spot, no duplicate or lost items. Context `ctx-85f3a299ec15`, issue
+  `issue-f671d8d149fd`.
+- 2026-12-09 — Drop/pickup mechanism chosen for the RPG slice: the client sends
+  `item_drop <item_id>` through the existing `PACKET_SERVER_COMMAND` owner; the
+  server removes one profile copy, spawns one physical entity through
+  `PhysicalEntitySystem`, replicates it with the existing spawn/despawn events,
+  and auto-picks-up when an active living player is within 1.6 m after a 1.5 s
+  recapture delay. Rejected: a new drop/pickup packet pair (duplicate owner and
+  registry churn) and client-local drops (two item authorities). Rationale:
+  smallest correct transaction on existing owners and one copy at all times.
+  Falsifiable check: `rpg_item_drop_pickup_v1` shows drop, client mirror spawn,
+  pickup, and profile sync with no duplicate event. Context `ctx-e762f4bc77fc`,
   `issue-f671d8d149fd`.
 

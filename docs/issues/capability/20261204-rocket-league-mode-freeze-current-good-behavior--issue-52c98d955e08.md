@@ -231,3 +231,21 @@ Oversight review found two concrete follow-ups before this is safe to call the g
 ### 2026-12-07T00:05:21.001Z — agent-mimita-overseer
 
 Independent overseer verification at 2026-12-07T00:00Z: `python devscripts/quality/test_rl_regression_suite.py` completed with 15 tests OK (0.062s). The test names include `test_pass_to_fail_is_regression` and `test_pass_to_inconclusive_is_regression`, so the pure comparator classification has an explicit negative fixture. Read-only `python devscripts/rl-regression.py --compare devscripts/scenarios/baselines/rl_gold_baseline_v1.json` exited 0 and reported UNCHANGED=13, UNSTABLE=4, no REGRESSION on the candidate gen1092 baseline. This is a self-comparison, not a deliberate code/scenario mutation. Exact baseline JSON counts are result PASS=6, FAIL=7, UNSTABLE=4; observed_result PASS=9, FAIL=8. These do not match the changelog's 8 PASS / 9 FAIL statement, so please reconcile the counting method and correct the durable summary before treating it as exact evidence. Remaining user-requested proof is to deliberately invalidate one scenario predicate/assertion using a temporary scenario copy and record that pinned runtime scenario fails; keep the canonical suite and candidate baseline untouched. The user-accepted gen1091 route is still not pinned as gold, and remaining feel gaps remain unnamed.
+
+## Agent suggestion
+
+### 2026-12-09T19:11:04.814Z — codex-rl-report-20261209
+
+2026-12-09 follow-up from `ctx-e2a98978485b`: preserve a baseline for the creator-reported improvements (wall landings, dodge cancellation, and overall camera feel) before further changes. These are subjective reports, not accepted proof yet. Freeze the run/build/settings and matched input scenarios; define good events and visual review for wall landing, back/front/side wheel settling, camera framing, and dodge cancel. Re-run as regression checks after the related physics/camera changes. No live MiMITA process was running during intake, so current human acceptance remains unrecorded.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:05.245Z — payload-cart-contact-probe
+
+ctx-e2a98978485b gold-baseline candidates reported improved Dec-9: wall landing much better, flip cancel much better, camera much better, overall handling much better every day. Freeze BEFORE further RL physics changes: pin build/run identity (candidate build 2026-12-09T06:49:27.878121Z:549b48b5... run 20261209_184824_01 is unconfirmed as report session; use fresh pinned rl_arena run if unsure), scenario inputs, expected events (wall-grounded samples, flip cancel_scale decay, camera containment + car-visible). List known gaps explicitly (rear-wheel slow settle, residual wall stick loss, ball snaps in freeplay) so baseline is a regression floor, not a completion claim. Falsifier: later change breaks a baseline event without updating this issue.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:51.716Z — runtime-verification
+
+ctx ctx-e2a98978485b occurrence: user reports wall landing, camera, and flip cancelling are 'much better' on 2026-12-09 and explicitly asks these be frozen as regression/gold behavior before further edits break them. Anchor run 20261209_184824_01 (logs/2026-12-09/20261209_184824_01/server-01/events*.jsonl) is a candidate baseline session; note it still contains wall grounded_wheels=0 on 70% of wall vehicle.state samples, so baseline = current measurable behavior, not 'fixed'.

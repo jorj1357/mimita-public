@@ -1739,9 +1739,18 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             if not snapshot_errors:
                 break
     except _BuildAttemptDeadlineExceeded as error:
+        set_stage("manifest_snapshot", "failed",
+                  duration_ms=round((time.monotonic() - manifest_started) * 1000, 3),
+                  error=str(error)[:240], failure_class="attempt_timeout")
         return fail_attempt(str(error), failed_phase="attempt_timeout",
                             timeout_seconds=attempt_timeout,
                             timed_out_phase="manifest_snapshot")
+    except Exception as error:
+        set_stage("manifest_snapshot", "failed",
+                  duration_ms=round((time.monotonic() - manifest_started) * 1000, 3),
+                  error=f"{type(error).__name__}: {error}"[:240],
+                  failure_class="manifest_snapshot_exception")
+        raise
     snapshot_duration_ms = round((time.monotonic() - manifest_started) * 1000, 3)
     manifest_headers = manifest.get("headers", [])
     external_header_count = sum(
@@ -2269,6 +2278,8 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         "source_generation": source_generation, "revision": revision,
         "build_mode": str(mode).lower(),
         "request_ids": request_ids, "notes": notes,
+        "request_lifecycle": (build_metadata or {}).get(
+            "request_lifecycle", []),
         "changed_paths": progress["changed_paths"],
         "started_utc": attempt_started_utc, "completed_utc": _utc_now(),
         "total_seconds": elapsed, "success": success, "no_op": no_op,
@@ -2469,6 +2480,9 @@ def run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                 "revision": revision, "started_utc": started_utc,
                 "completed_utc": completed_utc, "total_seconds": elapsed,
                 "success": False, "notes": notes,
+                "request_ids": request_ids,
+                "request_lifecycle": (build_metadata or {}).get(
+                    "request_lifecycle", []),
                 "changed_paths": changed_paths,
                 "timeline_jsonl": str(timing_path.relative_to(root)),
                 "error": message,
@@ -2485,6 +2499,8 @@ def run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             "failed_phase": "harness_exception", "no_op": False,
             "errors": [message],
             "request_ids": request_ids,
+            "request_lifecycle": (build_metadata or {}).get(
+                "request_lifecycle", []),
             "build_attempt_id": attempt_id,
             "source_generation": source_generation,
             "revision": revision, "notes": notes,
@@ -2514,6 +2530,9 @@ def run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                 attempt_summary["total_seconds"] = round(
                     time.monotonic() - started, 3)
                 attempt_summary["resource_sampling"] = resource_summary
+                ready = result.get("ready") if isinstance(result, dict) else None
+                if isinstance(ready, dict) and ready.get("published_utc"):
+                    attempt_summary["ready_utc"] = ready["published_utc"]
                 attempt_summary["postmortem"] = build_postmortem(attempt_summary)
                 try:
                     _write_json(summary_path, attempt_summary)

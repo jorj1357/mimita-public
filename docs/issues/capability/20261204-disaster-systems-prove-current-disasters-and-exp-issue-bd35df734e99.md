@@ -17,3 +17,9 @@
 > 
 > and for fun genreally
 
+
+## Agent suggestion
+
+### 2026-12-09T20:35:52.794Z — payload-cart-contact-probe
+
+Repeated request noted 2026-12-09 (ctx-d8ed21e965d6): user asks to strengthen the shared physical-entity system via Rocket League work first (compare vs RocketSim/Bullet, remove vehicle special cases) SO a GMod-style gravity gun becomes possible later; explicit sequencing: RL now, grav gun later. Grav-gun prerequisites from RL audit: stable dynamic-vs-static/dynamic contact in PhysicalEntity (persistent manifold, warm start, sleep incl. angular), generic grab constraint/force application to any physical entity, authoritative server contact events. Do not build grav gun on vehicle-only paths. Owner: unassigned; sequence after RL solver slices in issue-76c1a6c2ff82.

@@ -120,3 +120,238 @@ Implemented in this session: gui.py now preserves its one-second Tk refresh/cont
 ### 2026-12-08T17:54:08.957Z — dashboard-cpu-budget
 
 New user direction: cap the dashboard's entire process at at most 1% whole-host CPU, queue pending dashboard work, and delete the oldest queued events when full. Proposed safe boundary: use a Windows Job Object hard cap (CpuRate=100 = 1% aggregate processor capacity) for the dashboard process; if applying it fails, fail closed rather than run uncapped. Keep commands and canonical run journals lossless. Use a bounded queue only for ephemeral dashboard diagnostics and latest-only status refresh intent; when diagnostics overflow, discard oldest diagnostic records and report the dropped count. The UI may respond more slowly under a hard cap; status refreshes coalesce so only the newest is useful. This supersedes the earlier soft two-second sampling hypothesis and needs an explicit spec decision.
+
+## Agent suggestion
+
+### 2026-12-08T18:09:17.720Z — dashboard-cpu-budget
+
+Implementation evidence (2026-12-08): added R-DASHBOARD-CPU-01 and config/dev-loop/dashboard-resource-policy.json; gui.py applies a Windows Job Object hard cap capped at 1.0% whole-host CPU, retains FIFO user controls, coalesces status-refresh intent, and drops oldest in-memory dashboard diagnostics on overflow while reporting the count. Canonical runtime journals are explicitly excluded. Static validation passed: py_compile, policy JSON parse, targeted diff check, changelog validation. Runtime evidence is unknown: --ensure-dashboard returned PID 7152 but the shell could not inspect that PID, and the visible dashboard log had no new dashboard.cpu_cap.applied; no before/after CPU sample was collected. Next step: verify the actual dashboard PID and cap event, then capture matched CPU and responsiveness evidence. Do not mark the <=1% runtime target proven yet.
+
+## Agent suggestion
+
+### 2026-12-08T18:11:43.940Z — dashboard-cpu-budget
+
+Direct process-level hard-cap sample: a busy Python process assigned to a 1.0% Job Object hard cap on a 12-logical-CPU host used 0.6406 CPU seconds / 5.166 wall seconds = 1.0335% whole-host, and a second 30.295-second sample used 3.7812 CPU seconds = 1.0401% whole-host. The Job Object was installed successfully, but measured use is consistently about 4% above the nominal setting in these short samples. Therefore set the default cap to 0.9% to leave scheduler/measurement margin while keeping the allowed maximum at 1.0%; remeasure before calling the target proven. These are direct isolated-process measurements, not a live dashboard sample.
+
+## Agent suggestion
+
+### 2026-12-08T18:14:18.239Z — dashboard-cpu-budget
+
+Follow-up process measurement, 2026-12-08: using the same isolated busy Python process and Windows Job Object helper on a 12-logical-CPU host, a 0.9% setting measured 0.8984% whole-host over 30.0 seconds (3.2344 CPU seconds / 30.0 wall seconds). The 1.0% setting measured 1.0401% over 30.295 seconds, so the configured default is now 0.9% while the hard maximum remains 1.0%. This verifies the Job Object API and demonstrates headroom in an isolated process; the live dashboard PID, dashboard.cpu_cap.applied event, five-minute CPU average, and interactive responsiveness under the cap remain unverified.
+
+## Agent suggestion
+
+### 2026-12-09T01:39:35.408Z — dashboard-resource-regression
+
+User adds current acceptance: open/restored dashboard for immediate use; regression must measure live process at <=100 MB RAM and <=2% whole-host CPU, preserve all controls with a very long FIFO queue, and keep oldest-event eviction confined to expendable diagnostics. Current rule R-DASHBOARD-CPU-01 caps at 0.9% and preserves FIFO commands, but there is no live dashboard RAM budget proof or resource regression harness. Add a bounded, repeatable live process measurement and verify queue/control functionality; do not claim runtime proof from the isolated cap experiment.
+
+## Agent suggestion
+
+### 2026-12-09T01:46:16.512Z — dashboard-resource-regression
+
+2026-12-09 follow-up: added devscripts/quality/dashboard-resource-regression.py, a read-only 300-second Windows sampler that fails above 2% mean whole-host CPU or 100 MiB peak working set/private bytes, plus test_dashboard_resource_budget.py. Verified 3 resource/queue tests and 7 existing dashboard build-state tests pass; py_compile passes. Queue coverage drains 20,000 FIFO user controls without loss and confirms oldest eviction only for bounded dashboard diagnostics. python devscripts/dev-loop.py --ensure-dashboard returned equired=true pid=6460; the desktop inventory still shows dashboard PID 264270 minimized and shell cannot inspect that desktop process, so visibility and live 5-minute resource proof remain unknown. Next step: run the sampler against the visible root dashboard PID; do not close the issue as runtime-proven yet.
+
+## Agent suggestion
+
+### 2026-12-09T05:49:45.379Z — dashboard-resource-recovery
+
+User changes the requested dashboard ceiling to <=5% whole-host CPU and <=200 MiB RAM. Decision: set the Windows Job Object CPU hard cap to 4.5% by default (maximum configurable 5.0%) to leave headroom from the measured ~4% control/sample discrepancy at 1%; set an OS per-process private-commit ceiling of 200 MiB and regressions on both private bytes and working set. Keep lossless FIFO controls and diagnostics-only oldest-event eviction. Verify live 5-minute CPU/RAM plus visible controls before calling runtime proven.
+
+## Agent suggestion
+
+### 2026-12-09T05:59:17.018Z — dashboard-resource-recovery
+
+Observed during the live dashboard review: it is visible and updates, and the More panel opened. The read-only 10s Windows sampler could not attach to the GUI PID (checkout lock PID 3836; sampler reported exited/unavailable), so no current CPU/RAM sample is proven. Existing dashboard log samples (PID 26128, 2026-12-09T05:09:46Z–05:10:01Z) record status_provider ~592–606 ms, game_dll_progress ~6–2367 ms, host_resource_sample ~575–590 ms, plus UI stages such as game_queue_panel ~1379 ms; several stages show low thread CPU relative to wall time, suggesting I/O/wait and redraw latency. Inference: a CPU hard cap is unlikely to fix perceived slowness and can worsen it. Proposed next step: make redraws dirty-state/incremental, cache suite/journal-derived panels between changes, retain one coalesced background status read, and separately prove idle mean CPU and measured memory. Keep 1 MiB as an infeasible literal for Python/Tk; do not claim a natural low-RAM result without a sample.
+
+## Agent suggestion
+
+### 2026-12-09T23:15:11.710Z — dashboard-cpu-investigation
+
+Evidence update, 2026-12-09 approx 23:13 UTC. Direct Task Manager Processes snapshot: dashboard child row 8.2% CPU and 101.6 MB; enclosing Python (3) group 8.9% CPU/140.7 MB; host 73% CPU and 91% memory; host has 12 logical CPUs. This is a point snapshot (duration not captured), not a mean. The dashboard PID from .dev/dev-loop-dashboard.lock is 8504, but dashboard-resource-regression.py --pid 8504 --seconds 10 --interval 1 returned exited or cannot be sampled, so PID/sample identity is unresolved. Source path: gui.py refresh() runs every 1s; it applies/renders checkout, runtime and coordination rows, and requests status/process work. The status worker is coalesced to >=2s and measures status_provider, _game_dll_progress, _host_resource_snapshot, and _game_dll_queue_view; process scan also has a 2s gate. Queue panel unchanged-snapshot rendering is cached. This is the likely repeated-work path, but no current stage CPU attribution was available. Existing dashboard logs are stale (dev-loop-dashboard.log last written 2026-12-09 00:10 UTC), so historical slow stages cannot prove today's cause. Next diagnostic: expose current thread_cpu_ms stage aggregates in a bounded live file/journal and compare dashboard expanded versus collapsed panels, then reduce the highest CPU stage.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:24:57.772Z — dashboard-idle-cpu
+
+Message: `msg-93e9915d7b3d` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:24:59.119Z — dashboard-idle-cpu
+
+Message: `msg-af413471c0b2` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:00.425Z — dashboard-idle-cpu
+
+Message: `msg-7806bf475d8c` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:01.550Z — dashboard-idle-cpu
+
+Message: `msg-438df127dd66` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:02.787Z — dashboard-idle-cpu
+
+Message: `msg-2a7df8c13c99` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:04.249Z — dashboard-idle-cpu
+
+Message: `msg-3d808a58cbee` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:05.526Z — dashboard-idle-cpu
+
+Message: `msg-853eb8d1f6bb` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:06.793Z — dashboard-idle-cpu
+
+Message: `msg-03552f884523` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:08.221Z — dashboard-idle-cpu
+
+Message: `msg-1dbaa54a4f03` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:09.577Z — dashboard-idle-cpu
+
+Message: `msg-b1ebbe87dde2` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T01:25:10.982Z — dashboard-idle-cpu
+
+Message: `msg-e702e26789af` (question)
+
+Subject: Cross-agent ownership signal
+
+I am investigating idle dashboard CPU and need to change refresh scheduling in devscripts/dev_loop/gui.py. Your coordination activity lists this path. Are you actively editing it now, and what sections do you own? I plan only an idle cadence optimization plus diagnostics; please flag any overlap.
+
+Sender: dashboard-idle-cpu
+Paths: devscripts/dev_loop/gui.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## User context
+
+### 2026-12-10T01:30:36.326Z — dashboard-idle-cpu
+
+<!-- user-context:ctx-5ca8525b8899 -->
+Context: `ctx-5ca8525b8899`
+Source reference: `workmode:dashboard-idle-cpu-followup-2026-12-10`
+
+> how to makeit  go down like as littel aspossible
+
+## Agent suggestion
+
+### 2026-12-10T01:32:44.822Z — dashboard-idle-cpu
+
+Proposal and falsifiable hypothesis: the 1-second UI refresh plus a fixed 2-second expensive status read continues work while nothing is changing. Adopt adaptive natural cadence: 1-second UI/2-second status after recent input, while a build or control is active; 5-second UI/15-second status and process scan when idle. Tk still handles clicks/keys immediately; user interaction wakes an immediate refresh, controls stay FIFO, and status reads remain coalesced/off-thread. This trades idle display freshness (up to 15s) for lower CPU; active build progress remains on the 1-second UI/2-second status path. Evidence from the prior live snapshot was 8.2% dashboard CPU/101.6 MB in one point sample with host at 73% CPU/91% RAM; not a sustained baseline. Existing logs are stale and no stage attribution was available, so this is a testable reduction hypothesis, not a proven bottleneck attribution. Context ctx-5ca8525b8899. Acceptance: five-minute idle whole-host CPU mean <=1%, memory counters <=200 MiB, active build status updates within 2.5s once detected, clicks update pending state immediately, and commands remain FIFO/lossless.
+
+## Agent suggestion
+
+### 2026-12-10T01:46:13.249Z — dashboard-idle-cpu
+
+Measured cause and change (2026-12-10): the UI refresh called _latest_suite_status() and _latest_suite_events() unconditionally every second. The latter sorted and tailed 245 logs/*/*/dev-loop/events.jsonl journals. Five same-process probes (PID 27700, role: helper microbenchmark, 12 logical CPUs, 2026-12-10T01:45:52.634Z–01:45:53.406Z) averaged 0.146875 process CPU-seconds per suite evidence scan (per-sample wall 0.125–0.169 s). Repeated at 1 Hz that stage alone would use ~1.224% whole-host CPU; at the new idle 30-second cadence it is estimated at ~0.041%, or ~0.245% at the active 5-second cadence. These are projections for that helper only, not an after sample of the dashboard. I cached suite evidence and instrumented that stage; the dashboard now uses 5-second idle UI refresh, 15-second idle status/process reads, and 30-second suite-log scans, waking immediately to a 1-second UI/2-second status cadence after input or active work. Five focused resource tests pass and gui.py compiles. Live CPU after reload remains unknown: lock PID 8504 is gone and the dev-loop process inventory cannot identify the visible window, so I did not risk a duplicate launch. I sent a cross-agent signal about gui.py ownership; no reply arrived during the short wait, and no conflicting edit lease existed when I took the lease. Next proof is a fresh five-minute dashboard sample after an identified safe restart, plus button and active-suite checks.

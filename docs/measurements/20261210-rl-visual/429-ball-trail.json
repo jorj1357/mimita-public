@@ -1,0 +1,55 @@
+{
+  "backend": "framebuffer",
+  "build_id": "2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610",
+  "camera": {
+    "fov": 110.0,
+    "front": [
+      0.9924935698509216,
+      -0.019173478707671165,
+      -0.12078529596328735
+    ],
+    "pitch": -6.937425136566162,
+    "position": [
+      28.976890563964844,
+      -0.04526357725262642,
+      1.335937261581421
+    ],
+    "yaw": -1.106730341911316
+  },
+  "captured_tick": 429,
+  "error": "",
+  "framebuffer": {
+    "non_black_pixels": 786390,
+    "total_pixels": 786432
+  },
+  "headless": false,
+  "instance_id": "client-01",
+  "journal_path": "",
+  "launch_id": "2026-12-10T02:57:52.911Z",
+  "pid": 23640,
+  "player": {
+    "health": 100,
+    "position": [
+      31.152589797973633,
+      -0.0849946066737175,
+      0.6902931928634644
+    ],
+    "seated_vehicle_id": 2,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "png": "logs\\screenshots\\429-ball-trail.png",
+  "png_sha256": "e3a93cf93f01b813f5e33590fdaf8e8266f5eb61a031631b707b66dc49d68b55",
+  "requested_tick": -1,
+  "result": "captured",
+  "run_id": "",
+  "schema_version": 1,
+  "ui_visible": true,
+  "viewport": {
+    "height": 768,
+    "width": 1024
+  }
+}

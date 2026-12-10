@@ -11,7 +11,8 @@
 
 namespace MimitaNet {
 
-bool mpRequestShopPurchase(MultiplayerContext& ctx, const std::string& offerId)
+bool mpRequestShopPurchase(MultiplayerContext& ctx, const std::string& offerId,
+                           uint32_t requestIdOverride)
 {
     if (!ctx.active || ctx.localPlayerId == 0 || offerId.empty())
         return false;
@@ -19,9 +20,16 @@ bool mpRequestShopPurchase(MultiplayerContext& ctx, const std::string& offerId)
     packet.header.type = PACKET_SHOP_REQUEST;
     packet.header.tick = ctx.tick;
     packet.header.playerId = ctx.localPlayerId;
-    packet.requestId = ctx.nextShopRequestId++;
-    if (packet.requestId == 0)
+    if (requestIdOverride != 0)
+    {
+        packet.requestId = requestIdOverride;
+    }
+    else
+    {
         packet.requestId = ctx.nextShopRequestId++;
+        if (packet.requestId == 0)
+            packet.requestId = ctx.nextShopRequestId++;
+    }
     std::snprintf(packet.offerId, sizeof(packet.offerId), "%s", offerId.c_str());
     if (!mpSendPacket(ctx, &packet, sizeof(packet)))
         return false;

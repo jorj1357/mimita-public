@@ -1,0 +1,15 @@
+{
+  // R-RL-BALL-TRAIL-01: always-on arena-ball trail. Creator-approved
+  // 2026-12-09: 10 physics ticks at 120 Hz, alpha 0.5 at the newest sample
+  // fading to 0.0 at the oldest. Edit and reload live; no rebuild.
+  "enabled": true,
+  // "ticks": 10,
+  // "ticks": 99,
+  "ticks": 5,
+  // "alphaStart": 0.1,
+  "alphaStart": 0.5,
+  "alphaEnd": 0.0,
+  "radiusM": 0.7
+  // "radiusM": 1.0
+  // "radiusM": 0.25
+}

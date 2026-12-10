@@ -25,6 +25,8 @@
 #include "config/networking-config.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
+#include "luau/luau-script-host.h"
+#include "worldproject/world-project-store.h"
 #include "map/map-catalog.h"
 #include "network/community-server-config.h"
 #include "gamemode/gamemode.h"
@@ -38,6 +40,8 @@
 #include "physics/physical-entity.h"
 #include "vehicles/vehicle-system.h"
 #include "vehicles/vehicle-test-driver.h"
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include "devtools/scenario-server-playback.h"
 #include "devtools/scenario-server-recorder.h"
 
@@ -47,6 +51,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <random>
 #include <cmath>
 #include <limits>
@@ -100,6 +105,86 @@ bool devLoopbackSuperadminPasswordMatches(SOCKET sock,
 bool isDevSuperadminCommand(const std::string& command)
 {
     return command == "adminadmin" || command.rfind("adminadmin ", 0) == 0;
+}
+
+// R-ADMIN-AUTH-01: server-owned admin password authority. The launch env
+// override wins over the committed (disabled-by-default) config file. The
+// loopback dev gate is evaluated by devLoopbackSuperadminPasswordMatches.
+struct ServerAdminPasswordAuthority
+{
+    bool enabled = false;
+    std::string password;
+    std::string source;
+};
+
+ServerAdminPasswordAuthority readServerAdminPasswordAuthority()
+{
+    ServerAdminPasswordAuthority authority;
+    const char* envPassword = std::getenv("MIMITA_ADMIN_PASSWORD");
+    if (envPassword && *envPassword)
+    {
+        authority.enabled = true;
+        authority.password = envPassword;
+        authority.source = "env";
+        return authority;
+    }
+    try
+    {
+        std::ifstream input("config/network/admin.json");
+        if (!input) return authority;
+        const auto config = nlohmann::json::parse(input);
+        if (!config.is_object() || !config.value("enabled", false))
+            return authority;
+        const std::string password = config.value("password", std::string());
+        if (password.empty()) return authority;
+        authority.enabled = true;
+        authority.password = password;
+        authority.source = "config";
+    }
+    catch (...) {}
+    return authority;
+}
+
+bool serverAdminPasswordMatches(SOCKET sock, const std::string& supplied,
+                                std::string& source)
+{
+    if (supplied.empty()) return false;
+    if (devLoopbackSuperadminPasswordMatches(sock, supplied))
+    {
+        source = "loopback";
+        return true;
+    }
+    const ServerAdminPasswordAuthority authority =
+        readServerAdminPasswordAuthority();
+    if (!authority.enabled) return false;
+    source = authority.source;
+    return supplied == authority.password;
+}
+
+const char* serverAdminPasswordRejectReason(SOCKET sock)
+{
+    if (devLoopbackSuperadminEnabled(sock)) return "wrong_password";
+    return readServerAdminPasswordAuthority().enabled ? "wrong_password"
+                                                      : "disabled";
+}
+
+constexpr int kAdminAttemptLimit = 5;
+constexpr uint64_t kAdminAttemptWindowMs = 60000;
+
+bool adminAttemptAllowed(uint32_t playerId)
+{
+    static std::unordered_map<uint32_t, std::deque<uint64_t>> attemptsByPlayer;
+    const uint64_t nowMs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    auto& attempts = attemptsByPlayer[playerId];
+    while (!attempts.empty() &&
+           nowMs - attempts.front() > kAdminAttemptWindowMs)
+        attempts.pop_front();
+    if (static_cast<int>(attempts.size()) >= kAdminAttemptLimit)
+        return false;
+    attempts.push_back(nowMs);
+    return true;
 }
 }
 
@@ -513,21 +598,61 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
 
     if (isSuperadminCommand)
     {
+        // R-ADMIN-AUTH-01: env/config password authority plus the loopback dev
+        // gate. Attempts are rate-limited per player; the password is never
+        // logged, echoed, or sent back in the result.
         std::istringstream input(commandStr);
         std::string commandName, suppliedPassword, extra;
         input >> commandName >> suppliedPassword;
         const bool noExtraArgument = !(input >> extra);
-        if (commandName == "adminadmin" && noExtraArgument &&
-            devLoopbackSuperadminPasswordMatches(sock, suppliedPassword))
+        if (commandName != "adminadmin" || !noExtraArgument ||
+            suppliedPassword.empty())
+        {
+            ack(false, "rejected: usage adminadmin <password>");
+            return;
+        }
+        std::string source;
+        bool granted = false;
+        const char* reason = nullptr;
+        if (!adminAttemptAllowed(it->second.id))
+        {
+            reason = "rate_limited";
+        }
+        else if (serverAdminPasswordMatches(sock, suppliedPassword, source))
+        {
+            granted = true;
+        }
+        else
+        {
+            reason = serverAdminPasswordRejectReason(sock);
+        }
+        if (granted)
         {
             it->second.adminCommandsGranted = true;
             it->second.adminCommandsEnabled = true;
             it->second.adminCommandsInitialized = true;
-            ack(true, "developer admin enabled for this connection session");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "admin.access.granted", "player:" + std::to_string(it->second.id),
+                "server password authority granted admin access for this session",
+                tick,
+                {{"player_id", it->second.id}, {"name", it->second.name},
+                 {"is_host", it->second.isHost}, {"source", source}},
+                __FILE__, __LINE__, __FUNCTION__);
+            ack(true, "admin access granted for this session");
         }
         else
         {
-            ack(false, "wrong password");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "admin.access.rejected", "player:" + std::to_string(it->second.id),
+                "admin password attempt rejected",
+                tick,
+                {{"player_id", it->second.id}, {"name", it->second.name},
+                 {"is_host", it->second.isHost}, {"reason", reason}},
+                __FILE__, __LINE__, __FUNCTION__);
+            const std::string status = std::string("rejected: ") + reason;
+            ack(false, status.c_str());
         }
         return;
     }
@@ -573,6 +698,23 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
     }
 
+    if (commandStr == "item_drop" || commandStr.rfind("item_drop ", 0) == 0)
+    {
+        const std::string itemId = commandStr.size() > 10
+            ? commandStr.substr(10) : std::string();
+        if (itemId.empty() || itemId.find(' ') != std::string::npos)
+        {
+            ack(false, "rejected: usage item_drop <item_id>");
+            return;
+        }
+        const bool dropped = serverRpgDropItem(
+            it->second.id, itemId, it->second.pos, tick, sock, players,
+            totalPacketsOut);
+        ack(dropped, dropped ? "applied: item_drop"
+                             : "rejected: item not owned");
+        return;
+    }
+
     if (commandStr == "player_list")
     {
         if (!serverAdminAccessEnabled(it->second))
@@ -583,6 +725,44 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         const auto list = liveAdminPlayerList(players);
         const std::string text = formatAdminPlayerList(list);
         ack(true, text.c_str());
+        return;
+    }
+
+    if (commandStr == "luau_project" || commandStr.rfind("luau_project ", 0) == 0)
+    {
+        if (!serverAdminAccessEnabled(it->second))
+        {
+            ack(false, "rejected: no admin access");
+            return;
+        }
+        const std::string id = commandStr.size() > 13
+            ? commandStr.substr(13) : std::string();
+        if (!MimitaWorldProject::WorldProjectStore::validProjectId(id))
+        {
+            ack(false, "rejected: usage luau_project <project-id>");
+            return;
+        }
+        LuauScriptHost::setProject(id);
+        ack(true, ("applied: luau_project " + id).c_str());
+        return;
+    }
+
+    if (commandStr == "luau_fire" || commandStr.rfind("luau_fire ", 0) == 0)
+    {
+        if (!serverAdminAccessEnabled(it->second))
+        {
+            ack(false, "rejected: no admin access");
+            return;
+        }
+        const std::string event = commandStr.size() > 10
+            ? commandStr.substr(10) : std::string("interact");
+        if (event != "interact" && event != "attack")
+        {
+            ack(false, "rejected: usage luau_fire <interact|attack>");
+            return;
+        }
+        const bool fired = LuauScriptHost::fireForPlayer(event, it->second.id);
+        ack(fired, fired ? "applied: luau_fire" : "rejected: no script callback");
         return;
     }
 
@@ -688,6 +868,61 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
     {
         serverResetPlayerVehicleToKickoff(it->second, tick);
         ack(true, "applied: va_car_reset");
+        return;
+    }
+
+    // Server-authoritative test pose. The client va_pose command also sends
+    // this so a test drop is executed by the body that owns the physics.
+    if (commandStr.rfind("va_pose ", 0) == 0)
+    {
+        float x = 0.0f, y = 0.0f, z = 0.0f, yaw = 0.0f, pitch = 0.0f, roll = 0.0f;
+        if (std::sscanf(commandStr.c_str(), "va_pose %f %f %f %f %f %f",
+                        &x, &y, &z, &yaw, &pitch, &roll) != 6)
+        {
+            ack(false, "rejected: malformed va_pose");
+            return;
+        }
+        VehicleState* vehicle = VehicleSystem::instance().find(
+            it->second.seatedVehicleId);
+        PhysicalEntity* entity = vehicle
+            ? PhysicalEntitySystem::instance().find(vehicle->entityId)
+            : nullptr;
+        if (!vehicle || !entity)
+        {
+            ack(false, "rejected: no seated server vehicle");
+            return;
+        }
+        const glm::quat rotation =
+            glm::angleAxis(glm::radians(yaw), glm::vec3(0, 0, 1)) *
+            glm::angleAxis(glm::radians(pitch), glm::vec3(0, 1, 0)) *
+            glm::angleAxis(glm::radians(roll), glm::vec3(1, 0, 0));
+        const glm::mat4 transform =
+            glm::translate(glm::mat4(1.0f), glm::vec3(x, y, z)) *
+            glm::mat4_cast(rotation);
+        entity->transform = transform;
+        entity->previousTransform = transform;
+        entity->orientation = glm::normalize(rotation);
+        entity->velocity = glm::vec3(0.0f);
+        entity->angularVelocity = glm::vec3(0.0f);
+        entity->sleeping = false;
+        entity->sleepTicks = 0;
+        vehicle->origin = glm::vec3(x, y, z);
+        vehicle->originVelocity = glm::vec3(0.0f);
+        vehicle->originAngularVelocity = glm::vec3(0.0f);
+        vehicle->testPoseLockUntilTick = tick + 240u;
+        // The probe starts from a previously slept car; clear the rest counter
+        // so the car falls and its real post-pose rest is measured.
+        VehicleSystem::instance().resetRestState(vehicle->id);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.server.pose.test", std::to_string(vehicle->id),
+            "server-authoritative test pose applied", tick,
+            {{"vehicle_id", vehicle->id},
+             {"position", {x, y, z}},
+             {"yaw_deg", yaw},
+             {"pitch_deg", pitch},
+             {"roll_deg", roll}});
+        ack(true, "applied: va_pose");
         return;
     }
 
@@ -1094,38 +1329,80 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         // real validation; the tick delta is recorded.
         const int64_t tickDelta = static_cast<int64_t>(serverTick) -
                                   static_cast<int64_t>(requestTick);
+        // Client and server tick counters have different origins. Map the
+        // client tick into server time once, then dedupe against the server's
+        // own contact tick; comparing the raw ticks made alreadyResolved
+        // permanently false in the 2026-12-09 fresh run (~1330 tick offset).
+        static int64_t sClientServerTickOffset = 0;
+        static bool sHasTickOffset = false;
+        if (!sHasTickOffset)
+        {
+            sClientServerTickOffset = tickDelta;
+            sHasTickOffset = true;
+        }
+        const int64_t mappedRequestTick =
+            static_cast<int64_t>(requestTick) + sClientServerTickOffset;
+        const uint64_t contactDelta =
+            ball->lastInteractionTick >
+                    static_cast<uint64_t>(std::max<int64_t>(0, mappedRequestTick))
+                ? ball->lastInteractionTick -
+                      static_cast<uint64_t>(std::max<int64_t>(0, mappedRequestTick))
+                : static_cast<uint64_t>(std::max<int64_t>(0, mappedRequestTick)) -
+                      ball->lastInteractionTick;
         const bool recent = true;
         // A 40 m/s ball moves ~2 m in one RTT; 5 m accepts prediction lag
         // without accepting a request for a different ball position.
         const bool nearBall = ballPositionError <= 5.0f;
         const bool sane = std::isfinite(deltaSpeed) && deltaSpeed <= 46.0f;
-        const uint64_t contactDelta =
-            ball->lastInteractionTick > requestTick
-                ? ball->lastInteractionTick - requestTick
-                : requestTick - ball->lastInteractionTick;
+        // A delta computed at the client's future state is only meaningful if
+        // the server ball was at roughly the same before-state. The 2026-12-09
+        // fresh run showed 26/39 requests above 1 m/s, so this is a recorded
+        // diagnostic wide enough not to reject a valid hit while the profile
+        // and accumulation fixes are measured.
+        const bool stateMatches = serverBeforeError <= 5.0f;
+        // The client sends at most one accumulated request every two ticks.
+        // A one-tick window dedupes a retry/same server contact without
+        // rejecting the next legitimate accumulated contact.
         const bool alreadyResolved =
-            ball->lastInteractionTick != 0 && contactDelta <= 2u;
+            ball->lastInteractionTick != 0 && contactDelta <= 1u;
         // The server may already have resolved the same contact with its own
         // car. If its velocity is closer to the client's after-state than its
         // before-state, do not add the delta again.
         const bool alreadyApplied =
             serverAfterError + 0.05f < serverBeforeError &&
             serverAfterError < 1.0f;
-        const bool applied = recent && nearBall && sane && !alreadyResolved &&
-                             !alreadyApplied;
+        const bool applied = recent && nearBall && sane && stateMatches &&
+                             !alreadyResolved && !alreadyApplied;
         const char* reason = !recent       ? "stale_request"
                              : !nearBall   ? "ball_position_error"
                              : !sane       ? "implausible_delta"
+                             : !stateMatches ? "server_state_mismatch"
                              : alreadyResolved ? "server_already_resolved"
                              : alreadyApplied ? "server_already_applied"
                                                : "applied";
         const glm::vec3 velocityBefore(ball->velocity);
+        bool adoptedClientVelocity = false;
         if (applied)
         {
-            glm::vec3 delta = clientDelta;
-            if (deltaSpeed > 46.0f && deltaSpeed > 1e-6f)
-                delta *= 46.0f / deltaSpeed;
-            ball->velocity += delta;
+            // R-RL-BALL-CORRECTION-01: a recent, position-validated freeplay
+            // contact may adopt the client's after-velocity instead of adding
+            // a delta to a server state that has already diverged. The pose
+            // remains server-authoritative; the delta path stays the fallback.
+            const bool adoptClientVelocity =
+                ballPositionError <= 0.75f && serverBeforeError <= 5.0f &&
+                clientDelta.length() <= 46.0f;
+            if (adoptClientVelocity)
+            {
+                ball->velocity = clientBallAfter;
+                adoptedClientVelocity = true;
+            }
+            else
+            {
+                glm::vec3 delta = clientDelta;
+                if (deltaSpeed > 46.0f && deltaSpeed > 1e-6f)
+                    delta *= 46.0f / deltaSpeed;
+                ball->velocity += delta;
+            }
             ball->sleeping = false;
             ball->sleepTicks = 0;
             ball->sleepAnchorValid = false;
@@ -1141,6 +1418,9 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
              {"request_tick", requestTick},
              {"server_tick", serverTick},
              {"tick_delta", tickDelta},
+             {"tick_offset", sClientServerTickOffset},
+             {"mapped_request_tick", mappedRequestTick},
+             {"state_matches", stateMatches},
              {"client_ball_position",
               {clientBallPosition.x, clientBallPosition.y,
                clientBallPosition.z}},
@@ -1162,6 +1442,7 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
               {velocityBefore.x, velocityBefore.y, velocityBefore.z}},
              {"server_ball_velocity_after",
               {ball->velocity.x, ball->velocity.y, ball->velocity.z}},
+             {"adopted_client_velocity", adoptedClientVelocity},
              {"client_car_position",
               {clientCarPosition.x, clientCarPosition.y,
                clientCarPosition.z}},
@@ -1425,6 +1706,155 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
     printf("%s [SERVER COMMAND] playerId=%u name=\"%s\" cmd=\"%s\"\n",
            serverTimestamp(), it->second.id, it->second.name.c_str(),
            isSuperadminCommand ? "adminadmin <redacted>" : commandStr.c_str());
+
+    // R-UPGRADE-EXPLOSIVE-01 / R-UPGRADE-HOMING-01 proof enabler. Admin-only
+    // deterministic target placement: move up to four living authored NPCs in
+    // front of the requesting player. Reuses the existing NPC bodies; no new
+    // spawn owner.
+    if (commandStr == "rpg_test_target" ||
+        commandStr.rfind("rpg_test_target ", 0) == 0)
+    {
+        if (getServerMatchMode() != "rpg")
+        {
+            ack(false, "rejected: rpg mode only");
+            return;
+        }
+        if (!npcSystem)
+        {
+            ack(false, "rejected: server npc system unavailable");
+            return;
+        }
+        std::istringstream input(commandStr);
+        std::vector<std::string> tokens;
+        std::string token;
+        while (input >> token) tokens.push_back(token);
+        if (tokens.size() != 3 && tokens.size() != 6)
+        {
+            ack(false, "rejected: usage rpg_test_target <1..4> <1..20> "
+                       "[x y z]");
+            return;
+        }
+        int count = 0;
+        float distance = 0.0f;
+        glm::vec3 explicitAnchor(0.0f);
+        try
+        {
+            count = std::stoi(tokens[1]);
+            distance = std::stof(tokens[2]);
+            if (tokens.size() == 6)
+            {
+                explicitAnchor.x = std::stof(tokens[3]);
+                explicitAnchor.y = std::stof(tokens[4]);
+                explicitAnchor.z = std::stof(tokens[5]);
+            }
+        }
+        catch (...)
+        {
+            ack(false, "rejected: usage rpg_test_target <1..4> <1..20> "
+                       "[x y z]");
+            return;
+        }
+        count = std::max(1, std::min(4, count));
+        distance = std::max(1.0f, std::min(20.0f, distance));
+
+        const glm::vec3 origin = it->second.pos;
+        // The client sends the horizontal camera forward with its input; use
+        // it as the authoritative front and derive right with cross(f, up=z).
+        glm::vec3 forward = it->second.input.camForward;
+        forward.z = 0.0f;
+        if (glm::dot(forward, forward) < 0.0001f)
+        {
+            const float yawRadians = glm::radians(it->second.yaw);
+            forward = glm::vec3(std::cos(yawRadians),
+                                std::sin(yawRadians), 0.0f);
+        }
+        forward = glm::normalize(forward);
+        const glm::vec3 right = glm::vec3(forward.y, -forward.x, 0.0f);
+        constexpr float kSpacingM = 1.6f;
+
+        // Optional explicit world anchor makes a weapon proof independent of
+        // player movement and camera direction; spread stays perpendicular to
+        // the line from the player to the anchor.
+        glm::vec3 anchor = origin + forward * distance;
+        glm::vec3 spreadAxis = right;
+        if (tokens.size() == 6)
+        {
+            anchor = explicitAnchor;
+            glm::vec3 toAnchor = anchor - origin;
+            toAnchor.z = 0.0f;
+            if (glm::dot(toAnchor, toAnchor) > 0.0001f)
+            {
+                toAnchor = glm::normalize(toAnchor);
+                spreadAxis = glm::vec3(toAnchor.y, -toAnchor.x, 0.0f);
+            }
+        }
+
+        std::vector<Npc*> targets;
+        for (Npc& npc : npcSystem->all())
+        {
+            if (static_cast<int>(targets.size()) >= count) break;
+            if (npc.body.dead || npc.body.currentHp <= 0) continue;
+            targets.push_back(&npc);
+        }
+
+        nlohmann::json movedTargets = nlohmann::json::array();
+        for (std::size_t i = 0; i < targets.size(); ++i)
+        {
+            Npc& npc = *targets[i];
+            const float offset =
+                (static_cast<float>(i) -
+                 (static_cast<float>(targets.size()) - 1.0f) * 0.5f) *
+                kSpacingM;
+            const glm::vec3 spawn = anchor + spreadAxis * offset;
+            npc.body.pos = spawn;
+            npc.body.respawnPosition = spawn;
+            npc.body.vel = glm::vec3(0.0f);
+            npc.body.externalImpulse = glm::vec3(0.0f);
+            npc.body.ground.onGround = false;
+            npc.body.ground.stableOnGround = false;
+            npc.body.ground.hasWorldContact = false;
+            npc.body.ground.realWorldContactThisFrame = false;
+            npc.body.collision.supportActorKey = 0;
+            npc.body.collision.supportActorVelocity = glm::vec3(0.0f);
+            npc.finalPose = ActorFinalPoseState{};
+            npc.spawnPosePending = true;
+            npc.serverTargetId = 0;
+            npc.prevHadTarget = false;
+            npc.reactionTimer = 0.0f;
+            npc.wasStuck = false;
+            npc.movementStuckEpisodeActive = false;
+            npc.navigator.reset();
+            npc.body.syncLegacyStateToLayers();
+            npc.body.updateModelWorldTransforms();
+            auto mirrorIt = npcs.find(npc.id);
+            if (mirrorIt != npcs.end())
+            {
+                mirrorIt->second.pos = spawn;
+                mirrorIt->second.vel = glm::vec3(0.0f);
+                ++mirrorIt->second.transformEpoch;
+            }
+            movedTargets.push_back({{"npc", npc.id},
+                                    {"pos", {spawn.x, spawn.y, spawn.z}}});
+        }
+
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "rpg.test_target.moved", "player:" + std::to_string(it->second.id),
+            "admin moved living authored NPCs in front of the requesting player",
+            tick,
+            {{"player_id", it->second.id}, {"count", count},
+             {"distance_m", distance}, {"moved", movedTargets.size()},
+             {"targets", movedTargets},
+             {"anchor", {anchor.x, anchor.y, anchor.z}},
+             {"origin", {origin.x, origin.y, origin.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        char ackMessage[96];
+        std::snprintf(ackMessage, sizeof(ackMessage),
+                      "applied: rpg_test_target moved=%zu",
+                      movedTargets.size());
+        ack(!movedTargets.empty(), ackMessage);
+        return;
+    }
 
     if (commandStr == "npc_cpu_probe" ||
         commandStr.rfind("npc_cpu_probe ", 0) == 0)

@@ -701,3 +701,82 @@ NEXT DISCRIMINATING CHECK (one, cheapest; owner animation-aim-camera-weight with
 PROCESS REVIEW
 - New build-resource gap keys this sweep: build-resource-sampling:game-dll-20261206T175140206898Z-51aac4 (14.783 s), build-resource-sampling:game-dll-20261206T174703267557Z-02c2e1 (99.058 s), build-resource-sampling:game-dll-20261206T174153921233Z-060884 (132.178 s). Each is status captured but unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics (the 060884 attempt reports client_mode_independent_confirmation instead of the journal metrics). They are not recorded on the canonical capability issue, so one consolidated evidence-gap suggestion is appended to issue-b9edd402e658 with the existing measurable target (next 3 game-DLL builds report no gap for these fields, or one reasoned unavailable label) and smallest experiment (prebuild baseline + commit charge + active journal identity at attempt start). No host-pressure cause is inferred.
 - No new animation process proposal: issue-91e3384b219b already carries the NPC-actor aim emitter/truncated-AIMBODY proposal and the lead-foot unproven entry; the new camera-dominant unproven task strengthens those targets but does not change them. Appending a duplicate would be status chatter.
+
+## Scheduled independent review
+
+### 2026-12-09T20:41:50.868Z — codex-mention-memory-flow-20261209
+
+A bounded independent review was queued as wake wake-4c75a91fb47e after 1864 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T21:09:43.599Z — codex-recurrence-check-script-20261209
+
+A bounded independent review was queued as wake wake-4226ec7f1690 after 1869 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-09T23:09:53.606Z — dashboard-cpu-investigation
+
+A bounded independent review was queued as wake wake-a11f3bd65dd4 after 1872 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T01:22:31.973Z — lua-spec-decisions
+
+A bounded independent review was queued as wake wake-71ab51cb0b73 after 1874 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T02:03:52.187Z — luau-world-authoring-prompt
+
+A bounded independent review was queued as wake wake-57d63a0c6472 after 1879 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T02:52:02.567Z — npc-lua-live-edit-clarification
+
+A bounded independent review was queued as wake wake-9a459f004e0c after 1880 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T03:23:13.977Z — rl-full-remaining-20261210
+
+A bounded independent review was queued as wake wake-ca30be3bc5b6 after 1883 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-r-arm-in-gen1166-unproven-no-aim-events-dec7-10)
+
+### 2026-12-10T03:28:50.625Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), 2026-12-10. Read-only: no source edit, build, run, issue close, or fix claim. Fresh pass after review 945 (2026-12-06T18:20Z); re-checked readiness, proof records, source history/working tree, published DLL contents, config, and every 2026-12-07..10 journal.
+
+OBSERVED FACTS
+- Issue state in_review, readiness ready=true score=10 missing=[] tasks=0, proof_expectation=runtime_proven. The issue `evidence` pointer is still evidence-d908d7fc1536 (gen-880 weapon-pose load/preview/save/reload), not aim, foot, camera-dominant, or ADS proof. 11 reviews; last is id 945.
+- Current published generation is 1166 (build/game/current.json, generated 2026-12-10T03:20:44Z, revision 2dc2b8d754811566dd0378a55491864ee524951da7212f96599dea773c046620, status ok, code_hash ae922d2e15e0f5bc99ff7bb9f2b82ceec2b24026e2cab52f9c07ab6bf1d19ad2). Its changed_sources lists only src/luau/luau-script-host.cpp. That list must not be read as the DLL contents: issue-136d4553ff92 records that TUs absorbed into a failed/unpublished attempt are baselined in the next successful attempt, so published generations can carry source edits the attribution record omits (gen1165/1166 entries there).
+- New since review 945: R-ARM-AIM-01 weapon-ADS arm response. Spec docs/specs/animations/animations.md:1396 (active, owner player-animation.cpp::Player::updateProceduralAnimation + player-avatar-animations.cpp::pollAnimationRuntimeSettings; good events anim.settings.loaded with both values, anim.pose.aim with ads_requested/ads_blend/per-arm response; bad events = arm selecting the wrong response for its ADS state). Config config/animations/settings.json: adsArmAimFollowResponseSeconds 0.16 vs normal armAimFollowResponseSeconds 0.08. Code is in the dirty working tree only: `git status` M src/entities/player-animation.cpp (+24/-2), src/entities/player-avatar-animations.{h,cpp}, config/animations/settings.json; `git show HEAD:` (efe18126, 2026-12-08) contains neither adsArmAimFollowResponseSeconds nor R-ARM-AIM-01.
+- Despite being uncommitted, the R-ARM code is in the current published DLL: the gen-1166 source snapshot contains the selector and fields (snapshot .../game-dll-20261210T031956576836Z-84779f/source/src/entities/player-animation.cpp:1841,:2182), and `rg -a -c ads_arm_aim_follow_response_s build/game/generation-1166/game-g1166.dll` = 2 hits while generation-1128 DLL = 0 hits. Which attempt first published it is not established here (see the 136d provenance gap); presence in the DLL is established.
+- Its own changelog docs/changelog/2026-12-09/20261209_0605-weapon-ads-arm-follow-setting.md states: approved build-request-731411a8bd2a attempt game-dll-20261209T055808451407Z-d88256 failed before compilation at codegen:packet_registry_codegen.py (no TU compiled, no DLL published); runtime pending; the prior trial run 20261209_013203 timed out before gameplay and observed no arms. Proof tasks task-proof-4cad03f54a98 (ADS: left_arm_follow_response_s=0.16) and task-proof-1a32fa972b5a (normal preserved: =0.08), both agent arm-jitter-ads-json, are still result=unproven, game_generation=0, run_id="", journal_path="".
+- Camera-dominant proof task-proof-52aa65082862 (gen 1057, agent animation-aim-camera-weight) is still unproven with no run id/journal. Code is in HEAD: src/entities/player-animation.cpp:1757 cameraPoseWeight=0.99f, :2172 emits camera_pose_weight=0.99f.
+- Journals 2026-12-07..10: `rg -l '"event":"anim.pose.aim"'` = 0 files; anim.gait.lead / anim.gait.lead_violation = 0 files; anim.ik.foot = 0 files. The only AIMBODY_LIVE_SAMPLE file is logs/2026-12-09/20261209_192107/client-02/events-0009.jsonl (run.json mode "Vehicle Arena - Rocket League Free Play", not an animation scenario): 316 AIMBODY rows, all truncated=true (~18-19 KB originals), readable normal_movement_arm_aim_active=true count 0. anim.npc.ticklocked still advances there (494 rows in that file).
+- Player-only aim emitter unchanged: anim.pose.aim emitted at src/entities/player-animation.cpp:2163 with actor=username; src/entities/aim-commands.cpp:197 still defaults the diagnostic actor to THE_PLAYER.username. No NPC-actor aim row can be produced. config/aimbody.json still carries arms_mode "hybrid" and the line-77 TODO "for hybrid mode todo just make the logic actually aim it wher i want it to look no json tricks".
+
+INFERENCE / UNCERTAINTY
+- Progress since review 945: R-ARM-AIM-01 is rule-owned with good/bad events, shipped normal/ADS JSON values, per-arm response fields in the event, and the code is present in the gen-1166 DLL. That closes the Dec-06 "no rule id" gap for this behavior and the earlier "build blocked, never published" state in the Dec-09 changelog.
+- Still unproven: all three runtime proof tasks (52aa65082862 camera-dominant, 4cad03f54a98 ADS response, 1a32fa972b5a normal preserved) have no pinned run, and no Dec-07..10 journal emits anim.pose.aim at all, so response selection, camera-dominant residuals, and the lead-foot correction (41b6b4e0) remain unexercised on current generations. Absence of aim events is UNKNOWN, not failure: the aim layer was not diagnostic-active in these runs.
+- The truncated AIMBODY rows are unreadable, not aim-inactive.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- gen-1166 changed_sources (luau only) does not prove the DLL lacks the animation change; DLL string + snapshot evidence contradict that reading, and issue-136d4553ff92 documents this attribution gap.
+- Presence of the code in the DLL is not runtime proof of response selection or reduced jitter.
+- anim.npc.ticklocked (494 rows) corroborates tick advance only; evidence-d908d7fc1536 (weapon pose) is not aim/ADS/foot proof.
+- Dirty-tree code ahead of HEAD (efe18126) means HEAD alone cannot reproduce gen-1166 animation behavior; the recorded build snapshot is the reproducer, not the commit.
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner arm-jitter-ads-json with animation-m4-rpg)
+- One pinned run on gen-1166 (or the next generation whose snapshot contains R-ARM-AIM-01), Bloodtest weapon ADS: hold RMB aimed down for the capture window, plus a non-ADS segment in the same run. Require: anim.settings.loaded reporting normal 0.08 and ADS 0.16; >=20 anim.pose.aim rows with ads_requested=true and ads_blend>0.001 carrying left/right_arm_follow_response_s=0.16; >=20 rows after blend-out carrying 0.08; zero spec bad events (wrong response for ADS state). Persist with measure-events.py, record run id, then verify task-proof-4cad03f54a98 and task-proof-1a32fa972b5a.
+- Behind that check, unchanged from review 945: re-prove task-proof-52aa65082862 (camera_pose_weight=0.99, residual <=1% pre-error + 0.25 deg, pivot delta <=0.001 m) and the lead-foot re-prove (anim_lead_probe + walkforward_ticks 180, >=20 anim.gait.lead, contact_ok true). NPC-aim acceptance remains blocked on a named-NPC aim emitter; do not substitute player rows.
+
+PROCESS REVIEW
+- Build-resource gaps in this sweep's sync were checked against docs/issues before appending anything: 33c9bc and 849dd4 were already appended to issue-97eab3566b98 by build-wait-reviewer today with an owner ask; the 84779f attempt is recorded on issue-136d4553ff92 (provenance). The one not yet recorded as a resource gap_key, 84779f (48.234 s, gen 1166, captured but unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics), is appended once to issue-97eab3566b98 in this sweep. No host-pressure cause is inferred.
+- New process evidence: three runtime_proven proof tasks created Dec-06..09 (52aa65082862, 4cad03f54a98, 1a32fa972b5a) sat unproven across roughly 100 published generations (1067 -> 1166) while Dec-07..10 runs produced zero aim/foot/lead events; successive sweeper reviews (through 945 and this one) re-derive the same absence. One specific proposal with measurable target and smallest experiment is appended to issue-91e3384b219b in this sweep; it extends, and does not duplicate, the Dec-03 NPC-actor/translated-payload proposal and the Dec-04 lead-foot-unproven entry already recorded there.

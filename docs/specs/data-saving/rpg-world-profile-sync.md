@@ -150,6 +150,19 @@ claimed owner ID, identity source, world, revision, and a stable reason code.
 This makes endpoint-binding failures distinguishable from a disabled world
 policy or malformed snapshot without logging profile contents.
 
+**`R-PROFILE-SYNC-01` — no silent revision loss** (server session profile store)
+- An upload that parses but is not accepted because its revision is older than
+  or equal-but-different from the accepted session revision MUST emit
+  `rpg.profile.sync.rejected` with `reason_code=stale_or_conflicting_revision`,
+  the client revision, and the server revision. It MUST NOT be dropped silently.
+- Good: the rejection event names both revisions so the client edit that lost
+  the race is visible.
+- Bad: an upload returns with no event, leaving a local test edit and the
+  server session profile disagreeing with no evidence.
+- Evidence: run `20261209_054929` — a client `data_profile item` edit at the
+  same revision as the server's accepted purchase revision was ignored with no
+  journal event; the next edit at a higher revision applied.
+
 ## Implementation queue
 
 The RPG tracker `issue-f671d8d149fd` owns current implementation order, task

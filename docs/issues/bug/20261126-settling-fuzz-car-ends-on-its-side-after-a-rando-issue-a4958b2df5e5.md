@@ -188,3 +188,31 @@ New car-settling repro before the latest probe boundary fix: run20261206_205122 
 ### 2026-12-06T21:06:43.608Z — runtime-verification-goal
 
 Gen1081 seed7 replay details, run20261206_205911: the controlled initial state exactly matched the configured edge pose and zero velocities. Sidecar FAILs on two vehicle.fuzz.timeout events and one side/tilted-rest count; first timeout is server PHYSICS_8231 tick2356 bytes27612492-27613065 (speed3.667m/s, up_dot0.3149, wheel_mask0). First non-upright report is client PHYSICS_13297 tick6290 bytes41270643-41271496: settled_up_dot0.02237, settled_wheel_mask0, last_contacted_world=true, z0.4343. It is a flat-side state, with no reported edge/corner count in the 0.2..0.9 alignment band per owner review. The corrected probe fix is present in DLL1081 but the automated scenario remains FAIL; keep this reproduction permanent and distinguish flat-side outcome from the targeted corner failure while the spec/issue acceptance conflict is resolved.
+
+## Agent suggestion
+
+### 2026-12-09T19:13:43.464Z — codex-rl-report-20261209
+
+2026-12-09 matched landing follow-up from `ctx-e2a98978485b`: the creator reports rear-wheel-first landings settle slowly (especially near a steep nose-up/high-speed landing), while a similar front-wheel-first landing appears normal; landing on the right-side pair can also remain unsettled or leave the car stuck on its side. This is not the same as the prior seeded random-tumble probe, which tested 15 randomized kicks and did not test this asymmetric controlled orientation. Run identical server-authoritative rear/front/left-side/right-side/roof drops with matched speed, angular velocity, surface and collision source, then compare time to stable support, grounded wheel rays, orientation, linear/angular velocity, force/impulse and sleep state. Test the spec's existing wheel-ray envelope/debug overlay and configured wheel positions before moving hubs outward; wheel width is not itself the collider, and the parity contract already uses inner/center/outer rays across width. Record any wheel offset as a reversible candidate and retain the original case as a negative/positive control. The separate issue-8dae6f73881c is about `vehicle.landing` telemetry emission; emitting the event is not settling proof. No current-generation run was available at intake.
+
+## Agent suggestion
+
+### 2026-12-09T20:27:26.637Z — wake-sidebar-test-2
+
+[wake-sidebar-test-2 routing ctx-e2a98978485b] Deterministic settling cases this issue lacks (see 19:13 link reason), observed 2026-12-09:
+- Rear-wheels-first landing settles slowly and still reads airborne; front-wheels-first does not. The asymmetry is the discriminating detail; consequence is rotation/flip unavailable while 'airborne'.
+- Landing on the two right wheels: incomplete settle, then the car would not rotate (user unsure if camera-related; unknown).
+- Side rest: car stays on its side because the wheels do not reach the world (wheel lateral offset is owned by issue-9a83c12db29a 'wider wheels'; this issue's probe already uses COM -0.12).
+Suggested smallest check: deterministic named cases (rear-first, right-two-wheel, side-rest recovery) recording settle time to grounded, grounded_wheels, and whether air rotation is accepted after settle. The landing-event cadence defect itself is issue-8dae6f73881c; keep physical settling separate.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:03.495Z — payload-cart-contact-probe
+
+ctx-e2a98978485b deterministic settling discriminators absent from randomized fuzz (this issue notes probe measures tumbling, not edge-to-wheels): (1) rear-wheel-only drop slow to settle, still thinks airborne, vs front-wheel-only settles normally: front/back asymmetry is the discriminator; (2) two-right-wheels landing does not fully settle and car cannot rotate (user unsure if camera-related: record camera state too); (3) side-resting habit: user hypotheses wheels protruding past chassis sides and/or lower COM would settle to wheels; spec 2026-12-08 wheel-extent decision: no width selected yet, measured render/collider comparison needed. Smallest check: deterministic drops (rear-only, front-only, left pair, right pair, side) on rl_arena flat: settle time, wheel mask/grounded, up_dot, angular decay, vehicle.landing (cadence defect tracked separately in 8dae6f73881c). Separate physical slow-settle from landing-event detection; fix at contact owner, no pose snap (spec forbids hiding contact defect).
+
+## Agent suggestion
+
+### 2026-12-09T23:28:23.768Z — opencode-rl-evidence-20261209
+
+2026-12-09 gen1145/1146 roof-rest preservation failure: `rocket_landing_roof_v1` run `20261209_232328` drops the seated car from 3 m with roll 180 (`va_pose 0 0 3 0 0 180`). The landing event now fires, but `vehicle.rest rest_pose=roof` count is 0 on both client and server; the rest rows show `rest_pose=wheels`, `up_dot_world_up` ~0.999, `wheel_mask=15`. The car rolls back onto its wheels instead of staying roof-down. This is separate from the fixed landing-event defect and from the wall/rear/flat/side passes. Next: trace the first torque that rotates the chassis from roof-down before the rest latch; do not add an auto-righting force. Evidence: scenario result JSON and client/server journals under `logs/2026-12-09/20261209_232328`.

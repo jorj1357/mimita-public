@@ -1,0 +1,37 @@
+## measurement identity
+
+- run: `20261210_045552`
+- game generation: `1172` (dll `312028689ac1`)
+- mode/map/profile: `npc_waves_respawn_test` / `npcwavesv2` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_045552`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_045552\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_045552\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_045552\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `luau.world.npc_goal` | 385 |
+| `luau.world.npc_goal_cleared` | 11 |
+| `luau.script.reloaded` | 3 |
+| `code_editor.live_reload.rejected` | 2 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `luau.world.npc_goal` | `count` | - | 770 | 1.000 | 1.886 | 2.000 | 2.000 | 2.000 | 1452.000 |
+| `luau.world.npc_goal_cleared` | `count` | - | 22 | 2.000 | 2.000 | 2.000 | 2.000 | 2.000 | 44.000 |
+
+## latency
+
+`luau.script.reloaded` -> `luau.world.npc_goal` (window 30000 ms, same-host wall clock)
+
+| n | min | mean | p50 | p95 | max | matched by correlation | unmatched B |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 70 | 961.000 | 14498.629 | 14497.500 | 27656.000 | 29130.000 | 388 | 318 |
+
+Note: cross-process latency uses `wall_time`; it is valid on one host and must not be compared across machines with unsynchronized clocks.
+

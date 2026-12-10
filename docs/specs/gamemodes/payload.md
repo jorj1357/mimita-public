@@ -100,6 +100,13 @@ Map/mode data:
   from map JSON during every Payload phase. A size change rebuilds the server
   collision body and reliably respawns its client mirror so the GLB visual and
   physical box use the same new dimensions. Route point edits apply next round.
+- A player cannot pass through the cart between server ticks. The authoritative
+  60 Hz Payload contact owner checks the player's previous-to-current movement
+  segment, resolves the first cart surface, and removes only velocity into that
+  surface. `payload.cart.blocked` records the player, cart, contact kind,
+  resolved local position, clearance, and authoritative pose source. This is
+  owned by `R-ENTITY-POSE-03/04` in
+  `docs/specs/networking/replicated-entity-pose.md`.
 
 ### 0.4 Current route and checkpoint behavior
 

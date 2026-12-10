@@ -95,6 +95,8 @@ struct ArmAimFollowState {
     float leftBlend = 1.0f;
     float rightBlend = 1.0f;
     float headBlend = 1.0f;
+    float leftResponseSeconds = 0.0f;
+    float rightResponseSeconds = 0.0f;
     std::uint32_t lastTick = 0;
     std::uint32_t spawnGeneration = 0;
 };
@@ -1828,11 +1830,23 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                         // temporal damping; otherwise every fixed tick can flip
                         // the arm between two orientations while walking or
                         // pitching the camera.
-                        const float response =
-                            animationRuntimeSettings().armAimFollowResponseSeconds;
+                        // R-ARM-AIM-01: only weapon-ADS arms select the ADS
+                        // response; normal aim and the head retain the normal
+                        // response. Keep it through the visible ADS blend-out.
+                        const AnimationRuntimeSettings& aimSettings =
+                            animationRuntimeSettings();
+                        const bool adsArmFollow = !absoluteHead &&
+                            (adsWanted || adsPose.blend > 0.001f);
+                        const float response = adsArmFollow
+                            ? aimSettings.adsArmAimFollowResponseSeconds
+                            : aimSettings.armAimFollowResponseSeconds;
                         if (gArmAimFollow.size() > 512)
                             gArmAimFollow.clear();
                         ArmAimFollowState& follow = gArmAimFollow[this];
+                        if (!absoluteHead) {
+                            (isLeft ? follow.leftResponseSeconds
+                                    : follow.rightResponseSeconds) = response;
+                        }
                         glm::quat& previous = absoluteHead
                             ? follow.headCorrection
                             : (isLeft ? follow.leftCorrection
@@ -2160,8 +2174,16 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"torso_pitch_weight", proceduralProfile.aim.torsoPitchWeight},
                      {"head_pitch_limit_deg",
                       proceduralProfile.aim.headPitchLimitDeg},
+                     {"ads_requested", adsWanted},
+                     {"ads_blend", adsPose.blend},
                      {"arm_aim_follow_response_s",
                       animationRuntimeSettings().armAimFollowResponseSeconds},
+                     {"ads_arm_aim_follow_response_s",
+                      animationRuntimeSettings().adsArmAimFollowResponseSeconds},
+                     {"left_arm_follow_response_s",
+                      follow ? follow->leftResponseSeconds : 0.0f},
+                     {"right_arm_follow_response_s",
+                      follow ? follow->rightResponseSeconds : 0.0f},
                      {"left_arm_step_deg", follow ? follow->leftStepDeg : 0.0f},
                      {"right_arm_step_deg", follow ? follow->rightStepDeg : 0.0f},
                      {"left_arm_target_error_deg",

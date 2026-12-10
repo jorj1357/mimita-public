@@ -108,3 +108,18 @@ run.
   visual evidence, not accepted with a warning.
 - A screenshot is never accepted as the sole proof of server or gameplay
   behavior.
+
+## Implementation status (2026-12-10)
+
+`screenshot_at_tick <tick|now> [name]` is implemented in
+`src/engine/engine-tick.cpp` and registered from `src/main-systems.cpp`. It reads
+the presented client framebuffer with `r::readPixels` after the UI pass and
+before swap, writes a PNG plus the identity sidecar under
+`logs/<date>/<run>/<instance>/screenshots/`, and emits
+`agent.screenshot.captured|missed|failed`. The `now` form captures the next
+rendered frame; a requested tick that is already more than two ticks past is
+written with `result=missed` at the nearest safe tick and is never labeled an
+exact capture. `rocket_screenshot_visual_v1` proves the captured and missed
+paths, and the sidecar records the actual camera pitch/fov/position and the
+seated player pose so the capture can be tied to R-RL-CAMERA-LIVE-TUNING-01.
+

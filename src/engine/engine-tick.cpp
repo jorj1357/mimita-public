@@ -12,15 +12,24 @@
 #include "engine/engine-tick-render.h"
 #include "engine/engine-tick-ui.h"
 #include "terminal/rpg-profile-commands.h"
+#include "luau/luau-script-host.h"
 
 #include <chrono>
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 #include <shellapi.h>
 #include <windows.h>
 #include "stb_image_write.h"
 #include "render/render-command.h"
+#include "engine/screenshot-at-tick.h"
+#include "physics/physical-entity.h"
+#include "worldproject/world-project-sha256.h"
 
 namespace r = mimita::game::render;
 #include "engine/engine.h"
@@ -75,6 +84,229 @@ extern FramePacer gFramePacer;
 
 static std::string gRoomCodeFilePath;
 static uint64_t gLastRoomCodeFilePollMs = 0;
+
+namespace mimita::game {
+namespace {
+
+struct ScreenshotRequestState {
+    bool pending = false;
+    long long requestedTick = -1;
+    std::string name = "capture";
+};
+
+ScreenshotRequestState gScreenshotRequest;
+
+std::string sanitizeScreenshotName(std::string name) {
+    if (name.empty())
+        return "capture";
+    for (char& c : name) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (!std::isalnum(u) && c != '-' && c != '_')
+            c = '_';
+    }
+    if (name.size() > 64)
+        name.resize(64);
+    return name;
+}
+
+const char* screenshotEnv(const char* key) {
+    const char* value = std::getenv(key);
+    return value ? value : "";
+}
+
+}  // namespace
+
+void requestScreenshotAtTick(long long tick, const std::string& name) {
+    gScreenshotRequest.pending = true;
+    gScreenshotRequest.requestedTick = tick;
+    gScreenshotRequest.name = sanitizeScreenshotName(name);
+}
+
+void capturePendingScreenshotAtRender() {
+    if (!gScreenshotRequest.pending)
+        return;
+    const long long currentTick = static_cast<long long>(
+        PhysicalEntitySystem::instance().simulationTick());
+    const long long requested = gScreenshotRequest.requestedTick;
+    if (requested >= 0 && currentTick < requested)
+        return;
+
+    const long long capturedTick = currentTick;
+    const bool missed = requested >= 0 && capturedTick > requested + 2;
+    const std::string name = gScreenshotRequest.name;
+    gScreenshotRequest.pending = false;
+
+    std::int32_t viewport[4] = {};
+    r::getViewport(viewport);
+    const int width = viewport[2];
+    const int height = viewport[3];
+    const char* runIdEnv = std::getenv("MIMITA_RUN_ID");
+    const std::string runId =
+        runIdEnv && *runIdEnv ? runIdEnv : StructuredLogger::instance().runId();
+    const std::string instanceId = screenshotEnv("MIMITA_INSTANCE_ID");
+    const std::string eventsPath = StructuredLogger::instance().eventsPath();
+    std::filesystem::path clientDir =
+        eventsPath.empty() ? std::filesystem::path()
+                           : std::filesystem::path(eventsPath).parent_path();
+    // The DLL logger proxy can be empty in a resident host run. Derive the
+    // run/client directory from the launch identity so captures never land in
+    // a shared repository-root folder.
+    if (runId.size() >= 9 && runId[8] == '_') {
+        const std::string date = runId.substr(0, 4) + "-" +
+                                 runId.substr(4, 2) + "-" + runId.substr(6, 2);
+        const std::string leaf = instanceId.empty() ? "client" : instanceId;
+        const std::filesystem::path derived =
+            std::filesystem::path("logs") / date / runId / leaf;
+        if (clientDir.empty() || clientDir.filename() != leaf)
+            clientDir = derived;
+    }
+    if (clientDir.empty())
+        clientDir = std::filesystem::path("logs");
+    std::string journalPath =
+        eventsPath.empty() ? (clientDir / "events.jsonl").string() : eventsPath;
+    const std::filesystem::path screenshotDir = clientDir / "screenshots";
+    std::error_code dirError;
+    std::filesystem::create_directories(screenshotDir, dirError);
+
+    const std::string stem = std::to_string(capturedTick) + "-" + name;
+    const std::filesystem::path pngPath = screenshotDir / (stem + ".png");
+    const std::filesystem::path sidecarPath =
+        screenshotDir / (stem + ".json");
+
+    std::string result = "failed";
+    std::string error;
+    std::string sha256;
+    std::int64_t nonBlack = 0;
+    std::int64_t totalPixels = 0;
+    if (dirError) {
+        error = "could not create screenshots directory";
+    } else if (width <= 0 || height <= 0) {
+        error = "viewport is empty";
+    } else {
+        std::vector<unsigned char> pixels(
+            static_cast<size_t>(width) * height * 3);
+        r::bindFramebuffer(r::FramebufferTarget::Read, 0);
+        r::readPixels(0, 0, width, height, r::PixelFormat::RGB,
+                      r::PixelType::UnsignedByte, pixels.data());
+        std::vector<unsigned char> pngPixels(pixels.size());
+        const size_t rowBytes = static_cast<size_t>(width) * 3u;
+        for (int row = 0; row < height; ++row) {
+            std::copy_n(pixels.data() + static_cast<size_t>(row) * rowBytes,
+                        rowBytes,
+                        pngPixels.data() +
+                            static_cast<size_t>(height - 1 - row) * rowBytes);
+        }
+        for (size_t i = 0; i + 2 < pixels.size(); i += 3) {
+            if (pixels[i] || pixels[i + 1] || pixels[i + 2])
+                ++nonBlack;
+        }
+        totalPixels = static_cast<std::int64_t>(width) * height;
+        if (!stbi_write_png(pngPath.string().c_str(), width, height, 3,
+                            pngPixels.data(), width * 3)) {
+            error = "stbi_write_png failed";
+        } else {
+            sha256 = MimitaWorldProject::sha256File(pngPath.string(), &error);
+            result = missed ? "missed" : "captured";
+        }
+    }
+
+    const Camera& camera = THE_CAMERA;
+    const Player& player = THE_PLAYER;
+    const bool headless =
+        std::string(screenshotEnv("MIMITA_AGENT_HEADLESS_GUI")) == "1";
+    nlohmann::json sidecar{
+        {"schema_version", 1},
+        {"run_id", runId},
+        {"instance_id", instanceId},
+        {"launch_id", screenshotEnv("MIMITA_LAUNCH_ID")},
+        {"build_id", screenshotEnv("MIMITA_BUILD_ID")},
+        {"pid", static_cast<long long>(GetCurrentProcessId())},
+        {"requested_tick", requested},
+        {"captured_tick", capturedTick},
+        {"result", result},
+        {"error", error},
+        {"backend", "framebuffer"},
+        {"headless", headless},
+        {"visible", !headless},
+        {"ui_visible", GAME_STATE == GAME_PLAYING},
+        {"viewport", {{"width", width}, {"height", height}}},
+        {"framebuffer", {{"non_black_pixels", nonBlack},
+                         {"total_pixels", totalPixels}}},
+        {"camera", {{"position", {camera.pos.x, camera.pos.y, camera.pos.z}},
+                    {"front", {camera.front.x, camera.front.y, camera.front.z}},
+                    {"yaw", camera.yaw},
+                    {"pitch", camera.pitch},
+                    {"fov", camera.fov}}},
+        {"player", {{"position", {player.pos.x, player.pos.y, player.pos.z}},
+                    {"velocity", {player.vel.x, player.vel.y, player.vel.z}},
+                    {"health", player.currentHp},
+                    {"seated_vehicle_id", player.seatedVehicleId}}},
+        {"png", pngPath.string()},
+        {"png_sha256", sha256},
+        {"journal_path", journalPath}};
+    std::ofstream sidecarFile(sidecarPath, std::ios::binary | std::ios::trunc);
+    if (sidecarFile.is_open())
+        sidecarFile << sidecar.dump(2) << "\n";
+    else if (result != "failed")
+        error = "could not write sidecar";
+
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Rendering, StructuredLevel::Important,
+        result == "captured" ? "agent.screenshot.captured"
+        : result == "missed" ? "agent.screenshot.missed"
+                             : "agent.screenshot.failed",
+        "screenshot-at-tick",
+        result == "captured" ? "client framebuffer captured at tick"
+        : result == "missed" ? "client framebuffer captured at the nearest tick"
+                             : "client framebuffer capture failed",
+        static_cast<uint32_t>(capturedTick),
+        {{"requested_tick", requested},
+         {"captured_tick", capturedTick},
+         {"result", result},
+         {"error", error},
+         {"png", pngPath.string()},
+         {"sidecar", sidecarPath.string()},
+         {"png_sha256", sha256},
+         {"backend", "framebuffer"},
+         {"width", width},
+         {"height", height},
+         {"non_black_pixels", nonBlack}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void registerScreenshotCommands() {
+    Terminal::instance().registerCommand({
+        "screenshot_at_tick",
+        "Capture the client framebuffer after the UI pass at a tick (or now).",
+        "screenshot_at_tick <tick|now> [name]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[SCREENSHOT] usage: screenshot_at_tick <tick|now> [name]");
+                return;
+            }
+            long long tick = -1;
+            if (args[0] != "now") {
+                try {
+                    tick = std::stoll(args[0]);
+                } catch (const std::exception&) {
+                    Terminal::instance().addLog(
+                        "[SCREENSHOT] bad tick");
+                    return;
+                }
+            }
+            const std::string name = args.size() >= 2 ? args[1] : "capture";
+            requestScreenshotAtTick(tick, name);
+            Terminal::instance().addLog(
+                "[SCREENSHOT] queued at " +
+                (tick < 0 ? std::string("now") : std::to_string(tick)) +
+                " name=" + name);
+        },
+        "2026-12-10", CommandCategory::Debug
+    });
+}
+
+}  // namespace mimita::game
 
 void engineSetRoomCodeFilePath(const std::string& path)
 {
@@ -231,6 +463,9 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
               MIMITA_PERF_SCOPE("Camera"); engineTickCamera(engine, dt); } HEARTBEAT("after camera");
             { MIMITA_PERF_PROGRESS("Combat");
               MIMITA_PERF_SCOPE("Combat"); engineTickCombat(engine, dt); } HEARTBEAT("after combat");
+            { MIMITA_PERF_PROGRESS("LuauClient");
+              MIMITA_PERF_SCOPE("LuauClient");
+              LuauScriptHost::clientTick(dt); } HEARTBEAT("after luau client");
         }   // if (GAME_STATE == GAME_PLAYING) — simulation half
     }       // replay/net gate — simulation half
     } // MIMITA_PERF_SCOPE("EngineTick::Simulate")
@@ -502,6 +737,10 @@ void engineTickRenderFrame(Engine& engine, EngineFrameState& state)
     tickPresentationProbeFrame();
     JitterProbe::endFrame();
     HEARTBEAT("end frame");
+
+    // Visual proof: read the presented framebuffer after the UI pass and
+    // before swap, at the requested client tick.
+    mimita::game::capturePendingScreenshotAtRender();
 
     // One-shot framebuffer probe: read the presented pixels, save a PNG, and
     // journal the center pixel + non-black count. This distinguishes a black

@@ -72,6 +72,15 @@ class WakePromptTests(unittest.TestCase):
         self.assertIn("context ctx-c6e9ba0bd914", first)
         self.assertIn("task: New high-priority user context", first)
 
+    def test_full_prompt_requires_prior_mention_recognition(self) -> None:
+        prompt = self.module._prompt(self.request())
+        self.assertIn("Prior-mention recognition", prompt)
+        self.assertIn("user_context_recurrence", prompt)
+        self.assertIn("issue brief <id> --cold", prompt)
+        self.assertIn("Same stable source_ref retries count once", prompt)
+        self.assertIn("confirmed number of matching", prompt)
+        self.assertIn("label the count uncertain", prompt)
+
     def test_full_prompt_still_contains_requested_work(self) -> None:
         request = self.request(
             prompt="X" * 400 + "\nRequested work marker")

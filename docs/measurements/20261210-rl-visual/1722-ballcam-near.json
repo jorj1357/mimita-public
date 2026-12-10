@@ -1,0 +1,55 @@
+{
+  "backend": "framebuffer",
+  "build_id": "2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610",
+  "camera": {
+    "fov": 110.0,
+    "front": [
+      0.9760742783546448,
+      -0.09465408325195313,
+      -0.1957540363073349
+    ],
+    "pitch": -11.288775444030762,
+    "position": [
+      -4.4197282791137695,
+      0.19660019874572754,
+      1.751414179801941
+    ],
+    "yaw": -5.538896560668945
+  },
+  "captured_tick": 1722,
+  "error": "",
+  "framebuffer": {
+    "non_black_pixels": 786350,
+    "total_pixels": 786432
+  },
+  "headless": false,
+  "instance_id": "client-01",
+  "journal_path": "",
+  "launch_id": "2026-12-10T02:57:52.911Z",
+  "pid": 23640,
+  "player": {
+    "health": 100,
+    "position": [
+      -2.4132115840911865,
+      0.07861889153718948,
+      0.7644513249397278
+    ],
+    "seated_vehicle_id": 2,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "png": "logs\\screenshots\\1722-ballcam-near.png",
+  "png_sha256": "84cf94726da889f553b3d5e726095809edc7db23023db2dfa13454f322f0f619",
+  "requested_tick": -1,
+  "result": "captured",
+  "run_id": "",
+  "schema_version": 1,
+  "ui_visible": true,
+  "viewport": {
+    "height": 768,
+    "width": 1024
+  }
+}

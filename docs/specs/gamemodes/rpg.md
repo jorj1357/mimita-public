@@ -1,3 +1,7 @@
+2026 12 09 1429 jorj
+
+from @AlfieBDoesStuff as of 2026 12 09 1424  "Yeah that makes sense actually and only drop items WAIT evil items that look a bit weird and that you gotta drop em in time wait tyat just over complicates stuff and that the storage is infinite s"
+dormant lies  items liek a disease and onl days motnhs weeks eyars decades later does it become a problme but too much time has passed to be able to  fix it or do antthing about it 
 
 2026 12 06 1358 jorj
 
@@ -560,11 +564,68 @@ consumer + `EffectPartSystem`)
 registry + `shop.open` action)
 - `grasslands` authors one press interaction on the shop counter. Activating it
   opens the existing RPG profile/shop panel; no second UI system is created.
+- The interaction anchors on the authored `shop_keeper` block (grasslands
+  `blocks`, position `(0,-60,1)`; `target_kind=block`). Anchored kinds
+  (`entity`/`block`/`bomb_site`/`vehicle`) must resolve in their authored
+  collection; an unresolved anchor logs `interaction.target.missing` and
+  registers nothing — it must never fall back to the world origin. Explicit
+  `none`/`player`/`payload` kinds are anchored by definition.
 - `X` and the panel Close button close it; closing releases cursor/input.
-- Good: `interaction.action.executed` with action `shop.open`, then
-  `rpg.shop.open` on the client; `rpg.shop.close` on close.
-- Bad: no prompt near the counter, a panel that opens without an interaction,
-  or input captured after close.
+- Good: `interaction.prompt.shown` label `Open Shop` within range of the
+  shop counter, `interaction.activated`, then `rpg.shop.open` and
+  `gui.window.opened` (window `shop`) on the client; `rpg.shop.close` on
+  close.
+- Bad: no prompt near the counter, a prompt at the world origin for an
+  unresolved anchor, a panel that opens without an interaction, or input
+  captured after close.
+- Decision log (2026-12-09, user context `ctx-fa93adc942e7`, tracker
+  `issue-e584bcd29f13`): `interactionPosition()` silently returned `(0,0,0)`
+  when `target_kind=entity` missed the `shop_keeper` block, so the shop was
+  unreachable at 2 m in gen-1138 runs and a false-positive prompt appeared
+  near the origin in gen-1131 run `20261209_073430`. Chosen fix: correct the
+  authored kind to `block` and make unresolved anchors log-and-skip,
+  mirroring the server touch-anchor pattern in `server-gamemode.cpp`.
+  Falsifiable check: a pinned RPG run at `(0,-62,2.31)` shows
+  `interaction.prompt.shown`/`interaction.activated`/`rpg.shop.open`/
+  `gui.window.opened shop`, and no prompt at the origin.
+
+**`R-RPG-RESPAWN-01` — endless world, death only respawns** (server gamemode
+phase machine + player respawn)
+- An RPG world is endless for solo and co-op: a player death respawns that
+  player at the authored safe spawn after `respawn_seconds`; the world, phase,
+  authored monsters, inventory, and accepted profile revision persist.
+- The zombie-tower party-wipe/attempt lifecycle MUST NOT run in RPG mode. A
+  solo death is not a party wipe and MUST NOT return the mode to
+  results/intermission/countdown.
+- Good: one `server.death.transition` then one
+  `server.actor.respawn_timer_expired` per death; `network.mode.start stage=active`
+  occurs once at world entry; the player remains at the hub spawn area.
+- Bad: repeated `network.mode.start stage=countdown/active` cycles with no player
+  request; a respawn that lands outside the authored spawn area; a death that
+  resets the world or inventory.
+- Evidence: run 20261209_073430 showed a death at t=17.35 followed by
+  `zombie_tower.attempt-started` and a new countdown at t=18.41;
+  `issue-f671d8d149fd`, user context `ctx-e762f4bc77fc`.
+
+**`R-SHOP-TXN-01` — server-accepted purchase delivery and idempotency**
+(server shop handler + profile sync owner)
+- The server owns the purchase decision and the accepted profile revision. The
+  buyer's result packet is addressed to that player, and every session member
+  receives the accepted revision through the existing profile sync owner.
+- One result exists per `(world, player, requestId)`. A replayed request id
+  returns the stored answer, logs `rpg.shop.purchase.replayed`, and never
+  charges again.
+- Good: server `rpg.shop.purchase.applied` with revision/gold; client
+  `rpg.shop.purchase` with `success`; peer `rpg.profile.sync.applied`;
+  replayed request `rpg.shop.purchase.replayed`.
+- Bad: the server applies a purchase but the buyer logs no client result (the
+  result was addressed to nobody), a replay debits gold twice, or the accepted
+  revision is never broadcast.
+- Numbers: valid, duplicate, unaffordable, unknown, rapid repeat, and replay
+  leave the server alive; gold changes by exactly the offer cost once.
+- Evidence: run `20261209_054929` on generation 1128 showed the server applying
+  mace/revolver purchases while the client logged only
+  `rpg.shop.request.sent`; this rule owns the fix.
 
 **`R-UPGRADE-FULLAUTO-01` — full-auto revolver** (shared firing owner)
 - With profile item `upgrade_revolver_full_auto`, holding fire repeats revolver
@@ -644,6 +705,27 @@ Decision log (2026-12-08, user context `ctx-64d119723971`, tracker
   The generic one-per-interval persistent fallback must not add unknown-role
   actors beside the authored pool. Evidence: run `20261208_094924` showed both
   the correct goblin pool and the unwanted fallback before this rule.
+- **Endless RPG, death only respawns (2026-12-09, user-approved).** A solo RPG
+  death was routed through the zombie-tower party-wipe lifecycle
+  (`zombieTowerPartyWipeTick` gated on `persistentNpcSpawns`), producing
+  results → countdown → active and respawning the player at a different
+  authored spawn; every death restarted the world. Decision: gate the
+  party-wipe/attempt lifecycle on `runMode` only, so RPG deaths keep the world
+  and phase. Rationale: the user chose an endless world where death only
+  respawns. `R-RPG-RESPAWN-01`, issue `issue-f671d8d149fd`, run
+  `20261209_073430`.
+
+- **Shop result delivery is addressed and broadcast (2026-12-09).** The
+  purchase matrix on generation 1128 showed the server applying the transaction
+  (`rpg.shop.purchase.applied` revision 174/gold 49600) while the client logged
+  only `rpg.shop.request.sent`, because the result packet's header player id
+  was left at zero and the client rejected it. The accepted revision was also
+  never broadcast. Decision: address the result to the buyer and broadcast the
+  accepted revision through the existing profile sync owner; add a replay
+  event and a scenario regression. Rationale: the server already owned the
+  transaction, so the smallest fix is delivery, not a second purchase owner.
+  `R-SHOP-TXN-01`, issue `issue-f671d8d149fd`, run `20261209_054929`.
+
 - **Reward, share, shop, and upgrade rule traces.** The 2026-12-08 rule table
   above (`R-REWARD-ZONE-01`, `R-REWARD-SHARE-01`, `R-REWARD-VISUAL-01`,
   `R-SHOP-OPEN-01`, `R-UPGRADE-FULLAUTO-01`, `R-UPGRADE-EXPLOSIVE-01`,

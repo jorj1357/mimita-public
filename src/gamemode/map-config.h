@@ -407,6 +407,9 @@ struct BoostPadConfig
     float radius = 1.0f;
     int rechargeTicks = 240;
     bool enabled = true;
+    // Presentation only. 0 = fully transparent, 1 = fully opaque. The creator
+    // selected 0.3 for RL arena pads (R-RL-ARENA-BOOSTPAD-ALPHA-01).
+    float alpha = 0.3f;
 };
 
 struct MapAttachment

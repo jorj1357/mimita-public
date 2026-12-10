@@ -1943,3 +1943,36 @@ Wall-adhesion acceptance clarification (2026-12-07): the creator requires the ca
 ### 2026-12-07T22:41:24.018Z — rl-physics-p0-p6
 
 Dribble assertion gap, observed on gen 1103 run 20261207_223735 (rocket_dribble_v1, mode 80): the scenario PASSes on bounce_count=0 while the ball slides across the roof. Relative position went from (0.233, -0.0004, 1.306) to (1.315, -0.0008, 1.099) m, i.e. ~1.08 m tangential drift and 0.21 m roof-clearance loss, with car speed 0.24 -> 0.06 m/s (max 0.63 m/s during drive) and no vertical bounce. So the current assertion records 'did not bounce' but not 'stayed on the roof', and the stationary-balance contract is unproven. Proposal: add elative_drift_m and oof_clearance_min_m samples to arena.ball.dribble and assert drift <= 0.15 m and clearance >= authored radius minus 5 mm for the hold phase; keep bounce_count as a separate vertical check. Do not tighten the gold baseline until the balance/contact fix lands, or the suite goes red for a known defect. Related: the extra-impulse gate and analytic sphere contact path were validated in gen 1097, so this is a tangential contact/friction or car-pose issue, not the ball solve being absent.
+
+## Agent suggestion
+
+### 2026-12-09T19:11:03.415Z — codex-rl-report-20261209
+
+2026-12-09 follow-up from context `ctx-e2a98978485b`: compare wheel hub/contact geometry including proposed lateral wheel offset against controlled rear-wheel-first, front-wheel-first, side-wheel, and roof landings. Record physical settle duration, angular velocity, grounded/airborne state, impulses, and collision source. The creator's center-of-mass / artificially slow correction concerns are hypotheses, not approved tuning. Compare impulse and dodge/cancel behavior with the already referenced RocketSim/RLSim and Bullet contracts before changing behavior. For car-ball contact, verify action/reaction on both bodies, linear and angular velocity, spin-driven trajectory, and actual collision mass in pinned runtime evidence. Candidate acceptance must preserve the visible improvements in the gold-baseline issue; do not infer physics parity from a unit or build result.
+
+## Agent suggestion
+
+### 2026-12-09T20:27:25.252Z — wake-sidebar-test-2
+
+[wake-sidebar-test-2 routing ctx-e2a98978485b] Two-body contact clauses missing from this contract's acceptance (acceptance covers wheel pushback, zero rebound, lateral slip, one arena.ball.contact per hit):
+(1) Momentum exchange: user reports hitting the ball does not physically react the car; asks ball heavier / car lighter so a weak hit measurably changes car linear and angular velocity, and ball spin affects its trajectory. Suggested acceptance addition: pinned weak/strong hit cases recording car delta-v and delta-omega alongside ball delta-v and spin.
+(2) Hit parity: user reports apparent hits the server does not count and server-counted hits with no visible contact (both directions). The acceptance's 'one contact per hit' needs a visible-contact counterpart so parity can be checked per hit instead of inferred.
+Nearby clauses owned elsewhere: freeplay server-correction snapping (backlog Slice 1, issue-76c1a6c2ff82), rear-wheel slow settle (issue-a4958b2df5e5). Unknown: current car/ball mass ratio and whether spin-to-trajectory coupling exists in the ball integrator; needs a code trace before any tuning.
+
+## Agent suggestion
+
+### 2026-12-09T20:36:02.562Z — payload-cart-contact-probe
+
+ctx-e2a98978485b flip-indicator code-vs-spec divergence (first divergence found, source-level): rl-freeplay-1to1.md:886-914 (2026-12-08) requires marker only while airTimeSinceJump<=doubleJumpWindowSeconds (profile 1.25s; user Dec-9 estimates ~1.5s = 90 ticks at 60Hz, spec value stands, requested behavior is fade+expiry signal), darkening toward RGB(1,1,1), expiry explode+sound once, vehicle.flip.expired source=timeout. Source today: src/vehicles/vehicle-system.cpp:4139 flipAvailable = !onGround && !hasFlipped && jumpCount<2 && !isFlipping (no window check), constant (1,123,1) fx :4175-4188, expiry branch only stops refresh :4190-4195; rg vehicle.flip.expired in src = 0 hits (positive control vehicle.flip.used at :3966 exists). Falsifiable check: jump, wait beyond window without dodge/land: marker darkens then clears + sound + exactly one vehicle.flip.expired; used path emits none. Note physics tick 120Hz (:4236), so window in ticks differs from user 60Hz estimate.
+
+## Agent suggestion
+
+### 2026-12-09T20:40:05.850Z — opencode-rl-evidence-20261209
+
+2026-12-09 wheel-outward request trace (ctx-e2a98978485b; repeated from ctx-acaa88771f13). Current geometry: config/vehicles/octane_rl.json front hubs y=+/-0.259, rear y=+/-0.295, wheel width 0.22, so outer faces are 0.369 front / 0.405 rear. Chassis half-width is 0.4335 (box width 0.866994), so every wheel is visually inside the body by 2.9-6.5 cm. The render owner (vehicle-render.cpp:199) and the three contact rays (vehicle-system.cpp:2933) both use the same hub, so pushing the hub outward moves both the visible wheel and the contact envelope. The canonical live setting already exists: VehicleConfigRegistry::pollReload reads config/vehicles/*.json every frame and spawn/update read spec.wheels[i].hub; no new config path is needed. vehicle.wheel.visual already samples hub, width, radius, contact point and clearance at 1 Hz. Not implemented: the 2026-12-08 decision says "no width value was selected", and no fresh run has proven a live hub edit changes visible geometry. Proposed smallest test (creator value review required): front y 0.36, rear y 0.38, keeping radius/rest/width; then run rear-first, front-first and right-side landing on rl_arena and require side landings to contact the wheel envelope before the chassis. Do not infer the fix from the model alone; capture framebuffer + vehicle.wheel.visual before/after and record human acceptance separately.
+
+## Agent suggestion
+
+### 2026-12-09T23:37:02.067Z — opencode-rl-evidence-20261209
+
+Gen1146 wheel-outward proof: `rocket_landing_side_wheels_v1` run `20261209_232116` PASS with front hub Y +/-0.360 and rear +/-0.380 in config/vehicles/octane_rl.json (hot reload; no rebuild). The car contacts the side wheels before the chassis and rests on wheels; no edge rest or penetration. The values remain JSON-editable. Human visual acceptance of the exact look remains open.

@@ -1,0 +1,81 @@
+{
+  "attachments": [],
+  "blocks": [
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "id": "block_1",
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -31.865642547607422,
+        -8.908499717712402,
+        271.5006408691406
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        11.51335334777832,
+        22.552106857299805
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boost_pads": [],
+  "chunks": [],
+  "entities": [],
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [],
+  "interactions": [],
+  "npc_presets": [],
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

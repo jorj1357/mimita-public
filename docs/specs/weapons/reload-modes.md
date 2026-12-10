@@ -16,28 +16,44 @@ owner.
 
 ## Mode 2 — user-controlled reload
 
-Mode 2 is a per-weapon interaction state machine. It is specified now and
-implemented later.
+Mode 2 is a per-weapon interaction state machine owned by the shared weapon
+runtime. Bloodtest's Judgment revolver uses the timed cylinder procedure below;
+its timings are live-tunable mode data.
 
 ### Revolver
 
 1. Empty the cylinder. A fire attempt produces a dry-fire sound and no shot.
-2. Press **T** to enter reload mode. Spent casings are ejected.
-3. Press **R** once per round to load one round.
-4. Press **T** again to leave reload mode. The revolver is fireable when it has
-   at least one loaded round.
+2. Press **T** to enter reload mode. The weapon is locked from firing for the
+   configured entry animation (Bloodtest initial target: 0.5 seconds / 30
+   ticks), and spent casings are ejected through the weapon's authored
+   animation/effect.
+3. Press **R** once per round to load one round from reserve. Each insertion is
+   locked for its configured animation (Bloodtest initial target: 0.1 seconds /
+   6 ticks). R while full is ignored and does not consume reserve.
+4. Press **T** again to leave reload mode. The weapon is locked for the
+   configured exit animation (Bloodtest initial target: 0.5 seconds / 30 ticks).
+   When the transition completes, the revolver is fireable if it has at least
+   one loaded round.
 
 ### AK-47
 
 1. Empty the magazine. A fire attempt produces a dry-fire sound.
-2. Press **T** to enter reload mode. The old magazine is removed and dropped as
-   a physical or visual object.
-3. Press **R** to insert a new magazine from reserve.
-4. Press **T** again to leave reload mode and make the rifle fireable.
+2. Press **T** to enter load mode; the magazine is removed from the rifle. The
+   transition duration is an editable weapon value in fixed ticks.
+3. Press **R** to load a magazine from reserve into the rifle.
+4. Press **T** again to play the magazine/equip animation. Firing becomes
+   available when that animation completes; its duration is an editable weapon
+   value in fixed ticks.
+
+As with the revolver, T/R transition durations are weapon-owned, JSON-editable
+values. Reserve is consumed only when R successfully loads the magazine. A full
+or unavailable magazine rejects R without changing ammo.
 
 ### Shared rules
 
-- No forced wait: the player controls when each step happens.
+- The player controls when each step starts. Once a timed animation transition
+  or round insertion begins, it completes before another incompatible weapon
+  action is accepted.
 - Entering reload mode does not consume reserve ammo.
 - Firing is blocked during reload mode.
 - Cancelling returns the weapon to its previous state without duplicating ammo.

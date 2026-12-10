@@ -24,3 +24,9 @@ Journal gap persists: .dev/state.json events_path logs/2026-11-22/20261122_01103
 Policy noise: 114 open build-friction issues, 87 of them game-dll-build at game_build. build_friction.py:131-169 keys uniqueness on wait_id, so each occurrence mints a new issue and wake. This is one more instance of the same signature.
 
 Owner pointers: budget/aggregation issue-9a4503f6ed68, stage accounting issue-136d4553ff92, missing dev-loop journal issue-0498cbef4ef3. No code fix claimed (review-only).
+
+## Assignment
+
+### 2026-12-09T21:20:15.662Z — console-all-windows
+
+Owner: console-all-windows

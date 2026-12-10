@@ -63,6 +63,15 @@ struct GuiElement {
     std::string anchorX = "left";
     std::string anchorY = "top";
     int layer = 0;
+    // Floating window state (type == "window"). The rectangle is the stored
+    // layout value; open state and drag/resize are runtime-only.
+    std::string title;
+    float minW = 160.0f;
+    float minH = 80.0f;
+    float snapPx = 12.0f;
+    bool open = false;
+    bool draggable = true;
+    bool resizable = true;
     std::string layoutDirection;   // "vertical","horizontal","grid"
     float layoutSpacing = 0.0f;
     std::string layoutAlign;       // "start","center","end"

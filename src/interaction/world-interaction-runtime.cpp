@@ -7,6 +7,7 @@
 
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "gui/gui-window.h"
 #include "interaction/interaction-system.h"
 #include "terminal/terminal-state.h"
 
@@ -14,32 +15,51 @@ namespace {
 
 constexpr const char* kOwner = "world-map-interactions";
 
-glm::vec3 interactionPosition(const MapObjectiveConfig& config,
-                              const AuthoredInteraction& interaction)
+// R-SHOP-OPEN-01: anchored kinds (entity/block/bomb_site/vehicle) must
+// resolve in their authored collection. An unresolved anchor is logged and
+// skipped by the caller, never silently registered at the world origin.
+// Explicit none/player/payload kinds are anchored by definition.
+bool resolveInteractionPosition(const MapObjectiveConfig& config,
+                              const AuthoredInteraction& interaction,
+                              glm::vec3& outPosition)
 {
     if (interaction.targetKind == "entity") {
         for (const auto& entity : config.entities)
-            if (entity.id == interaction.targetId)
-                return entity.position;
+            if (entity.id == interaction.targetId) {
+                outPosition = entity.position;
+                return true;
+            }
     } else if (interaction.targetKind == "block") {
         for (const auto& block : config.blocks)
-            if (block.id == interaction.targetId)
-                return block.position;
+            if (block.id == interaction.targetId) {
+                outPosition = block.position;
+                return true;
+            }
     } else if (interaction.targetKind == "bomb_site" ||
                interaction.targetKind == "bombsite") {
         for (const auto& site : config.bombSites)
-            if (site.id == interaction.targetId)
-                return site.position;
+            if (site.id == interaction.targetId) {
+                outPosition = site.position;
+                return true;
+            }
     } else if (interaction.targetKind == "vehicle") {
         for (const auto& vehicle : config.vehicles)
-            if (vehicle.id == interaction.targetId)
-                return vehicle.position;
+            if (vehicle.id == interaction.targetId) {
+                outPosition = vehicle.position;
+                return true;
+            }
     } else if (interaction.targetKind == "payload") {
-        return config.payload.cartOrigin;
+        outPosition = config.payload.cartOrigin;
+        return true;
     } else if (interaction.targetKind == "player") {
-        return THE_PLAYER.pos;
+        outPosition = THE_PLAYER.pos;
+        return true;
+    } else if (interaction.targetKind == "none" ||
+               interaction.targetKind.empty()) {
+        outPosition = glm::vec3(0.0f);
+        return true;
     }
-    return glm::vec3(0.0f);
+    return false;
 }
 
 } // namespace
@@ -85,7 +105,22 @@ void WorldInteractionRuntime::syncIfChanged(const MapObjectiveConfig& config,
         // Touch pads are server-evaluated overlap volumes, not F targets.
         if (definition.inputMode == "touch")
             continue;
-        const glm::vec3 position = interactionPosition(config, definition);
+        glm::vec3 position;
+        if (!resolveInteractionPosition(config, definition, position)) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Errors,
+                "interaction.target.missing", definition.id,
+                "map interaction target has no resolvable authored anchor; "
+                "target not registered",
+                0,
+                {{"interaction", definition.id},
+                 {"action", definition.actionId},
+                 {"target_kind", definition.targetKind},
+                 {"target", definition.targetId},
+                 {"map", config.mapId}},
+                __FILE__, __LINE__, __func__);
+            continue;
+        }
         InteractionTarget target;
         target.owner = kOwner;
         target.label = definition.prompt.empty()
@@ -226,7 +261,7 @@ void registerBuiltInWorldInteractionActions()
     if (!registry.has("shop.open")) {
         registry.registerAction("shop.open",
             [](const InteractionContext&, const std::string& targetId) {
-                THE_PLAYER.inventoryOpen = true;
+                GuiWindowManager::instance().openWindow("shop", "interaction");
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::General, StructuredLevel::Important,
                     "rpg.shop.open", targetId,

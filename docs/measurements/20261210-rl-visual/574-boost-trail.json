@@ -1,0 +1,55 @@
+{
+  "backend": "framebuffer",
+  "build_id": "2026-12-09T06:49:27.878121Z:549b48b5ea2bba3dd6e34d6a311694dbc6bb39641f5c376ebac687e02681d610",
+  "camera": {
+    "fov": 110.0,
+    "front": [
+      0.9925461411476135,
+      -1.663165782872511e-08,
+      -0.12186945229768753
+    ],
+    "pitch": -7.000006198883057,
+    "position": [
+      -22.71639633178711,
+      3.6589650420637554e-08,
+      1.3382426500320435
+    ],
+    "yaw": -9.6008022865135e-07
+  },
+  "captured_tick": 574,
+  "error": "",
+  "framebuffer": {
+    "non_black_pixels": 786370,
+    "total_pixels": 786432
+  },
+  "headless": false,
+  "instance_id": "client-01",
+  "journal_path": "",
+  "launch_id": "2026-12-10T02:42:30.871Z",
+  "pid": 26408,
+  "player": {
+    "health": 100,
+    "position": [
+      -20.78411102294922,
+      0.0,
+      0.6901057958602905
+    ],
+    "seated_vehicle_id": 2,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "png": "logs\\screenshots\\574-boost-trail.png",
+  "png_sha256": "75f9752751b68ec00919e9992806976814efc73e8f27d2e0fe792a017526363d",
+  "requested_tick": -1,
+  "result": "captured",
+  "run_id": "",
+  "schema_version": 1,
+  "ui_visible": true,
+  "viewport": {
+    "height": 768,
+    "width": 1024
+  }
+}

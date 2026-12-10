@@ -26,6 +26,7 @@
 #include "network/server-infinite-collision.h"
 #include "network/server.h"
 #include "debug/structured-log.h"
+#include "luau/luau-script-host.h"
 #include "npc/npc.h"
 #include "procedural/procedural-world.h"
 
@@ -522,6 +523,24 @@ int serverRuntimeSimulateWorld(void* rawFrame) {
             worldWindowLastEmit = now;
         }
     }
+    // Authored runtime parts apply contact damage through the shared owners
+    // before the script phase, so a script sees the post-contact state.
+    MimitaNet::tickServerBodyContactDamage(sock, players, npcs, frame.tick,
+                                           packetsOut);
+
+    // Luau server script phase: runs after gameplay owners, before publish, so
+    // accepted changes replicate in this tick's snapshot.
+    LuauScriptHost::ServerTickContext scriptContext;
+    scriptContext.players = &players;
+    scriptContext.npcs = &npcs;
+    scriptContext.npcSystem = &npcSystem;
+    scriptContext.world = &worldOf(frame);
+    scriptContext.npcWorld = &npcWorld;
+    scriptContext.socket = static_cast<std::uintptr_t>(sock);
+    scriptContext.packetsOut = &packetsOut;
+    scriptContext.tick = frame.tick;
+    LuauScriptHost::serverTick(scriptContext);
+
     frame.simulate_world_us = microsecondsSince(start);
     return 1;
 }
@@ -554,6 +573,9 @@ int serverRuntimePublish(void* rawFrame) {
     MimitaNet::buildAndSendSnapshot(sock, players, npcs, frame.tick,
                                     packetsOut);
     snapshotBuildSendUs = microsecondsSince(phaseStart);
+    // R-ITEM-DROP-01: session-only RPG drops move one copy between the profile
+    // and a physical world entity, then replicate through the existing owner.
+    MimitaNet::serverRpgDropsTick(sock, players, frame.tick, packetsOut);
     phaseStart = Clock::now();
     MimitaNet::serverReplicatePhysicalEntities(
         sock, players, frame.tick, packetsOut,

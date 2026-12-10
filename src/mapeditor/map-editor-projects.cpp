@@ -73,13 +73,28 @@ std::string starterMapJson()
         {"visible", true},
         {"oneShot", false},
         {"tag", "creator_spawn"}});
+    doc["entities"].push_back({
+        {"id", "starter_actor_zone"},
+        {"name", "Starter Actor"},
+        {"type", "monster_zone"},
+        {"position", {8.0f, 8.0f, 0.0f}},
+        {"radius", 8.0f},
+        {"activationRadius", 80.0f},
+        {"spawnCount", 1},
+        {"maxAlive", 1},
+        {"spawnCooldownTicks", 600},
+        {"monsterPool", "rpg_grasslands"},
+        {"rewardGold", 0},
+        {"rewardXp", 0},
+        {"enabled", true},
+        {"visible", false}});
     doc["blocks"] = nlohmann::json::array();
     doc["blocks"].push_back({
         {"id", kCreatorStarterFloorId},
         {"name", "Starter Floor"},
         {"shape", "box"},
         {"position", {0.0f, 0.0f, 0.25f}},
-        {"size", {10.0f, 10.0f, 0.5f}},
+        {"size", {60.0f, 60.0f, 0.5f}},
         {"rotationEuler", {0.0f, 0.0f, 0.0f}},
         {"material", ""},
         {"faces", {"", "", "", "", "", ""}},
@@ -310,6 +325,27 @@ bool creatorProjectCreate(const std::string& projectId,
                              starterMapJson(), &error)) {
         out.error = error;
         return false;
+    }
+    out.failedStep = "starter_script";
+    {
+        MimitaWorldProject::WorldProjectScriptDocument starter;
+        starter.scriptId = "main";
+        starter.path = "scripts/main.luau";
+        starter.kind = "world";
+        starter.context = "server";
+        starter.apiVersion = "1";
+        starter.source =
+            "-- @bind world\n"
+            "-- Starter world script. It runs when this world is enabled.\n"
+            "mimita.on_tick(function()\n"
+            "end)\n";
+        std::vector<MimitaWorldProject::WorldProjectScriptDocument> scripts{
+            starter};
+        std::string scriptError;
+        if (!store.writeWorkingScripts(projectId, scripts, &scriptError)) {
+            out.error = scriptError;
+            return false;
+        }
     }
     out.failedStep = "verify";
     if (!fillResult(projectId, title, out, error)) {

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "rpg_item_drop_pickup_v1",
+  "description": "R-ITEM-DROP-01 regression: dropping one owned item removes it from the session profile, spawns one replicated world entity, and touching it returns exactly one copy to the profile with no duplicate event.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "the drop entity and pickup must be observed in a real client",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "gold_seed", "command": "data_profile", "args": ["gold", "50000"], "delay_ms_after": 1200},
+    {"id": "own_mace", "command": "data_profile", "args": ["item", "mace", "1"], "delay_ms_after": 1500},
+    {"id": "wait_world", "wait_for_event": "rpg.world.enter", "timeout_seconds": 30},
+    {"id": "settle", "wait_seconds": 2},
+    {"id": "start", "command": "agent.snapshot", "args": ["drop_pickup_start"], "delay_ms_after": 800}
+  ],
+  "steps": [
+    {"id": "drop", "command": "item_drop", "args": ["mace"], "delay_ms_after": 1200},
+    {"id": "await_drop", "wait_for_event": "rpg.item.dropped", "timeout_seconds": 20},
+    {"id": "await_mirror", "wait_for_event": "physical_entity.mirror_spawned", "timeout_seconds": 20},
+    {"id": "await_pickup", "wait_for_event": "rpg.item.picked_up", "timeout_seconds": 40},
+    {"id": "await_sync", "wait_for_event": "rpg.profile.sync.applied", "timeout_seconds": 20},
+    {"id": "end", "command": "agent.snapshot", "args": ["drop_pickup_end"], "delay_ms_after": 800}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "rpg.item.dropped"},
+    {"type": "event_present", "event": "physical_entity.mirror_spawned"},
+    {"type": "event_present", "event": "rpg.item.picked_up"},
+    {"type": "event_present", "event": "rpg.profile.sync.applied"},
+    {"type": "event_absent", "event": "rpg.item.duplicate_detected"},
+    {"type": "event_absent", "event": "rpg.item.drop.failed"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

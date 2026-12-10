@@ -14,6 +14,7 @@
  */
 
 #pragma once
+// Rule: R-COMMUNITY-PRESET-01 (shared preset launch entry point).
 #include <GLFW/glfw3.h>
 #include "game/game-state.h"
 #include "network/server.h"
@@ -145,6 +146,7 @@ void stopExternalServerProcess();
 // The child inherits the client's runtime identity environment so the client
 // and server pass the identity guard as one launch session.
 bool launchServerPresetAndJoin(const MimitaNet::ServerLaunchSettings& settings);
+bool launchConfiguredServerPreset(const std::string& presetId, std::string& error);
 
 namespace MimitaNet {
 struct ListenServerState;

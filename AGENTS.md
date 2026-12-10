@@ -223,7 +223,15 @@ Read these gates before doing anything else:
    the wrong issue, use `context move` with a reason and notify the affected
    owners; if ownership is ambiguous, open a context-routing issue. Never
    delete or rewrite the original quote. High-priority context wakes active
-   agents; normal context is delivered at the next activation.
+   agents; normal context is delivered at the next activation. Before asking
+   the user to repeat a requirement, an agent MUST check
+   `brain_check.user_context_recurrence` or `issue brief <id> --cold` for the
+   matching canonical issue, count only linked context excerpts about that
+   same requirement (same stable `source_ref` retries count once; separate
+   messages count separately), and tell the user the confirmed mention count
+   with issue/context IDs plus the latest implementation/proof state. Label
+   uncertain semantic matches uncertain; the issue-wide linked count is not
+   automatically a count for one requirement on a broad issue.
 
    PLAN-MODE COORDINATION: Plan mode is read-only for repository files, source
    and config edits, builds, build approval, and shared runtime processes.

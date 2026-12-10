@@ -5,12 +5,17 @@
 #include "input/input-router.h"
 
 #include <new>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <deque>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
+#include <thread>
 
 #include <GLFW/glfw3.h>
 #include <nlohmann/json.hpp>
@@ -46,49 +51,110 @@ std::vector<std::string> gStartupCommands;
 // --agent-command-file loop is not guaranteed to run. This bounded reader is
 // the same JSONL contract on the game-owned frame path; it is inert unless
 // MIMITA_GAME_AGENT_COMMAND_FILE is set by the root dev-loop.
-struct AgentCommandFileState {
+//
+// The file is polled on a worker thread, not on the render/simulation thread.
+// Gen1158 handoff runs 20261210_010036/010056/010115 each froze the main thread
+// for 3.7-4.7 s in a blocking `basic_ifstream::open` on this file, queued ~4 s
+// of ball snapshots, and then produced a metre-scale `snap_divergence` when the
+// client resumed. The command file is a test input; its I/O must never stall a
+// frame. The worker only stats/reads and queues raw lines; JSON parsing and
+// execution stay on the game thread.
+struct AgentCommandReaderState {
+    std::mutex mutex;
+    std::deque<std::string> pendingLines;
+    std::thread thread;
+    std::atomic<bool> stop{false};
     std::string path;
     std::streamoff offset = 0;
     std::uintmax_t size = 0;
     std::filesystem::file_time_type writeTime{};
     bool initialized = false;
+    bool started = false;
 };
+
+AgentCommandReaderState& agentCommandReader() {
+    static AgentCommandReaderState state;
+    return state;
+}
+
+void agentCommandReaderLoop(std::string path) {
+    AgentCommandReaderState& state = agentCommandReader();
+    while (!state.stop.load(std::memory_order_relaxed)) {
+        std::error_code error;
+        const std::uintmax_t size = std::filesystem::file_size(path, error);
+        if (!error) {
+            const auto writeTime =
+                std::filesystem::last_write_time(path, error);
+            if (!error) {
+                bool changed = false;
+                std::streamoff readOffset = 0;
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    if (!state.initialized || state.size != size ||
+                        state.writeTime != writeTime) {
+                        state.size = size;
+                        state.writeTime = writeTime;
+                        state.initialized = true;
+                        changed = true;
+                        if (state.offset > static_cast<std::streamoff>(size))
+                            state.offset = 0;
+                        readOffset = state.offset;
+                    }
+                }
+                if (changed) {
+                    std::ifstream file(path, std::ios::binary);
+                    if (file.is_open()) {
+                        std::lock_guard<std::mutex> lock(state.mutex);
+                        file.seekg(readOffset);
+                        std::streamoff lineStart = readOffset;
+                        std::string line;
+                        while (std::getline(file, line)) {
+                            const std::streampos next = file.tellg();
+                            if (next < 0) {
+                                // The dev-loop is still writing this trailing
+                                // line. Leave the offset at its start so the
+                                // next poll re-reads the complete line; never
+                                // consume or execute a partial command.
+                                state.offset = lineStart;
+                                break;
+                            }
+                            state.offset =
+                                static_cast<std::streamoff>(next);
+                            lineStart = state.offset;
+                            if (!line.empty())
+                                state.pendingLines.push_back(std::move(line));
+                        }
+                    }
+                }
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+}
+
+void shutdownAgentCommandReader() {
+    AgentCommandReaderState& state = agentCommandReader();
+    state.stop.store(true, std::memory_order_relaxed);
+    if (state.thread.joinable())
+        state.thread.join();
+}
 
 void executeAgentCommandFile() {
     const char* path = std::getenv("MIMITA_GAME_AGENT_COMMAND_FILE");
     if (!path || !*path)
         return;
-    static AgentCommandFileState state;
-    if (state.path != path) {
-        state = AgentCommandFileState{};
+    AgentCommandReaderState& state = agentCommandReader();
+    if (!state.started) {
+        state.started = true;
         state.path = path;
+        state.thread = std::thread(agentCommandReaderLoop, state.path);
     }
-    std::error_code error;
-    const std::uintmax_t size = std::filesystem::file_size(path, error);
-    if (error)
-        return;
-    const auto writeTime = std::filesystem::last_write_time(path, error);
-    if (error)
-        return;
-    if (state.initialized && state.size == size && state.writeTime == writeTime)
-        return;
-    state.size = size;
-    state.writeTime = writeTime;
-    state.initialized = true;
-    if (state.offset > static_cast<std::streamoff>(size))
-        state.offset = 0;
-
-    std::ifstream file(path, std::ios::binary);
-    if (!file.is_open())
-        return;
-    file.seekg(state.offset);
-    std::string line;
-    while (std::getline(file, line)) {
-        const std::streampos next = file.tellg();
-        state.offset = next >= 0 ? static_cast<std::streamoff>(next)
-                                 : static_cast<std::streamoff>(size);
-        if (line.empty())
-            continue;
+    std::deque<std::string> lines;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        lines.swap(state.pendingLines);
+    }
+    for (const std::string& line : lines) {
         try {
             const nlohmann::json request = nlohmann::json::parse(line);
             const std::string command = request.value("command", "");
@@ -242,6 +308,7 @@ void shutdownWholeGameEntry() {
     // that the host is about to replace, and so a hot reload cannot accumulate
     // one thread per generation. Measured 2026-11-28: one 827 to 828 swap added
     // 7 threads across a client/server pair, including recursive json watchers.
+    shutdownAgentCommandReader();
     shutdownAnimationFileWatch();
     WeaponData::shutdownWeaponFileWatch();
     MimitaNet::AuthoredWorldRebuildWorker::instance().shutdown();

@@ -41,6 +41,10 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | `dashboard.cpu_cap.failed` | The dashboard could not apply its process-wide CPU cap and exits before opening Tk; includes failure stage and reason. |
 | `dashboard.work.refresh_coalesced` | A newer status refresh intent replaced an older pending status refresh; includes replaced count. |
 | `dashboard.events.dropped_oldest` | The bounded dashboard diagnostic queue discarded oldest diagnostic records; includes dropped count and queue capacity. |
+| `community.preset.selected` | The community menu resolved a selected server preset; includes preset id, category, map, mode, and weapon-set policy. |
+| `community.preset.launch_requested` | The user invoked launch for the resolved community server preset; includes preset id, category, map, mode, and weapon-set policy. |
+| `community.preset.invalid` | A community server preset could not be resolved or validated; includes preset id and rejection reason. |
+| `community.preset.launch_rejected` | The shared server launch path rejected a resolved community preset; includes preset id and rejection reason. |
 
 ### C++ and files
 
@@ -120,6 +124,7 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | Shared GUI renderer batch evidence | `ui.render.batch_flush`, `ui.render.batch_flush_failed` | bounded renderer submission diagnostics; see `docs/specs/gui/guiv2.md` |
 | Luau world and editor scripts | `luau` | `luau.runtime.compile.*`, `luau.runtime.execution.*`, `luau.runtime.state.*`, `luau.script.*`, `luau.trigger.*`, `luau.api.*`, `luau.tick.*`, `luau.memory.*`, `luau.world.*`, `luau.authority.*`, `luau.client.*`, `luau.editor.*`; see `docs/specs/mods/luau-scripting.md` |
 | Sandwich-world Luau capability surface | `npc.request_goal`, `inventory.combine`, `profile.grant_currency`, `actor.say` | bounded, owner-backed API entries for the sample creator world; see `docs/specs/mods/luau-scripting.md` |
+| Physical part impact contacts | `impact` | `impact.body_contact.applied` (moving server-simulated part against an actor or another part); fields `part_id`, `network_id`, `actor_id`/`other_part_id`, `speed`, `mass`, `damage`, `health_after`, `cut_created`, `fractured`; see `docs/specs/mods/luau-scripting.md` and `src/network/server-body-contact.cpp` |
 | Actor-authored speech and bubbles | `actor.chat` | `actor.chat.selected`, `actor.chat.sent`, `actor.chat.voice_scheduled`, `actor.chat.voice_unavailable`, `actor.chat.rate_limited`, `actor.chat.no_phrase`, `actor.chat.too_long`, `actor.chat.duplicate`, `actor.chat.spam`, `actor.chat.bad_token`, `actor.chat.unauthorized`; text/identity is owned by `docs/specs/npc-behavior/actor-chat-and-emotion.md`, synthesis/playback by `docs/specs/live-voice-generation/live-voice-generation.md` |
 
 ## Canonical names for the agent issue workflow
@@ -130,6 +135,7 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | CLI | `issue attempt add` / `issue attempt list` | not `issue log`, `issue try`, `attempts` |
 | CLI | `issue repair` / `issue metrics` | strip control characters / first-attempt report |
 | Event | `coord.issue.attempt` | domain `coord`, subject `issue`, verb `attempt` |
+| Event | `coord.user_context.recurrence_checked` | deterministic lexical match result for a newly captured user context; coordination journal only |
 | Issue and task owner claims | `owner_claim_history` | append-only, versioned claims; owner labels are `<agent>` then `<agent> vN`; governed by `R-COORD-TASK-OWNER-01` |
 | CLI | `task claim <task_id>` / `issue assign <issue_id> <owner>` | claims an unowned issue/task or explicitly transfers ownership |
 | Events | `coord.issue.owner_claimed`, `coord.issue.owner_expired`, `coord.issue.owner_released`, `coord.task.owner_claimed`, `coord.task.owner_expired`, `coord.task.owner_released` | lifecycle of versioned issue/task owner claims; preserves the prior owner and version |

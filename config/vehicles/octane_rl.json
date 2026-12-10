@@ -18,6 +18,7 @@
   "massKg": 180,
   "density": 120,
   "centerOfMass": [0.0, 0.0, 0.0],
+  // "centerOfMass": [0.0, 0.0, -10.0],
   "length": 1.20507,
   "width": 0.866994,
   "height": 0.386591,
@@ -70,9 +71,12 @@
   // Wheel hubs in metres. X forward, Y right, Z up. RocketSim Octane:
   // front radius 0.125 / rest 0.38755, rear radius 0.15 / rest 0.37055.
   // Front and rear reach is 0.51255 m, so the contact plane is unchanged.
+  // Creator-approved 2026-12-09: front hub Y +/-0.360 and rear +/-0.380 push
+  // the wheels outside the 0.4335 m chassis half-width. Edit these Y values to
+  // tune the track width live; no rebuild is needed.
   "wheels": [
     {
-      "hub": [0.5125, 0.259, 0.20755],
+      "hub": [0.5125, 0.360, 0.20755],
       "radius": 0.125,
       "collisionRadius": 0.0,
       "width": 0.22,
@@ -93,7 +97,7 @@
       "brake": true
     },
     {
-      "hub": [0.5125, -0.259, 0.20755],
+      "hub": [0.5125, -0.360, 0.20755],
       "radius": 0.125,
       "collisionRadius": 0.0,
       "width": 0.22,
@@ -114,7 +118,8 @@
       "brake": true
     },
     {
-      "hub": [-0.3375, 0.295, 0.20755],
+      "hub": [-0.3375, 0.380, 0.20755],
+      // "hub": [-0.3375, 0.480, 0.20755],
       "radius": 0.15,
       "collisionRadius": 0.0,
       "width": 0.22,
@@ -135,7 +140,11 @@
       "brake": true
     },
     {
-      "hub": [-0.3375, -0.295, 0.20755],
+      // 2026 12 09 2240 jorj this is the beck right wheel
+      // need names for this for huamn editing, but i think ai shoudl edit this stuff too 
+      // but i can do it quicker bc its tuning things 
+      "hub": [-0.3375, -0.380, 0.20755],
+      // "hub": [-0.3375, -0.480, 0.20755],
       "radius": 0.15,
       "collisionRadius": 0.0,
       "width": 0.22,

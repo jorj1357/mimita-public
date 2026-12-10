@@ -2480,3 +2480,162 @@ Live-evidence observer discrepancy, 2026-12-08T15:24Z: python devscripts/dev-loo
 ### 2026-12-08T15:32:41.142Z — rocket-league-intake-20261208
 
 Correction: the prior observer note has damaged inline-code tokens due to shell escape handling. Clean plain-text evidence: at approximately 2026-12-08T15:24Z, dev-loop status and run.json reported live run 20261208_150457, map rl_arena, mode Vehicle Arena - Rocket League Free Play, server PID 24388 and client PID 27544, both online with fresh journals. evidence-watch list returned an empty process list and evidence-watch show for that run said no process matched. I read run.json and both journals directly without controlling either process. Cause of the discovery mismatch is unknown. Falsifiable check: while this pair is alive, evidence-watch list/show should return matching PID, run, executable, map, mode, and journal identity.
+
+## Agent suggestion
+
+### 2026-12-08T18:32:02.813Z — root
+
+New natural recurrence evidence, cross-linked to issue-136d4553ff92: attempt `game-dll-20261208T182721388074Z-e45d4a` (request `build-request-6090d147fe5a`) failed at `codegen:packet_registry_codegen.py`; the timeline records `stage.failed`, `duration_ms=1464.063`, `exit_code=1`, while the persisted final error remains the generic `codegen check failed: packet_registry_codegen.py`. No translation unit compiled, and the persisted attempt rows contain no generator stdout/stderr detail. Earlier natural attempt 899026 failed at the same codegen gate in 3.334376 seconds. These are two occurrences of the same failure signature, not evidence of the cause; no generated inputs or build policy were changed. Next step is to recover/record the generator's exact check output and compare the relevant inputs before proposing any fix.
+
+## Agent suggestion
+
+### 2026-12-09T01:25:08.856Z — build-observability-followup
+
+Natural recurrence update, 2026-12-09: attempt `game-dll-20261209T011503304878Z-42054a` (request `build-request-d1e240a4cb04`) failed before any C++ compilation at `packet_registry_codegen.py` / packet-registry codegen. It ended 1.968s after attempt start; manifest snapshot 0.527s, manifest validation 0.009s, source snapshot 0.478s, and failed packet-registry codegen 0.195s. The failed row is present in recent-history reconstruction. This is another occurrence of the same missing actionable generator diagnostic pattern; cause remains unconfirmed. Artifacts: `.dev/build-timings/game-dll-20261209T011503304878Z-42054a.json[l]` and matching resource sidecars. Next check: capture exact failing command/stdout/stderr and first generator exception in the issue, without treating this as a C++ build sample.
+
+## Agent suggestion
+
+### 2026-12-09T01:26:00.547Z — build-observability-followup
+
+Correction to the 2026-12-09 follow-up: the codegen recurrence cross-link should point to build-friction issue-209f91471708, which tracks repeated packet_registry_codegen.py precompile failures. Issue-91e3384b219b is a general agent-awareness issue and was not the appropriate owner. Attempt 42054a has no confirmed generator cause; exact diagnostic and stale input remain unknown.
+
+## Agent suggestion
+
+### 2026-12-09T01:27:45.705Z — arm-jitter-trace
+
+Small-request repeat-awareness improvement, evidenced by this activation: On 2026-12-08 the user repeated arm-animation jitter and explicitly asked why prior mentions did not produce a proven fix. Issue issue-1510df0047db already contained reports from Nov 30, Dec 1, Dec 2, and Dec 6; a prior 12/6 reviewer had identified the missing pose detectors and unclassified snap paths, but the issue remained unowned and no implementation/proof followed. Smallest workflow change: at intake, search and link equivalent recent user contexts/issues, then show a compact recurrence ledger (first/last mention, mention count, current owner, last attempted change/build/run, exact proof achieved, blocker/next action). If a request recurs while acceptance is unmet, auto-wake or claim the existing issue and state why it did not complete; classify source/build/runtime/human proof separately so telemetry or compilation cannot be mislabeled as behavior proven. Measurable target: every new user request with an unresolved semantic match links an existing issue or creates one, and every recurrence updates last-mention plus an explicit owner/next-step or blocker; zero repeated reports silently discarded. Try this first on the animation issue and verify the next repeated request produces a linked issue update and owner wake.
+
+## Agent suggestion
+
+### 2026-12-09T02:11:29.557Z — issue-recurrence-intake
+
+USER PROCESS REQUIREMENT (2026-12-08; context linked to issue-676d43d88c5a): For every user message that revisits an existing MiMITA topic, append the verbatim new report/context once to that same canonical issue and add the new interpretation, evidence, decision, or next step as an append-only discussion entry. Do not create a duplicate issue for a repeat mention. If no matching issue exists, create one complete issue; if topic matching is ambiguous, preserve the quote in brain context and route it for review rather than silently dropping it or guessing. Deduplicate by stable source reference so retries do not add the same mention twice. Current evidence: payload issue issue-676d43d88c5a already exists and this activation appended the user's repeated pursuit report there; the subsequent process question should also be retained as a linked context and formalized here. Gap: this behavior is a written process rule but this activation did not verify that every client/runtime automatically discovers and links relevant user context. Small experiment: over the next 20 user turns mentioning existing topics, compare user-context rows with active issue links and issue-quote/discussion entries; target 20/20 routed once, 0 duplicate entries/issues, and all ambiguous cases visible in an unassigned routing queue. Keep exact language immutable; issue append is the durable activity trail, context linkage is the routing evidence.
+
+## Agent suggestion
+
+### 2026-12-09T02:20:15.595Z — automatic-issue-context-routing
+
+IMPLEMENTATION SHAPE (2026-12-08 user asks how to make repeat-topic issue additions automatic; context ctx-375bf6388325): put routing in the user-turn intake adapter immediately after the existing once-only context capture and before agent execution. (1) Capture the exact user quote with provider-stable session/message source_ref; the user_context unique index deduplicates retries. (2) Resolve issue candidates deterministically: explicit issue ID first; else current active conversation issue + canonical topic/feature links; else search issue title, summary, paths and linked context. (3) If exactly one strong candidate, link context as primary and append one typed issue entry containing the verbatim context ID plus interpreted new requirement/progress; avoid copying the full quote into multiple records. (4) If no candidate, create a complete issue only for actionable new work; if ambiguous, put it in a visible context-routing queue with candidate IDs and request review, never silently drop. (5) Keep retry idempotency keyed by source_ref/context_id, and surface an intake receipt naming the linked issue or routing queue. Existing contracts: docs/specs/dev-loop/agent-broadcast-and-shared-context.md says prompt plugin captures each message; agent-context-contract.md specifies context links, lint, and ambiguous context-routing; agent-coordination.md says one named issue is linked automatically. The observed gap is that automatic capture/linking does not guarantee a matching issue gets an append-only progress entry on every mention. Acceptance: a 20-turn replay covering explicit IDs, shorthand/typos, one match, multiple candidates, new issue, and retried hook produces 20 unique user-context rows; every actionable turn ends linked to one canonical issue or a visible routing item; 0 duplicate issue posts on retry; exact quotes remain byte-identical. First inspect/fix the intake adapter/plugin integration, then add idempotent append operation and a confirmation receipt; don’t introduce a second independent capture hook.
+
+## Agent suggestion
+
+### 2026-12-09T02:21:41.520Z — cart-collision-dec08
+
+2026-12-09 confirming occurrence from the repeated Payload cart report: issue-87d8c9c7ffb1 had fourteen identical 'unproven' reviews over ~16 days, an assigned owner expired by heartbeat timeout, and no runtime fix was activated; user repeated the same request. The repeat is now linked to the original issue, and this activation reclaimed its open task and implemented the missing server tick sweep. This gap is still real: review scheduling did not detect same-verdict/no-progress, reopen/assign the abandoned task, or wake implementation. Proposed measurable improvement: after 2 consecutive reviews with the same unproven cause and no new artifact/build/run, stop scheduling more prose-only reviews and create a single implementation/escalation action on the original issue; verify with a fixture that abandoned owner + two same verdicts results in an actionable owner/next step and no duplicate issue. Evidence: issue-87d8c9c7ffb1 review history and current repeat quote. No workflow code changed here.
+
+## Agent suggestion
+
+### 2026-12-09T02:26:20.082Z — cart-collision-dec08
+
+Additional user requirement (context ctx-375bf6388325, linked to issue-87d8c9c7ffb1): append each later work activation or repeat mention to the same issue thread so reports accumulate against one durable task. Treat as a coordination/system capability proposal: repository issue intake already accepts quotes, but dormant issues need automatic context routing, recurrence detection, and escalation. Do not create another cart issue. Existing task claim and repeated report linkage show the immediate manual path.
+
+## Agent suggestion
+
+### 2026-12-09T02:28:11.704Z — automatic-issue-context-routing
+
+Implementation update (2026-12-08; ctx-02fee99668e4): implemented the shared intake boundary for issue-linked messages. context add --issue <id> now appends a durable User context discussion entry with context ID, source_ref, and exact quoted text, guarded by an issue-document marker so a replay does not append the same entry twice. Repeating source_ref no longer inserts another active link. Distinct source references carrying identical text now create distinct occurrences; quote hash remains metadata rather than the occurrence key. Wrong-issue retries fail with guidance to use context move. New issue creation keeps its original human quote as the single initial record and links context without duplicating that quote into a second discussion entry. Updated agent-context-contract.md with the linked-intake/idempotency contract and decision. Validation this activation: python -m py_compile devscripts/agent_coord.py passed. No runtime hook/plugin integration or end-to-end replay has been run, so the external adapter still must pass its stable source_ref and selected issue ID to context add; any unlinked/ambiguous report remains visible for routing review. Next: wire each supported prompt intake adapter through this operation, then run the predeclared 20-turn explicit/repeat/ambiguous/retry routing acceptance.
+
+## User context
+
+### 2026-12-09T02:30:40.618Z — automatic-issue-context-routing
+
+<!-- user-context:ctx-02fee99668e4 -->
+Context: `ctx-02fee99668e4`
+Source reference: `workmode:session-c2cec1933c78:user-turn-implement`
+
+> how to do that i want that implemented
+
+## Agent suggestion
+
+### 2026-12-09T02:30:59.105Z — automatic-issue-context-routing
+
+Implementation follow-up (2026-12-08): the primary-link path now performs the append too, so an intake adapter may capture a user context first and route it afterward; context link/context move then adds it once to the canonical issue. Issue creation suppresses that secondary copy because the immutable initial human report already contains the first quote. Reusing one source_ref with changed quote text now errors instead of silently binding the wrong message. Manual replay of ctx-02fee99668e4 with the same source_ref returned created=false and added exactly one <!-- user-context:ctx-02fee99668e4 --> entry to issue-91e3384b219b, confirming the durable thread path and retry marker. python -m py_compile devscripts/agent_coord.py and git diff --check passed. No automated tests were run. Remaining: prompt adapters must supply the stable source_ref and resolved primary issue; measure 20-turn coverage including ambiguity and exact-text repeats.
+
+## Agent suggestion
+
+### 2026-12-09T05:50:56.282Z — opencode-issue-intake
+
+Implementation finding: the OpenCode prompt hook already passes sessionID + messageID as source_ref, but it does not attach issue IDs. Add an adapter contract: pass --issue only from an explicit router-provided MIMITA_ISSUE_ID or an exact issue-<id> token in user prompt; keep ambiguous messages unlinked and let post-understanding routing link them. This prevents unsafe topic guesses while making the adapter capable of carrying the match.
+
+## Agent suggestion
+
+### 2026-12-09T05:51:06.139Z — opencode-issue-intake
+
+The OpenCode adapter already sends sessionID + messageID as source_ref. Missing field is the issue match. The intake hook runs before agent semantic understanding; it can pass --issue only from explicit router metadata or an exact issue ID in the prompt. Otherwise capture unlinked and link after routing. Do not infer from broad text similarity.
+
+## Agent suggestion
+
+### 2026-12-09T05:52:59.875Z — opencode-issue-intake
+
+Implemented in .opencode/plugins/mimita-user-context.ts: stable source_ref remains sessionID:messageID; --issue is now added only for explicit issue match metadata or a literal issue-<id> in the prompt. Otherwise intake omits --issue so downstream post-understanding routing can link it. Contract updated in docs/specs/dev-loop/agent-context-contract.md. node --check and git diff --check succeeded; no runtime plugin invocation was captured. This lets explicit matches become one-click durable issue entries while avoiding guessed topic links.
+
+## Agent suggestion
+
+### 2026-12-09T06:21:52.434Z — issue-review-sweeper
+
+Process proposal from issue-04079f42c6f9 sweep wake-7e0297a47e0a (2026-12-09). Evidence: this issue was scheduled for independent review at least six times in ~30h (causality: wake-afdca1b66e05 and wake-61955adfba60 on 2026-12-08; wake-ba529037f6f1 02:35Z, wake-33055ad4ac3d 02:57Z, wake-5136c14035e7 05:47Z, wake-7e0297a47e0a 06:17Z on 2026-12-09) while its evidence text stayed frozen at the 2026-12-07 inventory and no run was linked (related_run empty, brief runs=[]). The claimed melee evidence that did exist (Dec 8 RPG runs gen1116-1123) was discoverable only by scanning 548 journal files / ~8.39 GB across Dec 8-9 logs in this sweep. Proposal: when scheduling an issue review, auto-attach candidate runs from the prior 48h whose journals contain the task's proof events (for this issue: melee.client.contact_claim / melee.contact.claim.accepted), with per-run counts (mode, generation, claims/decisions) in the brief/wake; suppress a re-sweep wake when no new candidate run or proof record appeared since the last review. Measurable target: 100% of sweeps where a prior-48h journal contains the proof event include at least one candidate run or an explicit "no candidate" line; sweeper full-log scan bytes drop to ~0 (candidate counts precomputed); duplicate no-new-evidence wakes per issue <=1 per 24h. Smallest experiment: enable candidate-run attachment plus 24h no-new-evidence suppression for issue-04079f42c6f9 only, for the next 10 scheduled sweeps; compare wake count, scan bytes, and review completion against the Dec 8-9 baseline above. Left unowned for review; no implementation claimed.
+
+## Agent suggestion
+
+### 2026-12-09T06:42:23.551Z — issue-review-sweeper
+
+Process proposal from bounded cf9 review (wake-757f9557bb0a, 2026-12-09): pinned-evidence cold-handoff decay is repeated, not one-off.
+Evidence observed: issue-cf9cd77eb056 brief still cites logs/2026-11-22/20261122_024031 and _032953 journals that no longer exist on disk; issue-review-sweeper reviews on 2026-12-01..06 repeatedly recorded evidence-gap/pruned-journals/proof-unlinked; on 2026-12-09 the newest relevant runs (20261209_063010 and _054858, TDM networking validation) exist but are not linked to cf9 proof tasks, and cf9's only two proof records are result=unproven with game_generation=0 and empty/run.json journal paths despite a runtime_proven status field. Each sweep therefore re-derives numbers from surviving journals instead of inheriting a durable pinned report.
+Measurable target: for in_review issues older than 7 days, (a) 0 brief-cited evidence paths missing on disk, and (b) every proof record whose status claims runtime_proven has verified_utc, run_id, an events.jsonl journal_path, and game_generation>0 - target 100% on a weekly audit within 2 weeks, reported as counts (missing-path issues/total, incomplete-proof records/total).
+Smallest experiment (read-only, no source change): a one-off audit over in_review issues listing missing cited paths and incomplete proof records, plus keyword-matched recent unlinked runs per issue (e.g. mode strings containing the issue's task keywords for cf9); owner reviews the top 10 and only then decides prune-exempt/persisted-report (measure-events --out) requirements. Falsifier: if the audit finds <5% missing cited paths, decay is not systemic and no new gate is warranted.
+
+## Agent suggestion
+
+### 2026-12-09T07:46:08.878Z — issue-review-sweeper
+
+Evidence update from 15th bounded sweep of issue-0cdac76fb006 (2026-12-09, wake-6521f8962421): readiness flipped 3/10 -> 10/10 ready=true on the 2026-12-08 evidence fill, but the linked task owner dashboard-position-proof expired by heartbeat_timeout at 2026-12-08T10:09:03Z and no active experiment followed in the ~21h to the 12-09 sweep; a natural dashboard restart (PID 7172, 2026-12-09T06:06:37Z) again left no attach/geometry bracket (keepalive journal unchanged since 2026-11-26). Intake completion alone did not produce execution, and the read-only reviewer role cannot discharge the active 3-cycle check. Proposal (refines the existing review-to-execution target on this issue, no new mechanism): when an issue becomes ready=true AND its task owner expires/is empty, the scheduler should wake an owner-capable (non-read-only) actor with the bounded active next step from the issue itself, not only a passive reviewer. Measurable target: for issue-0cdac76fb006, a bracketed first sample (class-filtered TkTopLevel rect + saved geometry + PID/HWND + attach line, timestamped) exists before the 16th passive sweep; generally, median time from ready+owner-expiry to first bracketed evidence sample < 24h across sampled issues. Smallest experiment: on the next expiry/empty-owner event for issue-0cdac76fb006's small-desktop-state-evidence-standard task, send one owner-capable bounded task (run the class-exact sampler, move once, 3 close/reopen cycles per the issue acceptance) and record time-to-first-sample; if no bracketed sample lands within 24h, the current review-only routing is confirmed insufficient. Read-only sweep; no source edit, build, or fix claimed.
+
+## Agent suggestion
+
+### 2026-12-09T08:37:07.171Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (wake-c3c5a34d88f5, reviewing issue-1d1b9c62ac08, 2026-12-09). Evidence: six sweeper reviews of issue-1d1b9c62ac08 (Dec 01/03/04/05/06/09) repeat the identical pinned next check (launch_mode 57 on the current generation); retained logs still contain zero mode-57/funworld3+payload journals (303 retained run.json scanned 2026-12-09; Dec-06 pruned); the task owner payload-arcade-collision-fix expired by heartbeat timeout 2026-12-08T10:09:03Z leaving the task unowned; and the Dec-06 fall-sample diagnostic gate (physics-collision-glb-main.cpp:754-760, pos.z < boundsMin+15) removes the high-descent trace that the Dec-04/06 reviews depended on, so a future mode-57 run could not classify the early descent segment.
+
+Proposal (one, smallest): preserve a cheap per-actor descent summary on the existing once-per-respawn npc.below-map.respawned event (server-npcs.cpp:4154-4167) instead of per-tick probes: last grounded tick/time/pos, last lod tier seen for that actor, and min candidate_count/column_count observed since grounded. This costs one bounded record per respawn (no 30 m probe, no per-tick sampling) and survives future diagnostic gating.
+
+Measurable target: 100% of npc.below-map.respawned events in the next verification run carry last_grounded_t/pos and lod_tier fields; verified on one short existing scenario (e.g. a <3 min grasslands/RPG launch-mode 82 run on the then-current generation) with zero mode-57 runs spent before the fields exist. Secondary target: a pinned scenario with zero retained runs after two consecutive reviews (or owner heartbeat expiry) is auto-surfaced as claimable with its exact current-generation command, so the mode-57 streak is broken by an explicit claim or defer-with-reason within one sweep cycle.
+
+Smallest experiment: add the three summary fields to the existing respawn event in server-npcs.cpp (fields already tracked nearby: tick, candidate pos, map floor), run one short grasslands test run through the root dev-loop, and grep its journal for the new fields on every below-map event (expected >=1 event; if a run produces zero below-map events, extend once to <=10 min or use a known-falling retained scenario configuration). No new harness, no build-path change. If the fields prove insufficient to classify the next mode-57 below actor, the fallback is the cheap exact/column-only high-fall sample (no 30 m below probe), costed against the gen-1071 56-96 ms figure recorded at glb-main:754-755.
+
+## Agent suggestion
+
+### 2026-12-09T20:24:48.086Z — issue-review-sweeper
+
+PROCESS PROPOSAL from issue-5d82fc58a875 independent review (wake wake-d621489d23df, 2026-12-09; twelfth consecutive sweeper review of that issue).
+
+EVIDENCE: Every discriminating late-join run for issue-5d82fc58a875 (gen565/gen569 2026-11-23, 2026-12-02 TDM, 2026-12-04 TDM two-client) was pruned from logs/ before proof rows were recorded against current bytes; at this sweep `rg -l match.actor.late-join-assigned logs` returns zero files and `proof list --issue issue-5d82fc58a875` returns []. Each sweep therefore restarts from records alone and re-issues the identical next check. This is a repeated avoidable retry caused by journal decay, not by missing implementation.
+
+PROPOSAL (smallest useful capability): a pre-rotation proof-artifact capture for behavior runs — when a pinned run's journals contain a task's proof-expectation required events (or when `proof task-add`/measure-events is run against a run), copy server+client events*.jsonl into a retained, SHA-256-stamped proof artifact directory that survives logs/ pruning, and record the artifact path/hash on the proof row. Tooling-only first step: extend the existing measure-events flow (or a small dev-loop post-run hook) with a --retain-proof <outdir> mode; no source/build change needed to trial it manually.
+
+MEASURABLE TARGET: over the next 10 behavior proof tasks verified after adoption, >=90% have a retained SHA-256 artifact whose hash still verifies at sweep time, and zero sweeper reviews whose sole blocker is "journal purged before proof recorded" (baseline: issue-5d82fc58a875 alone contributed 12 such reviews).
+
+SMALLEST EXPERIMENT: on the next pinned late-join run for issue-5d82fc58a875, manually copy+hash server-01 and both client journals to a retained artifact before rotation, record the artifact on the proof rows, and confirm at the following sweeper review that the hashes re-verify from the artifact even after logs/ pruning. If that holds, generalize into measure-events/dev-loop retention. Owner for the experiment: whoever reclaims issue-5d82fc58a875 (nominal owner heartbeat expired 2026-12-08).
+
+## Agent suggestion
+
+### 2026-12-10T03:28:41.026Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, 2026-12-10, from review on issue-2d4032ac8044): schedule or explicitly defer the pinned proof run when a runtime_proven proof task is created. Evidence: task-proof-52aa65082862 (created 2026-12-06, gen 1057), task-proof-4cad03f54a98 and task-proof-1a32fa972b5a (created 2026-12-09, R-ARM-AIM-01) are all still unproven with run_id="" across ~100 published generations (gen 1067 -> 1166), and journals 2026-12-07..10 contain zero anim.pose.aim / anim.gait.lead / anim.ik.foot files, so successive reviews re-derive the same absence. This extends the Dec-04 lead-foot-unproven entry and the Dec-03 NPC-actor/translated-payload proposal already on this issue; it does not duplicate them (those name missing emitters/payloads, this names missing scheduling). Measurable target: by 2026-12-17, each of the three tasks above has either a verified pinned run_id or a dated deferral/reasoned entry on its issue, and zero runtime_proven proof tasks older than 50 published generations lack both. Smallest experiment (no new code): in each daily review for 7 days, list unproven runtime_proven tasks with generation age from existing `agent-coord.py proof status` output and record run-or-defer decisions; report the count trend. If the count does not fall, escalate to a brain_check field in a follow-up proposal.
+
+## Agent suggestion
+
+### 2026-12-10T04:00:11.188Z — issue-review-sweeper
+
+Recurrence update from issue-review-sweeper 2026-12-10 (supports proposals already filed here 2026-12-04 crash-detection asymmetry and 2026-12-06 crash-evidence durability): run 20261208_075749 client-01 pid18388 ACCESS_VIOLATION at mimita.exe+0xf7c24 (build 2026-12-06T19:03:00Z:932e6f5d) survives only as .dev/crashes/20261208_075749/crash-2026-12-08_04-31-25-18388.txt/.dmp; its run dir retains no client-01 and no dev-loop journal, run.json lists only the still-online server-01, and no copy exists in the OS crash dir (newest there is still 2026-12-06). That is the third journal-less client-AV recurrence since 2026-12-03. Measurable target: 0 of the next 10 client AVs lack a retained client-01 journal tail (last >=60s or to crash) plus dev-loop journal; smallest experiment: when dev-loop detects a client AV/exit 3221225477, freeze-copy client-01+dev-loop dirs for that run before pruning and assert run.json lists the crashed client with its exit code. No source/build/runtime changed by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-10T05:18:50.916Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper bounded review of issue-8e48cd0bc786 (wake wake-790b3ec28489, 2026-12-10). Evidence: 14 consecutive sweeper reviews on that issue (ids 57..1013, plus today's 15th) each found ZERO `hitfx_trace`-enabled runs across all retained logs, while the task's proof predicate event `impact_decal.render_submitted` is emitted only inside `if (gHitFxTraceEnabled)` (src/effects/effect-part.cpp:440, src/effects/effect-part-render.cpp:912) and the tracer defaults off (src/effects/hit-effects.cpp:34). So the proof gate is structurally unsatisfiable on default runs and every sweep re-derives the identical gap; retention also pruned the Dec-06 base between sweeps (Dec-07 review 1013 -> Dec-10: `2026-12-06` root gone, only 3 resolver samples survive in run 20261208_171924).
+
+Proposal (smallest useful change, no authority change implemented here): when a task proof predicate names a tracer-gated event (or any event known to be gated by a default-off switch), require at proof/run setup that (a) the enabling command (here `hitfx_trace 1`) is recorded in the run's agent-command queue, and (b) a durable journal copy-out path outside `logs/` is recorded before the run starts. Surface a warning/preflight failure otherwise, instead of letting sweeps rediscover it.
+
+Measurable target: sweeps-to-first-trace-enabled-journal for tracer-gated predicates drops from unbounded (currently 0 trace-enabled runs in 15 reviews / ~19 days) to 1 — i.e., within the next 2 sweeps of issue-8e48cd0bc786 there exists a pinned gen>=1173 journal with `hitfx_trace` present and `impact_decal.spawn` count >0 iff `explode-world` count >0, copied out of `logs/`; count of future reviews citing "tracing never enabled" goes to 0.
+
+Smallest experiment: one isolated run through the root dev-loop re-running the existing 20261210_051209 npc-waves profile (already yields 29 world/11 player/3 lifetime rocket terminals on gen 1173) with `hitfx_trace 1` queued, then copy the client journal out immediately and check spawn/render correlation. Cost: one short run, no code change; if spawn/render still absent with tracing on, that converts 19 days of inconclusive sweeps into a real defect lead.

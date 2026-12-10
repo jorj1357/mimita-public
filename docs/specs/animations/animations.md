@@ -1393,12 +1393,46 @@ Accuracy indicators:
 - The visible arm pose remains the fixed-tick pose used by weapon attachment and
   hit capsules; no render-only arm pose is introduced.
 
+### R-ARM-AIM-01 - Weapon ADS arm follow has its own response
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | weapon ADS presentation | `docs/specs/animations/animations.md`; `src/entities/player-animation.cpp::Player::updateProceduralAnimation`; `src/entities/player-avatar-animations.cpp::pollAnimationRuntimeSettings` | - | 2026-12-09 |
+
+When a weapon's ADS pose is requested or still blending out, both absolute-arm
+follow corrections use `adsArmAimFollowResponseSeconds`. Outside that ADS
+window, arms and the head use `armAimFollowResponseSeconds`; the head always
+uses the normal response. The ADS-only value must not alter ordinary unarmed
+or non-ADS movement. ADS response is sampled once per fixed simulation tick and
+is hot-reloadable from
+`config/animations/settings.json`.
+
+Numbers: `armAimFollowResponseSeconds` and
+`adsArmAimFollowResponseSeconds` (`config/animations/settings.json`). Both are
+seconds, clamped to 0..1. The ADS field defaults to the normal field when it is
+absent, preserving existing configurations.
+
+Good events: `anim.settings.loaded` with both response values;
+`weapon.ads.pose` with `ads_requested` and `blend`; `anim.pose.aim` with
+`ads_requested`, `ads_blend`, `left_arm_follow_response_s`, and
+`right_arm_follow_response_s` matching the active state.
+
+Bad events: `anim.pose.aim` with `ads_blend > 0.001` and either arm using the
+normal response; or `anim.pose.aim` with `ads_blend <= 0.001` and either arm
+using the ADS response.
+
+Falsifier: a pinned trace shows either arm selecting the wrong response for its
+ADS state, or ordinary non-ADS arms change when only the ADS value changes.
+Separate visual acceptance must still establish that the ADS value actually
+reduces the reported jitter without unacceptable aim lag.
+
 Design rules:
 
 - Evaluate the follow once per fixed simulation tick, never per render frame.
-- One shared response applies mode-wide to every actor and hot-reloads from
-  `config/animations/settings.json` (`armAimFollowResponseSeconds`). The code
-  default is `0` (legacy behavior); the shipped config sets a nonzero value.
+- The normal response applies mode-wide to every actor; only weapon ADS arms
+  select the ADS response under `R-ARM-AIM-01`. Both values hot-reload from
+  `config/animations/settings.json`. Their code default is `0` (legacy
+  behavior); the shipped config sets nonzero values.
 - For a first-order damped follow,
   `follow_blend = 1 - exp(-dt / response_s)`. The local aim correction rotates
   from its previous applied value toward the current correction by that
@@ -1910,4 +1944,63 @@ translations. Pass only when residual direction error is at most 1% of the
 pre-blend error plus 0.25 degrees, each pivot translation shifts at most
 0.001 m from aiming, and a visible runtime sample shows no unarmed oscillation
 beyond the 1% procedural contribution.
+
+### 2026-12-09 — Reversible aim-down jitter trial
+
+Decision: Raise the shipped `armAimFollowResponseSeconds` from `0.08` to
+`0.16` for a live trial of the user's Bloodtest RMB aim-down jitter report.
+This is a reversible tuning experiment using the existing hot-reloadable JSON
+setting; it is not a confirmed root-cause fix. It applies to the shared
+normal-play arm follow in all modes because the setting currently has one
+mode-wide owner.
+
+Rationale: A longer response reduces each fixed-tick correction when the camera
+target moves slightly, which may make the reported held-aim jitter easier to
+hold still. The source also has a direct-snap path for aim changes over 60
+degrees, so damping alone may not fix the actual cause. The live Bloodtest
+attempt on 2026-12-09 failed before client acceptance, and no arm behavior was
+observed.
+
+Falsifiable check: In a pinned Bloodtest run, hold RMB and aim down through the
+reported unstable range. Compare the arm step and target error at `0.08` and
+`0.16`. Keep `0.16` only if the arm visibly holds steadier without unacceptable
+aim lag; otherwise revert the JSON value and instrument/fix the first unstable
+stage. Runtime proof and human visual acceptance are pending.
+
+Evidence/context: `issue-1510df0047db`; run attempt
+`20261209_013203` did not reach gameplay because the client timed out before
+server acceptance. The setting load event in that run reported `0.08`.
+
+### 2026-12-09 — Keep the jitter response scoped to weapon ADS
+
+Decision: Preserve `armAimFollowResponseSeconds: 0.08` for normal movement and
+add the independent `adsArmAimFollowResponseSeconds: 0.16` control, selected
+only while weapon ADS is requested or the ADS pose is blending out.
+
+This supersedes the earlier broad `Reversible aim-down jitter trial`: the
+user clarified that normal arm movement is stable, so the 0.16 trial now applies
+only to weapon ADS arms. The earlier entry remains as the history of the first
+attempt and its unobserved runtime result.
+
+Rationale: The user clarified that normal movement is steady and jitter occurs
+only while aiming in with a weapon. A shared response would change normal arms
+without addressing the reported scope. The existing `adsWanted` state and
+`adsPose.blend` value are the ADS behavior owners, so the follow can use that
+state directly.
+
+Options considered: keep one shared response (rejected because it changes
+normal movement the user says is already stable); use only `adsWanted` (rejected
+because the response would switch off while the visible ADS pose is still
+blending out); use `adsWanted || adsPose.blend > 0.001` (chosen to cover the
+active and exit blend).
+
+Falsifiable check: `anim.pose.aim` reports normal `0.08` response with
+`ads_blend <= 0.001` and ADS `0.16` response while requested or blending out;
+changing the ADS JSON field must not change normal arms. In a visible Bloodtest
+run, hold RMB and aim down across the reported unstable angle and confirm the
+arm is steadier without unacceptable lag. Runtime check and visual acceptance
+are pending because the preceding launch did not reach gameplay.
+
+Evidence/context: exact user correction in `issue-1510df0047db`; rule
+`R-ARM-AIM-01`.
 

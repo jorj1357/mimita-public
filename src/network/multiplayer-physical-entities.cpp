@@ -372,6 +372,58 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 continue;
 
             const double now = physicalStateNowMs();
+            // A client main-thread freeze queues ball snapshots. Replaying
+            // them walks the ball through stale states and then snaps metres
+            // to the fresh state; gen1158 runs 20261210_010036/010056/010115
+            // did exactly that. Reject a snapshot that is behind the server
+            // tick expected for the elapsed wall time, and label the first
+            // fresh snapshot after a local-tick gap as a stall resync rather
+            // than a contact divergence.
+            const uint64_t localTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            static uint64_t sLastBallLocalTick = 0;
+            static bool sClientStallPending = false;
+            if (sLastBallLocalTick != 0 &&
+                localTick > sLastBallLocalTick + 30u)
+                sClientStallPending = true;
+            sLastBallLocalTick = localTick;
+            if (e->lastStateTick != 0 && e->lastNetworkPoseMs > 0.0)
+            {
+                const double elapsedMs =
+                    std::max(0.0, now - e->lastNetworkPoseMs);
+                // The live server advanced ~54-58 ticks/s in the measured
+                // runs; 0.058 with a 45-tick (0.75 s) window tolerates the
+                // rate difference without accepting a multi-second backlog.
+                const int64_t expectedTick =
+                    static_cast<int64_t>(e->lastStateTick) +
+                    static_cast<int64_t>(elapsedMs * 0.058);
+                const int64_t snapshotAgeTicks =
+                    expectedTick - static_cast<int64_t>(event->header.tick);
+                if (snapshotAgeTicks > 45)
+                {
+                    static uint64_t sLastStaleLogTick = 0;
+                    if (localTick > sLastStaleLogTick + 60u)
+                    {
+                        sLastStaleLogTick = localTick;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Network,
+                            StructuredLevel::Important,
+                            "arena.ball.snapshot.stale",
+                            std::to_string(e->networkId),
+                            "stale ball snapshot rejected after a client stall",
+                            static_cast<uint32_t>(localTick),
+                            {{"network_id", e->networkId},
+                             {"local_tick", localTick},
+                             {"server_tick", event->header.tick},
+                             {"last_state_tick", e->lastStateTick},
+                             {"snapshot_age_ticks", snapshotAgeTicks},
+                             {"elapsed_ms", elapsedMs},
+                             {"client_stalled", sClientStallPending}},
+                            __FILE__, __LINE__, __func__);
+                    }
+                    continue;
+                }
+            }
             // The snapshot represents the server send time. Estimate its age
             // from the measured inter-snapshot interval: half an interval is
             // the expected delay to the middle of the current sample. The old
@@ -404,12 +456,20 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
             const bool serverResetPose =
                 serverCenterDistance < 0.75f && serverSpeed < 1.0f;
 
-            enum class Correction { None, Position, SnapReset, SnapDivergence };
+            enum class Correction {
+                None,
+                Position,
+                SnapReset,
+                SnapStallResync,
+                SnapDivergence
+            };
             Correction correction = Correction::None;
             if (serverResetPose && error > 0.25f)
                 correction = Correction::SnapReset;
             else if (error > 1.0f)
-                correction = Correction::SnapDivergence;
+                correction = sClientStallPending
+                                 ? Correction::SnapStallResync
+                                 : Correction::SnapDivergence;
             else if (error > 0.05f)
                 correction = Correction::Position;
 
@@ -432,6 +492,7 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 mode = "position";
             }
             else if (correction == Correction::SnapReset ||
+                     correction == Correction::SnapStallResync ||
                      correction == Correction::SnapDivergence)
             {
                 e->transform = glm::mat4_cast(glm::normalize(orientation));
@@ -441,22 +502,57 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 e->velocity = serverVelocity;
                 e->angularVelocity = serverAngular;
                 correctionM = error;
-                mode = correction == Correction::SnapReset
-                           ? "snap_reset" : "snap_divergence";
+                if (correction == Correction::SnapReset)
+                    mode = "snap_reset";
+                else if (correction == Correction::SnapStallResync)
+                    mode = "resync_stall";
+                else
+                    mode = "snap_divergence";
                 // A reset/divergence is a real teleport: snap the visual.
                 clearPhysicalEntityRenderOffset(*e);
             }
+            // The first accepted snapshot after a detected local-tick gap is
+            // the stall resync. Later snapshots are ordinary corrections.
+            sClientStallPending = false;
 
-            static double sLastCorrectionLogMs = 0.0;
-            if (correction != Correction::None &&
-                now - sLastCorrectionLogMs >= 250.0)
+            // The position correction above is bounded and smoothed. Rolling
+            // divergence was not: the client kept its own velocity while the
+            // server rolled at a different speed/direction, so the next
+            // snapshot eventually snapped. When the position is already close,
+            // adopt the authoritative velocity/spin on the snapshot boundary.
+            // This is a state reset, not the rejected velocity spring.
+            const float velocityDelta =
+                glm::length(serverVelocity - localVelocity);
+            const float angularDelta =
+                glm::length(serverAngular - glm::vec3(e->angularVelocity));
+            const bool velocityAdopted =
+                correction != Correction::SnapReset &&
+                correction != Correction::SnapStallResync &&
+                correction != Correction::SnapDivergence &&
+                error <= 1.0f &&
+                (velocityDelta > 0.01f || angularDelta > 0.01f);
+            if (velocityAdopted)
             {
-                sLastCorrectionLogMs = now;
+                e->velocity = serverVelocity;
+                e->angularVelocity = serverAngular;
+                if (correction == Correction::None)
+                    mode = "velocity";
+            }
+
+            // R-RL-BALL-CORRECTION-01: every applied correction is recorded.
+            // The old 250 ms gate sampled at 4 Hz and hid most corrections.
+            if (correction != Correction::None || velocityAdopted)
+            {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Network, StructuredLevel::Important,
                     "arena.ball.soft_correct", std::to_string(e->networkId),
-                    "predicted ball corrected from the aged server snapshot", 0,
+                    "predicted ball corrected from the aged server snapshot",
+                    PhysicalEntitySystem::instance().simulationTick(),
                     {{"network_id", e->networkId},
+                     {"local_tick",
+                      PhysicalEntitySystem::instance().simulationTick()},
+                     {"last_interaction_tick", e->lastInteractionTick},
+                     {"server_reset_pose", serverResetPose},
                      {"server_tick", event->header.tick},
                      {"snapshot_age_ms", ageMs},
                      {"correction_mode", mode},
@@ -478,7 +574,12 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                      {"server_velocity",
                       {serverVelocity.x, serverVelocity.y, serverVelocity.z}},
                      {"velocity_after",
-                      {e->velocity.x, e->velocity.y, e->velocity.z}}},
+                      {e->velocity.x, e->velocity.y, e->velocity.z}},
+                     {"velocity_adopted", velocityAdopted},
+                     {"client_stall_resync",
+                      correction == Correction::SnapStallResync},
+                     {"velocity_delta_mps", velocityDelta},
+                     {"angular_delta_rps", angularDelta}},
                     __FILE__, __LINE__, __func__);
             }
 

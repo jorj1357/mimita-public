@@ -71,9 +71,29 @@ static void sendCarBallContactRequest(
     auto* mp = ::mimita::game::mpContextPtr();
     if (!mp || !mp->active)
         return;
+    // R-RL-BALL-CORRECTION-01: the old two-tick gate dropped every second
+    // contact impulse during a sustained push. Keep the 60 Hz request bound,
+    // but accumulate the skipped deltas so no contact impulse is lost.
     static uint64_t sLastSentTick = 0;
+    static glm::vec3 sPendingBefore(0.0f);
+    static glm::vec3 sPendingDelta(0.0f);
+    const glm::vec3 contactDelta = ballVelocityAfter - ballVelocityBefore;
     if (tick <= sLastSentTick + 1)
+    {
+        if (glm::length(sPendingDelta) <= 1e-6f)
+            sPendingBefore = ballVelocityBefore;
+        sPendingDelta += contactDelta;
         return;
+    }
+    glm::vec3 sendBefore = ballVelocityBefore;
+    glm::vec3 sendAfter = ballVelocityAfter;
+    if (glm::length(sPendingDelta) > 1e-6f)
+    {
+        sendBefore = sPendingBefore;
+        sendAfter = sPendingBefore + sPendingDelta + contactDelta;
+    }
+    sPendingBefore = glm::vec3(0.0f);
+    sPendingDelta = glm::vec3(0.0f);
     sLastSentTick = tick;
     char command[512];
     std::snprintf(
@@ -81,9 +101,9 @@ static void sendCarBallContactRequest(
         "va_ball_contact %llu %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f "
         "%.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f",
         static_cast<unsigned long long>(tick), ballPosition.x,
-        ballPosition.y, ballPosition.z, ballVelocityBefore.x,
-        ballVelocityBefore.y, ballVelocityBefore.z, ballVelocityAfter.x,
-        ballVelocityAfter.y, ballVelocityAfter.z, carPosition.x, carPosition.y,
+        ballPosition.y, ballPosition.z, sendBefore.x,
+        sendBefore.y, sendBefore.z, sendAfter.x,
+        sendAfter.y, sendAfter.z, carPosition.x, carPosition.y,
         carPosition.z, carVelocity.x, carVelocity.y, carVelocity.z,
         contactPoint.x, contactPoint.y, contactPoint.z, normal.x, normal.y,
         normal.z);
@@ -1889,6 +1909,13 @@ bool VehicleSystem::resetToPose(uint32_t vehicleId, const glm::vec3& position,
     return true;
 }
 
+void VehicleSystem::resetRestState(uint32_t vehicleId)
+{
+    gVehicleRestTicks[vehicleId] = 0;
+    if (VehicleState* state = find(vehicleId))
+        state->wasSleeping = false;
+}
+
 VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
 {
     VehicleInput input;
@@ -2907,6 +2934,8 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     {
         const VehicleWheelSpec& ws = spec.wheels[i];
         VehicleWheelState& wheel = state.wheels[i];
+        const glm::vec3 previousContactNormal = wheel.contactNormal;
+        const int previousContactTriangle = wheel.contactTriangleId;
         const glm::vec3 hub =
             glm::vec3(entity->transform * glm::vec4(ws.hub, 1.0f));
         glm::vec3 dir = entity->orientation * ws.suspensionAxis;
@@ -2990,7 +3019,29 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 }
             }
             if (sweptHit)
+            {
                 sweptHitAny = true;
+                // R-RL-WALL-SEAM-01: sweep recovery is a special case.
+                static thread_local uint64_t sLastSpecialSweepTick = 0;
+                const uint64_t sweepTick =
+                    PhysicalEntitySystem::instance().simulationTick();
+                if (sweepTick > sLastSpecialSweepTick + 30u)
+                {
+                    sLastSpecialSweepTick = sweepTick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics,
+                        StructuredLevel::Important,
+                        "vehicle.special_case", std::to_string(state.id),
+                        "swept wheel recovery kept a seam contact",
+                        static_cast<uint32_t>(sweepTick),
+                        {{"vehicle_id", state.id},
+                         {"kind", "wheel_sweep"},
+                         {"wheel", i},
+                         {"ray_distance_m", rayDistance},
+                         {"ray_length_m", rayLength}},
+                        __FILE__, __LINE__, __func__);
+                }
+            }
             if (!rayHit && up.z < 0.7f)
             {
                 // Wall/ceiling-only extended contact envelope. Requires a real
@@ -3009,6 +3060,29 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                     rayNormal = extendedNormal;
                     rayTriangle = extendedTriangle;
                     extendedReachHit = true;
+                    // R-RL-WALL-SEAM-01: every envelope use is explicit.
+                    static thread_local uint64_t sLastSpecialReachTick = 0;
+                    const uint64_t reachTick =
+                        PhysicalEntitySystem::instance().simulationTick();
+                    if (reachTick > sLastSpecialReachTick + 30u)
+                    {
+                        sLastSpecialReachTick = reachTick;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Physics,
+                            StructuredLevel::Important,
+                            "vehicle.special_case", std::to_string(state.id),
+                            "wall/ceiling contact envelope used",
+                            static_cast<uint32_t>(reachTick),
+                            {{"vehicle_id", state.id},
+                             {"kind", "wall_extra_reach"},
+                             {"wheel", i},
+                             {"extra_reach_m", kWallContactExtraReachM},
+                             {"ray_distance_m", extendedDistance},
+                             {"ray_length_m", rayLength},
+                             {"factor", extendedDistance /
+                                            std::max(rayLength, 1e-4f)}},
+                            __FILE__, __LINE__, __func__);
+                    }
                 }
             }
             wheel.raySampleHit[ray] = rayHit;
@@ -3045,6 +3119,57 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         wheel.rayDistance = hit ? distance : 0.0f;
         wheel.rayMaxDistance =
             extendedReachHit ? rayLength + kWallContactExtraReachM : rayLength;
+        const auto solidIdFor = [&world](int triangle) -> uint32_t {
+            if (triangle < 0 ||
+                static_cast<size_t>(triangle) >= world.collisionMesh.solidIds.size())
+                return 0u;
+            return world.collisionMesh.solidIds[static_cast<size_t>(triangle)];
+        };
+        const uint32_t solidId = solidIdFor(triangleId);
+        const char* surfaceSource = solidId == 0u ? "glb" : "authored_block";
+        // R-RL-WALL-SEAM-01: surface-source and normal-step evidence on a
+        // grounded wheel. A seam is a real normal/source change, not a reason
+        // to add adhesion.
+        if (previouslyGrounded && hit)
+        {
+            const float normalDot = glm::dot(previousContactNormal, normal);
+            const bool triangleChanged =
+                previousContactTriangle >= 0 && triangleId >= 0 &&
+                previousContactTriangle != triangleId;
+            if (triangleChanged || normalDot < 0.94f)
+            {
+                static thread_local uint64_t sLastSeamLogTick = 0;
+                const uint64_t seamTick =
+                    PhysicalEntitySystem::instance().simulationTick();
+                if (seamTick > sLastSeamLogTick + 15u)
+                {
+                    sLastSeamLogTick = seamTick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics,
+                        StructuredLevel::Important,
+                        "vehicle.wall.seam", std::to_string(state.id),
+                        "wheel contact crossed a surface seam", seamTick,
+                        {{"vehicle_id", state.id},
+                         {"wheel", i},
+                         {"previous_triangle", previousContactTriangle},
+                         {"triangle", triangleId},
+                         {"previous_solid_id", solidIdFor(previousContactTriangle)},
+                         {"solid_id", solidId},
+                         {"surface_source", surfaceSource},
+                         {"triangle_changed", triangleChanged},
+                         {"normal_dot", normalDot},
+                         {"previous_normal",
+                          {previousContactNormal.x, previousContactNormal.y,
+                           previousContactNormal.z}},
+                         {"normal", {normal.x, normal.y, normal.z}},
+                         {"ray_distance_m", hit ? distance : 0.0f},
+                         {"ray_length_m", rayLength},
+                         {"previous_load_n", wheel.load},
+                         {"speed_mps", glm::length(entity->velocity)}},
+                        __FILE__, __LINE__, __func__);
+                }
+            }
+        }
         // Wall-contact diagnostic for the RocketSim path: ray miss vs hit
         // beyond the suspension reach. Bounded to fast wall/ceiling states.
         {
@@ -3095,7 +3220,9 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                          {"extended_reach", extendedReachHit},
                          {"swept_hit", sweptHitAny},
                          {"previous_grounded", wheel.grounded},
-                         {"triangle", triangleId}},
+                         {"triangle", triangleId},
+                         {"solid_id", solidId},
+                         {"surface_source", surfaceSource}},
                         __FILE__, __LINE__, __func__);
                 }
             }
@@ -5643,8 +5770,12 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
     const bool settledOnWheels =
         onGround && up.z > 0.95f && grounded == wheelCount &&
         groundedWheelSupportPlaneOk(state);
-    const bool settledOnRoof =
-        up.z < -0.90f && grounded == 0 && entity.lastContactedWorld;
+    // A flat roof is a stable rest even when the shared solver's slop makes
+    // the roof contact flicker for a few ticks. Requiring a continuous
+    // lastContactedWorld flag here kept an upside-down car awake forever at
+    // 0.1-0.4 m/s while it hovered 5 mm above the floor. The low-speed and
+    // angular limits below still reject a moving/airborne car.
+    const bool settledOnRoof = up.z < -0.90f && grounded == 0;
     if (settledOnWheels || settledOnRoof)
     {
         const float restSpeed = glm::length(entity.velocity);
@@ -5868,9 +5999,14 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
              {"jump_count", state.jumpCount},
              {"ballcam", state.ballCam}},
             __FILE__, __LINE__, __func__);
+    }
 
-        if (supported)
-            ++state.groundedRunTicks;
+    // R-RL-LANDING-EVIDENCE-01: landing detection is a fixed-tick state
+    // machine, not a 30-tick telemetry sample. Four real supported ticks
+    // (about 33 ms at 120 Hz) confirm touchdown; a later unsupported tick
+    // re-arms the next landing.
+    if (supported)
+        ++state.groundedRunTicks;
         else
             state.groundedRunTicks = 0;
         if (!supported && !state.airborneLogged)
@@ -6009,7 +6145,6 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
             state.takeoffHeightM = entity.transform[3].z;
             state.apexHeightM = state.takeoffHeightM;
         }
-    }
 
     // ── Heading diagnostic ──────────────────────────────────────────────
     // Bounded sample of chassis heading against planar velocity. The car has
@@ -6201,6 +6336,17 @@ void containArenaVehicle(VehicleState& state, PhysicalEntity& entity,
              {"goal_half", goalHalf},
              {"goal_height", goalHeight},
              {"map", map.mapId}},
+            __FILE__, __LINE__, __func__);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.special_case", std::to_string(state.id),
+            "arena containment corrected an escaped car", tick,
+            {{"vehicle_id", state.id},
+             {"kind", "containment"},
+             {"region", region},
+             {"correction_m", correctionDistance},
+             {"was", {p.x, p.y, p.z}},
+             {"now", {clamped.x, clamped.y, clamped.z}}},
             __FILE__, __LINE__, __func__);
     }
 }

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "rpg_inventory_ui_v1",
+  "description": "R-INVENTORY-UI-01 regression: the inventory window binds to one profile revision, lists items, filters to weapons, selects a weapon row, dispatches Equip through the shared weapon owner, and closes with X.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "inventory rows and buttons are pointer targets",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "gold_seed", "command": "data_profile", "args": ["gold", "50000"], "delay_ms_after": 1500},
+    {"id": "start", "command": "agent.snapshot", "args": ["inventory_ui_start"], "delay_ms_after": 800}
+  ],
+  "steps": [
+    {"id": "open", "command": "openinventory", "delay_ms_after": 1200},
+    {"id": "await_open", "wait_for_event": "inventory.ui.opened", "timeout_seconds": 20},
+    {"id": "await_list", "wait_for_event": "inventory.ui.list", "timeout_seconds": 20},
+    {"id": "filter_weapons", "command": "agent.gui_button", "args": ["rpg-inv-filter-weapon", "click"], "delay_ms_after": 900},
+    {"id": "select_revolver", "command": "agent.gui_button", "args": ["rpg-inv-item-revolver", "click"], "delay_ms_after": 900},
+    {"id": "await_selection", "wait_for_event": "inventory.ui.selection", "where": {"item_id": "revolver"}, "timeout_seconds": 20},
+    {"id": "equip", "command": "agent.gui_button", "args": ["rpg-inv-equip", "click"], "delay_ms_after": 1500},
+    {"id": "await_equip_request", "wait_for_event": "inventory.equip.requested", "where": {"item_id": "revolver"}, "timeout_seconds": 20},
+    {"id": "close", "command": "agent.input", "args": ["key", "x", "down"], "delay_ms_after": 700},
+    {"id": "close_up", "command": "agent.input", "args": ["key", "x", "up"], "delay_ms_after": 700},
+    {"id": "await_close", "wait_for_event": "inventory.ui.closed", "where": {"reason": "key_x"}, "timeout_seconds": 20},
+    {"id": "end", "command": "agent.snapshot", "args": ["inventory_ui_end"], "delay_ms_after": 800}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "inventory.ui.opened"},
+    {"type": "event_present", "event": "inventory.ui.list"},
+    {"type": "event_present", "event": "inventory.ui.selection", "where": {"item_id": "revolver"}},
+    {"type": "event_present", "event": "inventory.equip.requested", "where": {"item_id": "revolver"}},
+    {"type": "event_present", "event": "inventory.equip.dispatched", "where": {"item_id": "revolver"}},
+    {"type": "event_present", "event": "weapon.equip.command_accepted"},
+    {"type": "event_present", "event": "inventory.ui.closed", "where": {"reason": "key_x"}},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

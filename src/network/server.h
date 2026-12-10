@@ -66,6 +66,7 @@ class RecastNavMeshCandidate;
 #include <ws2tcpip.h>
 
 struct StaticUnionStats;
+struct RpgProfileState;
 
 namespace MimitaNet {
 
@@ -1450,6 +1451,23 @@ void handleNpcDamageRequest(SOCKET sock, const char* buffer, int bytes,
 void handleShopRequest(SOCKET sock, const char* buffer, int bytes,
                        std::unordered_map<uint32_t, ServerPlayer>& players,
                        uint32_t tick, uint64_t& totalPacketsOut);
+// Session-only RPG drop/pickup. One copy moves between the session profile and
+// one physical world entity; pickup is server range-checked.
+bool serverRpgDropItem(uint32_t playerId, const std::string& itemId,
+                       const glm::vec3& position, uint32_t tick, SOCKET sock,
+                       std::unordered_map<uint32_t, ServerPlayer>& players,
+                       uint64_t& totalPacketsOut);
+void serverRpgDropsTick(SOCKET sock,
+                        std::unordered_map<uint32_t, ServerPlayer>& players,
+                        uint32_t tick, uint64_t& totalPacketsOut);
+void serverRpgDropsResetWorld(const std::string& worldId);
+
+// Queue one complete accepted-session-profile revision to a session member.
+// The shop transaction uses the same owner as the join seed upload.
+void queueRpgProfileRevisionToPlayer(uint32_t targetPlayerId,
+                                     uint32_t ownerPlayerId,
+                                     const RpgProfileState& profile,
+                                     uint32_t tick, uint64_t now);
 void handleServerCommand(SOCKET sock, const sockaddr_in& from,
                          const char* buffer, int bytes,
                          std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -1569,6 +1587,17 @@ void serverReplicatePhysicalEntities(SOCKET sock,
                                      std::unordered_map<uint32_t, ServerPlayer>& players,
                                      uint32_t tick, uint64_t& totalPacketsOut,
                                      PhysicalEntityReplicationState& state);
+
+// Applies one shared contact-damage pass for authored runtime parts: a moving
+// server-simulated dynamic body against actors, and dynamic body against
+// dynamic body through ImpactSystem. Rate-limited per pair; no per-frame scene
+// scan. Actors and NPCs receive damage through applyActorDamage.
+void tickServerBodyContactDamage(
+    SOCKET sock,
+    std::unordered_map<uint32_t, ServerPlayer>& players,
+    std::unordered_map<uint32_t, ServerNpc>& npcs,
+    uint32_t tick,
+    uint64_t& totalPacketsOut);
 
 // Server-authoritative vehicles: map spawning, shared fixed-tick motion, seat
 // requests, and replication. All are no-ops unless VehicleSystem is in server

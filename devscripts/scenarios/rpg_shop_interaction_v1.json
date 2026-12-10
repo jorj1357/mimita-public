@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "id": "rpg_shop_interaction_v1",
+  "description": "R-SHOP-OPEN-01 regression (issue-e584bcd29f13): the grasslands shop interaction anchors on the authored shop_keeper block at (0,-60,1); standing 2 m away shows interaction.prompt.shown Open Shop, F activates it (interaction.key selected=true, interaction.activated, rpg.shop.open, gui.window.opened shop), no interaction.target.missing is logged, and X closes the window.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "the interaction prompt and shop window need a real client",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "start",
+      "command": "agent.snapshot",
+      "args": [
+        "shop_interaction_start"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "steps": [
+    {
+      "id": "teleport_to_shop",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "await_prompt",
+      "wait_for_event": "interaction.prompt.shown",
+      "where": {
+        "label": "Open Shop"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "f_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "f_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "f",
+        "up"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_interaction",
+      "wait_for_event": "interaction.activated",
+      "where": {
+        "label": "Open Shop"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_shop_open",
+      "wait_for_event": "rpg.shop.open",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_window",
+      "wait_for_event": "gui.window.opened",
+      "where": {
+        "window": "shop"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "close_shop",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "x",
+        "tap"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "close_shop_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "x",
+        "up"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "await_window_close",
+      "wait_for_event": "gui.window.closed",
+      "where": {
+        "window": "shop"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "shop_interaction_end"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "interaction.prompt.shown",
+      "where": {
+        "label": "Open Shop"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "interaction.key",
+      "where": {
+        "selected": true
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "interaction.activated",
+      "where": {
+        "label": "Open Shop"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "rpg.shop.open"
+    },
+    {
+      "type": "event_present",
+      "event": "gui.window.opened",
+      "where": {
+        "window": "shop"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "gui.window.closed",
+      "where": {
+        "window": "shop"
+      }
+    },
+    {
+      "type": "event_absent",
+      "event": "interaction.target.missing"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

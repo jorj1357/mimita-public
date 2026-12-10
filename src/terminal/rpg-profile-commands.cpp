@@ -13,6 +13,7 @@
 #include <charconv>
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -38,6 +39,7 @@ void refreshScope()
     if (player.empty()) player = "local-player";
     RpgProfileStore::instance().setScope(world, player);
 }
+} // namespace
 
 bool publishProfileSnapshot(const RpgProfileState& profile, bool automatic)
 {
@@ -122,7 +124,6 @@ void reportResults()
         if (result.action == "load" && result.success && result.applied)
             publishProfileSnapshot(store.snapshot(), true);
     }
-}
 }
 
 void rpgProfileTick()
@@ -395,6 +396,44 @@ void registerRpgProfileCommands()
         "2026-12-08", CommandCategory::Inventory});
 
     Terminal::instance().registerCommand({
+        "item_drop", "Drop one owned item into the world",
+        "item_drop <item_id>",
+        [](const std::vector<std::string>& args) {
+            refreshScope();
+            if (args.size() != 1) {
+                Terminal::instance().addLog(
+                    "[RPG ITEM] usage: item_drop <item_id>");
+                return;
+            }
+            auto& store = RpgProfileStore::instance();
+            const auto profile = store.snapshot();
+            const auto item = profile.items.find(args[0]);
+            if (item == profile.items.end()) {
+                Terminal::instance().addLog(
+                    "[RPG ITEM] not owned: " + args[0]);
+                return;
+            }
+            if (!MP_CONTEXT.active) {
+                Terminal::instance().addLog(
+                    "[RPG ITEM] drop needs an active server session");
+                return;
+            }
+            MimitaNet::mpSendServerCommand(MP_CONTEXT, "item_drop " + args[0]);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "inventory.drop.requested", "rpg-inventory-window",
+                "inventory drop requested", MP_CONTEXT.tick,
+                {{"player", LocalProfileSystem::instance().currentUsername()},
+                 {"item_id", args[0]},
+                 {"profile_revision", profile.revision}},
+                __FILE__, __LINE__, __func__);
+            Terminal::instance().addLog(
+                "[RPG ITEM] drop requested: " + args[0] +
+                " (server transaction)");
+        },
+        "2026-12-09", CommandCategory::Inventory});
+
+    Terminal::instance().registerCommand({
         "rpg_shop", "List authored RPG shop offers", "rpg_shop",
         [](const std::vector<std::string>&) {
             refreshScope();
@@ -415,16 +454,30 @@ void registerRpgProfileCommands()
         "2026-12-08", CommandCategory::Inventory});
 
     Terminal::instance().registerCommand({
-        "rpg_buy", "Buy an authored RPG shop offer with gold", "rpg_buy <offerId>",
+        "rpg_buy", "Buy an authored RPG shop offer with gold",
+        "rpg_buy <offerId> [requestId]",
         [](const std::vector<std::string>& args) {
             refreshScope();
-            if (args.size() != 1) {
-                Terminal::instance().addLog("[RPG SHOP] usage: rpg_buy <offerId>");
+            if (args.empty() || args.size() > 2) {
+                Terminal::instance().addLog(
+                    "[RPG SHOP] usage: rpg_buy <offerId> [requestId]");
                 return;
+            }
+            uint32_t requestId = 0;
+            if (args.size() == 2) {
+                int64_t parsed = 0;
+                if (!parseValue(args[1], parsed) || parsed <= 0 ||
+                    parsed > 0xFFFFFFFFLL) {
+                    Terminal::instance().addLog(
+                        "[RPG SHOP] invalid requestId; expected 1..4294967295");
+                    return;
+                }
+                requestId = static_cast<uint32_t>(parsed);
             }
             // Server-accepted transaction: the client only requests. The
             // result arrives as a PACKET_SHOP_RESULT and is applied there.
-            if (!MimitaNet::mpRequestShopPurchase(MP_CONTEXT, args[0])) {
+            if (!MimitaNet::mpRequestShopPurchase(MP_CONTEXT, args[0],
+                                                  requestId)) {
                 Terminal::instance().addLog(
                     "[RPG SHOP] purchase request requires an active server session");
                 StructuredLogger::instance().writeEvent(
@@ -442,4 +495,55 @@ void registerRpgProfileCommands()
                 " (server decides)");
         },
         "2026-12-08", CommandCategory::Inventory});
+
+    // R-UPGRADE-EXPLOSIVE-01 / R-UPGRADE-HOMING-01 proof enabler. The server
+    // owns target placement and authorization; this only forwards the request.
+    Terminal::instance().registerCommand({
+        "rpg_test_target",
+        "Move living authored RPG NPCs in front of you for a weapon proof (admin)",
+        "rpg_test_target <1..4> <1..20> [x y z]",
+        [](const std::vector<std::string>& args) {
+            refreshScope();
+            int64_t count = 0;
+            if ((args.size() != 2 && args.size() != 5) ||
+                !parseValue(args[0], count)) {
+                Terminal::instance().addLog(
+                    "[RPG TEST] usage: rpg_test_target <1..4> <1..20> [x y z]");
+                return;
+            }
+            char* end = nullptr;
+            const float distance = std::strtof(args[1].c_str(), &end);
+            if (end == args[1].c_str() || (end && *end != '\0')) {
+                Terminal::instance().addLog(
+                    "[RPG TEST] usage: rpg_test_target <1..4> <1..20> [x y z]");
+                return;
+            }
+            if (count < 1 || count > 4 || distance < 1.0f || distance > 20.0f) {
+                Terminal::instance().addLog(
+                    "[RPG TEST] count must be 1..4 and distance 1..20");
+                return;
+            }
+            if (!MP_CONTEXT.active || MP_CONTEXT.localPlayerId == 0) {
+                Terminal::instance().addLog(
+                    "[RPG TEST] requires an active server session");
+                return;
+            }
+            std::string forwarded = "rpg_test_target " + std::to_string(count) +
+                " " + std::to_string(distance);
+            if (args.size() == 5)
+                forwarded += " " + args[2] + " " + args[3] + " " + args[4];
+            MimitaNet::mpSendServerCommand(MP_CONTEXT, forwarded);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "rpg.test_target.requested", "rpg-test-target",
+                "client requested deterministic NPC placement for a weapon proof",
+                MP_CONTEXT.tick,
+                {{"count", count}, {"distance_m", distance},
+                 {"player", MP_CONTEXT.localPlayerId}},
+                __FILE__, __LINE__, __func__);
+            Terminal::instance().addLog(
+                "[RPG TEST] target placement requested: " +
+                std::to_string(count) + " at " + std::to_string(distance) + "m");
+        },
+        "2026-12-09", CommandCategory::Debug});
 }

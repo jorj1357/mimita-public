@@ -1,4 +1,5 @@
 #pragma once
+// Rule: R-COMMUNITY-PRESET-01 (categorized community preset selection).
 #include <GLFW/glfw3.h>
 #include <string>
 
@@ -9,6 +10,7 @@ struct OnlineMenuResult
     bool startPractice = false;
     bool startDuel = false;
     bool startServer = false;
+    std::string serverPresetId;
     bool stopServer = false;
     bool connectToServer = false;
     std::string roomCode;

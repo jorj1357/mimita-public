@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "rocket_dodge_roll_cancel_v1",
+  "description": "Side/roll dodge cancel. Jump, dodge with full roll input, then reverse the roll input. The cancel must latch, scale the dodge torque to zero, and damp the flip-axis spin; this covers the creator report that forward/back cancels work but rolling cancel does not.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "clear",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "jump",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "0", "1"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "release",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "dodge_roll",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "0.9", "1"],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "reverse_roll",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0", "0", "0", "-0.9", "1"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "release_cancel",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "finished",
+      "wait_for_event": "vehicle.flip",
+      "timeout_seconds": 10
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.flip.cancel"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "vehicle.flip.cancel",
+      "field": "cancel_scale",
+      "value": 0.05
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "vehicle.flip.cancel",
+      "field": "latch",
+      "value": 1
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "vehicle.flip",
+      "field": "actual_rotation_deg_total",
+      "value": 350.0
+    }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "A roll dodge that receives the opposite roll input latches the cancel (cancel_scale 0) and leaves the car short of a full 360 rotation. This is the side/roll case; the yaw cancel scenario remains separate."
+}

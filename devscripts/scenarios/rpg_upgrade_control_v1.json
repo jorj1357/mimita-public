@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "id": "rpg_upgrade_control_v1",
+  "description": "A/B control for R-UPGRADE-EXPLOSIVE-01: rpg_test_target places two living authored NPCs along the server aim, the shotgun fires along the same aim without re-aiming, a direct hit is required, and weapon.explosion must be absent before the upgrade is bought.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1144,
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "survive",
+      "command": "healthme",
+      "args": [
+        "10000"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "npc_wave",
+      "wait_seconds": 40
+    },
+    {
+      "id": "teleport_hub",
+      "command": "teleport",
+      "args": [
+        "0,-62,2.3"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "aim_forward",
+      "command": "agent.aim",
+      "args": [
+        "4,-62,2.3"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "start",
+      "command": "agent.snapshot",
+      "args": [
+        "upgrade_control_start"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "steps": [
+    {
+      "id": "equip_shotgun",
+      "command": "equipweapon",
+      "args": [
+        "shotgun"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "targets",
+      "command": "rpg_test_target",
+      "args": [
+        "4",
+        "1"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "fire",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 3
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "upgrade_control_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "rpg.test_target.moved"
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "rpg.test_target.moved",
+      "field": "moved",
+      "value": 2
+    },
+    {
+      "type": "event_present",
+      "event": "weapon.attack.fired"
+    },
+    {
+      "type": "event_present",
+      "event": "server.damage.applied",
+      "where": {
+        "attacker_type": "player",
+        "target_actor_type": "npc"
+      }
+    },
+    {
+      "type": "event_absent",
+      "event": "weapon.explosion"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

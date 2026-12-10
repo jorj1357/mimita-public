@@ -3371,8 +3371,8 @@ class DevLoop:
                 if value.get("linker"):
                     build_metadata["linker"] = value["linker"]
                     break
-            if not build_metadata:
-                build_metadata = None
+            build_metadata["request_lifecycle"] = (
+                _coord_build_request_lifecycle(request_ids))
             result = run_game_build_worker(
                 ROOT, request_ids, self.pending_build_mode, source_generation,
                 on_output=self._record_game_build_output,
@@ -9231,6 +9231,22 @@ def _coord_build_request(request_id: str) -> dict:
             store.close()
     except Exception:
         return {}
+
+
+def _coord_build_request_lifecycle(request_ids: list[str]) -> list[dict]:
+    ids = list(dict.fromkeys(str(item) for item in request_ids if item))
+    if not ids:
+        return []
+    try:
+        store = _coord_store()
+        try:
+            return store.build_request_lifecycle(ids)
+        finally:
+            store.close()
+    except Exception:
+        return [{"request_id": request_id, "requested_utc": None,
+                 "approved_utc": None, "approval_status": "unknown",
+                 "source": "unavailable"} for request_id in ids]
 
 
 def _coord_build_requests_by_status(status: str) -> list[dict]:

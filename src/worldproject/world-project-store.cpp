@@ -11,6 +11,7 @@
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <unordered_set>
 
 #include <nlohmann/json.hpp>
 
@@ -921,6 +922,28 @@ bool WorldProjectStore::writeWorkingScripts(
     if (!normalizeScripts(normalized, error)) return false;
     const fs::path projectRoot = fs::path(root());
     if (!storeScriptBlobs(projectRoot, normalized, error)) return false;
+    // Readable working documents share the one store writer. The blob store and
+    // scripts.json stay canonical; these files are the external-editor surface.
+    const fs::path readableDir = projectRoot / projectId / kWorkingDir / "scripts";
+    std::error_code ec;
+    fs::create_directories(readableDir, ec);
+    std::unordered_set<std::string> readableNames;
+    for (const auto& document : normalized)
+    {
+        const std::string name = fs::path(document.path).filename().string();
+        if (name.empty()) continue;
+        readableNames.insert(name);
+        if (!writeAtomic(readableDir / name, document.source, error))
+            return false;
+    }
+    for (const auto& entry : fs::directory_iterator(readableDir, ec))
+    {
+        if (ec) break;
+        if (!entry.is_regular_file()) continue;
+        if (entry.path().extension() != ".luau") continue;
+        if (readableNames.count(entry.path().filename().string())) continue;
+        fs::remove(entry.path(), ec);
+    }
     const json manifest = {
         {"format", 1},
         {"scripts", scriptManifestJson(normalized)},
