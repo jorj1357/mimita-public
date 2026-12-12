@@ -83,6 +83,110 @@ complete game DLL. It is the shared truth.
   does not publish. A generation may never silently omit a save made after its
   snapshot. This is `issue-df4cf4a36f14`.
 
+### R-BUILD-TRAIN-01 — N agents, one integration build
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | shared-checkout integration builds | root dev-loop scheduler + coordination brain | `R-COORD-BUILD-WINDOW-01` (write-blocking window) | 2026-12-10 |
+
+**Desired behavior (magic wand).** Any number of agents edit the shared
+checkout concurrently. Each joins one **train** with the paths it intends to
+land. When every joined agent is ready and no edit conflict remains, the train
+**seals** an immutable path/hash manifest and the root dev-loop builds exactly
+one generation from that manifest. Editors keep editing while the build runs;
+their edits go into the **next** train. No agent waits for the build slot to
+edit, and no agent's integration build can omit another joined agent's edit. A
+failed train returns one error and postmortem to every participant; the sealed
+manifest is retained so the same inputs can be retried or the fixes can go into
+the next train.
+
+**Train record.**
+
+```text
+train_id
+issue_id / purpose
+participants[]            # agent, joined_utc, ready_utc, paths[]
+changed_paths[]           # path, before_hash, after_hash, target, owner_intent
+conflicts[]               # conflict_id, path, agents[], state, resolution
+state                     # open | joined | ready | sealed | building | published | failed | closed
+sealed_manifest           # path hashes + net delta + source revision
+build_request_id          # one per train
+generation / dll_sha256
+created_utc / sealed_utc / terminal_utc
+```
+
+**Lifecycle and seal.**
+
+1. `train open` creates the train for an issue/purpose.
+2. Each agent `train join --paths ...` records intent. A path may be joined by
+   more than one agent; that creates a conflict record, not a hard lock.
+3. `train ready` means that agent has finished editing the joined paths for this
+   train and will not touch them until it joins the next train.
+4. Seal requires: every joined agent ready; every conflict resolved (see
+   [`edit-conflicts-and-history.md`](edit-conflicts-and-history.md)); no
+   `halt`/`freeze`; and a valid manifest.
+5. Seal captures the path hashes and the net source delta. The build consumes
+   **only** that sealed manifest.
+6. A quiet window (config, default 60 s with no joined-agent edit) may seal once
+   all joined agents are ready, so a disappeared agent cannot deadlock the
+   train; the reaped participant and reason are recorded.
+7. One train may be sealed and queued while another is building. It starts
+   after the active build reaches a terminal state; editors never wait to edit.
+
+**Edits during a build.** Editing, saving, and testing are allowed while a train
+builds. The train is immutable; edits after the seal do not enter it and go into
+the next train. Snapshot/live coherence compares the build to the sealed
+snapshot, not to the current live tree.
+
+**Integration vs preview.** Integration uses a train. `agent-build` remains for
+preview overlays and explicitly pinned work; it is not an integration path and
+cannot close an issue. A preview that should land joins the next train.
+
+**Failure.** A failed train never publishes partial objects or a partial
+generation. It records the first error, failed phase/TU, postmortem, and the
+sealed manifest, then notifies every participant. The train may be retried with
+the same manifest after a cache/toolchain fix, or closed and replaced by the
+next train that includes the fixes.
+
+**Events.**
+
+Good: `train.opened`, `train.joined`, `train.ready`, `train.sealed`,
+`train.build.started`, `train.build.published`, `train.build.failed`,
+`train.next.sealed`, `train.participant.reaped`.
+Bad: `train.conflict` (unresolved overlap), `train.seal.deadlock`,
+`train.snapshot.mismatch`, `train.edit.lost` (a joined edit is absent from the
+sealed manifest), `train.build.partial` (a participant's path was not built).
+
+**Numbers and acceptance.**
+
+- Exactly **one** integration build per sealed train, regardless of how many
+  agents joined (target: N agents → 1 build).
+- Zero per-agent integration build requests; `agent-build` integration is
+  superseded by trains.
+- Zero edits silently omitted from a sealed manifest; every participant path is
+  present with its hash or the seal fails.
+- Edits are accepted during a build; the next train picks them up.
+- Seal-to-build-start ≤ 5 s when the host is idle and no build is active.
+- A failed train notifies all participants with the same error/postmortem.
+- Train state and participants are visible on `agent-coord board`.
+
+**Open decisions.** Quiet-window length; participant reaping rules after
+heartbeat/lease expiry; whether a retry may reuse a sealed manifest after a
+cache-only fix; whether one train may carry preview overlays.
+
+Numbers: exactly one integration build per sealed train; seal-to-build-start
+≤ 5 s when idle; one quiet-window config default of 60 s; zero omitted joined
+paths.
+
+Good events: `train.opened`, `train.joined`, `train.ready`, `train.sealed`,
+`train.build.started`, `train.build.published`, `train.next.sealed`.
+Bad events: `train.conflict`, `train.seal.deadlock`, `train.snapshot.mismatch`,
+`train.edit.lost`, `train.build.partial`.
+Falsifier: two joined agents' edits are not both present in the built manifest,
+or an editor must wait for the build slot to save, or more than one integration
+build runs for one train.
+Pending: `issue-141261659b8e` (train protocol implementation and proof).
+
 ### Preview request
 
 A preview build starts from a base integration generation and overlays only the
@@ -115,11 +219,13 @@ records the decision and evidence in `build_approvals`.
   (default 30 minutes) is proven abandoned by the coordination tools and is
   superseded by the next auto-approval with a `coord.build.superseded` event;
   the reaping request, age, and reason are recorded in the evidence.
-- CPU above 90% or less than 1024 MB available RAM does not reject or discard
+- CPU above 90%, less than **2048 MB** available RAM, or active paging does
+  not reject or discard
   an approved request. The root dev-loop accepts it as durable `queued` work,
   samples host CPU and available RAM asynchronously, and starts it automatically
-  after two consecutive samples at or below 90% CPU and at or above 1024 MB
-  available RAM. Unknown readings fail closed and remain queued. The loop must
+  after two consecutive samples at or below 90% CPU, at or above **2048 MB**
+  available RAM, and no pagefile/paging pressure. Unknown readings fail closed
+  and remain queued. The loop must
   rehydrate durable queued requests after restart. Halt/freeze, another active
   build, EXE/cold build conflicts, and preview validation remain dispatch gates.
   The request becomes `building` only when the worker is actually launched.
@@ -188,8 +294,8 @@ Rules:
 - Good events: `coord.build.updated(status=queued, wait_reason=resource_pressure)`
   while blocked, then `coord.build.updated(status=building)` only after healthy
   resource admission and worker launch. Bad events: worker launch while CPU is
-  above 90%, available RAM is below 1024 MB, resource data is unknown, or a
-  second build is active.
+  above 90%, available RAM is below 2048 MB, paging pressure is active, resource
+  data is unknown, or a second build is active.
 
 ## Decision log
 
@@ -377,4 +483,13 @@ requested. Compile failures never auto-retry. Transient disk, permission, or
 publication failures may retry once after the resource condition clears. The
 queue records superseded request IDs and the failed signature so no agent has
 to infer whether a retry is pending.
+- 2026-12-10 — Integration builds are **build trains**, not per-agent builds.
+  All joined agents edit freely, mark ready, and one sealed manifest is built
+  once; edits during the build go to the next train. Rationale: seven
+  phase-1 attempts were spent on stale ledgers, unqualified types from
+  concurrent edits, a 653 s slot wait, and a link cache fault; the successful
+  clean build was 58 s. Per-agent integration requests let one agent's snapshot
+  omit another's edit and make agents wait behind each other. Context:
+  user decision 2026-12-10 (build train discussion), `issue-5534074d9309`;
+  conflict protocol in `edit-conflicts-and-history.md`.
 

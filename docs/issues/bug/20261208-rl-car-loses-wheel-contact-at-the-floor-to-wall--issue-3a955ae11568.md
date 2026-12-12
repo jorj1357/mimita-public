@@ -126,3 +126,9 @@ Envelope-vs-seam result on gen1160. The authored-block/GLB boundary is normal-al
 ### 2026-12-10T02:49:31.484Z — rl-full-remaining-20261210
 
 Follow-up correction after the 40.70 placement: runs 20261210_024416 (y=40.85) and 20261210_024845 (y=40.70) both FAIL on vehicle.out_of_world, with 0 penetration and the seam normal still aligned. The wall-attached chassis pose is y=40.6; at 40.7+ the chassis half-width intersects the block face and containment pushes the car out. So the 0.20 m envelope is not compensating for a seam step: it covers the wheel-hub-to-wall distance while the chassis is correctly at the wall. Do NOT remove/reduce it for the seam. The seam owner is the visual block/shell boundary and the GLB shell collision bow; the physics normal at the seam is aligned. Scenario rocket_wall_seam_block_v1 is reverted to the passing y=40.6 pose.
+
+## Agent suggestion
+
+### 2026-12-11T05:10:37.414Z — rl-wall-camera-handling-triage
+
+New creator follow-up (linked to parent issue-e5a086b0a441): wall climbing and sustained wall driving remain unreliable and cannot be trusted despite prior passing automated wall scenarios. Extend the human-discovered route to include slightly misaligned ground-to-wall entry and continued driving along the wall; log each wheel's actual query and contact class, support normal/source, contact mask/load, and first loss tick. Treat any contact loss as a measured event; distinguish expected geometry transitions from unexplained loss, and fail if support/drive is lost. Prior automated PASS rows are path-specific and do not establish human acceptance.

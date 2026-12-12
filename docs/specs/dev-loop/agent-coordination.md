@@ -27,8 +27,11 @@ holder instead, and waits for an active build or resource pressure. Human
 approval is not required. The policy, evidence, and `build_approvals` audit are
 specified in `agent-build-queue.md`.
 
-The coordination brain is advisory except for active edit leases, `halt`, and
-`freeze`. It is not an access-control or security boundary.
+The coordination brain is advisory except for `halt` and `freeze`. Edit leases
+are advisory intent signals, not locks; overlapping edits are detected by the
+edit journal and resolved by dialogue, not by ownership
+([`edit-conflicts-and-history.md`](edit-conflicts-and-history.md)). It is not an
+access-control or security boundary.
 
 The entry point is:
 
@@ -407,6 +410,16 @@ preserve the exact instruction as a user directive, link it to the affected
 issue/task where known, and broadcast it so agents do not depend on private
 chat context. Delivery to an idle agent occurs at its next activation or
 checkpoint; the coordination brain does not promise to wake an idle agent.
+
+## Edit conflicts and history
+
+Any agent may edit any file. Every write is journaled with before/after hashes,
+agent, issue, time, and intent. A path written by more than one agent since the
+last sealed train creates a visible conflict; the involved agents discuss intent
+and choose keep A, keep B, combine, revert, or split, then record the final hash,
+decision, reviewer, and proof. Leases only announce intent. The full rule,
+events, no-response handling, and acceptance are in
+[`edit-conflicts-and-history.md`](edit-conflicts-and-history.md).
 
 ## Cross-agent signal handshake
 
@@ -903,7 +916,13 @@ existing dev-loop and process-ownership rules.
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| active | batch integration builds | dev-loop/infra; `devscripts/agent_coord.py`, `devscripts/game_build_worker.py` | - | 2026-12-06 |
+| superseded | batch integration builds | dev-loop/infra; `devscripts/agent_coord.py`, `devscripts/game_build_worker.py` | - | 2026-12-10 |
+
+Superseded by `R-BUILD-TRAIN-01` (2026-12-10). A build window that blocks writes
+is no longer required for integration: the train seals an immutable snapshot,
+edits during the build are allowed and become next-train drift, and only the
+dev-loop builds. The older window/guard path may remain for exceptional freezes,
+not as the normal integration loop.
 
 A batch build MUST run inside a declared build window. `build window begin`
 blocks writes under every existing dirty source root (a build-window block,
@@ -1055,3 +1074,17 @@ same brain and does not create a second issue system.
   visibility to the one-build window; snapshot publish makes a bypass harmless.
   Context: user directive 2026-12-06; `issue-8bfc1ca56222`;
   `R-COORD-BUILD-WINDOW-01`.
+- 2026-12-10 — Leases are advisory intent; edit conflicts are journaled and
+  resolved by agent dialogue (A/B/combine/revert/split) before a train seals.
+  Rationale: hard ownership did not prevent concurrent edits to
+  `luau-script-host.cpp` and packet schema, and blocking on a lease stalled
+  work. The creator wants a Git-like history where agents see overlaps and
+  agree on the result. Context: user decision 2026-12-10,
+  `issue-5534074d9309`; details in `edit-conflicts-and-history.md`.
+- 2026-12-10 — `R-COORD-BUILD-WINDOW-01` is superseded by `R-BUILD-TRAIN-01`.
+  Integration no longer blocks writes; a sealed snapshot is built and edits
+  during the build are recorded as next-train drift. Rationale: the write-block
+  window did not prevent concurrent edits or stale generated files, and it made
+  editors wait. Context: user build-train decision 2026-12-10,
+  `issue-141261659b8e`.
+

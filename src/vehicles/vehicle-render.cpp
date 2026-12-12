@@ -53,9 +53,11 @@ void drawDebugCircle(const Camera& camera, const glm::vec3& center,
     }
 }
 
-void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity)
+void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity,
+                         const glm::mat4& renderTransform)
 {
-    const glm::quat rotation = glm::normalize(entity.orientation);
+    const glm::quat rotation =
+        glm::normalize(glm::quat_cast(glm::mat3(renderTransform)));
     // Draw the actual collision triangles' local AABB. The old box used
     // centerOfMass + halfExtents, which is not the authored collision box
     // (collisionCenter + collisionHalfExtents), so the overlay lied.
@@ -77,8 +79,10 @@ void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity)
     }
     const glm::vec3 localCenter = 0.5f * (lo + hi);
     const glm::vec3 h = 0.5f * (hi - lo);
+    // Same interpolated pose as the wheel overlay: a raw 120 Hz box next to
+    // interpolated rays disagreed by one tick.
     const glm::vec3 center =
-        glm::vec3(entity.transform[3]) + rotation * localCenter;
+        glm::vec3(renderTransform[3]) + rotation * localCenter;
     glm::vec3 corners[8];
     int index = 0;
     for (int sx = -1; sx <= 1; sx += 2)
@@ -92,6 +96,39 @@ void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity)
     const glm::vec4 color(1.0f, 0.55f, 0.1f, 0.95f);
     for (const auto& edge : edges)
         DebugVis::drawLine(camera, corners[edge[0]], corners[edge[1]], color);
+}
+
+void drawArrowHead(const Camera& camera, const glm::vec3& tip,
+                   const glm::vec3& direction, float size,
+                   const glm::vec4& color)
+{
+    const glm::vec3 d = safeNormalize(direction, glm::vec3(0.0f, 0.0f, -1.0f));
+    const glm::vec3 hint =
+        std::fabs(d.z) < 0.9f ? glm::vec3(0.0f, 0.0f, 1.0f)
+                              : glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 side = safeNormalize(glm::cross(d, hint),
+                                         glm::vec3(1.0f, 0.0f, 0.0f));
+    const glm::vec3 other = safeNormalize(glm::cross(d, side),
+                                          glm::vec3(0.0f, 1.0f, 0.0f));
+    const glm::vec3 base = tip - d * size;
+    const float spread = size * 0.5f;
+    DebugVis::drawLine(camera, tip, base + side * spread, color);
+    DebugVis::drawLine(camera, tip, base - side * spread, color);
+    DebugVis::drawLine(camera, tip, base + other * spread, color);
+    DebugVis::drawLine(camera, tip, base - other * spread, color);
+}
+
+// Misses use a dashed shaft so a query limit can never read as a contact.
+void drawDashedLine(const Camera& camera, const glm::vec3& a,
+                    const glm::vec3& b, const glm::vec4& color, int dashes = 7)
+{
+    for (int i = 0; i < dashes; ++i)
+    {
+        const float t0 = static_cast<float>(i) / static_cast<float>(dashes);
+        const float t1 = t0 + 0.55f / static_cast<float>(dashes);
+        DebugVis::drawLine(camera, glm::mix(a, b, t0),
+                           glm::mix(a, b, t1), color);
+    }
 }
 
 // Bounded 1 Hz evidence for "the local car is invisible". The render path is
@@ -299,42 +336,75 @@ void drawVehicleWheels(const Camera& camera)
                 glm::translate(glm::mat4(1.0f), center) *
                 glm::mat4_cast(rotation);
             drawTexturedCylinder(camera, model, mesh, texture,
-                                 glm::vec3(0.55f, 0.55f, 0.58f), 1.0f);
+                                 glm::vec3(0.55f, 0.55f, 0.58f),
+                                 sVehiclePhysicsDebug ? 0.12f : 1.0f);
 
             if (sVehiclePhysicsDebug)
             {
+                // R-RL-COLLISION-VISUAL-01: every sample is drawn from its own
+                // stored origin along the exact physics direction. A hit arrow
+                // ends at the recorded hit point; a miss is dashed, ends at the
+                // query limit, and never draws a contact marker. Colors:
+                // centre in-reach = bright cyan, lateral in-reach = blue,
+                // extended reach = orange, swept = magenta, miss = grey.
                 const glm::vec4 rayColor(0.2f, 0.8f, 1.0f, 1.0f);
                 const glm::vec4 contactColor(1.0f, 0.3f, 0.1f, 1.0f);
                 const glm::vec4 radiusColor(0.9f, 0.95f, 0.2f, 0.9f);
-                const float debugRayLength =
-                    wheel.rayMaxDistance > 0.01f
-                        ? wheel.rayMaxDistance
-                        : wheelSpec.restLength + wheelSpec.travel +
-                              visualRadius;
+                const glm::vec3 rayDir =
+                    safeNormalize(wheel.rayDirection, suspensionAxis);
                 for (int ray = 0;
                      ray < VehicleWheelState::kContactRayCount; ++ray)
                 {
+                    const bool centreRay = (ray == 1);
                     const glm::vec3 origin = wheel.raySampleOrigin[ray];
-                    DebugVis::drawLine(
-                        camera, origin, origin + suspensionAxis * debugRayLength,
-                        rayColor);
-                    if (!wheel.raySampleHit[ray])
+                    const float maxDistance =
+                        wheel.raySampleMaxDistance[ray] > 0.01f
+                            ? wheel.raySampleMaxDistance[ray]
+                            : wheel.rayMaxDistance;
+                    const glm::vec3 limit = origin + rayDir * maxDistance;
+                    const auto kind = wheel.raySampleKind[ray];
+                    glm::vec4 color(0.55f, 0.6f, 0.65f, 0.55f);
+                    if (kind == VehicleWheelState::ContactKind::PrimaryInReach)
+                        color = centreRay
+                                    ? glm::vec4(0.1f, 0.9f, 1.0f, 1.0f)
+                                    : glm::vec4(0.25f, 0.6f, 0.9f, 0.85f);
+                    else if (kind ==
+                             VehicleWheelState::ContactKind::PrimaryExtended)
+                        color = glm::vec4(1.0f, 0.65f, 0.1f, 0.95f);
+                    else if (kind == VehicleWheelState::ContactKind::Swept)
+                        color = glm::vec4(1.0f, 0.2f, 0.85f, 0.95f);
+
+                    if (kind == VehicleWheelState::ContactKind::Miss)
+                    {
+                        drawDashedLine(camera, origin, limit, color);
+                        drawArrowHead(camera, limit, rayDir, 0.045f, color);
+                        if (state.id == vehicles.localVehicleId())
+                            DebugVis::drawWorldLabel(limit, "miss", color);
                         continue;
-                    const glm::vec3 contact =
-                        origin + suspensionAxis * wheel.raySampleDistance[ray];
-                    const float marker = 0.06f;
-                    DebugVis::drawLine(camera, contact - glm::vec3(marker, 0, 0),
-                                       contact + glm::vec3(marker, 0, 0),
-                                       contactColor);
-                    DebugVis::drawLine(camera, contact - glm::vec3(0, marker, 0),
-                                       contact + glm::vec3(0, marker, 0),
-                                       contactColor);
-                    DebugVis::drawLine(camera, contact - glm::vec3(0, 0, marker),
-                                       contact + glm::vec3(0, 0, marker),
-                                       contactColor);
+                    }
+                    const glm::vec3 tip = wheel.raySampleHitPoint[ray];
+                    DebugVis::drawLine(camera, origin, tip, color);
+                    drawArrowHead(camera, tip, rayDir, 0.06f, color);
+                    if (state.id == vehicles.localVehicleId())
+                    {
+                        const char* label =
+                            kind == VehicleWheelState::ContactKind::PrimaryInReach
+                                ? (centreRay ? "ray" : "lateral")
+                                : (kind == VehicleWheelState::ContactKind::PrimaryExtended
+                                       ? "extended"
+                                       : "swept");
+                        DebugVis::drawWorldLabel(tip, label, color);
+                    }
+                    const float marker = 0.05f;
+                    DebugVis::drawLine(camera, tip - glm::vec3(marker, 0, 0),
+                                       tip + glm::vec3(marker, 0, 0), color);
+                    DebugVis::drawLine(camera, tip - glm::vec3(0, marker, 0),
+                                       tip + glm::vec3(0, marker, 0), color);
+                    DebugVis::drawLine(camera, tip - glm::vec3(0, 0, marker),
+                                       tip + glm::vec3(0, 0, marker), color);
                 }
                 DebugVis::drawLine(camera, hub, center, rayColor);
-                if (wheel.rayHit)
+                if (wheel.grounded)
                     DebugVis::drawLine(camera, wheel.contactPoint, center,
                                        contactColor);
                 const glm::vec3 axisX =
@@ -356,7 +426,7 @@ void drawVehicleWheels(const Camera& camera)
         }
 
         if (sVehiclePhysicsDebug)
-            drawDebugChassisBox(camera, *entity);
+            drawDebugChassisBox(camera, *entity, renderTransform);
     }
 }
 

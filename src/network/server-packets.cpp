@@ -3298,6 +3298,13 @@ ServerPacketProcessResult processServerPacket(
                 // on every map-ready so a late join sees the same live edit.
                 serverSendMapConfigSnapshotToPlayer(sock, it->second,
                                                     totalPacketsOut);
+                // R-LUAU-REMOTE-01 / R-LUAU-PROMPT-01: a joining client
+                // receives the hosted project's client scripts and the
+                // script interaction targets on the same map-ready edge.
+                serverSendLuauClientProjectToPlayer(
+                    sock, it->second, tick, totalPacketsOut);
+                serverSendLuauInteractionsToPlayer(sock, it->second, tick,
+                                                   totalPacketsOut);
             }
         }
         result.handled = true;

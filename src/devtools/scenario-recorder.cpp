@@ -1,3 +1,6 @@
+// Cache-refresh edit (2026-12-10, rpg-luau-cont): force this TU to rebuild
+// after a stale cached object caused undefined ScenarioRecorder::instance()
+// at link (attempt game-dll-20261210T183852811363Z-7e59c0). Behavior-neutral.
 #include "devtools/scenario-recorder.h"
 #include "game/job-bridge-module.h"
 
@@ -1117,3 +1120,5 @@ void ScenarioRecorder::poll()
         __FILE__, __LINE__, __FUNCTION__);
     notifySaveResult();
 }
+
+// 2026-12-10 cache-bust: force this TU to relink after undefined symbol

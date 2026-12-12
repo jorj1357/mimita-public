@@ -1334,6 +1334,40 @@ def identity_matches(path: Path) -> bool:
         return False
 
 
+COFF_MACHINE_TYPES = {0x014C, 0x8664, 0xAA64}
+
+
+def verify_link_object_inputs(objects: list[Path]) -> list[str]:
+    """Fail before the linker if any expected object is missing or empty.
+
+    A skipped cache entry can still be absent from disk. The link must name the
+    exact path instead of failing on an undefined symbol after a long link.
+    288-byte empty stubs are rejected by the COFF machine check.
+    """
+    problems: list[str] = []
+    for path in objects:
+        try:
+            size = path.stat().st_size
+        except OSError as error:
+            problems.append(f"missing object {path}: {error}")
+            continue
+        if size < 20:
+            problems.append(f"empty object {path} ({size} bytes)")
+            continue
+        try:
+            with path.open("rb") as handle:
+                head = handle.read(2)
+        except OSError as error:
+            problems.append(f"unreadable object {path}: {error}")
+            continue
+        machine = int.from_bytes(head, "little") if len(head) == 2 else 0
+        if machine not in COFF_MACHINE_TYPES:
+            problems.append(
+                f"invalid COFF object {path} "
+                f"(machine 0x{machine:04x}, {size} bytes)")
+    return problems
+
+
 def marker_objects(object_dir: Path) -> dict[str, tuple[int, int]] | None:
     try:
         with os.scandir(object_dir) as entries:
@@ -1345,6 +1379,39 @@ def marker_objects(object_dir: Path) -> dict[str, tuple[int, int]] | None:
             return found
     except OSError:
         return None
+
+
+PROJECT_FRESHNESS_ROOTS = ("src", "include")
+PROJECT_FRESHNESS_SUFFIXES = (".h", ".hpp", ".cpp", ".inc", ".inl")
+
+
+def newest_project_mtime_ns() -> int:
+    """Newest mtime among the project's own compilation inputs.
+
+    The marker fast path returns a no-op from the published object set without
+    reading depfiles, so it must still notice a project edit. One scandir walk of
+    src/ and include/ (about 2000 stats) converts the silent stale-object case -
+    a header grew but the object was reused - into a dependency scan.
+    """
+    newest = 0
+    pending = [ROOT / name for name in PROJECT_FRESHNESS_ROOTS]
+    while pending:
+        directory = pending.pop()
+        try:
+            entries = list(os.scandir(directory))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(Path(entry.path))
+                elif entry.name.endswith(PROJECT_FRESHNESS_SUFFIXES):
+                    mtime = entry.stat(follow_symlinks=False).st_mtime_ns
+                    if mtime > newest:
+                        newest = mtime
+            except OSError:
+                continue
+    return newest
 
 
 def cache_marker_valid(marker: dict, object_dir: Path, objects: list[Path],
@@ -1388,6 +1455,13 @@ def cache_marker_valid(marker: dict, object_dir: Path, objects: list[Path],
     try:
         newest_object_mtime = max(int(value[1]) for value in expected.values())
     except (TypeError, ValueError, IndexError):
+        return False
+    # A project header or source newer than every object means the published
+    # object set cannot be reused as a no-op: fall back to the dependency scan
+    # so only the affected translation units recompile. Without this the fast
+    # path never noticed header edits and shipped mixed-layout DLLs.
+    newest_project_mtime = newest_project_mtime_ns()
+    if newest_project_mtime and newest_project_mtime > newest_object_mtime:
         return False
     if use_pch:
         pch = ROOT / "src" / "pch.h.gch"
@@ -1525,6 +1599,8 @@ DEPENDENCY_INDEX_SCHEMA = 1
 
 def _normalized_cache_token(token: str) -> str:
     path = Path(token)
+    if SNAPSHOT_DEPENDENCY_MARKER in token.replace("\\", "/"):
+        return str(live_project_path(token))
     if path.is_absolute():
         try:
             return str(ROOT / path.relative_to(SOURCE_ROOT))
@@ -1604,6 +1680,8 @@ def dependency_relative(token: str) -> str:
     being used only for diagnostic header fan-out, not freshness decisions.
     """
     path = Path(token)
+    if SNAPSHOT_DEPENDENCY_MARKER in token.replace("\\", "/"):
+        path = live_project_path(token)
     if path.is_absolute():
         relative = None
         for base in (SOURCE_ROOT, ROOT):
@@ -1681,6 +1759,14 @@ def prioritize_changed_header_dependents(
 
 
 def cached_stat(token: str, cache: dict[str, os.stat_result | None]) -> os.stat_result | None:
+    # A depfile may name the snapshot tree that compiled the object rather than
+    # the live tree. Map that back first, so freshness is decided against this
+    # attempt's snapshot (or the live tree when no snapshot copy exists) instead
+    # of a frozen copy from an older build. Without this, an object compiled
+    # before a header grew stayed "fresh" forever and generations linked two
+    # layouts of the same resident struct (run 20261210_223230).
+    if SNAPSHOT_DEPENDENCY_MARKER in token.replace("\\", "/"):
+        token = str(live_project_path(token))
     path = Path(token)
     relative = None
     if path.is_absolute():
@@ -1749,13 +1835,43 @@ def seed_object_cache(out_root: Path, object_dir: Path) -> int:
     return copied
 
 
+SNAPSHOT_DEPENDENCY_MARKER = "/.dev/build-snapshots/"
+
+
+def live_project_path(token: str) -> Path:
+    """Map a recorded dependency path back to the live working tree.
+
+    A depfile records the tree that compiled the object. Cached objects may
+    reference an older ``.dev/build-snapshots/<id>/source/...`` copy, so
+    comparing that copy's mtime hides a live header edit for as long as the
+    object survives. That is exactly how generation-1192 shipped a stale
+    ``server-packets.o`` for over an hour after ``ServerGamemodeState`` grew
+    (2026-12-10 run 20261210_223230: the TU kept reading ``matchMode`` at the
+    old offset and crashed on the first equip intent).
+    """
+    norm = token.replace("\\", "/")
+    marker_at = norm.find(SNAPSHOT_DEPENDENCY_MARKER)
+    if marker_at >= 0:
+        source_at = norm.find("/source/", marker_at)
+        if source_at >= 0:
+            return ROOT / norm[source_at + len("/source/"):]
+    path = Path(token)
+    if path.is_absolute():
+        try:
+            return ROOT / path.relative_to(SOURCE_ROOT)
+        except ValueError:
+            return path
+    return ROOT / path
+
+
 def dep_is_stale(obj: Path, dep: Path, *, use_pch: bool = True) -> bool:
     if not obj.is_file() or not dep.is_file():
         return True
     try:
         if obj.stat().st_size == 0 or dep.stat().st_size == 0:
             return True
-        object_time = obj.stat().st_mtime
+        object_time = obj.stat().st_mtime_ns
+        object_time_ns = object_time
         text = dep.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return True
@@ -1770,21 +1886,14 @@ def dep_is_stale(obj: Path, dep: Path, *, use_pch: bool = True) -> bool:
         return True
     if use_pch:
         pch = ROOT / "src" / "pch.h.gch"
-        if pch.exists() and pch.stat().st_mtime >= object_time:
+        if pch.exists() and pch.stat().st_mtime_ns >= object_time_ns:
             return True
     for token in match.group(1).split():
         if token.endswith(":") or token.endswith("pch.h.gch"):
             continue
-        dependency = Path(token)
-        if dependency.is_absolute():
-            try:
-                dependency = ROOT / dependency.relative_to(SOURCE_ROOT)
-            except ValueError:
-                dependency = Path(token)
-        else:
-            dependency = ROOT / dependency
+        dependency = live_project_path(token)
         try:
-            if dependency.stat().st_mtime >= object_time:
+            if dependency.stat().st_mtime_ns >= object_time_ns:
                 return True
         except OSError:
             return True
@@ -3327,6 +3436,24 @@ def build(args: argparse.Namespace) -> int:
                      "build_attempt_id": attempt_id, "revision": revision,
                      "paths": [failure["path"] for failure in failures[:args.max_errors]]})
         print(message, file=sys.stderr, flush=True)
+        return 1
+
+    link_verify_started = progress.subphase_start("link.input_verify")
+    link_input_problems = verify_link_object_inputs(objects)
+    progress.subphase_end("link.input_verify", link_verify_started,
+                          object_count=len(objects),
+                          problem_count=len(link_input_problems))
+    if link_input_problems:
+        message = ("object link input invalid: " +
+                   "; ".join(link_input_problems[:5]))
+        progress.log(f"[GAME BUILD] {message}")
+        progress.finish("object_verify_failed", compile_s=compile_seconds,
+                        failed_phase="object_verify", error=message,
+                        errors=link_input_problems[:20],
+                        phase="object_verify_failed")
+        write_last_attempt("failed", "object_verify", error=message,
+                           errors=link_input_problems[:20],
+                           compile_seconds=compile_seconds)
         return 1
 
     progress.set_phase("link", compile_s=compile_seconds)

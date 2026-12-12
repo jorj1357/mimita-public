@@ -16,6 +16,7 @@
 #include "debug/debug-log.h"
 #include "debug/config-npc.h"
 #include "debug/entity-visibility.h"
+#include "vehicles/vehicle-render.h"
 #include "config.h"
 #include "config/actor-collision-config.h"
 #include "config/movement-config.h"
@@ -129,7 +130,13 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
     drawBhopDebug(player, camera);
 
     const bool localVisibility = EntityVisibility::master();
-    if (!DebugVis::enabled() && !localVisibility) return;
+    // The vehicle wheel/hitbox overlay is an explicit opt-in on top of the
+    // debug master; it must reach flushDebugLines even when no legacy category
+    // (DEBUG_PHYSICS and friends) is enabled, otherwise vehicle_wheels draws
+    // nothing at all (R-RL-COLLISION-VISUAL-01).
+    if (!DebugVis::enabled() && !localVisibility &&
+        !vehiclePhysicsDebugEnabled())
+        return;
 
     if (localVisibility)
     {

@@ -85,12 +85,16 @@ file format is small and intentionally inspectable:
 }
 ```
 
-The server-owned accepted profile must use a separate namespace, proposed as
+The server-owned accepted profile uses a separate namespace,
 `<project>/profiles-server/<account>.json` under the same per-user world-project root,
-so editing a test file cannot silently replace accepted progression. The server path and
-record format are not implemented yet. Use an authenticated account ID when
-the server has one; otherwise use the persistent local profile identity. A
-session player ID is temporary and MUST NOT be used as a persistent filename.
+so editing a test file cannot silently replace accepted progression. Implemented
+2026-12-10 (Slice 1, `issue-f671d8d149fd`): `RpgProfileStore::enqueueSessionSave` /
+`enqueueSessionLoad` queue atomic saves/loads on the existing worker, driven by the
+Luau `profile.save` / `profile.load` capabilities (see
+[luau-rpg-capability-gap.md](../mods/luau-rpg-capability-gap.md)). The account key is
+`account-<accountId>` when the server has an authenticated account, otherwise the
+sanitized persistent player name; a temporary session player ID MUST NOT be used as a
+persistent filename, and an unbound identity is rejected loudly.
 The current prototype uses the map ID as `<world-id>`; authored RPG worlds need
 a stable world ID before profiles can be safely shared across maps or modes.
 
@@ -262,4 +266,14 @@ This specification does not define cross-world transferable balances, account-wi
   Rationale: the previous client-only purchase plus `world_sharing_disabled`
   upload rejection left the server blind to owned upgrades and made the purchase
   path a crash risk. Context `ctx-85f3a299ec15`, issue `issue-f671d8d149fd`.
+- 2026-12-10 — The server accepted profile is the multiplayer source and uses
+  `profiles-server/<account>`; the local `profiles/<account>` file stays
+  editable test data and never silently replaces accepted progression. Every
+  reward carries its kill → damage-share → reward → profile-revision chain; an
+  audit failure holds/denies the reward and broadcasts the server-owned
+  `DISAGREEMENT_SUSPICIOUS_REWARD` alert. The alert is visibility for possible
+  cheating, not a ban or cryptographic proof. A local checksum is corruption
+  detection only. Contexts `ctx-92ce7638086f`, `ctx-ef2ae940da0e`, issue
+  `issue-f671d8d149fd`; capability map
+  `../mods/luau-rpg-capability-gap.md`.
 

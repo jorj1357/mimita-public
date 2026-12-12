@@ -367,6 +367,558 @@
       "authority": "server-only",
       "failure": "unknown ids ignored",
       "proof_event": "luau.world.npc_goal_cleared"
+    },
+    {
+      "name": "profile.get",
+      "version": "1",
+      "context": "server",
+      "capability": "profile.get",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "table|nil",
+      "owner": "src/luau/luau-script-host.cpp -> RpgProfileStore::sessionProfiles",
+      "authority": "server-only read of the server-accepted session profile",
+      "failure": "nil when the player session profile is not loaded",
+      "proof_event": "luau.profile.read"
+    },
+    {
+      "name": "profile.grant",
+      "version": "1",
+      "context": "server",
+      "capability": "profile.grant",
+      "args": [
+        "player_id: integer",
+        "gold: integer",
+        "xp: integer",
+        "reason: string",
+        "source_event_id: integer"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp -> RpgProfileStore::storeSessionProfile",
+      "authority": "server-only audited reward grant; positive deltas and a reason/source event are required",
+      "failure": "returns false and emits luau.profile.grant.rejected on missing profile or invalid arguments",
+      "proof_event": "luau.profile.grant"
+    },
+    {
+      "name": "profile.save",
+      "version": "1",
+      "context": "server",
+      "capability": "profile.save",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "operation_id: integer (0 when rejected)",
+      "owner": "src/luau/luau-script-host.cpp -> RpgProfileStore::enqueueSessionSave",
+      "authority": "server-only; queues an atomic profiles-server save of the accepted session profile on the store worker",
+      "failure": "returns 0 and emits luau.profile.save.rejected (invalid-player, identity-not-bound, profile-not-loaded, queue-full)",
+      "proof_event": "luau.profile.save.complete"
+    },
+    {
+      "name": "profile.load",
+      "version": "1",
+      "context": "server",
+      "capability": "profile.load",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "operation_id: integer (0 when rejected)",
+      "owner": "src/luau/luau-script-host.cpp -> RpgProfileStore::enqueueSessionLoad",
+      "authority": "server-only; queues an accepted-profile load that applies one complete monotonic revision to the bound session",
+      "failure": "returns 0 and emits luau.profile.load.rejected (invalid-player, identity-not-bound, queue-full); completion emits luau.profile.load.failed when superseded or unreadable",
+      "proof_event": "luau.profile.load.complete"
+    },
+    {
+      "name": "reward.on_kill",
+      "version": "1",
+      "context": "server",
+      "capability": "reward.on_kill",
+      "args": [
+        "fn: function"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> src/network/server-gamemode.cpp pendingKillRewards",
+      "authority": "server-only callback; read-only projection of the authoritative reward decision",
+      "failure": "callback errors disable only that script",
+      "proof_event": "luau.reward.kill"
+    },
+    {
+      "name": "reward.get_share",
+      "version": "1",
+      "context": "server",
+      "capability": "reward.get_share",
+      "args": [
+        "kill_id: integer",
+        "player_id: integer"
+      ],
+      "result": "{found, paid, damage, total_damage, fraction}",
+      "owner": "src/luau/luau-script-host.cpp -> serverNpcRewardShare (server-gamemode.cpp npcDamageShare)",
+      "authority": "server-only read of the existing R-REWARD-SHARE-01 damage ledger",
+      "failure": "nil when either id is not positive",
+      "proof_event": "luau.reward.share"
+    },
+    {
+      "name": "shop.offers",
+      "version": "1",
+      "context": "server",
+      "capability": "shop.offers",
+      "args": [],
+      "result": "array<{id, name, description, item, kind, cost, starter}>",
+      "owner": "src/luau/luau-script-host.cpp -> rpg/rpg-shop.h",
+      "authority": "server-only read of the authored shop catalog",
+      "failure": "empty array when the catalog cannot load",
+      "proof_event": "luau.shop.offers"
+    },
+    {
+      "name": "shop.purchase",
+      "version": "1",
+      "context": "server",
+      "capability": "shop.purchase",
+      "args": [
+        "player_id: integer",
+        "offer_id: string"
+      ],
+      "result": "boolean request accepted for processing",
+      "owner": "src/luau/luau-script-host.cpp -> MimitaNet::handleShopRequest",
+      "authority": "server-only request through the existing shop transaction owner; no second transaction path",
+      "failure": "false when the player is not present",
+      "proof_event": "luau.shop.purchase"
+    },
+    {
+      "name": "combat.on_hit",
+      "version": "1",
+      "context": "server",
+      "capability": "combat.on_hit",
+      "args": [
+        "fn: function"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> src/network/server-gamemode.cpp pendingConfirmedHits",
+      "authority": "server-only callback; read-only projection of server-confirmed damage",
+      "failure": "callback errors disable only that script",
+      "proof_event": "luau.combat.hit"
+    },
+    {
+      "name": "effect.spawn",
+      "version": "1",
+      "context": "client",
+      "capability": "effect.spawn",
+      "args": [
+        "spec: table {position|{x,y,z}, color, end_color, velocity, normal, half_size, lifetime, max_lifetime, scale, alpha, thickness, gravity, drag, label, replay_type, texture, model, material, beam, box}"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> EffectPartSystem",
+      "authority": "client presentation only; reuses the one effect owner",
+      "failure": "invalid or non-finite values are contained at the effect",
+      "proof_event": "luau.effect.spawn"
+    },
+    {
+      "name": "ui.damage_number",
+      "version": "1",
+      "context": "client",
+      "capability": "ui.damage_number",
+      "args": [
+        "spec: table {position|{x,y,z}, victim, damage, percent}"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> EffectPartSystem::spawnDamage",
+      "authority": "client presentation only; never changes damage state",
+      "failure": "invalid victim text is truncated; non-finite position is ignored",
+      "proof_event": "luau.client.presentation"
+    },
+    {
+      "name": "camera.shake",
+      "version": "1",
+      "context": "client",
+      "capability": "camera.shake",
+      "args": [
+        "pitch: number",
+        "yaw: number"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> Camera::addPunch",
+      "authority": "client presentation only; clamped by the camera owner",
+      "failure": "missing camera is a no-op",
+      "proof_event": "luau.client.presentation"
+    },
+    {
+      "name": "actor.spawn",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.spawn",
+      "args": [
+        "spec: table {name, position|{x,y,z}, behavior, hp, difficulty, loadout, weapon}"
+      ],
+      "result": "integer actor id, 0 when rejected",
+      "owner": "src/luau/luau-script-host.cpp -> NpcSystem::spawnNpc + finalizeServerNpcSpawn",
+      "authority": "server-authoritative NPC spawn through the existing NPC owner",
+      "failure": "0 when the NPC system is unavailable",
+      "proof_event": "luau.actor.spawn"
+    },
+    {
+      "name": "actor.remove",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.remove",
+      "args": [
+        "actor: integer"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> NpcSystem::destroySelected",
+      "authority": "server-authoritative NPC removal through the existing NPC owner",
+      "failure": "false when the actor is unknown",
+      "proof_event": "luau.actor.remove"
+    },
+    {
+      "name": "actor.heal",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.heal",
+      "args": [
+        "actor: integer",
+        "amount: integer"
+      ],
+      "result": "boolean, health_after",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer/ServerNpc health owners",
+      "authority": "server-authoritative heal clamped to the actor's maximum health",
+      "failure": "false for an unknown or dead actor",
+      "proof_event": "luau.actor.heal"
+    },
+    {
+      "name": "npc.set_behavior",
+      "version": "1",
+      "context": "server",
+      "capability": "npc.set_behavior",
+      "args": [
+        "npc: integer",
+        "preset: string"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> resolveNpcBehavior + npcApplyBehaviorDifficulty",
+      "authority": "server-authoritative behavior through the existing NPC behavior owner",
+      "failure": "false when the NPC or preset is unknown",
+      "proof_event": "luau.npc.behavior"
+    },
+    {
+      "name": "npc.set_loadout",
+      "version": "1",
+      "context": "server",
+      "capability": "npc.set_loadout",
+      "args": [
+        "npc: integer",
+        "weapon_ids: table",
+        "starting_weapon: string?"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> npcApplyLoadout",
+      "authority": "server-authoritative loadout through the existing NPC owner",
+      "failure": "false when the NPC is unknown",
+      "proof_event": "luau.npc.loadout"
+    },
+    {
+      "name": "interaction.add",
+      "version": "1",
+      "context": "server",
+      "capability": "interaction.add",
+      "args": [
+        "spec: table {position|{x,y,z}, radius, half_size, tag, label}"
+      ],
+      "result": "integer target id",
+      "owner": "src/luau/luau-script-host.cpp script-owned interaction target",
+      "authority": "server-only runtime target; activation fires on the shared interact input edge",
+      "failure": "invalid volume is contained to a 1 m default box",
+      "proof_event": "luau.interaction.add"
+    },
+    {
+      "name": "interaction.on_activate",
+      "version": "1",
+      "context": "server",
+      "capability": "interaction.on_activate",
+      "args": [
+        "fn: function"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> interact input edge",
+      "authority": "server-only callback; receives {player, target, tag}",
+      "failure": "callback errors disable only that script",
+      "proof_event": "luau.interaction.activate"
+    },
+    {
+      "name": "trigger.add",
+      "version": "1",
+      "context": "server",
+      "capability": "trigger.add",
+      "args": [
+        "spec: table {position|{x,y,z}, radius, half_size, tag}"
+      ],
+      "result": "integer trigger id",
+      "owner": "src/luau/luau-script-host.cpp script-owned trigger volume",
+      "authority": "server-only runtime volume evaluated on the fixed tick",
+      "failure": "invalid volume is contained to a 1 m default box",
+      "proof_event": "luau.trigger.add"
+    },
+    {
+      "name": "trigger.on_touch",
+      "version": "1",
+      "context": "server",
+      "capability": "trigger.on_touch",
+      "args": [
+        "fn: function"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> fixed-tick volume poll",
+      "authority": "server-only callback; receives {trigger, tag, actor, actor_type}",
+      "failure": "callback errors disable only that script",
+      "proof_event": "luau.trigger.touch"
+    },
+    {
+      "name": "trigger.on_leave",
+      "version": "1",
+      "context": "server",
+      "capability": "trigger.on_leave",
+      "args": [
+        "fn: function"
+      ],
+      "result": "none",
+      "owner": "src/luau/luau-script-host.cpp -> fixed-tick volume poll",
+      "authority": "server-only callback; receives {trigger, tag, actor, actor_type}",
+      "failure": "callback errors disable only that script",
+      "proof_event": "luau.trigger.leave"
+    },
+    {
+      "name": "environment.set",
+      "version": "1",
+      "context": "server",
+      "capability": "environment.set",
+      "args": [
+        "spec: table {present, fog, fog_color, fog_start, fog_end, fog_density, rain, ambient_color, ambient_intensity, day_night, start_hour, cycle_seconds}"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> MapConfigRegistry::environmentMutable + serverBroadcastMapConfigSnapshot",
+      "authority": "server-authoritative authored environment; clients render through the existing environment owner",
+      "failure": "absent fields keep their authored value",
+      "proof_event": "luau.environment.set"
+    },
+    {
+      "name": "world.set_spawn",
+      "version": "1",
+      "context": "server",
+      "capability": "world.set_spawn",
+      "args": [
+        "position: table {x,y,z} | x, y, z"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> MimitaNet::serverGameOverrides",
+      "authority": "server-authoritative spawn override consumed by the existing spawn owner",
+      "failure": "false when the override cannot be stored",
+      "proof_event": "luau.world.spawn"
+    },
+    {
+      "name": "world.return_to_spawn",
+      "version": "1",
+      "context": "server",
+      "capability": "world.return_to_spawn",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> serverPickSafeSpawn + beginAuthoritativeTeleport",
+      "authority": "server-authoritative teleport through the existing spawn owner",
+      "failure": "false when no safe spawn is available",
+      "proof_event": "luau.world.return_to_spawn"
+    },
+    {
+      "name": "entity.spawn_item",
+      "version": "1",
+      "context": "server",
+      "capability": "entity.spawn_item",
+      "args": [
+        "spec: {item_id: string, position|{x,y,z} | player,distance,height, velocity?|{x,y,z}, vx?,vy?,vz?, lifetime_seconds?}"
+      ],
+      "result": "instance_id: integer (0 when rejected)",
+      "owner": "src/network/server-rpg-drops.cpp serverRpgSpawnWorldItem (R-LUAU-ITEM-01 drops owner)",
+      "authority": "server-authoritative script-placed world item; one copy in the world until pickup/despawn",
+      "failure": "0 for invalid item id or the owner drop limit (64)",
+      "proof_event": "luau.item.spawned"
+    },
+    {
+      "name": "entity.remove_item",
+      "version": "1",
+      "context": "server",
+      "capability": "entity.remove_item",
+      "args": [
+        "instance_id: integer"
+      ],
+      "result": "removed: boolean",
+      "owner": "src/network/server-rpg-drops.cpp serverRpgRemoveWorldItem",
+      "authority": "server-authoritative; removes the world copy without granting",
+      "failure": "false when the instance is unknown or already picked up",
+      "proof_event": "luau.item.removed"
+    },
+    {
+      "name": "item.pickup",
+      "version": "1",
+      "context": "server",
+      "capability": "item.pickup",
+      "args": [
+        "player_id: integer",
+        "instance_id: integer"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/network/server-rpg-drops.cpp serverRpgPickupWorldItem + RpgProfileStore::addSessionItem",
+      "authority": "server-authoritative atomic entity->profile move; idempotent per instance",
+      "failure": "false with luau.item.pickup.rejected (not-found, invalid-player, player-not-active, profile-rejected)",
+      "proof_event": "luau.item.pickup"
+    },
+    {
+      "name": "item.drop",
+      "version": "1",
+      "context": "server",
+      "capability": "item.drop",
+      "args": [
+        "player_id: integer",
+        "item_id: string",
+        "options?: {position|{x,y,z}}"
+      ],
+      "result": "instance_id: integer (0 when rejected)",
+      "owner": "src/network/server-rpg-drops.cpp serverRpgDropItemEx + RpgProfileStore::removeSessionItem",
+      "authority": "server-authoritative atomic profile->world move; same transaction as the Backspace item_drop path",
+      "failure": "0 with luau.item.dropped rejected event fields when the item is not owned or the player is invalid",
+      "proof_event": "luau.item.dropped"
+    },
+    {
+      "name": "profile.has_item",
+      "version": "1",
+      "context": "server",
+      "capability": "profile.has_item",
+      "args": [
+        "player_id: integer",
+        "item_id: string"
+      ],
+      "result": "count: integer",
+      "owner": "src/luau/luau-script-host.cpp -> RpgProfileStore::sessionProfiles",
+      "authority": "server-only read of the accepted session profile",
+      "failure": "0 when the profile is not loaded",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "profile.items",
+      "version": "1",
+      "context": "server",
+      "capability": "profile.items",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "table item_id->count or nil",
+      "owner": "src/luau/luau-script-host.cpp -> RpgProfileStore::sessionProfiles",
+      "authority": "server-only read of the accepted session profile",
+      "failure": "nil when the profile is not loaded",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "player.grant_weapon",
+      "version": "1",
+      "context": "server",
+      "capability": "player.grant_weapon",
+      "args": [
+        "player_id: integer",
+        "weapon_id: string",
+        "options?: {ammo?: integer, reserve_ammo?: integer}"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer.ownedWeaponIds/weaponRuntimes (R-LUAU-WEAPON-01)",
+      "authority": "server-authoritative weapon runtime through the existing weapon owner; survives respawn via ownedWeaponIds",
+      "failure": "false with luau.player.weapon_rejected for unknown weapon, weapon-set disallowed, or invalid player",
+      "proof_event": "luau.player.weapon_grant"
+    },
+    {
+      "name": "player.equip_weapon",
+      "version": "1",
+      "context": "server",
+      "capability": "player.equip_weapon",
+      "args": [
+        "player_id: integer",
+        "weapon_id: string"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer.equippedWeaponId/equippedSlot; native attack owner consumes it",
+      "authority": "server-authoritative equip through the same fields native input equip writes; no second damage path",
+      "failure": "false with luau.player.weapon_rejected when not granted/initialized or weapon-set disallowed",
+      "proof_event": "luau.player.weapon_equip"
+    },
+    {
+      "name": "player.unequip_weapon",
+      "version": "1",
+      "context": "server",
+      "capability": "player.unequip_weapon",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer.equippedWeaponId/equippedSlot",
+      "authority": "server-authoritative; clears the equipped weapon (empty hands)",
+      "failure": "false for an invalid player",
+      "proof_event": "luau.player.weapon_unequip"
+    },
+    {
+      "name": "player.weapon_state",
+      "version": "1",
+      "context": "server",
+      "capability": "player.weapon_state",
+      "args": [
+        "player_id: integer"
+      ],
+      "result": "{equipped, slot, owned[], runtimes{weapon={magazine,reserve,initialized}}} or nil",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer weapon fields",
+      "authority": "server-only read",
+      "failure": "nil for an invalid player",
+      "proof_event": "luau.api.call"
+    },
+    {
+      "name": "actor.grab",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.grab",
+      "args": [
+        "player_id: integer",
+        "actor_id: integer",
+        "options?: {distance?: number, strength?: number}"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp HeldActor server pin (R-LUAU-GRAB-01)",
+      "authority": "server-authoritative hold; actor stays server-owned, holder cannot teleport the target",
+      "failure": "false for self-grab, unknown/dead actor, or invalid player",
+      "proof_event": "luau.actor.grabbed"
+    },
+    {
+      "name": "actor.release",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.release",
+      "args": [
+        "player_id: integer",
+        "options?: {throw_speed?: number}"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp HeldActor release",
+      "authority": "server-authoritative; release velocity continues under native movement/contact",
+      "failure": "false when the player holds no actor",
+      "proof_event": "luau.actor.released"
+    },
+    {
+      "name": "actor.throw",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.throw",
+      "args": [
+        "player_id: integer",
+        "speed: number"
+      ],
+      "result": "applied: boolean",
+      "owner": "src/luau/luau-script-host.cpp HeldActor throw + native movement",
+      "authority": "server-authoritative throw velocity; landing outcomes stay with native movement (no second damage formula)",
+      "failure": "false when the player holds no actor",
+      "proof_event": "luau.actor.thrown"
     }
   ]
 }

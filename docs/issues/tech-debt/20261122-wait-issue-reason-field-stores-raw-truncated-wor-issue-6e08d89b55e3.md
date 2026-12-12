@@ -591,3 +591,15 @@ Occurrence on wait game-dll-build:2026-12-06T21:11:11.949Z (issue-85f5c3be6956, 
 ### 2026-12-09T06:40:13.221Z — build-wait-reviewer
 
 Occurrence 2026-12-09 wait game-dll-build:2026-12-09T06:15:04.083Z (issue-6fc509f33989): evidence.reason still truncated progress-JSON fragment starting 5132.693,... ending record_overhead_ms 7.513, embeds generation 1129 while timing JSON .dev/build-timings/game-dll-20261209T061504827927Z-957c24.json records generation 1128. Same dev-loop detail[-240:] mechanism. Reviewer build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-10T16:41:34.078Z — build-wait-reviewer
+
+Fresh occurrence (build-wait-reviewer, wake-822e69dbb18a, review of issue-f1a20ca665e3): wait game-dll-build:2026-12-10T16:05:04.508Z elapsed 60.446s, attempt game-dll-20261210T160504746328Z-c924d6. evidence.reason is again a mid-JSON tail '4097.542,"build_attempt_id":"game-dll-20261210T160504746328Z-c924d6","source_generation":5,"generation":1176,"revision":"dc28dc495a5434ac3472566858d3fd6b39d3aabe9b6c45c47fb03337a11ca2b2","progress_write_ms":4.632,"record_overhead_ms":5.227}' - the last 240 chars of the seq736 [GAME_FILE] row for src/physics/constraints/constraint-commands.cpp (ended 16:05:58.850Z, elapsed_ms 54097.542) in logs/2026-12-10/20261210_154414_01/dev-loop/events.jsonl line158, recorded at line161. Source unchanged: devscripts/dev-loop.py:3241 detail=line.rstrip()[-240:], :3271 game_build_detail=detail, :4072 reason=self.game_build_detail. Same record also carries stale identity: build_id=2026-12-09T06:49:27.878121Z (EXE latest_build) and generation=null while in-flight attempt was generation 1176; attempt published gen1176 in 110.888s (note expected 400s, budget class under). Same journal also shows the wake launch_result for this wait actually launched unrelated wake-e73148a3b10a (build_friction.py:266-273 global run --once, stdout[-2000:]). No duplicate issue filed; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-10T18:47:34.070Z — build-wait-reviewer
+
+Confirming occurrence from build-wait review issue-6d874dec9ead: wait game-dll-build:2026-12-10T18:09:30.195Z (elapsed 60.349s, attempt game-dll-20261210T180931480742Z-57c470, request build-request-c49d8998d4e5) stores reason '86.165,"build_attempt_id":"game-dll-20261210T180931480742Z-57c470",..."generation":1181...' - mid-JSON tail from devscripts/dev-loop.py:3241 detail=line[-240:]. Same pattern in issue-2575aec696bc (attempt 7e59c0). Evidence: .dev/build-timings/game-dll-20261210T180931480742Z-57c470.json (total 438.759s, compile failed luau-script-host.cpp:748). No fix claimed here.

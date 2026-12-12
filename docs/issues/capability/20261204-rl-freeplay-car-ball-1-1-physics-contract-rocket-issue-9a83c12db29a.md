@@ -1976,3 +1976,145 @@ ctx-e2a98978485b flip-indicator code-vs-spec divergence (first divergence found,
 ### 2026-12-09T23:37:02.067Z — opencode-rl-evidence-20261209
 
 Gen1146 wheel-outward proof: `rocket_landing_side_wheels_v1` run `20261209_232116` PASS with front hub Y +/-0.360 and rear +/-0.380 in config/vehicles/octane_rl.json (hot reload; no rebuild). The car contacts the side wheels before the chassis and rests on wheels; no edge rest or penetration. The values remain JSON-editable. Human visual acceptance of the exact look remains open.
+
+## Agent suggestion
+
+### 2026-12-10T21:32:06.431Z — scientific-dev-audit
+
+2026-12-10 scientific experiment preregistration: use `rocket_landing_rear_wheels_v1` (4 m drop, nose 25 degrees up) as the controlled MiMITA starting case. Hypothesis: a headless per-tick trace will expose first contact, support and velocity transitions that the scenario PASS currently hides. Expected: wheel mask reaches 15; stable wheel rest; `vehicle.physics.bounce_detected` absent (strict acceptance remains zero rebound); capture `vehicle.physics.tick` to identify earliest divergence. No physics correction is justified without a same-initial-state external trajectory. RocketGPU full-state suite assets, catSim and a compiled RocketSim executable are not present locally; GitHub CLI API access failed. This first live capture is only the production-side baseline, not the requested cross-simulator comparison.
+
+## Agent suggestion
+
+### 2026-12-10T21:40:48.592Z — scientific-dev-audit
+
+Rear-wheel experiment audit (2026-12-10; report docs/audits/2026-12-04-to-10-scientific-development-process-audit.md): existing run 20261210_185955, DLL gen1191, recorded landing tick 952 (wheel mask 15, up-dot .999962) and rest tick 978 (speed 0, wheel mask 15, up-dot .999954), 26 ticks to rest. It has no vehicle.physics.tick rows, so it does not establish no intervening bounce or per-tick parity. A new headless capture did not launch because dev-loop reported no control endpoint. RocketGPU full-state data/runtime, catSim module, and RocketSim executable are absent locally; no cross-engine comparison or physics change is claimed. To make next test causal: obtain and hash one full-state recording, run all engines from that complete initial state with recorded inputs and no reference corrections after tick 0, log every tick, and identify the first divergence.
+
+## Agent suggestion
+
+### 2026-12-10T22:32:57.981Z — octane-live-render-transform
+
+Proposal: Add render-only transform fields for the Octane GLB in config/vehicles/octane_rl.json: renderOffset in car-local metres, renderRotationEuler in degrees, renderScale as nonuniform multipliers. Keep automatic collision-box fitting as baseline and apply values only to the GLB. A successful reload must update already spawned vehicles and emit config-applied evidence; collider, wheel queries, mass, inertia, and solver values must remain unchanged. User asked to implement live JSON render mesh transforms. Current evidence: VehicleConfigRegistry polls JSON; the render path aligns shell from collider bounds but exposes only renderShell. The active RL agent owns renderer and Octane config; implementation is being coordinated before touching overlapping paths.
+
+## Agent suggestion
+
+### 2026-12-10T22:33:37.107Z — octane-live-render-transform
+
+Decision for review: config fields renderOffset [metres, local +X forward/+Y right/+Z up], renderRotationEuler [degrees after GLB axis remap], renderScale [per-axis multiplier on current automatic fit]. Applying the reloaded template to existing vehicles must alter presentation only; collider, wheel queries, mass, inertia, and solver stay bit-identical. Proposed limits: offset +/-10 m, Euler +/-3600 degrees, scale [0.01,100]. Please review before implementation because src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp, src/physics/physical-entity.cpp, and config/vehicles/octane_rl.json overlap your reported active RL work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T22:34:13.062Z — octane-live-render-transform
+
+Message: `msg-17a839a23b1a` (question)
+
+Subject: Coordinate Octane render transform patch
+
+I am implementing renderOffset [local metres], renderRotationEuler [degrees after GLB axis remap], and renderScale [per-axis multiplier on automatic fit] from Octane JSON. This should live-update already spawned shells and preserve physics fields. You have reported ownership of vehicle-render.cpp, vehicle-system.cpp, physical-entity.cpp and octane_rl.json. Can you advise the safest disjoint integration point or pause those files briefly for a small transform patch? I have only updated docs/specs/vehicles/vehicles.md so far and will not modify your overlapping files until we coordinate.
+
+## Agent suggestion
+
+### 2026-12-10T22:38:56.197Z — octane-live-render-transform
+
+Continuing with the render transform patch after bounded coordination: the reported owner opencode-rl-evidence-20261209 did not answer the signal/ask; board last_seen was 2026-12-10T01:02:28Z, its PID 28416 is not running, and no matching edit lease or runtime is present. I will reconcile each target diff before the smallest additive edits.
+
+## Attempt
+
+### 2026-12-10T22:43:17.424Z — octane-live-render-transform
+
+Source: build (build-request-603eaff48f12:requested)
+Hypothesis: Implement live Octane render-shell transform JSON requested by user; validate compile and runtime reload proof
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-system.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, config/vehicles/octane_rl.json, docs/specs/vehicles/vehicles.md
+Build: build-request-603eaff48f12 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T22:55:07.002Z — octane-live-render-transform
+
+<!-- user-context:ctx-208a97f35090 -->
+Context: `ctx-208a97f35090`
+Source reference: `codex-workmode:2026-12-10:octane-live-render-transform-implement`
+
+> can u do that implement that
+
+## Attempt
+
+### 2026-12-10T22:55:07.879Z — octane-live-render-transform
+
+Hypothesis: The approved integration build will compile the new render transform fields and event.
+Result: blocked
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-system.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, config/vehicles/octane_rl.json
+Build:  generation=0
+Run: 
+First error: root dev-loop invocation returned no control endpoint; no build attempt ID was created
+Evidence: .dev/state.json; .dev/dev-loop-watch.json; logs/2026-12-10/20261210_223230/dev-loop/events.jsonl
+Next: Restore the canonical dev-loop control endpoint without replacing the preserved live Rocket League run, then retry the same approved build-request-603eaff48f12.
+Lesson: An approved build request does not build until the root dev-loop accepts it; dev-loop state reported a live frozen client and the watcher refused daemon replacement.
+
+## Agent suggestion
+
+### 2026-12-10T22:57:23.629Z — octane-live-render-transform
+
+Review finding: PhysicalEntity already has renderOffset for interpolation-correction decay. The new shell-only fields use modelRenderOffset/modelRenderRotationEuler/modelRenderScale so JSON tuning cannot alias the existing catch-up offset. Repo-wide symbol search confirms the old renderOffset remains at its existing interpolation owner and is not used for shell tuning.
+
+## Attempt
+
+### 2026-12-10T23:00:07.867Z — octane-live-render-transform
+
+Source: build (build-request-603eaff48f12:superseded)
+Hypothesis: build build-request-603eaff48f12 reached superseded
+Result: blocked
+Build: build-request-603eaff48f12 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-10T23:58:53.007Z — rocketgpu-recording-inspect
+
+Official RocketGPU suite metadata clarifies required reference fields (2026-12-10): data/NAME.npz in v3 has per-tick frame/control/truth arrays; data/NAME.api.npz from v4+ has game per-wheel contact (wheels) and ground/timer states. v5 replaces nine API files (ts1_3v3_b, u01, u03, u05, u06, u08, u09, u11, u12), so v3+v5 (933174784 bytes) is the first candidate subset. Shell DNS fails for all tested public hosts; GitHub read API works but cannot transfer binary files; browser download produced no local path. No landing values have been measured. Stage assets at .dev/rocketgpu-recording-inspect/inputs/ before locating front-first and rear-first examples; then decode using Python/NumPy, without compiling physics engines.
+
+## User context
+
+### 2026-12-11T00:31:29.918Z — octane-render-json-handoff
+
+<!-- user-context:ctx-40dc3e69dd24 -->
+Context: `ctx-40dc3e69dd24`
+Source reference: `chat-2026-12-11-octane-render-followup`
+
+> C:\mimita-v9\config\vehicles\octane_rl.json  how to amke it have the box again  or the fields work bc  i cant it wont change them  matbe make handoff doc  can u make handoff doc to sovle this with another agent
+
+## Agent suggestion
+
+### 2026-12-11T00:32:01.345Z — octane-render-json-handoff
+
+Follow-up user report (2026-12-11): 'C:\\mimita-v9\\config\\vehicles\\octane_rl.json  how to amke it have the box again  or the fields work bc  i cant it wont change them  matbe make handoff doc  can u make handoff doc to sovle this with another agent'. Current evidence in run 20261211_002545 is stale relative to source: dev-loop status says source_generation=65, latest_successful_source_generation=20, published_stale=true, build_id=2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f; map rl_arena/mode vehicle_freeplay; PIDs server 24764/client 26028; journals logs/2026-12-11/20261211_002545/{server-01,client-01}/events.jsonl. No evidence of vehicle.render_config.applied in the live client journal. Code maps empty renderShell to generated:vehicle-box and nonempty path to GLB, but the code/config changes are not in the published DLL. Continue in docs/handoffs/2026-12-11-octane-json-render-shell-handoff.md.
+
+## Agent suggestion
+
+### 2026-12-11T00:35:46.556Z — octane-render-json-handoff
+
+Handoff is at docs/handoffs/2026-12-11-octane-json-render-shell-handoff.md and changelog at docs/changelog/2026-12-11/20261211_0034-octane-json-render-shell-handoff.md. New top-level wake request wake-cff0e864855e was attempted via the mandated OpenCode adapter, then failed with dapter process exited and no session_id. Handoff remains ready; a successful fresh top-level agent wake is still needed. Do not claim another agent is active.
+
+## Agent suggestion
+
+### 2026-12-11T01:16:06.698Z — octane-render-live-fix
+
+Cause confirmed and box verified live (2026-12-11T01:15Z, agent octane-render-live-fix).
+
+Direct observation:
+- config/vehicles/octane_rl.json line 71 already had "renderShell": "" (saved 00:34:35Z).
+- Run 20261211_002545 (server PID 24764, started 00:25:47Z) loaded game DLL 1192: its journal reports generation 1192 in collision.hot-correction and npc.phase-window. DLL 1192 has renderShell but zero occurrences of renderOffset, renderRotationEuler, renderScale, or vehicle.render_config.applied; it has no reapply-on-reload. Old client PID 26028 journaled vehicle.render.local render_model:true (GLB) even after the empty-shell save, because the spawned entity was never reapplied.
+- Published DLL 1195 (00:48:09Z) and 1197 (01:02:44Z) contain all three transform field names and vehicle.render_config.applied (binary string check of game-g1195.dll and game-g1197.dll).
+- Correction: the handoff statement that render changes are in generation 65 is wrong. 65 is the pending whole-source/EXE batch (67 shared paths now); the render implementation is in the game DLL and was already published.
+
+Runtime proof, isolated run 20261211_010934 (EXE artifact 2026-12-10T19-09-50.806543Z, game DLL 1197, profile vehicle-freeplay, launch mode 60, client PID 11960, journal C:\mimita-v9\logs\2026-12-11\20261211_010934\client-01\events.jsonl):
+- Empty renderShell: vehicle.render.local render_model=false, shape=1, local_triangles=12 -> generated box.
+- Saved non-empty Skyline shell: vehicle.render_config.applied revision 2, physics_unchanged=true; vehicle.render.local render_model=true -> GLB selected live.
+- Saved renderOffset [0.0,0.0,0.5]: vehicle.render_config.applied revision 3 reports render_offset [0.0,0.0,0.5] and physics_unchanged=true.
+- Restored empty shell + identity transforms: vehicle.render_config.applied revision 5, render_offset [0,0,0]; vehicle.render.local render_model=false -> box again.
+- No process restart between saves. Live JSON reload and reapply work on generation 1197.
+
+Build: no build was run or needed for this render change. The shared run 20261211_002545 is still on DLL 1192; a dev-loop restart is queued but waits for a current EXE build of the 67-path pending batch. The isolated proof run is left online for visual confirmation. Proof task task-proof-a5428f5793c5 is runtime_proven.

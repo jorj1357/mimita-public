@@ -149,6 +149,87 @@ owner to emit its diagnostic records. Such a switch controls record production;
 `debuglogger.json` controls record filtering and output. Enabling a logging
 category alone does not imply that every feature emits detailed records.
 
+## Bounded agent trace requests
+
+An agent must be able to request narrowly scoped runtime evidence and read it
+from the target process's existing canonical `events.jsonl`. A category-wide
+`trace` setting is not a substitute: it can include unrelated entities and
+ticks, and an agent must not need to edit C++ to select a supported trace.
+
+### Request shape and v1 scope
+
+The request is a hot-reloadable `trace_requests` array in
+`config/debuglogger.json`. Each entry has a stable `trace_id`, an entity
+selector, a supported subsystem, inclusive `start_tick` and `end_tick`, and a
+sampling frequency. For example:
+
+```json
+"trace_requests": [
+  {
+    "trace_id": "agent-suspension-1200-1440",
+    "entity": "car_1",
+    "subsystem": "suspension",
+    "start_tick": 1200,
+    "end_tick": 1440,
+    "every_ticks": 1
+  }
+]
+```
+
+V1 supports the RL vehicle suspension trace. It reuses the existing
+`vehicle.physics.tick` owner and its wheel fields (`suspension_length_m`,
+`compression_m`, `compression_velocity_mps`, and `load_n`); it does not add a
+second logger, event sink, or physics sampler. The owner resolves `car_1` to a
+stable vehicle/chassis/network identity and reports the resolution. An unknown
+entity, unsupported subsystem, invalid range, or unavailable owner produces a
+canonical rejection event with a reason; it must not silently broaden the
+capture. Other subsystem owners can be added later by registering their event
+producer and supported fields against this request contract.
+
+Only records matching the request, entity, subsystem, inclusive tick window,
+and cadence are emitted. A request is bounded by its end tick and must not turn
+on unrelated `Physics` trace call sites. Detailed rows and request lifecycle
+events go to each participating process's own canonical `events.jsonl`.
+Lifecycle records identify the request, resolved entity, process role, actual
+tick bounds, sample count, and completion status. If a selected entity is
+inactive or asleep, the owner reports that state so a skipped sample is not
+misreported as a journal loss. If a required row cannot be written or a tick
+gap is otherwise detected, emit an incomplete marker with the known missing
+range/reason; never claim a complete trace from row count alone.
+
+### Reuse map and proof
+
+- Request source and hot reload: `config/debuglogger.json` and the existing
+  `StructuredLogger` configuration reload path.
+- Event production and entity resolution: `VehicleSystem::update()` and its
+  existing `vehicle.physics.tick` fields in `src/vehicles/vehicle-system.cpp`.
+- Filtering and canonical write: the existing `StructuredLogger` path in
+  `src/debug/structured-log.cpp`; no parallel output file is allowed.
+- Authoritative event field definitions for vehicle physics remain in
+  `docs/specs/vehicles/rocketsim-parity.md`.
+
+Proof uses a live pinned RL run. For the example request, verify the matching
+start/resolution/completion events and exactly one suspension sample for each
+eligible tick 1200 through 1440, no samples outside that interval, no
+unrequested entity/subsystem rows, and explicit inactive/loss accounting.
+Record journal paths, run/build identity, sample count, bytes written, and
+measured fixed-tick impact. Exercise journal pressure and invalid selectors;
+both must be visible in the journal. Build success alone is not proof.
+
+### Decision log
+
+- 2026-12-10 — selected bounded, owner-produced requests in the existing
+  canonical journal, with RL suspension as the first supported slice
+  (context `ctx-c9149822b815`, issue `issue-7228e75c9652`). Rejected enabling
+  the global `vehicle_physics` trace because it has no entity/tick selector
+  and emits high-volume rows for every active car; rejected a new trace file
+  because it would split runtime evidence from `events.jsonl`; rejected
+  arbitrary subsystem introspection because only subsystem owners can define
+  meaningful, low-overhead fields. Falsifiable check: a live request for
+  `car_1` suspension at ticks 1200–1440 emits only the requested rows and
+  explicit lifecycle/completeness evidence in the exact process journal, with
+  measured log volume and tick-time impact.
+
 # Implementation plan: one canonical `events.jsonl` log path
 
 ## Match launch and command evidence contract

@@ -38,6 +38,17 @@ std::filesystem::path profilePath(const std::string& world, const std::string& p
            project / "profiles" / (player + ".json");
 }
 
+// Server-accepted namespace: same world-project root, disjoint directory so
+// an editable local test profile can never silently replace accepted state.
+std::filesystem::path acceptedProfilePathFor(const std::string& world,
+                                             const std::string& accountKey)
+{
+    const std::string project = MimitaWorldProject::WorldProjectStore::validProjectId(world)
+        ? world : "offline";
+    return std::filesystem::path(MimitaWorldProject::WorldProjectStore::instance().root()) /
+           project / "profiles-server" / (accountKey + ".json");
+}
+
 json toJson(const RpgProfileState& state)
 {
     json items = json::object();
@@ -169,6 +180,28 @@ std::string RpgProfileStore::scopePath() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return profilePath(worldId_, playerId_).string();
+}
+
+std::string RpgProfileStore::acceptedAccountKey(uint32_t accountId,
+                                                const std::string& playerName)
+{
+    if (accountId > 0) return "account-" + std::to_string(accountId);
+    std::string key;
+    key.reserve(playerName.size());
+    for (const unsigned char c : playerName) {
+        const bool usable = std::isalnum(c) || c == '_' || c == '-';
+        key.push_back(usable ? static_cast<char>(c) : '_');
+        if (key.size() >= kMaxIdLength) break;
+    }
+    if (key.empty() || key == "." || key == "..") return {};
+    return key;
+}
+
+std::string RpgProfileStore::acceptedProfilePath(const std::string& worldId,
+                                                 const std::string& accountKey) const
+{
+    if (!safeId(accountKey)) return {};
+    return acceptedProfilePathFor(worldId, accountKey).string();
 }
 
 RpgProfileState RpgProfileStore::snapshot() const
@@ -518,6 +551,63 @@ void RpgProfileStore::setWorldProfileSharingEnabled(const std::string& worldId,
         sessionProfiles_.erase(world);
 }
 
+uint64_t RpgProfileStore::enqueueSessionSave(const std::string& worldId,
+                                             uint32_t playerId,
+                                             const std::string& accountKey)
+{
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    if (playerId == 0 || !safeId(accountKey)) return 0;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (queue_.size() + completed_.size() + sessionCompleted_.size() +
+            (active_ ? 1u : 0u) >= 256)
+        return 0;
+    const auto found = sessionProfiles_.find(world);
+    if (found == sessionProfiles_.end()) return 0;
+    const auto player = found->second.find(playerId);
+    if (player == found->second.end()) return 0;
+    const uint64_t id = nextOperationId_++;
+    queue_.push_back({OperationKind::Save, id, player->second.revision,
+                      acceptedProfilePathFor(world, accountKey).string(),
+                      player->second, true, playerId, world});
+    wake_.notify_one();
+    return id;
+}
+
+uint64_t RpgProfileStore::enqueueSessionLoad(const std::string& worldId,
+                                             uint32_t playerId,
+                                             const std::string& accountKey)
+{
+    const std::string world = safeId(worldId) ? worldId : "offline";
+    if (playerId == 0 || !safeId(accountKey)) return 0;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (queue_.size() + completed_.size() + sessionCompleted_.size() +
+            (active_ ? 1u : 0u) >= 256)
+        return 0;
+    uint64_t currentRevision = 0;
+    const auto found = sessionProfiles_.find(world);
+    if (found != sessionProfiles_.end()) {
+        const auto player = found->second.find(playerId);
+        if (player != found->second.end()) currentRevision = player->second.revision;
+    }
+    const uint64_t id = nextOperationId_++;
+    queue_.push_back({OperationKind::Load, id, currentRevision,
+                      acceptedProfilePathFor(world, accountKey).string(), {},
+                      true, playerId, world});
+    wake_.notify_one();
+    return id;
+}
+
+std::deque<RpgProfileOperationResult> RpgProfileStore::takeSessionResults()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::deque<RpgProfileOperationResult> results;
+    while (!sessionCompleted_.empty()) {
+        results.push_back(std::move(sessionCompleted_.front().result));
+        sessionCompleted_.pop_front();
+    }
+    return results;
+}
+
 uint64_t RpgProfileStore::enqueueSave()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -588,7 +678,8 @@ std::deque<RpgProfileOperationResult> RpgProfileStore::takeResults()
 std::size_t RpgProfileStore::pendingCount() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    return queue_.size() + completed_.size() + (active_ ? 1u : 0u);
+    return queue_.size() + completed_.size() + sessionCompleted_.size() +
+           (active_ ? 1u : 0u);
 }
 
 void RpgProfileStore::workerLoop()
@@ -620,6 +711,37 @@ void RpgProfileStore::workerLoop()
                 // fixed-tick path has to poll the result queue. A local edit
                 // made after the load was queued wins and supersedes the load.
                 std::lock_guard<std::mutex> lock(mutex_);
+                if (operation.sessionTarget) {
+                    // Accepted namespace: apply to the bound session roster.
+                    // A change committed after queueing supersedes the load;
+                    // a missing entry (rejoin before any upload) is created
+                    // from the accepted file. Revision always advances past
+                    // both the queued and loaded revisions.
+                    completed.result.playerId = operation.sessionPlayerId;
+                    completed.result.worldId = operation.worldId;
+                    auto& roster = sessionProfiles_[operation.worldId];
+                    const auto current = roster.find(operation.sessionPlayerId);
+                    const uint64_t currentRevision =
+                        current == roster.end() ? 0 : current->second.revision;
+                    if (current != roster.end() &&
+                        currentRevision != operation.revision) {
+                        completed.result.success = false;
+                        completed.result.message =
+                            "session load superseded by accepted changes";
+                    } else {
+                        const uint64_t baseRevision =
+                            std::max(currentRevision, completed.loaded.revision);
+                        if (baseRevision == std::numeric_limits<uint64_t>::max()) {
+                            completed.result.success = false;
+                            completed.result.message = "profile revision exhausted";
+                        } else {
+                            completed.loaded.revision = baseRevision + 1;
+                            roster[operation.sessionPlayerId] = completed.loaded;
+                            completed.result.applied = true;
+                            completed.result.revision = completed.loaded.revision;
+                        }
+                    }
+                } else {
                 const std::string activePath = profilePath(worldId_, playerId_).string();
                 if (state_.revision == operation.revision &&
                     operation.path == activePath) {
@@ -638,11 +760,18 @@ void RpgProfileStore::workerLoop()
                     completed.result.success = false;
                     completed.result.message = "load superseded by local edits";
                 }
+                }
             }
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            completed_.push_back(std::move(completed));
+            if (operation.sessionTarget) {
+                completed.result.playerId = operation.sessionPlayerId;
+                completed.result.worldId = operation.worldId;
+                sessionCompleted_.push_back(std::move(completed));
+            } else {
+                completed_.push_back(std::move(completed));
+            }
             active_ = false;
         }
     }

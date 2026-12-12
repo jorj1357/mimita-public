@@ -248,6 +248,24 @@ remove the explicit authority, isolation, or evidence contracts below.
   a preview/diff, and commits one atomic undoable transaction. It has no game
   server authority and cannot read or write arbitrary paths.
 
+### Agent action parity (2026-12-10 review)
+
+- Every human GUI action must be callable as a terminal command that invokes
+  the same command/action owner. A GUI button, a terminal command, and an
+  external AI agent action are three callers of one owner, never three
+  implementations.
+- External agents (OpenCode, ChatGPT tools, local scripts) edit `.luau` files
+  through the normal project revision path and use an `agent.*` command group:
+  project create/open/save/list, script write/attach/list/reload, input
+  hold/scroll/press, run/stop/pause, events tail, and `agent.ui.press` for
+  actions with a registered stable id (no arbitrary coordinate clicks in v1).
+- Every agent command returns `terminal.command.completed` with a request id and
+  a bounded result, is rate-limited, and never prints secrets. Agent input may
+  be used in networked games and applies only to the sending player; in-game AI
+  is a later caller of the same surface, not a separate system.
+- Full review and acceptance:
+  [`docs/specs/moving-physical-objects/physics-playground-phase-review.md`](../moving-physical-objects/physics-playground-phase-review.md).
+
 ## Existing owners / reuse map
 
 ### Owner-specific integration notes

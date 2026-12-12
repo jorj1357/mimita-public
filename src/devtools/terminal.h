@@ -75,6 +75,10 @@ public:
     void registerCommand(const ConsoleCommand& cmd, const std::string& dateAdded, CommandCategory category);
     void execute(const std::string& input);
     void executeWithRequestId(const std::string& input, const std::string& requestId);
+    // Expand the shared config/command-aliases.json table for any command
+    // surface (chat/voice as well as the local terminal). One owner, no
+    // duplicate alias list (2026-12-10 alias report).
+    std::string resolveCommandAlias(const std::string& input);
     const std::string& currentRequestId() const { return mCurrentRequestId; }
     void addLog(const std::string& text);
 

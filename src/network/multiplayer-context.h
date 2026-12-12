@@ -22,6 +22,7 @@
 
 #include <string>
 #include <deque>
+#include <array>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -366,6 +367,11 @@ struct MultiplayerContext
     // Depleted arena boost pads, seconds remaining. Zero = collectible.
     float boostPadRemainingSeconds[64] = {};
     uint32_t boostPadStateSerial = 0;
+
+    // Presentation-only gravity-gun hold state (server -> clients).
+    std::array<HoldStateEntry, MAX_HOLD_STATE_ENTRIES> holdStates{};
+    uint16_t holdCount = 0;
+    uint32_t holdTick = 0;
 
     // Remote-player interpolation clock: advances at the fixed 60 tick/s rate
     // using wall-clock frame time, so rendering is time-based, not packet-based.

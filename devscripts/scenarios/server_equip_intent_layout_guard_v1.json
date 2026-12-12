@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "server_equip_intent_layout_guard_v1",
+  "description": "R-STATE-LAYOUT-ABI-01 live proof for run 20261210_223230. Join, spawn, then drive the local client so the server processes its first equip intent. Before the fix the server died exactly here: a stale server-packets.o read serverGamemodeState().matchMode at the pre-growth offset, straight over the empty std::vector<KillRewardRecord>, and nlohmann::json copied a null data pointer as a std::string (ACCESS_VIOLATION reading 0x0, four times). The run must now log weapon.equip.accepted on the server and must never log process.crash or game.state.layout-mismatch.",
+  "launch": {
+    "launch_mode": 31,
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "tdm-validation",
+    "map": "dust2cyberiav4"
+  },
+  "setup": [
+    {
+      "id": "wait_spawn_activated",
+      "wait_for_event": "server.actor.spawn_activated",
+      "timeout_seconds": 180
+    }
+  ],
+  "steps": [
+    {
+      "id": "move_to_force_input_packets",
+      "command": "agent.move",
+      "args": [1, 0, 900],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "strafe_to_force_more_input",
+      "command": "agent.move",
+      "args": [0, 1, 600],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 3
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "server.actor.spawn_activated"
+    },
+    {
+      "type": "event_present",
+      "event": "weapon.equip.accepted"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "type": "event_absent",
+      "event": "game.state.layout-mismatch"
+    },
+    {
+      "type": "event_absent",
+      "event": "game.state.schema-mismatch"
+    }
+  ],
+  "timeout_seconds": 300
+}

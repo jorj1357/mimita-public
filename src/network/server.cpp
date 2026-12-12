@@ -9,6 +9,7 @@
 */
 
 #include "network/server.h"
+#include "luau/luau-script-host.h"
 #include "network/server-perf-flags.h"
 #include "utils/thread-name.h"
 #include "perf/precise-wait.h"
@@ -864,6 +865,10 @@ int runServer(const LaunchOptions& options)
     // A new server process/session gets exactly one host owner: its first
     // accepted player connection. Reconnects keep that player ID.
     gServerHostPlayerId = 0;
+    // R-LUAU-REMOTE-01: --luau-project pins the hosted Luau project before
+    // the first tick; joining clients receive its client scripts.
+    if (!options.luauProject.empty())
+        LuauScriptHost::setProject(options.luauProject);
     setvbuf(stdout, nullptr, _IONBF, 0);
 
     // Disable audio on dedicated server — it only wastes resources

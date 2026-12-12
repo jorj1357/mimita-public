@@ -95,6 +95,17 @@ Read these gates before doing anything else:
    `docs/specs/dev-loop/change-to-evidence-latency.md`, and
    `docs/specs/dev-loop/agent-coordination.md` before any edit.
 
+   BUILD TRAINS (2026-12-10): integration builds are one shared train per N
+   agents, not one build per agent. Agents edit freely, join the train with
+   their paths, mark ready, and the train seals one immutable manifest when all
+   joined agents are ready and no edit conflict remains. Edits during a build
+   are allowed and go to the next train. Leases are advisory intent;
+   overlapping edits are detected by the edit journal and resolved by dialogue
+   (keep A/B, combine, revert, or split) before the train seals. The per-agent
+   `agent-build` path remains for preview/pinned work only. See
+   `docs/specs/dev-loop/agent-build-queue.md` and
+   `docs/specs/dev-loop/edit-conflicts-and-history.md`.
+
 0b. AGENT COORDINATION: Before editing, run
    `python devscripts/agent-coord.py begin --agent <task-name> --task <description>`.
    At the start of every work activation, run
@@ -107,7 +118,9 @@ Read these gates before doing anything else:
    agent's reported work. At the end of the task, run
    `python devscripts/agent-coord.py end`. The shared brain, directives,
    decisions, review documents, and optional intent announcements are advisory
-   except for active edit leases, halt, and freeze. Read
+   except for halt and freeze. Edit leases are advisory intent signals, not
+   locks; overlapping edits are journaled and resolved by dialogue
+   (`docs/specs/dev-loop/edit-conflicts-and-history.md`). Read
    `docs/specs/dev-loop/agent-coordination.md` before relying on it.
 
    At every activation, inspect the `brain_check` returned by `sync`. Every

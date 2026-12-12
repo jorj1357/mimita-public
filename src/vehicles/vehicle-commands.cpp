@@ -13,6 +13,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "debug/structured-log.h"
+#include "config.h"
 #include "devtools/terminal.h"
 #include "game/resident-state-module.h"
 #include "gamemode/map-config.h"
@@ -1316,6 +1317,10 @@ void registerVehicleCommands()
             setVehiclePhysicsDebugEnabled(on);
             Terminal::instance().addLog(std::string("[VEHICLE] wheel physics overlay ") +
                                         (on ? "on" : "off"));
+            if (on && !DebugConfig::DEBUG_VISUALS_MASTER)
+                Terminal::instance().addLog(
+                    "[VEHICLE] overlay requested but debug master is off; "
+                    "run 'dbgvis 1' to make the wheel/hitbox lines visible");
         }
     });
 

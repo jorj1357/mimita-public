@@ -172,6 +172,15 @@ struct VehicleSpec {
     // authoritative seat request allows this plus a small network margin.
     float interactionRadius = 15.0f;
     std::string bodyTexture = "assets/textureshq/240sx.png";
+    // Optional render-only shell (GLB). Empty keeps the generated body box.
+    // The shell never changes the collision box, wheel rays, mass or inertia;
+    // it is drawn from the measured GLB bounds and the actual collision box.
+    std::string renderShell;
+    // R-RL-COLLISION-VISUAL-01: local, render-only adjustments layered on the
+    // automatic shell fit. These never affect collision or physics geometry.
+    glm::vec3 renderOffset{0.0f};
+    glm::vec3 renderRotationEuler{0.0f};
+    glm::vec3 renderScale{1.0f};
     std::string wheelTexture = "assets/textureshq/dark1.png";
     std::string engineSound =
         "assets/sound/weapon/chainsaw/chainsawidle.wav";
@@ -192,6 +201,27 @@ enum class VehicleControlMode : uint8_t {
 };
 
 struct VehicleWheelState {
+    // Why a wheel sample exists. R-RL-WHEEL-CONTACT-KIND-01: only
+    // PrimaryInReach may set `grounded`; the envelope and sweep samples are
+    // evidence and keep their own label so the overlay/journal cannot present
+    // them as a real current-pose hit.
+    enum class ContactKind : unsigned char {
+        Miss = 0,
+        PrimaryInReach = 1,
+        PrimaryExtended = 2,
+        Swept = 3,
+    };
+    static const char* contactKindName(ContactKind kind)
+    {
+        switch (kind)
+        {
+        case ContactKind::PrimaryInReach: return "primary_in_reach";
+        case ContactKind::PrimaryExtended: return "primary_extended";
+        case ContactKind::Swept: return "swept";
+        default: return "miss";
+        }
+    }
+
     float spinAngle = 0.0f;
     float spinVelocity = 0.0f;
     float steerAngle = 0.0f;
@@ -205,6 +235,7 @@ struct VehicleWheelState {
     bool rayHit = false;
     float rayDistance = 0.0f;
     float rayMaxDistance = 0.0f;
+    ContactKind rayKind = ContactKind::Miss;
     // The exact ray used for this wheel's last suspension query. Kept for the
     // bounded wall-stick diagnostic so a seam loss can be attributed to a ray
     // origin/direction/reach rather than guessed.
@@ -215,6 +246,15 @@ struct VehicleWheelState {
     static constexpr int kContactRayCount = 3;
     bool raySampleHit[kContactRayCount] = {false, false, false};
     float raySampleDistance[kContactRayCount] = {0.0f, 0.0f, 0.0f};
+    float raySampleMaxDistance[kContactRayCount] = {0.0f, 0.0f, 0.0f};
+    // The exact world point of a sample hit (origin + direction * distance).
+    // For a miss this is the sample limit, so the overlay can draw a miss tip
+    // without inventing a contact.
+    glm::vec3 raySampleHitPoint[kContactRayCount] = {};
+    ContactKind raySampleKind[kContactRayCount] = {
+        ContactKind::Miss, ContactKind::Miss, ContactKind::Miss};
+    int raySampleTriangle[kContactRayCount] = {-1, -1, -1};
+    unsigned int raySampleSolidId[kContactRayCount] = {0u, 0u, 0u};
     float contactRadius = 0.0f;
     float contactWidth = 0.0f;
     glm::vec3 raySampleOrigin[kContactRayCount] = {};

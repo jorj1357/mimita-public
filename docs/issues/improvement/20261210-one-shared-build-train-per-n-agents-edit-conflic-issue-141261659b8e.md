@@ -1,0 +1,70 @@
+# issue-141261659b8e: One shared build train per N agents, edit-conflict history, and fast build feedback
+
+## Human report (verbatim, immutable)
+
+> all agents are supoesd to be doing 1 buidl lke
+> all 3 agnets, all N agents  no matter the number
+> all must agree on 1 single build like that build has all edits that all u made
+> not 1 agnet = 1 build, its  N agents = 1 build
+> all agents share 1 singel build all agents  communiate and  sync somehow  to ensuer that they are all just building  1 thing
+> edits while a build is running is fine just do the smae thing  it shoudlnt kill the exisitng build
+
+
+## User context
+
+### 2026-12-10T22:13:32.542Z — opencode
+
+<!-- user-context:ctx-6193e96716a8 -->
+Context: `ctx-6193e96716a8`
+Source reference: `ses_da1be022effehWVKO77dFCO3JI:msg_26204cf360015973ZFlcfeY4l9`
+
+> Start P0 from issue-141261659b8e: add the end-to-end build timer, the pre-link/cache assertion, the build train, and the paging/RAM admission guard. Measure seal → activated before and after. Then split map-editor-commands.cpp.
+
+## Review (implementation-progress)
+
+### 2026-12-10T22:22:51.856Z — build-p0-train
+
+Reviewer: build-p0-train
+
+P0 implementation progress: timer, pre-link assertion, pressure guard, train CLI
+
+Implemented (Python/dev-loop; no game-DLL compile):
+- End-to-end timer: `end_to_end` (`seal_utc`, `build_start_utc`, `published_utc`, `seal_to_start_seconds`, `start_to_published_seconds`, `seal_to_published_seconds`) in the build summary, postmortem, and `dev-loop.game-generation.ready`.
+- Pre-link assertion: every link object must exist, be non-empty, and be valid COFF; missing/0-byte/288-byte-zero stubs fail as `object_verify_failed` with the exact path before the link.
+- Paging/RAM admission: 2048 MB floor, pagefile/paging guard (swap percent/free), 1536 MB reserve and 768 MB per job; admission stays queued under pressure.
+- Train CLI: `devscripts/agent-train.py` open/join/ready/resolve/status/seal. It records path hashes and files one integration request with the union paths; conflicts are explicit and resolved by dialogue.
+- Hotspot inventory: `devscripts/compile-hotspots.py` ranks TUs and direct header includes from existing evidence.
+
+Before numbers (computed with the new timer):
+- 1179: seal 17:09:20.409Z → published 17:27:16.769Z = 1076.36 s; no 1179 activation event observed in the root run.
+- 1191: seal 18:53:17.368Z → published 18:54:25.271Z = 67.903 s → activated 18:54:26.157Z = 68.789 s seal→activated; publish→activate 0.886 s.
+
+Measured hotspot ranking: map-editor-commands 607.4 s (4x), map-config 504.3 s, server-gamemode 488.4 s (9x), luau-script-host 481.2 s (8x), engine-tick-camera 476.6 s, server-policy-module 475.8 s, map-editor 467.7 s (9x). Top headers: debug-log.h 268, structured-log.h 216, player.h 139, terminal.h 118, world.h 112.
+
+Validation: Py compile pass; `test_build_coordinator` 8/8; agent-train open/join/conflict/ready/resolve/status pass; pre-link helper rejects empty/288-byte stubs and accepts valid COFF; changelog/spec-lint clean (0 errors).
+
+Gaps:
+- The dev-loop daemon still runs the old Python, so the new timer fields need a daemon restart and one real build for the **after** measurement.
+- `train seal` files one request but the dev-loop does not yet consume a sealed train manifest; `train-build` snapshot/hash enforcement is the next P0 task.
+- `map-editor-commands.cpp` split is not done; the inventory gives the exact order and targets.
+- Postmortem does not yet include paging samples directly; admission uses them.
+
+Next: restart the dev-loop (preserve the running EXE), run one build to record after seal→activated, add `train-build` manifest enforcement, then split map-editor-commands.
+
+## Review (implementation-progress)
+
+### 2026-12-10T22:27:32.489Z — build-p0-train
+
+Reviewer: build-p0-train
+
+P0 update: train-build control action + daemon restart
+
+- Added `dev-loop --request train-build --train <id>`. It reads the sealed train JSON, verifies every sealed path SHA-256 against the current tree, rejects with `train.snapshot.mismatch` on any difference, and queues one build with the train id. CLI exposes `--train`; `train-build` is in the manual build actions.
+- Restarted the checkout dev-loop to load the new Python. Old daemon pid 24952 → new daemon 11460; watchdog 22288; dashboard 22256. The restart stopped run `20261210_190953`; a replacement run `20261210_222528` (mode 60, rl_arena) was launched. The previous game pair was not preserved; this is recorded rather than hidden.
+- The replacement launch used the already-published artifact, so no new game-DLL attempt summary exists and the after seal→activated measurement is still pending. The host reports 1169 MB free, below the 2048 MB admission floor, so a new train-build will intentionally queue until pressure clears.
+- Train CLI open/join/ready/resolve/status and conflict detection were tested; seal files one request but has not been exercised with a live build yet.
+- `map-editor-commands.cpp` split remains pending; `compile-hotspots.py` ranks it first at 607.4 s (4 samples), then map-config 504 s, server-gamemode 488 s, luau-script-host 481 s.
+
+Next: wait for host pressure to clear, seal a real train and run `train-build` to get the after number; then split map-editor-commands using the inventory.
+
+Validation: py compile pass; spec-lint 0 errors; changelog validated.

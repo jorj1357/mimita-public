@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "network_join_integrity_v1",
+  "description": "Networking join/packet integrity suite. Every listed scenario is an existing live scenario; the suite groups the behaviors that must survive any networking, resident-state, or packet-schema change so one command runs them together. Owner of the broader packet-coverage work: issue-91d829eed477.",
+  "created_utc": "2026-12-11T00:00:00Z",
+  "issue": "issue-91d829eed477",
+  "acceptance": "A PASS verdict is journal evidence on a pinned generation, not build success. The suite guards the post-join server path that used to crash; add the existing-server-join owner's join scenario to this list when it lands.",
+  "scenarios": [
+    {
+      "id": "server_equip_intent_layout_guard_v1",
+      "behavior": "join-and-input",
+      "guards": "after join and spawn the server logs weapon.equip.accepted and never crashes or reports a resident layout/schema mismatch (regression for run 20261210_223230)"
+    }
+  ]
+}

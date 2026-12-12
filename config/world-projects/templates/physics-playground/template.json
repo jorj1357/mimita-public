@@ -1,0 +1,26 @@
+{
+  "template_id": "physics-playground",
+  "version": 1,
+  "title": "Physics Playground",
+  "description": "Flat arena, target dummies, gravity gun, and heavy-block tool.",
+  "map": "starter",
+  "scripts": [
+    {
+      "script_id": "main",
+      "path": "scripts/main.luau",
+      "kind": "world",
+      "context": "server",
+      "api_version": "1",
+      "capabilities": [
+        "entity.spawn_part",
+        "log.warn",
+        "part.grab",
+        "part.release",
+        "part.set_grab_distance",
+        "player.input",
+        "world.find_actors",
+        "world.raycast"
+      ]
+    }
+  ]
+}

@@ -734,3 +734,37 @@ Decision log (2026-12-08, user context `ctx-64d119723971`, tracker
   note, changelog, or source header could name the owning rule. Reference:
   `issue-f671d8d149fd`, user context `ctx-85f3a299ec15`, tracker tasks
   `rpg-rewards-and-shop` and `rpg-world-entry`.
+
+- **RPG is the Luau proving ground (2026-12-10, user-approved).** Decision:
+  over time the RPG mode's behavior is authored in Luau over the existing
+  native mechanisms, and the RPG is the first full-mode proof of that model.
+  C++ keeps authority, persistence, hit/damage, physics/collision, transport,
+  and simulation mechanisms; Luau owns rules, spawn/zone tables, NPC policy,
+  reward values/curves, shop/upgrade composition, dialogue, UI flow, effects,
+  and presentation. A migrated behavior is only "in Luau" when its decision
+  logic is Luau and C++ is an atomic capability; a wrapper that still needs a
+  C++ edit to fix the behavior is not migrated. The capability map and first
+  slices are `docs/specs/mods/luau-rpg-capability-gap.md`.
+  - Profile authority: the editable local test profile remains test data. The
+    server accepted profile uses a separate `profiles-server/<account>` scope
+    and survives rejoin; a local edit never silently replaces accepted
+    progression. The server session profile is the multiplayer source.
+  - Reward/audit: every reward carries its kill → damage-share → reward →
+    profile-revision chain. A chain that does not add up holds/denies the
+    reward and broadcasts a server-owned `DISAGREEMENT_SUSPICIOUS_REWARD` alert
+    (red, black smoke, loud cue, ~1 s, all clients, rate-limited). The alert is
+    visibility for possible cheating, not a ban and not cryptographic proof.
+    Reference: `issue-f671d8d149fd`, contexts `ctx-92ce7638086f` and
+    `ctx-ef2ae940da0e`.
+
+- **Slices 1-4 ship the capability layer; the creator authors the world
+  (2026-12-10, user decision).** Profile rejoin, rewards/shop, combat feedback,
+  and world content are delivered as reviewed Luau capabilities over the
+  existing native owners. The human creator authors the healing pool, monster
+  zones, shop placement, goblin/thief/monster rules, and presentation content in
+  the world project afterwards. Slice 4 is therefore a capability delivery, not
+  a content migration, and the native gameplay path remains the reference until
+  the Luau path is proven 1:1. Reference: `issue-f671d8d149fd`, user context
+  `ctx-7420c056c648`; capability list and proof map in
+  `docs/specs/mods/luau-scripting.md` and
+  `docs/specs/mods/luau-rpg-capability-gap.md`.

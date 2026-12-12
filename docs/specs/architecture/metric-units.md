@@ -60,6 +60,24 @@ range; "the entire engine should use IRL metric units for everything").
 - [ ] A single event sample proves each converted unit in `events.jsonl`.
 - [ ] No field is silently interpreted in two unit systems.
 
+### Audit list (first pass, 2026-12-10 review)
+
+| Area | Files/configs to audit | Unit risk |
+|---|---|---|
+| Map/entity sizes | `config/maps/*.json`, map editor entity size | cm vs m in authored sizes |
+| Movement | `config/movement/*.json`, `src/physics/movement` | speed/jump/gravity |
+| Camera | `config/cameras/*.json`, `src/camera*` | distances, offsets |
+| Vehicles | `config/vehicles/*.json`, `src/vehicles` | dimensions, speed, boost |
+| Ragdoll | `config/ragdoll.json`, `src/ragdoll` | mass, grab proximity |
+| Weapons | `config/weapons/*.json`, `src/combat` | range, impulse, hitbox |
+| Effects/audio | `config/effects/*.json`, `src/effects`, `src/audio` | sizes, lifetimes, falloff |
+| Grab/carry | this program | literal 0.01–999,999 m, mass, force |
+| Events | `events.jsonl` field names | `_m`, `_mps`, `_kg`, `_s` |
+
+Each row lands as a per-owner conversion or a recorded exception with an owner
+and reason. The full phase review is in
+[`docs/specs/moving-physical-objects/physics-playground-phase-review.md`](../moving-physical-objects/physics-playground-phase-review.md).
+
 ## 6. Decision log
 
 ### 2026-12-10 — metric is the engine unit

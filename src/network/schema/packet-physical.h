@@ -64,6 +64,51 @@ struct PhysicalEntityStatePacket
     PhysicalEntityStateEntry entities[MAX_PHYSICAL_ENTITY_STATE_ENTRIES];
 };
 
+// Presentation-only hold state for the gravity gun. The server owns the hold;
+// clients draw the beam/hum from this record. Sent on change and at 5 Hz.
+enum HoldTargetKind : uint8_t
+{
+    HOLD_TARGET_NONE = 0,
+    HOLD_TARGET_PART = 1,
+    HOLD_TARGET_PLAYER = 2,
+    HOLD_TARGET_NPC = 3,
+    HOLD_TARGET_RAGDOLL = 4
+};
+
+constexpr int MAX_HOLD_STATE_ENTRIES = 8;
+
+struct HoldStateEntry
+{
+    uint32_t holderId = 0;
+    uint8_t targetKind = HOLD_TARGET_NONE;
+    uint8_t state = 0; // 1 = active
+    uint16_t reserved = 0;
+    uint32_t targetId = 0;
+    uint32_t targetGeneration = 0;
+    float distanceM = 2.0f;
+};
+
+struct HoldStatePacket
+{
+    PacketHeader header;
+    uint16_t count = 0;
+    uint16_t reserved = 0;
+    HoldStateEntry holds[MAX_HOLD_STATE_ENTRIES];
+};
+
+// One bounded impact-sound presentation event. The server already applied
+// damage; the client only plays the material sound at the world point.
+struct ImpactSoundPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t materialId = 0;
+    float position[3] = {0.0f, 0.0f, 0.0f};
+    float speedMps = 0.0f;
+    float volume = 1.0f;
+};
+
 struct PhysicalEntityCutEventPacket
 {
     PacketHeader header;

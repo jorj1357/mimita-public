@@ -39,3 +39,9 @@ RECOMMENDED FIX (report only; claim separately)
 Track at canonical umbrella issue-9a4503f6ed68 (owner wake-proof-wait) with wait-latency measurement at issue-7d3dcfd7433b (owner launch-latency-investigation). Do not lower the budget by skipping build correctness.
 
 CONFIDENCE: high on the benign nature and the policy/flood cause (pinned artifacts + budget code); high that this occurrence was not a build failure.
+
+## Assignment
+
+### 2026-12-10T16:07:00.411Z — codex-idea-intake
+
+Owner: codex-idea-intake

@@ -158,6 +158,20 @@ The limb-volume condition is an explicit **`limbHitVolumes`** mode flag, not
 inferred from the mode name. Server pose/containment is the default until each
 mode is audited; the audit result is recorded here.
 
+### Held-object presentation (2026-12-10)
+
+| Work | Owner | Notes |
+|---|---|---|
+| Target selection, hold constraint, distance, break | Server | one compact hold record |
+| Beam endpoint, hand pose, hum, impact sound | Client | derived from the replicated target and hold record |
+
+The server sends one hold record per holder (holder actor, target kind/id plus
+network generation, distance_m, state, server tick, seed) on change and at 5 Hz,
+not per frame. The client interpolates the target pose and its own hand bone and
+draws the presentation-only beam; it cannot change the target, distance, or any
+hit. Release/lost stops the beam and hum within 100 ms. The full contract is in
+[`physics-playground-phase-review.md`](../moving-physical-objects/physics-playground-phase-review.md).
+
 ## Design
 
 **Snapshot is the primary stream.** The snapshot already carries the per-actor

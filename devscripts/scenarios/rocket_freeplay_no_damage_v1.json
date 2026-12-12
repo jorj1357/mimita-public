@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "id": "rocket_freeplay_no_damage_v1",
+  "description": "issue-d1f8fbc9e984: in vehicle_freeplay on rl_arena, driving (full throttle, then reverse) must apply zero damage. Before the fix, tickServerBodyContactDamage hit the seated driver with their own chassis/ball every 12 ticks (run 20261210_154414_01: 2457 impact.body_contact.applied, damage clamped 80) and the confirmed-damage feedback spawned blood-spray billboards at the seat (the bloody cube). Rocket League freeplay has no health system for the driver.",
+  "launch": {
+    "launch_mode": 60,
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "drive",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 6000
+    },
+    {
+      "id": "reverse",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "1",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 3000
+    },
+    {
+      "id": "stop",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_absent",
+      "event": "impact.body_contact.applied"
+    },
+    {
+      "type": "event_absent",
+      "event": "server.damage.applied"
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "vehicle.attitude",
+      "minimum": 10
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.state"
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "Seated driving in Rocket League freeplay produces grounded vehicle motion with zero body-contact damage events and zero authoritative damage applications; the ball/car physics contacts remain functional."
+}

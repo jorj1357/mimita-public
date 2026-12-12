@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "luau_sandbox_items_weapons_v1",
+  "description": "Sandbox slices 1-2: server script spawns a world item (walk-over pickup), drops and explicitly picks up a second copy, grants+equips mace then rocket_launcher through the weapon runtime owner; real agent.shoot fires before and after respawn_all. R-LUAU-ITEM-01/R-LUAU-WEAPON-01.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1200,
+    "build_id": "2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f",
+    "visibility": "visible",
+    "visible_reason": "the probe scripts run in the live client/server pair",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "wait_world", "wait_for_event": "rpg.world.enter", "timeout_seconds": 30},
+    {"id": "await_active", "wait_for_event": "network.mode.start", "where": {"stage": "active"}, "timeout_seconds": 30},
+    {"id": "enable_sharing", "command": "rpg_profile_sharing", "args": ["1"], "delay_ms_after": 600},
+    {"id": "seed_gold", "command": "data_profile", "args": ["gold", "1000"], "delay_ms_after": 1500},
+    {"id": "profile_settle", "wait_seconds": 2}
+  ],
+  "steps": [
+    {"id": "pin_project", "command": "luau_project", "args": ["luau-sandbox-probe"], "delay_ms_after": 2500},
+    {"id": "await_loaded", "wait_for_event": "luau.script.loaded", "timeout_seconds": 25},
+    {"id": "await_item_spawned", "wait_for_event": "luau.item.spawned", "timeout_seconds": 25},
+    {"id": "await_pickup", "wait_for_event": "luau.item.pickup", "timeout_seconds": 25},
+    {"id": "await_drop", "wait_for_event": "luau.item.dropped", "where": {"item_id": "wooden_sword"}, "timeout_seconds": 25},
+    {"id": "await_walkover_pickup", "wait_for_event": "rpg.item.picked_up", "where": {"item_id": "wooden_sword"}, "timeout_seconds": 25},
+    {"id": "await_weapon_grant", "wait_for_event": "luau.player.weapon_grant", "timeout_seconds": 25},
+    {"id": "await_weapon_equip", "wait_for_event": "luau.player.weapon_equip", "where": {"weapon_id": "rocket_launcher"}, "timeout_seconds": 25},
+    {"id": "await_script_grab_done", "wait_for_event": "luau.actor.thrown", "timeout_seconds": 30},
+    {"id": "client_equip_rocket", "command": "equipweapon", "args": ["rocket_launcher"], "delay_ms_after": 1500},
+    {"id": "shoot_rocket", "command": "agent.shoot", "args": [], "delay_ms_after": 2000},
+    {"id": "await_shot", "wait_for_event": "weapon.attack.result", "where": {"accepted": 1}, "timeout_seconds": 15},
+    {"id": "respawn_all", "command": "respawn_all", "args": [], "delay_ms_after": 2500},
+    {"id": "shoot_after_respawn", "command": "agent.shoot", "args": [], "delay_ms_after": 2000},
+    {"id": "end", "command": "agent.snapshot", "args": ["sandbox_items_weapons_end"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "luau.item.spawned"},
+    {"type": "event_present", "event": "rpg.item.picked_up", "where": {"item_id": "wooden_sword"}},
+    {"type": "event_present", "event": "luau.item.dropped", "where": {"item_id": "wooden_sword"}},
+    {"type": "event_present", "event": "luau.item.pickup"},
+    {"type": "event_present", "event": "luau.player.weapon_grant", "where": {"weapon_id": "rocket_launcher"}},
+    {"type": "event_present", "event": "luau.player.weapon_equip", "where": {"weapon_id": "rocket_launcher"}},
+    {"type": "event_present", "event": "luau.player.weapon_rejected", "where": {"weapon_id": "mace", "reason": "weapon-set"}},
+    {"type": "event_present", "event": "luau.item.pickup.rejected", "where": {"reason": "not-found"}},
+    {"type": "event_field_equals", "event": "weapon.attack.result", "field": "accepted", "equals": 1},
+    {"type": "event_absent", "event": "weapon.attack.weapon_not_equipped"},
+    {"type": "event_absent", "event": "luau.api.denied"},
+    {"type": "event_absent", "event": "luau.authority.attempt"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

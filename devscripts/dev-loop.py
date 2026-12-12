@@ -2935,6 +2935,47 @@ class DevLoop:
             self.build_requests = dict(list(self.build_requests.items())[-32:])
         return True
 
+    def queue_train_build(self, train_id: str,
+                          mode: str = "debug") -> tuple[bool, str]:
+        """Verify a sealed train manifest and queue one build for it."""
+        if not train_id:
+            return False, "train-build requires --train <id>"
+        path = (ROOT / ".dev" / "agent-coord" / "trains" /
+                f"{train_id}.json")
+        try:
+            train = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            return False, f"train-build: cannot read {train_id}: {error}"
+        if str(train.get("state") or "") != "sealed":
+            return False, (
+                f"train-build: {train_id} is {train.get('state') or 'missing'},"
+                " not sealed")
+        manifest = train.get("manifest")
+        if not isinstance(manifest, dict) or not manifest:
+            return False, f"train-build: {train_id} has no sealed manifest"
+        for relative, record in manifest.items():
+            target = ROOT / str(relative)
+            try:
+                data = target.read_bytes()
+            except OSError as error:
+                return False, (
+                    f"train.snapshot.mismatch: {relative} unreadable: {error}")
+            expected = str((record or {}).get("sha256") or "")
+            actual = hashlib.sha256(data).hexdigest()
+            if expected and actual != expected:
+                return False, (
+                    f"train.snapshot.mismatch: {relative} "
+                    f"expected {expected[:8]} actual {actual[:8]}")
+        if not self.queue_build_request(train_id, mode):
+            return False, f"train-build: could not queue {train_id}"
+        self.record_runtime_event(
+            "dev-loop.train-build.queued",
+            {"train_id": train_id,
+             "paths": sorted(manifest),
+             "build_mode": mode},
+            "sealed train manifest verified and build queued")
+        return True, f"train-build queued: {train_id}"
+
     def queue_batch_build(self, request_id: str, linker: str = "auto",
                           build_mode: str = "debug",
                           requested_by: str = "") -> tuple[bool, str]:
@@ -3467,6 +3508,9 @@ class DevLoop:
                  "duration_seconds": self.last_game_build_duration_seconds,
                  "worker_total_seconds": result.get("worker_total_seconds"),
                  "postmortem": result.get("postmortem") or {},
+                 "end_to_end": (result.get("end_to_end")
+                                or (result.get("postmortem") or {}).get(
+                                    "end_to_end") or {}),
                  "request_ids": request_ids,
                  "notes": result.get("notes") or [],
                  "changed_paths": result.get("changed_paths") or [],
@@ -3555,6 +3599,15 @@ class DevLoop:
                 self.record_control_event(
                     request, "accepted" if accepted else "rejected", message)
                 self.save_state("batch_build_queued" if accepted else "batch_build_rejected")
+            elif action == "train-build":
+                accepted, message = self.queue_train_build(
+                    str(request.get("train") or ""),
+                    str(request.get("build_mode") or "debug"))
+                self.last_message = message
+                self.record_control_event(
+                    request, "accepted" if accepted else "rejected", message)
+                self.save_state("train_build_queued" if accepted
+                                else "train_build_rejected")
             elif action == "build":
                 mode = str(request.get("build_mode", "debug"))
                 if not self.queue_build_request(request_id, mode):
@@ -9566,7 +9619,7 @@ def run_ai_match(args: argparse.Namespace) -> int:
     return run_scenario_file(args, scenario)
 
 
-_MANUAL_BUILD_ACTIONS = frozenset({"build", "game-dll", "batch-build", "cold-link-trial"})
+_MANUAL_BUILD_ACTIONS = frozenset({"build", "game-dll", "batch-build", "train-build", "cold-link-trial"})
 
 
 def _manual_build_override_enabled() -> bool:
@@ -9693,10 +9746,12 @@ def run_control_client(args: argparse.Namespace) -> int:
         request["agent"] = requested_by or "ai"
     if getattr(args, "hot_client", False):
         request["hot_client"] = True
-    if action in ("build", "batch-build"):
+    if action in ("build", "batch-build", "train-build"):
         request["build_mode"] = args.build_mode
     if action in ("game-dll", "batch-build"):
         request["game_dll_linker"] = getattr(args, "game_dll_linker", "auto")
+    if action == "train-build":
+        request["train"] = getattr(args, "train", "") or ""
     if action == "agent-build":
         request["build_request"] = getattr(args, "build_request", "") or ""
         request["requested_by"] = (

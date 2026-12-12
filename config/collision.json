@@ -53,8 +53,8 @@
     // ricochet presentation for accepted clashes.
     "weapon_vs_weapon": {
         "distance_tolerance_m": 0.12,
-        // "cooldown_ticks": 6,
-        "cooldown_ticks": 60,
+        "cooldown_ticks": 6,
+        // "cooldown_ticks": 60,
         "effects": {
             "spark": true,
             "ricochet": true

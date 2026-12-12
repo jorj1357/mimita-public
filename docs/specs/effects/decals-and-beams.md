@@ -148,6 +148,18 @@ The jitter is intentionally local:
 
 This gives the “unstable energy” feel without desynchronizing gameplay.
 
+### Gravity hold beam (2026-12-10)
+
+A gravity-gun hold reuses this beam primitive with `damage = 0` and a lifetime
+equal to the hold. The server owns the target and distance; the client draws
+the beam from its own hand bone to the replicated target hit point. Required
+data: holder actor id, target kind/id plus network generation, distance_m,
+state, server tick, seed. Send on change and at 5 Hz, never per frame. The
+client may vary width/alpha within the documented bounds but may not change the
+target or imply a hit. A missing beam asset falls back to a thin white line. The
+full contract is in
+[`physics-playground-phase-review.md`](../moving-physical-objects/physics-playground-phase-review.md).
+
 ## Shockwave
 
 A shockwave is a model/effect spawn at an event point.
@@ -233,3 +245,8 @@ A shockwave is a model/effect spawn at an event point.
 - 2026-12-03 — Decals, beams, and shockwaves are shared event-driven
   presentation primitives. The server owns hits; clients may vary only bounded
   visuals. Context `ctx-6914372d2adf`.
+
+- 2026-12-10 — Gravity-gun hold reuses the shared beam primitive as a
+  presentation-only beam (damage 0), driven by one compact replicated hold
+  record; the client draws from its hand to the replicated target and may only
+  vary bounded visuals. Context `ctx-b2ec594c8a99`, issue `issue-5534074d9309`.

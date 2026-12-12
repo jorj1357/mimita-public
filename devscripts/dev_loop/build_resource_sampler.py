@@ -12,16 +12,32 @@ from ctypes import wintypes
 from datetime import datetime, timezone
 from pathlib import Path
 
-COMPILE_JOB_RAM_RESERVE_MB = 1024
-COMPILE_JOB_RAM_PER_JOB_MB = 384
+COMPILE_JOB_RAM_RESERVE_MB = 1536
+COMPILE_JOB_RAM_PER_JOB_MB = 768
 COMPILE_JOB_HARD_MAX = 10
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, str(default)) or default)
+    except ValueError:
+        return float(default)
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, str(default)) or default)
+    except ValueError:
+        return int(default)
 
 
 class BuildResourceAdmission:
     """Asynchronously admit queued builds after two healthy host samples."""
 
     CPU_LIMIT_PERCENT = 90.0
-    MIN_AVAILABLE_RAM_MB = 1024.0
+    MIN_AVAILABLE_RAM_MB = _env_float("MIMITA_BUILD_MIN_FREE_MB", 2048.0)
+    MAX_SWAP_PERCENT = _env_float("MIMITA_BUILD_MAX_SWAP_PERCENT", 90.0)
+    MIN_SWAP_FREE_MB = _env_float("MIMITA_BUILD_MIN_SWAP_FREE_MB", 512.0)
 
     def __init__(self, sampler=None, interval_seconds: float = 1.0,
                  healthy_samples: int = 2):
@@ -42,7 +58,11 @@ class BuildResourceAdmission:
             psutil = importlib.import_module("psutil")
             cpu = float(psutil.cpu_percent(interval=0.25))
             available = float(psutil.virtual_memory().available) / (1024 * 1024)
-            return {"cpu_percent": cpu, "available_ram_mb": available}
+            swap = psutil.swap_memory()
+            return {"cpu_percent": cpu, "available_ram_mb": available,
+                    "swap_percent": float(swap.percent),
+                    "swap_free_mb": float(swap.free) / (1024 * 1024),
+                    "swap_total_mb": float(swap.total) / (1024 * 1024)}
         except Exception as error:
             return {"error": type(error).__name__}
 
@@ -68,11 +88,27 @@ class BuildResourceAdmission:
                     raise RuntimeError(str(sample["error"]))
                 cpu = float(sample["cpu_percent"])
                 available = float(sample["available_ram_mb"])
-                healthy = cpu <= self.CPU_LIMIT_PERCENT and available >= self.MIN_AVAILABLE_RAM_MB
-                reason = "" if healthy else "resource_pressure"
+                swap_percent = sample.get("swap_percent")
+                swap_free = sample.get("swap_free_mb")
+                swap_total = sample.get("swap_total_mb")
+                paging_pressure = (
+                    isinstance(swap_total, (int, float)) and swap_total > 0
+                    and ((isinstance(swap_percent, (int, float))
+                          and swap_percent > self.MAX_SWAP_PERCENT)
+                         or (isinstance(swap_free, (int, float))
+                             and swap_free < self.MIN_SWAP_FREE_MB)))
+                healthy = (cpu <= self.CPU_LIMIT_PERCENT
+                           and available >= self.MIN_AVAILABLE_RAM_MB
+                           and not paging_pressure)
+                if paging_pressure:
+                    reason = "paging_pressure"
+                else:
+                    reason = "" if healthy else "resource_pressure"
                 unavailable_samples = 0
             except Exception as error:
                 sample, cpu, available = {}, None, None
+                swap_percent = swap_free = None
+                paging_pressure = False
                 unavailable_samples += 1
                 if unavailable_samples >= unavailable_allow_after:
                     healthy = True
@@ -88,6 +124,9 @@ class BuildResourceAdmission:
             with self._lock:
                 self._snapshot = {"cpu_percent": cpu,
                                   "available_ram_mb": available,
+                                  "swap_percent": swap_percent,
+                                  "swap_free_mb": swap_free,
+                                  "paging_pressure": paging_pressure,
                                   "ready": ready,
                                   "reason": "ready" if ready else reason or "stabilizing",
                                   "healthy_samples": self._healthy,

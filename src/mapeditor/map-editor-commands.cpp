@@ -6,8 +6,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
@@ -18,6 +23,7 @@
 #include "modules/api/map-editor-api.h"
 #include "terminal/terminal-state.h"
 #include "worldgen/worldgen-library.h"
+#include "worldproject/world-project-store.h"
 
 namespace {
 
@@ -58,6 +64,83 @@ void creatorCreateCommand(const std::vector<std::string>& args)
     launchCreatorProject(result, "create");
     Terminal::instance().addLog("[CREATOR] created " + result.projectId +
         " working=" + result.workingPath);
+}
+
+void creatorTemplateCommand(const std::vector<std::string>& args)
+{
+    if (args.empty()) {
+        Terminal::instance().addLog(
+            "[CREATOR] template <project-id> [template-id]");
+        return;
+    }
+    const std::string projectId = args[0];
+    const std::string templateId = args.size() >= 2 ? args[1]
+                                                    : "physics-playground";
+    CreatorProjectResult result;
+    if (!creatorProjectCreate(projectId, projectId, result)) {
+        Terminal::instance().addLog("[CREATOR] template create failed: " +
+            result.error);
+        return;
+    }
+    namespace fs = std::filesystem;
+    const fs::path root = fs::path("config") / "world-projects" /
+        "templates" / templateId;
+    std::ifstream manifestIn(root / "template.json");
+    if (!manifestIn.is_open()) {
+        Terminal::instance().addLog("[CREATOR] template missing: " +
+            (root / "template.json").string());
+        return;
+    }
+    nlohmann::json manifest;
+    try {
+        manifestIn >> manifest;
+    } catch (const std::exception& error) {
+        Terminal::instance().addLog("[CREATOR] template parse failed: " +
+            std::string(error.what()));
+        return;
+    }
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+    for (const auto& item : manifest.value("scripts", nlohmann::json::array()))
+    {
+        MimitaWorldProject::WorldProjectScriptDocument doc;
+        doc.scriptId = item.value("script_id", std::string());
+        doc.path = item.value("path", std::string());
+        doc.kind = item.value("kind", std::string("world"));
+        doc.context = item.value("context", std::string("server"));
+        doc.apiVersion = item.value("api_version", std::string("1"));
+        if (item.contains("capabilities") && item["capabilities"].is_array())
+            for (const auto& capability : item["capabilities"])
+                doc.capabilities.push_back(capability.get<std::string>());
+        if (doc.scriptId.empty() || doc.path.empty()) {
+            Terminal::instance().addLog("[CREATOR] template script entry invalid");
+            return;
+        }
+        std::ifstream sourceIn(root / doc.path);
+        if (!sourceIn.is_open()) {
+            Terminal::instance().addLog("[CREATOR] template script missing: " +
+                (root / doc.path).string());
+            return;
+        }
+        std::ostringstream source;
+        source << sourceIn.rdbuf();
+        doc.source = source.str();
+        docs.push_back(std::move(doc));
+    }
+    std::string error;
+    if (!MimitaWorldProject::WorldProjectStore::instance().writeWorkingScripts(
+            projectId, docs, &error)) {
+        Terminal::instance().addLog("[CREATOR] template scripts failed: " + error);
+        return;
+    }
+    launchCreatorProject(result, "create");
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "world-project.template.applied", projectId, "template applied", 0,
+        {{"project_id", projectId}, {"template", templateId},
+         {"scripts", docs.size()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    Terminal::instance().addLog("[CREATOR] template " + templateId +
+        " applied to " + projectId);
 }
 
 void creatorCloneCommand(const std::vector<std::string>& args)
@@ -1260,6 +1343,28 @@ void registerMapEditorCommands()
         },
         "2026-11-19",
         CommandCategory::Editor
+    });
+
+    terminal.registerCommand({
+        "creator_template",
+        "Create a project from a named data-only template",
+        "creator_template <project-id> [template-id]",
+        [](const std::vector<std::string>& args) {
+            creatorTemplateCommand(args);
+        },
+        "2026-12-10",
+        CommandCategory::Editor
+    });
+
+    terminal.registerCommand({
+        "agent.project.create",
+        "Agent parity alias: create a project from a template",
+        "agent.project.create <project-id> [template-id]",
+        [](const std::vector<std::string>& args) {
+            creatorTemplateCommand(args);
+        },
+        "2026-12-10",
+        CommandCategory::Debug
     });
 
     terminal.registerCommand({

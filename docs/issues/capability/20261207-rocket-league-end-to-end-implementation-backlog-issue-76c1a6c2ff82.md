@@ -2522,3 +2522,574 @@ Camera/visual follow-up on gen1160: rocket_camera_visual_v1 PASS 20261210_030833
 ### 2026-12-10T03:21:51.589Z — rl-full-remaining-20261210
 
 Final harness/identity status for this pass: gen1165 published the partial-line command-reader fix and the screenshot run-dir/identity fix (DLL 20869a29) even though current.json omitted them from changed_sources; gen1166 (ae922d2e) confirms the same attribution gap. Run 20261210_031925 delivered every visual-set command and wrote 419-ball-trail / 551-wheels-side / 1697-ballcam-near under logs/2026-12-10/20261210_031925/client-01/screenshots with run_id=20261210_031925, instance_id=client-01, headless=false, visible=true. Core remaining: creator controller acceptance, the ball-trail length decision (10 physics ticks is ~0.45 m at 5.4 m/s and hidden in the ball radius), the freecam wheel-side human review, the GLB shell bow, and the changed_sources attribution fix (issue-136d4553ff92).
+
+## Agent suggestion
+
+### 2026-12-10T16:01:20.849Z — rl-live-report
+
+2026-12-10 live-play report: creator says driving causes unexplained damage despite Rocket League freeplay having no intended health; unknown source and no matching client process/journal (evidence-watch list empty; dev-loop run 20261210_154414_01 has only server-01, zero roster). Also reports rear-wheel-first high-speed settle much slower than front-first, side landings and wall-drive contact/collision mismatch, very tight/odd powerslide steering, camera loses car or ball under ball cam especially on walls/under ball, rotating dodge/cancel behavior, ball snap (though gen1159 handoff scenarios previously pass), car-ball impulse transfer and ball-hit sound scaling by impact speed (louder and lower pitch on stronger hit), blood cube decals (damage tracked separately), desire to inspect actual chassis collider and wheel raycasts/contact against world, maintain RocketSim reference numbers and correct C++ owners before tuning, and use supplied Nissan Skyline GLB as future visual shell with a separate visible true collider. Do not treat user guesses such as larger wheels as approved tuning; compare existing solver shapes against visual geometry. The live VB alias is already present in config/command-aliases.json as vb -> va_infboost 1. Need current visible controller run before changing physics/camera/effects; use rl_arena, pin build/run identity, capture first incorrect tick and good/bad events, and keep human feel acceptance separate from scenario proof.
+
+## Agent suggestion
+
+### 2026-12-10T16:06:25.355Z — rl-live-report
+
+2026-12-10 full comparison matrix supplied by creator was checked against the existing source audit: see docs/specs/vehicles/bullet-vs-mimita-parity-audit.md, Verified special-case inventory. The wheel shorthand should be precise: current pose uses 3 lateral rays per wheel; if those miss and the wheel was previously grounded, it samples two points along previous-to-current hub motion; wall/ceiling has an additional real-hit reach extension. Do not collapse these mechanisms into one 'previous-position ray.' Existing audit also records custom impulse suspension, support/count differences, arena containment projection and speed clipping, dodge cancel logic, and custom contact-dependent camera as separate comparison rows. Important unresolved mismatch: matrix says RocketSim ball cap 60 m/s vs MiMITA intentionally unlimited; rl_arena.json maxSpeed=0 and runtime maps that to no cap, but the parity spec lists BALL_MAX_SPEED=60 and a 2026-12-07 decision records no linear cap by default. Preserve current behavior until creator resolves the conflict. No current gameplay runtime exists to validate any row by feel.
+
+## User context
+
+### 2026-12-10T16:07:06.936Z — rl-live-report
+
+<!-- user-context:ctx-4fdf77ef33db -->
+Context: `ctx-4fdf77ef33db`
+Source reference: `codex-workmode:2026-12-10:rocket-league-full-comparison-matrix`
+
+> |   |
+> | - |
+> 
+> System
+> 
+> |   |
+> | - |
+> 
+> RocketSim
+> 
+> |   |
+> | - |
+> 
+> MiMITA
+> 
+> |   |
+> | - |
+> 
+> Wheel detection
+> 
+> |   |
+> | - |
+> 
+> One ray per wheel
+> 
+> |   |
+> | - |
+> 
+> Three rays per wheel
+> 
+> |   |
+> | - |
+> 
+> Previous-position wheel detection
+> 
+> |   |
+> | - |
+> 
+> Ordinary current-pose raycast
+> 
+> |   |
+> | - |
+> 
+> Additional swept samples
+> 
+> |   |
+> | - |
+> 
+> Suspension
+> 
+> |   |
+> | - |
+> 
+> Bullet vehicle solver
+> 
+> |   |
+> | - |
+> 
+> Custom impulse calculations
+> 
+> |   |
+> | - |
+> 
+> Suspension impulse
+> 
+> |   |
+> | - |
+> 
+> Reference solver calculation
+> 
+> |   |
+> | - |
+> 
+> Additional impulse limits
+> 
+> |   |
+> | - |
+> 
+> Grounded state
+> 
+> |   |
+> | - |
+> 
+> At least three wheels
+> 
+> |   |
+> | - |
+> 
+> Three on floor, two on walls
+> 
+> |   |
+> | - |
+> 
+> Arena containment
+> 
+> |   |
+> | - |
+> 
+> Arena collision geometry
+> 
+> |   |
+> | - |
+> 
+> Additional position and velocity clamps
+> 
+> |   |
+> | - |
+> 
+> Dodge cancellation
+> 
+> |   |
+> | - |
+> 
+> Component-specific torque behavior
+> 
+> |   |
+> | - |
+> 
+> Additional cancellation logic and damping
+> 
+> |   |
+> | - |
+> 
+> Ball maximum speed
+> 
+> |   |
+> | - |
+> 
+> 60 m/s
+> 
+> |   |
+> | - |
+> 
+> Intentionally unlimited
+> 
+> |   |
+> | - |
+> 
+> Camera
+> 
+> |   |
+> | - |
+> 
+> Not simulated
+> 
+> |   |
+> | - |
+> 
+> Custom contact-dependent camera
+> 
+> 
+> these from another agent
+> 
+> like this is whole thing
+
+## User context
+
+### 2026-12-10T16:26:48.948Z — rl-agent-prompt
+
+<!-- user-context:ctx-2c5425b8af42 -->
+Context: `ctx-2c5425b8af42`
+Source reference: `codex-workmode:2026-12-10:rocket-league-skyline-visual-collision-debug`
+
+> can u make prompt for another agent to invesigate and do fixes 
+> 
+> and also make it so skyline car is the car visual, hitbox is drawn with wireframes, and wheels are drawn with rays like a wire and an arrow to where its pointing so u can see at th etip of the arrow = where u are colliding witht he world so that there is no fake visual
+
+## Agent suggestion
+
+### 2026-12-10T16:29:02.466Z — rl-agent-prompt
+
+Creator's 2026-12-10 extension (ctx-2c5425b8af42) makes child l-car-hitbox-debug more specific: use supplied Nissan Skyline GT-R R34 GLB as the render shell while retaining the RocketSim chassis box and wheel query physics; in the opt-in debug view draw the exact collider wireframe and actual ray samples with arrowheads whose hit tips equal real world collision points. Show misses at query limit without contact markers; distinguish current rays from swept/extended fallback; hide or ghost decorative wheel meshes so they cannot imply contact. Source inspection found the existing wheel overlay command and ehicle-render.cpp ray/contact drawing already exist, but current drawing has contact crosses and lines without the requested directional arrowheads; octane_rl.json still uses a 240sx texture, and the Skyline GLB is present under assets/.../source/Nissan Skyline GT-R (R34).glb. Detailed contract added as R-RL-COLLISION-VISUAL-01 in rl-freeplay-1to1.md. Preserve independent physics values and prove mesh/collider split in matched-tick rl_arena screenshots/journals.
+
+## Agent suggestion
+
+### 2026-12-10T16:31:25.742Z — rl-agent-prompt
+
+Proposal: treat the Skyline GLB as render-only, preserve the authoritative collider/wheel physics, and implement the R-RL-COLLISION-VISUAL-01 overlay with exact box wireframe, true ray/contact arrow tips, and visibly distinct misses/fallback queries. Reuse the existing wheel physics overlay and verify against a pinned live rl_arena journal before calling behavior proven.
+
+## User context
+
+### 2026-12-10T16:37:50.753Z — opencode
+
+<!-- user-context:ctx-95fab8d211df -->
+Context: `ctx-95fab8d211df`
+Source reference: `ses_d9f2e8deeffe65bKYhMNqx7DJn:msg_260d1720c001eh39RCOnj2TQYg`
+
+> You are working in C:\mimita-v9. Investigate and fix the Rocket League mode issues below, using the repository’s AGENTS.md, docs/ROUTER.md, coordination rules, and the relevant vehicle specs as the governing instructions. Work in the current checkout and use the root dev-loop for any build or live test.
+> 
+> Mission
+> 1. Find the first incorrect step causing each reported physics or damage symptom, then fix it with the smallest safe change.
+> 2. Use the Nissan Skyline as the visible car while making the actual physics collider and wheel contacts visible and unmistakable.
+> 3. Prove behavior in the live game journal. A successful build alone is not proof.
+> 
+> Start by:
+> - Running agent-coord begin/sync/board and reviewing the brain check, linked user context, and issue `issue-76c1a6c2ff82`.
+> - Inspecting live checkout processes with `python devscripts/evidence-watch.py list --json`; if a relevant run exists, inspect its exact PID, build identity, mode/map, and journal before changing anything.
+> - Checking issue `issue-d1f8fbc9e984` and build request `build-request-24379cc34291`. It was reported published, but the dev-loop had `published_stale` / `latest_build_stale=true`. Recheck current state and proof; do not assume the damage fix is live or proven, and do not duplicate work owned by another agent.
+> - Reading the applicable Rocket League specs, including `docs/specs/vehicles/rl-freeplay-1to1.md`, `docs/specs/vehicles/rocketsim-parity.md`, and `docs/specs/vehicles/bullet-vs-mimita-parity-audit.md`, plus the routed docs for physics/contact and live debugging.
+> 
+> Existing relevant evidence and code to trace:
+> - Prior run `20261210_154414_01` logged 2,478 `impact.body_contact.applied` events across rotated server journals. One example: seq 966, tick 361, actor 1 hit by moving part id 2/network 1000 (mass 180 kg) at 3.2637 m/s for 80 damage; tick 373 at 1.9233 m/s caused another 80 damage and death. Trace the source and damage owner, including `applyPartActorDamage`, against the actual current run before attributing cause.
+> - Existing damage fix owner/build may overlap `server-body-contact.cpp` and vehicle mode configs. Check active leases and the latest published source state before editing those paths.
+> - The existing wheel physics overlay is toggled in `src/vehicles/vehicle-commands.cpp` around the `vehicle_wheels` command. `src/vehicles/vehicle-render.cpp` already draws ray lines, contact crosses, hub/radius guides, and a chassis box. Reuse this data path; determine exactly which current-pose rays, extra lateral rays, swept samples, or extended queries the physics actually uses.
+> - `vehicle.wheel.contact` records ray origin, direction, distance, max distance, hit state, contact point/normal, and triangle. Compare rendered endpoints against the same-tick journal data. Do not label a query as a real contact if it was only a fallback/sweep.
+> - Skyline asset: `assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/Nissan Skyline GT-R (R34).glb`.
+> 
+> Required presentation and collision-debug behavior:
+> - Use the Skyline GLB as a render-only car shell.
+> - Keep the authoritative RocketSim-compatible collider, wheel query positions, radii, mass, inertia, and reference solver values unchanged unless measured evidence proves a physics implementation bug. Do not tune values just to make the Skyline look aligned.
+> - Draw the exact physics hitbox as a wireframe.
+> - Draw every actual wheel ray with its true origin and direction. Add an arrowhead showing direction. On a hit, the arrow tip must be the actual contact point; on a miss, it ends at the query limit with a clearly different no-hit style and no contact marker.
+> - If lateral rays, swept samples, or extended reach can produce contact, visualize those separately and label them so it is clear which query produced the contact.
+> - In collision-debug mode, hide or ghost decorative wheel visuals if they could be mistaken for the physics contact points. Do not create fake wheel/ray/hit visuals.
+> - Follow `R-RL-COLLISION-VISUAL-01` in `docs/specs/vehicles/rl-freeplay-1to1.md`. If a physics behavior has no owning rule and evidence contract, update the spec first, then implement.
+> 
+> Investigate the reported physics issues in a measured order:
+> 1. Reproduce “taking damage whenever I move”; find the first damage-producing event and exact owning function/system. Rocket League mode should not apply unrelated health/blood effects. Remove the unintended effect at its true owner and verify the correct positive control still works.
+> 2. Wall driving: establish why the car loses/overextends wall contact or collides with the chassis when wheel contact should govern. Inspect wheel queries, box collision, grounded-state decisions, arena geometry, and any custom stick force/swept logic. Do not guess that bigger wheels fix it.
+> 3. Landing asymmetry: compare fast front-wheel, rear-wheel-only, roof, and side landings at the same speed/angle. Find the first divergent contact/impulse/grounded transition. Preserve already-good front landings while fixing slow rear settling and side snags.
+> 4. Dodge/air-roll/cancel behavior: trace component torque and cancellation per tick, especially sideways rotation and attempts to cancel it. Do not add damping or special cases without a reference comparison and journal evidence.
+> 5. Ball interaction: trace any unexplained snap to the first state/packet/contact divergence. Verify momentum exchange affects both car and ball consistently with the intended solver. Do not silently add a speed cap; the current config/spec history has conflicting 60 m/s versus unlimited expectations, so preserve the current configured behavior and record the conflict for clarification.
+> 6. Tighten powerslide/turn radius only after parity is measured against the reference physics values. Keep tuning separate from correctness fixes.
+> 
+> Alias request:
+> - Verify whether the spoken alias `vb` already maps to `va_infboost 1`. The existing alias was previously observed. Do not add a duplicate; if missing or broken, fix its existing command-alias owner and prove the spoken/parsed command reaches the same action.
+> 
+> Build and proof:
+> - Before changing compiler inputs, follow the build-note and build-approval protocol. Never invoke a compiler/build script directly or start a second dev-loop.
+> - Pin the exact executable and game-DLL generation used for a live `rl_arena` run. Record run ID, build request, generation/SHA, PID, mode/map, and journal paths.
+> - Exercise the actual behavior and inspect its `events.jsonl`. Record the first divergence and relevant good/bad events. For the debug overlay, capture a same-tick view and verify hitbox alignment and ray endpoints against journal data within 0.01 m.
+> - Keep source/build/runtime/human-acceptance claims separate. Do not claim visual acceptance unless you directly observe it.
+> - Append evidence and proposals to the existing issue; do not create a duplicate. Keep unresolved items, ownership, and next proof step explicit.
+> - At completion, report changed files, exact cause found per fixed symptom, build and runtime evidence, remaining gaps, and the issue/task proof state.
+
+## Agent suggestion
+
+### 2026-12-10T16:50:02.477Z — rpg-plan
+
+Prompt for next agent (ctx-2c5425b8af42, wake-6175355d6e82): docs/handoffs/2026-12-10-rl-skyline-hitbox-wheelray-agent-prompt.md. Grounded gaps vs R-RL-COLLISION-VISUAL-01: (1) Skyline GLB present at assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/ but octane_rl.json:66 still 240sx.png and rl_soccar profiles have no shell ref - wire via existing renderModel/GLB owner, physics numbers unchanged; (2) drawDebugChassisBox uses localTriangles AABB (vehicle-render.cpp:56) - verify <=0.01m vs collisionCenter box; (3) wheel overlay draws full rayMax line + world-axis crosses, no arrowheads, per-sample direction/hitPoint not stored (vehicle-types.h:216-223) and render recomputes direction from interpolated transform - store exact origin/dir/hitPoint/maxDistance/kind in vehicle-system, draw arrow tip=hitPoint, miss=tip at limit with no marker, ghost decorative cylinders when vehicle_wheels on. Proof: pinned rl_arena run, 5 scenarios, screenshot+journal <=0.01m. No implementation/build/runtime proof yet - prompt only.
+
+## Agent suggestion
+
+### 2026-12-10T16:51:52.624Z — issue-lifecycle-auto
+
+Prompt ready for ctx-2c5425b8af42 (child rl-car-hitbox-debug, rule R-RL-COLLISION-VISUAL-01): docs/handoffs/2026-12-10-rl-skyline-hitbox-wheel-arrows-prompt.md. Source-verified gaps it assigns: (1) car body is still generated:vehicle-box with 240sx texture in octane_rl.json / vehicle-system.cpp spawn+mirrors; Skyline GLB exists at assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/ but is unused, and drawPropModel scales non-uniformly to halfExtents so uniform scale/axis remap must be measured; (2) existing vehicle_wheels overlay in vehicle-render.cpp draws 3-ray lines + contact crosses + chassis AABB wireframe but has NO arrowheads, draws rays partly from recomputed hub instead of stored raySampleOrigin/direction, and keeps decorative cylinder wheels at full opacity in debug view (fake contact implication, plus GLB double-wheel risk); (3) miss tips are not visually distinct and fallback/swept samples are not distinguished. Prompt requires: Skyline render-only (no physics retune), exact collider wireframe default-on for local RL car via vehicle_wheels toggle, arrow tip = exact hit contact point or query-limit miss with no marker, hide/ghost decorative wheels while overlay is on, proof on pinned rl_arena run vs vehicle.wheel.contact within 0.01m. Scoped separately from broader damage/physics prompt (ctx-95fab8d211df) and damage issue-d1f8fbc9e984. No code/build/runtime change by issue-lifecycle-auto; implementation unstarted, proof missing.
+
+## Agent suggestion
+
+### 2026-12-10T16:51:54.046Z — overseer-rl-ball-parity
+
+Paste-ready next-agent prompt saved at docs/handoffs/2026-12-10-rl-skyline-wheel-ray-agent-prompt.md (overseer-rl-ball-parity, wake wake-c45393d06100, ctx-2c5425b8af42). It merges/supersedes draft ctx-95fab8d211df, follows R-RL-COLLISION-VISUAL-01 (Skyline render-only shell assets/objects/.../Nissan Skyline GT-R (R34).glb, exact collider wireframe, true wheel rays with arrowheads: hit tip = contact point within 0.01m, miss ends at query limit with no marker, lateral/swept/extended labelled separately, decorative wheels hidden/ghosted), and orders the physics slices per rocket-league-recovery-plan. It also flags recheck items as of 2026-12-10T16:51Z: overlay audit ctx-27443e401fe8 may already be running, gen1177 damage fix claimed in changelog 20261210_163955 but dev-loop reported published_stale/gen1177 codegen-failed, and config/vehicles/octane_rl.json:66 still uses 240sx texture (Skyline not wired). No game code/physics/build changed by this prompt session; behavior proof still missing.
+
+## Agent suggestion
+
+### 2026-12-10T17:23:50.377Z — rl-physics-debug
+
+Planning diagnosis for ctx-95fab8d211df (rl-physics-debug, plan mode; no code/build/run by this session).
+
+Damage: first incorrect step is MimitaNet::tickServerBodyContactDamage feeding the vehicle chassis (part_id 2, network_id 1000, 180 kg) into applyPartActorDamage; the seated actor pos is the seat anchor inside the chassis, rate/proximity gates pass, and applyPlayerDamageLegacy exempts self-damage (server-damage.cpp:167). Pre-fix evidence: 2478 impact.body_contact.applied in run 20261210_154414_01, first t=10.19 tick 361 @3.2637 m/s 80 dmg, last t=564.36 tick 33188 @11.99 m/s. gen1177 added isRuleOwnedGameplayBody + seated skip; the live server activated gen1177 at 16:29:08 but the last vehicle event is t=1356/16:06:55 and the last damage is 15:53:43, so zero-damage-after-activation is NOT proof. Needs rocket_freeplay_no_damage_v1 on a pinned generation plus a positive control (no scenario currently asserts impact.body_contact.applied presence).
+
+Wall: measured first divergence is contact-kind collapse. wheel.grounded=true is set for the +0.20 m extended-reach query (vehicle-system.cpp:3045-3062,3441) and for swept recovery, not only a real current-pose hit. In the live journal 116 of 197 sampled wall-speed contact rows were envelope-only vs 80 in-reach; 458 wall_extra_reach and 234 wheel_sweep special cases. Swept math is also wrong: rayDistance is measured from the hub (:3015) then rebuilt from the sample origin (:3096), displacing the contact point by up to one tick of motion.
+
+Landing: 258 landings, only 6 settled_on_wheels, 230 landing.edge, single-wheel masks rear 54 / front 41, 97 chassis and 13 roof first contacts. The up.z<0.7 envelope path is shared with side/tilted landings; rear-only settle needs the dedicated scenario trace before any code change.
+
+Dodge: cancel_scale=0.0/latch=true path still active (vehicle-system.cpp:4880-4882) despite spec section 10; one flip reported 426.7 deg vs actual 380.4 deg. Per-tick trace required; no damping added.
+
+Ball: no reproduction. 1028 arena.ball.contact, 0 soft_correct, 0 hard_resync, 0 snapshot.stale; client-02 is a menu client with no game events. Spec decision log already attributes the old snap to a client file-open freeze (gen1159). Do not reopen. Ball cap conflict (kBallMaxSpeedMps 60 vs no-cap arena override) recorded for clarification, no code change.
+
+Alias: vb exists at config/command-aliases.json:19 but expansion lives only in src/devtools/terminal.cpp:699-815. Chat/voice dispatch (src/network/server-packet-chat.cpp:567+) is exact-match and never consults aliases, so spoken vb does not reach va_infboost 1. Agent-command-file does expand via Terminal::executeWithRequestId (whole-game-entry.cpp:172).
+
+Presentation gaps vs R-RL-COLLISION-VISUAL-01: Skyline not wired (vehicle-system.cpp:1042-1044 hardcodes generated:vehicle-box and 240sx.png; renderModel never set); overlay double-gated by sVehiclePhysicsDebug plus DEBUG_VISUALS_MASTER=false; rays always drawn to rayMaxDistance with no arrowheads and a recomputed interpolated direction; decorative cylinders opaque; chassis box uses raw transform while wheels use interpolated; vehicle.wheel.contact serializes only the hub best ray (no 3 lateral samples, no hit kind); debug.hitboxWireThicknessM does not exist in code.
+
+Creator decisions recorded 2026-12-10: (1) keep the two-gate activation dbgvis + vehicle_wheels, but make the second gate explicit so vehicle_wheels on without dbgvis is not mistaken for a broken overlay; (2) extended-reach and swept samples are evidence-only and may not set wheel.grounded/adhesion/drive/air-control-off (spec rule required first); (3) the no-damage guard is mode-scoped to vehicle_freeplay/vehicle_arena, not a global seated-driver immunity.
+
+Blockers: build-request-70ac273e8304 is building (7 jobs, host-saturated); no build may be requested until terminal. The 16:32 codegen failure belongs to rpg-luau-migration (packet_registry_codegen.py), not RL. server-body-contact.cpp is in the in-flight build path, so do not edit it concurrently.
+
+## Agent suggestion
+
+### 2026-12-10T17:53:29.414Z — rl-physics-debug
+
+Implementation progress (rl-physics-debug, ctx-95fab8d211df), sources saved into build attempt game-dll-20261210T173917628317Z-202fcf (gen target 1179).
+
+Spec (done): added R-RL-WHEEL-CONTACT-KIND-01 (only primary_in_reach may set grounded/adhesion/drive/air-control-off; primary_extended and swept are evidence-only; swept hit point must be origin+direction*distance; per-sample max distance) and R-RL-NO-ACTOR-DAMAGE-01 (mode-scoped to vehicle_freeplay/vehicle_arena, positive control required). Three 2026-12-10 decision-log entries added for contact kind, mode scope, and the two-gate debug activation.
+
+Physics (done, values untouched): vehicle-types.h now carries ContactKind, per-ray sample kind, per-ray max distance, hit point, triangle, solid id. rlParityWheels sets the kind, fixes the swept contact-point math (sample distance is no longer |point-hub| re-applied from the sample origin), uses the exact per-ray hit point as c.point (this also removes a lateral-ray overshoot of up to ~1.3 cm), stops inflating sibling ray limits, and gates suspension force/grounded/drive on a real in-reach ray. vehicle.wheel.contact and vehicle.stick now serialize a rays[] array with per-ray origin/direction/kind/distance/max/hit_point/normal/triangle/solid_id so the 0.01 m overlay check is measurable.
+
+Presentation (done): Skyline GLB wired as a render-only shell via a new config renderShell key (octane_rl.json); drawPropModel remaps native +Z length/+Y up/+X width to chassis +X forward/+Y right/+Z up, scales uniformly by the actual collision box, and places the shell on the box, so physics is untouched (measured GLB bounds 1.9443 x 1.4766 x 4.6055 m; uniform scale 0.2616 makes length and height match the RocketSim box, width stays honestly narrower). Overlay now draws each stored ray from its true origin with an arrowhead, hit tip = recorded hit point, miss = dashed shaft to the query limit with no contact marker, per-kind colors and world labels for the local car, lateral rays distinguished from the center ray, decorative cylinders ghosted at alpha 0.12, and the chassis wireframe uses the same interpolated pose as the wheels. vehicle_wheels now logs an explicit "debug master off" notice because the two-gate activation was kept.
+
+Alias (partial): added Terminal::resolveCommandAlias (single owner of config/command-aliases.json) and the chat handler call is queued for when server-packet-chat.cpp is free of the in-flight build.
+
+Measurement outcomes, no blind tuning: (1) rear-vs-front landing settle from run 20261210_154414_01: high speed >5 m/s rear median 0.21 s vs front 0.82 s, but 2-5 m/s rear 0.46 s vs front 0.20 s; the report is speed-dependent and no single landing defect is reproduced, so landing values are unchanged pending the contact-kind build. (2) Dodge: actual_rotation_deg_total already uses the quaternion delta; no 360 termination remains; cancel_scale/latch are the 2026-12-04 residual-spin decision, and no per-tick divergence is proven, so no dodge damping/special case was added. (3) Ball: still no reproduction (0 soft_correct, 0 hard_resync in the live run; client-02 is a menu client). Ball cap conflict stays recorded, no cap change.
+
+Next: after the build terminates (do not edit compiler inputs during it), apply the mode-scoped damage guard in server-body-contact.cpp (current file also has another agent's impact-sound change; preserve it), wire the chat alias call, then request one approved build and run the pinned proofs.
+
+## User context
+
+### 2026-12-10T18:11:55.430Z — rl-playtest-intake-20261210
+
+<!-- user-context:ctx-2d7870042a6b -->
+Context: `ctx-2d7870042a6b`
+Source reference: `codex-workmode:2026-12-10:rocket-league-live-playtest-2`
+
+> During live playtesting, user reports repeated ball position snaps and asks for every snap and cause to be logged; requests a flip-reset sound; reports rear-wheel and side landings settle too slowly, car leaves walls at full boost, and wheel contact can register while car rests on its side; ball-cam clips inside the car in corners/walls and violates minimum camera distance; ball hits feel weak/slow with suspected drag, unexpected misses/goal trajectories, and ball pass-through; asks to trace air-roll/torque and frame/performance dependence and compare wheel/collision behavior with RocketSim/Bullet reference; requests active-agent/issue status and reports game closed during suspected CPU pressure (user-estimated 94%, four C++ processes).
+
+## Agent suggestion
+
+### 2026-12-10T18:14:11.346Z — rl-playtest-intake-20261210
+
+Fresh playtest context ctx-2d7870042a6b: split the report into proof tasks for ball snap cause, rear/side settling and wall contact, ball-cam minimum distance/visibility, ball hit strength/drag/pass-through, flip-reset audio, powerslide 180, air-roll rate, and tick/input determinism under load. Inspect existing owners and leases before claiming work. Dev-loop snapshot at 2026-12-10T18:09Z showed run 20261210_154414_01, no client PIDs, server PID 19732 alive, stale base generation, and a game-DLL attempt at network_regression:test_network_trace; evidence-watch list returned no processes. User-reported CPU=94% and four C++ processes is unverified: measure logical CPU count, process PIDs/roles and normalized CPU, workload, FPS/tick, competing processes, and journal paths before diagnosing pressure. Preserve active builds/processes; do not start another build.
+
+## Agent suggestion
+
+### 2026-12-10T18:21:16.222Z — rl-physics-debug
+
+Progress + shared-build blocker (rl-physics-debug, 18:2xZ).
+
+Applied: R-RL-NO-ACTOR-DAMAGE-01 guard in src/network/server-body-contact.cpp is now mode-scoped. vehicleModeHasNoActorHealth() reads serverGamemodeState().matchMode and returns true only for vehicle_freeplay/vehicle_arena; isRuleOwnedGameplayBody is excluded only in those modes; applyPartActorDamage takes skipSeatedVictims and only those modes skip seated drivers. Other modes and on-foot victims keep the previous formula and the other agent's impact-sound change is preserved. Chat alias expansion is wired: server-packet-chat.cpp resolves commandText through the single Terminal::resolveCommandAlias owner, so spoken 'vb' expands to 'va_infboost 1'.
+
+Blocker (not RL): three consecutive whole-DLL attempts failed before any RL TU compiled. a1b4bc: 1080 s worker timeout (queue_wait_max 912 s, 1 worker, 289-852 MB free). 57c470: real compile error at src/luau/luau-script-host.cpp:748 "ServerNpcRewardShareView does not name a type"; the symbols are MimitaNet:: in server-gamemode.h. I filed proposal-b0b4439239bf with a validated one-line namespace qualification patch and asked rpg-luau-migration, who is active on that file; not applying it directly to avoid clobbering their edit.
+
+Open gap for the damage positive control: no existing scenario asserts impact.body_contact.applied presence. melee_tdm_ai_v1 asserts server.damage.applied in a non-vehicle mode and is the nearest existing positive control; a dedicated moving-part-vs-on-foot-actor scenario should be added after the build unblocks.
+
+## User context
+
+### 2026-12-10T18:22:22.996Z — rl-live-code-trace
+
+<!-- user-context:ctx-2ee26cefd229 -->
+Context: `ctx-2ee26cefd229`
+Source reference: `codex-workmode:2026-12-10:rocket-league-wheel-ball-code-trace`
+
+> User asks for code-level causes and active-agent state: why rear-wheel landings settle slowly, why wheel contacts appear inside a wall or car rests on its side on wall/fillet, what RocketSim does versus Bullet/MiMITA, whether rear/front logic contains special cases, why ball hits feel weak despite va_ball_pass speed, why powerslide does not complete a 180, and why DLL builds appear stalled at 1-2/180 before progressing. Desired outcomes: fast rear-wheel recovery, no side rest, accurate natural ball physics, reference comparison, and explicit current/expected state after active agents finish.
+
+## Agent suggestion
+
+### 2026-12-10T18:23:26.756Z — rl-live-code-trace
+
+Read-only source audit: front/rear spring force values match RocketSim's constants, but the custom suspension integration, 3-ray wheel footprint, and the distinction between grounded primary hits vs displayed sweep/envelope hits need matched-tick proof. Current code sets c.contact only from primary in-range rays; the prior parity audit incorrectly says extended reach can set grounded=true, so reconcile that stale table. Ball hit curve/46 m/s input cap and 0.03/s ball drag match RocketSim; client hard corrections still snap when predicted error exceeds 1 m and rena.ball.soft_correct records mode/error. Car max speed clamps to 23 m/s and scales all velocity, same as RocketSim but may mask car-side transfer. Current owner opencode-rl-evidence-20261209 is implementing broad recovery, with profile/landing/ball/seam/side/trail/camera proofs next; rl-contact-plan is reviewing contact/landing and will overlap ehicle-system.cpp. Don't edit those paths until coordination. Dev-loop reports active 738-source build, 5 jobs, CPU ~70%, RAM ~3081 MB; no game client, server PID 19732. No live proof in this inspection.
+
+## Agent suggestion
+
+### 2026-12-10T18:26:58.150Z — rl-live-code-trace
+
+Build cross-link for RL work: shared build-request-c5bf2d58cb86 attempt game-dll-20261210T182114228072Z-b3c2d5 included src/network/server-body-contact.cpp and src/network/server-packet-chat.cpp but failed the combined changed-source preflight due an unrelated src/luau/luau-script-host.cpp:748 undeclared ServerNpcRewardShareView (owner task issue-f671d8d149fd). The two network TUs took ~187-192s each; one compiled, one was cancelled after the Luau failure. Build elapsed 212.8s; dev-loop now says game_build_failed and published_stale. Do not claim the RL edits published or start a duplicate build; coordinate with RPG/build owner and inspect the eventual postmortem/runtime proof.
+
+## Attempt
+
+### 2026-12-10T18:27:21.105Z — rl-physics-debug
+
+Source: build (build-request-56f6f86ee649:requested)
+Hypothesis: RL physics/proof build: contact-kind split, swept contact fix, Skyline shell, exact hitbox/wheel overlay, mode-scoped no-damage, chat alias expansion; tree also contains the fixed luau-script-host.cpp
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-commands.cpp, src/vehicles/vehicle-config.cpp, src/physics/physical-entity.cpp, src/devtools/terminal.cpp, src/devtools/terminal.h, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, config/vehicles/octane_rl.json
+Build: build-request-56f6f86ee649 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T18:33:06.642Z — rl-physics-debug
+
+Source: build (build-request-7349d9ce6581:requested)
+Hypothesis: RL physics/proof build after clearing engine-tick-render HoldStateEntry scope: contact-kind split, swept fix, Skyline shell, exact overlay, mode-scoped no-damage, chat alias
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-commands.cpp, src/vehicles/vehicle-config.cpp, src/physics/physical-entity.cpp, src/devtools/terminal.cpp, src/devtools/terminal.h, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/engine/engine-tick-render.cpp, config/vehicles/octane_rl.json
+Build: build-request-7349d9ce6581 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-10T18:51:47.264Z — rl-physics-debug
+
+Source: build (build-request-ab2dfbe3a676:requested)
+Hypothesis: RL proof build after quarantining two corrupt cache objects: contact-kind split, swept fix, Skyline shell, exact overlay, mode-scoped no-damage, chat alias
+Result: unknown
+Files: src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-commands.cpp, src/vehicles/vehicle-config.cpp, src/physics/physical-entity.cpp, src/devtools/terminal.cpp, src/devtools/terminal.h, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/engine/engine-tick-render.cpp, config/vehicles/octane_rl.json
+Build: build-request-ab2dfbe3a676 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-10T18:58:36.817Z — rl-physics-debug
+
+RUNTIME PROOF 1 — damage fixed and live (2026-12-10 18:58Z).
+Generation 1191, code_hash ee7715a5b66c02961eb8b52360a04bf46d6e8f40363bba1550792d74a26874f3, dll build/game/generation-1191/game-g1191.dll, hot-loaded in server PID 19732 (active server remains 20261210_154414_01).
+Scenario rocket_freeplay_no_damage_v1 on rl_arena, isolated run 20261210_185750, scenario result PASS, pinned game_generation 1191.
+Journal evidence logs/2026-12-10/20261210_185750/server-01: 0 impact.body_contact.applied, 0 server.damage.applied, 137 vehicle.attitude, 68 vehicle.state, 10 vehicle.state rows with throttle_input=1 (real driving, not a parked car), 27 vehicle.wheel.contact.
+Code-liveness evidence: vehicle.wheel.contact now serializes contact_kind and rays[] with per-ray kind/origin/direction/distance/max/hit_point/normal/triangle/solid_id; sample wheel 0 ray 1 kind=primary_in_reach, hit_point z=0.0 on the floor, max_distance 0.46255 m. That field set exists only in this change, so gen 1191 is running the new query code.
+Pre-fix baseline for contrast: run 20261210_154414_01 had 2478 impact.body_contact.applied on gen 1176 before the gates; gen1177 activated at 16:29 but was never driven. This run is the first driven proof.
+
+Still to prove: wall contact kind on a boosted climb, side/rear landing, and the matched-tick overlay screenshot within 0.01 m.
+
+## Attempt
+
+### 2026-12-10T19:03:18.063Z — rl-physics-debug
+
+Source: build (build-request-cf94d5856d76:requested)
+Hypothesis: RL overlay visibility: flush wheel/hitbox lines when vehicle_wheels is on with only the debug master
+Result: unknown
+Files: src/debug/debug-visuals-scene.cpp
+Build: build-request-cf94d5856d76 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-10T19:13:39.349Z — rl-physics-debug
+
+RUNTIME PROOF SET on gen 1191/1192 (2026-12-10 19:00-19:10Z). All isolated runs on rl_arena, pinned generation.
+
+Damage (gen 1191, code_hash ee7715a5..., run 20261210_185750): rocket_freeplay_no_damage_v1 PASS. 0 impact.body_contact.applied, 0 server.damage.applied, 137 vehicle.attitude, 10 vehicle.state rows with throttle_input=1. First driven proof; gen1177 was never driven.
+
+Wall (gen 1191, run 20261210_185844): rocket_wall_climb_speed_v1 PASS on the client journal: 62 wall surface states, 16 wall_grounded, 13 vehicle.stick. 0 grounded wheels without a primary_in_reach ray. 13 wall_extra_reach and 7 wheel_sweep uses were recorded as evidence only and did not create grounded state. This is the R-RL-WHEEL-CONTACT-KIND-01 good event.
+
+Landing (gen 1191): rocket_landing_side_wheels_v1 PASS (run 20261210_185939) and rocket_landing_rear_wheels_v1 PASS (run 20261210_185955), each 6/6 assertions: wheel-first contact, settles on wheels, no vehicle.rest.edge, no penetration. The good front/side landing behavior is preserved.
+
+Overlay (gen 1192, code_hash cd0b09ed..., run 20261210_190711): rl_overlay_proof_v3 PASS; capture tick 327, screenshot logs/2026-12-10/20261210_190711/client-01/screenshots/327-rl-overlay-matched.png. Observed: Skyline shell inside the orange chassis wireframe, yellow wheel radius circles, cyan in-reach ray arrows with tips on the floor, and ray/lateral world labels. Pixel evidence: cyan 773, orange 791, magenta 164 on the 1024x768 frame. Matched journal: last vehicle.wheel.contact tick 60, all four wheels primary_in_reach, hit points z=0.0, max 0.46255/0.47055 m; car reaches rest at tick 74 (rest_pose wheels) with a 3.6 mm x displacement from the last query, inside the 0.01 m tolerance, and then sleeps. The renderer draws wheel.raySampleHitPoint verbatim, so the drawn tip equals the journaled hit_point with no recomputation.
+
+Overlay root-cause fix: debug-visuals-scene.cpp drawDebugStuff returned unless a legacy debug category was on, so flushDebugLines never ran and vehicle_wheels drew nothing even with dbgvis 1. It now also proceeds when vehiclePhysicsDebugEnabled(); gen 1192 published that one-TU fix.
+
+Positive control (OPEN): infinite_xxity_damage_v1 returned INCONCLUSIVE "host load path does not match pinned DLL" (primary-scope scenario cannot pin gen 1192); a targeted sandbox crate test (launch mode 3) returned BLOCKED "server stalled before active mode: tick 1200->1860 in 44.0s". The mode-scoped guard code path (vehiclePhysicsOnly=false for other modes; seated skip gated on it) is in place, but no non-vehicle body-contact damage run has yet executed. Next: add a run_scope=isolated body-contact scenario with a working non-vehicle launch profile, or run it manually on a healthy host.
+
+## Attempt
+
+### 2026-12-10T19:15:22.006Z — rl-physics-debug
+
+Source: build (build-request-56f6f86ee649:rejected)
+Hypothesis: build build-request-56f6f86ee649 reached rejected
+Result: fail
+Build: build-request-56f6f86ee649 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-10T19:15:22.450Z — rl-physics-debug
+
+Source: build (build-request-7349d9ce6581:rejected)
+Hypothesis: build build-request-7349d9ce6581 reached rejected
+Result: fail
+Build: build-request-7349d9ce6581 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:46.851Z — scientific-dev-audit
+
+Message: `msg-f8d4c13683eb` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:47.805Z — scientific-dev-audit
+
+Message: `msg-5d549dcd3b19` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:49.962Z — scientific-dev-audit
+
+Message: `msg-06183b154a31` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:51.255Z — scientific-dev-audit
+
+Message: `msg-8c3581e27ce3` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:52.531Z — scientific-dev-audit
+
+Message: `msg-27b2b4cc282d` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:54.124Z — scientific-dev-audit
+
+Message: `msg-4c3b7308ec2f` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T21:20:55.097Z — scientific-dev-audit
+
+Message: `msg-03abac4c7fe2` (question)
+
+Subject: Cross-agent ownership signal
+
+I found no live game processes, a published build e3382cd0 (source generation 20), and a pending batch; your activity reports implementation on this path. Do you have an upcoming shared-runtime/build need, or is a pinned isolated read-only rear-wheel scenario run against the published artifact safe to start? I will not edit your source.
+
+Sender: scientific-dev-audit
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.

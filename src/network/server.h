@@ -1453,10 +1453,26 @@ void handleShopRequest(SOCKET sock, const char* buffer, int bytes,
                        uint32_t tick, uint64_t& totalPacketsOut);
 // Session-only RPG drop/pickup. One copy moves between the session profile and
 // one physical world entity; pickup is server range-checked.
+// R-LUAU-ITEM-01: the same owner serves script-placed world items and
+// explicit pickup (interact/click); Ex reports the world instance id.
 bool serverRpgDropItem(uint32_t playerId, const std::string& itemId,
                        const glm::vec3& position, uint32_t tick, SOCKET sock,
                        std::unordered_map<uint32_t, ServerPlayer>& players,
                        uint64_t& totalPacketsOut);
+bool serverRpgDropItemEx(uint32_t playerId, const std::string& itemId,
+                         const glm::vec3& position, uint32_t tick, SOCKET sock,
+                         std::unordered_map<uint32_t, ServerPlayer>& players,
+                         uint64_t& totalPacketsOut,
+                         uint32_t& instanceIdOut);
+uint32_t serverRpgSpawnWorldItem(const std::string& itemId,
+                                 const glm::vec3& position,
+                                 const glm::vec3& velocity,
+                                 uint64_t lifetimeMs, uint32_t tick);
+bool serverRpgRemoveWorldItem(uint32_t instanceId, uint32_t tick);
+bool serverRpgPickupWorldItem(uint32_t playerId, uint32_t instanceId,
+                              uint32_t tick,
+                              std::unordered_map<uint32_t, ServerPlayer>& players,
+                              std::string& reason, std::string& itemIdOut);
 void serverRpgDropsTick(SOCKET sock,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
                         uint32_t tick, uint64_t& totalPacketsOut);

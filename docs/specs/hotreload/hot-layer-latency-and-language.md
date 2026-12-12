@@ -273,3 +273,22 @@ whole-game change set, hardware, cache state, and source counts must be
 regenerated before using them as acceptance evidence. The current warm no-op and
 changed-build behavior remains owned by
 [`../dev-loop/build-time-observability.md`](../dev-loop/build-time-observability.md).
+
+## Decision (2026-12-10) — Luau is the first behavior runtime
+
+Luau is selected as the first hot-behavior runtime for creator content and mode
+behavior (RPG first, then other modes). This does not select the long-term
+hot-layer language for every native behavior: the C#/C++ JIT/AngelScript/LuaJIT
+bake-off remains for changes that need native-speed hot paths. It does mean:
+
+- C++ keeps the mechanisms in the ownership matrix (loader, device/input,
+  transport, memory/threading, physics/collision solvers, persistence, logging).
+- Luau owns the behavior/policy/state machines for migrated modes.
+- The capability registry is the stable boundary; a later VM swap keeps names,
+  schemas, authority, failure, and proof events.
+- The 1 s many-file target is measured on Luau script edits (bytecode reload),
+  not by compiling C++ files.
+- A mode is migrated only when its decision logic is Luau and the native side is
+  an atomic mechanism; a wrapper-only path does not satisfy this decision.
+- The RPG capability map and migration order are
+  [`../../specs/mods/luau-rpg-capability-gap.md`](../../specs/mods/luau-rpg-capability-gap.md).

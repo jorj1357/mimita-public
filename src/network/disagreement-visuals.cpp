@@ -382,9 +382,18 @@ void spawnDisagreementEffect(const DisagreementEvent& event)
     const auto& cfg = gDisagreeConfig;
     // Uniform presentation: every disagreement uses the same small size,
     // lifetime, and dark-turquoise color. Only the text popup varies.
-    const glm::vec3 color = cfg.reasonColors.defaultColor;
-    const float radius = cfg.severity.smallRadius;
-    const float lifetime = cfg.severity.smallLifetime;
+    // The economy audit is the exception: red pulse, black smoke, loud cue.
+    const bool suspicious =
+        event.description.rfind("suspicious reward", 0) == 0;
+    glm::vec3 color = cfg.reasonColors.defaultColor;
+    float radius = cfg.severity.smallRadius;
+    float lifetime = cfg.severity.smallLifetime;
+    if (suspicious)
+    {
+        color = glm::vec3(1.0f, 0.0f, 0.0f);
+        radius = 2.2f;
+        lifetime = 1.0f;
+    }
     const glm::vec3 pos = event.position;
 
     // Sound
@@ -395,7 +404,13 @@ void spawnDisagreementEffect(const DisagreementEvent& event)
             ^ (unsigned int)(pos.y * 19349663)
             ^ (unsigned int)(pos.z * 83492791);
         float pitch = 1.0f + ((float)(h % 101) - 50.0f) / 1000.0f * s.pitchVariation;
-        playWorldSound(s.sample, pos, vol, pitch, s.range);
+        if (suspicious)
+        {
+            vol = 1.5f;
+            pitch = 0.45f;
+        }
+        playWorldSound(s.sample, pos, vol, pitch,
+                       suspicious ? 500.0f : s.range);
     }
 
     // Expanding sphere pulse
@@ -472,7 +487,22 @@ void spawnDisagreementEffect(const DisagreementEvent& event)
         unsigned int h = (unsigned int)(pos.x * 73856093)
             ^ (unsigned int)(pos.y * 19349663)
             ^ (unsigned int)(pos.z * 83492791);
-        const auto& pcfg = cfg.particles;
+        DisagreementParticleConfig pcfg = cfg.particles;
+        glm::vec3 particleColor = color;
+        if (suspicious)
+        {
+            // Black smoke that rises and dissipates over roughly one second.
+            particleColor = glm::vec3(0.02f, 0.02f, 0.02f);
+            pcfg.count = 16;
+            pcfg.minSpeed = 0.4f;
+            pcfg.maxSpeed = 1.6f;
+            pcfg.minLifetime = 0.7f;
+            pcfg.maxLifetime = 1.0f;
+            pcfg.startScale = 0.7f;
+            pcfg.endScale = 2.2f;
+            pcfg.alpha = 0.85f;
+            pcfg.gravity = -0.6f;
+        }
         for (int i = 0; i < std::max(pcfg.count, 0); ++i)
         {
             unsigned int si = h + (unsigned int)i * 769u;
@@ -487,7 +517,7 @@ void spawnDisagreementEffect(const DisagreementEvent& event)
             EffectPart e;
             e.position = pos;
             e.velocity = dir * speed;
-            e.color = color;
+            e.color = particleColor;
             e.maxLifetime = pcfg.minLifetime + ((float)((si * 211u) % 200) / 200.0f) * (pcfg.maxLifetime - pcfg.minLifetime);
             e.scale = pcfg.startScale;
             e.endScale = pcfg.endScale;

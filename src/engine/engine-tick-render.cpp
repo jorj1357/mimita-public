@@ -42,6 +42,9 @@
 #include "combat/weapon-rocket-launcher.h"
 #include "combat/weapon-registry.h"
 #include "combat/melee-client.h"
+#include "network/multiplayer-context.h"
+#include "physics/physical-entity.h"
+#include "audio/audio.h"
 #include "combat/melee-rules-config.h"
 #include "combat/death-system.h"
 #include "ragdoll/ragdoll-mode.h"
@@ -1186,6 +1189,29 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         }
     }
     { MIMITA_PERF_SCOPE("Rendering::Debug::Flush");
+      MimitaNet::MultiplayerContext* mp = ::mimita::game::mpContextPtr();
+      if (mp && mp->active && mp->holdCount > 0 && gpPlayer)
+      {
+          const glm::vec3 hand = gpPlayer->pos + glm::vec3(0.0f, 0.0f, 1.5f);
+          for (uint16_t i = 0; i < mp->holdCount; ++i)
+          {
+              const MimitaNet::HoldStateEntry& hold = mp->holdStates[i];
+              if (hold.state == 0)
+                  continue;
+              glm::vec3 target = hand;
+              if (hold.targetKind == MimitaNet::HOLD_TARGET_PART)
+              {
+                  if (PhysicalEntity* entity =
+                          PhysicalEntitySystem::instance().findByNetworkId(
+                              hold.targetId))
+                      target = glm::vec3(entity->transform[3]);
+              }
+              DebugVis::drawWeaponLine(camera, hand, target,
+                                       {1.0f, 1.0f, 1.0f, 0.9f});
+              if ((mp->tick % 30u) == 0u)
+                  playSoundAt("world_impact", target, 0.08f);
+          }
+      }
       DebugVis::flushTris(camera);
       DebugVis::flushWeaponLines(camera); }
     }

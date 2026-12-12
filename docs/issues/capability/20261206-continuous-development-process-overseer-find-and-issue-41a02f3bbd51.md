@@ -168,3 +168,65 @@ Follow-up to the user’s request in ctx-ab7bfd12f951: dashboard should make it 
 ### 2026-12-06T19:34:56.791Z — agent-mimita-overseer
 
 Recurring actionable-noise finding: a coordination issue-list snapshot returned 810 issues, of which 434 share the exact title prefix "Wait over budget:" (399 in_review, 34 new, 1 assigned). This is direct list evidence, not proof each is semantically identical. Repeated occurrence records retain useful wait IDs, but hundreds of same-template tickets bury novel causes. Proposal: keep immutable per-occurrence evidence/wake IDs, roll the repeating class into one parent with an occurrence index and novelty grouping (stage, reason, build phase, cause), and create a separate issue only for a new cause or failed acceptance; measure duplicate ticket count and time-to-owner/action before/after. Preserve dedupe/idempotency.
+
+## User context
+
+### 2026-12-10T21:31:05.163Z — scientific-dev-audit
+
+<!-- user-context:ctx-e284bce1e2f3 -->
+Context: `ctx-e284bce1e2f3`
+Source reference: `codex-workmode:2026-12-10:scientific-development-process-audit`
+
+> # MiMITA — Scientific Development Process Audit
+> 
+> Audit the development operation from December 4–10, 2026.
+> 
+> Use the existing shared agent brain, original creator requests, Git history, issue tracker, build telemetry, scenario definitions, runtime journals and proof records.
+> 
+> Do not assume missing records exist.
+> 
+> ## Determine
+> 
+> - What the creator requested.
+> - How agents interpreted those requests.
+> - Which external references agents researched.
+> - Which hypotheses agents investigated.
+> - Which controlled experiments were executed.
+> - What each experiment expected and measured.
+> - Which implementation changes were causally justified.
+> - Which changes were verified.
+> - Which problems the creator repeatedly reported.
+> - How much time was spent compiling, investigating, implementing and verifying.
+> 
+> ## Measure
+> 
+> - Request-to-verified-result time.
+> - Human interventions per issue.
+> - Repeated mentions per issue.
+> - Build attempts per successful correction.
+> - Percentage of issues with reproducible scenarios.
+> - Percentage with confirmed causal evidence.
+> - Percentage with durable regression tests.
+> - Actual headless simulation throughput.
+> 
+> Identify missing telemetry that prevents answering these questions.
+> 
+> ## First scientific experiment
+> 
+> Use the RocketGPU full-state suite, catSim, RocketSim and existing MiMITA physics to investigate rear-wheel landing behavior.
+> 
+> Establish a reproducible reference scenario, execute the production simulation independently, compare every physics tick and identify the first meaningful divergence.
+> 
+> Do not correct simulated positions from reference data during continuous prediction.
+> 
+> Reuse existing scenario, TAS, event, hot-reload and coordination infrastructure.
+> 
+> Run headless, without real-time waiting, wherever practical. Benchmark parallel execution.
+> 
+> The objective is to demonstrate an improvement to actual development efficiency and gameplay correctness, not merely add another specification or dashboard.
+
+## Agent suggestion
+
+### 2026-12-10T21:40:48.271Z — scientific-dev-audit
+
+Audit result (2026-12-10; report docs/audits/2026-12-04-to-10-scientific-development-process-audit.md): issue/task/build/evidence joins are insufficient for representative request-to-verified latency, intervention counts, attempts per correction, scenario coverage, causal-evidence coverage, regression coverage, and work-phase time. Brain has 969 user-source contexts in Dec 4–10, 264 linked (27.2%) and 705 unlinked; 73 user-source issues; 258 build requests; 759 issue attempts (479 unknown); 699 work sessions, but all 700 work-phase rows are named received. Proposal: instrument immutable request/task/correction IDs and lifecycle events across hypothesis, scenario, run, build, proof, and human decision, and close work phases on event transitions. Build estimates and published statuses are not measured correction time.

@@ -223,6 +223,25 @@ edge-derived impact damage, and the camera hit-flinch are specified in
 [`gravity-gun-and-materials.md`](gravity-gun-and-materials.md). That document is
 DRAFT and separate from the current Rocket League physics proof.
 
+## Actor carry and mutual carry (2026-12-10 review)
+
+- One grabbable contract resolves target kind + stable id: part, actor (player
+  or NPC root), ragdoll body/part, dead actor, actor part, projectile/tool when
+  it is a physical entity.
+- `actor.grab`/`actor.release` extend the same spring/hold model; standing
+  actors are pulled by a force servo (no teleport), ragdolls by their existing
+  body-part constraints. The held actor's locomotion input is suppressed or
+  blended while held.
+- **Arcade mode 1**: holds compose; two ragdolled actors grabbing each other may
+  lift/fly. **Realistic mode 2**: no self-lift; holds break under counter-force.
+  This is one mode config, not a second physics path.
+- Release on input, break force, death/despawn, range, line-of-sight loss, or
+  mode rule. Good events: `actor.grabbed`, `actor.hold`, `actor.released`,
+  `actor.hold.lost`. Bad: `actor.hold.teleport`, `actor.hold.desync`,
+  `actor.input.stuck`.
+- Full contract and acceptance:
+  [`physics-playground-phase-review.md`](physics-playground-phase-review.md).
+
 ## Vehicles and arena balls use this owner (2026-11-03)
 
 Vehicles and the Vehicle Arena ball are assemblies of the same shared

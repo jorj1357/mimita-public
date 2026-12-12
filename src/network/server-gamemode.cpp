@@ -24,6 +24,7 @@
 #include <cstring>
 #include <random>
 
+#include "luau/luau-script-host.h"
 #include "network/packets.h"
 #include "network/server.h"
 #include "entities/actor-body.h"
@@ -181,8 +182,69 @@ bool migrateServerGamemodeBlock(void* oldBlock, std::uint32_t oldSize,
 }
 }  // namespace
 
-ServerGamemodeState& serverGamemodeState()
+// R-STATE-LAYOUT-ABI-01: the one definition. Its template arguments are this
+// unit's sizeof/offsetof, so any object compiled against a different
+// ServerGamemodeState layout references an undefined symbol at link time.
+const ServerGamemodeStateLayout<
+    sizeof(ServerGamemodeState),
+    kServerGamemodeStateMatchModeOffset>
+    kServerGamemodeStateLayoutSignature{};
+
+namespace {
+// A caller whose layout differs must never read the resident block: those
+// offsets belong to another version of the struct and return arbitrary bytes
+// (the 0x0 crash above). It gets a bounded local instance plus one visible
+// event per distinct caller layout. The instance is always constructed with
+// the owner layout and padded, so a stale (smaller) layout still reads inside
+// live, initialized members instead of unmapped memory.
+ServerGamemodeState& serverGamemodeLayoutFallback(
+    std::uint32_t callerStructSize, std::uint32_t callerMatchModeOffset,
+    const char* callerFile)
 {
+    struct FallbackStorage
+    {
+        alignas(ServerGamemodeState)
+            unsigned char bytes[sizeof(ServerGamemodeState) + 4096];
+    };
+    static FallbackStorage storage;
+    static ServerGamemodeState* fallback =
+        new (storage.bytes) ServerGamemodeState();
+    static std::uint32_t reportedSize = 0;
+    static std::uint32_t reportedOffset = 0;
+    if (reportedSize != callerStructSize ||
+        reportedOffset != callerMatchModeOffset)
+    {
+        reportedSize = callerStructSize;
+        reportedOffset = callerMatchModeOffset;
+        ::StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "game.state.layout-mismatch", "server-gamemode",
+            "translation unit built against a different ServerGamemodeState "
+            "layout; using a local instance instead of the resident block", 0,
+            nlohmann::json{
+                {"owner_struct_size", sizeof(ServerGamemodeState)},
+                {"caller_struct_size", callerStructSize},
+                {"owner_matchmode_offset",
+                 kServerGamemodeStateMatchModeOffset},
+                {"caller_matchmode_offset", callerMatchModeOffset},
+                {"caller_file", callerFile ? callerFile : ""},
+                {"schema", kServerGamemodeSchemaVersion}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    return *fallback;
+}
+}  // namespace
+
+ServerGamemodeState& resolveServerGamemodeState(
+    std::uint32_t callerStructSize, std::uint32_t callerMatchModeOffset,
+    const char* callerFile)
+{
+    if (callerStructSize != sizeof(ServerGamemodeState) ||
+        callerMatchModeOffset != kServerGamemodeStateMatchModeOffset)
+    {
+        return serverGamemodeLayoutFallback(
+            callerStructSize, callerMatchModeOffset, callerFile);
+    }
     bool created = false;
     void* object = mimita::game::ensureResidentObjectMigrating(
         mimita::host::StateObjectId::ServerGamemode,
@@ -3268,6 +3330,138 @@ void serverBroadcastMapConfigSnapshot(
         // authoritative geometry so their next life cannot predict through old
         // collision. The send helper excludes the host/local editor.
         serverSendMapConfigSnapshotToPlayer(sock, kv.second, totalPacketsOut);
+    }
+}
+
+// R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01 sender. Mirrors the map-config
+// chunking/reliable-queue pattern above; payloads are canonical JSON from
+// the Luau host snapshot caches.
+void serverSendLuauSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
+                                    uint8_t snapshotKind,
+                                    const std::string& jsonText,
+                                    uint64_t revision, uint32_t tick,
+                                    uint64_t& totalPacketsOut)
+{
+    // NOTE: unlike the map-config sender above, the host player is NOT
+    // excluded here. In a dedicated-server pair the first joiner carries
+    // isHost yet owns no local project; the integrated-host case is guarded
+    // client-side (applyRemoteClientProject host-local check).
+    if (jsonText.empty())
+        return;
+    if (jsonText.size() > LUAU_SNAPSHOT_MAX_BYTES) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "luau.snapshot.rejected",
+            snapshotKind == LUAU_SNAPSHOT_KIND_CLIENT_PROJECT
+                ? "client_project"
+                : "interactions",
+            "luau snapshot exceeds the reliable snapshot budget", tick,
+            nlohmann::json{{"kind", static_cast<int>(snapshotKind)},
+                           {"bytes", jsonText.size()},
+                           {"max_bytes", LUAU_SNAPSHOT_MAX_BYTES},
+                           {"player", player.id}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+    const uint64_t contentHash = mapConfigContentHash(jsonText);
+    uint32_t chunks = 0;
+    uint32_t queued = 0;
+    for (uint32_t offset = 0; offset < (uint32_t)jsonText.size();
+         offset += LUAU_SNAPSHOT_CHUNK_BYTES) {
+        const uint32_t chunkBytes = std::min<uint32_t>(
+            LUAU_SNAPSHOT_CHUNK_BYTES, (uint32_t)jsonText.size() - offset);
+        LuauSnapshotPacket packet{};
+        packet.header.type = PACKET_LUAU_SNAPSHOT;
+        packet.header.tick = tick;
+        packet.header.playerId = player.id;
+        packet.header.transformEpoch = player.transformEpoch;
+        packet.eventId = nextReliableGameplayEventId();
+        packet.snapshotKind = snapshotKind;
+        packet.revision = revision;
+        packet.contentHash = contentHash;
+        packet.totalBytes = (uint32_t)jsonText.size();
+        packet.offset = offset;
+        packet.chunkBytes = (uint16_t)chunkBytes;
+        std::memcpy(packet.data, jsonText.data() + offset, chunkBytes);
+        const size_t packetBytes =
+            offsetof(LuauSnapshotPacket, data) + chunkBytes;
+        const auto result = queueReliableGameplayEventToPlayer(
+            sock, player, &packet, packetBytes, packet.eventId,
+            reliableGameplayEventSessionForPlayer(player), totalPacketsOut);
+        ++chunks;
+        if (result == ReliableGameplayEventQueueResult::Queued)
+            ++queued;
+        else
+            break;
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "luau.snapshot.sent",
+        snapshotKind == LUAU_SNAPSHOT_KIND_CLIENT_PROJECT
+            ? "client_project"
+            : "interactions",
+        "luau snapshot queued", tick,
+        nlohmann::json{{"kind", static_cast<int>(snapshotKind)},
+                       {"player", player.id},
+                       {"revision", revision},
+                       {"content_hash", contentHash},
+                       {"bytes", jsonText.size()},
+                       {"chunks", chunks},
+                       {"queued", queued}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void serverSendLuauClientProjectToPlayer(SOCKET sock, ServerPlayer& player,
+                                         uint32_t tick,
+                                         uint64_t& totalPacketsOut)
+{
+    std::string jsonText;
+    std::string revisionText;
+    if (!LuauScriptHost::clientProjectSnapshot(jsonText, revisionText))
+        return;
+    const uint64_t revision = mapConfigContentHash(revisionText);
+    serverSendLuauSnapshotToPlayer(
+        sock, player, LUAU_SNAPSHOT_KIND_CLIENT_PROJECT, jsonText, revision,
+        tick, totalPacketsOut);
+}
+
+void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
+                                        uint32_t tick,
+                                        uint64_t& totalPacketsOut)
+{
+    std::string jsonText;
+    std::uint64_t revision = 0;
+    if (!LuauScriptHost::interactionsSnapshot(jsonText, revision))
+        return;
+    serverSendLuauSnapshotToPlayer(sock, player,
+                                   LUAU_SNAPSHOT_KIND_INTERACTIONS, jsonText,
+                                   revision, tick, totalPacketsOut);
+}
+
+// Called from the publish phase every tick: broadcast snapshot changes the
+// Luau host marked dirty (script reload, interaction add, project edit).
+void serverTickLuauSnapshots(
+    SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
+    uint32_t tick, uint64_t& totalPacketsOut)
+{
+    std::string jsonText;
+    std::string revisionText;
+    if (LuauScriptHost::takeClientProjectChanged(jsonText, revisionText))
+    {
+        const uint64_t revision = mapConfigContentHash(revisionText);
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, LUAU_SNAPSHOT_KIND_CLIENT_PROJECT, jsonText,
+                revision, tick, totalPacketsOut);
+    }
+    std::uint64_t interactionsRevision = 0;
+    if (LuauScriptHost::takeInteractionsChanged(jsonText,
+                                                interactionsRevision))
+    {
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, LUAU_SNAPSHOT_KIND_INTERACTIONS, jsonText,
+                interactionsRevision, tick, totalPacketsOut);
     }
 }
 
@@ -12922,6 +13116,59 @@ void serverRecordNpcDamageContribution(uint32_t victimNpcId,
     share.byPlayer[attackerPlayerId] += damage;
 }
 
+// Read-only reward-ledger view for Luau `reward.get_share`.
+ServerNpcRewardShareView serverNpcRewardShare(uint32_t victimNpcId,
+                                              uint32_t playerId)
+{
+    ServerNpcRewardShareView view;
+    if (victimNpcId == 0 || playerId == 0)
+        return view;
+    ServerGamemodeState& d = serverGamemodeState();
+    const auto found = d.npcDamageShare.find(victimNpcId);
+    if (found == d.npcDamageShare.end())
+        return view;
+    view.found = true;
+    view.paid = found->second.paid;
+    for (const auto& entry : found->second.byPlayer)
+        view.totalDamage += entry.second;
+    const auto share = found->second.byPlayer.find(playerId);
+    if (share != found->second.byPlayer.end())
+        view.damage = share->second;
+    return view;
+}
+
+// Drain the bounded `reward.on_kill` feed for the script host.
+std::vector<ServerGamemodeState::KillRewardRecord>
+serverTakeKillRewardRecords()
+{
+    ServerGamemodeState& d = serverGamemodeState();
+    std::vector<ServerGamemodeState::KillRewardRecord> out;
+    out.swap(d.pendingKillRewards);
+    return out;
+}
+
+// Record/drain the bounded `combat.on_hit` feed for the script host.
+void serverRecordConfirmedHit(const ServerGamemodeState::ConfirmedHitRecord& hit)
+{
+    if (!hit.attackerId && !hit.victimId)
+        return;
+    ServerGamemodeState& d = serverGamemodeState();
+    d.pendingConfirmedHits.push_back(hit);
+    constexpr std::size_t kMaxPendingConfirmedHits = 128;
+    while (d.pendingConfirmedHits.size() > kMaxPendingConfirmedHits)
+        d.pendingConfirmedHits.pop_front();
+}
+
+std::vector<ServerGamemodeState::ConfirmedHitRecord>
+serverTakeConfirmedHits()
+{
+    ServerGamemodeState& d = serverGamemodeState();
+    std::vector<ServerGamemodeState::ConfirmedHitRecord> out(
+        d.pendingConfirmedHits.begin(), d.pendingConfirmedHits.end());
+    d.pendingConfirmedHits.clear();
+    return out;
+}
+
 // R-UPGRADE-EXPLOSIVE-01: authored radial blast for one accepted pellet hit.
 void serverApplyExplosiveShotgunBlast(
     uint32_t ownerPlayerId, const glm::vec3& point,
@@ -13112,6 +13359,30 @@ void serverGamemodeRecordKill(
     if (duplicateReward) {
         rewardGold = 0;
         rewardXp = 0;
+        // R-REWARD-SHARE-01 audit: a second kill for one victim life is a
+        // reward-chain anomaly. Hold the reward, log it, and show the
+        // server-owned alert to every client (rate-limited per victim).
+        static std::unordered_map<uint32_t, uint32_t> lastAuditAlertTick;
+        const auto lastIt = lastAuditAlertTick.find(victimId);
+        const bool alertDue = lastIt == lastAuditAlertTick.end() ||
+            tick - lastIt->second >= 60;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Errors,
+            "rpg.reward.audit.failed", std::to_string(victimId),
+            "reward chain anomaly: duplicate kill for one victim life", tick,
+            {{"victim", victimId}, {"victim_type", victimEntityType},
+             {"killer", killerId}, {"killer_type", killerEntityType},
+             {"reward_gold", rewardGold}, {"reward_xp", rewardXp},
+             {"alert_broadcast", alertDue}});
+        if (alertDue) {
+            lastAuditAlertTick[victimId] = tick;
+            sendDisagreementToAll(
+                sock, players, DISAGREEMENT_INVALID_STATE,
+                nextReliableGameplayEventId(), 0, killerId, victimId,
+                victimPos, glm::vec3(0.0f),
+                "suspicious reward: duplicate kill", tick, totalPacketsOut,
+                nullptr);
+        }
     } else if (contributors.empty() && killerIsPlayer && killerId != victimId) {
         contributors.push_back({killerId, 1});
         totalDamage = 1;
@@ -13188,6 +13459,31 @@ void serverGamemodeRecordKill(
         "[KILL EVENT] killer=%s kind=%u victim=%s kind=%u weapon=\"%s\" tick=%u event=%u\n",
         killerName.c_str(), (unsigned)killerEntityType, victimName.c_str(),
         (unsigned)victimEntityType, weaponDisplayName.c_str(), tick, killPkt.eventId);
+
+    // Luau `reward.on_kill` feed. One record per authoritative kill decision,
+    // drained by the script host on its next server tick. Bounded so a missing
+    // consumer cannot grow memory.
+    {
+        ServerGamemodeState& rewardFeed = serverGamemodeState();
+        ServerGamemodeState::KillRewardRecord record;
+        record.victimId = victimId;
+        record.victimType = victimEntityType;
+        record.killerId = killerId;
+        record.killerType = killerEntityType;
+        record.killEventId = killPkt.eventId;
+        record.totalDamage = totalDamage;
+        record.rewardGold = rewardGold;
+        record.rewardXp = rewardXp;
+        record.duplicate = duplicateReward;
+        record.awarded = rewardAwarded;
+        record.shareCount = static_cast<uint32_t>(shares.size());
+        record.tick = tick;
+        rewardFeed.pendingKillRewards.push_back(record);
+        constexpr std::size_t kMaxPendingKillRewards = 64;
+        if (rewardFeed.pendingKillRewards.size() > kMaxPendingKillRewards)
+            rewardFeed.pendingKillRewards.erase(
+                rewardFeed.pendingKillRewards.begin());
+    }
 
     // R-REWARD-SHARE-01: one reliable reward packet per contributor. Each
     // client applies exactly its own share once and saves. The broadcast kill

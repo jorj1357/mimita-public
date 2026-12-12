@@ -104,6 +104,34 @@ used to keep production join, reconnect, ICE negotiation/listener, room,
 snapshot, or session policy resident. If a tool path becomes normal gameplay,
 it requires a new owner and hotness proof.
 
+## Resident layout signature (2026-12-10) — rule `R-STATE-LAYOUT-ABI-01`
+
+A resident C++ state record (host-allocated, every generation owns its layout)
+must publish a layout signature that the *calling* translation unit computes
+from its own `sizeof` and critical-member `offsetof`. One definition, carrying
+the owner's numbers, lives in the owner source; every unit that reaches the
+record through the accessor odr-uses it. Rules:
+
+- A generation that links objects built against different layouts of the same
+  resident record must fail to link. Silent mixing is not acceptable.
+- The accessor also passes this unit's size and member offset at runtime. On a
+  mismatch the owner must emit `game.state.layout-mismatch` with owner/caller
+  size and offset plus the caller file, and must not hand out the resident
+  block. It may serve a bounded local instance so the mismatch is observable
+  rather than fatal.
+- Good events: `game.state.layout-mismatch` absent from a normal run; the
+  accessor's members read the values the owner wrote.
+- Bad events: any `game.state.layout-mismatch`, `game.state.schema-mismatch`,
+  or a crash inside a string/container copy reached from a resident read.
+
+Regression: run 20261210_223230 proved the failure mode. Generation-1192 linked
+a `server-packets.o` built before `ServerGamemodeState` gained
+`pendingKillRewards`/`pendingConfirmedHits`; it read `matchMode` 0x68 bytes
+early, over the empty `std::vector<KillRewardRecord>`, and a json string copy
+read address 0x0 four times. Scenario
+`server_equip_intent_layout_guard_v1` must show `weapon.equip.accepted` with no
+`process.crash` and no layout/schema mismatch.
+
 ## Related documents
 
 - [Hot reload specification](hotreload.md)

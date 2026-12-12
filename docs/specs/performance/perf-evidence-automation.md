@@ -2,7 +2,8 @@
 
 Status: **ACTIVE (2026-12-02)**. Owner: performance evidence. Companions:
 [performance.md](performance.md), [culling-and-work-avoidance.md](culling-and-work-avoidance.md),
-`docs/specs/dev-loop/dev-loop.md`.
+`docs/specs/dev-loop/dev-loop.md`, and the DRAFT
+[repository source-level attribution contract](repo-source-attribution.md).
 
 ## Purpose
 

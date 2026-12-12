@@ -57,6 +57,9 @@ struct LaunchOptions
     // only after the connection/world readiness gate and executes them on the
     // normal client thread.
     std::string agentCommandFile;
+    // R-LUAU-REMOTE-01: --luau-project <id> pins the server's Luau project
+    // at startup (hosted world); empty = no pin (terminal luau_project).
+    std::string luauProject;
 };
 
 LaunchOptions parseLaunchOptions(int argc, char** argv);

@@ -170,8 +170,10 @@
 "spread": 0.0,
 "square_spread": null,
 "uses_physics_projectile": false,
-"victim_knockback": null,
-"victim_knockback_per_damage": null,
+// "victim_knockback": null,
+"victim_knockback": 0.0,
+// "victim_knockback_per_damage": null,
+"victim_knockback_per_damage": 0.1,
 "victim_knockback_vertical_fraction": null,
 "viewmodel": {
     "enabled": true,

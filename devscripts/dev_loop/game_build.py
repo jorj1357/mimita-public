@@ -987,6 +987,41 @@ def _env_float(name: str, default: float) -> float:
         return float(default)
 
 
+def _utc_seconds_between(earlier: object, later: object) -> float | None:
+    """Wall-clock seconds between two ISO-8601 UTC strings, or None."""
+    if not isinstance(earlier, str) or not isinstance(later, str):
+        return None
+    try:
+        a = datetime.fromisoformat(earlier.replace("Z", "+00:00"))
+        b = datetime.fromisoformat(later.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return round(max(0.0, (b - a).total_seconds()), 3)
+
+
+def _end_to_end_timing(summary: dict) -> dict:
+    """Seal -> build start -> published, using the request lifecycle rows."""
+    lifecycle = summary.get("request_lifecycle")
+    lifecycle = lifecycle if isinstance(lifecycle, list) else []
+    requested = [row.get("requested_utc") for row in lifecycle
+                 if isinstance(row, dict) and row.get("requested_utc")]
+    seal_utc = min(requested) if requested else None
+    start_utc = summary.get("started_utc")
+    published_utc = (summary.get("ready_utc")
+                     if summary.get("success") and not summary.get("no_op")
+                     else None)
+    return {
+        "seal_utc": seal_utc,
+        "build_start_utc": start_utc,
+        "published_utc": published_utc,
+        "seal_to_start_seconds": _utc_seconds_between(seal_utc, start_utc),
+        "start_to_published_seconds": _utc_seconds_between(start_utc,
+                                                           published_utc),
+        "seal_to_published_seconds": _utc_seconds_between(seal_utc,
+                                                          published_utc),
+    }
+
+
 def _attempt_timeline_metrics(timing_path: Path, attempt_id: str) -> dict:
     """Recover typed partial metrics from this attempt's append-only timeline."""
     rows = []
@@ -1390,11 +1425,12 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     attempt_id = attempt_id or f"game-dll-{uuid.uuid4().hex[:16]}"
     attempt_started = time.monotonic()
     attempt_started_utc = _utc_now()
-    # Bound all driver phases together, not only the worker subprocess. This
-    # guarantees a terminal result before the user's 19-minute failure limit.
+    # Bound all driver phases together, not only the worker subprocess. The
+    # host needs a full hour for a cold whole-DLL build; 18 minutes timed out
+    # valid four-file changes (2026-12-10, issue-f671d8d149fd).
     attempt_timeout = min(
-        18 * 60.0,
-        max(1.0, _env_float("MIMITA_GAME_ATTEMPT_TIMEOUT", 18 * 60.0)))
+        60 * 60.0,
+        max(1.0, _env_float("MIMITA_GAME_ATTEMPT_TIMEOUT", 60 * 60.0)))
     timing_path = root / ".dev" / "build-timings" / f"{attempt_id}.jsonl"
     summary_path = root / ".dev" / "build-timings" / f"{attempt_id}.json"
     last_attempt_path = root / "build" / "game" / "last-attempt.json"
@@ -2353,6 +2389,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             driver_file_events, key=lambda item: float(item.get("duration_ms") or 0),
             reverse=True)[:10],
     }
+    summary["end_to_end"] = _end_to_end_timing(summary)
     _write_json(summary_path, summary)
     progress["status"] = "no_op" if no_op else ("published" if success else "failed")
     progress["phase"] = "done" if success else "failed"

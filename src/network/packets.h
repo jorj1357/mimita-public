@@ -24,6 +24,7 @@
 #include "network/schema/packet-input.h"
 #include "network/schema/packet-chat.h"
 #include "network/schema/packet-avatar.h"
+#include "network/schema/packet-luau.h"
 
 namespace MimitaNet {
 
@@ -183,6 +184,16 @@ enum PacketType : uint8_t
     // The server owns the purchase decision and the accepted profile revision.
     PACKET_SHOP_REQUEST = 87,
     PACKET_SHOP_RESULT = 88,
+    // ── Physics playground presentation (server → clients) ────────────
+    // Hold state for the gravity gun (beam/hum) and one bounded impact-sound
+    // event. Presentation only; the server owns the hold and the damage.
+    PACKET_HOLD_STATE = 89,
+    PACKET_IMPACT_SOUND = 90,
+    // ── Luau snapshot distribution (server -> clients) ────────────────
+    // Chunked reliable JSON snapshots: kind 1 = client-context project
+    // scripts, kind 2 = script interaction targets. Presentation only;
+    // the server owns activation and every server-context script.
+    PACKET_LUAU_SNAPSHOT = 91,
 };
 
 constexpr int MAX_VIP_STYLE_COLORS = 32;

@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -35,6 +36,28 @@ inline constexpr std::uint32_t kServerGamemodeSchemaVersion = 1u;
 #include "gamemode/payload-runtime.h"
 
 namespace MimitaNet {
+
+// R-STATE-LAYOUT-ABI-01: resident-object layout signature.
+//
+// ServerGamemodeState lives in a host-owned resident block: the host allocates
+// it once and every translation unit of the current generation reads it through
+// serverGamemodeState(). If one generation links objects built against two
+// different versions of this header, a member read lands at the wrong offset.
+// That happened on 2026-12-10 (run 20261210_223230): a stale server-packets.o
+// read matchMode 0x68 bytes early, straight over the empty
+// std::vector<KillRewardRecord>, and the json log copied {data=nullptr,size=0}
+// as a std::string -> ACCESS_VIOLATION reading 0x0, four times, on the first
+// equip intent after spawn.
+//
+// This template is parameterised by the *calling* unit's sizeof/offsetof, so a
+// mixed-layout DLL fails to link instead of shipping, and the accessor below
+// reports the mismatch at runtime.
+template <std::size_t StructSize, std::size_t MatchModeOffset>
+struct ServerGamemodeStateLayout
+{
+    static constexpr std::size_t structSize = StructSize;
+    static constexpr std::size_t matchModeOffset = MatchModeOffset;
+};
 
 enum class ServerMode { Sandbox, Duel, TeamDeathmatch, FreeForAll };
 
@@ -183,6 +206,47 @@ struct ServerGamemodeState
         std::unordered_map<uint32_t, int64_t> byPlayer;
     };
     std::unordered_map<uint32_t, NpcDamageShare> npcDamageShare;
+
+    // Luau `reward.on_kill` feed: one record per authoritative kill decision.
+    // The script host drains it each tick; bounded so a missing consumer cannot
+    // grow memory. This is a read-only projection of the reward owner's
+    // decision, not a second reward state.
+    struct KillRewardRecord
+    {
+        uint32_t victimId = 0;
+        uint8_t victimType = 0;
+        uint32_t killerId = 0;
+        uint8_t killerType = 0;
+        uint64_t killEventId = 0;
+        int64_t totalDamage = 0;
+        int32_t rewardGold = 0;
+        int32_t rewardXp = 0;
+        bool duplicate = false;
+        bool awarded = false;
+        uint32_t shareCount = 0;
+        uint32_t tick = 0;
+    };
+    std::vector<KillRewardRecord> pendingKillRewards;
+
+    // Luau `combat.on_hit` feed: one record per server-confirmed damage result.
+    // Presentation-only projection; damage authority stays in the damage owner.
+    struct ConfirmedHitRecord
+    {
+        uint32_t attackerId = 0;
+        uint8_t attackerType = 0;
+        uint32_t victimId = 0;
+        uint8_t victimType = 0;
+        int32_t damage = 0;
+        int32_t healthBefore = 0;
+        int32_t healthAfter = 0;
+        bool killed = false;
+        uint8_t bodyPart = 0;
+        float hitX = 0.0f;
+        float hitY = 0.0f;
+        float hitZ = 0.0f;
+        uint32_t tick = 0;
+    };
+    std::deque<ConfirmedHitRecord> pendingConfirmedHits;
 
     // ── FFA/TDM match mode fields ──────────────────────────────────
     // Match mode: "duel", "ffa", "tdm"
@@ -513,7 +577,42 @@ struct ServerGamemodeState
 };
 
 // Singleton gamemode state for the current server process.
-ServerGamemodeState& serverGamemodeState();
+//
+// The single definition of this signature lives in server-gamemode.cpp and
+// carries the owner's numbers. Every unit that calls serverGamemodeState()
+// odr-uses the symbol with its own numbers, so objects compiled against
+// different layouts cannot be linked into one generation.
+//
+// offsetof on a type with non-trivial members is conditionally supported (it is
+// exact here for every supported toolchain), so the one use is local to this
+// constant and the diagnostic is silenced once instead of in 38 dependents.
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+inline constexpr std::size_t kServerGamemodeStateMatchModeOffset =
+    offsetof(ServerGamemodeState, matchMode);
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+extern const ServerGamemodeStateLayout<
+    sizeof(ServerGamemodeState),
+    kServerGamemodeStateMatchModeOffset>
+    kServerGamemodeStateLayoutSignature;
+
+ServerGamemodeState& resolveServerGamemodeState(
+    std::uint32_t callerStructSize, std::uint32_t callerMatchModeOffset,
+    const char* callerFile);
+
+inline ServerGamemodeState& serverGamemodeState()
+{
+    (void)&kServerGamemodeStateLayoutSignature;
+    return resolveServerGamemodeState(
+        static_cast<std::uint32_t>(sizeof(ServerGamemodeState)),
+        static_cast<std::uint32_t>(kServerGamemodeStateMatchModeOffset),
+        __FILE__);
+}
 
 // ── Payload NPC observation telemetry (npc-behavior §19,
 // R-NPC-TELEMETRY-02/03). Read-only helpers so the batched npc.window writer in
@@ -621,6 +720,24 @@ void serverBroadcastMapConfigSnapshot(
 void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
                                          uint64_t& totalPacketsOut);
 
+// R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01: chunked reliable Luau snapshots
+// (PACKET_LUAU_SNAPSHOT). The host client keeps local project authority
+// and is excluded, mirroring the map-config sender above.
+void serverSendLuauSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
+                                    uint8_t snapshotKind,
+                                    const std::string& json,
+                                    uint64_t revision, uint32_t tick,
+                                    uint64_t& totalPacketsOut);
+void serverSendLuauClientProjectToPlayer(SOCKET sock, ServerPlayer& player,
+                                         uint32_t tick,
+                                         uint64_t& totalPacketsOut);
+void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
+                                        uint32_t tick,
+                                        uint64_t& totalPacketsOut);
+void serverTickLuauSnapshots(
+    SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
+    uint32_t tick, uint64_t& totalPacketsOut);
+
 // Called every server tick while the server runs a managed gamemode.
 // `npcs`/`npcSystem`/`npcIdsAlive` let the engine drop the practice NPC(s)
 // the moment the real duel starts (both players active).
@@ -641,6 +758,29 @@ void serverRecordNpcDamageContribution(uint32_t victimNpcId,
                                        uint32_t victimTransformEpoch,
                                        uint32_t attackerPlayerId,
                                        int64_t damage);
+
+// Read-only reward-ledger view for the Luau `reward.get_share` capability.
+// The ledger itself stays owned by this file; a script cannot change it.
+struct ServerNpcRewardShareView
+{
+    bool found = false;        // a ledger entry exists for this victim life
+    bool paid = false;         // the reward for this victim life was decided
+    int64_t damage = 0;        // this player's confirmed damage
+    int64_t totalDamage = 0;   // all confirmed player damage on this victim
+};
+ServerNpcRewardShareView serverNpcRewardShare(uint32_t victimNpcId,
+                                              uint32_t playerId);
+
+// Drain the bounded `reward.on_kill` feed. Returns the records recorded since
+// the previous drain and clears the queue.
+std::vector<ServerGamemodeState::KillRewardRecord>
+serverTakeKillRewardRecords();
+
+// Record/drain the bounded `combat.on_hit` feed. The damage owner calls the
+// recorder; the script host drains it on the next server tick.
+void serverRecordConfirmedHit(const ServerGamemodeState::ConfirmedHitRecord& hit);
+std::vector<ServerGamemodeState::ConfirmedHitRecord>
+serverTakeConfirmedHits();
 
 // R-UPGRADE-EXPLOSIVE-01: apply the authored explosive-shotgun radial blast at
 // an accepted pellet impact. The helper resolves upgrade ownership from the

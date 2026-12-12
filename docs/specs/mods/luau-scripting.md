@@ -640,6 +640,18 @@ above. It does not reduce the target.
   `since_reload_ms` on the first behavior event after activation is
   activation-to-first-effect. Both are reported with run, generation, and
   source hash.
+- **Capability growth for the RPG proof.** The first generic capabilities are
+  `profile.get/save/load` (read/queue the existing store), `profile.grant`
+  (audited reward grant), `reward.on_kill`/`get_share`, `shop.offers`/`purchase`,
+  `combat.on_hit`, `effect.spawn`, `ui.damage_number`, `camera.shake`,
+  `actor.spawn/remove/heal`, `npc.set_behavior`/`set_loadout`,
+  `interaction.add`/`on_activate`, `trigger.add`/`on_touch`/`on_leave`,
+  `environment.set`, and `world.set_spawn`/`return_to_spawn`. Each is declared
+  once in `config/luau/capabilities.json`, implemented by its existing C++
+  owner, and proven by the owning event. Status: implemented and runtime-proven
+  on generation 1191 (runs `20261210_190143` and `20261210_190516`); the
+  creator still authors the RPG world content. The full map and status are in
+  [luau-rpg-capability-gap.md](luau-rpg-capability-gap.md).
 
 Decision log (2026-12-10, issue `issue-5534074d9309`): implement the reviewed
 registry, fixed-tick server phase, client presentation context, group selector,
@@ -647,6 +659,208 @@ readable project scripts, and bounded live reload as one vertical slice so the
 gravity-gun world and the existing-mode NPC script use the same API. Event-driven
 `ReadDirectoryChangesW` watching is a follow-up; the bounded scan is the
 reconciliation fallback named above.
+
+### Sandbox capabilities: items, weapons, grab, prompts, remote project (2026-12-10)
+
+This section is the contract for the "grav gun sandbox" product loop that
+follows the proven slices 1-4 above. Each capability is a reviewed registry
+entry dispatched to its existing native owner; no capability creates a second
+inventory, weapon, movement, damage, prompt, or script-distribution owner.
+World deformation stays deferred (item 6 of the handoff) and needs its own
+spec/train.
+
+Status (2026-12-11): slices 1-2 runtime-proven on generation 1196 (run
+`20261211_005955`), slices 3-5 on generation 1200 (runs `20261211_031819`,
+`20261211_030041`). Gaps carried openly: thrown-actor landing damage,
+weapon rejoin survival, 256 KiB snapshot wire cap, approval UX.
+
+| Slice | Capability (server unless noted) | Native owner (reuse map) | Proof event |
+|---|---|---|---|
+| 1 items | `entity.spawn_item(spec)`, `entity.remove_item(instance)`, `item.pickup(player, instance)`, `item.drop(player, item_id, opts)`, `profile.has_item(player, item)`, `profile.items(player)` | `src/network/server-rpg-drops.cpp` (`serverRpgDropItem` + spawn/pickup extensions in the same file), `RpgProfileStore::addSessionItem/removeSessionItem`, `PhysicalEntitySystem` | `luau.item.spawned`, `luau.item.pickup`, `luau.item.dropped`, `rpg.item.picked_up` / `rpg.item.dropped` |
+| 2 weapons | `player.grant_weapon(player, weapon_id, opts)`, `player.equip_weapon(player, weapon_id)`, `player.unequip_weapon(player)`, `player.weapon_state(player)` | `ServerPlayer.weaponRuntimes` + `ownedWeaponIds` + `equippedWeaponId` (`src/network/server.h`), init mirror of `server-players.cpp` spawn init and `server-attack.cpp` lazy grant, `initialReserveAmmoForDefinition` (`src/combat/weapon-runtime`), `serverCommunityWeaponAllowed` | `luau.player.weapon_grant`, `luau.player.weapon_equip`, then native `weapon.action.start` / `server.damage.applied` |
+| 3 grab | `actor.grab(player, actor_id, opts)`, `actor.release(player, opts)`, `actor.throw(player, speed)`; `part.release` also releases an actor hold | `ConstraintSystem` spring for parts (existing `part.grab`); new host-owned `HeldActor` pin in the server script phase for actors; native body-contact damage for parts | `luau.actor.grabbed`, `luau.actor.hold`, `luau.actor.released`, `luau.actor.thrown`, `impact.body_contact.applied` (parts) |
+| 4 prompts | server `interaction.add` targets replicated to clients (packet kind 2 below); client registers presentation-only `InteractionSystem` targets | `src/interaction/interaction-system.*` (prompt draw/selection), existing shared interact input bit (F), server `luau.interaction.activate` | client `interaction.prompt.shown` (owner `luau-remote`), server `luau.interaction.activate` |
+| 5 remote project | server `--luau-project <id>` launch arg pins the server project; chunked reliable snapshot (packet kind 1) distributes **client-context scripts only**; `LuauScriptHost::applyRemoteClientProject` validates and reloads | map-config snapshot chunking/reliable queue pattern (`serverSendMapConfigSnapshotToPlayer`), `WorldProjectStore::readWorkingScripts`, host `reloadRuntime` | `luau.remote_project.sent` / `.received`, client `luau.script.loaded`, then `luau.effect.spawn` etc. |
+
+#### R-LUAU-ITEM-01 — one copy moves between profile and world entity
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | Luau-created/dropped world items | `server-rpg-drops.cpp`; profile store | - | 2026-12-10 |
+
+A world item is exactly one authoritative copy: either in the server session
+profile inventory or in one physical world entity owned by the drops owner,
+never both and never neither (except despawn expiry, which is logged).
+`item.pickup` atomically removes the entity and adds one inventory copy;
+a second pickup of the same instance is rejected (`already-picked` /
+`not-found`) and charges nothing. `item.drop` removes one inventory copy and
+spawns the entity; an unowned drop leaves the profile unchanged. Walk-over
+pickup (existing drops tick), interact/click pickup (script raycast or
+interaction callback calling `item.pickup`), and Backspace drop (existing
+client HUD `item_drop` server command) are three triggers into the same
+transaction, not three owners.
+
+Numbers: pickup radius and delay come from the drops owner constants
+(1.6 m / 250 ms walk-over); explicit `item.pickup` is script-gated and
+still requires a live player, a live entity, and a loaded profile.
+Lifetime defaults to the owner's 60 s despawn; a script may set
+`lifetime_seconds`. Positions/distances are metres.
+
+Good events: `luau.item.spawned` (instance, network id, item, position),
+`luau.item.pickup`, `rpg.item.picked_up`, `luau.item.dropped`.
+Bad events: `luau.item.pickup.rejected` with reason; pickup that leaves the
+entity spawned; drop that removes inventory without a world entity.
+Falsifier: inventory count changes twice for one instance, or the sum
+(profile copies + world copies) for an item changes without a logged
+despawn/grant.
+Pending: `issue-f671d8d149fd`.
+
+#### R-LUAU-WEAPON-01 — grant/equip through the weapon runtime owner
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | Luau-granted player weapons | `ServerPlayer` weapon fields; attack owner | - | 2026-12-10 |
+
+`player.grant_weapon` inserts the weapon into `ownedWeaponIds` and
+initializes its `ServerWeaponRuntime` exactly like spawn init (magazine,
+reserve via `initialReserveAmmoForDefinition`, cooldown cleared); it is
+idempotent and does not reset a live runtime's ammo. `equip_weapon` sets
+`equippedWeaponId`/`equippedSlot` only when the registry definition exists,
+the runtime is initialized, and `serverCommunityWeaponAllowed` passes —
+the same checks as native equip resolution. Firing/swinging then goes
+through the normal attack input and `server-attack.cpp`; there is no
+`weapon.swing` damage capability and no second damage path. Grants survive
+respawn because spawn rebuilds runtimes from `ownedWeaponIds`. Rejoin
+survival is **not** claimed: `ownedWeaponIds` is per-session, so a rejoining
+script must re-grant from the persisted profile items (recorded gap).
+
+Good events: `luau.player.weapon_grant`, `luau.player.weapon_equip`, then
+native `weapon.action.start` and `server.damage.applied` for a real attack.
+Bad events: grant/equip of an unknown or weapon-set-disallowed id
+(`luau.player.weapon_rejected`); an equipped id with no initialized
+runtime reaching the attack owner.
+Falsifier: a granted weapon fires with different damage/cadence than the
+same native-held weapon, or equip succeeds while the attack owner rejects
+it as not equipped.
+Pending: `issue-f671d8d149fd`.
+
+Viewmodel note (observed run `20261211_005317`, gen 1195): a server-side
+`equip_weapon` does not push the local player's WeaponSystem equip until
+respawn (`weapon.spawn.equipped_applied`); a client `agent.shoot` before
+respawn therefore fires with `weapon=""` and sends no attack packet. The
+attack owner accepts the granted weapon once the client equips it (native
+`equipweapon` intent resolves against `ownedWeaponIds`) or after respawn.
+Closing the immediate-viewmodel gap is presentation replication work for
+the weapon owner, not a second equip path.
+
+#### R-LUAU-GRAB-01 — generic grab for parts and actors
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | gravity-gun style holds | parts: `ConstraintSystem`; actors: Luau host `HeldActor` in the fixed-tick script phase | - | 2026-12-10 |
+
+Parts keep the existing spring constraint. Actors (NPC or player) are held
+by the server script phase: each tick the held actor is pulled toward the
+holder's eye + forward × distance anchor with a speed-capped spring, and
+its authoritative position/velocity (and the NPC body's) are written before
+replication. The held actor's own movement input cannot escape the pin
+while held; the holder cannot be the target; a dead, disconnected,
+respawned (generation changed), or missing target/holder releases the hold
+with `luau.actor.hold_lost`. Release applies the current velocity; throw
+sets forward × speed + a small upward component. Release damage for parts
+uses the native body-contact owner unchanged. **Thrown-actor landing
+damage has no native owner today and is not invented here** — that gap is
+recorded in the issue, not papered over with a second formula.
+
+Numbers: distance is clamped only to the literal metric range
+0.01..999999 m; `strength` is the authored pull-speed cap (m/s), `0` =
+owner default. Authored values are otherwise not silenced-clamped.
+
+Good events: `luau.actor.grabbed`, `luau.actor.hold` (1 Hz),
+`luau.actor.released` / `.thrown`; for parts `impact.body_contact.applied`.
+Bad events: hold survives holder disconnect/death; a client-driven actor
+(the target's own input) moves the held actor off-anchor at snapshot;
+`luau.authority.attempt`.
+Falsifier: a held actor's replicated position is not pulled toward the
+anchor, or a part throw produces no native contact damage.
+Pending: `issue-f671d8d149fd`.
+
+#### R-LUAU-PROMPT-01 — script interaction prompts replicate to remote clients
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | Luau `interaction.add` targets | networking snapshot owner + client `InteractionSystem` | - | 2026-12-10 |
+
+The server sends one revisioned, chunked, reliable snapshot of its
+script-owned interaction targets (id, position, radius, label, tag,
+enabled) on join and whenever the set changes. The client registers
+presentation-only targets under owner `luau-remote`; activating one only
+presents — the shared F interact input bit still reaches the server, which
+remains the activation authority (`luau.interaction.activate`). A reload
+that removes a target unregisters its prompt. Unresolved anchors never
+register at the world origin (positions are explicit server values).
+
+Good events: server `luau.snapshot.sent` (kind=interactions); client
+`interaction.prompt.shown` with owner `luau-remote` near the target;
+server `luau.interaction.activate` on F.
+Bad events: prompt at the origin for a missing target; a removed target
+still prompts after reload; client activation changing server state
+without the server event.
+Falsifier: a remote client in range sees no prompt, or sees a prompt the
+server no longer lists at the current revision.
+Pending: `issue-f671d8d149fd`.
+
+#### R-LUAU-REMOTE-01 — project-hosted world and client script distribution
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | joined-client presentation scripts | networking snapshot owner; `LuauScriptHost::applyRemoteClientProject` | - | 2026-12-10 |
+
+A dedicated server launched with `--luau-project <id>` pins its project at
+startup and advertises it in the chunked snapshot. The snapshot carries
+**client-context documents only** (sorted unique capabilities,
+`context=client`, per-doc SHA-256 and byte length, manifest content hash,
+revision). The client validates size, hashes, UTF-8, capability shape, and
+world/project lineage, then applies them through the normal host reload;
+a client that already owns the same local project keeps its local copy
+(host exclusion, mirroring the map-config sender). Live script edits
+rebroadcast a new revision; unchanged scripts keep their VMs. Server-context
+documents are never sent, and a client script still cannot call server
+capabilities (`luau.api.denied`).
+
+Numbers: chunking mirrors the map-config owner — 1024-byte reliable
+chunks because the datagram budget is 1200 B. The MVP payload cap is
+256 KiB with a loud rejection event above it (the 4 MiB store cap remains
+the project limit; raising the wire cap needs a pacing design, recorded
+as a gap). Approval UX for downloaded projects is a later distribution
+decision; this MVP is bounded to client-context, capability-gated,
+hash-validated presentation scripts from the joined server.
+
+Good events: `luau.remote_project.received` + `luau.script.loaded` on the
+remote client, then its presentation events; `luau.script.reloaded` after
+a live edit.
+Bad events: hash/size/context validation failure leaves the previous
+client runtime active (`luau.remote_project.rejected`); a server-context
+document in a snapshot is rejected whole.
+Falsifier: a remote client that never opened the project runs the client
+script without the snapshot, or runs a tampered/mismatched revision.
+Pending: `issue-f671d8d149fd`.
+
+Decision log (2026-12-10, `issue-f671d8d149fd`, handoff
+`2026-12-10-luau-sandbox-items-tools-handoff.md`): one native owner per
+slice (drops, weapon runtimes, constraint/physics or host pin, interaction
+system, snapshot distribution); item identity is the drops owner's
+instance id with the profile items map as inventory; drop reuses the
+existing Backspace `item_drop` path; actor grab holds players and NPCs
+server-side with generation-checked release; prompts and client scripts
+share one chunked reliable snapshot packet with a kind discriminator;
+`--luau-project` is the MVP hosted-world identity. Alternatives rejected:
+a second Luau inventory (would fork conservation), a `weapon.swing`
+capability (second damage path), per-target prompt packets (churn/budget),
+and sending server scripts to clients (authority leak). Open decisions
+carried forward: interaction snapshot pacing at scale, wire cap above
+256 KiB, downloaded-project approval UX, thrown-actor landing damage
+owner, and weapon re-grant on rejoin.
 
 ## Review checklist
 
@@ -708,6 +922,45 @@ Every capability above remains part of this target independent of issue order.
   acceptance criteria.
 
 ## Decision log
+
+### 2026-12-10 — Luau is the mode-behavior language; the VM is swappable
+
+Decision: over time Luau becomes the language C++ calls for *behavior* in every
+mode, including RPG and Rocket League. Native code keeps mechanisms
+(process/loader, device/input, transport, memory/threading, physics/collision
+solvers, persistence, logging) and authoritative state. Luau owns decisions,
+rules, state machines, NPC policy, weapon/effect composition, UI flow, and
+presentation. A behavior counts as migrated only when its decision/policy is
+Luau and the C++ side is an atomic mechanism; a thin wrapper that still needs a
+C++ edit to fix the behavior does not count (see
+[hot-layer latency and language](../hotreload/hot-layer-latency-and-language.md)).
+
+The capability registry is the stable contract. Names, arguments, results,
+context, authority, failure, owner, and proof event remain stable if Luau is
+later replaced by LuaJIT or another hot-layer runtime; only the host/binding
+layer changes. LuaJIT is a performance option, not a drop-in replacement, and
+is not approved today.
+
+Migration standard: for each mode, pin a native reference run and a Luau run
+with the same map, inputs, seed, build/generation, and conditions; compare the
+required `events.jsonl` names/fields/numbers; require no
+`luau.authority.attempt`, `luau.client.state_write`, unexplained
+`luau.tick.budget_exceeded`, or disagreement outside a defined failure path;
+record both journals and the first divergence; delete the native policy path
+only after the Luau path passes. The RPG capability map is
+[luau-rpg-capability-gap.md](luau-rpg-capability-gap.md).
+
+Metric units: new and migrated capabilities express positions, distances, and
+sizes in real-world metres. The authoring range is 0.01 m to 999,999 m; the
+engine does not silently clamp an authored value inside that range, and invalid
+or non-finite values are contained at the affected entity with one event.
+
+Reward/economy audit: a server-confirmed reward must carry its chain (kill,
+damage contributions, share, reward, profile revision). An audit failure holds
+or denies the reward and broadcasts a server-owned
+`DISAGREEMENT_SUSPICIOUS_REWARD` alert (red, black smoke, loud cue, ~1 s,
+visible to every client, rate-limited). The alert is visibility, not a ban and
+not cryptographic proof; the server remains the authority.
 
 ### 2026-12-10 — Luau is a general engine-composition language
 
@@ -925,3 +1178,40 @@ Context: `ctx-b2ec594c8a99`, `ctx-e1a26f9a2525`, `issue-5534074d9309`.
 Runtime proof is pinned to the generation that first compiles these bindings and
 is recorded in the issue thread, not in this decision entry.
 
+
+### 2026-12-10 — RPG slices 2-4 capability delivery (content stays with the creator)
+
+Decision: deliver slices 2-4 as reviewed capabilities only; the human creator
+authors the healing pool, zones, shop placement, and monster rules as world
+content afterwards. Native code keeps every mechanism and authority.
+
+- `reward.on_kill(record)` and `combat.on_hit(record)` are bounded
+  per-tick feeds drained from the existing reward and damage owners. They
+  are read-only projections: no second reward ledger, no second damage path,
+  and a script cannot change the awarded value.
+- `reward.get_share(kill_id, player_id)` reads the one per-victim damage ledger
+  used by `R-REWARD-SHARE-01`; it never mutates it.
+- `shop.purchase(player, offer)` constructs one shop request and calls the
+  existing server shop transaction owner, so the accepted revision, result
+  packet, broadcast, idempotency, and `rpg.shop.purchase.*` events stay single.
+- `effect.spawn`, `ui.damage_number`, and `camera.shake` are client
+  presentation only and use the existing effect, damage-number, and camera
+  owners.
+- `actor.spawn/remove/heal`, `npc.set_behavior/set_loadout`,
+  `interaction.add/on_activate`, `trigger.on_touch/on_leave`,
+  `environment.set`, and `world.set_spawn/return_to_spawn` dispatch to the
+  existing NPC, interaction, environment, and respawn owners; a missing narrow
+  owner operation is added once to that owner.
+- Proof events: `luau.reward.kill`, `luau.combat.hit`, `luau.shop.purchase`,
+  `luau.effect.spawn`, `luau.trigger.fired`, plus the unchanged native owner
+  events (`kill.reward`, `server.damage.applied`, `rpg.shop.purchase.applied`).
+  Bad events: `luau.api.denied`, `luau.authority.attempt`, and any duplicate
+  reward/damage application.
+
+Why: the creator asked for capabilities they can compose, not a second content
+pipeline. Keeping the feeds as projections preserves one owner per visible
+quantity and lets the native path remain the reference until the Luau path is
+proven 1:1.
+
+Context: `issue-f671d8d149fd`; the capability map is
+[luau-rpg-capability-gap.md](luau-rpg-capability-gap.md).

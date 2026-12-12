@@ -480,6 +480,17 @@ bool VehicleConfigRegistry::loadFile(const std::string& path,
     spec.interactionRadius = readFloat(root, "interactionRadius",
                                        spec.interactionRadius, 1.0f, 50.0f);
     spec.bodyTexture = readString(root, "bodyTexture", spec.bodyTexture);
+    spec.renderShell = readString(root, "renderShell", spec.renderShell);
+    // R-RL-COLLISION-VISUAL-01: artist adjustments affect only the GLB shell.
+    spec.renderOffset = glm::clamp(
+        readVec3(root, "renderOffset", spec.renderOffset), glm::vec3(-10.0f),
+        glm::vec3(10.0f));
+    spec.renderRotationEuler = glm::clamp(
+        readVec3(root, "renderRotationEuler", spec.renderRotationEuler),
+        glm::vec3(-3600.0f), glm::vec3(3600.0f));
+    spec.renderScale = glm::clamp(
+        readVec3(root, "renderScale", spec.renderScale), glm::vec3(0.01f),
+        glm::vec3(100.0f));
     spec.wheelTexture = readString(root, "wheelTexture", spec.wheelTexture);
     spec.engineSound = readString(root, "engineSound", spec.engineSound);
     spec.wheelSegments = static_cast<int>(

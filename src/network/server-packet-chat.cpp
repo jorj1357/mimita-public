@@ -10,6 +10,7 @@
 * DOES NOT own NPC combat, projectile, or movement packet handling.
 */
 #include "network/server.h"
+#include "devtools/terminal.h"
 #include "network/vehicle-seat-policy.h"
 #include "rpg/rpg-profile-store.h"
 #if defined(MIMITA_GAME_DLL)
@@ -564,7 +565,11 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         return;
 
     cmd->commandText[239] = '\0';
-    const std::string commandStr(cmd->commandText);
+    // Chat/voice uses the same alias table as the terminal (one owner in
+    // config/command-aliases.json). Before this, spoken 'vb' never expanded to
+    // 'va_infboost 1' because this dispatcher matched raw text only.
+    const std::string commandStr =
+        Terminal::instance().resolveCommandAlias(std::string(cmd->commandText));
     const bool isSuperadminCommand = isDevSuperadminCommand(commandStr);
 
     // Acknowledge the sender so the host gets terminal feedback.
@@ -782,6 +787,39 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         }
         LuauScriptHost::pushScroll(it->second.id, delta);
         ack(true, "applied: luau_scroll");
+        return;
+    }
+
+    if (commandStr == "luau_input" || commandStr.rfind("luau_input ", 0) == 0)
+    {
+        // Agent input applies to the sender's own player only, in any game.
+        const std::string rest = commandStr.size() > 11
+            ? commandStr.substr(11) : std::string();
+        std::string action;
+        int value = 0;
+        try
+        {
+            const std::size_t split = rest.find(' ');
+            if (split == std::string::npos)
+            {
+                ack(false, "rejected: usage luau_input <attack|grab|interact> <0|1>");
+                return;
+            }
+            action = rest.substr(0, split);
+            value = std::stoi(rest.substr(split + 1));
+        }
+        catch (...)
+        {
+            ack(false, "rejected: usage luau_input <attack|grab|interact> <0|1>");
+            return;
+        }
+        if (action != "attack" && action != "grab" && action != "interact")
+        {
+            ack(false, "rejected: usage luau_input <attack|grab|interact> <0|1>");
+            return;
+        }
+        LuauScriptHost::pushInput(it->second.id, action, value != 0 ? 1 : 0);
+        ack(true, "applied: luau_input");
         return;
     }
 

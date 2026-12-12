@@ -150,9 +150,121 @@ and the manifold decide which part touches first.
 - `width` is **visual only**. It must be wide enough to look like an RL wheel
   and is drawn with `vehicle-render.cpp:124-170`. It is not a cylinder collider;
   RL and RocketSim also use raycast wheels.
-- Add a debug view that draws the ray, hub, contact point, and radius sphere,
-  plus the chassis `halfExtents` box, so the visual can be checked against the
-  physics.
+- The Rocket League car's render shell is the creator-supplied Nissan Skyline
+  GT-R R34 GLB at
+  `assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/Nissan Skyline GT-R (R34).glb`.
+  It is render-only: it does not replace or silently resize the RocketSim
+  chassis collider, wheel rays, mass, centre of mass, or solver values.
+- In the enabled collision-debug view, draw the authoritative chassis collider
+  as a wireframe from the same dimensions, offset, orientation, and transform
+  used by collision. Draw every wheel query from its actual origin along its
+  actual direction. An arrow tip on a hit is the exact world hit point; a miss
+  ends at the actual query limit and is visibly marked as a miss, with no fake
+  contact point. Show each lateral ray in the current query and visually
+  distinguish any swept fallback or extended-reach query from the primary
+  current-pose ray. In this view, stylized wheel meshes must not imply contact;
+  hide or ghost them so only the real query/contact overlay communicates wheel
+  support.
+
+#### R-RL-COLLISION-VISUAL-01 — render shell and collision debug show separate truths
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Rocket League vehicle rendering and opt-in collision-debug view | `src/vehicles/vehicle-render.cpp`; wheel query state from `src/vehicles/vehicle-system.cpp` | - | 2026-12-10 |
+
+The visible vehicle shell is the Skyline GLB named above; its mesh is not a
+physics collider. The hitbox wireframe is generated from the exact authoritative
+chassis collision shape and current transform. The wheel overlay uses the
+actual wheel-query samples and direction. A hit arrowhead terminates at that
+sample's world collision point; a miss terminates at its maximum query distance
+and is marked as no-hit. Swept/recovery samples are drawn separately from the
+primary current-pose ray. No render-only wheel or mesh surface may be presented
+as proof of physical contact.
+
+Numbers: existing chassis dimensions/`collisionCenter` and per-wheel
+`hub`/`radius`/`suspensionAxis` in `config/vehicles/octane_rl.json`; debug
+thickness remains `debug.hitboxWireThicknessM` from the existing Mode 1 shape.
+Arrow/query length comes from the live physics query; do not introduce a second
+ray-length tuning value.
+
+Good evidence: `vehicle.wheel.contact` for the same vehicle/tick plus a visible
+capture with the overlay enabled; each hit endpoint agrees with the recorded
+ray hit position within 0.01 m, the wireframe agrees with the solver box within
+0.01 m, and no-hit samples have no contact marker. Bad evidence: a marker on a
+miss, a rendered arrow that disagrees with its query endpoint by more than
+0.01 m, fallback contact drawn as a primary ray hit, or changing the Skyline
+asset changing physical mass/shape/contact behavior. Falsifier: a matched-tick
+capture and journal pair shows the display cannot be mapped to the exact
+authoritative collision shape and ray samples.
+
+Evidence/context: creator request `ctx-2c5425b8af42`; parent issue
+`issue-76c1a6c2ff82`, child `rl-car-hitbox-debug`.
+
+Proof (2026-12-10, generation 1192, `code_hash cd0b09ed…`): run
+`20261210_190711` captured tick 327 at
+`logs/2026-12-10/20261210_190711/client-01/screenshots/327-rl-overlay-matched.png`.
+The frame shows the Skyline shell inside the orange collider wireframe, wheel
+radius circles, cyan in-reach arrows whose tips sit on the floor, and
+`ray`/`lateral` labels; 773 cyan, 791 orange and 164 magenta pixels were
+measured. The matched `vehicle.wheel.contact` row (tick 60, last query before
+the car slept at tick 74) has four `primary_in_reach` wheels with hit points at
+z=0.0 and max 0.46255/0.47055 m; the rendered tip uses that stored hit point
+verbatim and the rest pose differs by 3.6 mm (< 0.01 m). Root-cause fix: the
+global debug flush was gated on a legacy category, so the overlay never drew;
+`drawDebugStuff` now also flushes when `vehiclePhysicsDebugEnabled()`.
+
+Open gap: `DebugVis::drawLine` has no thickness parameter, so
+`debug.hitboxWireThicknessM` is still unused and the current wire is 1 px.
+
+#### R-RL-WHEEL-CONTACT-KIND-01 — only a real current-pose ray may grant ground state
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | every Rocket League wheel query, grounded decision, adhesion, drive and air-control gate | `src/vehicles/vehicle-system.cpp` (query and state); `src/vehicles/vehicle-render.cpp` (display) | - | 2026-12-10 |
+
+A wheel query is not one truth. Every ray sample MUST record its kind:
+`primary_in_reach` (the current-pose ray inside the reference reach),
+`primary_extended` (a current-pose hit only inside the bounded wall envelope
+beyond the reference reach), or `swept` (a previous-pose/sweep recovery
+sample). Only a `primary_in_reach` hit may set `wheel.grounded`, grant
+adhesion/drive/air-control-off, or satisfy the "real wheel contact" test of
+R-RL-WHEEL-ADHESION-01 and R-RL-WALL-GROUND-01. `primary_extended` and `swept`
+samples remain visible and journaled evidence and may keep wheel-before-chassis
+precedence for a side/tilted drop, but they MUST NOT create the grounded state
+by themselves.
+
+A swept contact point is exactly `sample_origin + direction * sample_distance`;
+a distance measured from the hub MUST NOT be re-applied from a sample origin.
+`ray_max_distance` is per sample, never inflated for sibling rays because one
+ray used the envelope.
+
+Numbers: the reference reach is unchanged (`rest + travel + radius − 0.05`:
+0.46255 m front, 0.47055 m rear); the wall envelope stays `+0.20 m`; the three
+lateral rays stay at the existing `±halfWidth` offsets. This rule changes
+classification, not any tuned physics value.
+
+Good events: `vehicle.wheel.contact` with a `rays[]` array carrying per-ray
+`origin`, `direction`, `distance_m`, `max_distance_m`, `kind`, `hit_point`,
+`normal`, `triangle`, `solid_id`; `grounded` true only when at least one ray of
+that wheel is `kind=primary_in_reach`; `vehicle.special_case` for every envelope
+or sweep use. Bad events: a grounded/adhesion tick whose journal shows only
+`primary_extended`/`swept` hits; a swept `hit_point` that is not
+`origin + direction * distance`; an envelope hit reported as
+`primary_in_reach`; a miss rendered or journaled as a contact. Falsifier: a
+matched-tick journal where a grounded wheel has no `primary_in_reach` sample.
+
+Evidence/context: run `20261210_154414_01` (116 of 197 sampled wall-speed
+contact rows were envelope-only, 458 `wall_extra_reach`, 234 `wheel_sweep`);
+`ctx-95fab8d211df`; `issue-76c1a6c2ff82`; creator decisions 2026-12-10 (envelope
+and sweep are evidence-only; keep the reference numbers).
+
+Proof (2026-12-10, generation 1191, `code_hash ee7715a5…`): wall climb run
+`20261210_185844` (`rocket_wall_climb_speed_v1` PASS) recorded 62 wall surface
+samples, 16 `wall_grounded`, and 13 `vehicle.stick` rows with **zero** grounded
+wheels lacking a `primary_in_reach` ray, while 13 `wall_extra_reach` and 7
+`wheel_sweep` uses stayed evidence-only. `rocket_landing_side_wheels_v1`
+(`20261210_185939`) and `rocket_landing_rear_wheels_v1` (`20261210_185955`) both
+PASS with 6/6 assertions.
 
 ## 7. Suspension
 
@@ -964,6 +1076,50 @@ it is attributable to the freeze, not to ball authority. The freeze itself is fi
 owner. Gen1158 evidence: `20261210_010036`, `010056`, `010115` (3.7-4.7 s stall, then a 4-5 m
 `snap_divergence` with matching velocities).
 
+#### R-RL-NO-ACTOR-DAMAGE-01 — vehicle-mode bodies are physics, not damage parts
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | `vehicle_freeplay` and `vehicle_arena` on `rl_arena` | `src/network/server-body-contact.cpp`; the mode config gates the mode scope | - | 2026-12-10 |
+
+In these two modes the vehicle chassis and the `arena-ball` are rule-owned
+gameplay bodies: their contact is physics only and they MUST NOT apply actor
+body-contact damage. A seated driver MUST NOT receive actor body-contact
+damage in these modes, because the driver's actor position is the seat anchor
+inside the chassis and proximity there is containment, not a hit. The guard is
+**mode-scoped**: on-foot victims and every other mode keep the existing
+part-contact damage formula, and a seated actor remains damageable by hazards
+that the mode defines. Blood/decals follow the mode's presentation flags.
+
+Numbers: no tuned values; the existing per-part feature/angle damage formula is
+unchanged for on-foot victims and other modes.
+
+Good events: a driving `vehicle_freeplay` run emits `vehicle.attitude` /
+`vehicle.state` / `vehicle.landing` with zero `impact.body_contact.applied` and
+zero `server.damage.applied` for the seated driver; the positive control (an
+on-foot actor struck by a moving physical part) still emits
+`impact.body_contact.applied`; a non-vehicle mode keeps its damage behavior.
+Bad events: any `impact.body_contact.applied` or `server.damage.applied` that
+names a seated driver in these modes; a guard that also suppresses on-foot or
+non-vehicle-mode damage; blood feedback at the seat. Falsifier:
+`rocket_freeplay_no_damage_v1` fails, or the on-foot positive control stops
+emitting damage.
+
+Evidence/context: pre-fix run `20261210_154414_01` logged 2,478
+`impact.body_contact.applied` (first t=10.19 / tick 361 at 3.2637 m/s, 80
+damage; last t=564.36 / tick 33188); gen1177 added the rule-owned-body and
+seated gates; `ctx-2d019bbbfa25`, `ctx-95fab8d211df`;
+`issue-d1f8fbc9e984`, `issue-76c1a6c2ff82`.
+
+Proof (2026-12-10, generation 1191, `code_hash ee7715a5…`): first driven run —
+`rocket_freeplay_no_damage_v1` PASS on `20261210_185750` with 0
+`impact.body_contact.applied`, 0 `server.damage.applied`, 137
+`vehicle.attitude` and 10 `vehicle.state` rows at full throttle. The positive
+control is still open: the generic non-vehicle scenario could not pin the
+generation (`host load path does not match pinned DLL`) and a sandbox crate
+probe stalled before active mode. Do not claim the mode-scope regression guard
+proven until one non-vehicle body-contact damage row is recorded.
+
 #### R-RL-WALL-SEAM-01 — seam contact exposes its real surface source
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
@@ -1026,6 +1182,50 @@ effect to fix the pads, an opaque pad after the edit, or a pad alpha outside 0..
 Evidence/context: `ctx-667268510dd9`, `ctx-e2a98978485b`; creator approval 2026-12-09.
 
 ### Decision log
+
+- **2026-12-10 — Use the Skyline as a render shell and expose the authoritative
+  collision geometry.** Decision: the Nissan Skyline GLB is presentation only;
+  the configured RocketSim-compatible chassis box and wheel queries remain the
+  physics truth. The debug view must draw that box and actual wheel query rays,
+  with arrow tips at the measured contact point (or the query limit on a miss),
+  so decorative geometry cannot imply false contact. Rationale: the user needs
+  to see exactly what the solver collides with while keeping reference physics
+  values intact. Evidence/context: `ctx-2c5425b8af42`,
+  `issue-76c1a6c2ff82`. Falsifiable check: on a pinned live `rl_arena` run,
+  overlay box matches the transformed collider and every ray endpoint matches
+  the journaled query/contact within 0.01 m; misses show no contact marker.
+
+- **2026-12-10 — Contact kind is separate from contact geometry; envelope and
+  sweep are evidence-only.** Decision: only a current-pose in-reach ray may set
+  `grounded`, adhesion, drive, or air-control-off; the +0.20 m wall envelope and
+  swept recovery stay visible/journaled and may keep side-drop
+  wheel-before-chassis precedence, but cannot create the grounded state. The
+  reference reach and all wheel numbers stay unchanged. Rationale: live run
+  `20261210_154414_01` had 116 of 197 sampled wall-speed contact rows sustained
+  only by the envelope (plus 458 `wall_extra_reach` and 234 `wheel_sweep` cases),
+  so "grounded" was granted up to 0.2 m from the surface with zero suspension
+  load, which explains wall-contact loss and side/tilted snags without any
+  tuning. Rejected alternative: keep the envelope as grounded (hides the real
+  contact gap and violates R-RL-WHEEL-ADHESION-01's real-contact requirement).
+  Evidence/context: `ctx-95fab8d211df`; `issue-76c1a6c2ff82`.
+
+- **2026-12-10 — The no-actor-damage guard is mode-scoped, not global.** Decision:
+  chassis/`arena-ball` and seated drivers are exempt from actor body-contact
+  damage only in `vehicle_freeplay`/`vehicle_arena`; on-foot victims and other
+  modes keep the existing formula, and the positive control must keep emitting
+  damage. Rationale: gen1177's blanket `seatedVehicleId != 0` skip made every
+  seated player immune to every moving part in every mode, which is broader than
+  the reported Rocket League symptom. Rejected alternative: leave the global
+  skip (removes unrelated behavior outside the vehicle modes without evidence).
+  Evidence/context: `ctx-2d019bbbfa25`, `ctx-95fab8d211df`;
+  `issue-d1f8fbc9e984`.
+
+- **2026-12-10 — Keep the two-gate debug activation, but make it observable.**
+  Decision: the collision-debug view still requires the debug master plus
+  `vehicle_wheels`, and the command logs an explicit "debug master off" notice
+  when the overlay is requested without it. Rationale: the creator chose the
+  existing two-gate behavior, but the silent no-op made `vehicle_wheels on` look
+  broken. Evidence/context: `ctx-95fab8d211df`; `issue-76c1a6c2ff82`.
 
 - **2026-12-10 — Profile parity at spawn is proven harmless; no packet field.**
   Decision: keep the deterministic `rl_soccar` fallback only for the short

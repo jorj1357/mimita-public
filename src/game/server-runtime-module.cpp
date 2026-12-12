@@ -576,6 +576,10 @@ int serverRuntimePublish(void* rawFrame) {
     // R-ITEM-DROP-01: session-only RPG drops move one copy between the profile
     // and a physical world entity, then replicate through the existing owner.
     MimitaNet::serverRpgDropsTick(sock, players, frame.tick, packetsOut);
+    // R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01: broadcast Luau snapshot changes
+    // the script host marked dirty during this tick's script phase.
+    MimitaNet::serverTickLuauSnapshots(sock, players, frame.tick,
+                                       packetsOut);
     phaseStart = Clock::now();
     MimitaNet::serverReplicatePhysicalEntities(
         sock, players, frame.tick, packetsOut,

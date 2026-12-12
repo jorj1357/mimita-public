@@ -1,0 +1,226 @@
+# Edit conflicts and history
+
+Status: ACTIVE (2026-12-10). Owner: coordination brain + shared checkout.
+Related: [`agent-coordination.md`](agent-coordination.md),
+[`agent-build-queue.md`](agent-build-queue.md) (build trains),
+[`change-to-evidence-latency.md`](change-to-evidence-latency.md).
+
+## 1. Purpose
+
+Make concurrent editing safe without hard file ownership. Any agent may edit any
+file, but every write is recorded, overlapping edits are visible, and the agents
+involved agree on the result before a train seals.
+
+This replaces the "lease equals lock" interpretation. A lease is an **intent
+signal**, not an access-control boundary. A conflict is a **conversation**, not
+a blocked write.
+
+## 2. Magic wand
+
+If this spec is implemented 1:1:
+
+- two agents can edit the same file; the brain records both edits with
+  before/after hashes and timestamps;
+- neither agent is silently overwritten; the overlap appears as one conflict
+  with both intents;
+- the agents discuss in the issue/conflict thread and choose: keep A, keep B,
+  combine, revert one, or split;
+- the chosen result is recorded with the exact hashes, a decision note, a
+  reviewer, and the proof that ran;
+- the next build train includes the resolved file and cannot seal while the
+  conflict is unresolved;
+- an agent can see the full edit history of a path and restore any earlier
+  snapshot.
+
+If two agents edit the same file and the second write silently replaces the
+first with no conflict record, this spec is wrong.
+
+### R-EDIT-CONFLICT-01 — Journaled edits and dialogue resolution
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | shared-checkout tracked edits and train seals | coordination brain + checkout owners | lease-as-lock conflict rule | 2026-12-10 |
+
+**Desired behavior.** Any agent may edit any tracked path. Every write is
+journaled with before/after hashes, agent, issue, time, and intent. Overlapping
+writes create one visible conflict; the involved agents discuss intent and
+choose keep A, keep B, combine, revert, or split, then record the final hash,
+decision, reviewer, and proof. A train cannot seal over an unresolved conflict.
+No write is silently overwritten.
+
+Numbers: 100 % of tracked writes journaled; zero silent overwrites; one conflict
+record per overlapping path; resolution recorded with a final hash and proof;
+median resolution within one work block; no-response decision within one build
+cycle.
+
+Good events: `edit.recorded`, `edit.conflict.detected`,
+`edit.conflict.discussed`, `edit.conflict.resolved`, `edit.history.restored`.
+Bad events: `edit.conflict.unresolved_at_seal`, `edit.silent_overwrite`,
+`edit.journal.gap`, `edit.conflict.deadlock`, `edit.history.missing`.
+Falsifier: a second agent's write disappears with no journal entry and no
+conflict, or a train seals over an unresolved overlap, or a returning owner
+cannot see who changed the path and why.
+Pending: `issue-141261659b8e` (journal/conflict implementation and proof).
+
+## 3. Terms
+- **Edit journal**: append-only record of every write to a tracked path.
+- **Intent**: the agent's stated goal for a path (issue/task, files, functions,
+  expected behavior, owns the change).
+- **Overlap**: two or more agents wrote the same path since the last sealed
+  train, or while a train/build was active, without a recorded resolution.
+- **Conflict**: an overlap that the participants have not resolved.
+- **Resolution**: a recorded decision (A, B, combine, revert, split) with the
+  final content hash and proof.
+- **Snapshot**: the sealed train manifest or a saved file revision used for
+  diff/rollback.
+
+## 4. Edit journal
+
+Every write that matters (source, config, generated files, docs) records:
+
+```json
+{
+  "edit_id": "edit-...",
+  "path": "src/luau/luau-script-host.cpp",
+  "agent": "creator-studio-luau-world",
+  "issue_id": "issue-5534074d9309",
+  "before_hash": "sha256:...",
+  "after_hash": "sha256:...",
+  "byte_length": 12345,
+  "started_utc": "...",
+  "committed_utc": "...",
+  "intent": "add hold/beam presentation",
+  "train_id": "train-..."
+}
+```
+
+Rules:
+
+- The journal is append-only. Never edit or delete an entry; a revert is a new
+  entry with the restored hash.
+- Generated files are tracked too (packet registry/ledger, API docs, manifests).
+  Two agents regenerating the same generated file is a normal overlap and is
+  resolved the same way.
+- A delete/rename is an entry with `after_hash = null` / the new path.
+- The journal is queryable by path, agent, issue, time, and train.
+
+## 5. Conflict detection
+
+A conflict is created when any of these is true:
+
+1. two different agents have journal entries for the same path since the last
+   sealed train;
+2. an agent edits a path while a train containing that path is building and the
+   edit is intended for the current train (it is not; it goes to the next
+   train — but the overlap is recorded so the next seal sees it);
+3. a generated file was regenerated by two agents with different inputs;
+4. a path is deleted/renamed while another agent has it joined;
+5. the same visible quantity/behavior is implemented in two owners (a spec-level
+   conflict, not just a file conflict).
+
+Detection runs on `train join`, `train ready`, and `train seal`; it also emits a
+notice immediately when an overlap is written so the agents can talk early.
+
+## 6. Resolution protocol (agents talk)
+
+1. **Open the conflict** (`edit.conflict.detected`) with path, both agents, both
+   hashes, and the issue/task.
+2. **State intent** in the issue/conflict thread: what each agent is trying to
+   achieve, which functions/behavior, dependencies, and the proof they expect.
+3. **Inspect** the diff between the before/after hashes and the current file.
+4. **Choose** one outcome:
+   - **A**: keep agent A's content; B's intent moves to a new location or is
+     dropped with a reason.
+   - **B**: the reverse.
+   - **Combine**: one agent applies a merged version that preserves both
+     intents; the other reviews it.
+   - **Revert**: restore the last known-good hash and redo the work elsewhere.
+   - **Split**: move one intent into a separate file/owner.
+5. **Record the decision**: `conflict.resolve` with chosen option, final hash,
+   decision note, reviewer, tests run, and the exact paths.
+6. **Prove** the merged result (build/run event); attach it to the conflict.
+7. Only then may the train seal with that path.
+
+No-response rule: ask once with the exact hashes/diff, wait one short window (at
+most one build cycle), then record `no_response`. Do **not** silently overwrite
+and do **not** block all work. The remaining agent preserves both versions,
+chooses the version that builds and passes the issue's proof, records that
+choice and the unanswered ask, and notifies the other owner on their return.
+Owners who return adopt the current content and do not revert it.
+
+## 7. History and rollback
+
+- Every conflict and train stores the before/after hashes and a diff.
+- `train snapshots` keep the exact source tree for a published generation.
+- Any path can be restored to an earlier hash; the restore is a new journal
+  entry with the reason.
+- Git is optional. The journal + snapshots are the durable history; a Git
+  commit/branch may mirror it later without becoming the source of truth.
+
+## 8. Events
+
+Good:
+
+| Event | Fields | Proves |
+|---|---|---|
+| `edit.recorded` | `edit_id, path, agent, before_hash, after_hash, intent` | the write is visible |
+| `edit.conflict.detected` | `conflict_id, path, agents, hashes, issue` | overlap is surfaced, not hidden |
+| `edit.conflict.discussed` | `conflict_id, agents, messages` | the agents talked |
+| `edit.conflict.resolved` | `conflict_id, option, final_hash, reviewer, tests` | a decision was made and recorded |
+| `edit.history.restored` | `path, restored_hash, reason` | rollback is traceable |
+
+Bad:
+
+| Event | Fields | Means |
+|---|---|---|
+| `edit.conflict.unresolved_at_seal` | `train, conflict, path` | a train tried to seal over a conflict |
+| `edit.silent_overwrite` | `path, lost_agent, lost_hash, new_hash` | one edit replaced another with no record |
+| `edit.journal.gap` | `path, window` | a write was not journaled |
+| `edit.conflict.deadlock` | `conflict, age, agents` | no decision within the window |
+| `edit.history.missing` | `path, hash` | rollback source cannot be found |
+
+## 9. Acceptance and numbers
+
+- 100 % of tracked writes have a journal entry with before/after hashes.
+- Zero silent overwrites: every overlapping path has a conflict record and a
+  resolution before the train seals.
+- A conflict is visible within one heartbeat of the second write.
+- Resolution is recorded with the final hash and a proof reference; unresolved
+  conflicts block only that path/train, not unrelated work.
+- A returning owner can see who changed the path, why, and what ran.
+- Target: median conflict resolution under one work block; no conflict older
+  than one build cycle without a recorded `no_response` decision.
+
+## 10. Relationship to leases and halt/freeze
+
+- Leases become advisory intent: `edit begin` announces "I intend to edit this";
+  it does not prevent another write and does not itself create a conflict.
+- `halt` and `freeze` remain authoritative stop signals.
+- The build train seal checks conflicts, not lease ownership.
+- A path lease held by an absent agent does not block the train after the
+  no-response rule; the overlap and the decision are recorded.
+
+## 11. Open decisions
+
+- Quiet-window/no-response duration per conflict class.
+- Whether generated files can auto-resolve by regenerating from the winning
+  input.
+- Whether a conflict can be resolved by a build-owner decision when the agents
+  disagree after one round.
+- Whether mirrors to Git are required for long-lived releases.
+
+## 12. Decision log
+
+### 2026-12-10 — optimistic edits with a journal and dialogue
+
+Decision: remove hard file ownership as the conflict mechanism. Every edit is
+journaled; overlapping edits create a conflict that the involved agents resolve
+by discussing intent and choosing A, B, combine, revert, or split, recorded with
+hashes and proof. Leases are advisory intent only.
+
+Rationale: the shared checkout had three agents editing
+`src/luau/luau-script-host.cpp` and the packet schema; builds failed on
+unqualified types and stale generated files, and a lease did not prevent the
+overlap. The creator wants agents to cooperate like people with a Git history:
+edit freely, see the overlap, talk, and keep the right result. Context: user
+decision 2026-12-10 (build train/conflict discussion), `issue-5534074d9309`.

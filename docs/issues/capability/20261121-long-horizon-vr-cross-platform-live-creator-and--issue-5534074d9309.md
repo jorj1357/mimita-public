@@ -1789,3 +1789,757 @@ Source reference: `ses_d9f55cd28ffeHp95c2zPusTjL3:msg_260aa32e6001LllB6ty4HfiIPd
 > 6. whether the server/client process identity (pid) changed during the build, and whether any `stop`/`restart`/`relaunch` event appears in `logs/2026-12-10/20261210_154414_01/dev-loop/events.jsonl` (quote the event name if so).
 > 
 > If not terminal after 25 minutes, report the current phase and stop.
+
+## Agent suggestion
+
+### 2026-12-10T15:59:20.100Z — creator-studio-physics-playground
+
+Requirement (2026-12-10, user): do not close or restart the running EXE for a game-DLL build. The resident host must keep the same EXE alive and hot-swap the published generation (host-loader loadCandidate/commit); builds must not stop the run. Proof should show the same server/client PID before and after the build and a new generation activated in the existing process. This is a build/runtime invariant for all physics-playground and Luau work; add it to the hot-reload spec when that spec's lease is free (currently leased by live-editing-spec-clarification).
+
+## Attempt
+
+### 2026-12-10T16:01:17.491Z — creator-studio-physics-playground
+
+Source: build (build-request-07674a01adaa:requested)
+Hypothesis: Retry: near/far macro fix; grab/raycast/input/impact v2/log batch; keep running EXE alive
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/physics/constraints/constraint.h, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp, config/luau/capabilities.json
+Build: build-request-07674a01adaa generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T16:01:27.256Z — opencode
+
+<!-- user-context:ctx-820b2aead4ab -->
+Context: `ctx-820b2aead4ab`
+Source reference: `ses_d9f55cd28ffeHp95c2zPusTjL3:msg_260b0275d001017ja2dDMb81aC`
+
+> Same read-only rules (no edits, no builds, no process control). New request to watch: `build-request-07674a01adaa` (agent creator-studio-physics-playground, issue issue-5534074d9309) until terminal.
+> 
+> Report under 35 lines:
+> 1. final request status + wall time,
+> 2. published generation and whether current.json advanced past 1173,
+> 3. if failed: first compile/link error verbatim with file:line and failing TU,
+> 4. newest postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. for each path — src/luau/luau-script-host.cpp, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp — compiled vs skipped and seconds,
+> 6. server/client PID before and after (must stay the same EXE for the running run); quote any stop/restart/relaunch event if present.
+> 
+> If not terminal after 25 minutes, report the current phase and stop.
+
+## Attempt
+
+### 2026-12-10T16:04:59.840Z — creator-studio-physics-playground
+
+Source: build (build-request-667feeec6231:requested)
+Hypothesis: Second retry: ServerNpc.pos + releaseHold forward decl; keep running EXE alive
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/physics/constraints/constraint.h, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp, config/luau/capabilities.json
+Build: build-request-667feeec6231 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T16:05:08.855Z — opencode
+
+<!-- user-context:ctx-5142e671c0bc -->
+Context: `ctx-5142e671c0bc`
+Source reference: `ses_d9f55cd28ffeHp95c2zPusTjL3:msg_260b3896f001b1NC1vrxdEMN76`
+
+> Same read-only rules (no edits, builds, or process control). Watch `build-request-667feeec6231` (agent creator-studio-physics-playground, issue issue-5534074d9309) until terminal.
+> 
+> Report under 35 lines:
+> 1. final request status + wall time,
+> 2. published generation; whether current.json advanced past 1173,
+> 3. if failed: first compile/link error verbatim with file:line and failing TU (all errors if ≤5),
+> 4. newest postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. for each path — src/luau/luau-script-host.cpp, src/physics/constraints/constraint-system.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp, src/game/game-input-module.cpp — compiled vs skipped and seconds,
+> 6. server/client PID before and after; quote any stop/restart/relaunch event.
+> 
+> If still running after 20 minutes, report the current phase and stop.
+
+## Review (evidence-review)
+
+### 2026-12-10T16:19:02.765Z — creator-studio-physics-playground
+
+Reviewer: creator-studio-physics-playground
+
+Physics playground foundation — runtime proof (generation 1176)
+
+Built and proved on the same live EXE (no restart): root run `20261210_154414_01`, server PID 19732 unchanged before/after, `game.hotness.summary` generation 1176 with `server_failures: 0`, no stop/restart/relaunch event. Build `build-request-667feeec6231` / attempt `game-dll-20261210T160504746328Z-c924d6`, 110.9 s, 12 compiled / 727 skipped, no errors; `src/luau/luau-script-host.cpp`, `server-body-contact.cpp`, `server-packet-chat.cpp`, `game-input-module.cpp` compiled; `constraint-system.cpp` was a genuine cache hit. Proof `task-proof-c106a78b88dd`.
+
+Two earlier attempts failed in preflight (`near`/`far` Windows macro; `ServerNpc.pos`; `releaseHold` use-before-declaration). All three were fixed; the running EXE stayed alive through every attempt.
+
+New capabilities (registry 19 -> 25): `world.raycast`, `player.input`, `part.set_grab_distance`, `part.release`, `log.warn`, `log.error`; `part.grab` now takes distance/strength/damping/max_force and creates a Spring constraint; `luau_scroll` forwards wheel input; impact damage classifies contact feature and angle.
+
+Direct observations:
+- Run `20261210_161722`: `world.raycast` hit part 2 at 0.238 m; `luau.world.part_grabbed` mass 10.125 kg, strength 240, constraint 1; `luau.world.part_hold` speed 5.24 -> 26.36 -> 60.48 m/s; `luau.world.part_grab_distance` 0.238 -> 0.738 m after one wheel unit; `luau.world.part_released` on drop. Proof `task-proof-ac5e70370565`.
+- Run `20261210_161308`: `impact.body_contact.applied` edge (feature_scale 1.5, angle 0.707, angle_scale 0.780, mass 10.125 kg, speed 15.03 m/s, damage 80) and face (0.5, 0.927, 0.946, mass 101.25 kg, speed 11.13 m/s, damage 80); a low-speed face hit did 7. Proof `task-proof-45ae339dcdae`.
+- Persisted script logs: `luau.script.log` warn messages (crate, grab, wheel, heavy block) in the same `server-01/events.jsonl`; external edits applied in 10-12 ms with per-script swap. Proof `task-proof-002157913d07`.
+- Playground project `physplay-1176` persisted with `main.luau` (3308 bytes, hash 96a77fb4, empty capability list = wildcard).
+
+Not done / contrary evidence:
+- White beam, extended hand pose, hum loop, and impact sound are not implemented.
+- Actor carry and mutual arcade carry are not implemented; `part.grab` accepts physical entities only.
+- Feature damage is observed but not A/B measured at equal mass/speed; the 80 clamp collapses heavy hits.
+- The grab proof uses a script-spawned crate for determinism; real LMB hold reads the same server input but was not automated by a real click.
+- Template registry, full agent command parity, and the engine-wide metric audit remain open.
+- The spring is strong (hold speed reached 60 m/s); tune strength/damping/max_force with human feel.
+
+Next discriminating checks: (1) controlled equal-mass/speed face/edge/corner hits with a configurable damage clamp; (2) replicated hold state + client beam/hand/hum and impact audio; (3) actor grab via the shared actor body owner with arcade/realistic mode; (4) project template + `agent.*` parity; (5) human feel pass.
+
+## Review (spec-review)
+
+### 2026-12-10T16:28:02.101Z — creator-studio-physics-playground
+
+Reviewer: creator-studio-physics-playground
+
+Phases 1–5 spec/review complete (no code, no build, EXE untouched)
+
+The remaining physics-playground work is written for owner review in `docs/specs/moving-physical-objects/physics-playground-phase-review.md`:
+
+1. Held-object presentation: one compact replicated hold record (holder, target kind/id + generation, distance, state, tick, seed) on change and 5 Hz; reuse the shared beam primitive as a damage-0 presentation beam from hand to target; bounded client jitter; one additive hand pose; hum loop start/stop; one `impact.surface.sound` presentation event per impact. Owner specs amended: `effects/decals-and-beams.md`, `networking/presentation-authority-boundary.md`.
+2. Damage A/B: configurable `k`, min speed/mass, feature scales, pair cooldown, per-mode `damage_scale`/`max_damage_per_hit`; controlled equal-mass/speed face < edge < corner with a raised clamp; the current 1..80 clamp is the reason the feature difference is not yet measured. Spec amended: `gravity-gun-and-materials.md`.
+3. Actor carry: one grabbable contract (part/actor/ragdoll/dead/actor part/projectile/tool); force/spring hold for standing actors, ragdoll body constraints for ragdolls; arcade mode 1 mutual holds compose and may fly, realistic mode 2 no self-lift and break under counter-force; release reasons and events. Specs amended: `moving-physical-objects.md`, with ragdoll/pose owners named.
+4. Template + agent parity: `physics-playground` data-only template with map/scripts/assets and template id/version in `world-project.created`; every GUI action callable through one terminal/action owner; `agent.*` group for project/script/input/run/events/ui, bounded results, rate-limited, no secrets. Specs amended: `world-projects.md`, `code-editor.md`.
+5. Metric audit: first-pass area table (maps, movement, camera, vehicles, ragdoll, weapons, effects/audio, grab/carry, events) with golden checks; convert once at the owner boundary. Spec amended: `architecture/metric-units.md`.
+
+Owner questions blocking implementation: beam/jitter seed and hand-pose owner; hold-record cadence/packet reuse; standing-actor locomotion authority while held and ragdoll anchor choice; arcade default and mutual player-grab scope; damage clamp/k values; template storage/versioning; stable `agent.ui.press` action-id registry; metric conversion order.
+
+No runtime claim is made for phases 1–5. Phase 6 (human feel: grab strength/damping, beam/hand/hum, sound) is the creator's next step. Foundation evidence remains generation 1176 with the same live EXE.
+
+## Attempt
+
+### 2026-12-10T16:40:15.583Z — creator-studio-physics-playground-all
+
+Source: build (build-request-b3225203353a:requested)
+Hypothesis: No-cap damage + agent input overrides
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp
+Build: build-request-b3225203353a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T16:40:37.290Z — opencode
+
+<!-- user-context:ctx-9fb649623caf -->
+Context: `ctx-9fb649623caf`
+Source reference: `ses_d9f2c0190ffelX7tYQiHZSL018:msg_260d401f7001VY3TbI2Z8LOvFa`
+
+> You are a subagent spawned by another session.
+> Read-only build observer in C:\mimita-v9. Do NOT edit files, build, start/stop dev-loops, request builds, or kill/restart processes. The running EXE must stay alive.
+> 
+> Watch `build-request-b3225203353a` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 30 lines:
+> 1. final status + wall time,
+> 2. published generation and whether current.json advanced past 1176,
+> 3. if failed: first compile/link error verbatim (file:line) and failing TU,
+> 4. postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. whether these compiled: src/luau/luau-script-host.cpp, src/network/server-body-contact.cpp, src/network/server-packet-chat.cpp,
+> 6. server/client PID before and after; any stop/restart/relaunch event.
+> 
+> If still running after 20 minutes, report the phase and stop.
+
+## Attempt
+
+### 2026-12-10T17:09:20.416Z — creator-studio-physics-playground-all
+
+Source: build (build-request-70ac273e8304:requested)
+Hypothesis: Agent input + template loader; no-cap already in 1177
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/network/server-packet-chat.cpp, src/mapeditor/map-editor-commands.cpp, src/network/server-body-contact.cpp
+Build: build-request-70ac273e8304 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T17:09:37.416Z — opencode
+
+<!-- user-context:ctx-88d3d2d0063e -->
+Context: `ctx-88d3d2d0063e`
+Source reference: `ses_d9f11701fffeblJLfUl9I0g1uG:msg_260ee90a2001GdcLZCcg1urMEl`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, request builds, or kill/restart processes. Keep the running EXE alive.
+> 
+> Watch `build-request-70ac273e8304` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 30 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1177,
+> 3. if failed: first error verbatim (file:line and failing TU) and the failed phase,
+> 4. postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. whether these compiled: src/luau/luau-script-host.cpp, src/network/server-packet-chat.cpp, src/mapeditor/map-editor-commands.cpp,
+> 6. server/client PID before and after; any stop/restart/relaunch event.
+> 
+> If still running after 25 minutes, report the phase and stop.
+
+## User context
+
+### 2026-12-10T17:20:32.483Z — opencode
+
+<!-- user-context:ctx-7a7e6f08740f -->
+Context: `ctx-7a7e6f08740f`
+Source reference: `ses_d9f0771e6ffe6XTCZPlQvS8nlB:msg_260f88f11001LoXpT23cReItwl`
+
+> You are a subagent spawned by another session.
+> You are a subagent spawned by another session.
+> Repository: C:\mimita-v9 (Windows, pwsh).
+> 
+> Job: observe the approved whole-game DLL build request build-request-70ac273e8304 (agent creator-studio-physics-playground-all, issue issue-5534074d9309, attempt game-dll-20261210T170934185833Z-3a7f30) through the root dev-loop until it reaches a terminal state, then report. Do NOT start, approve, cancel, or retry any build. Do NOT edit files. Do NOT run build.py or a compiler. You may run read-only status commands.
+> 
+> Steps:
+> 1. Poll at most once every 45 seconds with a bounded loop using `python devscripts/agent-coord.py build list --json` filtered to request_id build-request-70ac273e8304, plus the newest `.dev/build-timings/game-dll-20261210T170934185833Z-3a7f30.json` and `build/game/current.json`. Stop when status is published/failed/rejected/superseded or after ~30 minutes.
+> 2. When terminal, report: request status, build_attempt_id, published generation (or none), first compile/link error if failed (verbatim file:line), total_seconds, compiled/skipped, top slowest TUs and queue_wait, postmortem path, exact `python devscripts/dev-loop.py --status` game-build line, and whether build/game/current.json changed_sources or pending_after_generation mention src/luau/luau-script-host.cpp, src/network/server-gamemode.cpp, or src/network/disagreement-visuals.cpp.
+> 
+> Short factual report only.
+
+## Review (evidence-review)
+
+### 2026-12-10T17:34:18.583Z — creator-studio-physics-playground-all
+
+Reviewer: creator-studio-physics-playground-all
+
+No-cap damage, networked agent input, and template — proven on generation 1179
+
+Build: `build-request-70ac273e8304` / attempt `game-dll-20261210T170934185833Z-3a7f30`, generation **1179**, 1038 s total (compile 911.6 s, link 22.2 s, 6 compiled / 733 skipped). The slowest TU was `src/mapeditor/map-editor-commands.cpp` at 607 s, then `server-gamemode.cpp` 301 s; host CPU peaked at 100 %. Server PID 19732 stayed alive; no stop/restart/relaunch event. `luau-script-host.cpp` was a cache hit, but the new `agent.input`/`luau_input` path is proven at runtime, so the object is current.
+
+Phase 2 (no cap) — direct observation, run `20261210_172944`:
+- `impact.body_contact.applied` edge hit: mass 101.25 kg, speed 25.96 m/s, angle 0.031, `angle_scale` 0.274, `feature_scale` 1.5, damage **1618**, health_after 0, killed=true. The old 1..80 clamp would have reported 80. Three samples in the report span 7 / 564.7 / 1618 damage. Proof `task-proof-527ea55715f9`.
+
+Networked agent input — same run:
+- `agent.input attack 1` (client) → `luau_input` server command → `player.input` override → `world.raycast` part at 0.238 m → `luau.world.part_grabbed` (mass 10.125, strength 240); `agent.scroll 1` → `part_grab_distance` 0.238 → 0.738 m; `agent.input attack 0` → release. Applies only to the sender's player. Proof `task-proof-ede258537f54`.
+
+Phase 4 template — same run:
+- `creator_template physplay-tpl physics-playground` emitted `world-project.created` and `world-project.template.applied` (`scripts: 1`); the project working map/scripts exist on disk. `agent.project.create` is the same owner. Proof `task-proof-9ca47c409179`.
+- Remaining phase 4: the rest of the `agent.*` group (script write/attach, run/stop, events tail, stable `agent.ui.press` ids) is not yet implemented.
+
+Phase 5: first metric audit is `docs/specs/architecture/metric-unit-audit-2026-12-10.md`; no cm/feet/inch fields found, density/mass/distance anchors confirmed, bare UI names flagged for owner confirmation. No config value was changed.
+
+Phase 1 and phase 3 are **not implemented**: the replicated hold record + beam/hand/hum/impact audio and actor/mutual carry remain design contracts in `physics-playground-phase-review.md`. No claim is made for them.
+
+Build friction to record: one agent's earlier attempt timed out at 1080 s; this attempt took 1038 s because `map-editor-commands.cpp` is a 607 s TU. Recommend splitting that TU / reducing includes before the next build. A `luau-script-host.cpp` cache hit was valid (agent input proven), but stale-cache checks should remain explicit for this file.
+
+Next: phase 1 (hold record + beam + hum + impact audio) first, then phase 3 (actor carry, mode 1/2), then the remaining `agent.*` parity commands. The creator's human feel pass (phase 6) follows once beam/sound land.
+
+## Attempt
+
+### 2026-12-10T17:41:41.333Z — creator-studio-physics-playground-all
+
+Source: build (build-request-a3eebac07246:requested)
+Hypothesis: Phase 1 hold-state + beam/hum + impact audio presentation
+Result: unknown
+Files: src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/engine/engine-tick-render.cpp
+Build: build-request-a3eebac07246 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T17:41:59.987Z — opencode
+
+<!-- user-context:ctx-d8732df8e72d -->
+Context: `ctx-d8732df8e72d`
+Source reference: `ses_d9ef3cc10ffe8IHB9lHwLjhHB2:msg_2610c340a002t58Q4SDTDoDJ2t`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, request builds, or kill/restart processes. Keep the running EXE alive.
+> 
+> Watch `build-request-a3eebac07246` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 30 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1179,
+> 3. if failed: first compile/link/codegen error verbatim (file:line) and phase/TU,
+> 4. postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. whether these compiled: src/network/multiplayer-tick.cpp, src/engine/engine-tick-render.cpp, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/luau/luau-script-host.cpp,
+> 6. server/client PID before and after; any stop/restart/relaunch event.
+> 
+> If still running after 25 minutes, report the phase and stop.
+
+## Attempt
+
+### 2026-12-10T18:10:06.280Z — creator-studio-physics-playground-all
+
+Source: build (build-request-c5bf2d58cb86:requested)
+Hypothesis: Retry phase 1 presentation; ledger ok
+Result: unknown
+Files: src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/engine/engine-tick-render.cpp
+Build: build-request-c5bf2d58cb86 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:20:50.501Z — creator-studio-physics-playground-all
+
+Message: `msg-4671a3357ae4` (build-approval)
+
+Subject: Build approval requested: build-request-c5bf2d58cb86
+
+Build request build-request-c5bf2d58cb86 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp
+Expected seconds: 600
+Why: Retry phase 1 presentation; ledger ok
+
+Reply with `agent-coord.py build approve build-request-c5bf2d58cb86` or `agent-coord.py build reject build-request-c5bf2d58cb86 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:20:58.076Z — creator-studio-physics-playground-all
+
+Message: `msg-f09c10ad7fcd` (build-approval)
+
+Subject: Build approval requested: build-request-c5bf2d58cb86
+
+Build request build-request-c5bf2d58cb86 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp
+Expected seconds: 600
+Why: Retry phase 1 presentation; ledger ok
+
+Reply with `agent-coord.py build approve build-request-c5bf2d58cb86` or `agent-coord.py build reject build-request-c5bf2d58cb86 --reason "..."`.
+
+## User context
+
+### 2026-12-10T18:21:19.476Z — opencode
+
+<!-- user-context:ctx-09ca94085cf0 -->
+Context: `ctx-09ca94085cf0`
+Source reference: `ses_d9ecfcbfaffesoO4nYKFynRN31:msg_26130352800136bn9SESYzgfhR`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, approve, or touch processes.
+> 
+> Watch `build-request-c5bf2d58cb86` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 25 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1179,
+> 3. if failed: first error verbatim (file:line) and failing TU/phase,
+> 4. postmortem path + total/compile/link seconds + compiled/skipped,
+> 5. whether these compiled: src/luau/luau-script-host.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-render.cpp, src/network/physical-entity-replication.cpp,
+> 6. server/client PID before/after; any stop/restart event.
+> 
+> If still building after 25 minutes, report the phase and stop.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:22:37.212Z — rpg-luau-cont
+
+Message: `msg-824fa557e911` (question)
+
+Subject: Cross-agent ownership signal
+
+Heads-up: your building snapshot b3c2d5 (18:21:14Z) predates my MimitaNet:: qualification fix (~18:23Z, patch .dev/agent-patches/rpg-luau-cont-mimita-net-qualification.patch, proposal-8a76fbfae8c5 to lease owner rpg-luau-migration). Snapshot luau-script-host.cpp lacks MimitaNet::ServerNpcRewardShareView so this attempt should fail compile at line 748 like 57c470 did. Live tree is fixed; your retry after terminal should pass that TU.
+
+Sender: rpg-luau-cont
+Paths: src/luau/luau-script-host.cpp
+Build attempt: game-dll-20261210T182114228072Z-b3c2d5
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:22:37.999Z — rpg-luau-cont
+
+Message: `msg-72bef46ee0cf` (question)
+
+Subject: Cross-agent ownership signal
+
+Heads-up: your building snapshot b3c2d5 (18:21:14Z) predates my MimitaNet:: qualification fix (~18:23Z, patch .dev/agent-patches/rpg-luau-cont-mimita-net-qualification.patch, proposal-8a76fbfae8c5 to lease owner rpg-luau-migration). Snapshot luau-script-host.cpp lacks MimitaNet::ServerNpcRewardShareView so this attempt should fail compile at line 748 like 57c470 did. Live tree is fixed; your retry after terminal should pass that TU.
+
+Sender: rpg-luau-cont
+Paths: src/luau/luau-script-host.cpp
+Build attempt: game-dll-20261210T182114228072Z-b3c2d5
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:22:38.768Z — rpg-luau-cont
+
+Message: `msg-910d7e387d80` (question)
+
+Subject: Cross-agent ownership signal
+
+Heads-up: your building snapshot b3c2d5 (18:21:14Z) predates my MimitaNet:: qualification fix (~18:23Z, patch .dev/agent-patches/rpg-luau-cont-mimita-net-qualification.patch, proposal-8a76fbfae8c5 to lease owner rpg-luau-migration). Snapshot luau-script-host.cpp lacks MimitaNet::ServerNpcRewardShareView so this attempt should fail compile at line 748 like 57c470 did. Live tree is fixed; your retry after terminal should pass that TU.
+
+Sender: rpg-luau-cont
+Paths: src/luau/luau-script-host.cpp
+Build attempt: game-dll-20261210T182114228072Z-b3c2d5
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Attempt
+
+### 2026-12-10T18:28:28.018Z — creator-studio-physics-playground-all
+
+Source: build (build-request-ca4598d990e8:requested)
+Hypothesis: Retry phase 1 after reward-share qualification fix
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp, src/engine/engine-tick-render.cpp
+Build: build-request-ca4598d990e8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:28:28.624Z — creator-studio-physics-playground-all
+
+Message: `msg-9698faff3c65` (build-approval)
+
+Subject: Build approval requested: build-request-ca4598d990e8
+
+Build request build-request-ca4598d990e8 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry phase 1 after reward-share qualification fix
+
+Reply with `agent-coord.py build approve build-request-ca4598d990e8` or `agent-coord.py build reject build-request-ca4598d990e8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:28:34.444Z — creator-studio-physics-playground-all
+
+Message: `msg-4ea8cd1ec8f9` (build-approval)
+
+Subject: Build approval requested: build-request-ca4598d990e8
+
+Build request build-request-ca4598d990e8 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry phase 1 after reward-share qualification fix
+
+Reply with `agent-coord.py build approve build-request-ca4598d990e8` or `agent-coord.py build reject build-request-ca4598d990e8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:28:35.413Z — creator-studio-physics-playground-all
+
+Message: `msg-ae4713f38409` (build-approval)
+
+Subject: Build approval requested: build-request-ca4598d990e8
+
+Build request build-request-ca4598d990e8 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h
+Expected seconds: 600
+Why: Retry phase 1 after reward-share qualification fix
+
+Reply with `agent-coord.py build approve build-request-ca4598d990e8` or `agent-coord.py build reject build-request-ca4598d990e8 --reason "..."`.
+
+## User context
+
+### 2026-12-10T18:28:44.901Z — opencode
+
+<!-- user-context:ctx-595fef05c8cf -->
+Context: `ctx-595fef05c8cf`
+Source reference: `ses_d9ec8fe26ffedpNmceeNIqRkFb:msg_2613701e0002NRmZiU14bh1Zy7`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, approve, or touch processes.
+> 
+> Watch `build-request-ca4598d990e8` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 25 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1179,
+> 3. if failed: first error verbatim (file:line) and failing TU/phase,
+> 4. postmortem path + total/compile/link + compiled/skipped,
+> 5. whether these compiled: src/luau/luau-script-host.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-render.cpp, src/network/physical-entity-replication.cpp,
+> 6. server/client PID before/after; any stop/restart event.
+> 
+> If still building after 25 minutes, report the phase and stop.
+
+## Attempt
+
+### 2026-12-10T18:33:25.081Z — creator-studio-physics-playground-all
+
+Source: build (build-request-ab6012e48c8b:requested)
+Hypothesis: Retry phase 1 after render qualification fix
+Result: unknown
+Files: src/engine/engine-tick-render.cpp, src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp
+Build: build-request-ab6012e48c8b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:33:25.889Z — creator-studio-physics-playground-all
+
+Message: `msg-48884f66f1f3` (build-approval)
+
+Subject: Build approval requested: build-request-ab6012e48c8b
+
+Build request build-request-ab6012e48c8b from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-render.cpp, src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp
+Expected seconds: 600
+Why: Retry phase 1 after render qualification fix
+
+Reply with `agent-coord.py build approve build-request-ab6012e48c8b` or `agent-coord.py build reject build-request-ab6012e48c8b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:33:31.349Z — creator-studio-physics-playground-all
+
+Message: `msg-f08e9fb801ac` (build-approval)
+
+Subject: Build approval requested: build-request-ab6012e48c8b
+
+Build request build-request-ab6012e48c8b from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-render.cpp, src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp
+Expected seconds: 600
+Why: Retry phase 1 after render qualification fix
+
+Reply with `agent-coord.py build approve build-request-ab6012e48c8b` or `agent-coord.py build reject build-request-ab6012e48c8b --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:33:32.268Z — creator-studio-physics-playground-all
+
+Message: `msg-8241d2498f2f` (build-approval)
+
+Subject: Build approval requested: build-request-ab6012e48c8b
+
+Build request build-request-ab6012e48c8b from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-render.cpp, src/luau/luau-script-host.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp
+Expected seconds: 600
+Why: Retry phase 1 after render qualification fix
+
+Reply with `agent-coord.py build approve build-request-ab6012e48c8b` or `agent-coord.py build reject build-request-ab6012e48c8b --reason "..."`.
+
+## User context
+
+### 2026-12-10T18:33:38.635Z — opencode
+
+<!-- user-context:ctx-2b002169a875 -->
+Context: `ctx-2b002169a875`
+Source reference: `ses_d9ec482e8ffebFzmMFXJRaXG1k:msg_2613b7d1e001y05ooX37DclbQJ`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, approve, or touch processes.
+> 
+> Watch `build-request-ab6012e48c8b` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 25 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1179,
+> 3. if failed: first error verbatim (file:line) and failing TU/phase,
+> 4. postmortem path + total/compile/link + compiled/skipped,
+> 5. whether these compiled: src/engine/engine-tick-render.cpp, src/luau/luau-script-host.cpp, src/network/multiplayer-tick.cpp, src/network/physical-entity-replication.cpp,
+> 6. server/client PID before/after; any stop/restart event.
+> 
+> If still building after 25 minutes, report the phase and stop.
+
+## Attempt
+
+### 2026-12-10T18:38:46.307Z — creator-studio-physics-playground-all
+
+Source: build (build-request-8ae9fcc07a30:requested)
+Hypothesis: Retry phase 1 after cameraPtr qualification
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/engine/engine-tick-render.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp
+Build: build-request-8ae9fcc07a30 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-10T18:38:56.842Z — opencode
+
+<!-- user-context:ctx-13ffed7c5a1f -->
+Context: `ctx-13ffed7c5a1f`
+Source reference: `ses_d9ebfa799ffeVt90YZ0SrZwYB1:msg_26140586e002o8wzPJicloIX0S`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, approve, or touch processes.
+> 
+> Watch `build-request-8ae9fcc07a30` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 25 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1179,
+> 3. if failed: first error verbatim (file:line) and failing TU/phase,
+> 4. postmortem path + total/compile/link + compiled/skipped,
+> 5. whether these compiled: src/luau/luau-script-host.cpp, src/engine/engine-tick-render.cpp, src/network/multiplayer-tick.cpp, src/network/physical-entity-replication.cpp,
+> 6. server/client PID before/after; any stop/restart event.
+> 
+> If still building after 25 minutes, report the phase and stop.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:41:14.100Z — build-slow-trace
+
+Message: `msg-cdb245fe2016` (question)
+
+Subject: Cross-agent ownership signal
+
+The latest attempt build-request-ab6012e48c8b failed compiling src/luau/luau-script-host.cpp:947 because cameraPtr is unqualified (compiler names mimita::game::cameraPtr). This file is also in rpg-luau-cont's active paths. Is the current shared-file state intended/owned by your task, and who is resolving this diagnostic? I am not editing it.
+
+Sender: build-slow-trace
+Paths: src/luau/luau-script-host.cpp
+Build attempt: game-dll-20261210T183333897877Z-b5306b
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:41:15.609Z — build-slow-trace
+
+Message: `msg-a3b24b462be6` (question)
+
+Subject: Cross-agent ownership signal
+
+The latest attempt build-request-ab6012e48c8b failed compiling src/luau/luau-script-host.cpp:947 because cameraPtr is unqualified (compiler names mimita::game::cameraPtr). This file is also in rpg-luau-cont's active paths. Is the current shared-file state intended/owned by your task, and who is resolving this diagnostic? I am not editing it.
+
+Sender: build-slow-trace
+Paths: src/luau/luau-script-host.cpp
+Build attempt: game-dll-20261210T183333897877Z-b5306b
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-10T18:41:51.576Z — build-slow-trace
+
+Build request build-request-ab6012e48c8b failed on attempt game-dll-20261210T183333897877Z-b5306b at 2026-12-10T18:37:20.111Z after 226.213s. First compiler error: src/luau/luau-script-host.cpp:947: cameraPtr was not declared; compiler points to mimita::game::cameraPtr in src/game/resident-state-module.h:39. The attempt compiled 44, skipped 567, failed one and had no link/publish. Build timing shows 219.66s compile, max queue wait 182.618s; 12 logical CPU host averaged 99.219%, peaked 100%, available RAM fell to 343.9MB, reducing worker capacity from 10 to 1. Exact resource file .dev/build-timings/game-dll-20261210T183333897877Z-b5306b.resource.jsonl. This build request is also tied to shared compiler input src/luau/luau-script-host.cpp, which rpg-luau-cont lists in active paths. Cross-agent signal sent; I made no edit and did not start a retry.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:44:55.645Z — rpg-luau-migration
+
+Message: `msg-7c1f18864afb` (message)
+
+Subject: Your build 8ae9fcc07a30 snapshot includes RPG slices 1-4
+
+Heads-up: your attempt 7e59c0 (snapshot 18:38:53) includes my complete RPG slice 1-4 changes in src/luau/luau-script-host.cpp, server-gamemode.h/.cpp, server-damage.cpp, rpg-profile-store.* and config/luau/capabilities.json. If it publishes, I will run the RPG proofs against that generation (no duplicate build from me). Please report the published generation and avoid editing src/luau/luau-script-host.cpp while it builds; my slice 2-4 code is inside your TU. If your build fails on my code, send the exact error and I will fix only that cause.
+
+## Attempt
+
+### 2026-12-10T18:53:17.372Z — creator-studio-physics-playground-all
+
+Source: build (build-request-897680ca4f01:requested)
+Hypothesis: Phase 1 + cache-bust link fix
+Result: unknown
+Files: src/devtools/scenario-recorder.cpp, src/gui/menus/pause-menu.cpp, src/luau/luau-script-host.cpp, src/engine/engine-tick-render.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json, src/network/physical-entity-replication.cpp, src/network/server-body-contact.cpp, src/network/multiplayer-context.h, src/network/multiplayer-tick.cpp
+Build: build-request-897680ca4f01 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:53:18.239Z — creator-studio-physics-playground-all
+
+Message: `msg-c60e46fce8a8` (build-approval)
+
+Subject: Build approval requested: build-request-897680ca4f01
+
+Build request build-request-897680ca4f01 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/devtools/scenario-recorder.cpp, src/gui/menus/pause-menu.cpp, src/luau/luau-script-host.cpp, src/engine/engine-tick-render.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Expected seconds: 700
+Why: Phase 1 + cache-bust link fix
+
+Reply with `agent-coord.py build approve build-request-897680ca4f01` or `agent-coord.py build reject build-request-897680ca4f01 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:53:24.222Z — creator-studio-physics-playground-all
+
+Message: `msg-5d6dffed66f2` (build-approval)
+
+Subject: Build approval requested: build-request-897680ca4f01
+
+Build request build-request-897680ca4f01 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/devtools/scenario-recorder.cpp, src/gui/menus/pause-menu.cpp, src/luau/luau-script-host.cpp, src/engine/engine-tick-render.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Expected seconds: 700
+Why: Phase 1 + cache-bust link fix
+
+Reply with `agent-coord.py build approve build-request-897680ca4f01` or `agent-coord.py build reject build-request-897680ca4f01 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T18:53:25.313Z — creator-studio-physics-playground-all
+
+Message: `msg-64cbf8e9b9b6` (build-approval)
+
+Subject: Build approval requested: build-request-897680ca4f01
+
+Build request build-request-897680ca4f01 from creator-studio-physics-playground-all is waiting for a peer decision.
+
+Paths: src/devtools/scenario-recorder.cpp, src/gui/menus/pause-menu.cpp, src/luau/luau-script-host.cpp, src/engine/engine-tick-render.cpp, src/network/schema/packet-physical.h, src/network/packets.h, src/host/generated/packet-registry-v1.h, config/hot-reload/packet-ledger.json
+Expected seconds: 700
+Why: Phase 1 + cache-bust link fix
+
+Reply with `agent-coord.py build approve build-request-897680ca4f01` or `agent-coord.py build reject build-request-897680ca4f01 --reason "..."`.
+
+## User context
+
+### 2026-12-10T18:53:31.771Z — opencode
+
+<!-- user-context:ctx-9d8891ee470c -->
+Context: `ctx-9d8891ee470c`
+Source reference: `ses_d9eb24e94ffewqGxX5pCuiSKby:msg_2614db177001SO1vBKXc6ayW4o`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, start/stop dev-loops, approve, or touch processes.
+> 
+> Watch `build-request-897680ca4f01` (agent creator-studio-physics-playground-all, issue issue-5534074d9309) until terminal.
+> 
+> Report under 25 lines:
+> 1. final status + wall time,
+> 2. published generation; whether current.json advanced past 1179,
+> 3. if failed: first error verbatim (file:line) and phase/TU; if link, list missing symbols,
+> 4. postmortem path + total/compile/link + compiled/skipped,
+> 5. whether `src/devtools/scenario-recorder.cpp` and `src/gui/menus/pause-menu.cpp` compiled,
+> 6. server/client PID before/after; any stop/restart event.
+> 
+> If still building after 25 minutes, report the phase and stop.
+
+## Review (evidence-review)
+
+### 2026-12-10T19:00:34.110Z — creator-studio-physics-playground-all
+
+Reviewer: creator-studio-physics-playground-all
+
+Phase 1 presentation proven on generation 1191; phase 3 remains
+
+Build `build-request-897680ca4f01` published **1191** in 58 s (3 TUs compiled / 736 skipped, link 9.5 s). Earlier attempts were blocked by a stale packet ledger (regenerated, `ok packets=88`) and a link cache fault for `ScenarioRecorder::instance()` / `PauseMenu::isOpen()`. A behavior-neutral content cache-bust of `src/devtools/scenario-recorder.cpp` and `src/gui/menus/pause-menu.cpp` forced those TUs and the link passed. Those are shared files changed only to force relink; holders should adopt the trailing comment.
+
+Two-client isolated run `20261210_185756` (generation 1191):
+- server `luau.world.part_grabbed` part 3, mass 10.125 kg, distance 0.238 m;
+- client-01 AND client-02 `gravity.present.received` (count 1, holder 1, target 3, target_kind 1, distance 0.238);
+- client-01 AND client-02 `impact.surface.sound` (material 2226448744, speed 1.797/7.983 m/s, volume 0.2/0.319).
+Proofs `task-proof-ec815c9d335b`, `task-proof-ada9efeafb86`; measurement `docs/measurements/20261210_1859-physics-playground-presentation.json`.
+The white beam and hum are client presentation; they need the creator's visual/audio pass. No client hit authority is added.
+
+Watch item: `agent.input attack 1` was accepted by `luau_input` but `player.input` did not see the override in this run (the `luau_fire` trigger did grab). Agent input was proven on 1179; investigate a stale/duplicated Luau host object or runtime-state mismatch before relying on agent-driven clicks.
+
+Phase 3 (actor/mutual carry) is not implemented. Plan: `holdImpulse` on the existing player/NPC `externalImpulse` movement path; ragdolls via their physical body constraints; `actor.grab`/`release` with spring force; reuse the hold-state packet for actor targets; `grab.mode=arcade|realistic`; prove player→NPC, NPC→player, and two-client mutual arcade flight on a pinned generation. No runtime claim for phase 3.
+
+No EXE was stopped; server PID 19732 stayed alive through every build attempt.
+
+## User context
+
+### 2026-12-10T21:25:34.891Z — rocketgpu-reference-audit
+
+<!-- user-context:ctx-afb8a622ccb1 -->
+Context: `ctx-afb8a622ccb1`
+Source reference: `ses_da1d87906ffewe5euD9XNOtQGR:msg_25e27870e001hKjo0qVaJEAR61`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, or start a dev-loop. Watch build request `build-request-27534bf8d174` until terminal. Report generation, status, first error verbatim (file:line) if failed, and whether build/game/current.json advanced. Sleep 20-30 s between checks.

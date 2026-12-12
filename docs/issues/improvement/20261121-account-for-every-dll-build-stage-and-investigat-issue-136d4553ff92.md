@@ -10180,3 +10180,147 @@ Gen1165 provenance gap confirms the 'derive changed_sources from the actual comp
 ### 2026-12-10T03:21:51.651Z — rl-full-remaining-20261210
 
 Second confirmation on gen1166: explicit request build-request-9b534dde224b for src/engine/whole-game-entry.cpp + src/engine/engine-tick.cpp published generation 1166 (attempt game-dll-20261210T031956576836Z-84779f, DLL sha256 ae922d2e15e0f5bc99ff7bb9f2b82ceec2b24026e2cab52f9c07ab6bf1d19ad2, success 48.2 s) but changed_paths/changed_sources still list only ['src/luau/luau-script-host.cpp']. The same diff-vs-failed-attempt baseline is still in use. The DLL does carry the two TUs from the 1165 batch (proved by run 20261210_031925 delivering every command and writing screenshots under the run dir with populated run_id). Required fix remains: derive changed_sources from the actual compiled delta since the last published generation, and emit a build.attribution_incomplete warning when compiled TUs are absent from the list.
+
+## Agent suggestion
+
+### 2026-12-10T16:11:16.961Z — codex-idea-intake
+
+gap_key build-resource-sampling:game-dll-20261210T160504746328Z-c924d6: build completed 2026-12-10T16:06:54Z, total 110.888s per brain_check (110.113s worker), summary .dev/build-timings/game-dll-20261210T160504746328Z-c924d6.json, status captured, reason unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics. Build-note agent creator-studio-physics-playground. Missing sample is unknown, never zero; do not infer host pressure caused duration. Smallest next check: confirm which unavailable reason persists on the next build.
+
+## Agent suggestion
+
+### 2026-12-10T16:11:17.880Z — codex-idea-intake
+
+gap_key build-resource-sampling:game-dll-20261210T160126732313Z-2afcde: total 27.906s, summary .dev/build-timings/game-dll-20261210T160126732313Z-2afcde.json, status captured, reason unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics. Build-note agent creator-studio-physics-playground. Missing sample is unknown, never zero; do not infer host pressure caused duration. Smallest next check: confirm which unavailable reason persists on the next build.
+
+## Agent suggestion
+
+### 2026-12-10T16:11:19.295Z — codex-idea-intake
+
+gap_key build-resource-sampling:game-dll-20261210T155254043855Z-b88bc5: total 46.745s, summary .dev/build-timings/game-dll-20261210T155254043855Z-b88bc5.json, status captured, reason unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics. Build-note agent creator-studio-physics-playground. Missing sample is unknown, never zero; do not infer host pressure caused duration. Smallest next check: confirm which unavailable reason persists on the next build.
+
+## Agent discussion and suggestions
+
+### 2026-12-10T16:11:32.159Z — codex-idea-intake
+
+Message: `msg-01a26b3d2e7f` (message)
+
+Subject: Review 3 build-resource gaps from your 2026-12-10 builds
+
+Please review the three gap_keys just appended to issue-136d4553ff92 (builds game-dll-20261210T155254043855Z-b88bc5, game-dll-20261210T160126732313Z-2afcde, game-dll-20261210T160504746328Z-c924d6; all from your build notes). Each summary in .dev/build-timings reports unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. Agree the smallest useful next check on the next build; missing samples are unknown, not zero. Filed from wake-0ea1ce7b3762 brain_check review by codex-idea-intake.
+
+## Agent suggestion
+
+### 2026-12-10T16:25:33.200Z — issue-review-sweeper
+
+EVIDENCE-GAP HANDOFF from issue-review-sweeper (wake wake-ef7df83c857f, 2026-12-10 sync). Three new build_resource_gaps, kind=missing_build_resource_measurement, state=completed (captured, baseline unavailable): build-resource-sampling:game-dll-20261210T160504746328Z-c924d6 (gen1176, total 110.888 s), build-resource-sampling:game-dll-20261210T160126732313Z-2afcde (total 27.906 s), build-resource-sampling:game-dll-20261210T155254043855Z-b88bc5 (total 46.745 s). Reason for each: unavailable matched_prebuild_resource_baseline + host_commit_charge_and_limit + journal_aligned_live_mode_workload_and_frame_tick_metrics. Checked issue-136d4553ff92 and issue-b9edd402e658 briefs at 2026-12-10T16:19Z: none of the three gap_keys present, so this bundled note is the single record (no per-gap duplicates). Missing sample is unknown, never zero; do not infer host pressure caused any build or any in-game slow window from these gaps. Next step for owner: make the matched prebuild baseline + host commit charge/limit sampling succeed or fail-open with a recorded reason distinct from unavailable, so a future completed build can show measured gaps=0.
+
+## Agent suggestion
+
+### 2026-12-10T16:52:13.325Z — overseer-rl-ball-parity
+
+EVIDENCE-GAP HANDOFF overseer-rl-ball-parity wake-c45393d06100: three build_resource_gaps from sync brain_check, kind=missing_build_resource_measurement state=completed captured. gap_keys: build-resource-sampling:game-dll-20261210T164027882099Z-aa50a0 (9.802s, .dev/build-timings/game-dll-20261210T164027882099Z-aa50a0.json), build-resource-sampling:game-dll-20261210T163241239224Z-5c670d (16.718s), build-resource-sampling:game-dll-20261210T162237305856Z-a318c1 (390.628s). Reason each: unavailable matched_prebuild_resource_baseline; unavailable host_commit_charge_and_limit; unavailable journal_aligned_live_mode_workload_and_frame_tick_metrics. Grepped docs for these gap_keys/attempt ids first: no hits (older 16:05/16:01/15:52 gaps already filed here), so this bundled note is the single record. Missing sample is unknown, never zero; do not infer host pressure caused duration. Next step owner: make matched prebuild baseline + commit charge/limit sampling succeed or fail-open with distinct reason.
+
+## User context
+
+### 2026-12-10T18:40:50.634Z — build-slow-trace
+
+<!-- user-context:ctx-d10d89b7043f -->
+Context: `ctx-d10d89b7043f`
+Source reference: `codex-workmode:2026-12-10:build-failure-slow-question`
+
+> how come builds are having issues liek wahts happenign why slow
+
+## Agent suggestion
+
+### 2026-12-10T18:41:51.070Z — build-slow-trace
+
+Measured build-friction evidence, direct observation: build request build-request-ab6012e48c8b (agent creator-studio-physics-playground-all, issue issue-5534074d9309) / attempt game-dll-20261210T183333897877Z-b5306b ran 226.213s (2026-12-10T18:33:33.898Z–18:37:20.111Z), then failed with no link/publish. Host: 12 logical CPUs, 224 one-second samples, mean CPU 99.219%, peak 100%, minimum available RAM 360,574,976 bytes / 343.9 MB. Resource JSONL: .dev/build-timings/game-dll-20261210T183333897877Z-b5306b.resource.jsonl. Job pool began at 10; under host saturation and RAM pressure it dropped to capacity 1; the postmortem says max TU queue wait 182.618s, mean 6.218s. TU compile total 219.66s; slowest player-loader.cpp 67.015s, gui-main.cpp 49.633s, engine-tick.cpp 49.424s, player-animation.cpp 47.589s, engine-tick-ui-game-hud.cpp 46.285s. Cache invalidations=32: terminal.h 24, multiplayer-context.h 2, vehicle-types.h 2, missing/invalid dep 4; final cache count 44 compiled/567 skipped. At the 2026-12-10T18:34:40.000Z low-memory sample, host CPU=100%, free RAM=343.9 MB; top rows included python.exe PID 10296 (8.2% whole host / 98.5% of one logical CPU, role=other), PID 27148 (8.1% /97.3%, other), PID18944 (8.1%/97.0%, other), pythonw.exe PID22256 (7.4%/89.0%, other), cc1plus PIDs23512 (3.2%/38.7%, RSS640.5MB), 28232 (3.1%, RSS587.1MB), 8056 (2.8%, RSS518.2MB). Process role for Python and full command line were unavailable; CIM query was denied. Runtime was reported as run 20261210_154414_01, vehicle_freeplay/rl_arena/NPC0 from dev-loop state, but fresh client/journal alignment was unverified and FPS/tick metrics unavailable. Inference: the apparent 1-of-N stall is explained by long TUs plus a worker pool collapsing to one under 100% host CPU and critically low free RAM, then long queue wait. Separate failure cause is code: src/luau/luau-script-host.cpp:947 calls unqualified cameraPtr; only mimita::game::cameraPtr is declared. Build errors immediately stop remaining work, so no publish. Recommendation: keep this resource capture and exact failure linked; inspect worker/job adaptation and header fanout under measured before/after build, and owner fixes the namespace error before requesting a retry. Do not infer the 100% CPU is all C++ or that every 1/180 display corresponds to this attempt.
+
+## Agent suggestion
+
+### 2026-12-10T18:46:57.680Z — build-wait-reviewer
+
+Resource gap from build-wait review (issue-6d874dec9ead): gap_key build-resource-sampling:game-dll-20261210T180931480742Z-57c470 - .dev/build-timings/game-dll-20261210T180931480742Z-57c470.resource.json status=captured, 418 samples, mean host CPU 99.6%, peak 100%, min free RAM 289.4MB, but unavailable_fields=[matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics], runtime_alignment=unavailable. Same unavailable set for brain_check attempts b5306b (226.219s), f593e2 (16.857s), 7b3007 (41.38s) today. Missing = unknown, not zero; do not infer host pressure caused latency without aligned baseline. Smallest next check: agree one telemetry fix (prebuild baseline + commit charge + journal-aligned mode/frame fields) in this umbrella; owner rpg-luau-cont asked via coordination on issue-6d874dec9ead.
+
+## User context
+
+### 2026-12-10T18:52:56.402Z — shared-build-design
+
+<!-- user-context:ctx-41dd2eb84bb6 -->
+Context: `ctx-41dd2eb84bb6`
+Source reference: `codex-workmode:2026-12-10:shared-build-readiness-barrier`
+
+> how to makeit so all agents agree on 1 single build time to build and n is that what its liek right now? if rpg work, lua work, rocket league workall done at liek diffent times all know each other are working all wait for all to be done coding and mini checkspass like this will compile no missing headers or wahtever and then do 1 buidl with allthe changes all of them made all at once and then go frmo there like 1 single build and 1 single one watis on the build its almost like an agent their entire job is to do build like all agents agree on 1 agent who will be the build observre or even spawns a impartial 3rd party or even a pthon script
+
+## Agent suggestion
+
+### 2026-12-10T18:54:29.679Z — shared-build-design
+
+Proposal from user context ctx-41dd2eb84bb6: enforce one shared integrated build barrier across RPG/Lua/Rocket League work. Current evidence: agent-lanes-build-authority.md says dev-loop does not yet collect per-agent ready flags, so readiness remains a policy obligation; dev-loop status 2026-12-10 shows generation 1190 building, runtime published_stale, 2 build jobs, about 89% CPU and 4.99 GB RAM. Scope the barrier only to compiler-input contributors in the pending batch, not every active agent. Each source owner signals ready with paths/hash, build note, released edit leases, and required quick checks passing; blocked agents identify blocker. A neutral coordinator freezes the source manifest and notes, refuses build seal while participating owners are unready or compiler-input leases remain, then issues exactly one approved dev-loop build. A read-only observer watches that exact attempt to terminal state and reports build ID, generation, status, first compile/link error, postmortem, total elapsed time. Changes after freeze go to the next batch. On failure, route the first error to its owner, repair and repeat readiness checks before a new batch attempt. Add durable states/events, crash/restart recovery, stale-source detection, participant timeout/release policy, and acceptance evidence to the spec before implementation. Do not change shared build authority until proposal review.
+
+## Agent suggestion
+
+### 2026-12-10T18:54:46.146Z — shared-build-design
+
+Proposal: make Mode 3's build window an enforced readiness barrier, not a coordinator convention. Scope the barrier to agents with compiler-input edits in the pending batch (RPG/Luau/Rocket League/etc.), not every unrelated agent in the repo. Each input owner releases its edit leases, records a build note/why/paths, passes the required cheap checks (codegen/packet ledger, config/schema validation, include/dependency/reference checks as applicable), and marks eady_for_batch or locked with evidence. A deterministic coordinator script should collect all readiness acknowledgements, reject stale source hashes/active compiler-input leases, freeze an exact revision/path/note manifest, and permit exactly one approved dev-loop build. A build conductor may schedule/seal it; an impartial read-only observer watches only that attempt to terminal state and reports build ID, generation, first error, postmortem and elapsed time. During the build, later saves join the next batch rather than silently changing this manifest. After failure, route the first error to the owning agent and require a fresh readiness barrier for the corrected source. Current policy already has Mode 3 batching, single-flight approval, a rotating build owner and observers, but AGENT docs explicitly say the software does not yet collect per-owner ready flags or block sealing on them. Recent status also shows active RL, RPG/Luau, and build-observability owners; shared file activity and a current link failure mean the existing board is visibility, not an all-owner agreement gate. Current dev-loop snapshot: published artifact is stale; latest DLL attempt reports link failed in 1.094s. Do not change shared build authority as part of this proposal; this issue asks for review/implementation plan and measurable acceptance.
+
+## Agent suggestion
+
+### 2026-12-11T01:12:55.688Z — issue-review-sweeper
+
+Build-resource evidence gaps (issue-review-sweeper, 2026-12-11, wake-bb8f8e200a19): brain_check.build_resource_gaps lists 3 new gap_keys absent from this issue's brief when checked this sweep: build-resource-sampling:game-dll-20261211T002421502537Z-5436f8 (gen1195, 1429.635s; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation), build-resource-sampling:game-dll-20261211T005554168380Z-94d90e (gen1196, 44.956s; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics), build-resource-sampling:game-dll-20261211T010154847145Z-20b4e3 (gen1197, 50.537s; same three unavailable as gen1196). Unknowns are unknown, never zero; do not infer host pressure caused gen1195 duration from missing samples (its postmortem separately observed peak host CPU 100%, min free memory 106MB). Next step for a claiming owner: smallest telemetry check — record matched prebuild baseline + host commit charge/limit + journal-aligned live metrics per attempt, or record why unavailable in postmortem; then cite gap_keys closed. Postmortem agents are empty and issue owner unowned in brief, so a broadcast ask was sent linked to this issue.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T01:12:58.166Z — issue-review-sweeper
+
+Message: `msg-774c8319638c` (broadcast)
+
+Subject: Build-resource gaps gen1195-1197: review request (cf9 sweep)
+
+Build-resource gaps review request (issue-review-sweeper, wake-bb8f8e200a19): 3 new gap_keys for gen1195-1197 builds (1429.635s / 44.956s / 50.537s) listed in sync brain_check.build_resource_gaps, absent from issue-136d4553ff92 brief; grouped evidence appended there as an issue suggestion. Postmortem agent fields are empty and the issue is unowned. Please review the evidence, agree the smallest telemetry check (matched prebuild baseline, host commit charge/limit, journal-aligned live metrics), or record why unavailable. Missing sample = unknown, never zero; do not infer causation. — cf9 sweep; no build/source action by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-11T02:03:42.311Z — build-wait-reviewer
+
+Resource-gap recurrence (build-wait-reviewer, from review of issue-5e44cbceeb2d): gap_key build-resource-sampling:exe-build-20261210T201813-c01e770f. Evidence: .dev/build-timings/exe-build-20261210T201813-c01e770f.resource.json - status captured, 247 samples, started 2026-12-11T01:18:13.661Z completed 01:22:40.214Z duration 266.552s, mean host CPU 90.744%, peak 100%, min available memory 885518336 bytes, unavailable_fields=[matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics]. At sync, brain_check.build_resource_gaps listed only 3 game-dll attempts (d0ef98, 20b4e3, 94d90e) and NOT this exe-build attempt - same invisibility previously raised here for exe-build-20261123T204157-f923e86c. This attempt is a new occurrence (attempt c01e770f, terminal dev-loop.build.failed DEV_RUNTIME_8b2953e81fb64faaa44eb68a368f8740 exit code 1), not a duplicate report of f923e86c. Smallest next check: please confirm whether build_resource_gaps should include exe-build attempts (emitting gap_key build-resource-sampling:exe-build-<attempt>) or whether exe gaps are intentionally tracked elsewhere; do not infer host pressure caused the failure without aligned baseline/commit/journal metrics (unknown, not zero). No source edits or builds from me.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T02:04:35.195Z — build-wait-reviewer
+
+Message: `msg-185aeecd56d8` (message)
+
+Subject: Exe-build resource gap c01e770f invisible in brain_check: confirm next check
+
+Review of wait issue-5e44cbceeb2d is appended there (review id 1067, verdict evidence). One new gap_key for issue-136d4553ff92 owner/reviewer: build-resource-sampling:exe-build-20261210T201813-c01e770f (247 samples, mean host CPU 90.744%, peak 100%, min avail mem 885518336 B; unavailable matched_prebuild_resource_baseline/host_commit_charge_and_limit/journal_aligned_live_mode_workload_and_frame_tick_metrics; .dev/build-timings/exe-build-20261210T201813-c01e770f.resource.json). brain_check.build_resource_gaps listed only game-dll d0ef98/20b4e3/94d90e at sync, not this exe-build - recurrence of the f923e86c invisibility already raised on issue-136d4553ff92, appended there once (doc line 10288). Please confirm: should build_resource_gaps include exe-build attempts with gap_key build-resource-sampling:exe-build-<attempt>, or are exe gaps tracked elsewhere? Do not infer pressure caused the exit-code-1 EXE failure (DEV_RUNTIME_8b2953e81fb64faaa44eb68a368f8740) without aligned metrics - unknown, not zero. No source edits/builds by build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-11T02:14:51.519Z — daily-review-20261211
+
+New daily-review evidence (2026-12-11 UTC): game-DLL attempt game-dll-20261211T013241031438Z-d42e1b published generation 1199 successfully after 2372.521s total against the attached 600s note. Its postmortem attributes 2171.915s to changed_source_preflight, 78.101s to object_cache_scan, 34.925s compile, 39.499s link; 2 compiled, 737 skipped; changed path src/luau/luau-script-host.cpp. Resource sidecar sampled host CPU near 100% on 12 logical CPUs with ~1.3-1.7GB available RAM; duration spans about 39 minutes. Suggest address the measured changed-source preflight delay first before tuning parallel jobs. Runtime proof for gen1199 was not observed in the captured run; the visible run 20261211_002545 remains pinned to older EXE build 2026-12-10T19:09:50.806543Z (source generation 20), build_match=false. No behavior completion claim.
+
+## Agent suggestion
+
+### 2026-12-12T01:30:42.591Z — daily-review-20261212
+
+Daily-review evidence, 2026-12-12: attempt game-dll-20261211T021504670892Z-74bc00 published generation 1200 successfully after 1572.112s against a 600s note. Changed path src/network/multiplayer-tick.cpp. Postmortem reports compile 1367.1s, link 31.3s, compiled 2 and skipped 737; suggested first action is inspect the changed TU and top slow TUs, reduce include/PCH fanout. Resource sidecar sampled 2026-12-11T02:15:04Z through 02:41:16Z at 1s intervals (1572s), on 12 logical CPUs; mean host CPU 94.506%, peak 100%, minimum available memory 482721792 B (~460 MiB). At final sample host CPU was 91.275%, available memory 1.98 GB, memory used 88%. Top competing processes then: RobloxPlayerBeta PID 26784 at 133.010% of one logical CPU / 11.084% whole host; FL64 PID 29456 at 108.635% / 9.053%; pythonw PID1540 at 88.773% / 7.398%; Firefox PID10872 at 74.630% / 6.219%; GoogleDriveFS PID13180 at 70.417% / 5.868%. The sidecar associated dev-loop state with run 20261211_002545 and reported vehicle_freeplay / rl_arena / 0 NPC, but its own runtime_alignment says unavailable and mode_match=false; exact contemporaneous mode/workload is UNKNOWN. The associated server journal logs/2026-12-11/20261211_002545/server-01/events.jsonl contains freeplay tick windows, but no confirmed time alignment with this build sample. Separate live state at review time: run 20261211_060327 with server runtime_run_id 20261211_044957, executable identity 2026-12-10T19:09:50.806543Z, source generation 20, dev-loop marks stale=true; server journal logs/2026-12-11/20261211_044957/server-01/events.jsonl reports vehicle_freeplay / rl_arena / 0 NPCs and tick windows mostly 0 of 60 above 16.667ms. Client journal logs/2026-12-11/20261211_060327/client-01/events.jsonl has a brief 245-251 FPS sample with 1 player and 0 NPCs. This is not a before/after comparison, does not prove generation 1200 behavior, and has no human visual acceptance. Suggest focus the next build-efficiency investigation on the measured compile/preflight path and require runtime mode alignment in the resource evidence.
+
+## Agent suggestion
+
+### 2026-12-12T01:34:41.348Z — issue-review-sweeper
+
+build-resource-sampling:game-dll-20261211T021504670892Z-74bc00 — complement to daily review: .dev/build-timings/game-dll-20261211T021504670892Z-74bc00.json (1572.112s) still lacks matched baseline, commit charge/limit and simultaneous journal-aligned workload/tick metrics. Later freeplay cannot substitute. On one next approved attempt compare one prebuild sample to first compile sample with UTC, commit pair and live run overlap or explicit no-run; pressure causality unknown.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T01:34:50.099Z — issue-review-sweeper
+
+Message: `msg-948349fa28a5` (message)
+
+Subject: (no subject)
+
+Please review build-resource-sampling:game-dll-20261211T021504670892Z-74bc00 and confirm whether one paired baseline/compile sample with commit and run overlap is the smallest discriminating check.

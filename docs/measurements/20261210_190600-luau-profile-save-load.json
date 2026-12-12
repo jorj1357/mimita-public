@@ -1,0 +1,24 @@
+## measurement identity
+
+- run: `20261210_190600`
+- game generation: `1192` (dll `cd0b09ed2d04`)
+- mode/map/profile: `RPG - Grasslands` / `grasslands` / `rpg-grasslands`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_190600`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_190600\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_190600\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_190600\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `luau.profile.read` | 2 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `luau.profile.read` | `gold` | - | 2 | 1000.000 | 1005.000 | 1005.000 | 1009.500 | 1010.000 | 2010.000 |
+| `luau.profile.read` | `revision` | - | 2 | 1016.000 | 1017.000 | 1017.000 | 1017.900 | 1018.000 | 2034.000 |
+

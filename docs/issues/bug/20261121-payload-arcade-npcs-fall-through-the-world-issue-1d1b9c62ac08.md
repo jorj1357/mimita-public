@@ -1219,3 +1219,56 @@ CONFIDENCE
 - Exact scenario funworld3+payload: still unproven.
 - LOD as payload first divergence: low-medium, unknown for far spawn actors; not supported for engaged/hot actors.
 - Gather miss for prior payload/funworld3 traced actors: remains low (column=below=0); early-segment classification is now unobservable under the gate.
+
+## Scheduled independent review
+
+### 2026-12-11T02:15:15.831Z — daily-review-20261211
+
+A bounded independent review was queued as wake wake-1e2a68697146 after 1961 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (unverified)
+
+### 2026-12-11T02:18:05.161Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper, wake-1e2a68697146, 2026-12-11). Read-only for this agent: no source edit, no build/test started by me, no fix claim, no close, no proof-state change. Prior review text is preserved.
+
+OBSERVED FACTS
+- Readiness/proof/owner: `issue readiness issue-1d1b9c62ac08` -> ready=true, score 10, missing=[], state in_review, tasks=1. `proof list --issue issue-1d1b9c62ac08` -> [] (no accepted runtime proof). Task payload-arcade-npc-grounding is still open with owner '' ; last_expired_owner payload-arcade-collision-fix ended 2026-12-08T10:09:03.995Z by agent-mimita-overseer, end_reason heartbeat_timeout. Acceptance unchanged: "Pinned Payload server run shows NPC ground/world contacts instead of sustained falling."
+- Published generation 1199: build/game/current.json generation=1199, dll=build\game\generation-1199\game-g1199.dll, code_hash bd1edefcadc2e0f9..., generated 2026-12-11T02:12:10.809Z, source_root .dev\build-snapshots\game-dll-20261211T013241031438Z-d42e1b\source. That build's own change is only src/luau/luau-script-host.cpp.
+- No grounding-source change since the 2026-12-09 review: worktree == gen-1199 snapshot == the gen-1136-era snapshot (.dev\build-snapshots\game-dll-20261208T152918363081Z-bbe156\source) for all four files - server-npcs.cpp ff3562d17cc936d9, physics-collision-glb-main.cpp 4e3077ee82966492, physics-collision-glb-sweep-slide.cpp 4195cb241d72be09, server-infinite-collision.cpp 7088255dd48445d8. The Dec-09 net diffs therefore still describe the published code: glb-main diagnostics plus the fall-sample gate at boundsMin+15 (lines 754-760 in that review), and server-npcs R-NPC-RELEVANCE-01 LOD with the post-loop below-map guard not skipped.
+- Retained logs: 219 run.json total. Launch-mode counts (string) are 60:85, 82:73, 73:21, None:18, 17:14, 41:4, 61:1, 80:1, 3:1, 31:1. Zero launch_mode 57 and zero payload launch_mode 21 in the currently retained set. Retention has pruned older runs (303 retained on 2026-12-09, 219 now), so absence here is absence in retained logs, not proof no run ever happened; but mode 57 has appeared in no retained set across the Dec-01..Dec-11 reviews.
+- Dec 10-11 grasslands (mode 82, RPG, arcade_capsule per entity.contact.owner events): 126 run.json under logs/2026-12-10 and logs/2026-12-11; 24 grasslands runs scanned, 6 with npc.below-map.respawned, 14 below-map events total. Runs with events: 20261210_190321 (2 below / 4 spawn / 29 fall-sample), _190600 (1/5/68), 20261211_005111 (5/10/156), _005317 (1/5/67), _010027 (3/9/130), _010612 (2/6/114). The newest short runs had none: gen1199 20261211_021320 (2 spawn, 0 below, 24 fall-sample, 38 phase-window all module_generation=1199, 61 entity.contact.owner=arcade_capsule), gen1198 20261211_012947 (1 spawn, 0 below), gen1197 20261211_010521 (1 spawn, 0 below).
+- Traced grasslands actor NPC-100011 (gen1191 run 20261210_190321): spawn t=7.40 safe z=1.02 at [-6.67,65.76]; fall-samples repeatedly candidate_count=exact_aabb_count=0 with column_count>0 and below_count>0 while world_contact=false and vel.z=-100 (e.g. t=7.72 capsule_feet_z=1.33 col=7 below=9; t=15.80 feet=1.78 col=9 below=11; t=18.67 feet=0.81 col=6 below=8), interleaved with grounded/world_contact npc.trace samples (e.g. t=10.26 pos z=1.81 grounded=true; t=16.28 grounded=true world_contact=true) and candidate>0 samples (t=25.38 candidate=exact=4 col=17 below=19). It travels south to y~-109..-118; below-map at t=18.75 from [-7.65,-109.73,-7.30] (floor -2.0) and again t=30.23 from [-24.75,-118.59,-41.37], each respawned to [0,0,1.02].
+- Only Dec-10 funworld3 run: 20261210_191211, launch_mode 3 crate_testing_funworld3, gen1192, status=failed, dev-loop event "server stalled before active mode: tick 1200->1860 in 44.0s", server exit 3221225477; 15 phase-window all module_generation=1192, 0 spawn.resolved / 0 below-map / 0 fall-sample. Not a payload run and no NPC behavior evidence.
+- No payload+funworld3 journal exists in retained logs; the exact issue scenario remains unrun on gen1199 and on every generation since the Dec-09 review (1136 -> 1199).
+
+INFERENCE / UNCERTAINTY
+- The below-map failure class still occurs on the current published collision source in RPG grasslands (same arcade/static path family), e.g. 14 events in 6 of 24 Dec10-11 grasslands runs. Grounding source is byte-identical to gen1136, so the prior payload (mimita-pipes, Dec-06) and funworld3 (survive_disasters, Dec-04) traces remain source-applicable, but they are not gen1199 runtime proof.
+- NPC-100011 does NOT by itself prove a gather miss: at capsule_feet_z ~0.8-2.4 m the skin-0 column/below probes see floor triangles that the swept-capsule AABB (candidate=exact=0) legitimately does not include, and the same actor receives grounded solves and candidate>0 samples. It is also confounded by ~20 m/s horizontal travel, vel.z=-100 fall samples, and running south off the island edge (column_count falls to 0 near y~-106..-110 in some samples). Do not transfer a grasslands classification to payload.
+- The fall-sample gate (only pos.z < boundsMin+15) is unchanged in the published source. On grasslands (boundsMin -2.0) the samples above are inside the gate; on funworld3 (boundsMin 22.57, Dec-04) and mimita-pipes (606.29, Dec-06) the early high descent is still unobservable and must be labelled unknown, not inferred.
+- Whether the Dec-09 process proposal about this gate was ever recorded elsewhere is unknown; see the process entry appended to issue-91e3384b219b in this sweep (not found in that issue's show/observe/timeline on 2026-12-11).
+
+CONTRARY EVIDENCE
+- Grasslands actors are not all falling: grounded/world_contact traces and candidate>0 solves occur for the same traced actor, and the three newest short grasslands runs on gen1197-1199 had zero below-map events (but also only 1-2 spawns each, so they are weak negative evidence).
+- RPG grasslands, survive_disasters, TDM, dust2 and mimita-pipes are not payload+funworld3. No proof record exists; nothing proves a fix and nothing proves funworld3+payload fails.
+
+NEXT DISCRIMINATING CHECK (pinned; this reviewer stays read-only)
+1. A claimant (task owner expired 2026-12-08; do not assume revived ownership) runs the exact scenario on gen1199: `python devscripts/dev-loop.py --start-test-run --test-profile npc-navigation --test-launch-mode 57 --test-game-generation 1199`. Require real active mode AND a retained server journal. Record run_id, EXE sha256, run.json game_generation/game_dll_sha256 (expect 1199 / bd1edefc...), journal path.
+2. In that journal require npc.phase-window.module_generation=1199, entity.contact.owner=arcade_capsule, npc.spawn.resolved after start, npc.collision-world.summary, positive npc.trace grounded/world_contact, and npc.lod.window counts for context (aggregate only; LOD tier is not per-actor in current telemetry).
+3. Classify each below-map actor under the gate: column=below=0 in the final segment -> off-edge/void for that segment only (early segment unknown); column/below>0 with exact=candidate=0 AND feet within skin reach of the column triangles (compare capsule_feet_z with column_min/max) -> gather-gap candidate, not proof; candidate>0 but sweep_hits=0 -> sweep/TOI stage. Fail acceptance if npc.below-map.respawned fires or a fresh spawn descends below boundsMin with authored floor present; pass only with grounded/world_contact fresh spawns and no sustained negative-z series.
+4. Decide the early-segment diagnostic before spending a mode-57 run (see process proposal on issue-91e3384b219b in this sweep): per-actor descent summary on the existing respawn event, or an exact/column-only high-fall sample without the 30 m below probe.
+5. Do not reuse grasslands/RPG, survive_disasters or mimita-pipes numbers as payload+funworld3 proof.
+
+CONFIDENCE
+- Facts (readiness, empty proof list, expired owner, gen1199 identity, four-file hash equality worktree==gen1199==gen1136-era snapshot, 219 retained runs with zero mode57, Dec10-11 grasslands 14 below in 6/24 runs, NPC-100011 timeline, funworld3 mode3 failed run): high.
+- Failure class persists on current published source in RPG grasslands: high for those runs; not the issue map/mode.
+- Exact scenario funworld3+payload on gen1199: still unproven.
+- Gather miss as the grasslands NPC-100011 first divergence: low-medium (skin-reach/geometry discriminator not yet applied on the mesh); for prior payload/funworld3 traced actors it remains low (column=below=0).
+
+## Agent suggestion
+
+### 2026-12-11T02:20:07.563Z — issue-review-sweeper
+
+Correction addendum (issue-review-sweeper, wake-1e2a68697146, 2026-12-11) to the review appended this sweep on issue-1d1b9c62ac08: the Dec-09 process proposal on issue-91e3384b219b DOES exist in that issue's doc file (2026-12-09T08:37:07Z, lines 2595-2603, wake-c3c5a34d88f5) with the same descent-summary-on-respawn proposal, measurable target and grasslands experiment. It was missed initially because it is absent from show/observe/timeline/brief JSON (suggest appends to the doc markdown). My Dec-11 entry on issue-91e3384b219b is therefore a duplicate, withdrawn as a new proposal there by a correction append in the same sweep; the Dec-09 proposal stands as the operative one. No other fact in the Dec-11 review changes.

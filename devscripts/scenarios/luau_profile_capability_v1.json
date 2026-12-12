@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "luau_profile_capability_v1",
+  "description": "Luau RPG profile capability proof (slice 1): a server project script reads the server-accepted session profile with mimita.profile.get, grants an audited delta with mimita.profile.grant, rejects two invalid grants (negative amount and missing source event), queues a durable profiles-server save, then loads it back and reads a monotonic revision.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1191,
+    "visibility": "visible",
+    "visible_reason": "the project script runs in the live client/server pair",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "wait_world", "wait_for_event": "rpg.world.enter", "timeout_seconds": 30},
+    {"id": "await_active", "wait_for_event": "network.mode.start", "where": {"stage": "active"}, "timeout_seconds": 30},
+    {"id": "enable_sharing", "command": "rpg_profile_sharing", "args": ["1"], "delay_ms_after": 600},
+    {"id": "seed_gold", "command": "data_profile", "args": ["gold", "1000"], "delay_ms_after": 1500},
+    {"id": "profile_settle", "wait_seconds": 2}
+  ],
+  "steps": [
+    {"id": "pin_project", "command": "luau_project", "args": ["luau-gravity-demo"], "delay_ms_after": 1500},
+    {"id": "await_loaded", "wait_for_event": "luau.script.loaded", "timeout_seconds": 20},
+    {"id": "await_read", "wait_for_event": "luau.profile.read", "timeout_seconds": 20},
+    {"id": "await_grant", "wait_for_event": "luau.profile.grant", "timeout_seconds": 20},
+    {"id": "await_grant_rejected", "wait_for_event": "luau.profile.grant.rejected", "timeout_seconds": 20},
+    {"id": "await_save_queued", "wait_for_event": "luau.profile.save.queued", "timeout_seconds": 20},
+    {"id": "await_save_complete", "wait_for_event": "luau.profile.save.complete", "timeout_seconds": 30},
+    {"id": "await_load_queued", "wait_for_event": "luau.profile.load.queued", "timeout_seconds": 20},
+    {"id": "await_load_complete", "wait_for_event": "luau.profile.load.complete", "timeout_seconds": 30},
+    {"id": "end", "command": "agent.snapshot", "args": ["luau_profile_end"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "luau.profile.read"},
+    {"type": "event_present", "event": "luau.profile.grant"},
+    {"type": "event_present", "event": "luau.profile.grant.rejected"},
+    {"type": "event_present", "event": "luau.profile.save.queued"},
+    {"type": "event_present", "event": "luau.profile.save.complete"},
+    {"type": "event_present", "event": "luau.profile.load.queued"},
+    {"type": "event_present", "event": "luau.profile.load.complete"},
+    {"type": "event_absent", "event": "luau.profile.save.failed"},
+    {"type": "event_absent", "event": "luau.profile.load.failed"},
+    {"type": "event_absent", "event": "luau.authority.attempt"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

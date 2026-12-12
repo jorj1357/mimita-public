@@ -311,9 +311,36 @@ nlohmann::json wheelContactRecords(const VehicleState& state)
     for (size_t i = 0; i < state.wheels.size(); ++i)
     {
         const VehicleWheelState& wheel = state.wheels[i];
+        nlohmann::json rays = nlohmann::json::array();
+        for (int ray = 0; ray < VehicleWheelState::kContactRayCount; ++ray)
+        {
+            rays.push_back({
+                {"index", ray},
+                {"hit", wheel.raySampleHit[ray]},
+                {"kind", VehicleWheelState::contactKindName(
+                             wheel.raySampleKind[ray])},
+                {"origin", {wheel.raySampleOrigin[ray].x,
+                            wheel.raySampleOrigin[ray].y,
+                            wheel.raySampleOrigin[ray].z}},
+                {"direction", {wheel.rayDirection.x,
+                               wheel.rayDirection.y,
+                               wheel.rayDirection.z}},
+                {"distance_m", wheel.raySampleDistance[ray]},
+                {"max_distance_m", wheel.raySampleMaxDistance[ray]},
+                {"hit_point", {wheel.raySampleHitPoint[ray].x,
+                               wheel.raySampleHitPoint[ray].y,
+                               wheel.raySampleHitPoint[ray].z}},
+                {"normal", {wheel.raySampleNormal[ray].x,
+                            wheel.raySampleNormal[ray].y,
+                            wheel.raySampleNormal[ray].z}},
+                {"triangle", wheel.raySampleTriangle[ray]},
+                {"solid_id", wheel.raySampleSolidId[ray]},
+            });
+        }
         wheels.push_back({
             {"index", i},
             {"grounded", wheel.grounded},
+            {"contact_kind", VehicleWheelState::contactKindName(wheel.rayKind)},
             {"ray_hit", wheel.rayHit},
             {"ray_origin", {wheel.rayOrigin.x, wheel.rayOrigin.y,
                             wheel.rayOrigin.z}},
@@ -321,6 +348,7 @@ nlohmann::json wheelContactRecords(const VehicleState& state)
                                wheel.rayDirection.z}},
             {"ray_distance_m", wheel.rayDistance},
             {"ray_max_distance_m", wheel.rayMaxDistance},
+            {"rays", rays},
             {"contact_point", {wheel.contactPoint.x, wheel.contactPoint.y,
                                wheel.contactPoint.z}},
             {"contact_normal", {wheel.contactNormal.x,
@@ -810,6 +838,10 @@ int bestSeatForCamera(const VehicleSpec& spec, const PhysicalEntity& entity,
 
 } // namespace
 
+namespace {
+void reapplyVehicleRenderShells();
+}
+
 bool vehicleRaycastWorld(const World& world, const glm::vec3& origin,
                          const glm::vec3& direction, float maxDistance,
                          float& hitDistance, glm::vec3& hitNormal)
@@ -828,7 +860,10 @@ bool VehicleSystem::loadConfig(const std::string& directory)
 {
     loadVehicleBoostFxConfig();
     VehicleProfileRegistry::instance().loadDirectory("config/vehicle-profiles");
-    return VehicleConfigRegistry::instance().loadDirectory(directory);
+    const bool loaded = VehicleConfigRegistry::instance().loadDirectory(directory);
+    if (loaded)
+        reapplyVehicleRenderShells();
+    return loaded;
 }
 
 bool VehicleSystem::pollReload()
@@ -838,6 +873,8 @@ bool VehicleSystem::pollReload()
         VehicleProfileRegistry::instance().pollReload();
     const bool templatesChanged =
         VehicleConfigRegistry::instance().pollReload();
+    if (templatesChanged)
+        reapplyVehicleRenderShells();
     return profilesChanged || templatesChanged;
 }
 
@@ -973,6 +1010,59 @@ void applyVehicleEntitySpec(PhysicalEntity& entity, const VehicleSpec& spec)
     entity.centerOfMass = spec.centerOfMass;
     refreshEntityMassProperties(entity);
 }
+
+// Render-only shell. R-RL-COLLISION-VISUAL-01: the Skyline GLB is presentation;
+// the collision box, wheel rays, mass and inertia stay exactly as configured.
+void applyVehicleRenderShell(PhysicalEntity& entity, const VehicleSpec& spec)
+{
+    // R-RL-COLLISION-VISUAL-01: presentation-only shell fields; leave the
+    // simulation transform and authoritative collision geometry untouched.
+    entity.modelRenderOffset = spec.renderOffset;
+    entity.modelRenderRotationEuler = spec.renderRotationEuler;
+    entity.modelRenderScale = spec.renderScale;
+    if (!spec.renderShell.empty())
+    {
+        entity.modelPath = spec.renderShell;
+        entity.renderModel = true;
+    }
+    else
+    {
+        entity.modelPath = "generated:vehicle-box";
+        entity.renderModel = false;
+    }
+}
+
+void reapplyVehicleRenderShells()
+{
+    auto& registry = VehicleConfigRegistry::instance();
+    for (const VehicleState& state : VehicleSystem::instance().vehicles())
+    {
+        const VehicleSpec* spec = registry.find(state.templateId);
+        PhysicalEntity* entity =
+            PhysicalEntitySystem::instance().find(state.entityId);
+        if (!spec || !entity)
+            continue;
+
+        applyVehicleRenderShell(*entity, *spec);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.render_config.applied", std::to_string(state.id),
+            "reloaded render-shell transform applied to existing vehicle", 0,
+            {{"vehicle_id", state.id},
+             {"entity_id", state.entityId},
+             {"template_id", state.templateId},
+             {"revision", registry.revision()},
+             {"render_offset", {spec->renderOffset.x, spec->renderOffset.y,
+                                 spec->renderOffset.z}},
+             {"render_rotation_euler_deg",
+              {spec->renderRotationEuler.x, spec->renderRotationEuler.y,
+               spec->renderRotationEuler.z}},
+             {"render_scale", {spec->renderScale.x, spec->renderScale.y,
+                               spec->renderScale.z}},
+             {"physics_unchanged", true}},
+            __FILE__, __LINE__, __func__);
+    }
+}
 } // namespace
 
 void VehicleSystem::registerFixedTick()
@@ -1039,7 +1129,7 @@ uint32_t VehicleSystem::spawnInternal(const std::string& templateId,
     entity->networkId = chassisNetworkId;
     entity->replicate = chassisNetworkId != 0;
     entity->serverSimulated = authoritative;
-    entity->modelPath = "generated:vehicle-box";
+    applyVehicleRenderShell(*entity, *spec);
     entity->texturePath = spec->bodyTexture.empty()
                               ? "assets/textureshq/240sx.png"
                               : spec->bodyTexture;
@@ -1159,7 +1249,7 @@ bool VehicleSystem::spawnMirror(uint32_t vehicleId,
             applyVehicleEntitySpec(*entity, *spec);
             if (entity->texturePath.empty())
                 entity->texturePath = spec->bodyTexture;
-            entity->modelPath = "generated:vehicle-box";
+            applyVehicleRenderShell(*entity, *spec);
         }
         return true;
     }
@@ -1177,7 +1267,7 @@ bool VehicleSystem::spawnMirror(uint32_t vehicleId,
         applyVehicleEntitySpec(*entity, *spec);
         if (entity->texturePath.empty())
             entity->texturePath = spec->bodyTexture;
-        entity->modelPath = "generated:vehicle-box";
+        applyVehicleRenderShell(*entity, *spec);
     }
     else
     {
@@ -1203,7 +1293,7 @@ bool VehicleSystem::spawnMirror(uint32_t vehicleId,
             return false;
         applyVehicleEntitySpec(*entity, *spec);
         entity->texturePath = spec->bodyTexture;
-        entity->modelPath = "generated:vehicle-box";
+        applyVehicleRenderShell(*entity, *spec);
     }
 
     VehicleState state;
@@ -2930,6 +3020,14 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     // hidden force. Never applied when the car is upright (up.z >= 0.7), so a
     // car hovering above the floor cannot report grounded.
     constexpr float kWallContactExtraReachM = 0.20f;
+    // R-RL-WHEEL-CONTACT-KIND-01: a sample's solid source is journaled both for
+    // the best ray and per sample so the overlay's endpoint can be attributed.
+    const auto solidIdFor = [&world](int triangle) -> unsigned int {
+        if (triangle < 0 ||
+            static_cast<size_t>(triangle) >= world.collisionMesh.solidIds.size())
+            return 0u;
+        return world.collisionMesh.solidIds[static_cast<size_t>(triangle)];
+    };
     for (int i = 0; i < count; ++i)
     {
         const VehicleWheelSpec& ws = spec.wheels[i];
@@ -2979,6 +3077,11 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             entity->previousTransform * glm::vec4(ws.hub, 1.0f));
         bool sweptHitAny = false;
         bool extendedReachHit = false;
+        bool anyPrimaryInReach = false;
+        VehicleWheelState::ContactKind bestKind =
+            VehicleWheelState::ContactKind::Miss;
+        float bestMaxDistance = rayLength;
+        glm::vec3 bestPoint = hub;
         for (int ray = 0; ray < VehicleWheelState::kContactRayCount; ++ray)
         {
             const float offset =
@@ -2994,6 +3097,11 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 rayNormal, &rayTriangle);
             glm::vec3 rayOrigin = origin;
             bool sweptHit = false;
+            VehicleWheelState::ContactKind kind =
+                VehicleWheelState::ContactKind::Miss;
+            float sampleMaxDistance = rayLength;
+            if (rayHit)
+                kind = VehicleWheelState::ContactKind::PrimaryInReach;
             if (!rayHit && previouslyGrounded)
             {
                 const float samples[2] = {0.5f, 0.0f};
@@ -3010,9 +3118,13 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                         continue;
                     rayHit = true;
                     sweptHit = true;
+                    kind = VehicleWheelState::ContactKind::Swept;
                     rayOrigin = sampleOrigin;
-                    const glm::vec3 point = sampleOrigin + dir * sampleDistance;
-                    rayDistance = glm::length(point - hub);
+                    // R-RL-WHEEL-CONTACT-KIND-01: the distance belongs to the
+                    // sample's own origin. Measuring |point - hub| here and
+                    // re-applying it from the sample origin displaced the
+                    // contact point by up to one tick of motion.
+                    rayDistance = sampleDistance;
                     rayNormal = sampleNormal;
                     rayTriangle = sampleTriangle;
                     break;
@@ -3060,6 +3172,9 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                     rayNormal = extendedNormal;
                     rayTriangle = extendedTriangle;
                     extendedReachHit = true;
+                    kind = VehicleWheelState::ContactKind::PrimaryExtended;
+                    sampleMaxDistance =
+                        rayLength + kWallContactExtraReachM;
                     // R-RL-WALL-SEAM-01: every envelope use is explicit.
                     static thread_local uint64_t sLastSpecialReachTick = 0;
                     const uint64_t reachTick =
@@ -3085,11 +3200,16 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                     }
                 }
             }
-            wheel.raySampleHit[ray] = rayHit;
-            wheel.raySampleOrigin[ray] = rayOrigin;
-            wheel.raySampleDistance[ray] = rayHit ? rayDistance : 0.0f;
             if (!rayHit)
             {
+                wheel.raySampleHit[ray] = false;
+                wheel.raySampleOrigin[ray] = rayOrigin;
+                wheel.raySampleDistance[ray] = 0.0f;
+                wheel.raySampleMaxDistance[ray] = sampleMaxDistance;
+                wheel.raySampleKind[ray] = VehicleWheelState::ContactKind::Miss;
+                wheel.raySampleHitPoint[ray] = rayOrigin + dir * sampleMaxDistance;
+                wheel.raySampleTriangle[ray] = -1;
+                wheel.raySampleSolidId[ray] = 0u;
                 wheel.raySampleNormal[ray] = -dir;
                 continue;
             }
@@ -3102,7 +3222,17 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             if (glm::dot(rayNormal, dir) > 0.0f)
                 rayNormal = -rayNormal;
             rayNormal = glm::normalize(rayNormal);
+            wheel.raySampleHit[ray] = true;
+            wheel.raySampleOrigin[ray] = rayOrigin;
+            wheel.raySampleDistance[ray] = rayDistance;
+            wheel.raySampleMaxDistance[ray] = sampleMaxDistance;
+            wheel.raySampleKind[ray] = kind;
+            wheel.raySampleHitPoint[ray] = rayPoint;
+            wheel.raySampleTriangle[ray] = rayTriangle;
+            wheel.raySampleSolidId[ray] = solidIdFor(rayTriangle);
             wheel.raySampleNormal[ray] = rayNormal;
+            if (kind == VehicleWheelState::ContactKind::PrimaryInReach)
+                anyPrimaryInReach = true;
             const float contactDistance = glm::length(rayPoint - hub);
             if (!hit || contactDistance < distance)
             {
@@ -3111,20 +3241,21 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 normal = rayNormal;
                 triangleId = rayTriangle;
                 bestOrigin = rayOrigin;
+                bestPoint = rayPoint;
+                bestKind = kind;
+                bestMaxDistance = sampleMaxDistance;
             }
         }
 
         wheel.rayHit = hit;
         wheel.contactTriangleId = triangleId;
         wheel.rayDistance = hit ? distance : 0.0f;
-        wheel.rayMaxDistance =
-            extendedReachHit ? rayLength + kWallContactExtraReachM : rayLength;
-        const auto solidIdFor = [&world](int triangle) -> uint32_t {
-            if (triangle < 0 ||
-                static_cast<size_t>(triangle) >= world.collisionMesh.solidIds.size())
-                return 0u;
-            return world.collisionMesh.solidIds[static_cast<size_t>(triangle)];
-        };
+        wheel.rayKind = anyPrimaryInReach
+                            ? VehicleWheelState::ContactKind::PrimaryInReach
+                            : bestKind;
+        // Per-sample limits are the truth (R-RL-WHEEL-CONTACT-KIND-01); the
+        // wheel-level value is only the selected sample's limit.
+        wheel.rayMaxDistance = hit ? bestMaxDistance : rayLength;
         const uint32_t solidId = solidIdFor(triangleId);
         const char* surfaceSource = solidId == 0u ? "glb" : "authored_block";
         // R-RL-WALL-SEAM-01: surface-source and normal-step evidence on a
@@ -3272,9 +3403,12 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             normal = glm::normalize(normal);
 
             RlParityContact& c = contacts[i];
-            c.contact = true;
+            // R-RL-WHEEL-CONTACT-KIND-01: geometry is recorded for every kind,
+            // but only a current-pose in-reach ray may become a load-bearing
+            // contact. Envelope/sweep samples stay evidence.
+            c.contact = anyPrimaryInReach;
             c.normal = normal;
-            c.point = bestOrigin + dir * distance;
+            c.point = bestPoint;
 
             const float length =
                 glm::dot(hub - c.point, up) - radius;
@@ -3293,9 +3427,11 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             // m_extraPushback; without it the chassis shell can stay caught in
             // the floor even while the ray reports a contact. Apply a bounded
             // normal impulse at the contact point, shared across four wheels.
+            // R-RL-WHEEL-CONTACT-KIND-01: only a current-pose in-reach ray
+            // may produce this force; envelope/sweep hits are evidence only.
             const float pushbackThreshold =
                 rest + radius - mimita::rl::kSuspensionSubtractionM;
-            if (distance < pushbackThreshold)
+            if (anyPrimaryInReach && distance < pushbackThreshold)
             {
                 const float overlap = pushbackThreshold - distance;
                 const glm::vec3 velocityAtContact =
@@ -3345,7 +3481,8 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                     }
                 }
             }
-            ++contactCount;
+            if (anyPrimaryInReach)
+                ++contactCount;
         }
         else
         {

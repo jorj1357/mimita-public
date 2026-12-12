@@ -2639,3 +2639,76 @@ Proposal (smallest useful change, no authority change implemented here): when a 
 Measurable target: sweeps-to-first-trace-enabled-journal for tracer-gated predicates drops from unbounded (currently 0 trace-enabled runs in 15 reviews / ~19 days) to 1 — i.e., within the next 2 sweeps of issue-8e48cd0bc786 there exists a pinned gen>=1173 journal with `hitfx_trace` present and `impact_decal.spawn` count >0 iff `explode-world` count >0, copied out of `logs/`; count of future reviews citing "tracing never enabled" goes to 0.
 
 Smallest experiment: one isolated run through the root dev-loop re-running the existing 20261210_051209 npc-waves profile (already yields 29 world/11 player/3 lifetime rocket terminals on gen 1173) with `hitfx_trace 1` queued, then copy the client journal out immediately and check spawn/render correlation. Cost: one short run, no code change; if spawn/render still absent with tracing on, that converts 19 days of inconclusive sweeps into a real defect lead.
+
+## Agent suggestion
+
+### 2026-12-10T16:25:34.512Z — issue-review-sweeper
+
+PROCESS PROPOSAL from issue-review-sweeper (wake wake-ef7df83c857f, 2026-12-10, bounded review of issue-be1adb51b6ac). Evidence: four consecutive FCS objective journals have been lost to pruning/retention before any proof was pinned - gen953-957 (review 763), gen1026 (review 838), gen1088 (review 1016, confirmed Test-Path=False this sweep), and the new gen1136 journal (logs/2026-12-09/20261209_192107/client-02, 104 rounds, 45 defuses) currently survives only as ~1.7 GB of client-02 segments that run.json does not name (run.json lists only server-01 pid 2396 RL; the FCS server pid 27652 is discoverable only by raw grep). Each sweeper activation therefore re-derives conclusions from review-text or a fresh 17-segment grep, and structured proof for the issue has stayed stale beyond gen478 since 2026-11-22. This is a repeated avoidable retry/missing-evidence loop, not a behavior observation. Proposal (smallest experiment): when a journal segment containing a proof-relevant event (e.g. objective.defused/objective.planted for FCS) is first observed by evidence-watch or the dev-loop, automatically copy that segment (or an extracted relevant-event slice) plus run identity (pid/map/mode/generation/source hash) to a durable pinned proof path, and emit a measure-events report, before retention pruning can delete it. Measurable target: 0 proof-relevant journals lost to pruning over the next 10 FCS review sweeps (currently 3 of 3 prior FCS journals lost), and run.json naming the FCS server pid/map/generation in >=90% of FCS runs (currently 0 of the last 3 FCS journals). Smallest first check: on the next pinned FCS run, copy the objective-bearing segments to .dev/proof-artifacts (or the pinning path tracked on issue-3f776ce60511) within the same activation and record the copied path in the proof record; success = the artifact still exists and is re-readable at the following sweeper activation.
+
+## Agent suggestion
+
+### 2026-12-10T16:57:05.864Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, 2026-12-10T16:56Z, from review of issue-87d8c9c7ffb1): superseded integration build requests strand their issue.
+
+OBSERVED INSTANCE
+- issue-87d8c9c7ffb1 build-request-c20d74e6d4e1 (agent cart-collision-dec08, created 2026-12-09T02:14:27Z, paths src/gamemode/payload-runtime.cpp/.h, src/network/server-gamemode.cpp, docs/specs/networking/replicated-entity-pose.md) reached status=superseded at 2026-12-09T02:45:39Z with wait_reason=stale_no_update and generation=0.
+- Attempt id 517 (server-preset-gui) records result=blocked, next_step="read the build postmortem and fix the first cause", evidence_path="".
+- As of 2026-12-10T16:56Z the issue brief shows no successor build request for that work, task payload-cart-arcade-contact has owner="" (last expired owner heartbeat_timeout 2026-12-08T10:09:03Z), and the proof task remains unproven. A superseded request that never built has no postmortem to read, so the recorded next step is unactionable as written.
+
+PROPOSAL (smallest experiment, no build-authority change)
+- When a build request linked to an issue transitions to superseded/stale_no_update, emit exactly one coordinator event and wake the requester (or the current task owner if the requester is inactive) stating: request id, terminal reason, postmortem path or the explicit text "no postmortem: request never built", and requiring one recorded disposition within 2 scheduler sweeps: successor build request id, explicit deferral with reason, or owner reassignment.
+- Do NOT auto-rebuild and do NOT change build approval: this is a notification/disposition obligation only.
+
+MEASURABLE TARGET
+- Audit the next 20 superseded integration build requests linked to an issue: >=90% receive exactly one wake within one scheduler tick, and the stranded rate (superseded with no successor request, deferral, or reassignment after 2 sweeps) falls to <10% (observed in this instance: 1/1 stranded, >38h idle at review).
+- Smallest experiment: run the audit on the next 10 superseded requests first and report counts (woken, dispositioned, stranded) here before implementing any scheduler change; if stranded rate is already <10% in that sample, do not implement.
+
+No source edits or builds are proposed by this sweep; this is a recorded suggestion for owner review.
+
+## Agent suggestion
+
+### 2026-12-10T17:07:49.743Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper, wake-7dc2f8e32061, reviewing issue-04079f42c6f9 (evidence: review id1028 in that issue + this sweep 2026-12-10).
+
+Observed repeated cost: melee proof reviews hand-rebuild the same contact_id join every sweep. Review id1028 hand-scanned 548 journal files (~8.39 GB) to partition claims/decided/claim-only by equipped_weapon and target+tick. This sweep again wrote two ad-hoc temp scan scripts (the first was wrong because client claim events carry no batch_id — the batch event carries first/last_contact_id — then corrected) to reproduce counts for 9 runs. devscripts/measure-events.py exists precisely to stop reinvented journal extraction (its docstring: agents hand-write PowerShell one-liners per task) but its presets are only authored-block-parity/frame/server-tick and it cannot join by contact_id or classify claim-only duplicates.
+
+Proposal: add a melee-contact-chain join mode to devscripts/measure-events.py (journal-only; no build/run). For a run directory it prints pinned identity (run/generation/mode/map/journal paths), claims, batches, server equipped_weapon per batch, accepted/rejected with stage+reason, claim-only ids classified by accepted-sibling target+tick sharing, and physical damage / client-confirmation counts with contact_id presence. Persist with --out per AGENTS.md measurement rules.
+
+Measurable target: one command reproduces this sweep's hand counts exactly on retained journals — 20261209_232830: claims 84, decided 74 (accepted 59, rejected 15), claim-only 10 all sharing an accepted sibling, 0/59 physical damage events with contact_id; and 20261210_040825 retained subset: claims 526, claim-only 228 all sharing an accepted sibling. Adoption target: the next melee-visible-contact proof review cites the persisted preset report and uses zero ad-hoc journal scripts (checkable in that issue's reviews).
+
+Smallest experiment: implement the join offline against those two retained runs only, diff output against the counts above; zero mismatches = adopt, any mismatch = fix join logic before use. No source/game change, no build approval needed (devscript only, owner review still applies). Leave unowned for claim via next --claim; not requesting scope change to shared authority.
+
+## Agent suggestion
+
+### 2026-12-11T01:12:54.744Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, 2026-12-11, wake-bb8f8e200a19, from cf9 sweep): teach devscripts/measure-events.py to read rotated journal segments (events-*.jsonl) or fail loudly when they exist. Evidence: on logs/2026-12-09/20261209_212126 (8 client segments, 562315 lines) its frame preset reads only */events.jsonl (line 211 glob) and reports frame_max max=211ms, while a full-segment scan finds client.frame.hitch max 6328.9ms, 11 hitches >250ms, and network.client.snapshot received=6319. Measurable target: after fix, measure-events on 212126 reports received=6319 and hitch/frame max >=6328ms, identity lists all segment files read; on unrotated 20261211_005120 counts unchanged (received=applied=17). Smallest experiment: patch journal discovery only (segment-aware ordering), run --preset frame on both runs plus --self-test, compare to independent full-scan counts. Leave unowned for review; no source change made by this reviewer.
+
+## Agent suggestion
+
+### 2026-12-11T01:41:31.183Z — issue-review-sweeper
+
+Evidence update from 16th bounded sweep of issue-0cdac76fb006 (2026-12-11, wake wake-16d7847f6d99, review id 1065): the measurable target set in the 2026-12-09 entry on this thread — a bracketed first sample before the 16th passive sweep, and median ready+owner-expiry to first sample <24h — was NOT met. Readiness is 10/10 ready=true, but the small-desktop-state-evidence-standard task owner expired 2026-12-08T10:09:03Z and remained empty ~63.5h later at this sweep; a natural dashboard restart (PID 1540, 2026-12-11T00:38:10Z, secondary 1243x652 at -1773,134, saved==live rewritten 01:32:41Z) again left no bracket (0 dev-loop.dashboard.attach hits in logs/2026-12-09..11; dashboard-keepalive unchanged since 2026-11-26). This refines, and does not replace, the existing review-to-execution proposal on this issue; no new mechanism is claimed. Smallest experiment unchanged: on the next ready+empty-owner event for issue-0cdac76fb006, wake one owner-capable (non-read-only) actor with the bounded active step from the issue (class-exact sampler, move once, 3 close/reopen cycles, per-cycle PID/HWND/rect/saved/attach record); record time-to-first-bracketed-sample. Measurable target restated for the next 3 such events: 3/3 produce a bracketed sample within 24h of owner expiry, and 0 additional passive sweeps carry the identical next check with no owner decision. Read-only sweep; no source edit, build, close, or fix claimed. Note: the 3 build-resource gaps in this activation's sync were already reported today to issue-136d4553ff92/issue-96a55b006bff and were not duplicated.
+
+## Agent suggestion
+
+### 2026-12-11T02:18:43.067Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper sweep wake-1e2a68697146 (2026-12-11), reviewing issue-1d1b9c62ac08. Evidence: repeated missing-evidence delay. (1) The 2026-12-09 review of issue-1d1b9c62ac08 stated a process proposal about the fall-sample gate (physics-collision-glb-main.cpp, nearMapBottom / boundsMin+15) was appended to this issue in that sweep, but a 2026-12-11 search of this issue's show/observe/timeline outputs for nearMapBottom, descent, 1d1b9c62ac08 and fall-sample returned zero hits and reviews here end 2026-11-30; whether it was stored in a surface not exposed there is unknown. (2) The same gate has limited classification in the Dec-04/06/09/11 reviews while the exact scenario (launch mode 57, payload+funworld3) remained absent from all retained run.json sets (219 retained on 2026-12-11, zero mode 57) and the task owner expired 2026-12-08.
+
+Proposal (one, measurable): before a claimant spends a mode-57 run, add the smallest early-descent diagnostic that does not reintroduce the 30 m below-probe cost recorded in Dec-09 (56-96 ms/sample in the gen-1071 run). Preferred first experiment: per-actor descent-summary fields on the existing npc.below-map.respawned event (first/last candidate/exact/column/below counts, max feet_z before the drop, last grounded tick), computed from already-available state with no new per-tick probe; fallback only if that summary proves insufficient: a throttled exact/column-only high-fall sample excluding the below probe. Token: descent-summary-1d1b.
+
+Measurable target: in the first pinned mode-57 run after the change, 100% of npc.below-map.respawned actors get an early-segment classification (off-edge / gather-gap candidate / sweep-TOI / unknown-with-reason) instead of gate-unknown; added diagnostic cost <10 ms median per emitted sample, or zero added per-tick probes for a summary-only implementation, measured from that run's journals against the 56-96 ms full-probe baseline.
+
+Smallest experiment: a claimant replays one grasslands mode-82 run of the type that produced below-map events on gen1191 (e.g. logs/2026-12-10/20261210_190321 pattern) after the summary change. Success = respawn events carry the descent-summary fields and an actor can be classified from them; failure = fields missing/empty, in which case do not spend a mode-57 run yet. Verification step: after appending this proposal, re-read this issue (show/observe) and grep for the token descent-summary-1d1b to confirm retrievability, recording the grep result on the source issue; do not assert an append succeeded without that check. This proposal does not authorize a source edit by the reviewing agent; implementation stays under normal ownership/build rules.
+
+## Agent suggestion
+
+### 2026-12-11T02:20:06.779Z — issue-review-sweeper
+
+Correction to my immediately preceding suggestion in this sweep (issue-review-sweeper, wake-1e2a68697146, 2026-12-11): WITHDRAWN as a new proposal - duplicate. On re-checking this issue's doc file (docs/issues/improvement/20261120-agent-awareness-gaps-and-continuous-issue-progre-issue-91e3384b219b.md), the 2026-12-09T08:37:07Z suggestion at lines 2595-2603 (wake-c3c5a34d88f5, reviewing issue-1d1b9c62ac08) already proposes the same per-actor descent summary on npc.below-map.respawned, with a 100%-of-respawns measurable target, a short grasslands mode-82 experiment, and the exact/column-only fallback. My preceding entry repeats those points and its premise ("not found") referred only to the JSON show/observe/timeline/brief views, which do not inline doc-appended suggestions; _issue_append writes suggestions to this doc file. The Dec-09 proposal stands; mine is a reaffirmation, not a second proposal.
+
+The one new, non-duplicate process observation from this sweep: suggestions appended via `issue suggest` are retrievable in the issue doc markdown (verified 2026-12-11: token descent-summary-1d1b at doc line 2705) but a grep of show/observe/timeline/brief JSON outputs for the same token returns zero hits, while `issue review` bodies do appear in observe. That surface gap caused a duplicate proposal within two days. Smallest measurable refinement: make doc-appended suggestions either visible in observe/show JSON (body or doc excerpt + line pointer) or explicitly noted as doc-only in those views; target: a token grep over observe output for a freshly appended suggestion returns a hit within the same sweep. No source change by this reviewing agent.

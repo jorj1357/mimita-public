@@ -95,6 +95,11 @@ struct PhysicalEntity {
     // Render the authored modelPath as a static prop instead of the collision
     // box or destructible geometry. Used by the Payload cart.
     bool renderModel = false;
+    // R-RL-COLLISION-VISUAL-01: presentation-only model transform. Vehicle
+    // shell tuning must never alter the simulation transform or collision data.
+    glm::vec3 modelRenderOffset{0.0f};
+    glm::vec3 modelRenderRotationEuler{0.0f};
+    glm::vec3 modelRenderScale{1.0f};
     // Replicated model visuals may intentionally use the gameplay box for
     // collision instead of the GLB's authored mesh.
     bool collisionBox = false;

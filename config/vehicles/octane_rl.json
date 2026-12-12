@@ -19,7 +19,8 @@
   "density": 120,
   "centerOfMass": [0.0, 0.0, 0.0],
   // "centerOfMass": [0.0, 0.0, -10.0],
-  "length": 1.20507,
+  // "length": 1.20507,
+  "length": 2.20507,
   "width": 0.866994,
   "height": 0.386591,
   "collisionLength": 1.20507,
@@ -31,6 +32,7 @@
   // rays own ground support, so the box must not be lowered or widened to fake
   // wheel width.
   "collisionCenter": [0.138757, 0.0, 0.20755],
+  // "collisionCenter": [0.138757, 0.0, 1.20755],
   "drag": 0.0,
   "downforce": 0.0,
   "bodyFriction": 0.30,
@@ -64,7 +66,20 @@
 
   "interactionRadius": 8.0,
   "bodyTexture": "assets/textureshq/240sx.png",
-  "wheelTexture": "assets/textureshq/dark1.png",
+  // Render-only shell (R-RL-COLLISION-VISUAL-01). The GLB never changes the
+  // collision box, wheel hubs/radii, mass, inertia or solver values; the debug
+  // view draws the true collider around it.
+  "renderShell": "assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/Nissan Skyline GT-R (R34).glb",
+  // "renderShell": "",
+  // Render-only tuning layered over the automatic collision-box fit.
+  // Offset is metres in chassis-local X-forward/Y-right/Z-up axes.
+  // Rotation is degrees applied X then Y then Z after the GLB axis remap.
+  // Scale is a per-axis multiplier; [1,1,1] keeps the automatic fit unchanged.
+  "renderOffset": [0.0, 0.0, -0.15],
+  "renderRotationEuler": [0.0, -90.0, -90.0],
+  "renderScale": [2.0, 2.0, 2.0],
+  // "wheelTexture": "assets/textureshq/dark1.png",
+  "wheelTexture": "",
   "engineSound": "assets/sound/weapon/chainsaw/chainsawidle.wav",
   "wheelSegments": 20,
 

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "luau_sandbox_grab_prompts_v1",
+  "description": "Sandbox slices 3-4: server script grabs and throws an NPC and a crate (native body-contact damage for the part), replicates its interaction target to the remote client prompt; F activates both the local prompt and the server interaction. R-LUAU-GRAB-01/R-LUAU-PROMPT-01.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1200,
+    "build_id": "2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f",
+    "visibility": "visible",
+    "visible_reason": "the probe scripts run in the live client/server pair",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "wait_world", "wait_for_event": "rpg.world.enter", "timeout_seconds": 30},
+    {"id": "await_active", "wait_for_event": "network.mode.start", "where": {"stage": "active"}, "timeout_seconds": 30},
+    {"id": "enable_sharing", "command": "rpg_profile_sharing", "args": ["1"], "delay_ms_after": 600},
+    {"id": "profile_settle", "wait_seconds": 2}
+  ],
+  "steps": [
+    {"id": "pin_project", "command": "luau_project", "args": ["luau-sandbox-probe"], "delay_ms_after": 2500},
+    {"id": "await_interactions", "wait_for_event": "luau.interactions.received", "timeout_seconds": 25},
+    {"id": "await_prompt", "wait_for_event": "interaction.prompt.shown", "where": {"owner": "luau-remote"}, "timeout_seconds": 25},
+    {"id": "await_actor_grab", "wait_for_event": "luau.actor.grabbed", "timeout_seconds": 30},
+    {"id": "await_actor_throw", "wait_for_event": "luau.actor.thrown", "timeout_seconds": 25},
+    {"id": "await_part_throw", "wait_for_event": "luau.world.part_thrown", "timeout_seconds": 25},
+    {"id": "activate_prompt", "command": "interaction_activate", "args": [], "delay_ms_after": 1200},
+    {"id": "await_prompt_activated", "wait_for_event": "luau.remote_interaction.prompt_activated", "timeout_seconds": 15},
+    {"id": "press_f", "command": "agent.interact", "args": ["hold", "480"], "delay_ms_after": 2000},
+    {"id": "await_server_activate", "wait_for_event": "luau.interaction.activate", "timeout_seconds": 15},
+    {"id": "end", "command": "agent.snapshot", "args": ["sandbox_grab_prompts_end"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "luau.interactions.received"},
+    {"type": "event_present", "event": "interaction.prompt.shown", "where": {"owner": "luau-remote"}},
+    {"type": "event_present", "event": "luau.remote_interaction.prompt_activated"},
+    {"type": "event_present", "event": "luau.interaction.activate"},
+    {"type": "event_present", "event": "luau.actor.grabbed"},
+    {"type": "event_present", "event": "luau.actor.hold"},
+    {"type": "event_present", "event": "luau.actor.thrown"},
+    {"type": "event_present", "event": "luau.world.part_grabbed"},
+    {"type": "event_present", "event": "luau.world.part_thrown"},
+    {"type": "event_absent", "event": "luau.api.denied"},
+    {"type": "event_absent", "event": "luau.authority.attempt"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

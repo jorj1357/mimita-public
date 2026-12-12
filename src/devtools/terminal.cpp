@@ -770,6 +770,25 @@ void Terminal::executeWithRequestId(const std::string& input, const std::string&
     mCurrentRequestId = previousRequestId;
 }
 
+std::string Terminal::resolveCommandAlias(const std::string& input)
+{
+    pollCommandAliases();
+    std::string text = trimCommandText(input);
+    for (int depth = 0; depth < MAX_COMMAND_ALIAS_DEPTH; ++depth)
+    {
+        std::istringstream stream(text);
+        std::string name;
+        stream >> name;
+        const auto aliasIt = mCommandAliases.find(name);
+        if (aliasIt == mCommandAliases.end())
+            break;
+        std::string typedArgs;
+        std::getline(stream, typedArgs);
+        text = trimCommandText(aliasIt->second + typedArgs);
+    }
+    return text;
+}
+
 void Terminal::executeInternal(const std::string& input, int aliasDepth) {
     // Pending interactive prompt: route the raw line to the callback instead
     // of running it as a command.

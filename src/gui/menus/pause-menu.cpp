@@ -282,3 +282,5 @@ void render(GLFWwindow* window)
 }
 
 } // namespace PauseMenu
+
+// 2026-12-10 cache-bust: force this TU to relink after undefined symbol

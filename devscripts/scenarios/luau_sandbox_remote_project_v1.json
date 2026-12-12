@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "luau_sandbox_remote_project_v1",
+  "description": "Sandbox slice 5: the client never opens luau-sandbox-probe locally. Pinning the project on the server distributes the client-context script to the joined client, which validates and runs it (effect.spawn / damage number / camera shake appear on the client journal). R-LUAU-REMOTE-01.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "game_generation": 1200,
+    "build_id": "2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f",
+    "visibility": "visible",
+    "visible_reason": "the distributed client script runs in the live client",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "wait_world", "wait_for_event": "rpg.world.enter", "timeout_seconds": 30},
+    {"id": "await_active", "wait_for_event": "network.mode.start", "where": {"stage": "active"}, "timeout_seconds": 30},
+    {"id": "enable_sharing", "command": "rpg_profile_sharing", "args": ["1"], "delay_ms_after": 600},
+    {"id": "profile_settle", "wait_seconds": 2}
+  ],
+  "steps": [
+    {"id": "pin_project_on_server", "command": "luau_project", "args": ["luau-sandbox-probe"], "delay_ms_after": 2500},
+    {"id": "await_remote_received", "wait_for_event": "luau.remote_project.received", "timeout_seconds": 25},
+    {"id": "await_effect", "wait_for_event": "luau.effect.spawn", "timeout_seconds": 25},
+    {"id": "await_presentation", "wait_for_event": "luau.client.presentation", "timeout_seconds": 15},
+    {"id": "end", "command": "agent.snapshot", "args": ["sandbox_remote_project_end"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "luau.snapshot.sent", "where": {"kind": 1}},
+    {"type": "event_present", "event": "luau.remote_project.received"},
+    {"type": "event_present", "event": "luau.effect.spawn"},
+    {"type": "event_present", "event": "luau.client.presentation"},
+    {"type": "event_absent", "event": "luau.remote_project.rejected"},
+    {"type": "event_absent", "event": "luau.api.denied"},
+    {"type": "event_absent", "event": "luau.authority.attempt"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

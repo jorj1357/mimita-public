@@ -555,6 +555,26 @@ ServerDamageResult applyActorDamage(
             __FILE__, __LINE__, __FUNCTION__);
         result.eventId = request.eventId;
         result.correlationId = request.correlationId;
+        // Luau `combat.on_hit` feed: presentation reads the confirmed result;
+        // damage authority stays here.
+        {
+            ServerGamemodeState::ConfirmedHitRecord hit;
+            hit.attackerId = attacker.id;
+            hit.attackerType = attacker.kind == ServerActorKind::Npc
+                ? ENTITY_NPC : ENTITY_PLAYER;
+            hit.victimId = target.entityId;
+            hit.victimType = ENTITY_NPC;
+            hit.damage = appliedDamage;
+            hit.healthBefore = result.healthBefore;
+            hit.healthAfter = result.healthAfter;
+            hit.killed = result.killed;
+            hit.bodyPart = static_cast<uint8_t>(result.bodyPart);
+            hit.hitX = request.hitPoint.x;
+            hit.hitY = request.hitPoint.y;
+            hit.hitZ = request.hitPoint.z;
+            hit.tick = request.serverTick;
+            serverRecordConfirmedHit(hit);
+        }
         return result;
     }
 
@@ -570,6 +590,24 @@ ServerDamageResult applyActorDamage(
     }
     result.eventId = request.eventId;
     result.correlationId = request.correlationId;
+    if (result.applied) {
+        ServerGamemodeState::ConfirmedHitRecord hit;
+        hit.attackerId = attacker.id;
+        hit.attackerType = attacker.kind == ServerActorKind::Npc
+            ? ENTITY_NPC : ENTITY_PLAYER;
+        hit.victimId = victim.player->id;
+        hit.victimType = ENTITY_PLAYER;
+        hit.damage = result.healthBefore - result.healthAfter;
+        hit.healthBefore = result.healthBefore;
+        hit.healthAfter = result.healthAfter;
+        hit.killed = result.killed;
+        hit.bodyPart = static_cast<uint8_t>(result.bodyPart);
+        hit.hitX = request.hitPoint.x;
+        hit.hitY = request.hitPoint.y;
+        hit.hitZ = request.hitPoint.z;
+        hit.tick = request.serverTick;
+        serverRecordConfirmedHit(hit);
+    }
     Debug::log(Debug::Category::Networking,
         "[ACTOR_DAMAGE_APPLIED] attacker=%u victim=%u applied=%d killed=%d health=%d->%d event=%u\n",
         request.attacker.id, request.victim.id, (int)result.applied,

@@ -29,3 +29,54 @@ Source reference: `workmode:2026-12-10:live-editing-answers-q1-q10`
 ### 2026-12-10T15:49:53.539Z — live-editing-spec-clarification
 
 User clarification (context ctx-e6dbd9be56ca) fills the live-edit scope: creators can change NPC behavior/presets, gamemode rules, maps/blocks, imported GLB/WAV and other assets, weapons/hitboxes/animations/sounds, and later native C++ capabilities. Normal Ctrl+S from an external editor, in-game editor, or agent should automatically validate and publish without an Apply button. Apply to the current server or an explicitly opted-in group of servers. Host gets host/admin permissions; authenticated owners/admins/authorized editors may publish, with global-vs-per-world role scope still open. Activate at the next safe tick without stopping simulation, preserve important entity/world state, keep last-good content and show errors on rejection. Server runs authoritative NPC scripts; clients receive authoritative outcomes and only need client-context code/assets. Cross-platform C++ target requires compatible module artifacts and revision agreement. New DRAFT contract: docs/specs/hotreload/live-editing-and-hot-reload-architecture.md. This records target behavior only; no runtime proof is claimed.
+
+## User quote
+
+### 2026-12-10T16:34:10.047Z — codex-todo-followup-2026-12-10
+
+Via codex-todo-followup-2026-12-10; supports Adds creator-roadmap requirements for custom Rocket League audio, Lua-authored presentation, live app/content updates and social presence, interactive streaming, Rocket League physics/camera/NPC goals, Lua RPG and disaster modes, a cautiously considered mod-discovery/Discord workflow, human-to-human collaboration, and Lua physics-playground tools.:
+
+> todo also  
+
+rocket leauge sounds make new custom ones for in the game
+
+more visuals lua driven  work more on making the lua scripts  and stuff 
+
+auto udpater so that ppl can just downlaod mimtia exe and then play with me and then we can update things live like
+just downlaod teh exe and then it can just auto check on github if new things 
+and prob do sometlike social thing slike
+idk
+discord integration like 
+we coudl do frindes adn stuff like user ID 1 is frineds iwth user ID 2  
+but data storage and centralization risk idk 
+so integrade discord and then shwos status like im plauing mimita right now nad u cna join live
+
+need more live things  stream things 
+interactive things 
+
+when  i do the live stream need to 
+idk matbe make thumbnail new one each time but i want to ahve premade ones and premade titels etc but that small friciton
+need to ensure i have  energ for it and not dreaed it 
+matbe try starting work  before stream and turin it on after it begings but i want to capture the total  0 to finish steps not just the nicer part so idk 
+
+fl studio custom RL sounds 
+rl pla testing, back wheel isuse why slow lanidng, and collisiosn why not able to smooth drive up a wall like stick froce of some kind idk
+camera needs bettering
+then  use lua to make new npc behavior for  RL  mode so npcs can be  
+u can pla agsint ncps and npcs are like RLCS tier like passing and air dribble and freestyle etc 
+
+rpg mode use lua to make it 
+use lua to maek more surivve th disaster diasters
+
+matbe some  mod sstem game banana was suggestd in mimtia discord, matbe a discord watcher  AI can do  to see waht is happenign or 
+idk that feels wierd
+also human to human  elemnet or ethics like  take the less efficent route even if it is less efficine tlike 
+could  colllct bunch of data ands tuff but  sometimes better o just talk to people direct so do that more  
+
+gravit gun and lua phsics plaground  using lua making that
+
+## Agent suggestion
+
+### 2026-12-10T16:34:11.150Z — codex-todo-followup-2026-12-10
+
+Follow-up triage (2026-12-10): preserve custom Rocket League audio and Lua-driven visuals alongside the existing Rocket League NPC/physics child work; carry forward the Lua RPG and disaster-authored behavior goals; add a creator-facing/live-stream interaction workstream that lowers setup friction while preserving the creator's wish to capture the full start-to-finish process and avoiding a workflow that causes dread or drains energy; investigate low-friction reusable stream titles/thumbnails as an optional aid. Consider Discord presence/join and friend/social features only through an explicit consent, data-minimization, and centralization-risk review. Treat GameBanana/mod discovery and a Discord-watching AI as an open question, not an approved integration; favor direct human conversation when it serves the collaboration goal better than collecting more data. Add a Lua physics playground using existing primitives (gravity gun and configurable grab/heavy-block tools) as a reusable authoring proof. Existing Rocket League camera/contact/physics and custom audio owners should be searched before splitting; do not duplicate implementation issues. This is roadmap intake only; no feature or human workflow is implemented or approved by this note.

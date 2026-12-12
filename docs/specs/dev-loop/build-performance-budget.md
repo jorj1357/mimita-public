@@ -58,15 +58,17 @@ Per whole-game build:
 
 ```text
 host CPU mean   <= 70% of logical capacity
-free memory     target >= 2 GB; below 512 MB continue with one compile job
-compiler jobs   memory-aware, at most 10; leave one logical CPU free when possible
+free memory     >= 2 GB to start; if paging starts mid-build, reduce to one job
+compiler jobs   memory-aware; 10 hard max, 4-6 practical on a 16 GB host
+paging          no build starts while pagefile pressure is above threshold
 compiler priority below normal; link normal
 ```
 
-The low-memory one-job fallback favors continuing the requested build. It is
-not a promise that a compile will fit below 512 MB; the host may become
-unresponsive or run out of memory, so the dashboard must keep the critical
-pressure visible.
+The low-memory one-job fallback applies only to a build that is already
+running. A new build is queued, not started, below 2 GB free or while paging is
+measurable. It is not a promise that a compile will fit below 512 MB; the host
+may become unresponsive or run out of memory, so the dashboard must keep the
+critical pressure visible.
 
 Four idle test clients plus one build MUST fit without paging.
 
@@ -126,7 +128,7 @@ This contract applies to the cold executable worker in `build.py` and the hot
 game module worker in `devscripts/game_build_worker.py`.
 
 ```text
-ram_jobs = max(1, floor((available_ram_mb - 1024) / 384))
+ram_jobs = max(1, floor((available_ram_mb - 1536) / 768))
 cpu_jobs = max(1, logical_cores - 1)
 capacity = min(ram_jobs, cpu_jobs, 10, requested_jobs_if_set)
 ```
@@ -249,3 +251,94 @@ The largest measured cause MUST be acted on before the next build request.
   state, while the separate milestone keeps current progress measurable.
   Context: issue `issue-136d4553ff92` and the user's active build-observability
   goal.
+
+## Why builds are slow: measured diagnosis and experiments (2026-12-10)
+
+Observed on this checkout: a full game-DLL build took 1038 s (generation 1179);
+`src/mapeditor/map-editor-commands.cpp` alone took 607 s; a small clean train
+took 58 s; queue wait reached 653 s behind another agent; available RAM fell to
+279-343 MB; seven phase-1 attempts were spent on stale generated files,
+concurrent-edit compile errors, and one link cache fault. The tables are time
+slices, not additive.
+
+### Mechanisms and why they change wall time
+
+1. **Optimization level.** `-O2` runs the optimizer, inliner, vectorizer, and
+   register allocation over every function; `-Og` runs fewer passes for
+   debuggability; `-O0` skips almost all optimization. On a 607 s editor TU the
+   pass count and peak memory are the dominant cost, so `-O0` can cut wall time
+   sharply while producing a larger, slower binary. Use `-O0` only for
+   edit-heavy tooling/iteration builds; keep `-Og`/`-O2` for gameplay and
+   shipping. A profile is a distinct cache identity, never a silent flag change.
+2. **Headers, PCH, and modules.** Every TU re-preprocesses and re-parses the
+   headers it includes; a header with 101 dependents (`npc.h`) multiplies that
+   cost. A precompiled header parses the common set once. C++20 modules would
+   import a compiled interface instead of re-parsing text, but tooling and ABI
+   must be proven. Measure one isolated subsystem before any migration.
+3. **Translation-unit size.** A giant `.cpp` is one serial compile and one
+   cache entry. Splitting it into focused TUs lets an edit compile only the
+   affected file, exposes parallelism, and reduces agent edit overlap. It does
+   not make a full cold build free, but it removes the 607 s single-file tax.
+4. **Linker and link input.** LLD is already used. Link time grows with the
+   number of sections/objects and debug data; `-ffunction-sections`,
+   `-fdata-sections`, `--gc-sections`, and a smaller input reduce it. The link
+   is a per-generation fixed tax, not the main 607 s cause.
+5. **Compiler implementation.** GCC and Clang have different front ends and
+   optimizers; one can be materially faster on the same code. Clang can target
+   MinGW and use LLD, but the DLL ABI, hot-reload behavior, deterministic
+   networking, and FPS must be verified before adoption. C++17 vs C++23 is a
+   language standard, not a speed setting.
+6. **Memory and paging.** Compilation is memory-heavy; at 279 MB free Windows
+   pages to disk and a compile that should take seconds can take minutes. A
+   memory floor and fewer jobs can be faster than more jobs. 32/64 GB RAM is
+   justified only after hard-fault measurements show paging.
+7. **Queue and trains.** Waiting for another agent's build is pure latency. A
+   sealed build train removes per-agent slot waits; edits continue during a
+   build. This does not make a TU faster, but it removes the 653 s wait class.
+8. **Cache correctness.** A wrong cache hit forces a retry and can break the
+   link (`ScenarioRecorder::instance`, `PauseMenu::isOpen`). The object key must
+   include source/header hashes, compiler, flags, config, and generated schema;
+   verify every expected object before link. A retry is not a speedup.
+9. **Syntax preflight.** `-fsyntax-only` with the exact flags catches missing
+   declarations, unqualified types, and signature errors in seconds without
+   linking or taking the build slot. It would have prevented several failed
+   attempts in this report.
+
+### Experiment matrix (measured, not assumed)
+
+| Compiler | Standard | Optimization | Linker | Cache | Purpose |
+|---|---|---|---|---|---|
+| GCC 15 | C++17 | current profile | GNU/LLD | existing | baseline |
+| GCC 15 | C++17 | `-O0 -g0` | LLD | isolated | fastest iteration candidate |
+| GCC 15 | C++17 | `-Og -g1` | LLD | isolated | debug/iteration balance |
+| GCC 15 | C++17 | `-O2 -g` | LLD | isolated | shipping reference |
+| Clang | C++17 | `-O0` / `-O2` | LLD | isolated | compiler comparison |
+| GCC/Clang | C++20 modules | one subsystem | LLD | isolated | header-cost experiment |
+
+Run each against the three slowest TUs (`map-editor-commands.cpp`,
+`luau-script-host.cpp`, `server-gamemode.cpp`) and a matched small leaf. Record
+wall time, peak RSS, object size, cache hit rate, and (for any profile used in a
+gameplay run) server tick and client FPS. Use isolated build directories and
+caches; do not disturb the shared published generation.
+
+### Acceptance targets (desired, not current)
+
+- Largest TU under 10 s after splitting (interim: identify and cap the 607 s TU).
+- One-to-three-file incremental train under 5-10 s.
+- Queue/seal-to-build-start under 5 s when idle.
+- Zero agent-induced build conflicts (train + conflict protocol).
+- Zero incorrect cached objects (identity verification before link).
+- No-change build under 1 s; Lua/JSON edit applies in under 100 ms locally.
+- No build starts below the free-RAM floor; no 100 % CPU thrash from too many
+  compiler jobs.
+
+### Decision log
+
+- 2026-12-10 — Measure before changing compiler/profile defaults. The immediate
+  wins are: one build train per N agents, a RAM floor + job cap, splitting the
+  607 s TU, content-addressed cache verification, and an `-O0` iteration
+  experiment. GCC vs Clang and modules are benchmark-gated. Rationale: the
+  observed cost is memory pressure + one giant TU + queue latency, not proof
+  that the language standard is slow. Context: user build diagnosis 2026-12-10,
+  `issue-5534074d9309`.
+

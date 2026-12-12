@@ -211,16 +211,16 @@
     // the same fast MiMITA movement tuning as the "source" preset.
 
     // Shift ground/air dash.
-    "dash_enabled": true,
-    // "dash_enabled": false,
+    // "dash_enabled": true,
+    "dash_enabled": false,
 
     // Q down-dash / slam.
-    "down_dash_enabled": true,
-    // "down_dash_enabled": false,
+    // "down_dash_enabled": true,
+    "down_dash_enabled": false,
 
     // MiMITA freeze ability.
-    "freeze_enabled": true,
-    // "freeze_enabled": false,
+    // "freeze_enabled": true,
+    "freeze_enabled": false,
 
     // Time after a dash during which its boost is protected from ordinary
     // ground friction.

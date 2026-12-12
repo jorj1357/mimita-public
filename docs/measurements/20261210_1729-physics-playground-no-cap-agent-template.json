@@ -1,0 +1,43 @@
+## measurement identity
+
+- run: `20261210_172944`
+- game generation: `1179` (dll `10249fd9e458`)
+- mode/map/profile: `npc_waves_respawn_test` / `npcwavesv2` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_172944`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_172944\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_172944\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_172944\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `impact.body_contact.applied` | 3 |
+| `luau.world.part_grabbed` | 1 |
+| `world-project.template.applied` | 1 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `impact.body_contact.applied` | `actor_id` | - | 3 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 3.000 |
+| `impact.body_contact.applied` | `angle` | - | 3 | 0.031 | 0.419 | 0.266 | 0.891 | 0.960 | 1.258 |
+| `impact.body_contact.applied` | `angle_scale` | - | 3 | 0.274 | 0.565 | 0.450 | 0.918 | 0.970 | 1.694 |
+| `impact.body_contact.applied` | `damage` | - | 3 | 7.000 | 564.667 | 69.000 | 1463.100 | 1618.000 | 1694.000 |
+| `impact.body_contact.applied` | `feature_scale` | - | 3 | 0.500 | 0.833 | 0.500 | 1.400 | 1.500 | 2.500 |
+| `impact.body_contact.applied` | `health_after` | - | 3 | 0.000 | 39.000 | 24.000 | 86.100 | 93.000 | 117.000 |
+| `impact.body_contact.applied` | `mass` | - | 3 | 10.125 | 40.500 | 10.125 | 92.137 | 101.250 | 121.500 |
+| `impact.body_contact.applied` | `mass_kg` | - | 3 | 10.125 | 40.500 | 10.125 | 92.137 | 101.250 | 121.500 |
+| `impact.body_contact.applied` | `network_id` | - | 3 | 2.000 | 3.000 | 2.000 | 4.700 | 5.000 | 9.000 |
+| `impact.body_contact.applied` | `part_id` | - | 3 | 2.000 | 3.000 | 2.000 | 4.700 | 5.000 | 9.000 |
+| `impact.body_contact.applied` | `speed` | - | 3 | 2.148 | 12.473 | 9.309 | 24.298 | 25.964 | 37.420 |
+| `impact.body_contact.applied` | `speed_mps` | - | 3 | 2.148 | 12.473 | 9.309 | 24.298 | 25.964 | 37.420 |
+| `luau.world.part_grabbed` | `constraint_id` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `luau.world.part_grabbed` | `distance_m` | - | 1 | 0.238 | 0.238 | 0.238 | 0.238 | 0.238 | 0.238 |
+| `luau.world.part_grabbed` | `mass_kg` | - | 1 | 10.125 | 10.125 | 10.125 | 10.125 | 10.125 | 10.125 |
+| `luau.world.part_grabbed` | `part_id` | - | 1 | 2.000 | 2.000 | 2.000 | 2.000 | 2.000 | 2.000 |
+| `luau.world.part_grabbed` | `player_id` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `luau.world.part_grabbed` | `strength` | - | 1 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 |
+| `world-project.template.applied` | `scripts` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+

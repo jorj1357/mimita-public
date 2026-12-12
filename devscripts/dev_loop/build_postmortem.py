@@ -451,6 +451,7 @@ def build_postmortem(summary: dict) -> dict:
         "stage_durations_source": (
             "postmortem" if stage_durations_seconds else None),
         "request_timing": _request_timing_rows(summary),
+        "end_to_end": summary.get("end_to_end") or {},
         "resource": {
             "mean_host_cpu_percent": round(mean_cpu, 2) if mean_cpu is not None else None,
             "peak_host_cpu_percent": round(peak_cpu, 2) if peak_cpu is not None else None,

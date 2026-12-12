@@ -37,3 +37,15 @@ Dodge scenario acceptance review (gen1146/1150): `vehicle.flip` for `rocket_dodg
 ### 2026-12-10T00:25:27.067Z — opencode-rl-evidence-20261209
 
 Gen1152 dodge acceptance: `rocket_dodge_360_v1` `20261210_002052` PASS with the spec-backed 350-450 deg band (measured 427.1); `rocket_dodge_cancel_v1` `20261210_002110` PASS with cancel_scale <=0.05, latch true, flip_spin <=1.0 and cancelled true; new `rocket_dodge_roll_cancel_v1` `20261210_002126` PASS for roll +0.9 then -0.9. The yaw cancel total remains 319.8 deg because the input arrives at flip_timer 0.458 s; the roll case is the creator-reported side/roll path and now has a scenario. These are scenario/event proofs; a controller acceptance session is still needed.
+
+## Agent suggestion
+
+### 2026-12-11T05:10:37.969Z — rl-wall-camera-handling-triage
+
+New creator follow-up (linked to parent issue-e5a086b0a441): ground powerslide still feels absent. Before tuning, trace R1/handbrake input through accepted per-wheel friction and steering curve to yaw-rate, lateral velocity, and heading. Human target includes a controllable full-turn/360 capability while preserving speed and steering control; record this as qualitative until the creator drives and approves a repeatable route. Keep it separate from dodge cancellation and dead-zone fixes in this issue.
+
+## Agent suggestion
+
+### 2026-12-11T05:10:59.185Z — rl-wall-camera-handling-triage
+
+Verification lead from 2026-12-11: source already blends the RocketSim powerslide steering curve by handbrakeVal and has configured lateral/longitudinal handbrake friction curves in R-RL powerslide behavior. The reported absence therefore needs a real control-to-effect trace before another JSON retune: confirm handbrake input accepted, handbrakeVal nonzero, intended friction curve selected, wheel lateral speed changes, then yaw/heading responds. The user also wants a controlled 360/full-turn capability; keep that as human feel acceptance until a repeatable route and threshold are agreed.

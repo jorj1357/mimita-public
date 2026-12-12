@@ -214,6 +214,20 @@ The native owner is now `src/worldproject/world-project-store.*`:
 - `worldproject` terminal commands for create, open, save, fork, versions,
   export, import, drafts, recovery, and migration.
 
+### Project templates (2026-12-10 review)
+
+A template is a named, data-only starter project stored under
+`config/world-projects/templates/<template-id>/` with a canonical manifest,
+map, scripts, sound/asset references, and a template version. `creator create
+<project-id> --template physics-playground` (and the `worldproject` equivalent)
+writes a normal project through `WorldProjectStore`; the template id and version
+are recorded in `world-project.created`. Templates never contain native code,
+never overwrite an existing project, and are not re-applied when an existing
+project is opened. The first template is `physics-playground` (flat arena,
+spawn, target dummies, gravity-gun and heavy-block scripts); the full review is
+in
+[`docs/specs/moving-physical-objects/physics-playground-phase-review.md`](../moving-physical-objects/physics-playground-phase-review.md).
+
 ### Script document content (target contract; implementation path recorded)
 
 World-project versions also contain creator-authored Luau source documents.

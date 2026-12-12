@@ -4423,14 +4423,72 @@ bool drawPropModel(const PhysicalEntity& e, const Camera& camera)
     if (!cached.ready)
         return false;
 
-    const glm::vec3 nativeExtent = cached.boundsMax - cached.boundsMin;
-    const glm::vec3 targetExtent = e.halfExtents * 2.0f;
-    const glm::vec3 scale = targetExtent / nativeExtent;
-    const glm::vec3 nativeCenter = (cached.boundsMin + cached.boundsMax) * 0.5f;
-
     const glm::mat4 interp = physicalEntityRenderTransform(e);
-    const glm::mat4 model = interp * glm::scale(glm::mat4(1.0f), scale) *
-        glm::translate(glm::mat4(1.0f), -nativeCenter);
+    glm::mat4 model;
+    if (e.vehicleChassis)
+    {
+        // Skyline-style GLB: native +Z is length, +Y up, +X width. Chassis local
+        // axes are +X forward, +Y right, +Z up, so remap and scale uniformly by
+        // the actual collision box (R-RL-COLLISION-VISUAL-01: render only; the
+        // box, wheels, mass and inertia are untouched). Width stays honest and
+        // may be narrower than the RocketSim box; the debug wireframe shows it.
+        glm::vec3 lo(std::numeric_limits<float>::max());
+        glm::vec3 hi(std::numeric_limits<float>::lowest());
+        for (const CollisionTriangle& tri : e.localTriangles)
+            for (const glm::vec3& v : {tri.a, tri.b, tri.c})
+            {
+                lo = glm::min(lo, v);
+                hi = glm::max(hi, v);
+            }
+        if (lo.x > hi.x)
+        {
+            lo = -e.halfExtents;
+            hi = e.halfExtents;
+        }
+        const glm::mat3 remap(glm::vec3(0.0f, 0.0f, 1.0f),
+                              glm::vec3(1.0f, 0.0f, 0.0f),
+                              glm::vec3(0.0f, 1.0f, 0.0f));
+        const glm::vec3 rmin(cached.boundsMin.z, cached.boundsMin.x,
+                             cached.boundsMin.y);
+        const glm::vec3 rmax(cached.boundsMax.z, cached.boundsMax.x,
+                             cached.boundsMax.y);
+        const glm::vec3 nativeExtent = rmax - rmin;
+        const float uniform =
+            (hi.x - lo.x) / std::max(nativeExtent.x, 1e-4f);
+        const glm::vec3 offset(
+            0.5f * (lo.x + hi.x) - 0.5f * (rmin.x + rmax.x) * uniform,
+            0.5f * (lo.y + hi.y) - 0.5f * (rmin.y + rmax.y) * uniform,
+            lo.z - rmin.z * uniform);
+        const glm::mat4 rotateX = glm::rotate(
+            glm::mat4(1.0f), glm::radians(e.modelRenderRotationEuler.x),
+            glm::vec3(1.0f, 0.0f, 0.0f));
+        const glm::mat4 rotateY = glm::rotate(
+            glm::mat4(1.0f), glm::radians(e.modelRenderRotationEuler.y),
+            glm::vec3(0.0f, 1.0f, 0.0f));
+        const glm::mat4 rotateZ = glm::rotate(
+            glm::mat4(1.0f), glm::radians(e.modelRenderRotationEuler.z),
+            glm::vec3(0.0f, 0.0f, 1.0f));
+        // R-RL-COLLISION-VISUAL-01: apply artist transforms after the existing
+        // auto-fit and axis remap. This is render-only; all collision and wheel
+        // geometry above continues to use the unmodified entity transform.
+        model = interp *
+                glm::translate(glm::mat4(1.0f),
+                               offset + e.modelRenderOffset) *
+                rotateZ * rotateY * rotateX *
+                glm::scale(glm::mat4(1.0f),
+                           glm::vec3(uniform) * e.modelRenderScale) *
+                glm::mat4(remap);
+    }
+    else
+    {
+        const glm::vec3 nativeExtent = cached.boundsMax - cached.boundsMin;
+        const glm::vec3 targetExtent = e.halfExtents * 2.0f;
+        const glm::vec3 scale = targetExtent / nativeExtent;
+        const glm::vec3 nativeCenter =
+            (cached.boundsMin + cached.boundsMax) * 0.5f;
+        model = interp * glm::scale(glm::mat4(1.0f), scale) *
+            glm::translate(glm::mat4(1.0f), -nativeCenter);
+    }
 
     r::useProgram(r::worldShader().program());
     const glm::mat4 view = camera.getView();

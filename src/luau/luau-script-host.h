@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace LuauScriptHost {
 
@@ -51,6 +52,34 @@ bool fireForPlayer(const std::string& event, std::uint32_t playerId);
 // Accumulates one wheel delta for the player's script-visible input. Consumed
 // by the next server script phase and cleared at the end of that tick.
 void pushScroll(std::uint32_t playerId, float delta);
+// Agent/test input override for one player. action = attack|grab|interact;
+// value -1 clears, 0 releases, 1 holds. Applies to that player only.
+void pushInput(std::uint32_t playerId, const std::string& action, int value);
+
+// Presentation snapshot for the network layer. Server thread only.
+struct HoldSnapshot
+{
+    std::uint32_t holderId = 0;
+    std::uint8_t targetKind = 0; // 1 = physical part, 2 = actor
+    std::uint32_t targetId = 0;
+    std::uint32_t targetGeneration = 0;
+    float distanceM = 0.0f;
+    std::uint8_t state = 0; // 1 = active
+};
+std::vector<HoldSnapshot> activeHolds();
+
+// R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01 snapshot distribution. The server
+// runtime caches canonical JSON payloads; the network layer sends them on
+// join and drains the dirty flags to broadcast changes. Client thread:
+// applyRemoteClientProject validates and installs a server-distributed
+// client-context project (replacing the local store poll for that project).
+bool clientProjectSnapshot(std::string& json, std::string& revision);
+bool takeClientProjectChanged(std::string& json, std::string& revision);
+bool interactionsSnapshot(std::string& json, std::uint64_t& revision);
+bool takeInteractionsChanged(std::string& json, std::uint64_t& revision);
+bool applyRemoteClientProject(const std::string& projectId,
+                              const std::string& json,
+                              const std::string& revision);
 
 // One-line status for the terminal/editor.
 std::string status();

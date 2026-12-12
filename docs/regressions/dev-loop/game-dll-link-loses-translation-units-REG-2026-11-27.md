@@ -197,3 +197,24 @@ restructure in `adoptNewServerNpcs` is harmless hygiene, not the fix.
   request `build-request-7a1ce9708e00`. If the next attempt still skips the
   source, quarantine object cache `b10e3a31b3ae8637` rather than chasing the
   code.
+
+## Occurrence 2026-12-10 — three 288-byte empty objects, link fails on PauseMenu/ScenarioRecorder/editor
+
+- Attempt `game-dll-20261210T183852811363Z-7e59c0` failed at link after 596 s with
+  `undefined symbol: PauseMenu::*`, `ScenarioRecorder::*`, and
+  `registerMapEditorCommands`; the link input count was 738 == source_count 738,
+  so no TU was omitted. Instead three cache objects were 288-byte empty stubs:
+  `1232e760a4b99e0e0e13.o` (`src/mapeditor/map-editor-commands.cpp`),
+  `660798cea9930cc29d0d.o` (`src/devtools/scenario-recorder.cpp`), and
+  `8351ad2a07ef2acbdd53.o` (`src/gui/menus/pause-menu.cpp`).
+- Attempt `game-dll-20261210T185030329869Z-86a20b` then failed link in 1.061 s
+  on the same symbols because the attempt started before the quarantine.
+- Repair: the three empty objects were preserved as `.o.corrupt-*` (two by the
+  build worker, one by the agent; none deleted). The next attempt
+  `game-dll-20261210T185226360708Z-d63925` recompiled them and published
+  generation 1191 with 738/738 link inputs.
+- Evidence: `.dev/build-timings/game-dll-20261210T183852811363Z-7e59c0.json`,
+  `.dev/build-timings/game-dll-20261210T185030329869Z-86a20b.json`, and
+  `build/game/objects/7c60d17ffcf193fb/*.o.corrupt-*`. The regression remains
+  open; the missing-TU pre-link assertion from Prevention item 2 would have
+  named the three objects before compile.

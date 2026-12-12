@@ -1225,3 +1225,47 @@ cannot allocate unbounded work.
 - Telemetry: `vehicle.steer`, `vehicle.differential` data in `vehicle.bounce`,
   `vehicle.wall.contact`, `vehicle.clutch.kick`, `vehicle.hud`,
   `vehicle.gear.changed`, `vehicle.bounce`, `vehicle.settle`, `vehicle.flip`.
+
+## 29. Live render-shell transforms
+
+`renderShell` selects an optional GLB that is fitted to the configured chassis
+for presentation. The template may also contain these render-only values:
+
+```json
+{
+  "renderShell": "assets/objects/vehicle.glb",
+  "renderOffset": [0.0, 0.0, 0.0],
+  "renderRotationEuler": [0.0, 0.0, 0.0],
+  "renderScale": [1.0, 1.0, 1.0]
+}
+```
+
+- `renderOffset` is in metres in chassis-local axes: X forward, Y right,
+  Z up.
+- `renderRotationEuler` is in degrees in the same local axes and is applied
+  after the GLB-to-chassis axis remap, in X-then-Y-then-Z order.
+- `renderScale` is a per-axis multiplier on the existing automatic GLB fit;
+  `[1, 1, 1]` preserves the current fit.
+- The offset, rotation, and scale change only the visible GLB. They must not
+  change the chassis collider, wheel queries, mass, inertia, contacts, or
+  vehicle physics.
+- Template reload applies the new shell transform to already spawned vehicles
+  without despawning them. Invalid/missing transform fields use the defaults
+  above.
+
+Good evidence: `vehicle.render_config.applied` reports the active transform and
+revision; a runtime capture after editing each field shows the shell changed;
+the same-tick collider and wheel query samples remain equal to the pre-edit
+values. Bad evidence: a transform edit moves or scales collision geometry,
+wheel contact origins, or physics state, or a saved JSON edit needs a process
+restart to become visible. Numeric limits: offsets are clamped to +/-10 m,
+rotation components to +/-3600 degrees, and scale components to [0.01, 100].
+
+Decision log (2026-12-10): use render-only local transform fields layered over
+the existing automatic fit. Rejected replacing the fit with raw GLB units
+because the existing fit aligns shell bounds to the collision box and should
+remain the default; rejected using chassis pose fields because those would
+change physics. Context: `ctx-208a97f35090`; parent issue
+`issue-9a83c12db29a`. Falsifiable check: change each JSON field with a vehicle
+already spawned and observe the shell update while matched-tick collider and
+wheel evidence remains unchanged.

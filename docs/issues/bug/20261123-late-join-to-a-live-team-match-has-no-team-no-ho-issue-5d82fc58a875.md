@@ -659,3 +659,29 @@ NEXT DISCRIMINATING CHECK (smallest; executable now)
 - Do not close on existing records. This is the twelfth consecutive independent sweep recording the same unexecuted/ unretained client-side check.
 
 VERDICT: needs-evidence (no retained late-join sample at this sweep; published gen1136 does not contain current live server-gamemode.cpp bytes; gamemode.spawn-new-actor still never observed and unreconciled; FFA check and proof rows outstanding; nominal task ownership lapsed 2026-12-08).
+
+## Scheduled independent review
+
+### 2026-12-11T04:54:48.187Z — octane-render-shell-investigation
+
+A bounded independent review was queued as wake wake-31247a99a2fa after 1965 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-11T05:34:17.399Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+A bounded independent review was queued as wake wake-928b4e83f901 after 1967 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-12T01:31:05.300Z — daily-review-20261212
+
+A bounded independent review was queued as wake wake-e478e7be1509 after 1969 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (needs-evidence)
+
+### 2026-12-12T01:34:25.266Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+New partial evidence, high confidence: logs/2026-12-10/20261210_223230/ (dashboard, EXE 2026-12-10T19:09:50.806543Z:7117261c, game-g1192, not current g1200). server-01/events.jsonl PID 5644 atdm TDM ACTIVE tick 826; tick 1846 seq 10978 match.actor.late-join-spawn actor 2 team 1, 10980 match.actor.late-join-assigned elite_fighter. First literal contract mismatch: no gamemode.spawn-new-actor/group; do not infer wrong placement from event name/order. At 1847 seq 10996/10998 NPC 200008 replaced once; roster [5,5], humans [1,1], NPCs 9 to 8. Contrary to no team/outlines: client-01/events-0001.jsonl (rotated, local_player_id 2) 22:33:14.108Z client.gamemode.local-actor-identity found=true team=1 elite_fighter, participants=11; player_visuals.outline known and drawn for teammate 200007 and enemy 1. Client convergence to 10 and original player view unknown. First hard failure: activation tick 1850 then process.crash 22:33:14.572Z libstdc++-6.dll+0x136f98, 470 ms after assignment; .dev/crashes/20261210_223230/crash-2026-12-10_17-33-14-5644.txt; see issue-91d829eed477 mixed-layout investigation, cause not independently tested here. No post-join target change or damage applied in that short window; hostility unknown, not disproved. Proof 74-78 marked runtime_proven g565/569 but referenced November journals absent; no live process. Next: TDM owner (unassigned) repeat with coherent pinned generation, B only after ACTIVE; capture both clients and server through 60s after ACK, no crash, roster settles to 10, A sees B, enemy npc.target-changed target_actor=2 and server.damage.applied victim_id=2. Confirm spawn group/event mapping and separate FFA control before acceptance.

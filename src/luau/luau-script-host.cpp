@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -34,19 +35,32 @@
 #include "lualib.h"
 
 #include "audio/audio.h"
+#include "camera.h"
+#include "combat/weapon-registry.h"
+#include "combat/weapon-runtime.h"
+#include "combat/weapon-types.h"
 #include "config/material-config.h"
+#include "effects/effect-part.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "gamemode/map-config.h"
 #include "game/resident-state-module.h"
 #include "impact/impact-system.h"
 #include "mapeditor/map-editor-projects.h"
 #include "network/multiplayer-context.h"
+#include "network/packets.h"
+#include "network/server-gamemode.h"
 #include "network/server.h"
 #include "notifications/notifications.h"
 #include "npc/npc.h"
+#include "npc/npc-behavior.h"
+#include "npc/npc-internal.h"
+#include "network/actor-lifecycle.h"
 #include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
+#include "rpg/rpg-profile-store.h"
+#include "rpg/rpg-shop.h"
 #include "world/world.h"
 #include "worldproject/world-project-sha256.h"
 #include "worldproject/world-project-store.h"
@@ -113,6 +127,35 @@ struct HeldPart
     std::uint64_t lastHoldEventTick = 0;
 };
 
+// R-LUAU-GRAB-01: server-side actor hold. Actors are not physical entities,
+// so the script phase pins them toward the holder anchor each tick; the
+// generation check releases the hold on respawn.
+struct HeldActor
+{
+    std::uint32_t actorId = 0;
+    bool isNpc = false;
+    std::uint32_t generation = 0;
+    float distance = 2.0f;
+    float strength = 0.0f; // pull-speed cap, m/s; 0 = owner default
+    std::uint64_t lastHoldEventTick = 0;
+};
+
+struct InputOverride
+{
+    int attack = -1;
+    int grab = -1;
+    int interact = -1;
+};
+
+struct ScriptVolume
+{
+    std::uint32_t id = 0;
+    glm::vec3 position{0.0f};
+    glm::vec3 halfSize{1.0f};
+    float radius = 0.0f;
+    std::string tag;
+};
+
 struct ScriptRuntime
 {
     std::string role = "server";
@@ -134,7 +177,29 @@ struct ScriptRuntime
     std::string projectOverride;
     std::unordered_map<std::uint32_t, bool> lastInteract;
     std::unordered_map<std::uint32_t, HeldPart> heldParts;
+    std::unordered_map<std::uint32_t, HeldActor> heldActors;
+    // Slice 4/5 snapshot caches (server role): rebuilt when the source data
+    // changes; the network layer drains the dirty flags to broadcast.
+    std::string clientProjectJson;
+    std::string clientProjectRevision;
+    bool clientProjectDirty = false;
+    std::string interactionsJson;
+    std::uint64_t interactionsRevision = 0;
+    bool interactionsDirty = false;
+    // Client role: remote (server-distributed) client project, applied via
+    // applyRemoteClientProject instead of the local store poll.
+    bool remoteActive = false;
+    std::string remoteProjectId;
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> remoteDocs;
     std::unordered_map<std::uint32_t, float> scrollDelta;
+    std::unordered_map<std::uint32_t, InputOverride> inputOverride;
+    // Script-owned server interaction targets and trigger volumes. These are
+    // host-owned because no replicated interaction/trigger owner exists yet;
+    // prompts and environment presentation stay with their native owners.
+    std::vector<ScriptVolume> interactions;
+    std::vector<ScriptVolume> triggers;
+    std::unordered_set<std::uint64_t> triggerContacts;
+    std::uint32_t nextVolumeId = 1;
 };
 
 struct Script
@@ -155,6 +220,11 @@ struct Script
     std::vector<int> tickFns;
     std::vector<int> interactFns;
     std::vector<int> attackFns;
+    std::vector<int> rewardKillFns;
+    std::vector<int> combatHitFns;
+    std::vector<int> interactionFns;
+    std::vector<int> triggerTouchFns;
+    std::vector<int> triggerLeaveFns;
     std::uint32_t eventSerial = 0;
 
     bool started = false;
@@ -173,6 +243,13 @@ struct Script
 
 thread_local ScriptRuntime* t_runtime = nullptr;
 thread_local Script* t_script = nullptr;
+
+void releaseHold(ScriptRuntime& runtime, std::uint32_t playerId);
+void releaseAllHolds(ScriptRuntime& runtime);
+void releaseActorHold(ScriptRuntime& runtime, std::uint32_t playerId);
+void rebuildClientProjectSnapshot(ScriptRuntime& runtime);
+void rebuildInteractionsSnapshot(ScriptRuntime& runtime);
+void markInteractionsDirty(ScriptRuntime& runtime);
 
 ScriptRuntime gServerRuntime;
 ScriptRuntime gClientRuntime;
@@ -334,6 +411,42 @@ glm::vec3 fieldVec3(lua_State* L, int index, const char* x, const char* y,
         static_cast<float>(fieldNumber(L, index, z, fallback.z)));
 }
 
+// Read a nested `{x=,y=,z=}` field, falling back to flat x/y/z keys.
+glm::vec3 fieldVec3Table(lua_State* L, int index, const char* name,
+                         glm::vec3 fallback)
+{
+    if (!lua_istable(L, index))
+        return fallback;
+    lua_getfield(L, index, name);
+    glm::vec3 value = fallback;
+    if (lua_istable(L, -1))
+    {
+        value.x = static_cast<float>(fieldNumber(L, -1, "x", fallback.x));
+        value.y = static_cast<float>(fieldNumber(L, -1, "y", fallback.y));
+        value.z = static_cast<float>(fieldNumber(L, -1, "z", fallback.z));
+    }
+    lua_pop(L, 1);
+    return value;
+}
+
+// Accept either `{position={x,y,z}}` or flat `{x,y,z}` on the spec table.
+glm::vec3 specPosition(lua_State* L, int index, glm::vec3 fallback)
+{
+    return fieldVec3Table(L, index, "position", fieldVec3(L, index, "x", "y",
+                                                         "z", fallback));
+}
+
+// Accept a spec table at `index` or three positional numbers starting there.
+glm::vec3 positionArg(lua_State* L, int index, glm::vec3 fallback)
+{
+    if (lua_istable(L, index))
+        return specPosition(L, index, fallback);
+    return glm::vec3(
+        static_cast<float>(luaL_optnumber(L, index, fallback.x)),
+        static_cast<float>(luaL_optnumber(L, index + 1, fallback.y)),
+        static_cast<float>(luaL_optnumber(L, index + 2, fallback.z)));
+}
+
 using Players = std::unordered_map<std::uint32_t, MimitaNet::ServerPlayer>;
 using Npcs = std::unordered_map<std::uint32_t, MimitaNet::ServerNpc>;
 
@@ -418,6 +531,934 @@ int api_world_get_time(lua_State* L)
     const double seconds = t_runtime
         ? static_cast<double>(t_runtime->clock) / kSecondsToTicks : 0.0;
     lua_pushnumber(L, seconds);
+    return 1;
+}
+
+// ── RPG profile capability ─────────────────────────────────────────────
+// Read the server-accepted session profile. The profile store owns
+// persistence and atomic revisions; a script cannot set arbitrary balances.
+
+int api_profile_get(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "profile.get") ||
+        !requireCapability(*script, "profile.get"))
+        return 0;
+    const lua_Integer requested = luaL_checkinteger(L, 1);
+    if (requested <= 0)
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+    const std::string world = MimitaNet::getServerMapId();
+    const auto profiles = RpgProfileStore::instance().sessionProfiles(world);
+    for (const auto& entry : profiles)
+    {
+        if (static_cast<lua_Integer>(entry.first) != requested)
+            continue;
+        const RpgProfileState& profile = entry.second;
+        lua_newtable(L);
+        lua_pushinteger(L, static_cast<lua_Integer>(profile.gold));
+        lua_setfield(L, -2, "gold");
+        lua_pushinteger(L, static_cast<lua_Integer>(profile.xp));
+        lua_setfield(L, -2, "xp");
+        lua_pushinteger(L, static_cast<lua_Integer>(profile.playtimeTicks));
+        lua_setfield(L, -2, "playtime_ticks");
+        lua_pushinteger(L, static_cast<lua_Integer>(profile.revision));
+        lua_setfield(L, -2, "revision");
+        lua_newtable(L);
+        for (const auto& item : profile.items)
+        {
+            lua_pushinteger(L, static_cast<lua_Integer>(item.second));
+            lua_setfield(L, -2, item.first.c_str());
+        }
+        lua_setfield(L, -2, "items");
+        emitEffect(*script, "luau.profile.read",
+                   {{"player_id", static_cast<int>(requested)},
+                    {"revision", static_cast<std::uint64_t>(profile.revision)},
+                    {"gold", static_cast<std::int64_t>(profile.gold)},
+                    {"xp", static_cast<std::int64_t>(profile.xp)}});
+        return 1;
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+// Audited grant used by server-confirmed rewards. `reason` and
+// `source_event_id` tie the change to the reward chain the audit checks.
+int api_profile_grant(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "profile.grant") ||
+        !requireCapability(*script, "profile.grant"))
+        return 0;
+    const lua_Integer requested = luaL_checkinteger(L, 1);
+    const lua_Integer gold = luaL_checkinteger(L, 2);
+    const lua_Integer xp = luaL_checkinteger(L, 3);
+    const char* reasonText = luaL_checkstring(L, 4);
+    const lua_Integer sourceEvent = luaL_optinteger(L, 5, 0);
+    const std::string reason =
+        reasonText ? std::string(reasonText).substr(0, 200) : std::string();
+    if (requested <= 0 || gold < 0 || xp < 0 || reason.empty() || sourceEvent <= 0)
+    {
+        emitEffect(*script, "luau.profile.grant.rejected",
+                   {{"player_id", static_cast<int>(requested)},
+                    {"reason", "invalid-arguments"}});
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const std::string world = MimitaNet::getServerMapId();
+    auto& store = RpgProfileStore::instance();
+    const auto profiles = store.sessionProfiles(world);
+    RpgProfileState next;
+    bool found = false;
+    for (const auto& entry : profiles)
+    {
+        if (static_cast<lua_Integer>(entry.first) != requested)
+            continue;
+        next = entry.second;
+        found = true;
+        break;
+    }
+    if (!found)
+    {
+        emitEffect(*script, "luau.profile.grant.rejected",
+                   {{"player_id", static_cast<int>(requested)},
+                    {"reason", "profile-not-loaded"}});
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    next.gold += static_cast<std::int64_t>(gold);
+    next.xp += static_cast<std::int64_t>(xp);
+    ++next.revision;
+    if (!store.storeSessionProfile(world, static_cast<std::uint32_t>(requested),
+                                   next))
+    {
+        emitEffect(*script, "luau.profile.grant.rejected",
+                   {{"player_id", static_cast<int>(requested)},
+                    {"reason", "store-rejected"}});
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    emitEffect(*script, "luau.profile.grant",
+               {{"player_id", static_cast<int>(requested)},
+                {"gold", static_cast<std::int64_t>(gold)},
+                {"xp", static_cast<std::int64_t>(xp)},
+                {"reason", reason},
+                {"source_event_id", static_cast<std::int64_t>(sourceEvent)},
+                {"profile_revision", static_cast<std::uint64_t>(next.revision)}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// Resolve the persistent accepted-profile identity for a session player
+// from the authoritative server player record. The store re-validates the
+// key; a temporary session id is never used as a filename.
+bool profileAccountKey(lua_Integer requested, std::string& accountKey)
+{
+    Players* players = activePlayers();
+    if (!players) return false;
+    const auto player = players->find(static_cast<std::uint32_t>(requested));
+    if (player == players->end()) return false;
+    accountKey = RpgProfileStore::acceptedAccountKey(player->second.accountId,
+                                                     player->second.name);
+    return !accountKey.empty();
+}
+
+bool sessionProfileFor(const std::string& world, lua_Integer requested,
+                       RpgProfileState& profile)
+{
+    for (const auto& entry : RpgProfileStore::instance().sessionProfiles(world))
+    {
+        if (static_cast<lua_Integer>(entry.first) != requested) continue;
+        profile = entry.second;
+        return true;
+    }
+    return false;
+}
+
+// Queue a durable save of the server-accepted session profile
+// (profiles-server namespace) on the store worker. Returns the operation
+// id (0 when rejected); completion arrives as luau.profile.save.complete.
+int api_profile_save(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "profile.save") ||
+        !requireCapability(*script, "profile.save"))
+        return 0;
+    const lua_Integer requested = luaL_checkinteger(L, 1);
+    const std::string world = MimitaNet::getServerMapId();
+    auto reject = [&](const char* reason) {
+        emitEffect(*script, "luau.profile.save.rejected",
+                   {{"player_id", static_cast<int>(requested)},
+                    {"reason", reason}});
+        lua_pushinteger(L, 0);
+        return 1;
+    };
+    if (requested <= 0) return reject("invalid-player");
+    RpgProfileState profile;
+    if (!sessionProfileFor(world, requested, profile))
+        return reject("profile-not-loaded");
+    std::string accountKey;
+    if (!profileAccountKey(requested, accountKey))
+        return reject("identity-not-bound");
+    auto& store = RpgProfileStore::instance();
+    const std::uint64_t operation =
+        store.enqueueSessionSave(world, static_cast<std::uint32_t>(requested),
+                                 accountKey);
+    if (operation == 0)
+    {
+        RpgProfileState current;
+        return reject(sessionProfileFor(world, requested, current)
+                          ? "queue-full" : "profile-not-loaded");
+    }
+    emitEffect(*script, "luau.profile.save.queued",
+               {{"player_id", static_cast<int>(requested)},
+                {"operation_id", static_cast<std::uint64_t>(operation)},
+                {"revision", static_cast<std::uint64_t>(profile.revision)},
+                {"queue_depth", static_cast<std::uint64_t>(store.pendingCount())},
+                {"path", store.acceptedProfilePath(world, accountKey)}});
+    lua_pushinteger(L, static_cast<lua_Integer>(operation));
+    return 1;
+}
+
+// Queue a load of the server-accepted profile into the bound session.
+// Completion arrives as luau.profile.load.complete with applied=true and
+// a monotonic revision; a superseded load fails loudly.
+int api_profile_load(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "profile.load") ||
+        !requireCapability(*script, "profile.load"))
+        return 0;
+    const lua_Integer requested = luaL_checkinteger(L, 1);
+    const std::string world = MimitaNet::getServerMapId();
+    auto reject = [&](const char* reason) {
+        emitEffect(*script, "luau.profile.load.rejected",
+                   {{"player_id", static_cast<int>(requested)},
+                    {"reason", reason}});
+        lua_pushinteger(L, 0);
+        return 1;
+    };
+    if (requested <= 0) return reject("invalid-player");
+    std::string accountKey;
+    if (!profileAccountKey(requested, accountKey))
+        return reject("identity-not-bound");
+    auto& store = RpgProfileStore::instance();
+    RpgProfileState profile;
+    const bool loaded = sessionProfileFor(world, requested, profile);
+    const std::uint64_t operation =
+        store.enqueueSessionLoad(world, static_cast<std::uint32_t>(requested),
+                                 accountKey);
+    if (operation == 0) return reject("queue-full");
+    emitEffect(*script, "luau.profile.load.queued",
+               {{"player_id", static_cast<int>(requested)},
+                {"operation_id", static_cast<std::uint64_t>(operation)},
+                {"revision", loaded ? static_cast<std::uint64_t>(profile.revision)
+                                    : std::uint64_t{0}},
+                {"queue_depth", static_cast<std::uint64_t>(store.pendingCount())},
+                {"path", store.acceptedProfilePath(world, accountKey)}});
+    lua_pushinteger(L, static_cast<lua_Integer>(operation));
+    return 1;
+}
+
+// ── RPG reward capability ──────────────────────────────────────────────
+// Read the same per-victim damage ledger that pays R-REWARD-SHARE-01. The
+// ledger stays owned by server-gamemode.cpp; this is a read-only projection.
+
+int api_reward_get_share(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "reward.get_share") ||
+        !requireCapability(*script, "reward.get_share"))
+        return 0;
+    const lua_Integer victim = luaL_checkinteger(L, 1);
+    const lua_Integer player = luaL_checkinteger(L, 2);
+    if (victim <= 0 || player <= 0)
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+    const MimitaNet::ServerNpcRewardShareView view = MimitaNet::serverNpcRewardShare(
+        static_cast<std::uint32_t>(victim),
+        static_cast<std::uint32_t>(player));
+    const double fraction = view.totalDamage > 0
+        ? static_cast<double>(view.damage) / static_cast<double>(view.totalDamage)
+        : 0.0;
+    lua_newtable(L);
+    lua_pushboolean(L, view.found);
+    lua_setfield(L, -2, "found");
+    lua_pushboolean(L, view.paid);
+    lua_setfield(L, -2, "paid");
+    lua_pushinteger(L, static_cast<lua_Integer>(view.damage));
+    lua_setfield(L, -2, "damage");
+    lua_pushinteger(L, static_cast<lua_Integer>(view.totalDamage));
+    lua_setfield(L, -2, "total_damage");
+    lua_pushnumber(L, fraction);
+    lua_setfield(L, -2, "fraction");
+    emitEffect(*script, "luau.reward.share",
+               json{{"victim", static_cast<int>(victim)},
+                    {"player_id", static_cast<int>(player)},
+                    {"found", view.found},
+                    {"paid", view.paid},
+                    {"damage", view.damage},
+                    {"total_damage", view.totalDamage},
+                    {"fraction", fraction}});
+    return 1;
+}
+
+// ── RPG shop capabilities ──────────────────────────────────────────────
+// The catalog and the transaction stay owned by RpgShop/RpgProfileStore; a
+// script only selects an authored offer. Purchase reuses the one server shop
+// handler so the result packet, broadcast, and idempotency are unchanged.
+
+int api_shop_offers(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "shop.offers") ||
+        !requireCapability(*script, "shop.offers"))
+        return 0;
+    RpgShop& shop = RpgShop::instance();
+    if (shop.offers().empty())
+        shop.load();
+    lua_newtable(L);
+    int index = 1;
+    for (const RpgShopOffer& offer : shop.offers())
+    {
+        lua_newtable(L);
+        lua_pushstring(L, offer.id.c_str());
+        lua_setfield(L, -2, "id");
+        lua_pushstring(L, offer.name.c_str());
+        lua_setfield(L, -2, "name");
+        lua_pushstring(L, offer.description.c_str());
+        lua_setfield(L, -2, "description");
+        lua_pushstring(L, offer.item.c_str());
+        lua_setfield(L, -2, "item");
+        lua_pushstring(L, offer.kind.c_str());
+        lua_setfield(L, -2, "kind");
+        lua_pushinteger(L, static_cast<lua_Integer>(offer.cost));
+        lua_setfield(L, -2, "cost");
+        lua_pushboolean(L, offer.starter);
+        lua_setfield(L, -2, "starter");
+        lua_rawseti(L, -2, index++);
+    }
+    emitEffect(*script, "luau.shop.offers",
+               json{{"count", static_cast<int>(shop.offers().size())}});
+    return 1;
+}
+
+int api_shop_purchase(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "shop.purchase") ||
+        !requireCapability(*script, "shop.purchase"))
+        return 0;
+    const lua_Integer playerId = luaL_checkinteger(L, 1);
+    const char* offerId = luaL_checkstring(L, 2);
+    Players* players = activePlayers();
+    if (!players || playerId <= 0 || !offerId)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto player = players->find(static_cast<std::uint32_t>(playerId));
+    if (player == players->end())
+    {
+        emitEffect(*script, "luau.shop.purchase.rejected",
+                   json{{"player_id", static_cast<int>(playerId)},
+                        {"offer", offerId},
+                        {"reason", "player-not-found"}});
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    // Server-initiated ids live in the high half so a client request id can
+    // never replay a script purchase decision (and vice versa).
+    static std::uint32_t requestSerial = 0x80000000u;
+    MimitaNet::RpgShopRequestPacket request{};
+    request.header.type = MimitaNet::PACKET_SHOP_REQUEST;
+    request.header.playerId = static_cast<std::uint32_t>(playerId);
+    request.header.tick = activeTick();
+    request.requestId = ++requestSerial;
+    std::strncpy(request.offerId, offerId, sizeof(request.offerId) - 1);
+    MimitaNet::handleShopRequest(activeSocket(),
+        reinterpret_cast<const char*>(&request), static_cast<int>(sizeof(request)),
+        *players, activeTick(), activePacketsOut());
+    emitEffect(*script, "luau.shop.purchase",
+               json{{"player_id", static_cast<int>(playerId)},
+                    {"offer", offerId},
+                    {"request_id", request.requestId}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// ── Client presentation capabilities ───────────────────────────────────
+// These change local presentation only; they never touch damage or profile
+// authority. Every effect uses the one EffectPartSystem owner.
+
+int api_effect_spawn(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireClient(*script, "effect.spawn") ||
+        !requireCapability(*script, "effect.spawn"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    EffectPart effect;
+    effect.position = specPosition(L, 1, glm::vec3(0.0f));
+    effect.color = fieldVec3Table(L, 1, "color", glm::vec3(1.0f));
+    effect.endColor = fieldVec3Table(L, 1, "end_color", effect.color);
+    effect.useEndColor = fieldBool(L, 1, "use_end_color", false);
+    effect.velocity = fieldVec3Table(L, 1, "velocity", glm::vec3(0.0f));
+    effect.normal = fieldVec3Table(L, 1, "normal", glm::vec3(0.0f, 0.0f, 1.0f));
+    effect.halfSize = fieldVec3Table(L, 1, "half_size", glm::vec3(0.1f));
+    effect.lifetime = static_cast<float>(fieldNumber(L, 1, "lifetime", 1.0));
+    effect.maxLifetime = static_cast<float>(
+        fieldNumber(L, 1, "max_lifetime", effect.lifetime));
+    if (effect.maxLifetime <= 0.0f)
+        effect.maxLifetime = 0.05f;
+    effect.scale = static_cast<float>(fieldNumber(L, 1, "scale", 1.0));
+    effect.endScale = static_cast<float>(
+        fieldNumber(L, 1, "end_scale", effect.scale));
+    effect.alpha = static_cast<float>(fieldNumber(L, 1, "alpha", 1.0));
+    effect.endAlpha = static_cast<float>(
+        fieldNumber(L, 1, "end_alpha", effect.alpha));
+    effect.useEndAlpha = fieldBool(L, 1, "use_end_alpha", false);
+    effect.thickness = static_cast<float>(fieldNumber(L, 1, "thickness", 0.0));
+    effect.endThickness = static_cast<float>(
+        fieldNumber(L, 1, "end_thickness", effect.thickness));
+    effect.gravity = static_cast<float>(fieldNumber(L, 1, "gravity", 0.0));
+    effect.drag = static_cast<float>(fieldNumber(L, 1, "drag", 0.0));
+    effect.beam = fieldBool(L, 1, "beam", false);
+    effect.box = fieldBool(L, 1, "box", false);
+    effect.modelNormalize = fieldBool(L, 1, "model_normalize", false);
+    effect.label = fieldString(L, 1, "label", "luau_effect").substr(0, 64);
+    effect.replayType = fieldString(L, 1, "replay_type", "effect").substr(0, 64);
+    effect.texturePath = fieldString(L, 1, "texture", "").substr(0, 260);
+    effect.modelPath = fieldString(L, 1, "model", "").substr(0, 260);
+    effect.materialName = fieldString(L, 1, "material", "").substr(0, 64);
+    effect.sourceActorId = fieldString(L, 1, "source_actor", "").substr(0, 64);
+    effect.targetActorId = fieldString(L, 1, "target_actor", "").substr(0, 64);
+    EffectPartSystem::instance().spawn(effect);
+    emitEffect(*script, "luau.effect.spawn",
+               json{{"label", effect.label},
+                    {"replay_type", effect.replayType},
+                    {"x", effect.position.x},
+                    {"y", effect.position.y},
+                    {"z", effect.position.z},
+                    {"lifetime", effect.maxLifetime}});
+    return 0;
+}
+
+int api_ui_damage_number(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireClient(*script, "ui.damage_number") ||
+        !requireCapability(*script, "ui.damage_number"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const glm::vec3 position = specPosition(L, 1, glm::vec3(0.0f));
+    const std::string victim =
+        fieldString(L, 1, "victim", "").substr(0, 64);
+    const int damage = static_cast<int>(fieldNumber(L, 1, "damage", 0.0));
+    const bool percent = fieldBool(L, 1, "percent", false);
+    EffectPartSystem::instance().spawnDamage(position, victim, damage, percent);
+    emitEffect(*script, "luau.client.presentation",
+               json{{"kind", "ui.damage_number"},
+                    {"victim", victim},
+                    {"damage", damage},
+                    {"percent", percent},
+                    {"x", position.x}, {"y", position.y}, {"z", position.z}});
+    return 0;
+}
+
+int api_camera_shake(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireClient(*script, "camera.shake") ||
+        !requireCapability(*script, "camera.shake"))
+        return 0;
+    const double pitch = luaL_optnumber(L, 1, 0.0);
+    const double yaw = luaL_optnumber(L, 2, 0.0);
+    if (Camera* camera = ::mimita::game::cameraPtr())
+        camera->addPunch(static_cast<float>(pitch), static_cast<float>(yaw));
+    emitEffect(*script, "luau.client.presentation",
+               json{{"kind", "camera.shake"}, {"pitch", pitch}, {"yaw", yaw}});
+    return 0;
+}
+
+// ── Server world-authoring capabilities ────────────────────────────────
+// NPC, interaction, trigger, environment, and spawn operations dispatch to the
+// existing owners. Interaction/trigger registration is host-owned because no
+// replicated interaction/trigger owner exists yet; the authored map stays the
+// owner of prompts and volumes that already exist there.
+
+NpcSystem* activeNpcSystem()
+{
+    return (t_runtime && t_runtime->tick && t_runtime->tick->npcSystem)
+        ? static_cast<NpcSystem*>(t_runtime->tick->npcSystem) : nullptr;
+}
+
+Npc* findNpcById(std::uint32_t id)
+{
+    NpcSystem* system = activeNpcSystem();
+    if (!system)
+        return nullptr;
+    for (Npc& npc : system->all())
+        if (npc.id == id)
+            return &npc;
+    return nullptr;
+}
+
+bool volumeContains(const ScriptVolume& volume, const glm::vec3& point)
+{
+    if (volume.radius > 0.0f)
+    {
+        const glm::vec3 delta = point - volume.position;
+        return glm::dot(delta, delta) <= volume.radius * volume.radius;
+    }
+    const glm::vec3 delta = glm::abs(point - volume.position);
+    return delta.x <= volume.halfSize.x && delta.y <= volume.halfSize.y &&
+           delta.z <= volume.halfSize.z;
+}
+
+ScriptVolume volumeFromSpec(lua_State* L, int index)
+{
+    ScriptVolume volume;
+    volume.position = specPosition(L, index, glm::vec3(0.0f));
+    // Player-relative placement (same shape as entity.spawn_part): a
+    // script that does not know the spawn point can anchor at the player.
+    const double focus = fieldNumber(L, index, "player", 0.0);
+    if (focus > 0.0)
+    {
+        if (Players* players = activePlayers())
+        {
+            const auto it = players->find(static_cast<std::uint32_t>(focus));
+            if (it != players->end())
+            {
+                const double distance = fieldNumber(L, index, "distance", 2.5);
+                const double height = fieldNumber(L, index, "height", 0.0);
+                volume.position = it->second.pos +
+                    playerForward(it->second) * static_cast<float>(distance) +
+                    glm::vec3(0.0f, 0.0f, static_cast<float>(height));
+            }
+        }
+    }
+    volume.radius = static_cast<float>(fieldNumber(L, index, "radius", 0.0));
+    volume.halfSize = fieldVec3Table(L, index, "half_size", glm::vec3(1.0f));
+    if (volume.halfSize.x <= 0.0f) volume.halfSize.x = 1.0f;
+    if (volume.halfSize.y <= 0.0f) volume.halfSize.y = 1.0f;
+    if (volume.halfSize.z <= 0.0f) volume.halfSize.z = 1.0f;
+    volume.tag = fieldString(L, index, "tag", "").substr(0, 64);
+    return volume;
+}
+
+std::vector<std::string> fieldStringArray(lua_State* L, int index,
+                                          const char* name, std::size_t cap)
+{
+    std::vector<std::string> values;
+    if (!lua_istable(L, index))
+        return values;
+    lua_getfield(L, index, name);
+    if (lua_istable(L, -1))
+    {
+        const int count = static_cast<int>(lua_objlen(L, -1));
+        for (int i = 1; i <= count && values.size() < cap; ++i)
+        {
+            lua_rawgeti(L, -1, i);
+            if (lua_isstring(L, -1))
+                values.emplace_back(lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    return values;
+}
+
+int api_actor_spawn(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.spawn") ||
+        !requireCapability(*script, "actor.spawn"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    NpcSystem* system = activeNpcSystem();
+    if (!system)
+    {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    const std::uint32_t id = system->nextNpcId();
+    const glm::vec3 position = specPosition(L, 1, glm::vec3(0.0f));
+    const std::string name =
+        fieldString(L, 1, "name", "luau_npc").substr(0, 64);
+    const float difficulty = static_cast<float>(
+        fieldNumber(L, 1, "difficulty", 1.0));
+    system->spawnNpc(id, difficulty, position, name);
+    Npc* npc = findNpcById(id);
+    if (!npc)
+    {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    const std::string behavior = fieldString(L, 1, "behavior", "").substr(0, 64);
+    if (!behavior.empty())
+    {
+        npc->behaviorProfileId = behavior;
+        npc->behavior = resolveNpcBehavior(behavior);
+        npcApplyBehaviorDifficulty(*npc);
+    }
+    const int hp = static_cast<int>(fieldNumber(L, 1, "hp", 0.0));
+    if (hp > 0)
+    {
+        npc->body.maxHp = hp;
+        npc->body.currentHp = hp;
+    }
+    const std::vector<std::string> loadout =
+        fieldStringArray(L, 1, "loadout", 16);
+    const std::string starting =
+        fieldString(L, 1, "weapon", "").substr(0, 64);
+    if (!loadout.empty() || !starting.empty())
+        npcApplyLoadout(*npc, loadout, starting);
+    MimitaNet::finalizeServerNpcSpawn(*npc,
+                                      MimitaNet::ActorSpawnReason::NpcCreate);
+    emitEffect(*script, "luau.actor.spawn",
+               json{{"actor", id},
+                    {"name", name},
+                    {"behavior", behavior},
+                    {"hp", hp},
+                    {"x", position.x}, {"y", position.y}, {"z", position.z}});
+    lua_pushinteger(L, static_cast<lua_Integer>(id));
+    return 1;
+}
+
+int api_actor_remove(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.remove") ||
+        !requireCapability(*script, "actor.remove"))
+        return 0;
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    if (id <= 0)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    NpcSystem* system = activeNpcSystem();
+    Npcs* npcs = activeNpcs();
+    bool removed = false;
+    if (npcs && npcs->erase(static_cast<std::uint32_t>(id)) > 0)
+        removed = true;
+    if (system)
+    {
+        system->destroySelected({static_cast<std::uint32_t>(id)});
+        removed = true;
+    }
+    emitEffect(*script, "luau.actor.remove",
+               json{{"actor", static_cast<int>(id)}, {"removed", removed}});
+    lua_pushboolean(L, removed);
+    return 1;
+}
+
+int api_actor_heal(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.heal") ||
+        !requireCapability(*script, "actor.heal"))
+        return 0;
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    const int amount = static_cast<int>(std::max(0.0, luaL_optnumber(L, 2, 0.0)));
+    if (id <= 0 || amount <= 0)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    int healthAfter = -1;
+    const char* kind = "none";
+    if (Players* players = activePlayers())
+    {
+        const auto player = players->find(static_cast<std::uint32_t>(id));
+        if (player != players->end() && !player->second.dead)
+        {
+            const int maxHp = std::max(1, player->second.maxHealth);
+            player->second.health =
+                std::min(maxHp, player->second.health + amount);
+            healthAfter = player->second.health;
+            kind = "player";
+        }
+    }
+    if (healthAfter < 0)
+    {
+        Npc* npc = findNpcById(static_cast<std::uint32_t>(id));
+        if (npc && npc->body.currentHp > 0)
+        {
+            const int maxHp = std::max(1, npc->body.maxHp);
+            npc->body.currentHp = std::min(maxHp, npc->body.currentHp + amount);
+            healthAfter = npc->body.currentHp;
+            // Keep the replicated server record in step with the NPC body.
+            if (Npcs* npcs = activeNpcs())
+            {
+                const auto synced = npcs->find(static_cast<std::uint32_t>(id));
+                if (synced != npcs->end())
+                    synced->second.health = healthAfter;
+            }
+            kind = "npc";
+        }
+    }
+    emitEffect(*script, "luau.actor.heal",
+               json{{"actor", static_cast<int>(id)},
+                    {"kind", kind},
+                    {"amount", amount},
+                    {"health_after", healthAfter}});
+    lua_pushboolean(L, healthAfter >= 0);
+    if (healthAfter >= 0)
+        lua_pushinteger(L, healthAfter);
+    return healthAfter >= 0 ? 2 : 1;
+}
+
+int api_npc_set_behavior(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "npc.set_behavior") ||
+        !requireCapability(*script, "npc.set_behavior"))
+        return 0;
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    const char* preset = luaL_checkstring(L, 2);
+    Npc* npc = findNpcById(static_cast<std::uint32_t>(id));
+    if (!npc || !preset)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    npc->behaviorProfileId = preset;
+    npc->behavior = resolveNpcBehavior(preset);
+    npcApplyBehaviorDifficulty(*npc);
+    emitEffect(*script, "luau.npc.behavior",
+               json{{"npc", static_cast<int>(id)}, {"preset", preset}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_npc_set_loadout(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "npc.set_loadout") ||
+        !requireCapability(*script, "npc.set_loadout"))
+        return 0;
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    Npc* npc = findNpcById(static_cast<std::uint32_t>(id));
+    if (!npc)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    std::vector<std::string> weapons;
+    if (lua_istable(L, 2))
+    {
+        const int count = static_cast<int>(lua_objlen(L, 2));
+        for (int i = 1; i <= count && weapons.size() < 16; ++i)
+        {
+            lua_rawgeti(L, 2, i);
+            if (lua_isstring(L, -1))
+                weapons.emplace_back(lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    }
+    const std::string starting =
+        lua_isstring(L, 3) ? lua_tostring(L, 3) : std::string();
+    npcApplyLoadout(*npc, weapons, starting);
+    emitEffect(*script, "luau.npc.loadout",
+               json{{"npc", static_cast<int>(id)},
+                    {"count", static_cast<int>(weapons.size())},
+                    {"starting", starting}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_interaction_add(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "interaction.add") ||
+        !requireCapability(*script, "interaction.add"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    ScriptVolume volume = volumeFromSpec(L, 1);
+    volume.id = t_runtime->nextVolumeId++;
+    t_runtime->interactions.push_back(volume);
+    markInteractionsDirty(*t_runtime);
+    emitEffect(*script, "luau.interaction.add",
+               json{{"target", volume.id},
+                    {"label", fieldString(L, 1, "label", "").substr(0, 64)},
+                    {"x", volume.position.x}, {"y", volume.position.y},
+                    {"z", volume.position.z},
+                    {"radius", volume.radius}});
+    lua_pushinteger(L, static_cast<lua_Integer>(volume.id));
+    return 1;
+}
+
+int api_interaction_on_activate(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "interaction.on_activate") ||
+        !requireCapability(*script, "interaction.on_activate"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->interactionFns.push_back(ref);
+    return 0;
+}
+
+int api_trigger_add(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "trigger.add") ||
+        !requireCapability(*script, "trigger.add"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    ScriptVolume volume = volumeFromSpec(L, 1);
+    volume.id = t_runtime->nextVolumeId++;
+    t_runtime->triggers.push_back(volume);
+    emitEffect(*script, "luau.trigger.add",
+               json{{"trigger", volume.id},
+                    {"tag", volume.tag},
+                    {"x", volume.position.x}, {"y", volume.position.y},
+                    {"z", volume.position.z},
+                    {"radius", volume.radius}});
+    lua_pushinteger(L, static_cast<lua_Integer>(volume.id));
+    return 1;
+}
+
+int api_trigger_on_touch(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "trigger.on_touch") ||
+        !requireCapability(*script, "trigger.on_touch"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->triggerTouchFns.push_back(ref);
+    return 0;
+}
+
+int api_trigger_on_leave(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "trigger.on_leave") ||
+        !requireCapability(*script, "trigger.on_leave"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->triggerLeaveFns.push_back(ref);
+    return 0;
+}
+
+int api_environment_set(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "environment.set") ||
+        !requireCapability(*script, "environment.set"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    MapEnvironmentConfig& env =
+        MapConfigRegistry::instance().environmentMutable();
+    auto fieldBoolIfPresent = [&](const char* name, bool& out) {
+        lua_getfield(L, 1, name);
+        if (lua_isboolean(L, -1))
+            out = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+    };
+    auto fieldNumberIfPresent = [&](const char* name, float& out) {
+        lua_getfield(L, 1, name);
+        if (lua_isnumber(L, -1))
+            out = static_cast<float>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+    };
+    fieldBoolIfPresent("present", env.present);
+    fieldBoolIfPresent("fog", env.fogEnabled);
+    fieldBoolIfPresent("rain", env.rainEnabled);
+    fieldBoolIfPresent("day_night", env.dayNightEnabled);
+    const glm::vec3 fogColor = fieldVec3Table(L, 1, "fog_color", env.fogColor);
+    env.fogColor = fogColor;
+    fieldNumberIfPresent("fog_start", env.fogStartM);
+    fieldNumberIfPresent("fog_end", env.fogEndM);
+    fieldNumberIfPresent("fog_density", env.fogDensity);
+    env.ambientColor = fieldVec3Table(L, 1, "ambient_color", env.ambientColor);
+    fieldNumberIfPresent("ambient_intensity", env.ambientIntensity);
+    fieldNumberIfPresent("start_hour", env.startHour);
+    fieldNumberIfPresent("cycle_seconds", env.cycleSeconds);
+    MapConfigRegistry::instance().markChanged();
+    Players* players = activePlayers();
+    if (players && activeSocket() != INVALID_SOCKET)
+        MimitaNet::serverBroadcastMapConfigSnapshot(activeSocket(), *players,
+                                         activePacketsOut());
+    emitEffect(*script, "luau.environment.set",
+               json{{"fog", env.fogEnabled},
+                    {"rain", env.rainEnabled},
+                    {"day_night", env.dayNightEnabled},
+                    {"ambient_intensity", env.ambientIntensity}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_world_set_spawn(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "world.set_spawn") ||
+        !requireCapability(*script, "world.set_spawn"))
+        return 0;
+    const glm::vec3 position = positionArg(L, 1, glm::vec3(0.0f));
+    MimitaNet::ServerGameOverrides& overrides = MimitaNet::serverGameOverrides();
+    overrides.spawnOverrideEnabled = true;
+    overrides.spawnOverridePosition = position;
+    emitEffect(*script, "luau.world.spawn",
+               json{{"x", position.x}, {"y", position.y}, {"z", position.z}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_world_return_to_spawn(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "world.return_to_spawn") ||
+        !requireCapability(*script, "world.return_to_spawn"))
+        return 0;
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    Players* players = activePlayers();
+    if (!players || id <= 0)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto player = players->find(static_cast<std::uint32_t>(id));
+    if (player == players->end())
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto* world = (t_runtime && t_runtime->tick && t_runtime->tick->world)
+        ? static_cast<const MimitaNet::HeadlessWorld*>(t_runtime->tick->world)
+        : nullptr;
+    glm::vec3 position = player->second.pos;
+    float yaw = player->second.yaw;
+    bool picked = world &&
+        MimitaNet::serverPickSafeSpawn(world, player->second.id, position, yaw);
+    if (!picked && MimitaNet::serverGameOverrides().spawnOverrideEnabled)
+    {
+        position = MimitaNet::serverGameOverrides().spawnOverridePosition;
+        picked = true;
+    }
+    if (picked)
+        MimitaNet::beginAuthoritativeTeleport(player->second, position, yaw,
+                                              "luau.return_to_spawn", 60);
+    emitEffect(*script, "luau.world.return_to_spawn",
+               json{{"player_id", static_cast<int>(id)},
+                    {"applied", picked},
+                    {"x", position.x}, {"y", position.y}, {"z", position.z}});
+    lua_pushboolean(L, picked);
     return 1;
 }
 
@@ -558,8 +1599,8 @@ int api_world_raycast(lua_State* L)
         const glm::mat4 inverse = glm::inverse(entity.transform);
         const glm::vec3 localOrigin = glm::vec3(inverse * glm::vec4(origin, 1.0f));
         const glm::vec3 localDirection = glm::vec3(inverse * glm::vec4(direction, 0.0f));
-        float near = 0.0f;
-        float far = bestDistance;
+        float rayNear = 0.0f;
+        float rayFar = bestDistance;
         bool miss = false;
         for (int axis = 0; axis < 3 && !miss; ++axis)
         {
@@ -573,13 +1614,13 @@ int api_world_raycast(lua_State* L)
             float t1 = (-half - localOrigin[axis]) / localDirection[axis];
             float t2 = (half - localOrigin[axis]) / localDirection[axis];
             if (t1 > t2) std::swap(t1, t2);
-            near = std::max(near, t1);
-            far = std::min(far, t2);
-            if (near > far) miss = true;
+            rayNear = std::max(rayNear, t1);
+            rayFar = std::min(rayFar, t2);
+            if (rayNear > rayFar) miss = true;
         }
-        if (miss || near < 0.0f || near > bestDistance)
+        if (miss || rayNear < 0.0f || rayNear > bestDistance)
             continue;
-        const glm::vec3 localPoint = localOrigin + localDirection * near;
+        const glm::vec3 localPoint = localOrigin + localDirection * rayNear;
         int surfaceAxis = 0;
         float surfaceScore = -1.0f;
         for (int axis = 0; axis < 3; ++axis)
@@ -597,7 +1638,7 @@ int api_world_raycast(lua_State* L)
         localNormal[surfaceAxis] = localPoint[surfaceAxis] >= 0.0f ? 1.0f : -1.0f;
         const glm::vec3 worldNormal = glm::normalize(
             glm::mat3(entity.transform) * localNormal);
-        consider("part", entity.id, origin + direction * near, worldNormal, near);
+        consider("part", entity.id, origin + direction * rayNear, worldNormal, rayNear);
     }
 
     // Actors: approximate the standing capsule with a sphere at chest height.
@@ -625,7 +1666,7 @@ int api_world_raycast(lua_State* L)
     {
         for (auto& entry : *npcs)
         {
-            const glm::vec3 center = entry.second.body.pos + glm::vec3(0.0f, 0.0f, 0.9f);
+            const glm::vec3 center = entry.second.pos + glm::vec3(0.0f, 0.0f, 0.9f);
             const float radius = 0.55f;
             const glm::vec3 offset = origin - center;
             const float b = glm::dot(offset, direction);
@@ -681,11 +1722,31 @@ int api_player_input(lua_State* L)
         return 0;
     const float scroll = (t_runtime && t_runtime->scrollDelta.count(id))
         ? t_runtime->scrollDelta[id] : 0.0f;
+    bool attackHeld = player->second.input.attackPressed;
+    bool grabHeld = player->second.input.grabHeld;
+    bool interactHeld = player->second.input.interactHeld;
+    bool attackPressed = player->second.attackPktsThisTick > 0;
+    if (t_runtime)
+    {
+        const auto over = t_runtime->inputOverride.find(id);
+        if (over != t_runtime->inputOverride.end())
+        {
+            if (over->second.attack >= 0)
+            {
+                attackHeld = over->second.attack != 0;
+                attackPressed = attackHeld;
+            }
+            if (over->second.grab >= 0)
+                grabHeld = over->second.grab != 0;
+            if (over->second.interact >= 0)
+                interactHeld = over->second.interact != 0;
+        }
+    }
     lua_newtable(L);
-    lua_pushboolean(L, player->second.input.attackPressed); lua_setfield(L, -2, "attack_held");
-    lua_pushboolean(L, player->second.input.grabHeld); lua_setfield(L, -2, "grab_held");
-    lua_pushboolean(L, player->second.input.interactHeld); lua_setfield(L, -2, "interact_held");
-    lua_pushboolean(L, player->second.attackPktsThisTick > 0); lua_setfield(L, -2, "attack_pressed");
+    lua_pushboolean(L, attackHeld); lua_setfield(L, -2, "attack_held");
+    lua_pushboolean(L, grabHeld); lua_setfield(L, -2, "grab_held");
+    lua_pushboolean(L, interactHeld); lua_setfield(L, -2, "interact_held");
+    lua_pushboolean(L, attackPressed); lua_setfield(L, -2, "attack_pressed");
     lua_pushnumber(L, scroll); lua_setfield(L, -2, "scroll");
     return 1;
 }
@@ -1019,6 +2080,7 @@ int api_part_grab(lua_State* L)
         maxForce = std::max(mass * 80.0f, strength * 2.0f);
 
     releaseHold(*t_runtime, playerId);
+    releaseActorHold(*t_runtime, playerId);
 
     // The spring pulls a dynamic body; it does not teleport and collision stays.
     entity->motion = PhysicalEntityMotion::Dynamic;
@@ -1081,6 +2143,9 @@ int api_part_set_grab_distance(lua_State* L)
     return 1;
 }
 
+bool finishActorRelease(Script* script, std::uint32_t playerId,
+                        const char* eventName, double throwSpeed);
+
 int api_part_release(lua_State* L)
 {
     Script* script = t_script;
@@ -1090,6 +2155,19 @@ int api_part_release(lua_State* L)
     const std::uint32_t playerId = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
     if (!t_runtime)
         return 0;
+    // Generic grab: releasing with an actor hold releases the actor (the
+    // gravity-gun script pattern does not care which kind was held).
+    if (t_runtime->heldActors.find(playerId) !=
+            t_runtime->heldActors.end() &&
+        t_runtime->heldParts.find(playerId) == t_runtime->heldParts.end())
+    {
+        const double actorThrow = lua_istable(L, 2)
+            ? fieldNumber(L, 2, "throw_speed", 0.0) : 0.0;
+        lua_pushboolean(
+            L, finishActorRelease(script, playerId, "luau.actor.released",
+                                  actorThrow));
+        return 1;
+    }
     const auto held = t_runtime->heldParts.find(playerId);
     const std::uint32_t partId = held != t_runtime->heldParts.end()
         ? held->second.partId : 0;
@@ -1154,6 +2232,608 @@ int api_part_throw(lua_State* L)
                     {"velocity", {entity->velocity.x, entity->velocity.y,
                                   entity->velocity.z}}});
     lua_pushboolean(L, true);
+    return 1;
+}
+
+// ── World items (R-LUAU-ITEM-01) ──────────────────────────────────────
+// One copy moves between the session profile and one world entity in the
+// native drops owner. These bindings add no second inventory.
+
+bool profileForPlayer(std::uint32_t playerId, RpgProfileState& out)
+{
+    const std::string world = MimitaNet::getServerMapId();
+    for (const auto& entry :
+         RpgProfileStore::instance().sessionProfiles(world))
+    {
+        if (entry.first == playerId)
+        {
+            out = entry.second;
+            return true;
+        }
+    }
+    return false;
+}
+
+int api_entity_spawn_item(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "entity.spawn_item") ||
+        !requireCapability(*script, "entity.spawn_item"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const std::string itemId = fieldString(L, 1, "item_id", "").substr(0, 48);
+    Players* players = activePlayers();
+    glm::vec3 position = specPosition(L, 1, glm::vec3(0.0f, 0.0f, 3.0f));
+    const double focus = fieldNumber(L, 1, "player", 0.0);
+    if (focus > 0.0 && players)
+    {
+        const auto it = players->find(static_cast<std::uint32_t>(focus));
+        if (it != players->end())
+        {
+            const double distance = fieldNumber(L, 1, "distance", 2.5);
+            const double height = fieldNumber(L, 1, "height", 0.6);
+            position = it->second.pos + playerForward(it->second)
+                * static_cast<float>(distance)
+                + glm::vec3(0.0f, 0.0f, static_cast<float>(height));
+        }
+    }
+    const glm::vec3 velocity = fieldVec3Table(
+        L, 1, "velocity", fieldVec3(L, 1, "vx", "vy", "vz", glm::vec3(0.0f)));
+    const double lifetimeSeconds = fieldNumber(L, 1, "lifetime_seconds", 0.0);
+    const std::uint64_t lifetimeMs = lifetimeSeconds > 0.0
+        ? static_cast<std::uint64_t>(lifetimeSeconds * 1000.0) : 0;
+    const std::uint32_t instanceId = MimitaNet::serverRpgSpawnWorldItem(
+        itemId, position, velocity, lifetimeMs, activeTick());
+    emitEffect(*script, instanceId != 0 ? "luau.item.spawned"
+                                       : "luau.item.spawn.rejected",
+               json{{"instance_id", instanceId},
+                    {"item_id", itemId},
+                    {"position", {position.x, position.y, position.z}},
+                    {"reason", instanceId != 0 ? "" : "spawn-rejected"}});
+    lua_pushinteger(L, static_cast<lua_Integer>(instanceId));
+    return 1;
+}
+
+int api_entity_remove_item(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "entity.remove_item") ||
+        !requireCapability(*script, "entity.remove_item"))
+        return 0;
+    const std::uint32_t instanceId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const bool removed = MimitaNet::serverRpgRemoveWorldItem(instanceId,
+                                                              activeTick());
+    emitEffect(*script, "luau.item.removed",
+               json{{"instance_id", instanceId}, {"removed", removed}});
+    lua_pushboolean(L, removed);
+    return 1;
+}
+
+int api_item_pickup(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "item.pickup") ||
+        !requireCapability(*script, "item.pickup"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const std::uint32_t instanceId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 2));
+    Players* players = activePlayers();
+    if (!players)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    std::string reason;
+    std::string itemId;
+    const bool applied = MimitaNet::serverRpgPickupWorldItem(
+        playerId, instanceId, activeTick(), *players, reason, itemId);
+    if (applied)
+    {
+        RpgProfileState profile;
+        const bool loaded = profileForPlayer(playerId, profile);
+        emitEffect(*script, "luau.item.pickup",
+                   json{{"player_id", playerId},
+                        {"instance_id", instanceId},
+                        {"item_id", itemId},
+                        {"profile_revision",
+                         loaded ? static_cast<std::uint64_t>(profile.revision)
+                                  : 0}});
+        // A weapon-kind item picked up with equip intent is granted through
+        // the weapon owner below (plain pickup never equips by itself).
+        if (lua_istable(L, 3) && fieldBool(L, 3, "equip_weapon", false))
+        {
+            const WeaponDefinition* def =
+                WeaponRegistry::instance().get(itemId);
+            const auto pit = players->find(playerId);
+            if (def && pit != players->end() &&
+                MimitaNet::serverCommunityWeaponAllowed(pit->second,
+                                                        def->id))
+            {
+                MimitaNet::ServerPlayer& player = pit->second;
+                if (player.weaponRuntimes.find(def->id) ==
+                    player.weaponRuntimes.end())
+                {
+                    MimitaNet::ServerPlayer::ServerWeaponRuntime fresh;
+                    fresh.magazineAmmo = def->magazineSize;
+                    fresh.reserveAmmo = initialReserveAmmoForDefinition(*def);
+                    fresh.initialized = true;
+                    player.weaponRuntimes[def->id] = fresh;
+                }
+                if (std::find(player.ownedWeaponIds.begin(),
+                              player.ownedWeaponIds.end(), def->id) ==
+                    player.ownedWeaponIds.end())
+                    player.ownedWeaponIds.push_back(def->id);
+                player.equippedWeaponId = def->id;
+                player.equippedSlot = def->slot;
+                emitEffect(*script, "luau.player.weapon_grant",
+                           json{{"player_id", playerId},
+                                {"weapon_id", def->id},
+                                {"source", "pickup"}});
+                emitEffect(*script, "luau.player.weapon_equip",
+                           json{{"player_id", playerId},
+                                {"weapon_id", def->id},
+                                {"slot", def->slot},
+                                {"source", "pickup"}});
+            }
+        }
+    }
+    else
+    {
+        emitEffect(*script, "luau.item.pickup.rejected",
+                   json{{"player_id", playerId},
+                        {"instance_id", instanceId},
+                        {"reason", reason}});
+    }
+    lua_pushboolean(L, applied);
+    return 1;
+}
+
+int api_item_drop(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "item.drop") ||
+        !requireCapability(*script, "item.drop"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const std::string itemId =
+        luaL_checkstring(L, 1 + 1) ? lua_tostring(L, 2) : std::string();
+    Players* players = activePlayers();
+    if (!players)
+        return 0;
+    const auto pit = players->find(playerId);
+    if (pit == players->end())
+    {
+        emitEffect(*script, "luau.item.dropped",
+                   json{{"player_id", playerId},
+                        {"item_id", itemId},
+                        {"instance_id", 0},
+                        {"reason", "invalid-player"}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    glm::vec3 position = pit->second.pos + glm::vec3(0.0f, 0.0f, 0.6f);
+    if (lua_istable(L, 3))
+        position = specPosition(L, 3, position);
+    std::uint32_t instanceId = 0;
+    const bool applied = MimitaNet::serverRpgDropItemEx(
+        playerId, itemId, position, activeTick(), activeSocket(), *players,
+        activePacketsOut(), instanceId);
+    RpgProfileState profile;
+    const bool loaded = profileForPlayer(playerId, profile);
+    emitEffect(*script, "luau.item.dropped",
+               json{{"player_id", playerId},
+                    {"item_id", itemId},
+                    {"instance_id", instanceId},
+                    {"position", {position.x, position.y, position.z}},
+                    {"profile_revision",
+                     loaded ? static_cast<std::uint64_t>(profile.revision) : 0},
+                    {"reason", applied ? "" : "drop-rejected"}});
+    lua_pushinteger(L, static_cast<lua_Integer>(instanceId));
+    return 1;
+}
+
+int api_profile_has_item(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "profile.has_item") ||
+        !requireCapability(*script, "profile.has_item"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const char* itemText = luaL_checkstring(L, 2);
+    RpgProfileState profile;
+    std::int64_t count = 0;
+    if (profileForPlayer(playerId, profile) && itemText)
+    {
+        const auto it = profile.items.find(itemText);
+        if (it != profile.items.end())
+            count = it->second;
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(count));
+    return 1;
+}
+
+int api_profile_items(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "profile.items") ||
+        !requireCapability(*script, "profile.items"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    RpgProfileState profile;
+    if (!profileForPlayer(playerId, profile))
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_newtable(L);
+    for (const auto& item : profile.items)
+    {
+        lua_pushinteger(L, static_cast<lua_Integer>(item.second));
+        lua_setfield(L, -2, item.first.c_str());
+    }
+    return 1;
+}
+
+// ── Player weapons (R-LUAU-WEAPON-01) ─────────────────────────────────
+// Grant/equip write the same ServerPlayer fields spawn init and native
+// input equip write. Attack stays with server-attack.cpp.
+
+MimitaNet::ServerPlayer* weaponPlayer(std::uint32_t playerId)
+{
+    Players* players = activePlayers();
+    if (!players)
+        return nullptr;
+    const auto it = players->find(playerId);
+    return it != players->end() ? &it->second : nullptr;
+}
+
+void emitWeaponRejected(Script& script, std::uint32_t playerId,
+                        const std::string& weaponId, const char* reason)
+{
+    emitEffect(script, "luau.player.weapon_rejected",
+               json{{"player_id", playerId},
+                    {"weapon_id", weaponId},
+                    {"reason", reason}});
+}
+
+int api_player_grant_weapon(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "player.grant_weapon") ||
+        !requireCapability(*script, "player.grant_weapon"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const char* weaponText = luaL_checkstring(L, 2);
+    const std::string weaponId = weaponText ? weaponText : std::string();
+    MimitaNet::ServerPlayer* player = weaponPlayer(playerId);
+    const WeaponDefinition* def = WeaponRegistry::instance().get(weaponId);
+    if (!player || !def)
+    {
+        emitWeaponRejected(*script, playerId, weaponId,
+                           !player ? "invalid-player" : "unknown-weapon");
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!MimitaNet::serverCommunityWeaponAllowed(*player, def->id))
+    {
+        emitWeaponRejected(*script, playerId, weaponId, "weapon-set");
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto existing = player->weaponRuntimes.find(def->id);
+    if (existing == player->weaponRuntimes.end() ||
+        !existing->second.initialized)
+    {
+        MimitaNet::ServerPlayer::ServerWeaponRuntime fresh;
+        fresh.magazineAmmo = def->magazineSize;
+        fresh.reserveAmmo = initialReserveAmmoForDefinition(*def);
+        if (lua_istable(L, 3))
+        {
+            const double ammo = fieldNumber(L, 3, "ammo", -1.0);
+            const double reserve = fieldNumber(L, 3, "reserve_ammo", -1.0);
+            if (ammo >= 0.0)
+                fresh.magazineAmmo = static_cast<int>(ammo);
+            if (reserve >= 0.0)
+                fresh.reserveAmmo = static_cast<int>(reserve);
+        }
+        fresh.nextAllowedFireTick = 0;
+        fresh.reloading = false;
+        fresh.reloadCompleteTick = 0;
+        fresh.stateRevision = 0;
+        fresh.initialized = true;
+        player->weaponRuntimes[def->id] = fresh;
+    }
+    if (std::find(player->ownedWeaponIds.begin(),
+                  player->ownedWeaponIds.end(), def->id) ==
+        player->ownedWeaponIds.end())
+        player->ownedWeaponIds.push_back(def->id);
+    emitEffect(*script, "luau.player.weapon_grant",
+               json{{"player_id", playerId},
+                    {"weapon_id", def->id},
+                    {"slot", def->slot},
+                    {"magazine", def->magazineSize}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_player_equip_weapon(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "player.equip_weapon") ||
+        !requireCapability(*script, "player.equip_weapon"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const char* weaponText = luaL_checkstring(L, 2);
+    const std::string weaponId = weaponText ? weaponText : std::string();
+    MimitaNet::ServerPlayer* player = weaponPlayer(playerId);
+    const WeaponDefinition* def = WeaponRegistry::instance().get(weaponId);
+    if (!player || !def)
+    {
+        emitWeaponRejected(*script, playerId, weaponId,
+                           !player ? "invalid-player" : "unknown-weapon");
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto runtime = player->weaponRuntimes.find(def->id);
+    if (runtime == player->weaponRuntimes.end() ||
+        !runtime->second.initialized)
+    {
+        emitWeaponRejected(*script, playerId, weaponId, "not-granted");
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!MimitaNet::serverCommunityWeaponAllowed(*player, def->id))
+    {
+        emitWeaponRejected(*script, playerId, weaponId, "weapon-set");
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    player->equippedWeaponId = def->id;
+    player->equippedSlot = def->slot;
+    emitEffect(*script, "luau.player.weapon_equip",
+               json{{"player_id", playerId},
+                    {"weapon_id", def->id},
+                    {"slot", def->slot}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_player_unequip_weapon(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "player.unequip_weapon") ||
+        !requireCapability(*script, "player.unequip_weapon"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    MimitaNet::ServerPlayer* player = weaponPlayer(playerId);
+    if (!player)
+    {
+        emitWeaponRejected(*script, playerId, "", "invalid-player");
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const std::string previous = player->equippedWeaponId;
+    player->equippedWeaponId.clear();
+    player->equippedSlot = 0;
+    emitEffect(*script, "luau.player.weapon_unequip",
+               json{{"player_id", playerId}, {"weapon_id", previous}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_player_weapon_state(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "player.weapon_state") ||
+        !requireCapability(*script, "player.weapon_state"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    MimitaNet::ServerPlayer* player = weaponPlayer(playerId);
+    if (!player)
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_newtable(L);
+    lua_pushstring(L, player->equippedWeaponId.c_str());
+    lua_setfield(L, -2, "equipped");
+    lua_pushinteger(L, player->equippedSlot);
+    lua_setfield(L, -2, "slot");
+    lua_newtable(L);
+    for (std::size_t i = 0; i < player->ownedWeaponIds.size(); ++i)
+    {
+        lua_pushstring(L, player->ownedWeaponIds[i].c_str());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "owned");
+    lua_newtable(L);
+    for (const auto& entry : player->weaponRuntimes)
+    {
+        lua_newtable(L);
+        lua_pushinteger(L, entry.second.magazineAmmo);
+        lua_setfield(L, -2, "magazine");
+        lua_pushinteger(L, entry.second.reserveAmmo);
+        lua_setfield(L, -2, "reserve");
+        lua_pushboolean(L, entry.second.initialized);
+        lua_setfield(L, -2, "initialized");
+        lua_setfield(L, -2, entry.first.c_str());
+    }
+    lua_setfield(L, -2, "runtimes");
+    return 1;
+}
+
+// ── Actor grab (R-LUAU-GRAB-01) ───────────────────────────────────────
+
+int api_actor_grab(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.grab") ||
+        !requireCapability(*script, "actor.grab") || !t_runtime)
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const std::uint32_t actorId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 2));
+    // Validation failures return boolean false (one value), unlike the
+    // capability-denied path above which returns no values: a script doing
+    // tostring(grab(...)) must not crash on a dead holder or dead target.
+    if (playerId == 0 || actorId == 0 || playerId == actorId)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    Players* players = activePlayers();
+    Npcs* npcs = activeNpcs();
+    if (!players || !npcs)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto holder = players->find(playerId);
+    if (holder == players->end() || holder->second.dead)
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    HeldActor held;
+    held.actorId = actorId;
+    held.distance = 2.0f;
+    held.strength = 0.0f;
+    if (lua_istable(L, 3))
+    {
+        held.distance = static_cast<float>(
+            fieldNumber(L, 3, "distance", 2.0));
+        held.strength = static_cast<float>(
+            fieldNumber(L, 3, "strength", 0.0));
+    }
+    held.distance = std::clamp(held.distance, 0.01f, 999999.0f);
+    const auto npcIt = npcs->find(actorId);
+    if (npcIt != npcs->end())
+    {
+        if (npcIt->second.health <= 0)
+        {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        held.isNpc = true;
+        held.generation = npcIt->second.transformEpoch;
+    }
+    else
+    {
+        const auto target = players->find(actorId);
+        if (target == players->end() || target->second.dead)
+        {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        held.isNpc = false;
+        held.generation = target->second.spawnGeneration;
+    }
+    releaseHold(*t_runtime, playerId);
+    releaseActorHold(*t_runtime, playerId);
+    t_runtime->heldActors[playerId] = held;
+    emitEffect(*script, "luau.actor.grabbed",
+               json{{"player_id", playerId},
+                    {"actor_id", actorId},
+                    {"actor_kind", held.isNpc ? "npc" : "player"},
+                    {"distance_m", held.distance},
+                    {"strength", held.strength}});
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+bool finishActorRelease(Script* script, std::uint32_t playerId,
+                        const char* eventName, double throwSpeed)
+{
+    // Shared tail for actor.release/actor.throw and part.release with an
+    // actor hold. Returns false when the player holds no actor.
+    if (!script || !t_runtime)
+        return false;
+    const auto heldIt = t_runtime->heldActors.find(playerId);
+    if (heldIt == t_runtime->heldActors.end())
+        return false;
+    const HeldActor held = heldIt->second;
+    Players* players = activePlayers();
+    Npcs* npcs = activeNpcs();
+    glm::vec3 velocity(0.0f);
+    if (throwSpeed > 0.0 && players)
+    {
+        const auto holder = players->find(playerId);
+        if (holder != players->end())
+            velocity = playerForward(holder->second) *
+                           static_cast<float>(throwSpeed) +
+                       glm::vec3(0.0f, 0.0f, 2.0f);
+    }
+    if (throwSpeed > 0.0)
+    {
+        if (held.isNpc && npcs)
+        {
+            const auto it = npcs->find(held.actorId);
+            if (it != npcs->end())
+            {
+                it->second.vel = velocity;
+                if (Npc* npc = findNpcById(held.actorId))
+                {
+                    npc->body.vel = velocity;
+                    npc->body.pos = it->second.pos;
+                }
+            }
+        }
+        else if (players)
+        {
+            const auto it = players->find(held.actorId);
+            if (it != players->end())
+                it->second.vel = velocity;
+        }
+    }
+    releaseActorHold(*t_runtime, playerId);
+    emitEffect(*script, eventName,
+               json{{"player_id", playerId},
+                    {"actor_id", held.actorId},
+                    {"actor_kind", held.isNpc ? "npc" : "player"},
+                    {"throw_speed_mps", throwSpeed},
+                    {"velocity", {velocity.x, velocity.y, velocity.z}}});
+    return true;
+}
+
+int api_actor_release(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.release") ||
+        !requireCapability(*script, "actor.release"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const double throwSpeed = lua_istable(L, 2)
+        ? fieldNumber(L, 2, "throw_speed", 0.0) : 0.0;
+    const bool applied = finishActorRelease(script, playerId,
+                                            "luau.actor.released", throwSpeed);
+    lua_pushboolean(L, applied);
+    return 1;
+}
+
+int api_actor_throw(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.throw") ||
+        !requireCapability(*script, "actor.throw"))
+        return 0;
+    const std::uint32_t playerId =
+        static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
+    const double speed = luaL_optnumber(L, 2, 18.0);
+    const bool applied = finishActorRelease(script, playerId,
+                                            "luau.actor.thrown", speed);
+    lua_pushboolean(L, applied);
     return 1;
 }
 
@@ -1308,6 +2988,34 @@ int api_on_attack(lua_State* L)
     return 0;
 }
 
+int api_reward_on_kill(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "reward.on_kill") ||
+        !requireCapability(*script, "reward.on_kill"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->rewardKillFns.push_back(ref);
+    return 0;
+}
+
+int api_combat_on_hit(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "combat.on_hit") ||
+        !requireCapability(*script, "combat.on_hit"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->combatHitFns.push_back(ref);
+    return 0;
+}
+
 void installFunction(lua_State* L, const char* name, lua_CFunction fn)
 {
     lua_pushcfunction(L, fn, name);
@@ -1323,20 +3031,81 @@ void installApi(lua_State* L)
     installFunction(L, "find_actors", api_world_find_actors);
     installFunction(L, "get_aim_point", api_world_get_aim_point);
     installFunction(L, "raycast", api_world_raycast);
+    installFunction(L, "set_spawn", api_world_set_spawn);
+    installFunction(L, "return_to_spawn", api_world_return_to_spawn);
     lua_setfield(L, -2, "world");
 
     lua_newtable(L);
     installFunction(L, "input", api_player_input);
+    installFunction(L, "grant_weapon", api_player_grant_weapon);
+    installFunction(L, "equip_weapon", api_player_equip_weapon);
+    installFunction(L, "unequip_weapon", api_player_unequip_weapon);
+    installFunction(L, "weapon_state", api_player_weapon_state);
     lua_setfield(L, -2, "player");
+
+    lua_newtable(L);
+    installFunction(L, "get", api_profile_get);
+    installFunction(L, "grant", api_profile_grant);
+    installFunction(L, "save", api_profile_save);
+    installFunction(L, "load", api_profile_load);
+    installFunction(L, "has_item", api_profile_has_item);
+    installFunction(L, "items", api_profile_items);
+    lua_setfield(L, -2, "profile");
+
+    lua_newtable(L);
+    installFunction(L, "pickup", api_item_pickup);
+    installFunction(L, "drop", api_item_drop);
+    lua_setfield(L, -2, "item");
+
+    lua_newtable(L);
+    installFunction(L, "on_kill", api_reward_on_kill);
+    installFunction(L, "get_share", api_reward_get_share);
+    lua_setfield(L, -2, "reward");
+
+    lua_newtable(L);
+    installFunction(L, "offers", api_shop_offers);
+    installFunction(L, "purchase", api_shop_purchase);
+    lua_setfield(L, -2, "shop");
+
+    lua_newtable(L);
+    installFunction(L, "on_hit", api_combat_on_hit);
+    lua_setfield(L, -2, "combat");
+
+    lua_newtable(L);
+    installFunction(L, "spawn", api_effect_spawn);
+    lua_setfield(L, -2, "effect");
+
+    lua_newtable(L);
+    installFunction(L, "shake", api_camera_shake);
+    lua_setfield(L, -2, "camera");
 
     lua_newtable(L);
     installFunction(L, "request_goal", api_npc_request_goal);
     installFunction(L, "clear_goal", api_npc_clear_goal);
+    installFunction(L, "set_behavior", api_npc_set_behavior);
+    installFunction(L, "set_loadout", api_npc_set_loadout);
     lua_setfield(L, -2, "npc");
+
+    lua_newtable(L);
+    installFunction(L, "add", api_interaction_add);
+    installFunction(L, "on_activate", api_interaction_on_activate);
+    lua_setfield(L, -2, "interaction");
+
+    lua_newtable(L);
+    installFunction(L, "add", api_trigger_add);
+    installFunction(L, "on_touch", api_trigger_on_touch);
+    installFunction(L, "on_leave", api_trigger_on_leave);
+    lua_setfield(L, -2, "trigger");
+
+    lua_newtable(L);
+    installFunction(L, "set", api_environment_set);
+    lua_setfield(L, -2, "environment");
 
     lua_newtable(L);
     installFunction(L, "spawn_part", api_entity_spawn_part);
     installFunction(L, "remove_part", api_entity_remove_part);
+    installFunction(L, "spawn_item", api_entity_spawn_item);
+    installFunction(L, "remove_item", api_entity_remove_item);
     lua_setfield(L, -2, "entity");
 
     lua_newtable(L);
@@ -1351,10 +3120,17 @@ void installApi(lua_State* L)
 
     lua_newtable(L);
     installFunction(L, "apply_damage", api_actor_apply_damage);
+    installFunction(L, "spawn", api_actor_spawn);
+    installFunction(L, "remove", api_actor_remove);
+    installFunction(L, "heal", api_actor_heal);
+    installFunction(L, "grab", api_actor_grab);
+    installFunction(L, "release", api_actor_release);
+    installFunction(L, "throw", api_actor_throw);
     lua_setfield(L, -2, "actor");
 
     lua_newtable(L);
     installFunction(L, "notify", api_ui_notify);
+    installFunction(L, "damage_number", api_ui_damage_number);
     lua_setfield(L, -2, "ui");
 
     lua_newtable(L);
@@ -1469,6 +3245,11 @@ void closeScript(Script& script)
     script.tickFns.clear();
     script.interactFns.clear();
     script.attackFns.clear();
+    script.rewardKillFns.clear();
+    script.combatHitFns.clear();
+    script.interactionFns.clear();
+    script.triggerTouchFns.clear();
+    script.triggerLeaveFns.clear();
 }
 
 void failScript(Script& script, const char* phase, const std::string& error)
@@ -1499,6 +3280,12 @@ void releaseAllHolds(ScriptRuntime& runtime)
         if (entry.second.constraintId != 0)
             ConstraintSystem::instance().remove(entry.second.constraintId);
     runtime.heldParts.clear();
+    runtime.heldActors.clear();
+}
+
+void releaseActorHold(ScriptRuntime& runtime, std::uint32_t playerId)
+{
+    runtime.heldActors.erase(playerId);
 }
 
 void closeRuntime(ScriptRuntime& runtime, const char* reason)
@@ -1516,6 +3303,11 @@ void closeRuntime(ScriptRuntime& runtime, const char* reason)
     runtime.hasLoaded = false;
     releaseAllHolds(runtime);
     runtime.lastInteract.clear();
+    runtime.interactions.clear();
+    markInteractionsDirty(runtime);
+    runtime.triggers.clear();
+    runtime.triggerContacts.clear();
+    runtime.nextVolumeId = 1;
 }
 
 void resumeScript(ScriptRuntime& runtime, Script& script)
@@ -1577,6 +3369,39 @@ void callList(ScriptRuntime& runtime, Script& script, std::vector<int>& refs,
             return;
         callRef(runtime, script, ref, argument);
     }
+}
+
+// Push one record table built by `fill` and call the Lua function. Used by the
+// reward/combat feeds, which pass a record instead of a single actor id.
+template <typename Fill>
+bool callRefWithTable(ScriptRuntime& runtime, Script& script, int ref,
+                      Fill&& fill)
+{
+    (void)runtime;
+    lua_State* state = script.state;
+    if (!state)
+        return false;
+    const int base = lua_gettop(state);
+    lua_rawgeti(state, LUA_REGISTRYINDEX, ref);
+    if (!lua_isfunction(state, -1))
+    {
+        lua_settop(state, base);
+        return false;
+    }
+    lua_newtable(state);
+    fill(state);
+    script.safepoints = 0;
+    t_script = &script;
+    const int status = lua_pcall(state, 1, 0, 0);
+    t_script = nullptr;
+    if (status != 0)
+    {
+        failScript(script, "runtime", stackMessage(state));
+        lua_settop(state, base);
+        return false;
+    }
+    lua_settop(state, base);
+    return true;
 }
 
 bool sourceDiffers(const MimitaWorldProject::WorldProjectScriptDocument& doc,
@@ -1888,6 +3713,25 @@ void pollRuntime(ScriptRuntime& runtime)
         runtime.projectId.clear();
     }
 
+    // R-LUAU-REMOTE-01: a server-distributed client project replaces the
+    // local store poll for the client runtime only.
+    if (runtime.role == "client" && runtime.remoteActive)
+    {
+        if (runtime.projectId != runtime.remoteProjectId)
+        {
+            closeRuntime(runtime, "remote_project_changed");
+            runtime.projectId = runtime.remoteProjectId;
+        }
+        const std::string signature =
+            docsSignature(runtime.remoteDocs, runtime.role);
+        if (!runtime.forceReload && signature == runtime.signature)
+            return;
+        runtime.forceReload = false;
+        reloadRuntime(runtime, runtime.remoteDocs, signature, false,
+                      runtime.remoteProjectId);
+        return;
+    }
+
     const std::string projectId = runtime.projectOverride.empty()
         ? currentWorldProjectId() : runtime.projectOverride;
     if (projectId.empty())
@@ -1930,6 +3774,8 @@ void pollRuntime(ScriptRuntime& runtime)
         return;
     runtime.forceReload = false;
     reloadRuntime(runtime, docs, signature, externalChanged, projectId);
+    if (runtime.role == "server")
+        rebuildClientProjectSnapshot(runtime);
 }
 
 void updateHeldParts(ScriptRuntime& runtime)
@@ -1997,6 +3843,276 @@ void updateHeldParts(ScriptRuntime& runtime)
     }
 }
 
+// R-LUAU-GRAB-01 actor hold pin. Runs in the script phase after the
+// movement owners and before replication: pull the held actor toward the
+// anchor with a speed-capped spring and write both authoritative records
+// (ServerPlayer/ServerNpc and the NPC body). Release conditions are checked
+// every tick so death/disconnect/respawn can never leave a stale hold.
+void updateHeldActors(ScriptRuntime& runtime)
+{
+    if (!runtime.tick || runtime.heldActors.empty())
+        return;
+    Players* players = activePlayers();
+    Npcs* npcs = activeNpcs();
+    if (!players || !npcs)
+        return;
+    constexpr float kDefaultPullSpeedMps = 12.0f;
+    constexpr float kDt = 1.0f / 60.0f;
+    for (auto it = runtime.heldActors.begin();
+         it != runtime.heldActors.end();)
+    {
+        const std::uint32_t playerId = it->first;
+        HeldActor& held = it->second;
+        const auto holder = players->find(playerId);
+        std::string lostReason;
+        glm::vec3* targetPos = nullptr;
+        glm::vec3* targetVel = nullptr;
+        Npc* npcBody = nullptr;
+        if (holder == players->end())
+            lostReason = "holder_missing";
+        else if (holder->second.dead)
+            lostReason = "holder_dead";
+        else if (held.isNpc)
+        {
+            const auto target = npcs->find(held.actorId);
+            if (target == npcs->end())
+                lostReason = "actor_missing";
+            else if (target->second.health <= 0)
+                lostReason = "actor_dead";
+            else if (target->second.transformEpoch != held.generation)
+                lostReason = "actor_respawned";
+            else
+            {
+                targetPos = &target->second.pos;
+                targetVel = &target->second.vel;
+                npcBody = findNpcById(held.actorId);
+            }
+        }
+        else
+        {
+            const auto target = players->find(held.actorId);
+            if (target == players->end())
+                lostReason = "actor_missing";
+            else if (target->second.dead)
+                lostReason = "actor_dead";
+            else if (target->second.spawnGeneration != held.generation)
+                lostReason = "actor_respawned";
+            else
+            {
+                targetPos = &target->second.pos;
+                targetVel = &target->second.vel;
+            }
+        }
+        if (!lostReason.empty() || !targetPos || !targetVel)
+        {
+            emitEvent("luau.actor.hold_lost", "hold_lost", {},
+                      json{{"player_id", playerId},
+                           {"actor_id", held.actorId},
+                           {"actor_kind", held.isNpc ? "npc" : "player"},
+                           {"reason", lostReason.empty() ? "actor_missing"
+                                                          : lostReason}});
+            it = runtime.heldActors.erase(it);
+            continue;
+        }
+        const glm::vec3 anchor = playerEye(holder->second) +
+            playerForward(holder->second) * held.distance;
+        const glm::vec3 delta = anchor - *targetPos;
+        const float pullSpeed = held.strength > 0.0f
+            ? held.strength : kDefaultPullSpeedMps;
+        glm::vec3 step = delta * std::min(
+            1.0f, (pullSpeed * 2.0f) * kDt / std::max(0.001f, glm::length(delta)));
+        if (glm::length(delta) < 0.01f)
+            step = glm::vec3(0.0f);
+        *targetPos += step;
+        *targetVel = step / kDt;
+        if (npcBody)
+        {
+            npcBody->body.pos = *targetPos;
+            npcBody->body.vel = *targetVel;
+        }
+        if (runtime.clock >= held.lastHoldEventTick + 60)
+        {
+            held.lastHoldEventTick = runtime.clock;
+            emitEvent("luau.actor.hold", "hold", {},
+                      json{{"player_id", playerId},
+                           {"actor_id", held.actorId},
+                           {"actor_kind", held.isNpc ? "npc" : "player"},
+                           {"distance_m", held.distance},
+                           {"speed_mps", glm::length(*targetVel)},
+                           {"actor_position",
+                            {targetPos->x, targetPos->y, targetPos->z}},
+                           {"anchor_position",
+                            {anchor.x, anchor.y, anchor.z}}});
+        }
+        ++it;
+    }
+}
+
+// Slice 4 interactions snapshot: canonical JSON of the server script-owned
+// targets. Rebuilt on change; the network layer broadcasts on dirty.
+void rebuildInteractionsSnapshot(ScriptRuntime& runtime)
+{
+    if (runtime.role != "server")
+        return;
+    json targets = json::array();
+    for (const ScriptVolume& volume : runtime.interactions)
+    {
+        targets.push_back(json{
+            {"id", volume.id},
+            {"x", volume.position.x},
+            {"y", volume.position.y},
+            {"z", volume.position.z},
+            {"radius", volume.radius > 0.0f ? volume.radius
+                                            : glm::length(volume.halfSize)},
+            {"label", volume.tag},
+            {"tag", volume.tag},
+            {"enabled", true}});
+    }
+    const json payload{{"kind", "interactions"},
+                       {"revision", runtime.interactionsRevision},
+                       {"targets", targets}};
+    runtime.interactionsJson = payload.dump();
+}
+
+void markInteractionsDirty(ScriptRuntime& runtime)
+{
+    if (runtime.role != "server")
+        return;
+    ++runtime.interactionsRevision;
+    rebuildInteractionsSnapshot(runtime);
+    runtime.interactionsDirty = true;
+}
+
+// Slice 5 client project snapshot: client-context working scripts of the
+// server project, canonical JSON with per-doc hashes. Rebuilt by the
+// server poll when the client signature changes.
+void rebuildClientProjectSnapshot(ScriptRuntime& runtime)
+{
+    if (runtime.role != "server")
+        return;
+    const std::string projectId = runtime.projectOverride.empty()
+        ? currentWorldProjectId() : runtime.projectOverride;
+    runtime.clientProjectJson.clear();
+    runtime.clientProjectRevision.clear();
+    if (projectId.empty())
+        return;
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+    std::string error;
+    if (!WorldProjectStore::instance().readWorkingScripts(projectId, docs,
+                                                          &error))
+        return;
+    json scripts = json::array();
+    std::string signature = projectId;
+    for (const auto& doc : docs)
+    {
+        if (doc.context != "client")
+            continue;
+        const std::string actualHash =
+            MimitaWorldProject::sha256Hex(doc.source);
+        signature += doc.scriptId + ":" + actualHash + ";";
+        json caps = json::array();
+        for (const std::string& capability : doc.capabilities)
+            caps.push_back(capability);
+        scripts.push_back(json{{"script_id", doc.scriptId},
+                               {"path", doc.path},
+                               {"kind", doc.kind},
+                               {"context", doc.context},
+                               {"api_version", doc.apiVersion},
+                               {"capabilities", caps},
+                               {"byte_length", doc.source.size()},
+                               {"source_sha256", actualHash},
+                               {"source", doc.source}});
+    }
+    if (scripts.empty())
+        return;
+    const std::string revision =
+        MimitaWorldProject::sha256Hex(signature).substr(0, 16);
+    const json payload{{"kind", "client_project"},
+                       {"project_id", projectId},
+                       {"revision", revision},
+                       {"scripts", scripts}};
+    runtime.clientProjectJson = payload.dump();
+    if (runtime.clientProjectRevision != revision)
+    {
+        runtime.clientProjectRevision = revision;
+        runtime.clientProjectDirty = true;
+    }
+}
+
+// Evaluate script-owned trigger volumes against live actors on the fixed tick.
+// Edge-triggered: one touch and one leave per actor/trigger pair. The authored
+// map stays the owner of map-defined volumes; these are runtime authoring.
+void updateTriggerVolumes(ScriptRuntime& runtime)
+{
+    if (runtime.triggers.empty())
+        return;
+    Players* players = activePlayers();
+    Npcs* npcs = activeNpcs();
+    auto contactKey = [](bool isNpc, std::uint32_t triggerId,
+                         std::uint32_t actorId) {
+        return (static_cast<std::uint64_t>(isNpc ? 1u : 0u) << 63) |
+               (static_cast<std::uint64_t>(triggerId) << 32) | actorId;
+    };
+    auto deliver = [&](const ScriptVolume& trigger, bool isNpc,
+                       std::uint32_t actorId, const glm::vec3& position) {
+        const std::uint64_t key = contactKey(isNpc, trigger.id, actorId);
+        const bool inside = volumeContains(trigger, position);
+        const bool was = runtime.triggerContacts.count(key) != 0;
+        if (inside == was)
+            return;
+        if (inside)
+            runtime.triggerContacts.insert(key);
+        else
+            runtime.triggerContacts.erase(key);
+        const char* event = inside ? "luau.trigger.touch" : "luau.trigger.leave";
+        emitEvent(event, inside ? "touch" : "leave", {},
+                  json{{"trigger", trigger.id},
+                       {"tag", trigger.tag},
+                       {"actor", actorId},
+                       {"actor_type", isNpc ? "npc" : "player"},
+                       {"tick", runtime.clock}});
+        for (auto& owned : runtime.scripts)
+        {
+            if (!owned || owned->failed || owned->context == "client")
+                continue;
+            std::vector<int>& fns =
+                inside ? owned->triggerTouchFns : owned->triggerLeaveFns;
+            for (const int ref : fns)
+            {
+                if (owned->failed)
+                    break;
+                callRefWithTable(runtime, *owned, ref, [&](lua_State* L) {
+                    lua_pushinteger(L, static_cast<lua_Integer>(trigger.id));
+                    lua_setfield(L, -2, "trigger");
+                    lua_pushstring(L, trigger.tag.c_str());
+                    lua_setfield(L, -2, "tag");
+                    lua_pushinteger(L, static_cast<lua_Integer>(actorId));
+                    lua_setfield(L, -2, "actor");
+                    lua_pushstring(L, isNpc ? "npc" : "player");
+                    lua_setfield(L, -2, "actor_type");
+                });
+            }
+        }
+    };
+    for (const ScriptVolume& trigger : runtime.triggers)
+    {
+        if (players)
+            for (const auto& entry : *players)
+            {
+                if (entry.second.dead)
+                    continue;
+                deliver(trigger, false, entry.first, entry.second.pos);
+            }
+        if (npcs)
+            for (const auto& entry : *npcs)
+            {
+                if (entry.second.health <= 0)
+                    continue;
+                deliver(trigger, true, entry.first, entry.second.pos);
+            }
+    }
+}
+
 void runRuntime(ScriptRuntime& runtime)
 {
     const std::uint64_t start = steadyNowMs();
@@ -2042,6 +4158,121 @@ void runRuntime(ScriptRuntime& runtime)
     }
 }
 
+// Drain the reward/combat feeds and deliver one record table per event to each
+// server script callback. The feeds are read-only projections of the reward
+// and damage owners; this function never changes gameplay state.
+void fireGameplayEventCallbacks(ScriptRuntime& runtime)
+{
+    const std::vector<MimitaNet::ServerGamemodeState::KillRewardRecord> kills =
+        MimitaNet::serverTakeKillRewardRecords();
+    const std::vector<MimitaNet::ServerGamemodeState::ConfirmedHitRecord> hits =
+        MimitaNet::serverTakeConfirmedHits();
+    if (kills.empty() && hits.empty())
+        return;
+    for (const auto& kill : kills)
+    {
+        emitEvent("luau.reward.kill", "kill", {},
+                  json{{"victim", kill.victimId},
+                       {"victim_type", kill.victimType},
+                       {"killer", kill.killerId},
+                       {"killer_type", kill.killerType},
+                       {"kill_event_id", kill.killEventId},
+                       {"reward_gold", kill.rewardGold},
+                       {"reward_xp", kill.rewardXp},
+                       {"total_damage", kill.totalDamage},
+                       {"share_count", kill.shareCount},
+                       {"duplicate", kill.duplicate},
+                       {"awarded", kill.awarded},
+                       {"tick", kill.tick}});
+    }
+    for (const auto& hit : hits)
+    {
+        emitEvent("luau.combat.hit", "hit", {},
+                  json{{"attacker", hit.attackerId},
+                       {"attacker_type", hit.attackerType},
+                       {"victim", hit.victimId},
+                       {"victim_type", hit.victimType},
+                       {"damage", hit.damage},
+                       {"health_before", hit.healthBefore},
+                       {"health_after", hit.healthAfter},
+                       {"killed", hit.killed},
+                       {"body_part", hit.bodyPart},
+                       {"x", hit.hitX}, {"y", hit.hitY}, {"z", hit.hitZ},
+                       {"tick", hit.tick}});
+    }
+    for (auto& owned : runtime.scripts)
+    {
+        if (!owned || owned->failed || owned->context == "client")
+            continue;
+        for (const auto& kill : kills)
+        {
+            for (const int ref : owned->rewardKillFns)
+            {
+                if (owned->failed)
+                    break;
+                callRefWithTable(runtime, *owned, ref, [&](lua_State* L) {
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.victimId));
+                    lua_setfield(L, -2, "victim");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.victimType));
+                    lua_setfield(L, -2, "victim_type");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.killerId));
+                    lua_setfield(L, -2, "killer");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.killerType));
+                    lua_setfield(L, -2, "killer_type");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.killEventId));
+                    lua_setfield(L, -2, "kill_event_id");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.rewardGold));
+                    lua_setfield(L, -2, "reward_gold");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.rewardXp));
+                    lua_setfield(L, -2, "reward_xp");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.totalDamage));
+                    lua_setfield(L, -2, "total_damage");
+                    lua_pushinteger(L, static_cast<lua_Integer>(kill.shareCount));
+                    lua_setfield(L, -2, "share_count");
+                    lua_pushboolean(L, kill.duplicate);
+                    lua_setfield(L, -2, "duplicate");
+                    lua_pushboolean(L, kill.awarded);
+                    lua_setfield(L, -2, "awarded");
+                });
+            }
+        }
+        for (const auto& hit : hits)
+        {
+            for (const int ref : owned->combatHitFns)
+            {
+                if (owned->failed)
+                    break;
+                callRefWithTable(runtime, *owned, ref, [&](lua_State* L) {
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.attackerId));
+                    lua_setfield(L, -2, "attacker");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.attackerType));
+                    lua_setfield(L, -2, "attacker_type");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.victimId));
+                    lua_setfield(L, -2, "victim");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.victimType));
+                    lua_setfield(L, -2, "victim_type");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.damage));
+                    lua_setfield(L, -2, "damage");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.healthBefore));
+                    lua_setfield(L, -2, "health_before");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.healthAfter));
+                    lua_setfield(L, -2, "health_after");
+                    lua_pushboolean(L, hit.killed);
+                    lua_setfield(L, -2, "killed");
+                    lua_pushinteger(L, static_cast<lua_Integer>(hit.bodyPart));
+                    lua_setfield(L, -2, "body_part");
+                    lua_pushnumber(L, static_cast<double>(hit.hitX));
+                    lua_setfield(L, -2, "x");
+                    lua_pushnumber(L, static_cast<double>(hit.hitY));
+                    lua_setfield(L, -2, "y");
+                    lua_pushnumber(L, static_cast<double>(hit.hitZ));
+                    lua_setfield(L, -2, "z");
+                });
+            }
+        }
+    }
+}
+
 void fireServerEvents(ScriptRuntime& runtime)
 {
     Players* players = activePlayers();
@@ -2066,6 +4297,39 @@ void fireServerEvents(ScriptRuntime& runtime)
                     continue;
                 callList(runtime, *owned, owned->interactFns,
                          static_cast<int>(entry.first));
+            }
+            // Script-registered interaction targets fire on the same interact
+            // edge. Range is the authored target radius/box, evaluated here.
+            for (const ScriptVolume& target : runtime.interactions)
+            {
+                if (!volumeContains(target, player.pos))
+                    continue;
+                emitEvent("luau.interaction.activate", "activate", {},
+                          json{{"target", target.id},
+                               {"tag", target.tag},
+                               {"player", entry.first},
+                               {"tick", runtime.clock}});
+                for (auto& owned : runtime.scripts)
+                {
+                    if (!owned || owned->failed || owned->context == "client")
+                        continue;
+                    for (const int ref : owned->interactionFns)
+                    {
+                        if (owned->failed)
+                            break;
+                        callRefWithTable(runtime, *owned, ref,
+                                         [&](lua_State* L) {
+                            lua_pushinteger(L, static_cast<lua_Integer>(
+                                entry.first));
+                            lua_setfield(L, -2, "player");
+                            lua_pushinteger(L, static_cast<lua_Integer>(
+                                target.id));
+                            lua_setfield(L, -2, "target");
+                            lua_pushstring(L, target.tag.c_str());
+                            lua_setfield(L, -2, "tag");
+                        });
+                    }
+                }
             }
         }
         if (player.attackPktsThisTick > 0)
@@ -2093,12 +4357,41 @@ void serverTick(const ServerTickContext& context)
     gServerRuntime.lastTick = context;
     gServerRuntime.tick = &gServerRuntime.lastTick;
     pollRuntime(gServerRuntime);
+    // Drain accepted-profile save/load completions queued by profile.save /
+    // profile.load so the journal shows durable outcomes, not just requests.
+    for (const auto& result : RpgProfileStore::instance().takeSessionResults())
+    {
+        emitEvent(result.success
+                      ? (result.action == "save" ? "luau.profile.save.complete"
+                                                 : "luau.profile.load.complete")
+                      : (result.action == "save" ? "luau.profile.save.failed"
+                                                 : "luau.profile.load.failed"),
+                  result.success ? "complete" : "failed", result.message,
+                  {{"player_id", static_cast<int>(result.playerId)},
+                   {"operation_id", static_cast<std::uint64_t>(result.operationId)},
+                   {"revision", static_cast<std::uint64_t>(result.revision)},
+                   {"applied", result.applied},
+                   {"profile_world", result.worldId},
+                   {"path", result.path}},
+                  result.success ? StructuredLevel::Important
+                                 : StructuredLevel::Errors);
+    }
     if (!gServerRuntime.scripts.empty())
     {
         updateHeldParts(gServerRuntime);
+        updateHeldActors(gServerRuntime);
+        updateTriggerVolumes(gServerRuntime);
         runRuntime(gServerRuntime);
+        fireGameplayEventCallbacks(gServerRuntime);
         fireServerEvents(gServerRuntime);
         gServerRuntime.scrollDelta.clear();
+    }
+    else
+    {
+        // No consumer: drop the bounded feeds so a later project load does not
+        // replay kills/hits from before the project existed.
+        (void)MimitaNet::serverTakeKillRewardRecords();
+        (void)MimitaNet::serverTakeConfirmedHits();
     }
     t_runtime = nullptr;
 }
@@ -2106,7 +4399,8 @@ void serverTick(const ServerTickContext& context)
 void clientTick(float dt)
 {
     if (gClientRuntime.projectId.empty() && gClientRuntime.scripts.empty() &&
-        currentWorldProjectId().empty())
+        currentWorldProjectId().empty() &&
+        !gClientRuntime.remoteActive)
         return;
     t_runtime = &gClientRuntime;
     gClientRuntime.role = "client";
@@ -2163,6 +4457,185 @@ void pushScroll(std::uint32_t playerId, float delta)
         gServerRuntime.scrollDelta[playerId] += delta;
 }
 
+void pushInput(std::uint32_t playerId, const std::string& action, int value)
+{
+    InputOverride& over = gServerRuntime.inputOverride[playerId];
+    if (action == "attack") over.attack = value;
+    else if (action == "grab") over.grab = value;
+    else if (action == "interact") over.interact = value;
+}
+
+std::vector<HoldSnapshot> activeHolds()
+{
+    std::vector<HoldSnapshot> out;
+    out.reserve(gServerRuntime.heldParts.size() +
+                gServerRuntime.heldActors.size());
+    for (const auto& entry : gServerRuntime.heldParts)
+    {
+        HoldSnapshot snapshot;
+        snapshot.holderId = entry.first;
+        snapshot.targetKind = 1; // physical part
+        snapshot.targetId = entry.second.partId;
+        snapshot.targetGeneration = 0;
+        snapshot.distanceM = entry.second.distance;
+        snapshot.state = 1;
+        out.push_back(snapshot);
+    }
+    for (const auto& entry : gServerRuntime.heldActors)
+    {
+        HoldSnapshot snapshot;
+        snapshot.holderId = entry.first;
+        snapshot.targetKind = 2; // actor (R-LUAU-GRAB-01)
+        snapshot.targetId = entry.second.actorId;
+        snapshot.targetGeneration = entry.second.generation;
+        snapshot.distanceM = entry.second.distance;
+        snapshot.state = 1;
+        out.push_back(snapshot);
+    }
+    return out;
+}
+
+bool clientProjectSnapshot(std::string& jsonOut, std::string& revisionOut)
+{
+    if (gServerRuntime.clientProjectJson.empty())
+        return false;
+    jsonOut = gServerRuntime.clientProjectJson;
+    revisionOut = gServerRuntime.clientProjectRevision;
+    return true;
+}
+
+bool takeClientProjectChanged(std::string& jsonOut, std::string& revisionOut)
+{
+    if (!gServerRuntime.clientProjectDirty ||
+        gServerRuntime.clientProjectJson.empty())
+        return false;
+    gServerRuntime.clientProjectDirty = false;
+    jsonOut = gServerRuntime.clientProjectJson;
+    revisionOut = gServerRuntime.clientProjectRevision;
+    return true;
+}
+
+bool interactionsSnapshot(std::string& jsonOut, std::uint64_t& revisionOut)
+{
+    if (gServerRuntime.interactionsJson.empty())
+        return false;
+    jsonOut = gServerRuntime.interactionsJson;
+    revisionOut = gServerRuntime.interactionsRevision;
+    return true;
+}
+
+bool takeInteractionsChanged(std::string& jsonOut, std::uint64_t& revisionOut)
+{
+    if (!gServerRuntime.interactionsDirty ||
+        gServerRuntime.interactionsJson.empty())
+        return false;
+    gServerRuntime.interactionsDirty = false;
+    jsonOut = gServerRuntime.interactionsJson;
+    revisionOut = gServerRuntime.interactionsRevision;
+    return true;
+}
+
+// R-LUAU-REMOTE-01: validate a server-distributed client project payload
+// whole, then install it as the client runtime's document set. Any failed
+// check rejects the revision and leaves the active client runtime intact.
+bool applyRemoteClientProject(const std::string& projectId,
+                              const std::string& jsonText,
+                              const std::string& revision)
+{
+    auto reject = [&](const std::string& reason) {
+        emitEvent("luau.remote_project.rejected", "rejected", {},
+                  json{{"project_id", projectId},
+                       {"revision", revision},
+                       {"reason", reason}});
+        return false;
+    };
+    if (projectId.empty() || jsonText.empty() || revision.empty())
+        return reject("invalid-arguments");
+    // The host client owns its local project (same exclusion as the
+    // map-config snapshot sender): never replace it with the remote copy.
+    if (currentWorldProjectId() == projectId)
+    {
+        emitEvent("luau.remote_project.received", "host_local", {},
+                  json{{"project_id", projectId},
+                       {"revision", revision},
+                       {"applied", false},
+                       {"reason", "host-local-project"}});
+        return true;
+    }
+    json payload;
+    try
+    {
+        payload = json::parse(jsonText);
+    }
+    catch (const std::exception&)
+    {
+        return reject("invalid-json");
+    }
+    if (!payload.is_object() ||
+        payload.value("kind", std::string()) != "client_project" ||
+        payload.value("project_id", std::string()) != projectId ||
+        payload.value("revision", std::string()) != revision ||
+        !payload.contains("scripts") || !payload["scripts"].is_array())
+        return reject("invalid-payload");
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+    std::unordered_set<std::string> seenIds;
+    std::size_t totalBytes = 0;
+    for (const json& entry : payload["scripts"])
+    {
+        MimitaWorldProject::WorldProjectScriptDocument doc;
+        doc.scriptId = entry.value("script_id", std::string());
+        doc.path = entry.value("path", std::string());
+        doc.kind = entry.value("kind", std::string());
+        doc.context = entry.value("context", std::string());
+        doc.apiVersion = entry.value("api_version", std::string());
+        doc.source = entry.value("source", std::string());
+        const std::string declaredHash =
+            entry.value("source_sha256", std::string());
+        if (entry.contains("capabilities") &&
+            entry["capabilities"].is_array())
+        {
+            for (const json& capability : entry["capabilities"])
+                if (capability.is_string())
+                    doc.capabilities.push_back(capability.get<std::string>());
+        }
+        if (doc.scriptId.empty() || seenIds.count(doc.scriptId) != 0 ||
+            doc.context != "client" || doc.kind != "world" ||
+            doc.apiVersion != "1" || doc.path.empty() ||
+            doc.path.find("..") != std::string::npos ||
+            doc.source.empty() || doc.source.size() > 256u * 1024u)
+            return reject("invalid-document");
+        seenIds.insert(doc.scriptId);
+        totalBytes += doc.source.size();
+        if (totalBytes > 256u * 1024u)
+            return reject("payload-too-large");
+        if (MimitaWorldProject::sha256Hex(doc.source) != declaredHash)
+            return reject("source-hash-mismatch");
+        const std::size_t declaredBytes =
+            entry.value("byte_length", std::size_t{0});
+        if (declaredBytes != doc.source.size())
+            return reject("byte-length-mismatch");
+        for (std::size_t i = 1; i < doc.capabilities.size(); ++i)
+            if (doc.capabilities[i - 1] >= doc.capabilities[i])
+                return reject("capabilities-not-sorted-unique");
+        doc.sourceSha256 = declaredHash;
+        docs.push_back(std::move(doc));
+    }
+    if (docs.empty())
+        return reject("no-client-scripts");
+    gClientRuntime.remoteActive = true;
+    gClientRuntime.remoteProjectId = projectId;
+    gClientRuntime.remoteDocs = std::move(docs);
+    gClientRuntime.forceReload = true;
+    gClientRuntime.nextPollMs = 0;
+    emitEvent("luau.remote_project.received", "received", {},
+              json{{"project_id", projectId},
+                   {"revision", revision},
+                   {"script_count", gClientRuntime.remoteDocs.size()},
+                   {"bytes", totalBytes},
+                   {"applied", true}});
+    return true;
+}
+
 bool fireForPlayer(const std::string& event, std::uint32_t playerId)
 {
     if (gServerRuntime.scripts.empty())
@@ -2182,9 +4655,11 @@ bool fireForPlayer(const std::string& event, std::uint32_t playerId)
         if (!owned || owned->failed || owned->context == "client")
             continue;
         hasCallback = hasCallback || (event == "attack"
-            ? !owned->attackFns.empty() : !owned->interactFns.empty());
+            ? !owned->attackFns.empty()
+            : (!owned->interactFns.empty() ||
+               (event == "interact" && !owned->interactionFns.empty())));
     }
-    if (!hasCallback)
+    if (!hasCallback && gServerRuntime.interactions.empty())
     {
         t_runtime = nullptr;
         return false;
@@ -2201,6 +4676,49 @@ bool fireForPlayer(const std::string& event, std::uint32_t playerId)
         callList(gServerRuntime, *owned,
                  event == "attack" ? owned->attackFns : owned->interactFns,
                  static_cast<int>(playerId));
+    }
+    // The admin/test fire path reaches script interaction targets too, so the
+    // same activation code is exercised without a live input edge.
+    if (event == "interact" && !gServerRuntime.interactions.empty() &&
+        gServerRuntime.lastTick.players)
+    {
+        const auto* players =
+            static_cast<Players*>(gServerRuntime.lastTick.players);
+        const auto player = players->find(playerId);
+        if (player != players->end())
+        {
+            for (const ScriptVolume& target : gServerRuntime.interactions)
+            {
+                if (!volumeContains(target, player->second.pos))
+                    continue;
+                emitEvent("luau.interaction.activate", "activate", {},
+                          json{{"target", target.id},
+                               {"tag", target.tag},
+                               {"player", playerId},
+                               {"tick", t_runtime->clock}});
+                for (auto& owned : gServerRuntime.scripts)
+                {
+                    if (!owned || owned->failed || owned->context == "client")
+                        continue;
+                    for (const int ref : owned->interactionFns)
+                    {
+                        if (owned->failed)
+                            break;
+                        callRefWithTable(gServerRuntime, *owned, ref,
+                                         [&](lua_State* L) {
+                            lua_pushinteger(L,
+                                static_cast<lua_Integer>(playerId));
+                            lua_setfield(L, -2, "player");
+                            lua_pushinteger(L,
+                                static_cast<lua_Integer>(target.id));
+                            lua_setfield(L, -2, "target");
+                            lua_pushstring(L, target.tag.c_str());
+                            lua_setfield(L, -2, "tag");
+                        });
+                    }
+                }
+            }
+        }
     }
     t_runtime = nullptr;
     return true;
@@ -2413,6 +4931,63 @@ void registerLuauScriptCommands()
             LuauScriptHost::setProject(id);
             Terminal::instance().addLog("[LUAU] project pinned to " + id);
         }}, CommandCategory::Editor);
+
+    Terminal::instance().registerCommand({
+        "luau_scroll", "Forward a wheel delta to the active world script",
+        "luau_scroll <delta>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                Terminal::instance().addLog("[LUAU] usage: luau_scroll <delta>");
+                return;
+            }
+            float delta = 0.0f;
+            try { delta = std::stof(args.front()); }
+            catch (...) { return; }
+            auto* context = ::mimita::game::mpContextPtr();
+            if (context && context->active)
+                MimitaNet::mpSendServerCommand(*context, "luau_scroll " + args.front());
+            else
+                LuauScriptHost::pushScroll(0, delta);
+            Terminal::instance().addLog("[LUAU] scroll sent");
+        }}, CommandCategory::Editor);
+
+    Terminal::instance().registerCommand({
+        "agent.input", "Hold or release an agent input action for your player",
+        "agent.input <attack|grab|interact> <0|1>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2)
+            {
+                Terminal::instance().addLog(
+                    "[AGENT] usage: agent.input <attack|grab|interact> <0|1>");
+                return;
+            }
+            auto* context = ::mimita::game::mpContextPtr();
+            if (context && context->active)
+                MimitaNet::mpSendServerCommand(*context,
+                    "luau_input " + args[0] + " " + args[1]);
+            else
+                LuauScriptHost::pushInput(0, args[0],
+                                          std::atoi(args[1].c_str()));
+            Terminal::instance().addLog("[AGENT] input sent");
+        }}, CommandCategory::Debug);
+
+    Terminal::instance().registerCommand({
+        "agent.scroll", "Send an agent wheel delta to the active world script",
+        "agent.scroll <delta>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty())
+            {
+                Terminal::instance().addLog("[AGENT] usage: agent.scroll <delta>");
+                return;
+            }
+            auto* context = ::mimita::game::mpContextPtr();
+            if (context && context->active)
+                MimitaNet::mpSendServerCommand(*context, "luau_scroll " + args[0]);
+            else
+                LuauScriptHost::pushScroll(0, static_cast<float>(std::atof(args[0].c_str())));
+            Terminal::instance().addLog("[AGENT] scroll sent");
+        }}, CommandCategory::Debug);
 
     Terminal::instance().registerCommand({
         "luau_fire", "Invoke the active server script interact/attack callbacks",

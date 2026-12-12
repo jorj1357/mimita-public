@@ -8,6 +8,7 @@
  */
 
 #include "network/server.h"
+#include "network/server-gamemode.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +44,26 @@ float partRadius(const PhysicalEntity& entity)
 {
     return std::max({entity.halfExtents.x, entity.halfExtents.y,
                      entity.halfExtents.z, 0.05f});
+}
+
+// Vehicle chassis and the arena ball are rule-owned gameplay bodies, not
+// authored damage parts: their contact is physics only (vehicle-arena spec
+// section 18: vehicle modes have no health). The possessing driver's actor
+// sits inside the chassis, so treating the chassis as a damage part dealt
+// self-damage every 12 ticks while driving (issue-d1f8fbc9e984).
+bool isRuleOwnedGameplayBody(const PhysicalEntity& entity)
+{
+    return entity.vehicleChassis || entity.persistenceId == "arena-ball";
+}
+
+// R-RL-NO-ACTOR-DAMAGE-01: the no-actor-damage rule is mode-scoped. Vehicle
+// freeplay/arena have no driver health system, so their rule-owned bodies and
+// seated drivers are physics-only there; every other mode keeps the existing
+// actor damage behavior (on-foot victims included).
+bool vehicleModeHasNoActorHealth()
+{
+    const std::string& mode = MimitaNet::serverGamemodeState().matchMode;
+    return mode == "vehicle_freeplay" || mode == "vehicle_arena";
 }
 
 struct ContactFeature
@@ -142,6 +163,34 @@ glm::vec3 closestPointOnBox(const PhysicalEntity& entity,
     return glm::vec3(entity.transform * glm::vec4(local, 1.0f));
 }
 
+void broadcastImpactSound(
+    SOCKET sock,
+    std::unordered_map<std::uint32_t, ServerPlayer>& players,
+    std::uint64_t& totalPacketsOut,
+    std::uint32_t tick,
+    const glm::vec3& position,
+    float speed,
+    std::uint32_t materialId)
+{
+    ImpactSoundPacket packet{};
+    packet.header.type = PACKET_IMPACT_SOUND;
+    packet.header.tick = tick;
+    packet.eventId = static_cast<std::uint32_t>(g_bodyContact.eventSerial++);
+    packet.materialId = materialId;
+    packet.position[0] = position.x;
+    packet.position[1] = position.y;
+    packet.position[2] = position.z;
+    packet.speedMps = speed;
+    packet.volume = std::clamp(speed / 25.0f, 0.2f, 1.0f);
+    for (auto& entry : players)
+    {
+        if (!entry.second.spawned)
+            continue;
+        if (serverSendToPlayer(sock, entry.second, &packet, sizeof(packet)))
+            ++totalPacketsOut;
+    }
+}
+
 void applyPartActorDamage(
     SOCKET sock,
     std::unordered_map<std::uint32_t, ServerPlayer>& players,
@@ -150,7 +199,8 @@ void applyPartActorDamage(
     std::uint64_t& totalPacketsOut,
     PhysicalEntity& entity,
     float speed,
-    const glm::vec3& position)
+    const glm::vec3& position,
+    bool skipSeatedVictims)
 {
     const glm::vec3 knockback = speed > 0.01f
         ? glm::normalize(entity.velocity) * std::min(speed * 0.6f, 15.0f)
@@ -162,6 +212,14 @@ void applyPartActorDamage(
         ServerPlayer& player = entry.second;
         if (player.dead)
             continue;
+        // A seated actor is contained by the vehicle seat (vehicles.md
+        // section 26: the seated player skips actor-vs-occupied-vehicle
+        // contacts). Its server pos is the seat anchor inside the chassis,
+        // so proximity to a moving part here is containment, not a hit.
+        // R-RL-NO-ACTOR-DAMAGE-01 scopes this to modes without driver health;
+        // other modes keep body-contact damage for seated and on-foot actors.
+        if (skipSeatedVictims && player.seatedVehicleId != 0)
+            continue;
         if (glm::length(glm::vec3(entity.transform[3]) - player.pos) > reach)
             continue;
         if (rateLimited(g_bodyContact.lastActorHitTick,
@@ -170,10 +228,11 @@ void applyPartActorDamage(
         const glm::vec3 actorCenter = player.pos + glm::vec3(0.0f, 0.0f, 0.9f);
         const ContactFeature feature = classifyContact(
             entity, closestPointOnBox(entity, actorCenter), entity.velocity);
-        const int damage = std::clamp(
-            static_cast<int>(std::lround(entity.mass * speed * 1.5f *
-                                         feature.scale * feature.angleScale)),
-            1, 80);
+        // Creator decision 2026-12-10: no damage cap. A fast, heavy, corner hit
+        // may one-shot. Damage is fully derived from mass, speed, contact
+        // feature, and impact angle.
+        const int damage = std::max(1, static_cast<int>(std::lround(
+            entity.mass * speed * 1.5f * feature.scale * feature.angleScale)));
         ServerActorDamageRequest request;
         request.victim.id = player.id;
         request.victim.kind = ServerActorKind::Player;
@@ -194,6 +253,8 @@ void applyPartActorDamage(
             position, glm::vec3(0.0f, 0.0f, 1.0f), knockback,
             ServerDamageSource::PhysicalContact, 0, 0, 0, 0, "luau-part",
             speed);
+        broadcastImpactSound(sock, players, totalPacketsOut, tick,
+                             feature.point, speed, entity.materialId);
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             "impact.body_contact.applied", std::to_string(entity.id),
@@ -229,10 +290,8 @@ void applyPartActorDamage(
         const glm::vec3 actorCenter = npc.pos + glm::vec3(0.0f, 0.0f, 0.9f);
         const ContactFeature feature = classifyContact(
             entity, closestPointOnBox(entity, actorCenter), entity.velocity);
-        const int damage = std::clamp(
-            static_cast<int>(std::lround(entity.mass * speed * 1.5f *
-                                         feature.scale * feature.angleScale)),
-            1, 80);
+        const int damage = std::max(1, static_cast<int>(std::lround(
+            entity.mass * speed * 1.5f * feature.scale * feature.angleScale)));
         ServerActorDamageRequest request;
         request.victim.id = npc.entityId;
         request.victim.kind = ServerActorKind::Npc;
@@ -253,6 +312,8 @@ void applyPartActorDamage(
             result.killed, npc.pos, npc.pos, glm::vec3(0.0f, 0.0f, -1.0f),
             glm::vec3(0.0f, 0.0f, 1.0f), 0,
             static_cast<std::uint8_t>(ENTITY_PLAYER), speed, 0, false);
+        broadcastImpactSound(sock, players, totalPacketsOut, tick,
+                             feature.point, speed, entity.materialId);
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
             "impact.body_contact.applied", std::to_string(entity.id),
@@ -349,6 +410,7 @@ void tickServerBodyContactDamage(
     std::uint64_t& totalPacketsOut)
 {
     auto& system = PhysicalEntitySystem::instance();
+    const bool vehiclePhysicsOnly = vehicleModeHasNoActorHealth();
     std::vector<std::uint32_t> active;
     for (PhysicalEntity& entity : system.entities())
     {
@@ -358,8 +420,10 @@ void tickServerBodyContactDamage(
         if (speed < 1.5f)
             continue;
         active.push_back(entity.id);
-        applyPartActorDamage(sock, players, npcs, tick, totalPacketsOut,
-                             entity, speed, glm::vec3(entity.transform[3]));
+        if (!(vehiclePhysicsOnly && isRuleOwnedGameplayBody(entity)))
+            applyPartActorDamage(sock, players, npcs, tick, totalPacketsOut,
+                                 entity, speed, glm::vec3(entity.transform[3]),
+                                 vehiclePhysicsOnly);
     }
 
     for (std::size_t i = 0; i < active.size(); ++i)

@@ -208,6 +208,42 @@ physics system.
 - When thrown, the actor becomes a projectile: on world contact, apply the
   physical impact damage and the camera flinch below.
 
+### 6.6 Presentation (2026-12-10 refinement)
+
+- Reuse the shared beam primitive from
+  [`decals-and-beams.md`](../effects/decals-and-beams.md); the hold beam is
+  presentation-only (no damage), white, from the hand bone to the target hit
+  point, with bounded client jitter.
+- Replicate one compact hold record per holder (holder, target kind/id +
+  generation, distance, state, tick, seed) on change and at 5 Hz; clients
+  derive the beam and hand pose locally from replicated target poses.
+- One additive hand/arm pose while holding; it must not move the authoritative
+  aim ray.
+- A humming loop plays on the holding client and nearby clients, starts on
+  grab, and stops within 100 ms of release/lost. One loop per holder.
+- Impact audio is one bounded `impact.surface.sound` event per physical impact
+  (position, normal, material, speed, sound key, seed), played by the client
+  audio owner; do not call client `sound.play` from a server script.
+- Good events: `gravity.present`, `gravity.hum.start/stop`,
+  `impact.surface.sound`. Bad: `gravity.present.desync`, `gravity.hum.orphan`,
+  `impact.sound.over_budget`, `effect.beam.client_hit`.
+- Acceptance: two clients show the same target/distance (endpoint ≤ 5 cm from
+  the authoritative hold point), wheel distance updates within 100 ms, hum
+  stops with the hold, one sound per impact, and no client-created hit.
+  The full contract is in
+  [`physics-playground-phase-review.md`](physics-playground-phase-review.md).
+
+### 6.7 Controlled damage A/B (2026-12-10)
+
+- Configurable `k`, `min_speed_mps`, `min_mass_kg`, `min_damage`,
+  `max_damage_per_hit`, feature scales, pair cooldown, and per-mode
+  `damage_scale`.
+- Required measurement: same source mass and speed against the same target gives
+  face < edge < corner with a raised clamp. The current 1..80 clamp hides the
+  difference on heavy hits and must be mode-configurable before that claim.
+- The full matrix and acceptance are in
+  [`physics-playground-phase-review.md`](physics-playground-phase-review.md).
+
 ## 7. Object presets
 
 Two layers:
@@ -272,6 +308,16 @@ slice; the spec remains the target.
 A dynamic entity contacts a player, NPC, or world surface with enough relative
 speed. The same rule applies to a thrown actor hitting the world.
 
+Rule-owned gameplay bodies are not loose damaging parts and never enter this
+path, for actor damage or part-part impact: vehicle chassis
+(`vehicleChassis`) and the arena ball (`persistenceId == "arena-ball"`).
+Vehicle modes have no health (`docs/specs/gamemodes/vehicle-arena.md`
+section 18); chassis and ball contacts are physics and scoring only. A
+chassis carries its driver inside its own volume, so treating it as a
+loose part dealt repeated self-damage to the seated driver while merely
+driving (`issue-d1f8fbc9e984`). Loose authored parts and props remain
+damaging under this section.
+
 ### 8.2 Formula
 
 ```text
@@ -286,7 +332,10 @@ damage   = (kEnergy * E + kMomentum * p) * feature * hardness
 ```
 
 - Ignore below `minSpeedMps` (~3 m/s) or `minMassKg` (~5 kg); still push.
-- Clamp to `maxDamagePerHit`.
+- **No damage cap (creator decision 2026-12-10).** Damage is fully derived from
+  mass, speed, contact feature, and impact angle; a fast enough heavy corner hit
+  may one-shot. Do not clamp the maximum. The minimum is only the physics gate
+  above; a zero-energy contact does no damage.
 - Cooldown per source/target pair (~0.25 s) so one contact is one hit.
 - Friendly fire and PvP/PvE follow the mode's existing damage rules.
 - Knockback: `deltaV = p / (m + targetMass) * knockbackScale`.
@@ -496,4 +545,31 @@ Evidence/context: `ctx-b2ec594c8a99`, `ctx-e1a26f9a2525`,
 generation that first compiles the new capability and proven with the run
 journal. This entry supersedes the 2026-12-02 "future feature, spec only"
 entry.
+
+### 2026-12-10 — remaining phases review (presentation, damage A/B, carry)
+
+Decision: the next implementation phases are specified in
+`docs/specs/moving-physical-objects/physics-playground-phase-review.md`:
+presentation reuses the shared beam primitive and adds one compact replicated
+hold record plus hum/impact audio; damage gets a configurable per-mode clamp and
+a controlled face/edge/corner A/B; actor carry is spec-first with arcade
+mutual-hold composition (mode 1) and realistic break/no-lift (mode 2).
+
+Rationale: the foundation proved part grab/raycast/damage on generation 1176;
+the creator asked for the full interaction including beam, carry, and sound,
+and for honest state. These phases are design-only until their owners agree and
+a build/proof lands.
+
+Context: `ctx-b2ec594c8a99`, `issue-5534074d9309`; foundation proofs
+`task-proof-ac5e70370565`, `task-proof-45ae339dcdae`.
+
+### 2026-12-10 — no damage cap; pure physics can one-shot
+
+Decision: remove the maximum damage clamp. Damage is derived only from source
+mass, relative speed, contact feature (corner/edge/face), impact angle, and the
+mode damage scale. A fast enough heavy corner hit may one-shot. The minimum
+speed/mass gate is only to decide whether a contact is a hit; it is not a
+damage ceiling. Context `ctx-b2ec594c8a99` (creator: "no cap ... 100% driven
+from the physics ... yes u can 1 shot if its fast enough"); issue
+`issue-5534074d9309`.
 

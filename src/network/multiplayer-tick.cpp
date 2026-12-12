@@ -16,6 +16,8 @@
 #include "network/network-events.h"
 #include "game/socket-bridge-module.h"
 #include "game/resident-state-module.h"
+#include "interaction/interaction-system.h"
+#include "luau/luau-script-host.h"
 #include "network/packets.h"
 #include "network/schema/packet-rpg-profile.h"
 #include "network/packet-route.h"
@@ -391,6 +393,200 @@ void processMapConfigSnapshotPacket(
          {"geometry_signature", assembly.geometrySignature},
          {"bytes", assembly.totalBytes}});
     assembly = MultiplayerContext::MapConfigSnapshotAssembly{};
+}
+
+// R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01 receive side. Assembly state is
+// file-static (one client context per process) so multiplayer-context.h
+// does not change. Mirrors processMapConfigSnapshotPacket validation.
+struct LuauSnapshotAssembly
+{
+    bool active = false;
+    uint8_t kind = 0;
+    uint32_t eventSessionId = 0;
+    uint64_t revision = 0;
+    uint64_t contentHash = 0;
+    uint32_t totalBytes = 0;
+    uint32_t receivedBytes = 0;
+    std::string bytes;
+};
+
+LuauSnapshotAssembly gLuauSnapshotAssembly;
+
+void applyCompletedLuauSnapshot(MultiplayerContext& ctx, uint8_t kind,
+                                uint64_t revision,
+                                const std::string& jsonText)
+{
+    using Json = nlohmann::json;
+    Json payload;
+    try
+    {
+        payload = Json::parse(jsonText);
+    }
+    catch (const std::exception&)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "luau.snapshot.rejected", "client",
+            "luau snapshot payload is not valid JSON", ctx.tick,
+            {{"kind", static_cast<int>(kind)}, {"revision", revision}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+    if (kind == LUAU_SNAPSHOT_KIND_CLIENT_PROJECT)
+    {
+        const std::string projectId =
+            payload.value("project_id", std::string());
+        const std::string revisionText =
+            payload.value("revision", std::string());
+        LuauScriptHost::applyRemoteClientProject(projectId, jsonText,
+                                                 revisionText);
+        return;
+    }
+    // Interactions: presentation-only prompts. The server stays the
+    // activation authority; F still reaches it through the input packet.
+    const std::string owner = "luau-remote";
+    InteractionSystem& interactions = InteractionSystem::instance();
+    interactions.clearOwner(owner);
+    uint32_t registered = 0;
+    if (payload.contains("targets") && payload["targets"].is_array())
+    {
+        for (const Json& entry : payload["targets"])
+        {
+            if (!entry.value("enabled", true))
+                continue;
+            InteractionTarget target;
+            target.owner = owner;
+            const std::string label = entry.value("label", std::string());
+            const std::string tag = entry.value("tag", std::string());
+            target.label = !label.empty() ? label
+                           : (!tag.empty() ? tag : "Interact");
+            const glm::vec3 position(
+                static_cast<float>(entry.value("x", 0.0)),
+                static_cast<float>(entry.value("y", 0.0)),
+                static_cast<float>(entry.value("z", 0.0)));
+            target.promptOrigin = position + glm::vec3(0.0f, 0.0f, 1.2f);
+            target.interactOrigin = position;
+            target.radius = static_cast<float>(entry.value("radius", 2.0));
+            if (!(target.radius > 0.0f))
+                target.radius = 2.0f;
+            // Priority 2: an active script prompt wins selection over
+            // ambient map prompts when both are in range (score is
+            // priority-dominated in InteractionSystem::selected).
+            target.priority = 2;
+            target.enabled = true;
+            const uint32_t targetId =
+                static_cast<uint32_t>(entry.value("id", 0));
+            const std::string targetLabel = target.label;
+            target.activate =
+                [targetId, targetLabel](const InteractionContext&) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::General,
+                        StructuredLevel::Important,
+                        "luau.remote_interaction.prompt_activated", "client",
+                        "remote luau prompt activated locally; server "
+                        "activation follows the shared interact input",
+                        0,
+                        {{"target", targetId}, {"label", targetLabel}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    return true;
+                };
+            interactions.add(std::move(target));
+            ++registered;
+        }
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "luau.interactions.received", "client",
+        "script interaction targets registered for prompts", ctx.tick,
+        {{"revision", revision}, {"registered", registered}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void processLuauSnapshotPacket(MultiplayerContext& ctx,
+                               const LuauSnapshotPacket& packet)
+{
+    const uint32_t chunkBytes = packet.chunkBytes;
+    const uint32_t totalBytes = packet.totalBytes;
+    if ((packet.snapshotKind != LUAU_SNAPSHOT_KIND_CLIENT_PROJECT &&
+         packet.snapshotKind != LUAU_SNAPSHOT_KIND_INTERACTIONS) ||
+        chunkBytes > sizeof(packet.data) || totalBytes == 0 ||
+        totalBytes > LUAU_SNAPSHOT_MAX_BYTES ||
+        packet.offset > totalBytes ||
+        chunkBytes > totalBytes - packet.offset)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "luau.snapshot.rejected", "client",
+            "invalid luau snapshot fragment", ctx.tick,
+            {{"kind", static_cast<int>(packet.snapshotKind)},
+             {"offset", packet.offset},
+             {"chunk_bytes", chunkBytes},
+             {"total_bytes", totalBytes}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+    LuauSnapshotAssembly& assembly = gLuauSnapshotAssembly;
+    const bool sameSnapshot =
+        assembly.active && assembly.kind == packet.snapshotKind &&
+        assembly.eventSessionId == packet.eventSessionId &&
+        assembly.revision == packet.revision &&
+        assembly.contentHash == packet.contentHash &&
+        assembly.totalBytes == totalBytes;
+    if (!sameSnapshot)
+    {
+        if (assembly.active)
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "luau.snapshot.superseded", "client",
+                "newer luau snapshot replaced an incomplete one", ctx.tick,
+                {{"kind", static_cast<int>(packet.snapshotKind)},
+                 {"old_hash", assembly.contentHash},
+                 {"new_hash", packet.contentHash}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        assembly = LuauSnapshotAssembly{};
+        assembly.active = true;
+        assembly.kind = packet.snapshotKind;
+        assembly.eventSessionId = packet.eventSessionId;
+        assembly.revision = packet.revision;
+        assembly.contentHash = packet.contentHash;
+        assembly.totalBytes = totalBytes;
+        assembly.bytes.assign(totalBytes, 0);
+    }
+    std::memcpy(assembly.bytes.data() + packet.offset, packet.data,
+                chunkBytes);
+    assembly.receivedBytes += chunkBytes;
+    if (assembly.receivedBytes < assembly.totalBytes)
+        return;
+    const std::string jsonText = assembly.bytes;
+    const uint64_t actualHash = mapConfigContentHash(jsonText);
+    const uint8_t kind = assembly.kind;
+    const uint64_t revision = assembly.revision;
+    assembly = LuauSnapshotAssembly{};
+    if (actualHash != packet.contentHash)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "luau.snapshot.rejected", "client",
+            "luau snapshot content hash mismatch", ctx.tick,
+            {{"kind", static_cast<int>(kind)},
+             {"expected_hash", packet.contentHash},
+             {"actual_hash", actualHash},
+             {"bytes", totalBytes},
+             {"revision", revision}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "luau.snapshot.received", "client",
+        "luau snapshot assembled", ctx.tick,
+        {{"kind", static_cast<int>(kind)},
+         {"revision", revision},
+         {"bytes", totalBytes}},
+        __FILE__, __LINE__, __FUNCTION__);
+    applyCompletedLuauSnapshot(ctx, kind, revision, jsonText);
 }
 
 void logClientSnapshotDiagnostics(MultiplayerContext& ctx,
@@ -2602,6 +2798,16 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 return;
             processMapConfigSnapshotPacket(ctx, *snapshot);
         }
+        else if (header->type == PACKET_LUAU_SNAPSHOT &&
+                 bytes >= (int)offsetof(LuauSnapshotPacket, data))
+        {
+            const LuauSnapshotPacket* snapshot =
+                reinterpret_cast<const LuauSnapshotPacket*>(buffer);
+            if (!mpAcceptReliableEventOnce(ctx, snapshot->eventId,
+                                           snapshot->eventSessionId))
+                return;
+            processLuauSnapshotPacket(ctx, *snapshot);
+        }
         else if (header->type == PACKET_KILL_EVENT &&
                  bytes >= (int)sizeof(KillEventPacket))
         {
@@ -3185,6 +3391,52 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             const PhysicalEntityStatePacket* state =
                 reinterpret_cast<const PhysicalEntityStatePacket*>(buffer);
             mpProcessPhysicalEntityStatePacket(ctx, state);
+        }
+        else if (header->type == PACKET_HOLD_STATE &&
+                 bytes >= (int)sizeof(HoldStatePacket))
+        {
+            const HoldStatePacket* hold =
+                reinterpret_cast<const HoldStatePacket*>(buffer);
+            const bool changed = hold->count != ctx.holdCount;
+            ctx.holdCount = std::min<uint16_t>(hold->count,
+                                               MAX_HOLD_STATE_ENTRIES);
+            for (uint16_t i = 0; i < ctx.holdCount; ++i)
+                ctx.holdStates[i] = hold->holds[i];
+            ctx.holdTick = hold->header.tick;
+            if (changed)
+            {
+                const HoldStateEntry* first = ctx.holdCount > 0
+                    ? &ctx.holdStates[0] : nullptr;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "gravity.present.received", "client", "hold state received",
+                    ctx.tick,
+                    {{"count", ctx.holdCount},
+                     {"holder_id", first ? first->holderId : 0},
+                     {"target_kind", first ? first->targetKind : 0},
+                     {"target_id", first ? first->targetId : 0},
+                     {"distance_m", first ? first->distanceM : 0.0f}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+        else if (header->type == PACKET_IMPACT_SOUND &&
+                 bytes >= (int)sizeof(ImpactSoundPacket))
+        {
+            const ImpactSoundPacket* sound =
+                reinterpret_cast<const ImpactSoundPacket*>(buffer);
+            const glm::vec3 position(sound->position[0], sound->position[1],
+                                     sound->position[2]);
+            playSoundAt("world_impact", position, sound->volume);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "impact.surface.sound", std::to_string(sound->eventId),
+                "client played a physical impact sound", ctx.tick,
+                {{"event_id", sound->eventId},
+                 {"material_id", sound->materialId},
+                 {"position", {position.x, position.y, position.z}},
+                 {"speed_mps", sound->speedMps},
+                 {"volume", sound->volume}},
+                __FILE__, __LINE__, __FUNCTION__);
         }
         else if (header->type == PACKET_VEHICLE_SPAWN_EVENT &&
                  bytes >= (int)sizeof(VehicleSpawnEventPacket))

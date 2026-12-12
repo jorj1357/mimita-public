@@ -29,6 +29,9 @@ struct RpgProfileOperationResult
     std::string action;
     std::string message;
     std::string path;
+    // Session-targeted operations only: the bound session/world they served.
+    uint32_t playerId = 0;
+    std::string worldId;
 };
 
 class RpgProfileStore
@@ -100,6 +103,25 @@ public:
     void clearSessionProfiles(const std::string& worldId);
     bool worldProfileSharingEnabled(const std::string& worldId) const;
     void setWorldProfileSharingEnabled(const std::string& worldId, bool enabled);
+    // Server-accepted profile identity for the profiles-server namespace.
+    // Never derived from a temporary session player id: an authenticated
+    // account id wins, otherwise the sanitized persistent player name.
+    // Returns empty when neither yields a usable key.
+    static std::string acceptedAccountKey(uint32_t accountId,
+                                          const std::string& playerName);
+    std::string acceptedProfilePath(const std::string& worldId,
+                                    const std::string& accountKey) const;
+    // Queue a durable save/load of one server-accepted session profile on
+    // the existing worker. Returns the operation id, or 0 when rejected
+    // (invalid identity/player or a full queue). Session save additionally
+    // requires a loaded session profile; the caller checks that first so
+    // 0 unambiguously means queue-full at the capability boundary.
+    uint64_t enqueueSessionSave(const std::string& worldId, uint32_t playerId,
+                                const std::string& accountKey);
+    uint64_t enqueueSessionLoad(const std::string& worldId, uint32_t playerId,
+                                const std::string& accountKey);
+    std::deque<RpgProfileOperationResult> takeSessionResults();
+
     uint64_t enqueueSave();
     uint64_t enqueueLoad();
     // Load the active scope, or atomically create it from `starter` when no
@@ -120,6 +142,11 @@ private:
         uint64_t revision;
         std::string path;
         RpgProfileState snapshot;
+        // Session-targeted operations carry their bound session/world so a
+        // load applies to the accepted roster instead of the local scope.
+        bool sessionTarget = false;
+        uint32_t sessionPlayerId = 0;
+        std::string worldId;
     };
     struct CompletedOperation
     {
@@ -132,6 +159,7 @@ private:
     std::condition_variable wake_;
     std::deque<Operation> queue_;
     std::deque<CompletedOperation> completed_;
+    std::deque<CompletedOperation> sessionCompleted_;
     RpgProfileState state_;
     std::unordered_map<std::string,
         std::unordered_map<uint32_t, RpgProfileState>> sessionProfiles_;

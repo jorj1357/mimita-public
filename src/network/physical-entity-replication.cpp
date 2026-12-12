@@ -18,6 +18,8 @@
 
 #include <glm/glm.hpp>
 
+#include "luau/luau-script-host.h"
+
 #include "network/packets.h"
 #include "physics/physical-entity.h"
 
@@ -195,6 +197,41 @@ void serverReplicatePhysicalEntities(SOCKET sock,
             it = state.playerKnownCuts.erase(it);
         else
             ++it;
+    }
+
+    // Presentation-only hold state for the gravity gun. Sent at 5 Hz so the
+    // client can draw the beam/hum without a continuous per-frame stream.
+    if ((tick % 12u) == 0u)
+    {
+        const std::vector<LuauScriptHost::HoldSnapshot> holds =
+            LuauScriptHost::activeHolds();
+        if (!holds.empty())
+        {
+            HoldStatePacket holdPkt{};
+            holdPkt.header.type = PACKET_HOLD_STATE;
+            holdPkt.header.tick = tick;
+            for (const auto& hold : holds)
+            {
+                if (holdPkt.count >= MAX_HOLD_STATE_ENTRIES)
+                    break;
+                HoldStateEntry& entry = holdPkt.holds[holdPkt.count++];
+                entry.holderId = hold.holderId;
+                entry.targetKind = hold.targetKind;
+                entry.targetId = hold.targetId;
+                entry.targetGeneration = hold.targetGeneration;
+                entry.distanceM = hold.distanceM;
+                entry.state = hold.state;
+            }
+            if (holdPkt.count > 0)
+                for (auto& kv : players)
+                {
+                    if (!kv.second.spawned)
+                        continue;
+                    if (serverSendToPlayer(sock, kv.second, &holdPkt,
+                                           sizeof(holdPkt)))
+                        ++totalPacketsOut;
+                }
+        }
     }
 
     // Transform broadcast at 30 Hz (every other 60 Hz tick) for ordinary

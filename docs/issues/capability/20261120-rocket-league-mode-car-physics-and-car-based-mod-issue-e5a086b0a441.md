@@ -2447,3 +2447,270 @@ NEXT DISCRIMINATING CHECK (pinned published gen 1169+ on current hashes). (a) Ru
 PROCESS REVIEW. One supported proposal, appended to issue-b396205aaecf (Runtime registry and build-to-proof links, the exact owner for this gap) via issue suggest at 2026-12-10T04:26Z: auto-link structured scenario-results to matching issue/task proof and flag acceptance-scenario lag. Measurable target: >=95% of tasks have parent newest linked evidence generation within 1 of the newest PASS scenario for that issue, and named acceptance-scenario lag (published gen minus last run gen) <=10 generations or an explicit BLOCKED record. Smallest experiment: backfill-link the 317 Dec 8-10 rocket results for this issue and re-measure (expected: evidence lag 216 gens at gen 1169 -> 3 gens using gen 1166 results; boost_smooth lag 47 gens). No other process improvement is supported by this evidence; issue-91e3384b219b was not used because b396 is the specific fit.
 
 COLD-HANDOFF STATUS. No fix claimed. Issue remains needs-evidence / in_review, readiness=true. Confidence: high that acceptance is unproven and stale (never passed Dec 8, not re-run since gen 1122, evidence still gen 953); medium on the gen-1122 smoothness defect; low on current-source behavior, gen-1166 ball_hit, and human-felt feel.
+
+## User context
+
+### 2026-12-10T21:24:48.094Z — rocketgpu-reference-audit
+
+<!-- user-context:ctx-afb8a622ccb1 -->
+Context: `ctx-afb8a622ccb1`
+Source reference: `ses_da1d87906ffewe5euD9XNOtQGR:msg_25e27870e001hKjo0qVaJEAR61`
+
+> You are a subagent spawned by another session.
+> Read-only observer in C:\mimita-v9. Do NOT edit, build, or start a dev-loop. Watch build request `build-request-27534bf8d174` until terminal. Report generation, status, first error verbatim (file:line) if failed, and whether build/game/current.json advanced. Sleep 20-30 s between checks.
+
+## Context
+
+### 2026-12-10T21:24:48.155Z — rocketgpu-reference-audit
+
+reproduction: Use RocketGPU Full-State Suite as an external reference, compare against RocketSim/catSim/MiMITA, beginning with rear-wheel-first landing.
+expected_behavior: General, measurable replay comparison with 0.001 SI tolerances and a 99.99999% in-tolerance body-tick target; same-build MiMITA replay aims for bitwise identity.
+acceptance: Pin dataset/code/mesh hashes; map units/fields; score held-out per-scenario data with raw counts and critical-event gates; prove same-build replay hashes separately; retain live human handling acceptance.
+paths: ['docs/specs/vehicles/rocketsim-parity.md', 'devscripts/scenarios/rocket_landing_rear_wheels_v1.json', 'devscripts/scenarios/suites/rl_gold_baseline_v1.json']
+evidence: {'text': 'Upstream suite README and manifest: https://github.com/thecosmicskye/RocketGPU-fullstate-suite'}
+risk: AGPL-3.0 scorer; 1.76 GB data archives; private full-state layouts cannot be restored directly by MiMITA.
+proof_expectation: Pinned, persisted scorer report and real MiMITA runtime journal with executable/DLL hashes, data hashes, coverage, and per-field errors.
+context_id: ctx-afb8a622ccb1
+
+## Agent suggestion
+
+### 2026-12-10T21:25:55.484Z — rocketgpu-reference-audit
+
+2026-12-10 proposal from creator context: use the RocketGPU Full-State Suite as an external verified replay reference, compare it with RocketSim, catSim, and MiMITA beginning with rear-wheel-first landing, and build a general accuracy harness. I reviewed the upstream README and manifest: it documents full private solver-state starts, recorded per-tick inputs/truth, hashes, 147 recordings, >13.9M body-ticks, and separate exact and normalized-tolerance scores; published RocketGPU results are upstream claims until independently rerun. The license is AGPL-3.0 and the v3/v4/v5 archives total about 1.76 GB, so keep its scorer/data separate unless a license review approves copying/adaptation. Preserve two metrics: same-build MiMITA deterministic replay aims at 100% bitwise canonical state; cross-engine fidelity uses the creator goal of 99.99999% body-ticks within tolerance, per-scenario holdouts, raw counts, exact discrete outcomes, and critical-error gates. Interpret the requested 0.001 as position m, linear velocity m/s, angular velocity rad/s, and orientation geodesic rad until the creator revises it. Existing ocket_landing_rear_wheels_v1 is a MiMITA 4m/25-degree test, not yet proven matched to an upstream segment; mark coverage NOT_COVERED if no matching reference exists. Spec method is in rocketsim-parity.md §2d. No data download, scorer run, catSim version pin, or MiMITA comparison has yet occurred.
+
+## User context
+
+### 2026-12-10T21:26:28.724Z — rocketgpu-reference-audit
+
+<!-- user-context:ctx-8550d983173d -->
+Context: `ctx-8550d983173d`
+Source reference: `user-message-rocketgpu-fullstate-target-20261210`
+
+> [https://github.com/thecosmicskye/RocketGPU-fullstate-suite?utm_source=chatgpt.com](https://github.com/thecosmicskye/RocketGPU-fullstate-suite?utm_source=chatgpt.com) lets use this  as a verified replay to compare rocket league mode against and then get our code and stuff to recreate this with like 0.001 tolerances, makig the gneeral system euspport existing behavior and then getting super utlra accurate
+> 
+> could we do bit for bit e.g. 100%  or is like 99.99999% enough
+> i feel its enouhg i want to make it general and 99.99999% is a lot
+
+## Agent suggestion
+
+### 2026-12-10T21:32:06.820Z — scientific-dev-audit
+
+Audit follow-up: the creator's RocketGPU request (`ctx-8550d983173d`) is now the first cross-simulator experiment target. Local inspection finds only the RocketSim source checkout at `C:\mimita-reference\rocketsim`; no RocketSim binary, RocketGPU/catSim installs, or full-state data. `gh release list` failed with API connection error. Do not infer comparison results; a headless production-side rear-wheel scenario capture is being run as a partial baseline.
+
+## Agent suggestion
+
+### 2026-12-10T21:32:44.787Z — rocketgpu-reference-audit
+
+Update to the initial accuracy interpretation after primary-source comparison: catSim is not merely a future candidate; its current upstream docs claim a 100% exact body-tick result on RocketGPU Full-State Suite v2 (26,378 segments / 14.7M body-ticks) and describe a translator from suite state into catSim's state. Its same benchmark reports only 90.73% exact / 92.82% within tolerance from public state, confirming that hidden state coverage is a separate variable. RocketGPU suite v3/v4 figures and catSim v2 results must remain separate pinned runs. Source: https://github.com/adventure-gpt/catsim-public/blob/main/docs/BENCHMARKS.md (primary upstream benchmark, not independently reproduced here). Keep the creator's 99.99999% tolerance goal but also measure exact body-tick rate; exact match is demonstrably possible with a full-state adapter. MiMITA has no local catsim/RocketGPU benchmark adapter or dataset at present, and the live-process scan found none running, so no MiMITA score is claimed.
+
+## Agent suggestion
+
+### 2026-12-10T21:40:48.887Z — scientific-dev-audit
+
+Cross-simulator experiment availability check (2026-12-10): RocketGPU full-state suite and catSim were researched, but their datasets/runtimes are not locally installed; RocketSim source is at C:\\mimita-reference\\rocketsim without a built executable/library. GitHub release listing failed for lack of api.github.com connectivity. The existing MiMITA rear-wheel run is not a parity result. See docs/audits/2026-12-04-to-10-scientific-development-process-audit.md for the proposed full-state, no-correction-after-initial-tick protocol and evidence.
+
+## Agent suggestion
+
+### 2026-12-10T22:14:46.286Z — rocketgpu-reference-execution
+
+Execution attempt evidence (2026-12-10, read-only): the repository has no RocketGPU/catSim package or suite archive; Python reports numpy present but `rocketgpu_py` absent; `evidence-watch.py list --json` found zero MiMITA processes. The public v3 release metadata pins `fullstate-suite-v3.tar` at 878,388,736 bytes, SHA-256 `b9714966e50b8c5af31b943a9648e4548893bd367855f7c69e60a3db5dbbfd0e`; v4/v5 are extra 827,474,944 / 54,786,048-byte archives and are unnecessary for the first physics-only replay. The connected GitHub fetch API confirms release metadata but explicitly does not deliver binaries; local `gh release view` failed with `error connecting to api.github.com`, and the browser blocked the release asset (`ERR_BLOCKED_BY_CLIENT`). Therefore no recording was decoded and no physics comparison was run. Source inspection confirms catSim's full-state adapter translates RocketGPU's broadphase ordering, contact manifold/point order, wheel-order mapping, timers, and hidden body state into catSim; MiMITA cannot accept RocketGPU private state bytes directly. Next concrete unblock: make the v3 archive (or a selected extracted `data/*.npz` recording plus its manifest/hash) available under the checkout's ignored `.dev/references/rocketgpu/` path, then identify a rear-wheel-first segment and implement a MiMITA-owned public/hidden-state adapter only after the source fields and contact owners are mapped. Keep the upstream AGPL data/scorer outside distributable MiMITA source.
+
+## Agent suggestion
+
+### 2026-12-10T22:21:38.890Z — rocketgpu-reference-execution
+
+Follow-up download attempt on creator request (2026-12-10): ran the requested `New-Item`, `gh release download v3 -R thecosmicskye/RocketGPU-fullstate-suite -D .dev\references\rocketgpu`, and conditional hash/file check. `gh` returned `error connecting to api.github.com`; the archive was not created, so there is no local SHA-256. Then tested the direct release asset URL with `curl.exe --head --location --max-time 30`; it failed with curl exit 6, `Could not resolve host: github.com`, HTTP 000, 0 bytes. This points to a broader host DNS/network restriction in this execution environment, not only `gh`'s API lookup. The requested data remains unavailable; next unblock is to place the upstream v3 archive (expected SHA-256 `b9714966e50b8c5af31b943a9648e4548893bd367855f7c69e60a3db5dbbfd0e`) into `.dev/references/rocketgpu/` from an environment that can resolve/download GitHub, or attach/provide the file locally.
+
+## User context
+
+### 2026-12-10T23:54:35.692Z — rocketgpu-recording-inspect
+
+<!-- user-context:ctx-71ec30efa6e4 -->
+Context: `ctx-71ec30efa6e4`
+Source reference: `codex-workmode:2026-12-10:rocketgpu-recording-acquisition`
+
+> Continue from the scientific development audit.
+> 
+> Do not expand the scope into implementing every proposed telemetry improvement yet.
+> 
+> The immediate priority is obtaining and inspecting actual RocketGPU recording data.
+> 
+> 1. Investigate alternative download methods for the RocketGPU full-state recordings. Determine whether the GitHub connectivity problem is specific to gh, the API, the network environment or the release download endpoint.
+> 2. Obtain the smallest useful recording or dataset subset.
+> 3. Decode it using existing tools or Python.
+> 4. Produce readable per-tick reference values.
+> 5. Identify a recorded rear-wheel-first landing and a front-wheel-first landing.
+> 6. Measure their actual contact and settling behavior.
+> 
+> Do not require RocketGPU, catSim and RocketSim to all be compiled and operational before inspecting the recordings.
+> 
+> After obtaining reference measurements:
+> 
+> 7. Resolve the dev-loop control endpoint failure.
+> 8. Correct the existing rear-wheel scenario assertion so that setup events cannot satisfy the actual landing experiment.
+> 9. Enable bounded, every-tick physics tracing for the relevant landing segment.
+> 10. Run MiMITA independently and compare its behavior against the recording.
+> 11. Investigate the first meaningful difference.
+> 
+> Reuse the existing infrastructure. Do not create another general architecture or specification instead of performing the experiment.
+> 
+> Report actual completed steps, measured results and remaining blockers. Do not mark unexecuted experiments as passing.
+> 
+> The immediate milestone is one actual Rocket League recording successfully decoded, measured and used as an external reference.
+
+## Agent suggestion
+
+### 2026-12-10T23:58:52.493Z — rocketgpu-recording-inspect
+
+Official data acquisition finding (work-3fe007e5e20a; audit addendum docs/audits/2026-12-04-to-10-scientific-development-process-audit.md): this is not a gh-only failure. Shell DNS lookup failed for github.com, api.github.com, raw.githubusercontent.com, release-assets.githubusercontent.com, objects.githubusercontent.com, and unrelated example.com/www.google.com. gh reports api.github.com connection failure; curl reports unresolved github.com. Connected GitHub read API successfully returns metadata and repo text, but binary payload transfer is unsupported. Official assets: v3 core 878388736 bytes SHA256 b9714966e50b8c5af31b943a9648e4548893bd367855f7c69e60a3db5dbbfd0e; v5 patch 54786048 bytes SHA256 c28a2d59253a50eda80e8b47d4ced35dbb65bea8b22d7b671ed2f7b73f9a527d. v3+v5 is the smallest candidate set, 933174784 bytes, and has API wheel-contact data for ts1_3v3_b, u01, u03, u05, u06, u08, u09, u11, u12. No archive bytes or landing observations obtained. Continue inspecting these recordings once files are present; add v4 only if neither landing order appears.
+
+## User quote
+
+### 2026-12-11T05:10:36.533Z — rl-wall-camera-handling-triage
+
+Via rl-wall-camera-handling-triage; supports unspecified:
+
+> There's a couple of things like I want to like it's getting better. Definitely debug visual thing is good. I think we should eventually once we figure, I think after we get Rocket League mode to work or at least get to a good enough point, eventually we can start, maybe do like a postmortem of some kind. I don't know. I wanted to have this like when the ball is directly above me. And then like I'm on ball cam, like I can't even see because like the camera is inside of the car. So it has to have like a distance. It has to respect the distance and height. Yeah, when you land on a, we need a super, I don't even know what to do. We need to make it so whenever you land on like a wall, no, whenever you're driving up a wall right now, it's like you just leave the surface. I don't know why. In Rocket League, you don't do that. You're just like, you're just on there. And then when the ball is above you, it's like the car doesn't go, the camera doesn't go into your car. The camera like sticks behind your car for like a little, for like a little bit. Also, power slide is not there. Power slide is not there yet. We need to, I think, I don't know what to do there. Maybe power, I don't know. It's just like you're supposed to be able to do like a 360 or like a, yeah you can do a 360. I was just doing that in not actual Rocket League, but it's Turbo League, which is pretty accurate, which I'm starting to think like I wonder how they got it so accurate. It makes me think someone, they even got that thing like the angular momentum right. Like momentum and linear velocity so that if you're rotating towards the ball, it's like it'll, you're hitting the ball slower. So it's like you have a more controlled soft touch. Like I just tested that today and they have that. So it makes like that's something so small. I was trying to do that here and it's like, I don't think we even do or we might. If we do, then I haven't been able to like figure it out. I like it so, I would like it so the camera is fixed. And then like we could probably just, I feel like we spent so much time on it. At this point we could just do like, like just config edits for the JSON, like whatever, like for the wheels so that, because the wheel, like landing on surfaces, I wish it would just, like you can just boost up a wall and it's fine. You don't lose traction. Like just the wheels just, they just leave the surface. You can't have that. When I'm like going from the ground up onto the wall a little bit off, it's like once all four wheels are on the surface, it's like they normally, they want to stick there until they stick. I don't know what to do. I feel like, I don't know. I don't know how much should be manual versus automated. I don't know how to, it's only, it feels like it's been like forever working on this stuff. And it's gotten much better because we've been spending so much time on it. But although it is kind of, it's just needs to be more reliable. Definitely going up walls. Need to totally stick to the wall, like wall behavior. I can't trust the walls. And the walls are a big part of how to play Rocket League. But I also noted like, yeah, just running along walls, I need to, we need to ensure that I'm still stuck. I'm not, none of the wheels are losing contact for any reason. Cause like, yeah, if you, if you're on a surface and then you're running on the surface and then you go, it's like you inherit the, I don't know how to even explain. You lose traction. Cause like in real life you would lose traction. Cause in real life if you're going on a surface, you need a lot of freaking velocity to keep you stuck to it if you're going in like a big loop-de-loop. But this is Rocket League, so we can do like special whatever physics. So I don't know
+
+## Agent suggestion
+
+### 2026-12-11T05:10:36.979Z — rl-wall-camera-handling-triage
+
+Triage of new creator report (2026-12-11), quote appended above. Keep manual vs automated split explicit: the creator performs exploratory driving and accepts handling/camera feel; automation records pinned build/run identity, input receipt, per-wheel contact transitions, camera clearance/framing, powerslide yaw/lateral speed and ball-contact point velocity/impulse. Add a deferred postmortem milestone after the creator says the mode is good enough: summarize accepted behaviors, pinned runtime evidence, unresolved gaps, and exact next slice. Do not make the postmortem block current bug fixes.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:02.277Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-8e6d22399af3` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:03.710Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-06a268d0c500` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:04.752Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-c09c603189ea` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:05.802Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-ac8cc0ab006d` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:07.028Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-1074342b5205` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:08.522Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-7a3620801f5f` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-11T05:27:09.818Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Message: `msg-a3762afd40ee` (question)
+
+Subject: Cross-agent ownership signal
+
+I see uncommitted vehicle-system.cpp work and need to avoid overlapping the RL physics owner. Are you actively implementing powerslide/wall/vehicle-profile changes here? My task is to record the creator's new larger Skyline box decision and separate follow-ups; I will not edit your owned source.
+
+Sender: rl-skyline-collider-powerslide-wall-ballmarker
+Paths: src/vehicles/vehicle-system.cpp
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## User quote
+
+### 2026-12-11T05:29:20.560Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+Via rl-skyline-collider-powerslide-wall-ballmarker; supports unspecified:
+
+> wso what do  we do like howo to make it so  the render thing is what  im colliding  or, idk , right now i cant 
+
+i want ot mkae a  new thing that has a bigger box diffrent hitbox that is for the skline 
+
+and pwoerslide better i want powerslide to work 
+
+and walls to be trustable  and like going up teh  wall doesnt mean the wheels leave
+
+and there is a indicator like 2d projection onto 3d under the ball of where it is and how close it is to the groudn like just a cirlce under the ball all the time with a smaller circle in the middle and  if its smaller = its higher in the air, if it sbigger = its closer to the ground
+
+## Agent suggestion
+
+### 2026-12-11T05:30:44.272Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+New creator decision and implementation sequence (2026-12-11): user selected a larger SIMPLE BOX sized for the Skyline. Supersede the prior render-only-vs-collider decision for the Rocket League car only: create a distinct Skyline vehicle template with one measured chassis box that encloses the visible Skyline shell after all axis/scale/offset transforms; the GLB remains presentation geometry and the box remains the actual collider, so show both together in the wireframe overlay. Measure the transformed GLB bounds; do not guess dimensions, and preserve octane_rl as the RocketSim reference template for other configs/modes. Update every rl_arena vehicle placement and server/client default that selects the profile so both sides use skyline_rl. Keep wheel suspension queries separate and hold hub/force values constant for the first collider comparison. Then tune/verify powerslide from input receipt to handbrake blend, lateral slip, yaw, and heading with a creator-driven full-turn route; investigate wall transitions and sustained wall driving with every per-wheel contact loss reason visible and at least one real support wheel continuously, without a zero-contact magnet; marker request is tracked at issue-bb52a3604035 and uses a fixed inner circle plus an outer radius that shrinks with altitude. Run one behavior slice at a time and keep human driving acceptance separate from journal/scenario evidence. Postmortem remains deferred until the creator says the mode is good enough. Source paths: config/vehicles/octane_rl.json currently has collisionLength=1.20507 while visible shell has renderScale/rotation/offset overrides; it has uncommitted work from another session, so preserve it. Existing selected wall/powerslide rules and camera contracts remain authoritative unless explicitly superseded by spec review.
+
+## User context
+
+### 2026-12-11T05:31:11.600Z — rl-skyline-collider-powerslide-wall-ballmarker
+
+<!-- user-context:ctx-afd07e2a43ff -->
+Context: `ctx-afd07e2a43ff`
+Source reference: `generated:source-193f4b68b54d`
+
+> and there is a indicator like 2d projection onto 3d under the ball of where it is and how close it is to the groudn like just a cirlce under the ball all the time with a smaller circle in the middle and if its smaller = its higher in the air, if it sbigger = its closer to the ground

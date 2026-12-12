@@ -2512,3 +2512,106 @@ INFERENCE (labelled): the Nov health-rebase false-reconnect did not recur in the
 NEXT DISCRIMINATING CHECK (cold-handoff ready, owner unclaimed): claim lifecycle-first-failure-trace or reliability-cycle-matrix, then run ONE pinned FCS run on the then-current published generation using the in-game agent console (not dev-loop GUI launch): fresh join, agent.gui_button leave, rejoin same retained server, client close/reopen+reconnect. Required paired-journal predicates: gui_button scanned widget == clicked widget; after any network.hotswap.health_rebased, no health_lost/false reconnect within the following snapshot window; snapshot received/applied continuity with explicit max post-connect frame and an explicit startup-frame rule; if Payload leg is claimed, payload.cart-trace present. Persist measure-events frame/network extraction with --out before pruning and record proof with run_id, events.jsonl path, EXE build_id and game generation. Do not close cf9 or any task on the Dec9 TDM runs or on compile success.
 
 SYNC GAPS NOTED: brain_check.build_resource_gaps shows 3 new missing-measurement gaps for builds game-dll-20261209T061504827927Z-957c24, ...061038777201Z-bd385b, ...060900984167Z-3c161b (matched_prebuild baseline, host commit charge/limit, journal-aligned live metrics unavailable = unknown, never zero). A build-wait-reviewer message at 2026-12-09T06:19Z already asked for review of these 3 for issue-136d4553ff92; gap keys were absent from that issue's brief/timeline when checked, but to avoid duplicate appends this cf9 review does not re-file them - owner remains with that build-resource review.
+
+## Scheduled independent review
+
+### 2026-12-10T18:09:15.780Z — rl-playtest-intake-20261210
+
+A bounded independent review was queued as wake wake-0ae099328255 after 1922 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T18:28:13.233Z — repo-work-attribution
+
+A bounded independent review was queued as wake wake-56d740c85bb6 after 1927 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T18:54:17.237Z — shared-build-design
+
+A bounded independent review was queued as wake wake-79511bac2f38 after 1932 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T19:27:04.484Z — camera-reference-translation
+
+A bounded independent review was queued as wake wake-68868f079ca6 after 1936 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T21:04:47.446Z — trace-events-jsonl
+
+A bounded independent review was queued as wake wake-823a6f5229de after 1938 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T21:35:50.409Z — rocketgpu-reference-audit
+
+A bounded independent review was queued as wake wake-027a917ec982 after 1939 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T22:09:51.845Z — rocketgpu-reference-execution
+
+A bounded independent review was queued as wake wake-564dfa49bca9 after 1940 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-10T22:09:53.171Z — rocketgpu-reference-execution
+
+Observed: wake wake-564dfa49bca9 was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 58, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-564dfa49bca9.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-564dfa49bca9.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-10T22:27:08.749Z — octane-json-live-transform
+
+A bounded independent review was queued as wake wake-40fade9079ed after 1945 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T23:02:35.653Z — octane-live-render-transform
+
+A bounded independent review was queued as wake wake-c26c7c52c704 after 1950 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-10T23:59:29.711Z — rocketgpu-recording-inspect
+
+A bounded independent review was queued as wake wake-dd089195caf7 after 1951 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-11T00:34:58.234Z — octane-render-json-handoff
+
+A bounded independent review was queued as wake wake-2a5c96dd208d after 1952 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-11T01:05:27.396Z — octane-render-live-fix
+
+A bounded independent review was queued as wake wake-bb8f8e200a19 after 1954 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence-gap)
+
+### 2026-12-11T01:12:58.990Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+evidence-gap: Dec11 sweep — 212126 long TDM run: 9 post-startup >250ms hitches (max 3478ms), 13 snapshot gaps in 4 clusters, 3 chunk-timeouts, 2 server-stale, recovered with no reconnect; 005120 dust2 TDM: post-connect 350ms hitch; FCS GUI/console-button/Payload acceptance still unproven; measure-events is segment-blind on rotated runs: Independent bounded review (read-only) — issue-review-sweeper — 2026-12-11, wake-bb8f8e200a19. No source/config/build/stop/runtime mutation, close, or fix claim by this reviewer. 16th sweep (15 prior reviews; last 2026-12-09 id 1030).
+
+OBSERVED readiness/proof: readiness ready=true score 10/10 missing=[] invalid=[], state=in_review, owner unowned in brief, 12 tasks (8 open, 4 in_progress). Proof records exist only for client-window-health-status and payload-cart-transform-telemetry, both result=unproven, verified_utc empty, game_generation=0 (payload journal empty, event payload.cart-trace, run empty; client journal logs/2026-11-20/20261120_162116/run.json, predicate window_responding=false); other 10 tasks proof=none. Brief-cited Nov22 journals/run.json and Nov20 run.json no longer exist (pruned; Dec9 runs 20261209_063010/054858 now only .prune-* dirs). related_build still gen446 vs current published gen1197 (build/game/current.json; EXE 2026-12-10T19:09:50Z:7117261c...).
+
+OBSERVED newest relevant runs (Dec9-11 filter tdm/fcs/payload/dust2/horde matches only 4 runs; no FCS mode-45 and no Payload-mode run): (1) 20261209_212126 tdm networking validation/atdm, gen1138, EXE 2026-12-09T06:49:27Z:549b48b5..., manifest status online, client tmax 6415.85s (~107min, 8 segments, 562315 lines), server tmax 6424s. Client network.client.snapshot received=applied=6319 vs server snapshot.send/build=6336. One network.session.health Connecting->Connected reconnect_attempt=0 (t9.58), one network.hotswap.health_rebased generation_init old_last_heard 528ms (t10.11), session.health total=1 (no health_lost/false-reconnect event after rebase). BUT network.client.snapshot.gap=13 in 4 clusters (t69-72 tick3573 stuck; t921-924 tick54556; t2907 tick173129 last_heard_age 3486ms; t4478-4481 tick266957; observed_interval 1000ms, reason snapshot_starved) and client.snapshot.chunk-timeout=3 (t1848 tick110125, t2908 tick173144, t5286 tick315092; expected 2/received 1/1000ms). Server network.server.timeout.stale=2 (wall 2026-12-09T22:10:00.715Z silence 2516ms; 23:08:30.956Z silence 2508ms; slot_state=held, degraded). client.frame.hitch total_ms>250: 11 total, 9 at t>20 (2417ms t1396, 3478ms t2907.82, 524ms t4230, 301-506ms x6), all npc_count=0 focused=0; startup 6329ms t7.99 and 2115ms t10.11. Zero agent.gui_button and zero payload.cart-trace (client+server). (2) 20261211_005120 tdm npc elite/dust2cyberiav4, gen1195, EXE 2026-12-10T19:09:50Z:7117261c..., client 21.5s, received=applied=17 vs server send 21. One session.health Connecting->Connected t4.17 reconnect_attempt=0, one rebase generation_init old 280ms t4.45, no health_lost/reconnect/gap/chunk-timeout/gui_button/payload events. Hitches >250ms: 2836ms t3.91, 524ms t4.44, 407ms t4.97, 349.8ms t10.47 (post-connect, npc_count=0).
+
+CONTRARY EVIDENCE / UNCERTAINTY: Acceptance (repeated fresh FCS GUI join/reconnect, no >250ms stall, no false reconnect after clock rebase, snapshot recovery, scanned console button logs same widget) is not exercised by either run: profile-launched TDM validation, not FCS mode45 via in-game GUI console, no leave/rejoin/close-reopen leg, 005120 is 21s. Rebase-without-false-reconnect now n=4 generation_init cases (Dec9 short x2, 212126, 005120) is a weak contrary signal to the Nov repro, not proof of a fix. Literal >250ms reading fails both runs (above) unless startup/unfocused frames are excluded — brief acceptance defines no such exclusion (scope unknown, same ambiguity flagged 2026-12-09). 212126 gaps recovered without reconnect, but recovery latency beyond the >=3s reporting clusters was not extracted (unknown). Snapshot deltas (17 and 4) likely in-flight at stop (inference, not loss proof).
+
+INFERENCE (labelled): At 212126 t~2907, client hitch 3477.8ms, client gap last_heard_age 3486ms, and server stale silence 2516ms (wall within ~1s) are consistent with one client stall starving snapshots inbound and peer traffic outbound, then recovering without reconnect. Contrary: the 2417ms hitch at t1396 produced no extracted gap/stale event, so hitch->gap is not deterministic from these journals alone; no causal field links them.
+
+MEASUREMENT TRAP (observed): devscripts/measure-events.py reads only */events.jsonl (line 211); on rotated 212126 its frame preset reported frame_max max=211ms (tail segment only) while full-segment scan finds 6329/3478ms hitches and 6319 snapshots across 8 files. Do not cite measure-events numbers for rotated runs until fixed (process proposal appended to issue-91e3384b219b this sweep).
+
+NEXT DISCRIMINATING CHECK (cold-handoff ready, unclaimed): claim lifecycle-first-failure-trace or reliability-cycle-matrix; first record in-issue whether >250ms includes startup and focused=0 frames; then ONE pinned FCS run on the then-current generation via the in-game agent console (not dev-loop GUI): fresh join, agent.gui_button leave (scanned widget == clicked widget), rejoin retained server, client close/reopen + reconnect. Predicates in paired full-segment journals: no health_lost/false reconnect after any health_rebased; snapshot received/applied continuity with gap/chunk-timeout counts and max post-connect hitch; payload.cart-trace present if a Payload leg is claimed. Persist segment-aware extraction (counts + max hitch) with --out before pruning; record proof with run_id, journal path(s), EXE build_id, game generation. Do not close cf9 or any task on the TDM runs or on compile success.
+
+SYNC GAPS NOTED: brain_check.build_resource_gaps lists 3 new gaps — gen1195 game-dll-20261211T002421502537Z-5436f8 (1429.635s), gen1196 ...005554168380Z-94d90e (44.956s), gen1197 ...010154847145Z-20b4e3 (50.537s); matched_prebuild baseline / host commit charge-limit / journal-aligned live metrics unavailable = unknown, never zero. Checked absent from issue-136d4553ff92 brief; one grouped suggestion appended there and one broadcast ask sent linked to it this sweep (owner unowned, postmortem agent empty). Postmortems do contain coarse resource (gen1195 peak CPU 100%/min-free 106MB; gen1196 93.2%/3262MB; gen1197 88.9%/2581MB) — the named sub-measurements above remain unknown.

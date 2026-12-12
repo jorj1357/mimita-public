@@ -1,0 +1,33 @@
+## measurement identity
+
+- run: `20261210_185756`
+- game generation: `1191` (dll `ee7715a5b66c`)
+- mode/map/profile: `npc_waves_respawn_test` / `npcwavesv2` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-10\20261210_185756`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-10\20261210_185756\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_185756\client-02\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_185756\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-10\20261210_185756\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `impact.surface.sound` | 4 |
+| `gravity.present.received` | 2 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `gravity.present.received` | `count` | - | 2 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 2.000 |
+| `gravity.present.received` | `distance_m` | - | 2 | 0.238 | 0.238 | 0.238 | 0.238 | 0.238 | 0.477 |
+| `gravity.present.received` | `holder_id` | - | 2 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 2.000 |
+| `gravity.present.received` | `target_id` | - | 2 | 3.000 | 3.000 | 3.000 | 3.000 | 3.000 | 6.000 |
+| `gravity.present.received` | `target_kind` | - | 2 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 2.000 |
+| `impact.surface.sound` | `event_id` | - | 4 | 2.000 | 3.000 | 3.000 | 4.000 | 4.000 | 12.000 |
+| `impact.surface.sound` | `material_id` | - | 4 | 2226448744.000 | 2226448744.000 | 2226448744.000 | 2226448744.000 | 2226448744.000 | 8905794976.000 |
+| `impact.surface.sound` | `speed_mps` | - | 4 | 1.797 | 4.890 | 4.890 | 7.983 | 7.983 | 19.560 |
+| `impact.surface.sound` | `volume` | - | 4 | 0.200 | 0.260 | 0.260 | 0.319 | 0.319 | 1.039 |
+
