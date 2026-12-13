@@ -2277,6 +2277,7 @@ def build(args: argparse.Namespace) -> int:
 
     active_compile_processes: dict[int, subprocess.Popen] = {}
     active_compile_lock = threading.Lock()
+    stop_event = threading.Event()
 
     def terminate_compile_process(pid: int,
                                   process: subprocess.Popen) -> None:
@@ -2345,14 +2346,27 @@ def build(args: argparse.Namespace) -> int:
         "-MP",
         "-fpch-preprocess",
     ]
+    rocketsim_backend_enabled = any(
+        str(item.get("path") or "").replace("\\", "/") ==
+        "src/vehicles/rocketsim-backend.cpp" for item in sources)
+    rocketsim_include_dir = ROOT / "build" / "dependencies" / "rocketsim" / "include"
+    rocketsim_source_root = Path(
+        os.environ.get("MIMITA_ROCKETSIM_ROOT", r"C:\mimita-reference\rocketsim"))
+    dependency_include_dirs = (
+        [str(rocketsim_include_dir),
+         str(rocketsim_source_root / "src"),
+         str(rocketsim_source_root / "libsrc" / "bullet3-3.24")]
+        if rocketsim_backend_enabled else [])
     # The actual command reads headers from the frozen snapshot (relative to the
     # compile cwd), while the cache identity is computed from the historical
     # repository paths so an unchanged tree keeps its existing object cache.
     base_flags = [*common_flags,
                   *[f"-I{directory}" for directory in INCLUDE_DIRS],
+                  *[f"-I{directory}" for directory in dependency_include_dirs],
                   f"-I{glfw_inc}", *DEFINE_FLAGS]
     logical_flags = [*common_flags,
                      *[f"-I{ROOT / directory}" for directory in INCLUDE_DIRS],
+                     *[f"-I{directory}" for directory in dependency_include_dirs],
                      f"-I{glfw_inc}", *DEFINE_FLAGS]
     if args.pch:
         # Keep the repository PCH: only pch.h and its includes stay live; every
@@ -2377,6 +2391,8 @@ def build(args: argparse.Namespace) -> int:
     link_identity_parts = [
         *LINK_LIBS, "manifold-prebuilt", f"glfw={Path(glfw_lib_dir).as_posix()}",
         f"abi={ABI_VERSION}"]
+    if rocketsim_backend_enabled:
+        link_identity_parts.append("rocketsim-backend=enabled")
     if args.linker == "lld":
         link_identity_parts.append(f"linker=lld:{linker_stamp}")
     link_identity = hashlib.sha256(
@@ -2407,6 +2423,50 @@ def build(args: argparse.Namespace) -> int:
         f"status={worker_priority.get('status')} "
         f"effective_class={worker_priority.get('effective_class', 'unknown')}; "
         f"compiler_child_flags=0x{compiler_creationflags:x}")
+    rocketsim_dependency = None
+    if rocketsim_backend_enabled:
+        dependency_started = progress.subphase_start(
+            "dependency.rocketsim_static",
+            source="external/rocketsim pinned checkout",
+            compiler=str(cxx), requested_standard="c++17", jobs=jobs)
+        try:
+            from rocketsim_dependency import (
+                RocketSimDependencyError, ensure_rocketsim_library)
+            rocketsim_dependency = ensure_rocketsim_library(
+                repo_root=ROOT, compiler=cxx, jobs=jobs,
+                run_build_tool=run_build_tool, progress=progress)
+        except Exception as error:
+            elapsed = round(time.monotonic() - dependency_started, 3)
+            message = str(error)
+            progress.subphase_end(
+                "dependency.rocketsim_static", dependency_started,
+                outcome="failed", error=message, elapsed_seconds=elapsed)
+            progress.finish(
+                "rocketsim_dependency_failed", failed_phase="rocketsim_dependency",
+                error=message, phase="rocketsim_dependency_failed")
+            write_last_attempt("failed", "rocketsim_dependency", error=message,
+                               elapsed_seconds=elapsed,
+                               requested_revision="c2baacb8f4b441dd8505e63c2aeb5a1679b60b02")
+            emit_result({"status": "failed", "phase": "rocketsim_dependency",
+                         "error": message, "build_attempt_id": attempt_id,
+                         "revision": revision})
+            print(f"[GAME BUILD] RocketSim dependency failed: {message}",
+                  file=sys.stderr, flush=True)
+            return 2
+        progress.subphase_end(
+            "dependency.rocketsim_static", dependency_started,
+            outcome="cache_hit" if rocketsim_dependency["cache_hit"] else "built",
+            cache_key=rocketsim_dependency["cache_key"],
+            library_sha256=rocketsim_dependency["library_sha256"],
+            source_count=rocketsim_dependency["source_count"],
+            build_seconds=rocketsim_dependency["build_seconds"])
+        progress.data["dependency_artifacts"] = {
+            "rocketsim": rocketsim_dependency}
+        link_identity_parts.append(
+            f"rocketsim-sha256={rocketsim_dependency['library_sha256']}")
+        link_identity = hashlib.sha256(
+            "\n".join(link_identity_parts).encode("utf-8")).hexdigest()[:16]
+        progress.set(dependency_artifacts={"rocketsim": rocketsim_dependency})
     progress.worker_started_monotonic = worker_entry_started
     progress.data["worker_started_utc"] = worker_entry_utc
     progress.data["phase"] = "toolchain_setup"
@@ -2445,7 +2505,6 @@ def build(args: argparse.Namespace) -> int:
         objects.append(obj)
 
     ccache_prefix = [cache] if cache and os.path.isfile(cache) else []
-    stop_event = threading.Event()
     failures: list[dict] = []
 
     def normalized(path: str) -> str:
@@ -3362,6 +3421,8 @@ def build(args: argparse.Namespace) -> int:
     # link can be measured; this is not a cutover-safe render boundary and is
     # replaced by CAP_RENDER before cutover.
     vendor_objects: list[Path] = [identity_provider_object]
+    if rocketsim_dependency is not None:
+        vendor_objects.append(Path(rocketsim_dependency["library"]))
     vendor_dir = out_root / "vendor"
     vendor_dir.mkdir(parents=True, exist_ok=True)
     glad_source = SOURCE_ROOT / "src" / "glad.c"
@@ -3614,6 +3675,8 @@ def build(args: argparse.Namespace) -> int:
         "linker": args.linker,
         "linker_path": str(linker_path),
         "compiler_stamp": compiler_stamp,
+        "dependencies": ({"rocketsim": rocketsim_dependency}
+                         if rocketsim_dependency is not None else {}),
         "jobs": progress.data.get("jobs_peak", jobs),
         "jobs_initial": progress.data.get("jobs_initial", jobs),
         "jobs_final": progress.data.get("jobs_final", jobs),

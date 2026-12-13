@@ -788,7 +788,8 @@ bool disasterPrimitivesValidate(const DisasterDefinition& disaster,
                 primitive.type != "spawn_npc" &&
                 primitive.type != "contact_damage" &&
                 primitive.type != "fog" &&
-                primitive.type != "cleanup") {
+                primitive.type != "cleanup" &&
+                primitive.type != "luau_script") {
                 error = "unsupported primitive type \"" + primitive.type +
                         "\" in inline disaster \"" + disaster.id + "\"";
                 return false;

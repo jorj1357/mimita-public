@@ -7,6 +7,7 @@
 * Does NOT own avatar loading, procedural animation internals, or replay serialization.
 * Does NOT replace subsystem-owned physics, audio, combat, or effects APIs.
 */
+// Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 
 #include "player.h"
 #include "game/resident-state-module.h"
@@ -30,6 +31,7 @@
 #include "effects/hit-effects.h"
 #include "entities/animation-gait.h"
 #include "entities/player-avatar-animations.h"
+#include "physics/movement/crouch-capsule.h"
 #include "physics/config.h"
 
 
@@ -357,17 +359,13 @@ Capsule Player::getCapsule() const
     const float crouchScale = crouching
         ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
         : 1.0f;
-    float height = standHeight * crouchScale;
-    float half = height * 0.5f;
     glm::vec3 center = movementCapsule.position;
     if (glm::length(center - pos) > 0.0001f)
         center = pos;
-    // Crouch shrinks height while keeping the capsule bottom on the ground.
-    center.z -= (standHeight - height) * 0.5f;
-    c.a = center - glm::vec3(0,0,half - c.r);
-    c.b = center + glm::vec3(0,0,half - c.r);
-
-    return c;
+    const int anchorMode = crouching
+        ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
+    return makeCrouchAnchoredCapsule(
+        center, standHeight, c.r, crouchScale, anchorMode);
 }
 
 OBB Player::getOBB() const
@@ -377,9 +375,16 @@ OBB Player::getOBB() const
     const float crouchScale = crouching
         ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
         : 1.0f;
+    const float baseHeight = movementCapsule.height > 0.0f
+        ? movementCapsule.height : PLAYER_HEIGHT;
+    const float standHeight = baseHeight * s;
+    const float crouchedHeight = standHeight * crouchScale;
+    const int anchorMode = crouching
+        ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
     b.center = pos;
-    b.center.z -= PLAYER_HEIGHT * s * (1.0f - crouchScale) * 0.5f;
-    b.halfSize = glm::vec3(PLAYER_WIDTH,PLAYER_DEPTH,PLAYER_HEIGHT * crouchScale) * 0.5f * s;
+    b.center.z += crouchCapsuleCenterOffset(
+        standHeight, crouchedHeight, anchorMode);
+    b.halfSize = glm::vec3(PLAYER_WIDTH,PLAYER_DEPTH,baseHeight * crouchScale) * 0.5f * s;
     b.orientation = glm::rotate(glm::mat4(1.0f),
                                 glm::radians(-yaw),
                                 glm::vec3(0,0,1));

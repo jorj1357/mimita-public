@@ -1,0 +1,31 @@
+{
+  "schema_version": 2,
+  "id": "wasp_swarm",
+  "name": "Wasp Swarm",
+  "description": "Ten floating wasps hunt the closest survivor. Lua-driven force and contact damage.",
+  "duration_seconds": 30,
+  "tags": [
+    "luau",
+    "floating",
+    "npc",
+    "custom"
+  ],
+  "weight": 10,
+  "cooldown_rounds": 2,
+  "primitives": [
+    {
+      "type": "luau_script"
+    }
+  ],
+  "environment": {
+    "announce": "The wasps are here."
+  },
+  "reward": {
+    "survive_points": 100
+  },
+  "budget": {
+    "max_physical_bodies": 16,
+    "max_npcs": 0,
+    "max_particles": 1000
+  }
+}

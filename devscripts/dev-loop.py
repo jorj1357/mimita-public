@@ -4612,6 +4612,10 @@ class DevLoop:
             args.append("--no-discord-notification")
         if profile.get("duel", False):
             args.extend(["--duel", "--gamemode", str(profile.get("gamemode", "duel"))])
+        luau_project = str(profile.get("luau_project", "")).strip()
+        if luau_project:
+            args.extend(["--luau-project", luau_project])
+            args.extend(["--startup-command", f"luau_project {luau_project}"])
         args.extend(str(value) for value in self.launch_mode.get("server_args", []))
         return args
 
@@ -5338,6 +5342,9 @@ class DevLoop:
                 "MIMITA_BUILD_ID": build_id,
                 "MIMITA_RUN_METADATA": json.dumps(metadata, separators=(",", ":")),
             }
+            if self.profile.get("luau_project"):
+                common_env["MIMITA_LUAU_PROJECT"] = str(
+                    self.profile.get("luau_project"))
             if (self.profile.get("ice_force_relay", False) or
                     self.launch_mode.get("ice_force_relay", False)):
                 common_env["MIMITA_ICE_FORCE_RELAY"] = "1"

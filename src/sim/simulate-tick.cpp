@@ -7,6 +7,7 @@
 * Does NOT run the main loop, load maps, serialize replay files, or allocate servers.
 * Does NOT replace subsystem-owned update functions for NPC, combat, physics, or effects.
 */
+// Crouch anchor geometry owner: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 
 #include "sim/sim-context.h"
 #include "input/input-frame.h"
@@ -272,26 +273,54 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
             }
         }
 
+        // Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
         // One crouch policy for every actor: local input, seated pose, and the
         // replicated state flag all select the same animation and capsule scale.
         if (!sim.player->dead)
             sim.player->crouching = frame.crouchHeld;
         {
             static bool lastCrouch = false;
-            if (sim.player->crouching != lastCrouch) {
+            static int lastCrouchAnchorMode = 1;
+            const int anchorMode = sim.player->crouching
+                ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
+            if (sim.player->crouching != lastCrouch ||
+                anchorMode != lastCrouchAnchorMode) {
                 lastCrouch = sim.player->crouching;
+                lastCrouchAnchorMode = anchorMode;
                 const Capsule cap = sim.player->getCapsule();
-                const float standHeight = PLAYER_HEIGHT *
+                const float baseStandHeight =
+                    sim.player->movementCapsule.height > 0.0f
+                        ? sim.player->movementCapsule.height : PLAYER_HEIGHT;
+                const float standHeight = baseStandHeight *
                     std::max(sim.player->sizeScale, 0.001f);
+                glm::vec3 standingCenter = sim.player->movementCapsule.position;
+                if (glm::length(standingCenter - sim.player->pos) > 0.0001f)
+                    standingCenter = sim.player->pos;
+                const float bottom = std::min(cap.a.z, cap.b.z) - cap.r;
+                const float top = std::max(cap.a.z, cap.b.z) + cap.r;
+                const float centerZ = (cap.a.z + cap.b.z) * 0.5f;
+                const float expectedAnchorZ = anchorMode == 1
+                    ? standingCenter.z - standHeight * 0.5f
+                    : anchorMode == 2
+                        ? standingCenter.z
+                        : standingCenter.z + standHeight * 0.5f;
+                const float actualAnchorZ = anchorMode == 1 ? bottom
+                    : anchorMode == 2 ? centerZ : top;
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Physics, StructuredLevel::Important,
                     "crouch.capsule", sim.player->username,
-                    "crouch capsule height and bottom anchor",
+                    "crouch capsule anchor geometry",
                     static_cast<uint32_t>(sim.player->movementSimulationTick),
-                    {{"crouching", sim.player->crouching},
+                    {{"actor_id", mpContext.active ? mpContext.localPlayerId : 0u},
+                     {"authority", "client_local"},
+                     {"crouching", sim.player->crouching},
                      {"stand_height_m", standHeight},
                      {"capsule_height_m", (cap.b.z - cap.a.z) + cap.r * 2.0f},
-                     {"capsule_bottom_z", std::min(cap.a.z, cap.b.z) - cap.r},
+                     {"capsule_center_z", centerZ},
+                     {"capsule_bottom_z", bottom},
+                     {"capsule_top_z", top},
+                     {"anchor_mode", anchorMode},
+                     {"anchor_error_m", std::abs(actualAnchorZ - expectedAnchorZ)},
                      {"height_scale", animationRuntimeSettings().crouchHeightScale},
                      {"socket_lift_m", animationRuntimeSettings().crouchLegSocketLiftM}},
                     __FILE__, __LINE__, __FUNCTION__);
@@ -621,6 +650,8 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
         localActor.heightScale = sim.player->crouching
             ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
             : 1.0f;
+        localActor.crouchAnchorMode = sim.player->crouching
+            ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
         localActor.dead = sim.player->dead;
         localActor.staticCollider = localRagdollStatic;
         localActor.onGround = sim.player->ground.onGround;
@@ -644,6 +675,11 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
             actor.externalImpulse = npc.body.externalImpulse;
             actor.yaw = npc.body.yaw;
             actor.sizeScale = npc.body.sizeScale;
+            actor.heightScale = npc.body.crouching
+                ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
+                : 1.0f;
+            actor.crouchAnchorMode = npc.body.crouching
+                ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
             actor.dead = dead;
             actor.staticCollider = dead;
             actor.onGround = npc.body.ground.onGround;
@@ -672,6 +708,8 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
                 actor.heightScale = remote.crouching
                     ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
                     : 1.0f;
+                actor.crouchAnchorMode = remote.crouching
+                    ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
                 actor.dead = remote.dead;
                 actor.staticCollider = true;
                 actor.onGround = remote.ground.onGround;
@@ -694,6 +732,8 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
                 actor.heightScale = remote.crouching
                     ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
                     : 1.0f;
+                actor.crouchAnchorMode = remote.crouching
+                    ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
                 actor.dead = remote.dead;
                 actor.staticCollider = true;
                 actor.onGround = remote.ground.onGround;

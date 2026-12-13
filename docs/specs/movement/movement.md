@@ -47,6 +47,117 @@ Scope: Player-controlled movement, collision, touch resets, knockback interactio
   requirement. Acceptance is event-based: wall contact + repeated jump/dash/
   rocket events and net height gain, with no tunneling.
 
+## Crouch hitbox anchor modes
+
+### R-MOVE-CROUCH-ANCHOR-01 - Selected crouch anchor owns the actor's vertical hit shape
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | shared player/NPC crouch collision and jump-crouch traversal | `docs/specs/movement/movement.md`; shared anchored-capsule geometry, `Player::getCapsule`, `Player::getOBB`, actor-pair collision, and server projectile hit capsules | - | 2026-12-13 |
+
+Numbers: `crouchHeightScale` and `crouchHitboxAnchorMode` in
+`config/animations/settings.json`. Modes are integers 1..3. The selected anchor
+defaults to mode 3 (top anchored); users may select modes 1..3. The selected anchor
+error is at most `0.001 m` at the sampled simulation tick. `Pending:
+issue-ca8250fd4846` (event producers and runtime proof).
+
+Good events: `anim.settings.loaded` records `crouch_hitbox_anchor_mode`.
+`crouch.capsule` records actor, tick, authority, mode, center Z, bottom Z, top
+Z, and anchor error. `crouch.capsule` with `action=jump_launch` records jump
+kind and launch velocity; `action=jump_landed` records landing position and
+world contact. Client/server geometry samples agree within `0.001 m` for the
+same actor and tick. In a mode-3 run, a crouched jump lands on a measured ledge
+above the standing-leg obstruction with the same launch velocity as mode 1.
+
+Bad events: `crouch.capsule` with `anchor_error_m > 0.001` or a server/client
+pair whose actor/tick geometry differs by more than `0.001 m`; a mode-3 crouch
+jump launch velocity that differs from mode 1 under otherwise identical
+conditions; or a mode-3 trial blocked by the lower body extent on a ledge the
+raised boundary is intended to clear.
+
+Falsifier: the sampled top/bottom do not follow the selected anchor within
+`0.001 m`, a consumer uses a different mode at the same tick, mode 3 changes
+jump launch strength, or a controlled mode-3 jump+crouch trial cannot clear a
+ledge whose obstruction is the standing lower-body extent.
+
+Design:
+
+1. Mode 1 preserves today's behavior: shrink from the top and keep the bottom
+   fixed at its pre-crouch world height.
+2. Mode 2 shrinks equally from the top and bottom, keeping the vertical
+   midpoint fixed.
+3. Mode 3 shrinks from the bottom and keeps the top fixed, raising the lower
+   collision boundary.
+4. The same selected shape and sampled mode drive movement collision,
+   prediction/reconciliation, replicated hit volumes, and server damage
+   validation. Per-limb hit shapes must follow the same visible crouched pose;
+   the capsule fallback must use the same anchor.
+5. With jump and crouch held together in mode 3, the raised lower boundary is
+   used by the existing jump/contact/step-up path so the player can clear and
+   land on higher surfaces. This rule does not silently increase jump launch
+   velocity or change the general step-up limit; any such tuning requires an
+   explicit measured value and a separate reviewed decision.
+
+Mode 3 is the only mode where crouch+jump uses the raised lower collision
+boundary to clear ledges. The anchor change does not modify the configured jump
+impulse or resulting launch velocity. The collision geometry may change a
+collision-limited trajectory or apex; those are measured outcomes, not a
+promise that every jump path remains identical. The mode setting and crouch
+shape are sampled from the shared animation runtime settings and consumed by
+movement and hit-volume owners.
+
+Decision log:
+
+### 2026-12-13 — Draft three vertical crouch anchors
+
+Decision: Preserve the current bottom-anchored mode as mode 1; define centered
+shrink as mode 2 and top-anchored shrink as mode 3. In mode 3, jump+crouch raises
+the lower collision boundary to clear higher ledges, without changing jump
+launch strength or apex.
+
+Rationale: `Player::getCapsule()` and `Player::getOBB()` currently shrink by the
+shared crouch scale and shift down to keep the bottom fixed. The request adds
+two anchor choices and links raised legs to higher-surface traversal. Collision
+shape, rendered pose, and server hit validation have separate consumers, so a
+single sampled mode and cross-owner evidence are required before code changes.
+
+Evidence/context: `issue-ca8250fd4846`, user context `ctx-79f12f8e31ae`, and the
+user clarification recorded in the issue discussion: “raise hitbox boundary
+and keep jump strngth the same”; source inspection of `src/entities/player.cpp`,
+`src/sim/simulate-tick.cpp`, and `src/network/server-projectiles.cpp`.
+
+Agreed by: user (2026-12-13 clarification); code-owner review through runtime
+proof remains pending.
+
+### 2026-12-13 — Keep the jump-strength claim to launch velocity
+
+Decision: The crouch anchor change must not modify jump impulse or launch
+velocity. Do not require equal apex: the changed capsule can alter collision
+contacts and therefore the collision-limited path. Record apex as a runtime
+measurement when useful, but do not treat it as guaranteed equal.
+
+Rationale: The user asked to keep jump strength the same. Equal launch velocity
+directly verifies that requirement; equal apex would also depend on geometry,
+headroom, contact, and landing conditions.
+
+Evidence/context: The user's clarification “raise hitbox boundary and keep jump
+strngth the same”, `issue-ca8250fd4846`, and its runtime proof contract.
+
+### 2026-12-13 — Make raised crouch boundary the default
+
+Decision: Default `crouchHitboxAnchorMode` to mode 3 so crouching raises the
+lower hitbox boundary by default. Modes 1 and 2 remain selectable in the same
+runtime setting. The crouch change does not modify jump impulse or launch
+velocity; apex may vary where collision contacts differ.
+
+Rationale: The user's clarification explicitly requested a raised boundary and
+unchanged jump strength. Defaulting to mode 1 would preserve the old crouch
+boundary and fail to make the requested change visible without an extra config
+edit.
+
+Evidence/context: `issue-ca8250fd4846`, user context `ctx-79f12f8e31ae`, and the
+follow-up clarification: “raise hitbox boundary and keep jump strngth the same”.
+
 ## NPC technique numbers are not movement physics (2026-12-03)
 
 This file owns the physical movement rules and values. It does not own the

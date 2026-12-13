@@ -7,6 +7,7 @@
 * Does NOT run server authority, prediction history, replay serialization, or weapon logic.
 * Does NOT keep Ground Return in the active target movement path.
 */
+// Crouch anchor evidence: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 
 // #pragma message("COMPILING physics-mini.cpp")
 
@@ -20,6 +21,7 @@
 #include "perf/perf-spike.h"
 
 #include "entities/player.h"
+#include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
 #include "world/world.h"
 #include "physics/config.h"
@@ -431,6 +433,35 @@ static void physicsMainUpdate_Internal(
       applyMovementStateToPlayer(movementResult.state, p); }
     gPhysicsStageCost.movePostMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - movePostStart).count();
+
+    if (p.crouching && (p.jump.didGroundJump || p.jump.didAirJump))
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "crouch.capsule", p.username,
+            "crouch jump launch velocity sample",
+            static_cast<uint32_t>(p.movementSimulationTick),
+            {{"action", "jump_launch"},
+             {"crouching", true},
+             {"jump_kind", p.jump.didGroundJump ? "ground" : "air"},
+             {"position_z", p.pos.z},
+             {"anchor_mode", animationRuntimeSettings().crouchHitboxAnchorMode},
+             {"jump_launch_velocity_z_mps", p.vel.z}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    if (p.crouching && p.ground.didLand)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "crouch.capsule", p.username,
+            "crouch landing position sample",
+            static_cast<uint32_t>(p.movementSimulationTick),
+            {{"action", "jump_landed"}, {"crouching", true},
+             {"position_z", p.pos.z}, {"velocity_z_mps", p.vel.z},
+             {"anchor_mode", animationRuntimeSettings().crouchHitboxAnchorMode},
+             {"world_contact", p.ground.hasWorldContact}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
 
     // Sample raw collision-ground changes while a Melee fighter is crouching.
     // Keep the journal bounded while retaining the number of transitions

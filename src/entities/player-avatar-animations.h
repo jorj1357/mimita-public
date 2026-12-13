@@ -27,6 +27,8 @@ struct AnimationRuntimeSettings {
     int rootTranslationMode = 2;
     int animationAdvanceMode = 2;
     float crouchHeightScale = 0.5f;
+    // R-MOVE-CROUCH-ANCHOR-01: 1 bottom, 2 center, 3 top.
+    int crouchHitboxAnchorMode = 3;
     float crouchLegSocketLiftM = 0.35f;
     float crouchSocketBlendSeconds = 0.12f;
     bool renderPoseInterpolation = true;

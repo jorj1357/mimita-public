@@ -182,3 +182,209 @@ Message: `msg-498002084de2` (review)
 Subject: Review appended arm-detector and NPC-look evidence
 
 I appended an evidence note to issue-7c963343e9bf: the arm detectors anim.arm.oscillation/snap/target_stale are specified (animations.md line 1428) but absent from src; only the 1 Hz anim.pose.aim sample exists at src/entities/player-animation.cpp:2147 with armAimFollowResponseSeconds=0.08. Please review and agree on the smallest next check (implement the three edge detectors plus a test that fails when damping is disabled). Related NPC look issue-5c727cbc8fda has a separate owner trace map (facing-mode flips every 0.5-1.5 s at 270 deg/s in src/npc/npc-brain.cpp).
+
+## Agent suggestion
+
+### 2026-12-13T17:09:21.724Z — juggernaut-arm-aim-review
+
+Juggernaut-specific clarification from the latest user report: while the player walks in Juggernaut mode, the arms hang too low, requiring aim well above the intended target. Reuse the existing pose-aim and barrel-alignment tasks. Verify the active Juggernaut weapon/mode pose path; let final weapon aim dominate arm orientation while locomotion contributes only small secondary motion. Do not add a universal upward pitch offset. Prove with a pinned Juggernaut walk-and-aim run comparing camera target and final barrel direction, then visually confirm center-screen aiming hits the intended target. Existing issue tasks remain open and no pinned runtime proof exists.
+
+## Agent suggestion
+
+### 2026-12-13T17:23:35.304Z — juggernaut-arm-pose-fix
+
+Source trace, 2026-12-13: Juggernaut role juggernaut_mode_juggernaut forces monsternormal, uses the juggernaut_mode weapon set and starts with heavy_shotgun; juggernaut_arcade forces first-person perspective. monsternormal uses the imported mimita_sizing_6_walk clip and has no per-avatar procedural profile, so procedural aim defaults apply (nabled=true, bsoluteArms=true). The animation runtime computes cameraPoseWeight=0.99 and applies its absolute-arm correction only if imCfg.enabled && aimCfg.absoluteArms && selectedClipAllowsAim && hasAimData. The existing nim.pose.aim sample is inside a diagnostic-actor 1 Hz gate and does not log whether those gates passed. No live MiMITA process was present; recent run 20261213_171649 was a Juggernaut Duel server waiting for a human client, so it cannot prove the reported player's pose. Current source trace rules out 'simply increase arm aim weight' as an evidence-backed fix; next discriminating evidence is a pinned local Juggernaut player run with the arm gate inputs plus final camera-to-arm and camera-to-barrel errors. Existing code has no Juggernaut Lua animation-policy binding. Do not change transforms until the first incorrect stage is observed.
+
+## Agent suggestion
+
+### 2026-12-13T17:34:20.708Z — juggernaut-arm-proof-contract
+
+Proof contract proposal for Juggernaut walking arm aim (use existing R-camera-dominant upper-body pose rule and scenario evaluator; no new runner):
+
+Hypothesis: during armed Juggernaut walking, the shared aim layer is either skipped/incorrectly composed, or the final heavy-shotgun barrel is misaligned after the arm pose. A global pitch/weight tweak is not justified until the first failing stage is observed.
+
+Gate 0 — candidate baseline: pin the exact current executable/DLL and run identity. Measure client FPS and authoritative server tick rate in the same bounded Juggernaut workload before changing animation. Record mean/min/p95 and sample duration. Compare against existing 240 FPS client and 60 Hz server targets. If a target already fails on baseline, report FAIL/BLOCKED as pre-existing; keep collecting pose evidence, but do not claim the candidate preserved it. Repeat on the candidate with the same workload.
+
+Gate 1 — real runtime reproduction: on a pinned visible Juggernaut client, record actor, mode, weapon, fixed tick, accepted movement/aim input, selected clip and aim-layer eligibility, aim.enabled, absoluteArms, hasAimData, cameraPoseWeight, pre-blend arm-to-camera error, post-blend left/right arm-to-camera error, shoulder/neck local pivot deltas, final barrel-to-camera error, and authoritative hit outcome. Existing anim.pose.aim reports some angle fields but is diagnostic-actor/1 Hz gated and omits the arm gate values, so current journal coverage is INCOMPLETE. Do not interpret missing events as a pass.
+
+Experiment: after setup, perform standing aim (control), armed walk while holding aim, stop movement while keeping aim, then fire at a visible center-screen target. Use a unique scenario/actor/operation identity and experiment-scoped assertions. Setup records cannot satisfy predicates. Link input acceptance -> aim sample at same actor/tick -> fire request -> authoritative hit/miss using explicit IDs; use canonical event names from the weapon and animation owners, not inferred time proximity.
+
+Pass predicates:
+- Every arm-aim gate is true during the arm-aim sample.
+- Camera-facing residual after the 0.99 blend is <= 0.01 * pre-blend error + 0.25 degrees, per existing camera-dominant pose rule.
+- Aim correction changes shoulder/neck local pivot position by <= 0.001 m.
+- Center-screen shot direction and authoritative outcome agree with the accepted camera/weapon aim contract. No numeric barrel tolerance is specified by the current rule; first collect baseline/desired-run distribution and obtain human feel acceptance before freezing a numeric barrel threshold.
+- For oscillation, the animation spec targets zero anim.arm.oscillation in 10 s idle and walk, but the detector is not implemented. Until it exists, mark jitter verdict NOT TESTED; do not substitute small average angular error for zero oscillation.
+
+Fail predicates: a gate false; missing required sample after an accepted aim input; residual or pivot delta above its rule; causal chain missing/reordered or actor/operation IDs mismatched; a centered shot misses while the camera/weapon contract says it should hit; any oscillation event once detector is implemented. Persist expected, actual, units, tolerance, assertion ID, and matched record references.
+
+Gate 2 — negative controls / mutation: first mutate the evaluator fixtures to remove/reorder a required event, mismatch an actor/operation ID, move the only matching event into setup, and set angle just outside tolerance; each must fail the named assertion. These fixture checks validate the evaluator only. After runtime diagnostics exist, also make a controlled candidate mutation that disables the arm-aim layer (restore immediately afterward); the same Juggernaut runtime predicate must fail, and restored implementation must pass. Do not claim this behavior mutation from fixtures.
+
+Gate 3 — regression: rerun the pinned Juggernaut case plus existing animation/aim regressions and relevant client/server performance checks on the candidate. Report each PASS/FAIL/NOT TESTED separately. Human visual acceptance is separate and required for the low-arm/aim-feel claim.
+
+Current evidence/gaps: no live MiMITA process was present at last inspection; the available Juggernaut Duel server waited for a human client and had no player anim.pose.aim sample. Published artifact was stale with a pending batch. Therefore runtime result is NOT TESTED. Existing evaluator-focused tests passed for ordered sequence, mismatch/reorder, causal IDs, setup exclusion, and numeric tolerance; those are not game behavior proof. Next work is add bounded gate/final-barrel event fields at the existing animation/weapon owners, then run the exact pinned player scenario. No tuning or behavior completion is authorized by this proof proposal.
+
+## Agent suggestion
+
+### 2026-12-13T17:47:31.445Z — universal-proof-issue-contract
+
+Expanded animation proof-plan proposal: treat issue-7c963343e9bf as the shared animation quality issue, including local-player smoothness, NPC/remote animation jitter, and unnaturally fast arm rotation, with Juggernaut armed walking as a focused case. Translate “100% smooth all the time” into measured coverage: zero specified snap/oscillation/tick-pair violations in declared windows and actor workloads, plus separate human visual acceptance.
+
+Verified current owners from this checkout (line numbers can move and must be rechecked before code):
+- Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, const glm::vec3& camPos, bool movementPressed), src/entities/player-animation.cpp:349. dt is the update interval; camera vectors are its inputs. hasAimData is assigned in this function around line 442 when aim data is available.
+- Arm gate and cameraPoseWeight=0.99 are in the same function around lines 1754-1842. selectedClipAllowsAim comes from the active animation clip's AimLayer permission; absolute-arm aim requires aimCfg.enabled, aimCfg.absoluteArms, selectedClipAllowsAim, and hasAimData. Follow response is loaded from animationRuntimeSettings and config/animations/settings.json; normal response is currently 0.08 seconds and ADS has a separate setting. Log each gate and its source, clip and fixed tick.
+- anim.pose.aim is emitted by the same function around lines 2086-2197, only when animationTetherDiagnosticActor() equals this actor and not dead, at a one-second interval. It reports camera blend weight, per-arm response/step/target error/camera error and pivot deltas, but not all four aim gates. Its fields come from the procedural profile, settings, and ArmAimFollowState. Current absence for unselected actors is inconclusive.
+- Render interpolation consumes previous/current transforms and settings in src/entities/player-render.cpp:84-132. Network interpolation updates actor pose state in src/network/multiplayer-interpolation.cpp around lines 1462-1466; confirm the exact owning function and root/limb tick inputs before adding assertions.
+- docs/specs/animations/animations.md:1294-1354 specifies pose interpolation, step budget, tick-pair equality, disabled interpolation, snaps and stale previous pose. Lines 1356-1407 specify arm-follow samples and bad events for oscillation, snap, stale target. The rule calls for zero arm oscillation in 10-second idle and walk windows and zero pose snaps in a 10-minute idle/walk run. Some detectors are not implemented; instrumentation is a prerequisite, not a false pass.
+- The camera-dominant pose rule around lines 1480-1500 sets residual error <= 1% of pre-blend error + 0.25 degrees and joint-pivot delta <= 0.001 m. It does not establish barrel alignment or subjective smoothness.
+
+Scenario coverage: test local player idle/walk unarmed; local armed walk including Juggernaut heavy shotgun; NPC idle/walk/aim; remote-player idle/walk/aim. For each, cover steady camera, slow sweep, stop, reversal and a declared sharp-turn boundary. Record render FPS and simulation tick rate. Include a visible unscripted run; fixed paths prove only what they exercise.
+
+Expected causal trace per action: exact dev-loop input command/arguments -> input accepted with actor, sequence and tick -> animation sample for same actor/tick with clip, aim gates, target, response and applied pose -> render sample showing root and limbs use the same previous/current tick pair -> visible final pose/barrel observation. For a firing case continue through the weapon request and authoritative hit/miss, linked by the same shot/operation ID. Confirm canonical input and weapon event names and their exact producer functions before writing the scenario. Exclude setup with experiment cursor and correlate action IDs.
+
+Proposed stable assertions:
+- R-ANIM-POSE-TICKPAIR: for each actor sample, root_tick == pose_tick; any mismatch fails.
+- R-ANIM-NO-SNAP: every eligible per-frame step <= max(0.05 m, speed_mps * frame_dt_s * 2.0); count of anim.pose.snap == 0 in the specified 10-minute idle/walk window, excluding explicitly identified teleport/respawn/action boundaries.
+- R-ANIM-INTERPOLATION-LIVE: while moving and render FPS exceeds simulation tick rate, interpolation is enabled, previous transform exists, alpha advances monotonically and wraps once per fixed tick; no anim.pose.interpolation.disabled.
+- R-ANIM-ARM-NO-OSCILLATION: after detector implementation, zero anim.arm.oscillation in each 10-second idle and walk window for each covered actor.
+- R-ANIM-ARM-STEP: ordinary arm correction step <= max(5 degrees, camera_step_deg + shoulder_step_deg + 5 degrees); exceptions require an explicit boundary. This uses the existing detector budget, not a guessed global degrees-per-second cap. Report per-tick max and p95, not only a 1 Hz mean.
+- R-ANIM-AIM-ERROR: each camera-facing arm residual <= 1% * pre-blend error + 0.25 degrees; pivot delta <= 0.001 m.
+- R-ANIM-TARGET-FRESH: aim target uses current fixed-tick camera/body state; zero stale-target events while moving.
+- R-ANIM-JUGGERNAUT-BARREL: same actor's camera aim, final heavy-shotgun barrel, shot request and authoritative result form an ordered, ID-linked chain. Current rule sets no barrel-angle tolerance; measure it and center-screen outcome, then agree a number before freezing it. Human confirms normal center-screen aim does not require aiming too high.
+
+For actual controls, use the dev-loop's current parser for agent.move, agent.aim and fire/hold; record command accepted and gameplay owner accepted. Submission alone is not proof.
+
+Mutations: remove/reorder required events; mismatch actor/tick/shot IDs; move the only event into setup; set angular error just outside tolerance; inject an invalid large sentinel such as 999 into an evaluator fixture; each corresponding assertion must fail. Separately, in a controlled candidate, disable aim or interpolation and require the game-level assertion to fail, restore and show it pass. For numeric config, exercise schema-defined lower/upper bounds and invalid values below/above; do not invent bounds. Evaluator mutation is not runtime behavior mutation.
+
+Gate sequence: pin baseline and measure client FPS/server tick on named workload; run animation baseline; implement only after current event sources and missing detectors are mapped; run same candidate scenarios, animation regressions and relevant performance gates; perform mutations and restore; finish with human visual review. Report exact commands/args, event source function and field provenance, journal/run/build IDs, actual vs expected, sample sizes, assertions, regression outputs and first divergence. If a mutation fails to break its assertion, that check is untrusted and issue remains open. Cross-link issue-1510df0047db for pose jitter. The previous Juggernaut inspection had no live player run and stale published artifact, so behavior remains NOT TESTED. First implementation slice is bounded gate/tick/barrel observability and specified missing detectors; do not tune damping or rig rotations until evidence shows the first failing owner. This proposal does not change behavior.
+
+## User context
+
+### 2026-12-13T18:09:01.094Z — animation-cold-issue-review
+
+<!-- user-context:ctx-a1724bc6767c -->
+Context: `ctx-a1724bc6767c`
+Source reference: `workmode:2026-12-13:animation-cold-agent-goal`
+
+> can u tell me like 
+> all specific events and code and lines an dfunctions that u are gona do and assert tests and their mutations and regresiont ests 
+> how we maek all that  clear as possible  so its unliekly as possible that it fails or nto beahving as intended like  code exmaples
+
+## Agent suggestion
+
+### 2026-12-13T18:10:40.012Z — animation-cold-issue-review
+
+Cold-start issue completion contract (2026-12-13): the issue is the parent goal, not a claim that one code change fixes all animation. The parent has separate child tasks: animation-owner-evidence-map -> animation-pose-diagnostics -> (pose-aim-build-runtime-proof, physical-barrel-screen-target-alignment, animation-local-npc-remote-smoothness) -> animation-proof-regressions -> animation-human-acceptance. Child tasks are intentionally unowned for claimable handoff. Each task has its own acceptance and method in the issue tracker; claim only the next unblocked task. The previous two proof proposals in this issue are the source/event/assertion detail, and the spec links and exact source owners are listed there.
+
+For a cold agent, read this issue's prompt brief, then cold timeline and linked animations spec/regression. Start with animation-owner-evidence-map. Do not start by retuning arms or deleting interpolation: first inspect a matching live process, exact executable/generation/run/mode/map/actor/journal, trace whether this is local prediction, NPC pose, or remote interpolation, and reproduce the first visible discontinuity. The issue accepts no claim of a universal never-jitters fix from one actor or one scenario.
+
+Definition of done for the parent: all children have verified proof records on the same final source/build identity; each requirement has expected/actual values, units, assertion ID, matched events and journal refs; animation diagnostics prove their own required sample coverage; positive and negative evaluator fixtures pass; controlled game mutation causes the corresponding runtime assertion to fail and restoration passes; all listed animation regressions and the named 240-FPS/60-Hz workload gates pass or have explicit reasoned status; Gate 2 human visual review accepts local walk/aim, idle feet, NPC/remote smoothness and centered weapon aim; final changelog validates. Any stale/missing proof or untested actor class leaves the parent open and identifies the next check.
+
+Cold-start limitation: the compact issue prompt currently lists tasks but does not include each task's acceptance/method. A cold agent must read issue task records or the cold brief as well. The universal workflow issue tracks the prompt improvement so a do-issue payload can eventually include parent goals, child dependency graph, task acceptance/method, evidence/attempts, current blocker and one next step in one self-contained payload. One-pass completion is a goal, not something evidence can guarantee; the packet's job is to prevent repeating known work and expose missing proof before implementation.
+
+## Agent suggestion
+
+### 2026-12-13T18:20:25.861Z — tiered-cold-readiness-contract
+
+Tier classification and cold-readiness status for issue-7c963343e9bf (2026-12-13): DEEP. It covers distinct local-player prediction, NPC animation, remote interpolation, arm IK/aim, idle foot planting and physical weapon alignment; the user explicitly requests broad smoothness and strong proof.
+
+Cold-start readiness: the issue now has the verbatim report/context, current source/spec map, prior failed attempts, seven unowned child tasks with acceptance and method, recorded dependency order and a clear first task (animation-owner-evidence-map). An agent can begin investigation from issue/task records without chat. The compact issue brief --prompt still omits task methods/dependencies, so prompt-only cold-start readiness is FALSE until the generic workflow issue improves that brief. Implementation readiness is FALSE: current run/artifact is not a valid live reproduction, detector/event gaps remain, and first incorrect owner is not proven.
+
+Keep scope bounded by evidence. “No jitter ever” becomes zero specified snap/oscillation violations for the covered actor classes and declared windows, plus human visual acceptance; it does not claim unseen maps, actors, or workloads. Animation investigation must identify whether local predicted pose, NPC update, remote root interpolation, limb sampling, or weapon attachment first diverges. Do not begin global damping or interpolation tuning before that separation.
+
+For this DEEP issue, use the staged child tasks already recorded: source map/baseline -> diagnostics -> local pose/aim, physical barrel, and local/NPC/remote fixes -> mutation/regression -> human acceptance. Gate 1 must report each actor class and regression separately; missing signals remain NOT TESTED. Parent completion requires every applicable child proof to match the final source/build/run and the user's Gate 2 acceptance. The task graph and readiness status may be refined as evidence arrives; do not require the same workload for small unrelated issues.
+
+## User context
+
+### 2026-12-13T18:27:28.791Z — animation-regression-scope
+
+<!-- user-context:ctx-ad1d590377a7 -->
+Context: `ctx-ad1d590377a7`
+Source reference: `workmode:2026-12-13:animation-regression-umbrella`
+
+> does this issue also cover like overall animtaion and jittering of the whole game  and if given to an agent it means no more jittering and smooth aiming and stuff  no jittering for any actor  human or npc  
+> and smooth visuasl whole time  i want to get it to be that
+> 
+> and also add much more to the regrsion tests and accumualted knowledge, once we figuer sometihng out, we should not have to re figure it out, e.g. animaitions were good, made edits to animations, they became choppier, and i just have left it, need to amek ti so in future like whatever feature we want to do  has a auto regrsion checker to not have it regress
+
+## Agent suggestion
+
+### 2026-12-13T18:28:56.590Z — animation-regression-scope
+
+Scope clarification from the user's latest request: issue-7c963343e9bf should be the Deep parent for the reported animation quality work across supported human and NPC actors, not only Juggernaut. Target includes local self-predicted human pose, remote human replicas, local and replicated NPCs, head/arms/legs, idle plants, weapon aim and attachments. The user specifically wants no visible unintended snapping/jitter and smooth aim; mace/chainsaw are user-reported positive controls that appeared smooth while character motion did not. Keep this label as user observation until a pinned comparative run verifies it.
+
+No finite scenario can prove every possible pose, map, machine, latency and frame schedule is perfect forever. Make the promise precise: zero specified snap/oscillation/tick-pair violations for every supported actor path in the declared regression matrix and workload, plus visual Gate 2 acceptance; add a matrix row whenever a new actor or presentation path ships. “All actors” means all supported actor classes/path combinations in the checked-in matrix, not just one local player. Keep issue-1510df0047db as the existing client/server interpolation investigation and docs/regressions/animations/pose-jitter-REG-2026-11-30.md as historical evidence; neither record proves the fix.
+
+Current regression coverage gap found: docs/regressions/animations/ contains only pose-jitter-REG-2026-11-30.md; no animation README/index or animation-specific scenario JSON was found in devscripts/scenarios. The existing pose-jitter record says open and asks for anim.pose.* events; docs/specs/animations/animations.md names required pose/arm events, but source search found no emitters for anim.pose.interpolation.sampled, anim.pose.step.check, anim.pose.tick_pair, anim.pose.snap, anim.arm.oscillation, anim.arm.snap, or anim.arm.target_stale. Therefore today's animation regression tests do not yet protect all actors, and an empty bad-event search cannot pass until valid samples/readiness are also asserted.
+
+The new issue tasks animation-actor-coverage-suite and animation-knowledge-regression-lock extend the existing chain: source map -> diagnostics -> actor/weapon matrix -> behavior slices -> mutation/regression/knowledge -> human acceptance. Require the test matrix to run for every animation-owner candidate; unrelated feature candidates need only their shared gates and mapped affected suite, not all animation tests. Each accepted animation behavior gets a stable scenario/assertion ID and a pinned reference run/measurement report; every later change to an owning path replays those checks. A failure blocks that candidate and links to the original issue. Preserve old baselines and attempt history; change an accepted expectation only with an appended reviewed reason, before/after evidence, and successful mutation sensitivity. Do not claim the auto-selection/execute/block/reopen hook exists until it is implemented and demonstrated.
+
+Cold implementation status remains false until current pinned runtime reproduces the first divergent stage and the required detectors/sample events exist. Until then the issue is an evidence and regression-plan parent, not a guarantee that handing it to an agent means zero jitter is already proved.
+
+## User context
+
+### 2026-12-13T18:33:58.227Z — animation-gate1-audit
+
+<!-- user-context:ctx-920644821496 -->
+Context: `ctx-920644821496`
+Source reference: `workmode:2026-12-13:animation-gate1-super-strong`
+
+> how do we make the issue stronger  ? canu explainwhat it has and whats missing  to get the gate 1 super strong workflow for this pass if we want to do that
+
+## Agent suggestion
+
+### 2026-12-13T18:35:00.785Z — animation-gate1-audit
+
+Gate 1 strength audit and execution checklist (2026-12-13). Keep Gate 1 as a proof gate, not a claim of human feel; Gate 2 remains your visible acceptance.
+
+What the issue already has:
+- A broad intended outcome and reproduction, linked animation spec, prior attempts, source/owner hypotheses, and ordered unowned tasks for source map, diagnostics, actor coverage, behavior fixes, mutation/regression, and human review.
+- The animation spec already supplies measured contracts: pose step <= max(0.05 m, speed * frame_dt * 2); zero pose snaps in its declared 10-minute idle/walk window; zero arm oscillations in 10-second idle and walk windows; arm-step limit max(5 deg, camera_step + shoulder_step + 5 deg); camera aim residual <= 1% of pre-blend error + 0.25 deg; aim pivot translation <= 0.001 m; root and limb tick pair must match.
+- The existing scenario evaluator supports stable assertion IDs, event order, captured IDs, causal links, setup/experiment scoping, numeric assertions, and expected/actual journal references.
+- Existing related scenarios are useful but do not prove animation smoothness: npc_final_pose_soak_v1.json asserts NPC pose containment and collision-stall absence; arm_ragdoll_probe_v1.json proves the mace arm-ragdoll action/motor activates. Neither measures normal walking arm jitter, local prediction snaps, remote pose tick pairing, or smooth aim.
+- The existing pose-jitter regression record is open investigation history, not a passing animation test suite.
+
+Current Gate 1 blockers:
+- evidence-watch list returned processes=[] in this activation.
+- dev-loop status says latest published build is stale (published generation 20 vs source generation 89) and build_status=pending. Do not use that artifact as evidence for current source.
+- Source search currently finds anim.pose.aim emitted in src/entities/player-animation.cpp around line 2163, but it is gated to the selected diagnostic actor and one-hertz sampling and omits aim-gate booleans. src/entities/player-render.cpp emits actor.pose.interpolation only on the large >8 m rejection path, not as healthy per-frame interpolation evidence.
+- The specified good/bad events anim.pose.interpolation.sampled, anim.pose.step.check, anim.pose.tick_pair, anim.pose.snap, anim.pose.tick_pair_mismatch, anim.pose.previous_stale, anim.arm.follow.sampled, anim.arm.oscillation, anim.arm.snap, and anim.arm.target_stale were not found as source emitters. Their absence cannot count as zero violations.
+- No pinned baseline on current source, runtime symptom reproduction, complete client/server causal chain, mutation-sensitive gameplay assertion, or relevant 240-FPS/60-Hz comparison is attached. A previous 20-test evaluator suite run proves evaluator predicates only, not game animation.
+Thus Gate 1 status now: BLOCKED / NOT TESTED. The first unblocked work is source map and runtime/baseline discovery, followed by diagnostics; no pose tuning yet.
+
+Gate 1 run order:
+0. Pin exact source SHA, EXE SHA, DLL generation, mode/map, profile, client/server PIDs, run ID and journal paths. Confirm dev-loop artifact matches source; stale/pending means no candidate behavior claim.
+1. Baseline current behavior before edits: use a visible ordinary game reproduction and a controlled experiment. Measure client FPS and server ticks on the named workload against 240 FPS / 60 Hz; record duration, mean, min, p95, and per-sample journal. A pre-existing failure remains FAIL/BASELINE, not hidden; retain the pose investigation separately.
+2. Run the same baseline scenarios for local self-predicted human, remote human replica, locally updated NPC, and replicated NPC. Each row covers idle, walk, aim, stop, reversal and declared spawn/teleport/action boundary. Include Juggernaut heavy-shotgun walk/aim; record mace/chainsaw only as measured positive controls, since smoothness is currently a user report.
+3. Add spec-owned, bounded per-actor evidence before a behavior change. At Player::updateProceduralAnimation (src/entities/player-animation.cpp:349; gates around 1754-1842; existing sample around 2086-2197) record actor/class, clip, simulation tick, aim.enabled, absoluteArms, selectedClipAllowsAim, hasAimData, target, response, per-tick arm step/error and pivot delta. At playerRenderPartTransform (src/entities/player-render.cpp:78-136) record alpha, hasPrevious, previous/current part transforms and rejection reason. At remote buildReceiveTimeRender (src/network/multiplayer-interpolation.cpp around line 123, tick selection/alpha around 283-293), capture older/newer server tick, render alpha and actor identity. Confirm exact call sites for local/NPC/remote before editing.
+4. Drive the normal accepted input path through dev-loop: exact agent.move / agent.aim / fire or recorded human inputs. Record dispatch, input accepted, applied fixed tick, animation sample, render sample and authoritative shot result. Use same actor ID plus action/shot ID and tick links. If the current command queue cannot overlap move and aim, use a real visible input recording/run; sequential actions are not a walking-and-aiming proof.
+5. Evaluate only experiment-scoped records after setup cursor. Require sample coverage/readiness for each actor row before asserting zero bad events; bad-event absence with no valid samples is FAIL/NOT TESTED, never PASS.
+6. Repeat identical workload on the candidate, then run every registered animation regression and named 240-FPS/60-Hz gate. Save generated assertion report and a durable measurement report. Build pass, scenario pass, runtime proof, and human visual review are separate results.
+
+Required assertion IDs / predicates:
+- R-POSE-COVERAGE: enough valid samples for each actor/mode/action row; require sample IDs and detector-enabled evidence. Missing sample fails.
+- R-POSE-TICKPAIR: every sample root_tick == pose_tick; zero tick_pair_mismatch.
+- R-POSE-STEP: every eligible step_m <= max(0.05, speed_mps * frame_dt_s * 2); zero anim.pose.snap outside explicit boundaries.
+- R-INTERPOLATION: when render FPS > 60 and actor moves, interpolation is enabled, previous pose exists, alpha is in [0,1] and monotonic/wraps once per fixed tick; zero interpolation.disabled or previous_stale.
+- R-ARM-OSCILLATION: zero arm reversals event in each spec 10-second idle and walk window per declared actor.
+- R-ARM-STEP: every ordinary per-tick step <= max(5 deg, camera_step + shoulder_step + 5 deg), with explicit boundary IDs; report max and p95, never only 1-Hz average.
+- R-AIM-RESIDUAL: each arm residual <= 0.01 * pre_blend_error_deg + 0.25 deg; each aim pivot delta <= 0.001 m. Current evaluator lacks a field-to-field formula predicate, so add it to the existing evaluator or otherwise prove the formula independently and persist raw operands/expected/actual; do not hide the math in an unverified flag.
+- R-AIM-GATES: all four aim gates true in the same actor/tick sample while armed walking; absence of the sample fails R-POSE-COVERAGE.
+- R-JUGGERNAUT-BARREL: correlate camera target, final barrel forward, fire request and authoritative hit/miss by actor/shot ID. Current animation rule has no barrel-angle threshold; record the distribution and get visual/aim-target acceptance before adopting a numeric tolerance.
+- R-IDLE-PLANT: no ground-target alternation while stationary on the declared flat surface; use existing foot events and define a numeric threshold from the accepted baseline/spec before coding.
+
+Example supported assertion using an existing emitted field:
+{"id":"R-AIM-PIVOT-L","type":"event_field_all_at_most","event":"anim.pose.aim","field":"left_arm_pivot_delta_m","value":0.001,"scope":"experiment"}
+This single assertion alone is insufficient because anim.pose.aim is gated; pair it with required-sample coverage and actor/tick scope.
+
+Mutation table:
+- Evaluator fixture: missing/reordered event, wrong actor/tick/shot ID, setup-only matching event, angle at exact boundary and just outside, no valid samples. Expected: corresponding stable assertion fails and records actual/expected/tolerance/source refs.
+- Numeric relation fixture: residual at computed limit passes; limit + epsilon fails; negative or extreme sentinel fails only when domain/range contract says so. Preserve the exact numeric values.
+- Controlled game mutation in an isolated candidate: disable arm aim gate or interpolation, prove the same runtime assertion fails, restore, rebuild/pin, and pass. Fixture mutation alone is not gameplay proof.
+
+Regression/history lock:
+- Before any fix, retain baseline artifact/run/journals and a persisted metric report.
+- For every attempt append hypothesis, source/function/line, exact diff, build/run/generation, expected vs actual, failed/successful result, first divergence, lesson and next check. Do not overwrite prior failed attempts.
+- Convert each human-accepted behavior into a stable scenario/assertion and add it to the animation suite. Every later animation-owner candidate reruns the suite; a failure blocks the candidate and links the original issue/regression.
+- Gate 1 passes only if every required actor row is covered, every assertion passes on the final pinned candidate, evaluator and behavior mutations fail as designed before restore, relevant regressions and performance results pass, and no required row is NOT TESTED. Gate 2 visual acceptance is still required before issue closure.
+Do not claim automatic suite dispatch, candidate blocking or reopen-on-regression until those mechanisms are implemented and demonstrated.

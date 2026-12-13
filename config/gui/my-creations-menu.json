@@ -38,6 +38,47 @@
       "textColor": [1, 1, 1, 1],
       "backgroundColor": [0.12, 0.15, 0.2, 1.0]
     },
+    "renameLabel": {
+      "type": "text",
+      "x": 560, "y": 660, "width": 180, "height": 36,
+      "text": "PROJECT NAME",
+      "fontSize": 0.28,
+      "textColor": [0.7, 0.8, 0.9, 1.0]
+    },
+    "renameInput": {
+      "type": "text_input",
+      "x": 750, "y": 660, "width": 420, "height": 44,
+      "text": "",
+      "binding": "creator.rename_name",
+      "placeholder": "project title",
+      "maxLength": 60,
+      "fontSize": 0.3,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.12, 0.15, 0.2, 1.0]
+    },
+    "renameButton": {
+      "type": "button",
+      "x": 1180, "y": 660, "width": 120, "height": 44,
+      "text": "RENAME",
+      "fontSize": 0.26,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.45, 0.35, 0.65, 1.0]
+    },
+    "openFolderButton": {
+      "type": "button",
+      "x": 1310, "y": 660, "width": 140, "height": 44,
+      "text": "OPEN FOLDER",
+      "fontSize": 0.22,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.2, 0.45, 0.55, 1.0]
+    },
+    "detailsText": {
+      "type": "text",
+      "x": 560, "y": 710, "width": 900, "height": 64,
+      "text": "",
+      "fontSize": 0.24,
+      "textColor": [0.65, 0.78, 0.9, 1.0]
+    },
     "editButton": {
       "type": "button",
       "x": 620, "y": 790, "width": 300, "height": 64,

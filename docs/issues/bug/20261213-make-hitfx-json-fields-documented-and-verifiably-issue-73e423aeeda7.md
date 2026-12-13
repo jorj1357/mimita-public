@@ -178,3 +178,14 @@ Second bounded approval ask for the hitfx integration train. The first approval 
 ### 2026-12-13T01:35:02.843Z — hitfx-impact-disable
 
 2026-12-13 implementation update: Added impactTick.enabled to the loader/config and set it false in the existing modified hitfx.json with comments describing when the effect appears, what it controls, and units. Config-driven effect spawns now tag replay events and emit trace-gated hitfx.impact_tick.decision records for spawned/suppressed decisions; replay suppresses only tagged events when disabled. Direct explicit impact ticks used by explosion/disaster/UI callers do not inherit the enable gate. Effects spec now contains R-HITFX-IMPACT-TICK-01 and a general field-to-schema-to-reader-to-runtime-consumer rule. Static validation: git diff --check passed; spec-lint.py --changed reports 9 pre-existing errors in docs/specs/dev-loop/dashboard.md and launch-feedback.md, with no error for this effects rule. Build request uild-request-dd3c33ec8a9c is approved and train 	rain-b9de4cd2d73e is sealed, but no build attempt exists: dev-loop.py --request train-build returned [DEV CONTROL] unable to contact daemon before build start, both before and after recovery. No runtime proof claimed. Current dev-loop state includes an unrelated active run id 20261213_004247_01 but server/client evidence is inconsistent; preserve its journal. Waiting on root control endpoint recovery; then retry only the approved sealed train.
+
+## Attempt
+
+### 2026-12-13T16:26:46.088Z — survive-luau-loop
+
+Source: build (build-request-dd3c33ec8a9c:superseded)
+Hypothesis: build build-request-dd3c33ec8a9c reached superseded
+Result: blocked
+Build: build-request-dd3c33ec8a9c generation=0
+Run: 
+Next: read the build postmortem and fix the first cause

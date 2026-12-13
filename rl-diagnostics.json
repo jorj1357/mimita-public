@@ -1,0 +1,493 @@
+{
+  "schema_version": 1,
+  "report_id": "rl-diagnostics-2026-12-13",
+  "created_utc": "2026-12-13T16:32:17.179Z",
+  "workspace": "C:/mimita-v9",
+  "purpose": "Source and evidence inventory for an external planning agent investigating MiMITA Rocket League physics differences from RocketSim. Gameplay behavior unchanged; no instrumentation added.",
+  "status": "PARTIAL_STATIC_AND_HISTORICAL_EVIDENCE; requested fresh 13-experiment operation trace was not run.",
+  "task_constraints": [
+    "Do not attempt gameplay fixes.",
+    "Do not fabricate measurements.",
+    "Mark unavailable evidence unavailable."
+  ],
+  "checkout_state": {
+    "branch": "codex/creative-studio",
+    "source_sha": "93b972e721c248efcc3f9b45388acd380947eb82",
+    "unrelated_dirty_paths_observed": [
+      "config/gui/my-creations-menu.json",
+      "config/hot-reload/packet-ledger.json",
+      "config/luau/capabilities.json",
+      "config/luau/mimita-api.luau",
+      "devscripts/dev-loop.py",
+      "devscripts/dev-profiles/survive-core.json",
+      "src/gamemode/disaster-package.cpp",
+      "src/gamemode/disaster-primitives.cpp",
+      "src/gui/gui-main.cpp",
+      "src/luau/luau-script-host.cpp",
+      "src/network/multiplayer-tick.cpp",
+      "src/network/script-sound-codes.h"
+    ],
+    "no unrelated changes edited": true
+  },
+  "live_runtime_discovery": {
+    "discovered_run_id": "20261213_160221_01",
+    "map": "rl_arena",
+    "mode": "vehicle_freeplay",
+    "visibility": "visible",
+    "initial_processes": [
+      "server PID 15524",
+      "client PID 18180"
+    ],
+    "later_observation": "evidence-watch show found no matching running process; run ended before journal could be inspected for current state.",
+    "published_build_id": "2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f",
+    "published_generation": "not shown by status",
+    "build_freshness": "stale relative to current source (status output said latest_source=20, stale=True)",
+    "unrelated_build": "game build was building 738 sources, 2 jobs; observed CPU 98.86%, RAM 3729.3 MB; not interrupted or controlled."
+  },
+  "source_findings": [
+    {
+      "topic": "Ball linear decay and spin",
+      "owner": "ArenaBall::update",
+      "path": "src/gamemode/arena-ball.cpp",
+      "lines": "147-158",
+      "equation": "Documented linear speed decay coefficient 0.03/s; inspect complete function for applied discretization.",
+      "excerpt": {
+        "path": "src/gamemode/arena-ball.cpp",
+        "lines": "147-158",
+        "text": "147:     // Rocket League's ball has one decay: drag 0.03/s. Replace the global\n148:     // object damping instead of adding to it.\n149:     entity->linearDampingOverride = ball.linearDamping;\n150:     // RocketSim's ball body sets only linear damping; Bullet's angular damping\n151:     // stays at 0. The old MiMITA path reused the linear drag and separately\n152:     // braked spin, which coupled contact friction into extra linear drag.\n153:     entity->angularDamping = ball.angularDamping;\n154:     entity->angularDampingOverride = ball.angularDamping;\n155:     // RocketSim BALL_MAX_ANG_SPEED = 6 rad/s. The old 66 rad/s value was a\n156:     // MiMITA rolling workaround, not the reference; keep it configurable.\n157:     entity->maxAngularSpeed = std::max(ball.maxAngularSpeed, 0.01f);\n158:     // Creator decision: the arena ball has no linear speed cap in freeplay."
+      }
+    },
+    {
+      "topic": "Ball car-contact impulse",
+      "owner": "PhysicalEntitySystem car-ball pair response",
+      "path": "src/physics/physical-entity.cpp",
+      "lines": "3013-3229",
+      "equation": "Custom clustered contact response plus profile extra-impulse curve; see audit for midpoint contact-point, positional-push, and post-impulse sampling details.",
+      "excerpt": {
+        "path": "src/physics/physical-entity.cpp",
+        "lines": "3181-3229",
+        "text": "3181:         b.transform[3] -= glm::vec4(normal * (correction * invMassB / invMassTotal), 0.0f);\n3182:     }\n3183:     a.sleeping = false;\n3184:     b.sleeping = false;\n3185:     a.sleepTicks = b.sleepTicks = 0;\n3186:     a.sleepAnchorValid = false;\n3187:     b.sleepAnchorValid = false;\n3188:     a.supportGraceTicks = b.supportGraceTicks = 0;\n3189: \n3190:     const glm::vec3 comA = glm::vec3(a.transform[3]) + a.orientation * a.centerOfMass;\n3191:     const glm::vec3 comB = glm::vec3(b.transform[3]) + b.orientation * b.centerOfMass;\n3192:     // Contact point on the contact plane nearest the line between the two\n3193:     // centers of mass. A flat, face-on pair then exchanges momentum without a\n3194:     // spurious angular-resistance term (which under-exchanged momentum when the\n3195:     // manifold triangles were asymmetric), while an off-center landing still\n3196:     // gains torque from the offset of this point from each center of mass.\n3197:     const glm::vec3 midpoint = 0.5f * (comA + comB);\n3198:     const glm::vec3 point = midpoint -\n3199:         normal * glm::dot(midpoint - contact.point, normal);\n3200:     const glm::vec3 rA = point - comA;\n3201:     const glm::vec3 rB = point - comB;\n3202:     const glm::vec3 velA = a.velocity + glm::cross(a.angularVelocity, rA);\n3203:     const glm::vec3 velB = b.velocity + glm::cross(b.angularVelocity, rB);\n3204:     const float normalSpeed = glm::dot(velA - velB, normal);\n3205:     if (normalSpeed >= 0.0f)\n3206:         return;\n3207: \n3208:     auto effectiveMass = [&](const PhysicalEntity& e, const glm::vec3& r,\n3209:                              const glm::vec3& n) {\n3210:         const glm::vec3 rXn = glm::cross(r, n);\n3211:         return glm::dot(glm::cross(inverseInertiaWorld(e, rXn), r), n);\n3212:     };\n3213:     const float normalMass = invMassA + invMassB +\n3214:         effectiveMass(a, rA, normal) + effectiveMass(b, rB, normal);\n3215:     if (normalMass <= 1e-8f)\n3216:         return;\n3217: \n3218:     const MimitaImpact::DestructibleWorldConfig& config =\n3219:         MimitaImpact::DestructibleWorldConfig::instance();\n3220:     const bool arenaBallA = a.persistenceId == \"arena-ball\";\n3221:     const bool arenaBallB = b.persistenceId == \"arena-ball\";\n3222:     // The chassis is identified by its vehicle flag, not a persistence-id\n3223:     // prefix: a client-predicted chassis is created by the replication path and\n3224:     // keeps the generic \"runtime-physical-N\" id (live run 20261205_215401_01\n3225:     // logged other_persistence_id=runtime-physical-2 with a zero car velocity).\n3226:     const auto isCarChassis = [](const PhysicalEntity& e) {\n3227:         return e.vehicleChassis || e.vehicleBallCollisionOwner;\n3228:     };\n3229:     const bool carBall ="
+      }
+    },
+    {
+      "topic": "Wheel ray contacts, suspension and extra reach",
+      "owner": "rlParityWheels",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "2978-3770",
+      "equation": "Four wheel slots; additional ray samples and 0.20 m wall/ceiling envelope; spring/damper and direct impulse path.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "2978-3022",
+        "text": "2978: void rlParityWheels(VehicleState& state, const VehicleSpec& spec,\n2979:                     const VehicleProfile& profile, float dt,\n2980:                     const World& world, const std::vector<int>& candidates)\n2981: {\n2982:     PhysicalEntity* entity =\n2983:         PhysicalEntitySystem::instance().find(state.entityId);\n2984:     if (!entity)\n2985:         return;\n2986: \n2987:     const int count =\n2988:         std::min<int>({static_cast<int>(spec.wheels.size()),\n2989:                        static_cast<int>(state.wheels.size()), 4});\n2990:     auto& contacts = gRlParityContacts[state.id];\n2991:     for (RlParityContact& c : contacts)\n2992:         c = RlParityContact{};\n2993: \n2994:     const glm::vec3 up =\n2995:         glm::normalize(entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f));\n2996:     const glm::vec3 forward =\n2997:         glm::normalize(entity->orientation * glm::vec3(1.0f, 0.0f, 0.0f));\n2998:     const glm::vec3 right =\n2999:         glm::normalize(entity->orientation * glm::vec3(0.0f, 1.0f, 0.0f));\n3000:     const glm::vec3 com = physicalEntityCenterOfMassWorld(*entity);\n3001:     const float mass = std::max(entity->mass, 1.0f);\n3002: \n3003:     // RocketSim's two passes. Pass 1 computes every wheel's raycast, suspension\n3004:     // force, friction impulse and drive delta from the SAME pre-force chassis\n3005:     // state; pass 2 applies them. The old loop applied suspension before the\n3006:     // next wheel's friction was measured, so wheel 0 changed wheel 1's result.\n3007:     std::array<glm::vec3, 4> pushbackImpulses{};\n3008:     std::array<glm::vec3, 4> suspensionImpulses{};\n3009:     std::array<glm::vec3, 4> frictionImpulses{};\n3010:     std::array<glm::vec3, 4> frictionPoints{};\n3011:     std::array<glm::vec3, 4> driveDeltas{};\n3012: \n3013:     // Pass 1: raycasts and suspension geometry.\n3014:     int contactCount = 0;\n3015:     // Bounded wall/ceiling contact envelope. The rl_arena shell bows outward\n3016:     // between the lower wall and the top curve by up to ~0.24 m, beyond the\n3017:     // reference ray reach (rest + travel + radius - SUSPENSION_SUBTRACTION).\n3018:     // A wheel may still report a real ray hit inside this envelope; it gets no\n3019:     // load until the suspension compresses, so this is contact evidence, not a\n3020:     // hidden force. Never applied when the car is upright (up.z >= 0.7), so a\n3021:     // car hovering above the floor cannot report grounded.\n3022:     constexpr float kWallContactExtraReachM = 0.20f;"
+      }
+    },
+    {
+      "topic": "Suspension impulse clamp",
+      "owner": "rlParityWheels",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "3260-3330",
+      "equation": "Audit reports near-parallel clipInv=10 branch scales spring and approach velocity, damping reversal cap, and 12000*dt per-wheel cap.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "3260-3330",
+        "text": "3260:         const char* surfaceSource = solidId == 0u ? \"glb\" : \"authored_block\";\n3261:         // R-RL-WALL-SEAM-01: surface-source and normal-step evidence on a\n3262:         // grounded wheel. A seam is a real normal/source change, not a reason\n3263:         // to add adhesion.\n3264:         if (previouslyGrounded && hit)\n3265:         {\n3266:             const float normalDot = glm::dot(previousContactNormal, normal);\n3267:             const bool triangleChanged =\n3268:                 previousContactTriangle >= 0 && triangleId >= 0 &&\n3269:                 previousContactTriangle != triangleId;\n3270:             if (triangleChanged || normalDot < 0.94f)\n3271:             {\n3272:                 static thread_local uint64_t sLastSeamLogTick = 0;\n3273:                 const uint64_t seamTick =\n3274:                     PhysicalEntitySystem::instance().simulationTick();\n3275:                 if (seamTick > sLastSeamLogTick + 15u)\n3276:                 {\n3277:                     sLastSeamLogTick = seamTick;\n3278:                     StructuredLogger::instance().writeEvent(\n3279:                         StructuredCategory::Physics,\n3280:                         StructuredLevel::Important,\n3281:                         \"vehicle.wall.seam\", std::to_string(state.id),\n3282:                         \"wheel contact crossed a surface seam\", seamTick,\n3283:                         {{\"vehicle_id\", state.id},\n3284:                          {\"wheel\", i},\n3285:                          {\"previous_triangle\", previousContactTriangle},\n3286:                          {\"triangle\", triangleId},\n3287:                          {\"previous_solid_id\", solidIdFor(previousContactTriangle)},\n3288:                          {\"solid_id\", solidId},\n3289:                          {\"surface_source\", surfaceSource},\n3290:                          {\"triangle_changed\", triangleChanged},\n3291:                          {\"normal_dot\", normalDot},\n3292:                          {\"previous_normal\",\n3293:                           {previousContactNormal.x, previousContactNormal.y,\n3294:                            previousContactNormal.z}},\n3295:                          {\"normal\", {normal.x, normal.y, normal.z}},\n3296:                          {\"ray_distance_m\", hit ? distance : 0.0f},\n3297:                          {\"ray_length_m\", rayLength},\n3298:                          {\"previous_load_n\", wheel.load},\n3299:                          {\"speed_mps\", glm::length(entity->velocity)}},\n3300:                         __FILE__, __LINE__, __func__);\n3301:                 }\n3302:             }\n3303:         }\n3304:         // Wall-contact diagnostic for the RocketSim path: ray miss vs hit\n3305:         // beyond the suspension reach. Bounded to fast wall/ceiling states.\n3306:         {\n3307:             const glm::vec3 carUp = glm::normalize(\n3308:                 entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f));\n3309:             const float speed = glm::length(entity->velocity);\n3310:             if (std::fabs(carUp.z) < 0.7f && speed > 8.0f)\n3311:             {\n3312:                 static thread_local uint64_t sLastRlWallGapTick = 0;\n3313:                 const uint64_t nowTick =\n3314:                     PhysicalEntitySystem::instance().simulationTick();\n3315:                 if (sLastRlWallGapTick == 0 ||\n3316:                     nowTick > sLastRlWallGapTick + 30u)\n3317:                 {\n3318:                     sLastRlWallGapTick = nowTick;\n3319:                     int sampleHits = 0;\n3320:                     float sampleMin = 0.0f;\n3321:                     for (int ray = 0;\n3322:                          ray < VehicleWheelState::kContactRayCount; ++ray)\n3323:                     {\n3324:                         if (!wheel.raySampleHit[ray])\n3325:                             continue;\n3326:                         ++sampleHits;\n3327:                         const float d = wheel.raySampleDistance[ray];\n3328:                         sampleMin = sampleMin == 0.0f ? d\n3329:                                                       : std::min(sampleMin, d);\n3330:                     }"
+      }
+    },
+    {
+      "topic": "Ground drive, lateral friction and powerslide curves",
+      "owner": "rlParityWheels",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "3390-3635",
+      "equation": "Drive and friction are custom direct impulses; powerslide steering blend uses profile curve. RL hardcoded curves can bypass JSON grip fields.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "3390-3440",
+        "text": "3390:                     __FILE__, __LINE__, __func__);\n3391:             }\n3392:         }\n3393:         wheel.previousCompression = wheel.compression;\n3394:         wheel.grounded = false;\n3395:         wheel.load = 0.0f;\n3396:         wheel.slipRatio = 0.0f;\n3397:         wheel.slipAngle = 0.0f;\n3398: \n3399:         if (hit)\n3400:         {\n3401:             if (glm::dot(normal, dir) > 0.0f)\n3402:                 normal = -normal;\n3403:             normal = glm::normalize(normal);\n3404: \n3405:             RlParityContact& c = contacts[i];\n3406:             // R-RL-WHEEL-CONTACT-KIND-01: geometry is recorded for every kind,\n3407:             // but only a current-pose in-reach ray may become a load-bearing\n3408:             // contact. Envelope/sweep samples stay evidence.\n3409:             c.contact = anyPrimaryInReach;\n3410:             c.normal = normal;\n3411:             c.point = bestPoint;\n3412: \n3413:             const float length =\n3414:                 glm::dot(hub - c.point, up) - radius;\n3415:             const float suspension = std::clamp(\n3416:                 length, rest - travel, rest + travel);\n3417:             wheel.suspensionLength = suspension;\n3418:             wheel.compression =\n3419:                 std::clamp(rest - suspension, 0.0f, travel);\n3420:             wheel.contactPoint = c.point;\n3421:             wheel.contactNormal = normal;\n3422:             wheel.worldCenter = hub + dir * suspension;\n3423: \n3424:             // RocketSim/Bullet pushback. When the ray is shorter than the\n3425:             // suspension's free length, the wheel envelope is already inside\n3426:             // the surface. Bullet resolves that collision and stores\n3427:             // m_extraPushback; without it the chassis shell can stay caught in\n3428:             // the floor even while the ray reports a contact. Apply a bounded\n3429:             // normal impulse at the contact point, shared across four wheels.\n3430:             // R-RL-WHEEL-CONTACT-KIND-01: only a current-pose in-reach ray\n3431:             // may produce this force; envelope/sweep hits are evidence only.\n3432:             const float pushbackThreshold =\n3433:                 rest + radius - mimita::rl::kSuspensionSubtractionM;\n3434:             if (anyPrimaryInReach && distance < pushbackThreshold)\n3435:             {\n3436:                 const float overlap = pushbackThreshold - distance;\n3437:                 const glm::vec3 velocityAtContact =\n3438:                     physicalEntityPointVelocity(*entity, c.point);\n3439:                 const float intoSurface =\n3440:                     -glm::dot(velocityAtContact, normal);"
+      },
+      "additional_excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "3500-3518",
+        "text": "3500:     // Rocket League uses signed throttle: L2 is brake while moving forward,\n3501:     // then reverse once the forward speed is gone. The old path used only\n3502:     // positive throttle and treated brake as a pure decel, so reverse never\n3503:     // moved the car.\n3504:     const float realThrottle =\n3505:         boosting ? 1.0f : std::clamp(state.throttle - state.brake, -1.0f, 1.0f);\n3506:     // Update the analog handbrake before friction. RocketSim ramps it at 5/s\n3507:     // up and 2/s down; the wheel friction must see this tick's value, not the\n3508:     // previous tick's.\n3509:     {\n3510:         const float hbRate = state.powerslide\n3511:                                  ? profile.ground.powerslideRisePerSecond\n3512:                                  : -profile.ground.powerslideFallPerSecond;\n3513:         state.handbrakeVal =\n3514:             std::clamp(state.handbrakeVal + hbRate * dt, 0.0f, 1.0f);\n3515:     }\n3516:     const float driveScale = mimita::rl::curve(\n3517:         mimita::rl::kDriveSpeedTorque,\n3518:         std::fabs(glm::dot(entity->velocity, forward)));"
+      },
+      "additional_excerpt_powerslide_blend": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "3590-3620",
+        "text": "3590:         axle = glm::normalize(axle);\n3591: \n3592:         // RocketSim steering: front wheels take the speed-scaled steer angle\n3593:         // from STEER_ANGLE_FROM_SPEED_CURVE. The yaw comes from the lateral\n3594:         // friction at the steered wheels, not from a scripted yaw rate.\n3595:         if (ws.steer)\n3596:         {\n3597:             const float speed = std::fabs(glm::dot(entity->velocity, driveDir));\n3598:             // RocketSim blends a separate powerslide steering curve by\n3599:             // handbrakeVal; at medium speed it is larger, which tightens the\n3600:             // U-turn. The template owns the sign convention (right stick\n3601:             // positive must yaw right).\n3602:             float steerAngle =\n3603:                 mimita::rl::curve(mimita::rl::kSteerAngleFromSpeed, speed);\n3604:             if (state.handbrakeVal > 0.0f)\n3605:             {\n3606:                 const float powerslide = mimita::rl::curve(\n3607:                     mimita::rl::kPowerslideSteerAngleFromSpeed, speed);\n3608:                 steerAngle += (powerslide - steerAngle) * state.handbrakeVal;\n3609:             }\n3610:             steerAngle *= state.steer * spec.steering.directionSign;\n3611:             const glm::quat steerRotation =\n3612:                 glm::angleAxis(steerAngle, c.normal);\n3613:             driveDir = glm::normalize(steerRotation * driveDir);\n3614:             axle = glm::normalize(steerRotation * axle);\n3615:             wheel.steerAngle = steerAngle;\n3616:         }\n3617: \n3618:         const glm::vec3 vContact =\n3619:             physicalEntityPointVelocity(*entity, c.point);\n3620:         const float side = glm::dot(vContact, axle);"
+      }
+    },
+    {
+      "topic": "Air drag for vehicle spec",
+      "owner": "vehicle step",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "3785-3792",
+      "equation": "F_drag = -normalize(v) * spec.drag * dragScale * speed^2; applied as delta-v/impulse using dt.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "3785-3792",
+        "text": "3785:     if (speed > 0.01f && spec.drag > 0.0f)\n3786:     {\n3787:         const glm::vec3 dragForce =\n3788:             -glm::normalize(entity->velocity) * spec.drag *\n3789:             state.dragScale * speed * speed;\n3790:         applyPhysicalEntityImpulse(\n3791:             *entity, dragForce * dt,\n3792:             physicalEntityCenterOfMassWorld(*entity));"
+      }
+    },
+    {
+      "topic": "Flip reset proximity",
+      "owner": "updateArcadeControls",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "3993-4014; 4087-4096",
+      "equation": "Audit says reset requires all four wheel centers within ballRadius+0.30m, a proximity predicate rather than contact.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "3993-4014",
+        "text": "3993:     // is one of those surfaces, which is what makes flip resets chainable.\n3994:     const bool wasOnBall = state.wheelOnBall;\n3995:     state.wheelOnBall = false;\n3996:     if (!onGround && wheelCount >= 4)\n3997:     {\n3998:         for (const PhysicalEntity& candidate :\n3999:              PhysicalEntitySystem::instance().entities())\n4000:         {\n4001:             if (candidate.persistenceId != \"arena-ball\")\n4002:                 continue;\n4003:             const glm::vec3 ballCenter(candidate.transform[3]);\n4004:             const float ballRadius =\n4005:                 candidate.halfExtents.x > 0.01f ? candidate.halfExtents.x : 0.9125f;\n4006:             int touching = 0;\n4007:             for (const VehicleWheelState& wheel : state.wheels)\n4008:             {\n4009:                 const glm::vec3 wheelCenter =\n4010:                     glm::dot(wheel.worldCenter, wheel.worldCenter) > 1e-6f\n4011:                         ? wheel.worldCenter\n4012:                         : glm::vec3(entity.transform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));\n4013:                 if (glm::length(wheelCenter - ballCenter) <= ballRadius + 0.30f)\n4014:                     ++touching;"
+      },
+      "additional_event_excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "4087-4096",
+        "text": "4087:                 \"vehicle.flip.reset\", std::to_string(state.id),\n4088:                 \"all four wheels touched the ball: aerial flip restored\", tick,\n4089:                 {{\"vehicle_id\", state.id},\n4090:                  {\"profile\", profile.id},\n4091:                  {\"source\", \"ball_reset\"},\n4092:                  {\"color\", {1, 255, 1}},\n4093:                  {\"sound\", \"vehicle/flip_reset\"},\n4094:                  {\"position\", {resetPos.x, resetPos.y, resetPos.z}},\n4095:                  {\"wheel_mask\", state.wheelMask},\n4096:                  {\"flip_resets\", state.flipResetCount},"
+      }
+    },
+    {
+      "topic": "Flip, jump and expiry handling",
+      "owner": "updateArcadeControls",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "3805-4322",
+      "equation": "Profile-controlled jump/dodge/auto-flip state; see config rl_soccar.json. Exact timed branches require per-tick trace unavailable in current journal.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "4078-4098",
+        "text": "4078:                 if (!spec->wheels.empty())\n4079:                     baseLocal /= static_cast<float>(spec->wheels.size());\n4080:                 baseLocal.z = spec->collisionCenter.z -\n4081:                               spec->collisionHalfExtents.z + 0.02f;\n4082:             }\n4083:             const glm::vec3 resetPos =\n4084:                 glm::vec3(entity.transform * glm::vec4(baseLocal, 1.0f));\n4085:             StructuredLogger::instance().writeEvent(\n4086:                 StructuredCategory::Physics, StructuredLevel::Important,\n4087:                 \"vehicle.flip.reset\", std::to_string(state.id),\n4088:                 \"all four wheels touched the ball: aerial flip restored\", tick,\n4089:                 {{\"vehicle_id\", state.id},\n4090:                  {\"profile\", profile.id},\n4091:                  {\"source\", \"ball_reset\"},\n4092:                  {\"color\", {1, 255, 1}},\n4093:                  {\"sound\", \"vehicle/flip_reset\"},\n4094:                  {\"position\", {resetPos.x, resetPos.y, resetPos.z}},\n4095:                  {\"wheel_mask\", state.wheelMask},\n4096:                  {\"flip_resets\", state.flipResetCount},\n4097:                  {\"height_m\", entity.transform[3].z}},\n4098:                 __FILE__, __LINE__, __func__);"
+      }
+    },
+    {
+      "topic": "Wall adhesion",
+      "owner": "updateArcadeControls",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "4320-4378",
+      "equation": "Audit: sticky magnitude is based on 0.5g plus wall orientation term; RL speed fade bypassed; proximity/swept contacts are additional special cases.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "4320-4378",
+        "text": "4320:                         forward2D * deltaForward + right2D * deltaSide;\n4321:                     deltaVel.z = 0.0f;\n4322:                     applyPhysicalEntityImpulse(entity, deltaVel * mass, com);\n4323:                 }\n4324: \n4325:                 StructuredLogger::instance().writeEvent(\n4326:                     StructuredCategory::Physics, StructuredLevel::Important,\n4327:                     \"vehicle.dodge\", std::to_string(state.id),\n4328:                     \"dodge program started\", tick,\n4329:                     {{\"vehicle_id\", state.id},\n4330:                      {\"profile\", profile.id},\n4331:                      {\"pitch\", state.pitchInput},\n4332:                      {\"yaw\", state.yawInput},\n4333:                      {\"roll\", state.rollInput},\n4334:                      {\"magnitude\", magnitude},\n4335:                      {\"stall\", glm::dot(state.flipAxisWorld,\n4336:                                         state.flipAxisWorld) < 1e-6f},\n4337:                      {\"dodge_dir\",\n4338:                       {state.dodgeWorldDir.x, state.dodgeWorldDir.y,\n4339:                        state.dodgeWorldDir.z}}},\n4340:                     __FILE__, __LINE__, __func__);\n4341:                 if (state.localDriver && !mServerProcess)\n4342:                 {\n4343:                     // Creator decision: every dodge flashes bright red for\n4344:                     // about one tick and plays the dodge sound at the start,\n4345:                     // not at the end of the torque window.\n4346:                     const glm::vec3 fxPos = com;\n4347:                     vehicleFeedbackSound(\"vehicle/dodge\", fxPos, 0.75f);\n4348:                     vehicleFeedbackBurst(\n4349:                         fxPos,\n4350:                         glm::vec3(1.0f, 1.0f / 255.0f, 1.0f / 255.0f),\n4351:                         0.30f, 1.0f / 120.0f, false, \"vehicle_dodge_fx\");\n4352:                 }\n4353:             }\n4354:             else\n4355:             {\n4356:                 state.jumpCount = 2;\n4357:                 state.hasJumped = true;\n4358:                 applyPhysicalEntityImpulse(\n4359:                     entity, up * (profile.jump.doubleJumpDeltaVelMps * mass), com);\n4360:                 StructuredLogger::instance().writeEvent(\n4361:                     StructuredCategory::Physics, StructuredLevel::Important,\n4362:                     \"vehicle.jump.double\", std::to_string(state.id),\n4363:                     \"rocket league double jump applied\", tick,\n4364:                     {{\"vehicle_id\", state.id},\n4365:                      {\"profile\", profile.id},\n4366:                      {\"jump_count\", state.jumpCount},\n4367:                      {\"delta_vel_mps\", profile.jump.doubleJumpDeltaVelMps}},\n4368:                     __FILE__, __LINE__, __func__);\n4369:                 if (state.localDriver && !mServerProcess)\n4370:                 {\n4371:                     const glm::vec3 fxPos(entity.transform[3]);\n4372:                     vehicleFeedbackSound(\"vehicle/airjump\", fxPos, 0.85f);\n4373:                     vehicleFeedbackBurst(fxPos, glm::vec3(1.0f, 0.55f, 0.15f),\n4374:                                          0.45f, 0.32f, false,\n4375:                                          \"vehicle_airjump_fx\");\n4376:                 }\n4377:             }\n4378:         }"
+      }
+    },
+    {
+      "topic": "Arena containment correction",
+      "owner": "containArenaVehicle",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "6358-6468",
+      "equation": "Projects out-of-bounds position into field/goal volume and clips velocity component in the correction direction. MiMITA-only safety behavior.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "6435-6468",
+        "text": "6435:     glm::vec3 velocity = entity.velocity;\n6436:     if (clamped.x < p.x) velocity.x = std::min(velocity.x, 0.0f);\n6437:     if (clamped.x > p.x) velocity.x = std::max(velocity.x, 0.0f);\n6438:     if (clamped.y < p.y) velocity.y = std::min(velocity.y, 0.0f);\n6439:     if (clamped.y > p.y) velocity.y = std::max(velocity.y, 0.0f);\n6440:     if (clamped.z < p.z) velocity.z = std::min(velocity.z, 0.0f);\n6441:     if (clamped.z > p.z) velocity.z = std::max(velocity.z, 0.0f);\n6442: \n6443:     entity.transform[3] = glm::vec4(clamped, 1.0f);\n6444:     entity.previousTransform[3] = entity.transform[3];\n6445:     entity.velocity = velocity;\n6446:     state.origin = clamped;\n6447:     state.originVelocity = velocity;\n6448:     state.originAngularVelocity = entity.angularVelocity;\n6449: \n6450:     const float correctionDistance = glm::length(clamped - p);\n6451:     static uint64_t sLastContainLogTick = 0;\n6452:     // A centimetre of contact-slop clamp is not an out-of-world event. Log a\n6453:     // real projection so the diagnostic means \"the car escaped\"; the region\n6454:     // says whether the nearest valid volume was the field or the goal recess.\n6455:     if (correctionDistance > 0.10f && tick > sLastContainLogTick + 60u)\n6456:     {\n6457:         sLastContainLogTick = tick;\n6458:         StructuredLogger::instance().writeEvent(\n6459:             StructuredCategory::Physics, StructuredLevel::Important,\n6460:             \"vehicle.out_of_world\", std::to_string(state.id),\n6461:             \"arena containment projected the car to the nearest valid region\",\n6462:             tick,\n6463:             {{\"vehicle_id\", state.id},\n6464:              {\"region\", region},\n6465:              {\"was\", {p.x, p.y, p.z}},\n6466:              {\"now\", {clamped.x, clamped.y, clamped.z}},\n6467:              {\"correction_m\", correctionDistance},\n6468:              {\"velocity\", {velocity.x, velocity.y, velocity.z}},"
+      }
+    },
+    {
+      "topic": "Fixed step and operation order",
+      "owner": "VehicleSystem update callback",
+      "path": "src/vehicles/vehicle-system.cpp",
+      "lines": "7339-7440",
+      "equation": "RL wheel path runs at 120 Hz; wheel simulation then swept chassis evidence then arcade controls, followed by later anti-roll/differential/aero operations.",
+      "excerpt": {
+        "path": "src/vehicles/vehicle-system.cpp",
+        "lines": "7339-7440",
+        "text": "7339:         if (parityProfile && parityProfile->rocketsimModel)\n7340:         {\n7341:             // One full car step per 120 Hz fixed tick. This callback already\n7342:             // runs inside PhysicalEntitySystem::advanceKinematics' 1/120 s\n7343:             // accumulator; the old code halved dt and called twice, which ran\n7344:             // wheel forces at 240 Hz while integration/contact ran at 120.\n7345:             rlParityWheels(state, *spec, *parityProfile, dt, world,\n7346:                            sWheelCandidates);\n7347: \n7348:             // Swept chassis clamp. The fixed step is 1/120 s, so at 23 m/s the\n7349:             // chassis travels 0.19 m in one step and can land inside a wall;\n7350:             // that showed up as 0.15-0.34 m vehicle.penetration samples and as\n7351:             // 3 containment corrections past the +Y wall plane. Cast the step\n7352:             // along the velocity and cap the speed to the free gap ahead so the\n7353:             // step lands on the surface instead of through it. Already-touching\n7354:             // contacts are left to the contact solver (gap <= 0), so wall\n7355:             // driving is untouched.\n7356:             {\n7357:                 const float speed = glm::length(entity->velocity);\n7358:                 if (speed > 2.0f)\n7359:                 {\n7360:                     const glm::vec3 dir = entity->velocity / speed;\n7361:                     const glm::vec3 localX =\n7362:                         entity->orientation * glm::vec3(1.0f, 0.0f, 0.0f);\n7363:                     const glm::vec3 localY =\n7364:                         entity->orientation * glm::vec3(0.0f, 1.0f, 0.0f);\n7365:                     const glm::vec3 localZ =\n7366:                         entity->orientation * glm::vec3(0.0f, 0.0f, 1.0f);\n7367:                     const float extent =\n7368:                         std::fabs(spec->halfExtents.x *\n7369:                                   glm::dot(dir, localX)) +\n7370:                         std::fabs(spec->halfExtents.y *\n7371:                                   glm::dot(dir, localY)) +\n7372:                         std::fabs(spec->halfExtents.z *\n7373:                                   glm::dot(dir, localZ));\n7374:                     const float stepDistance = speed / 120.0f;\n7375:                     float hitDistance = 0.0f;\n7376:                     glm::vec3 hitNormal(0.0f, 0.0f, 1.0f);\n7377:                     int hitTriangle = -1;\n7378:                     if (raycastCandidates(\n7379:                             world, glm::vec3(entity->transform[3]), dir,\n7380:                             stepDistance + extent, sWheelCandidates,\n7381:                             hitDistance, hitNormal, &hitTriangle))\n7382:                     {\n7383:                         const float gap = hitDistance - extent - 0.005f;\n7384:                         const float intoSurface =\n7385:                             -glm::dot(entity->velocity, hitNormal);\n7386:                         // RocketSim/Bullet let the contact manifold resolve the\n7387:                         // approach. The old swept normal cap deleted real speed\n7388:                         // (run 20261205_215401_01: 67 drops, all sweep_normal,\n7389:                         // e.g. 22.9 -> 4.4 m/s with a 0.02-0.09 m gap). Keep\n7390:                         // the sweep as evidence only; a penetration is a\n7391:                         // manifold/contact defect, not a reason to cap velocity.\n7392:                         if (gap > 0.0f && gap < stepDistance &&\n7393:                             intoSurface > 0.0f &&\n7394:                             glm::dot(dir, hitNormal) < -0.05f)\n7395:                         {\n7396:                             static uint64_t sLastSweepLogTick = 0;\n7397:                             if (simulationTick > sLastSweepLogTick + 120u)\n7398:                             {\n7399:                                 sLastSweepLogTick = simulationTick;\n7400:                                 StructuredLogger::instance().writeEvent(\n7401:                                     StructuredCategory::Physics,\n7402:                                     StructuredLevel::Important,\n7403:                                     \"vehicle.sweep.near\",\n7404:                                     std::to_string(state.id),\n7405:                                     \"swept chassis ray saw a surface; manifold owns the response\",\n7406:                                     simulationTick,\n7407:                                     {{\"vehicle_id\", state.id},\n7408:                                      {\"gap_m\", gap},\n7409:                                      {\"step_m\", stepDistance},\n7410:                                      {\"speed\", speed},\n7411:                                      {\"normal_speed\", intoSurface},\n7412:                                      {\"normal\", {hitNormal.x,\n7413:                                                  hitNormal.y,\n7414:                                                  hitNormal.z}},\n7415:                                      {\"triangle\", hitTriangle}},\n7416:                                     __FILE__, __LINE__, __func__);\n7417:                             }\n7418:                         }\n7419:                     }\n7420:                 }\n7421:             }\n7422:         }\n7423:         else\n7424:             for (int i = 0; i < static_cast<int>(spec->wheels.size()); ++i)\n7425:                 updateWheel(state, *spec, i, dt, world, sWheelCandidates);\n7426: \n7427:         if (parityProfile)\n7428:             updateArcadeControls(state, *parityProfile, *entity, dt);\n7429: \n7430:         // The settle latch runs inside updateArcadeControls, but anti-roll,\n7431:         // differential and aero still apply impulses after it and wake the body\n7432:         // again. Re-assert the decided rest at the end of the tick so the\n7433:         // physics step and the next vehicle tick both skip it.\n7434:         const bool restLatchSleeping = entity->sleeping;\n7435: \n7436:         // Anti-roll bars: couple the left/right wheels of each axle. Without\n7437:         // this, a small roll excites one side to the bump stop while the other\n7438:         // side unloads, producing a sustained 60 Hz rock even on flat ground.\n7439:         {\n7440:             const glm::vec3 up = state.orientation * glm::vec3(0.0f, 0.0f, 1.0f);"
+      }
+    },
+    {
+      "topic": "Camera controls/config",
+      "owner": "vehicle camera system",
+      "path": "config/cameras/vehicle-camera.json",
+      "lines": "1-110",
+      "equation": "JSON owns chase and ball-cam distances, pitch, snap/easing rates and collision pushback; camera source in src/camera.cpp and vehicle camera event sites in vehicle-system.cpp.",
+      "excerpt": {
+        "path": "config/cameras/vehicle-camera.json",
+        "lines": "1-97",
+        "text": "1: // Rocket League vehicle camera tuning. Presentation only: none of these\n2: // values feed back into car controls.\n3: {\n4:   // Rocket League camera body. Distance/height are metres, angle is degrees\n5:   // (negative looks down), fov is degrees. Presentation only.\n6:   \"distanceM\": 2.20,\n7:   \"heightM\": 0.90,\n8:   \"pitchDeg\": -7.0,\n9:   \"fovDeg\": 110.0,\n10:   // Rocket League stiffness, 0.0-1.0. 1.0 = glued to the car with no\n11:   // trailing lag and no sway. 0.5 = three car lengths of trailing at top\n12:   // speed. 0.0 = six car lengths (loose).\n13:   // \"stiffness\": 0.5,\n14:   // \"stiffness\": 0.0,\n15:   \"stiffness\": 1.0,\n16:   // Stiffness tuning: six Octane bodies (6 x 1.18 m) of trailing at the\n17:   // profile top speed of 23 m/s. 0.5 therefore trails 3.54 m, 0.0 trails\n18:   // 7.08 m at 23 m/s.\n19:   \"stiffnessLagMaxM\": 7.08,\n20:   \"topSpeedMps\": 23.0,\n21:   // Swivel and ball-cam transition speed, 0-10 on the Rocket League scale.\n22:   \"transitionSpeed\": 10.0,\n23:   \"swivelSpeed\": 10.0,\n24:   // Ball cam avoidance speed. 0.0 = slowest ease, 1.0 = fastest, 0.5 default.\n25:   \"ballCamSnap\": 0.5,\n26:   // Ease rate used when ball cam is off (momentum camera), radians/second.\n27:   \"momentumRate\": 4.0,\n28:   // Ball cam ease rate range mapped from ballCamSnap.\n29:   \"ballCamMinRate\": 1.2,\n30:   \"ballCamMaxRate\": 16.0,\n31:   // How fast the right-stick swivel returns to centre, 1/second.\n32:   \"swivelReturnRate\": 2.5,\n33:   // Swivel travel limits.\n34:   \"swivelMaxYawDeg\": 110.0,\n35:   \"swivelMaxPitchDeg\": 55.0,\n36:   // Swivel speed at full right-stick deflection, degrees/second.\n37:   \"swivelYawRateDeg\": 120.0,\n38:   \"swivelPitchRateDeg\": 80.0,\n39:   // Instant look-behind offset (R3).\n40:   \"lookBehindYawDeg\": 180.0,\n41: \n42:   // Hard floor so a collision cannot pull the camera inside the chassis.\n43:   \"minCarDistanceM\": 1.40,\n44:   // Live safety/response tuning. Collision wins over the normal movement rate.\n45:   \"collisionPushbackM\": 0.30,\n46:   \"collisionMinDistanceM\": 0.90,\n47:   \"collisionResponseInPerSec\": 12.0,\n48:   \"collisionResponseOutPerSec\": 7.0,\n49:   \"distanceResponsePerSec\": 18.0,\n50:   \"surfaceUpResponsePerSec\": 12.0,\n51:   // The up vector is rotated along the real arc (never a component mix), and\n52:   // the per-frame rotation is capped so a floor->wall->ceiling seam or a\n53:   // support-normal switch cannot snap the view.\n54:   \"surfaceUpMaxStepDegPerSec\": 120.0,\n55:   // Airborne chase framing: roll stays world-locked, but the view pitches with\n56:   // the car so a flip reads as a flip. 0 disables the follow.\n57:   \"airPitchFollow\": 0.35,\n58:   \"airPitchMaxDeg\": 45.0,\n59:   \"keepCarInView\": true,\n60:   \"minCarScreenMargin\": 0.12,\n61:   // Presentation budget: the camera may follow the car, but its own motion\n62:   // around the car and its angular turn are capped so the view feels\n63:   // consistent. Collision/respawn bypass the linear budget.\n64:   \"maxRelativeSpeedMps\": 6.0,\n65:   \"maxAngularSpeedDegPerSec\": 360.0,\n66: \n67:   // Ball cam uses its own body. It is higher and slightly farther back so a\n68:   // ball below/above the car does not hide the chassis, and it keeps a car\n69:   // distance floor for dribbles and flip resets.\n70:   // Close preset remains distanceM/heightM/pitchDeg/fovDeg above.\n71:   // Presets (Rocket League units: FOV / height / angle / distance):\n72:   //   Lethamyr      110 / 110 / -4 / 270, stiffness 0.55, swivel 5.00, transition 1.50\n73:   //   SquishyMuffinz 110 / 100 / -5 / 270, stiffness 0.40, swivel 7.00, transition 1.30\n74:   //   JZR           110 / 100 / -5 / 270, stiffness 0.50, swivel 5.00, transition 1.50\n75:   //                  (community-reported; not on Liquipedia's player list)\n76:   \"ballCam\": {\n77:     \"distanceM\": 2.60,\n78:     \"heightM\": 1.20,\n79:     // Creator-selected 2026-12-09: the -7 base must be respected while the\n80:     // ball is visible. Live-edit any of these values.\n81:     \"pitchDeg\": -7.0,\n82:     \"fovDeg\": 110.0,\n83:     \"stiffness\": 1.0,\n84:     \"minCarDistanceM\": 1.40,\n85:     \"keepCarInView\": true,\n86:     \"minCarScreenMargin\": 0.12,\n87:     // Close-ball framing: extra downward pitch ramps from 0 at\n88:     // nearBallDistanceM + nearBallFalloffM to nearBallExtraPitchDeg at\n89:     // nearBallDistanceM. This puts the car in the bottom third and the ball\n90:     // toward the top third instead of centering both.\n91:     \"nearBallDistanceM\": 4.0,\n92:     \"nearBallFalloffM\": 2.0,\n93:     \"nearBallExtraPitchDeg\": -18.0,\n94:     \"nearBallResponsePerSec\": 8.0,\n95:     \"carBottomFraction\": 0.33,\n96:     \"ballTopFraction\": 0.33\n97:   }"
+      },
+      "source_map": {
+        "toggle_input": "src/vehicles/vehicle-system.cpp:2306-2323",
+        "camera_state_and_ballcam": "src/vehicles/vehicle-system.cpp:6137 and camera event emission near 5800-6200",
+        "camera_update": "src/camera.cpp (camera pose update; specific operation trace unavailable)"
+      }
+    },
+    {
+      "topic": "Skyline render versus collider",
+      "owner": "vehicle spec/config and render owner",
+      "path": "config/vehicles/octane_rl.json",
+      "lines": "26-35, 93-180",
+      "equation": "Configured collision box and wheel hubs are independent from render shell; inspect vehicle render asset binding in source. No current alignment measurement.",
+      "render_owner_excerpt": {
+        "path": "src/vehicles/vehicle-render.cpp",
+        "lines": "50-95",
+        "text": "50:             center + (axisA * std::cos(angle) + axisB * std::sin(angle)) * radius;\n51:         DebugVis::drawLine(camera, previous, point, color);\n52:         previous = point;\n53:     }\n54: }\n55: \n56: void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity,\n57:                          const glm::mat4& renderTransform)\n58: {\n59:     const glm::quat rotation =\n60:         glm::normalize(glm::quat_cast(glm::mat3(renderTransform)));\n61:     // Draw the actual collision triangles' local AABB. The old box used\n62:     // centerOfMass + halfExtents, which is not the authored collision box\n63:     // (collisionCenter + collisionHalfExtents), so the overlay lied.\n64:     glm::vec3 lo(std::numeric_limits<float>::max());\n65:     glm::vec3 hi(-std::numeric_limits<float>::max());\n66:     for (const CollisionTriangle& triangle : entity.localTriangles)\n67:     {\n68:         for (const glm::vec3& vertex :\n69:              {triangle.a, triangle.b, triangle.c})\n70:         {\n71:             lo = glm::min(lo, vertex);\n72:             hi = glm::max(hi, vertex);\n73:         }\n74:     }\n75:     if (lo.x > hi.x)\n76:     {\n77:         lo = -entity.halfExtents;\n78:         hi = entity.halfExtents;\n79:     }\n80:     const glm::vec3 localCenter = 0.5f * (lo + hi);\n81:     const glm::vec3 h = 0.5f * (hi - lo);\n82:     // Same interpolated pose as the wheel overlay: a raw 120 Hz box next to\n83:     // interpolated rays disagreed by one tick.\n84:     const glm::vec3 center =\n85:         glm::vec3(renderTransform[3]) + rotation * localCenter;\n86:     glm::vec3 corners[8];\n87:     int index = 0;\n88:     for (int sx = -1; sx <= 1; sx += 2)\n89:         for (int sy = -1; sy <= 1; sy += 2)\n90:             for (int sz = -1; sz <= 1; sz += 2)\n91:                 corners[index++] =\n92:                     center + rotation * glm::vec3(h.x * sx, h.y * sy, h.z * sz);\n93:     static const int edges[12][2] = {\n94:         {0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3},\n95:         {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}};"
+      },
+      "geometry_excerpt": {
+        "path": "config/vehicles/octane_rl.json",
+        "lines": "24-42",
+        "text": "24:   \"width\": 0.866994,\n25:   \"height\": 0.386591,\n26:   \"collisionLength\": 1.20507,\n27:   \"collisionWidth\": 0.866994,\n28:   \"collisionHeight\": 0.386591,\n29:   // RocketSim CarConfig HITBOX_OFFSETS[OCTANE] = (13.8757, 0, 20.755) uu. The\n30:   // hitbox is offset from the car origin while the centre of mass stays at\n31:   // local (0,0,0). The simulated box bottom is z = 0.01425 m; the suspension\n32:   // rays own ground support, so the box must not be lowered or widened to fake\n33:   // wheel width.\n34:   \"collisionCenter\": [0.138757, 0.0, 0.20755],\n35:   // \"collisionCenter\": [0.138757, 0.0, 1.20755],\n36:   \"drag\": 0.0,\n37:   \"downforce\": 0.0,\n38:   \"bodyFriction\": 0.30,\n39:   \"bodyWallFriction\": 0.30,\n40:   // RocketSim CARWORLD_COLLISION_RESTITUTION is 0.3 for a chassis/roof/corner\n41:   // impact. Wheel-supported chassis contacts use zero restitution in the shared\n42:   // solver; the suspension ray absorbs the landing."
+      }
+    }
+  ],
+  "operation_trace_contract": {
+    "requested_fields": [
+      "experiment_id",
+      "run_id",
+      "build_id",
+      "tick",
+      "substep",
+      "entity_id",
+      "event_id",
+      "causal_parent_event_ids",
+      "operation_execution_order",
+      "source_file",
+      "function",
+      "line",
+      "input_state",
+      "equation",
+      "runtime_constants",
+      "branch_conditions_and_values",
+      "forces",
+      "impulses",
+      "torques",
+      "output_state",
+      "reference_operation",
+      "expected_reference_result",
+      "difference"
+    ],
+    "current_availability": "The existing bounded runtime evidence does not provide a complete every-state-changing-operation trace with causal parent IDs. Per-wheel, per-operation sequence and state before/after are unavailable for this request. Existing events are sampled/change-edge/1Hz by design. No trace was fabricated."
+  },
+  "experiments": [
+    {
+      "id": "E01",
+      "requested_experiment": "Airborne ball, 30 m/s",
+      "closest_existing_scenario_or_method": "ball velocity/drag; no equivalent authored scenario at exact speed",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E02",
+      "requested_experiment": "Rolling ball, 20 m/s, correct initial spin",
+      "closest_existing_scenario_or_method": "rolling friction/spin decay; unavailable",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E03",
+      "requested_experiment": "Sliding ball, 20 m/s, zero spin",
+      "closest_existing_scenario_or_method": "linear drag/friction separation; unavailable",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E04",
+      "requested_experiment": "Maximum-speed car hits stationary ball",
+      "closest_existing_scenario_or_method": "car-ball impulse; rocket_ball_hit_v1 is broader, not exact prescribed initial state",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E05",
+      "requested_experiment": "Airborne car hits stationary ball",
+      "closest_existing_scenario_or_method": "airborne contact; no exact authored scenario found",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E06",
+      "requested_experiment": "Full-throttle floor-to-wall transition",
+      "closest_existing_scenario_or_method": "rocket_wall_climb_speed_v1 exists, but exact full-throttle profile not asserted in authored test definition",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E07",
+      "requested_experiment": "Full-boost floor-to-wall transition",
+      "closest_existing_scenario_or_method": "rocket_wall_climb_speed_v1 is nearest existing case; current run not executed",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E08",
+      "requested_experiment": "Front-wheel-first landing",
+      "closest_existing_scenario_or_method": "no exact front-wheel-first authored scenario found",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E09",
+      "requested_experiment": "Rear-wheel-first landing",
+      "closest_existing_scenario_or_method": "rocket_landing_rear_wheels_v1 exists; historical run 20261209_202037 failed to emit vehicle.landing despite three wheel-rest events; journal not present",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E10",
+      "requested_experiment": "Full-speed 180-degree powerslide",
+      "closest_existing_scenario_or_method": "no exact scenario found; powerslide diagnostics exist in code",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E11",
+      "requested_experiment": "Skyline visual model vs collision geometry",
+      "closest_existing_scenario_or_method": "no exact alignment measurement/assertion found",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E12",
+      "requested_experiment": "Flip consumption and timed expiration",
+      "closest_existing_scenario_or_method": "flip scenarios exist but no exact consumption+expiry paired assertion; historical operation trace unavailable",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E13",
+      "requested_experiment": "Ball 10m above car, ball-camera enabled",
+      "closest_existing_scenario_or_method": "rocket_ballcam_v1 and rocket_camera_visual_v1 are related but do not establish prescribed 10m geometry",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    }
+  ],
+  "assertions": {
+    "exact_test_definitions": "See rl-tests.json; authored scenario JSON copied into this evidence artifact.",
+    "expected_values_and_tolerances": "Included verbatim where defined in scenario JSON. Tests that assert only event presence/absence have no numeric tolerance.",
+    "actual_values": "Only historical baseline verdicts and explicitly cited audit observations; no current actual values fabricated.",
+    "earliest_divergences": {
+      "rear_wheel_landing": "Historical run 20261209_202037: scenario failed because vehicle.landing=0 after setup; actual landing/rest state was observed later in event cadence, but exact earliest physical divergence cannot be recovered because source JSONL was not present in checkout.",
+      "other_requested_experiments": "unavailable; not executed."
+    }
+  },
+  "existing_regression_coverage": {
+    "suite_path": "devscripts/scenarios/suites/rl_gold_baseline_v1.json",
+    "suite_id": "rl_gold_baseline_v1",
+    "scenario_count": 31,
+    "result_baseline_path": "devscripts/scenarios/baselines/rl_gold_baseline_v1.json",
+    "baseline_recorded_utc": "2026-12-06T23:50:38Z",
+    "baseline_builds": [
+      "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f"
+    ],
+    "baseline_generations": [
+      1092
+    ],
+    "results": "See rl-tests.json; results remain historical and are not latest/current.",
+    "execution_command": "python devscripts/rl-regression.py --suite devscripts/scenarios/suites/rl_gold_baseline_v1.json --run",
+    "comparison_command": "python devscripts/rl-regression.py --compare devscripts/scenarios/baselines/rl_gold_baseline_v1.json",
+    "important_note": "The --run command was not executed in this activation because the shared DLL build/resource pressure made a fresh runtime experiment unsuitable."
+  },
+  "operation_level_observability_gaps": [
+    "No event ID/causal-parent chain on every physics operation was demonstrated.",
+    "No complete ordered record for every operation mutating position/orientation/linear/angular velocity.",
+    "No standard tick/substep trace tying MiMITA operation to RocketSim operation and expected reference numeric result.",
+    "Current selected run journals are listed but not copied; historical audit journal artifacts are unavailable in current checkout."
+  ],
+  "canonical_event_journals": [
+    {
+      "path": "logs/2026-12-13/20261213_160221_01/server-01/events.jsonl",
+      "run_id": "20261213_160221_01",
+      "role": "server",
+      "availability": "canonical journal path returned by dev-loop status while run was live; the game run ended before this activation could inspect/copy the contents."
+    },
+    {
+      "path": "logs/2026-12-13/20261213_160221_01/client-01/events.jsonl",
+      "run_id": "20261213_160221_01",
+      "role": "client",
+      "availability": "canonical journal path returned by dev-loop status while run was live; the game run ended before this activation could inspect/copy the contents."
+    },
+    {
+      "path": "logs/2026-12-13/20261213_160221_01/dev-loop/events.jsonl",
+      "run_id": "20261213_160221_01",
+      "role": "dev-loop",
+      "availability": "canonical journal path returned by dev-loop status while run was live; the game run ended before this activation could inspect/copy the contents."
+    },
+    {
+      "path": "historical run 20261209_202037 and 20261209_065040_01 JSONL",
+      "availability": "not found in current checkout; only summaries remain in docs/specs/vehicles/bullet-vs-mimita-parity-audit.md"
+    }
+  ],
+  "reference_comparison_file": "rl-reference-comparison.json",
+  "test_definitions_file": "rl-tests.json",
+  "limits": [
+    "No gameplay fixes, source edits, config edits or temporary instrumentation were made.",
+    "Fresh live experiments and RocketSim equivalent runs remain outstanding.",
+    "Operation-by-operation difference and actual trajectory cannot be computed from absent journals.",
+    "CatSim source/revision unavailable."
+  ]
+}

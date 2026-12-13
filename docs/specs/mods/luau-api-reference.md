@@ -16,14 +16,18 @@ this reference. It does not claim runtime proof.
 | `entity.spawn_part` | server | `src/physics/physical-entity.cpp spawnPart + ImpactSystem::initializeEntity` | server-authoritative; replicated by serverReplicatePhysicalEntities | `luau.world.part_spawned` |
 | `entity.remove_part` | server | `PhysicalEntitySystem::remove` | server-authoritative | `luau.world.part_removed` |
 | `part.set_physics` | server | `PhysicalEntitySystem + refreshEntityMassProperties` | server-authoritative | `luau.world.part_physics` |
+| `part.apply_force` | server | `src/luau/luau-script-host.cpp -> PhysicalEntitySystem` | server-authoritative force; one sampled proof event per second | `luau.world.part_force` |
+| `part.get_state` | server | `src/luau/luau-script-host.cpp -> PhysicalEntitySystem` | read-only | `luau.api.call` |
 | `part.impulse` | server | `applyPhysicalEntityImpulse` | server-authoritative | `luau.world.part_impulse` |
 | `part.find_nearest` | server | `src/luau/luau-script-host.cpp -> PhysicalEntitySystem` | read-only | `luau.api.call` |
 | `part.grab` | server | `src/luau/luau-script-host.cpp -> ConstraintSystem Spring (world anchor)` | server-authoritative | `luau.world.part_grabbed` |
 | `part.set_grab_distance` | server | `src/luau/luau-script-host.cpp -> HeldPart` | server-authoritative | `luau.world.part_grab_distance` |
 | `part.release` | server | `src/luau/luau-script-host.cpp -> ConstraintSystem remove` | server-authoritative | `luau.world.part_released` |
 | `part.throw` | server | `ConstraintSystem release + PhysicalEntitySystem dynamic velocity + shared contact pass` | server-authoritative | `luau.world.part_thrown` |
+| `actor.get_state` | server | `src/luau/luau-script-host.cpp -> ServerPlayer/ServerNpc maps` | read-only | `luau.api.call` |
 | `actor.apply_damage` | server | `MimitaNet::applyActorDamage (shared damage owner)` | server-authoritative; confirmed event broadcast | `luau.world.actor_damaged` |
 | `ui.notify` | client | `NotificationSystem::push` | local presentation only | `luau.client.presentation` |
+| `sound.broadcast` | server | `src/luau/luau-script-host.cpp -> ImpactSoundPacket -> AudioManager` | server sends presentation event; clients own playback | `luau.sound.broadcast / luau.sound.received` |
 | `sound.play` | client | `audio playSound` | local presentation only | `luau.client.presentation` |
 | `game.round` | server | `src/luau/luau-script-host.cpp -> server gamemode phase` | read-only, server | `luau.round.phase` |
 | `game.on_round_phase` | server | `Luau script phase` | callback registration; native loop owns phase timing | `luau.round.phase.dispatch` |
@@ -138,6 +142,20 @@ this reference. It does not claim runtime proof.
 - Context: server
 - Failure: false when the part is absent
 
+### `part.apply_force` (v1)
+
+`part.apply_force(part_id: integer, fx: number, fy: number, fz: number) -> boolean`
+
+- Context: server
+- Failure: absent part returns false; non-finite force is contained by the physics owner
+
+### `part.get_state` (v1)
+
+`part.get_state(part_id: integer) -> {id, x, y, z, vx, vy, vz, mass, alive}`
+
+- Context: server
+- Failure: returns nothing when the part is absent
+
 ### `part.impulse` (v1)
 
 `part.impulse(part_id: integer, ix: number, iy: number, iz: number) -> applied: boolean`
@@ -180,6 +198,13 @@ this reference. It does not claim runtime proof.
 - Context: server
 - Failure: false for absent parts/player
 
+### `actor.get_state` (v1)
+
+`actor.get_state(actor_id: integer) -> {id, kind, x, y, z, alive, health, max_health, team, name?}`
+
+- Context: server
+- Failure: returns nothing when the actor is absent
+
 ### `actor.apply_damage` (v1)
 
 `actor.apply_damage(actor_id: integer, amount: number, kx?: number, ky?: number, kz?: number) -> applied: boolean, health_after: integer`
@@ -193,6 +218,13 @@ this reference. It does not claim runtime proof.
 
 - Context: client
 - Failure: server call is denied and journaled
+
+### `sound.broadcast` (v1)
+
+`sound.broadcast(name: string, position: {x,y,z}, volume?: number) -> clients: integer`
+
+- Context: server
+- Failure: unknown sound resolves to no audio; no server-side audio work
 
 ### `sound.play` (v1)
 

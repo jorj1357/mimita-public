@@ -397,6 +397,13 @@ def _server_args(exe: Path, profile: dict, mode: dict, map_name: str,
         args.append("--no-discord-notification")
     if profile.get("duel", False):
         args.extend(["--duel", "--gamemode", str(profile.get("gamemode", "duel"))])
+    luau_project = str(profile.get("luau_project", "")).strip()
+    if luau_project:
+        args.extend(["--luau-project", luau_project])
+        # The pinned EXE artifact may predate the --luau-project parser; the
+        # terminal command is handled by the hot game DLL and is the stable
+        # launch path for isolated runs.
+        args.extend(["--startup-command", f"luau_project {luau_project}"])
     args.extend(str(value) for value in mode.get("server_args", []))
     return args
 
@@ -775,6 +782,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             "MIMITA_BUILD_ID": metadata["build_id"],
             "MIMITA_RUN_METADATA": json.dumps(metadata, separators=(",", ":")),
             "MIMITA_PROCESS_ROLE": "server",
+            **({"MIMITA_LUAU_PROJECT": str(profile.get("luau_project"))}
+               if profile.get("luau_project") else {}),
             **({"MIMITA_GAME_DLL": str(metadata["game_dll"])}
                if metadata.get("game_dll") else {}),
             **({"MIMITA_GAME_READY": str(private_ready)}

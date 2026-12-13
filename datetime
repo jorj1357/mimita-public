@@ -1,0 +1,4 @@
+  File "<string>", line 5
+    rows=c.execute(\
+                  ^
+SyntaxError: '(' was never closed

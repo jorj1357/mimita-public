@@ -473,3 +473,17 @@ Via scenario-event-order-contract; supports unspecified:
 ### 2026-12-13T01:38:58.907Z — scenario-event-order-contract
 
 Coordination note: devscripts/dev-loop.py had a pre-existing stable-launch staging diff (R-LAUNCH-STABLE-STAGE-01). I sent an ownership signal before editing; no reply arrived in inbox. I continued only in the lower scenario assertion/evidence section and preserved the launcher hunk. The TDM proof task still needs suite-manifest execution, which this change does not provide.
+
+## User quote
+
+### 2026-12-13T17:40:42.220Z — gold-issue-proof-contract
+
+Via gold-issue-proof-contract; supports unspecified:
+
+> hwa tis in the exisitng issue for this?  do we have liek a issue spec like this is a gold i ssue that look sgreat? i think a godl issue is oen with liek events.jsonl things to look for, speicifc events to get in speicifc order and why and how, expecrted vs actual for evrhting, assertions and tests for them like  assert we need  something ti == something, test if it does, pass regersison tests , and mutate the assert tests to expect and get diffrent values and get thoes difrent values, and then  if all that passes then gate 1 pass, then gate 2 is huamnreview of if its good or not good etc how to do that for thi, like howo to amke it so all issues behave liek thta liek issues want to get as much evidence liek that as possible the objective is to turn the entire thing into like  numbers and true/false like provable or disprovable not like maybe this or that
+
+## Agent suggestion
+
+### 2026-12-13T17:40:43.317Z — gold-issue-proof-contract
+
+This user request extends the existing issue context/readiness standard (issue-3100aa7b5807) from complete fields to proof-grade acceptance for every issue, using class-appropriate evidence. Reuse the existing contract in docs/workflows/issue-intake-and-triage.md (Two gates and issue postmortem: proof design hold point; Gate 1 automated/runtime proof; Gate 2 human acceptance) and docs/specs/dev-loop/agent-issue-contract.md; do not create a parallel issue system. Proposed gold-issue acceptance: each user-visible requirement has a stable assertion ID, setup/experiment boundary, expected predicate and units, exact actual value/source record refs, ordered good events with identity/causal links and rationale, forbidden/bad events, and one discriminating next check. Gate 1 records pinned artifact/run/journal identity, positive case, negative case, setup exclusion, required regressions, and a deliberate mutation that makes the relevant assertion fail before restored code passes. Gate 2 separately records human accepted/rejected observations on the same pinned build/run, with misses becoming new quantified requirements. Non-behavior issues use their correct evidence class (docs/tool/config), not invented gameplay events. Readiness must explicitly report any assertion whose actual source, expected value, order, or mutation oracle is unknown; never mark a placeholder as proof-ready. Reuse evaluator work already tracked in docs/specs/dev-loop/quality-gates.md and its linked implementation issue rather than duplicating evaluator development. The existing issue already asks for required context fields and readiness, but this explicit per-requirement assertion matrix and two-gate proof audit is the new acceptance refinement. Leave implementation changes for triage; prove the contract against a sample of bug, capability, documentation, and tooling issues before making it a universal blocking gate.

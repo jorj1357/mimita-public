@@ -20,6 +20,10 @@ function mimita.entity.remove_part(part_id) end
 mimita.part = mimita.part or {}
 function mimita.part.set_physics(part_id, props) end
 mimita.part = mimita.part or {}
+function mimita.part.apply_force(part_id, fx, fy, fz) end
+mimita.part = mimita.part or {}
+function mimita.part.get_state(part_id) end
+mimita.part = mimita.part or {}
 function mimita.part.impulse(part_id, ix, iy, iz) end
 mimita.part = mimita.part or {}
 function mimita.part.find_nearest(player_id, radius) end
@@ -32,9 +36,13 @@ function mimita.part.release(player_id, options?) end
 mimita.part = mimita.part or {}
 function mimita.part.throw(player_id, part_id, speed) end
 mimita.actor = mimita.actor or {}
+function mimita.actor.get_state(actor_id) end
+mimita.actor = mimita.actor or {}
 function mimita.actor.apply_damage(actor_id, amount, kx?, ky?, kz?) end
 mimita.ui = mimita.ui or {}
 function mimita.ui.notify(text) end
+mimita.sound = mimita.sound or {}
+function mimita.sound.broadcast(name, position, volume?) end
 mimita.sound = mimita.sound or {}
 function mimita.sound.play(name, volume?) end
 mimita.game = mimita.game or {}

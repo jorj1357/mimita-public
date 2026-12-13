@@ -1,9 +1,12 @@
 // 2026-10-27
 
 #include "vehicles/vehicle-system.h"
+#include "vehicles/rocketsim-backend.h"
 #include "vehicles/rl-constants.h"
 
 #include <nlohmann/json.hpp>
+#include <RocketSim.h>
+#include <rocketsim-build-identity.h>
 
 #include <algorithm>
 #include <array>
@@ -1380,8 +1383,14 @@ bool VehicleSystem::despawn(uint32_t vehicleId)
 
 void VehicleSystem::clear()
 {
+    RocketSimBackend::instance().reset();
+    if (PhysicalEntity* ball = ArenaBall::find())
+        ball->externalPhysicsOwned = false;
     for (VehicleState& state : mVehicles)
     {
+        if (PhysicalEntity* entity =
+                PhysicalEntitySystem::instance().find(state.entityId))
+            entity->externalPhysicsOwned = false;
         InteractionSystem::instance().clearOwner(
             "vehicle:" + std::to_string(state.id));
         stopVehicleEngineAudio(state.id);
@@ -1988,6 +1997,7 @@ bool VehicleSystem::resetToPose(uint32_t vehicleId, const glm::vec3& position,
     state->autoFlipTimer = 0.0f;
     if (auto profile = profileFor(*state))
         state->boostCharge = profile->boost.max;
+    RocketSimBackend::instance().resetCarState(*state, *entity);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Physics, StructuredLevel::Important,
         "vehicle.reset", std::to_string(vehicleId),
@@ -2366,6 +2376,7 @@ bool VehicleSystem::requestArenaBallPass(uint32_t vehicleId,
         ball->sleeping = false;
         ball->sleepTicks = 0;
         ball->sleepAnchorValid = false;
+        RocketSimBackend::instance().resetBallState(*ball);
         predictedAfter = ball->velocity;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Physics, StructuredLevel::Important,
@@ -6578,6 +6589,311 @@ void VehicleSystem::update(float dt, const World& world)
     // policy keeps the pilot on foot until F is pressed again.
     pollLocalVehicleKey(static_cast<uint32_t>(
         PhysicalEntitySystem::instance().simulationTick()));
+
+    const char* backendEnv = std::getenv("MIMITA_RL_PHYSICS_BACKEND");
+    const bool rocketsimRequested = backendEnv &&
+        std::string(backendEnv) == "rocketsim" &&
+        (mActiveProfileId == "rl_soccar_freeplay" ||
+         mActiveProfileId == "rl_soccar");
+    const bool rlPhysicsProfile =
+        mActiveProfileId == "rl_soccar_freeplay" ||
+        mActiveProfileId == "rl_soccar";
+    RocketSimBackend& rocketsim = RocketSimBackend::instance();
+    static bool rocketsimWasRequested = false;
+    static std::string lastBackendSelection;
+    if (!rocketsimRequested)
+    {
+        if (rocketsimWasRequested)
+        {
+            for (VehicleState& state : mVehicles)
+                if (PhysicalEntity* entity =
+                        PhysicalEntitySystem::instance().find(state.entityId))
+                    entity->externalPhysicsOwned = false;
+            if (PhysicalEntity* ball = ArenaBall::find())
+                ball->externalPhysicsOwned = false;
+        }
+        rocketsim.reset();
+        rocketsimWasRequested = false;
+        if (rlPhysicsProfile && lastBackendSelection != "mimita")
+        {
+            const uint64_t tick =
+                PhysicalEntitySystem::instance().simulationTick();
+            structuredLogger.writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.selected", "mimita",
+                "MiMITA selected as authoritative RL physics backend",
+                static_cast<uint32_t>(tick),
+                {{"backend", "mimita"}, {"tick_rate_hz", 120},
+                 {"entity_owner", "MiMITA VehicleSystem and PhysicalEntitySystem"}},
+                __FILE__, __LINE__, __func__);
+            lastBackendSelection = "mimita";
+        }
+    }
+    else
+    {
+        // R-RL-BACKEND-OWNER-01: one selected backend owns each entity for this tick.
+        rocketsimWasRequested = true;
+        const uint64_t tick =
+            PhysicalEntitySystem::instance().simulationTick();
+        auto ownershipFailure = [&](const std::string& reason) {
+            // Fail closed: leave the selected entities frozen and report why.
+            // Never silently fall through to the MiMITA integrator.
+            for (VehicleState& state : mVehicles)
+                if (PhysicalEntity* entity =
+                        PhysicalEntitySystem::instance().find(state.entityId))
+                    entity->externalPhysicsOwned = true;
+            if (PhysicalEntity* ball = ArenaBall::find())
+                ball->externalPhysicsOwned = true;
+            structuredLogger.writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.ownership_conflict",
+                std::to_string(tick),
+                "RocketSim backend failed to retain exclusive entity ownership",
+                static_cast<uint32_t>(tick),
+                {{"backend", "rocketsim"}, {"reason", reason},
+                 {"fallback", false}}, __FILE__, __LINE__, __func__);
+        };
+
+        for (VehicleState& state : mVehicles)
+            if (PhysicalEntity* entity =
+                    PhysicalEntitySystem::instance().find(state.entityId))
+                entity->externalPhysicsOwned = false;
+        if (PhysicalEntity* ball = ArenaBall::find())
+            ball->externalPhysicsOwned = false;
+
+        std::string backendError;
+        if (!rocketsim.initialize(world, backendError))
+        {
+            ownershipFailure(backendError);
+            return;
+        }
+        if (lastBackendSelection != "rocketsim")
+        {
+            structuredLogger.writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.selected", "rocketsim",
+                "RocketSim selected as authoritative RL physics backend",
+                static_cast<uint32_t>(tick),
+                {{"backend", "rocketsim"}, {"tick_rate_hz", 120},
+                 {"reference_revision", MIMITA_ROCKETSIM_GIT_REVISION},
+                 {"library_sha256", MIMITA_ROCKETSIM_LIBRARY_SHA256},
+                 {"cache_key", MIMITA_ROCKETSIM_CACHE_KEY},
+                 {"geometry_hash", rocketsim.geometryHash()},
+                 {"collision_triangle_count",
+                  rocketsim.geometryTriangleCount()},
+                 {"entity_owner", "RocketSimBackend"}},
+                __FILE__, __LINE__, __func__);
+            lastBackendSelection = "rocketsim";
+        }
+
+        std::vector<std::pair<uint32_t, PhysicalEntity*>> activeCars;
+        activeCars.reserve(mVehicles.size());
+        for (VehicleState& state : mVehicles)
+        {
+            PhysicalEntity* entity =
+                PhysicalEntitySystem::instance().find(state.entityId);
+            const VehicleSpec* spec =
+                VehicleConfigRegistry::instance().find(state.templateId);
+            if (!entity || !spec || (state.serverMirror &&
+                                     !state.clientPredicted))
+                continue;
+            pollLocalBallCam(state, static_cast<uint32_t>(tick));
+            pollLocalPass(state, static_cast<uint32_t>(tick));
+            pollLocalAirDribble(state, static_cast<uint32_t>(tick));
+            if (!rocketsim.ensureCar(state, *spec, *entity, backendError))
+            {
+                ownershipFailure(backendError);
+                return;
+            }
+            entity->externalPhysicsOwned = true;
+            entity->vehicleBallCollisionOwner = false;
+            if (state.inputOverride && state.inputOverrideTicks > 0 &&
+                --state.inputOverrideTicks == 0)
+                state.inputOverride = false;
+            VehicleInput input = (state.localDriver && !state.inputOverride)
+                ? readLocalInput(state) : state.pendingInput;
+            state.throttle = input.throttle;
+            state.brake = input.brake;
+            state.steer = input.steer;
+            state.handbrake = input.handbrake;
+            state.boostInput = input.boost;
+            state.jumpHeld = input.jumpHeld;
+            state.powerslide = input.powerslide;
+            state.pitchInput = input.pitch;
+            state.yawInput = input.yaw;
+            state.rollInput = input.roll;
+            if (!state.localDriver || state.inputOverride)
+            {
+                state.pendingInput.engineToggle = false;
+                state.pendingInput.modeToggle = false;
+                state.pendingInput.shiftUp = false;
+                state.pendingInput.shiftDown = false;
+            }
+            rocketsim.setInput(state.id, input);
+            activeCars.emplace_back(state.id, entity);
+        }
+
+        PhysicalEntity* ball = ArenaBall::find();
+        if (ball)
+        {
+            rocketsim.ensureBall(*ball);
+            ball->externalPhysicsOwned = true;
+        }
+        if (!rocketsim.stepAndSync(activeCars, ball, backendError))
+        {
+            ownershipFailure(backendError);
+            return;
+        }
+        for (const auto& entry : activeCars)
+        {
+            VehicleState* state = find(entry.first);
+            RocketSim::CarState rsState;
+            if (!state || !entry.second ||
+                !rocketsim.carState(entry.first, rsState))
+                continue;
+            state->origin = glm::vec3(entry.second->transform[3]);
+            state->orientation = entry.second->orientation;
+            state->originVelocity = entry.second->velocity;
+            state->originAngularVelocity = entry.second->angularVelocity;
+            state->wheelMask = 0;
+            for (int wheel = 0; wheel < 4; ++wheel)
+            {
+                if (rsState.wheelsWithContact[wheel])
+                    state->wheelMask |= 1 << wheel;
+                state->wheels[wheel].grounded = rsState.wheelsWithContact[wheel];
+                state->wheels[wheel].rayHit = rsState.wheelsWithContact[wheel];
+                const VehicleSpec* spec =
+                    VehicleConfigRegistry::instance().find(state->templateId);
+                if (spec && wheel < static_cast<int>(spec->wheels.size()))
+                {
+                    const float radius =
+                        std::max(spec->wheels[wheel].radius, 0.01f);
+                    const glm::vec3 forward = state->orientation *
+                        glm::vec3(0.0f, 1.0f, 0.0f);
+                    state->wheels[wheel].spinVelocity =
+                        glm::dot(state->originVelocity, forward) / radius;
+                    state->wheels[wheel].spinAngle +=
+                        state->wheels[wheel].spinVelocity * dt;
+                    if (wheel < 2)
+                        state->wheels[wheel].steerAngle = state->steer *
+                            glm::radians(spec->steering.maxAngleDeg);
+                }
+            }
+            state->upDotWorldUp = glm::dot(
+                state->orientation * glm::vec3(0.0f, 0.0f, 1.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f));
+            state->hasJumped = rsState.hasJumped;
+            state->hasFlipped = rsState.hasFlipped;
+            state->isFlipping = rsState.isFlipping;
+            state->isJumping = rsState.isJumping;
+            state->jumpCount = rsState.hasDoubleJumped ? 2
+                : (rsState.hasJumped ? 1 : 0);
+            state->jumpHeldPrev = rsState.lastControls.jump;
+            state->flipTimer = rsState.flipTime;
+            state->jumpTimer = rsState.jumpTime;
+            state->airTimeSinceJump = rsState.airTimeSinceJump;
+            state->flipTorqueLocal = glm::vec3(
+                -rsState.flipRelTorque.y, -rsState.flipRelTorque.x,
+                -rsState.flipRelTorque.z);
+            state->isAutoFlipping = rsState.isAutoFlipping;
+            state->autoFlipTimer = rsState.autoFlipTimer;
+            state->autoFlipTorqueScale = rsState.autoFlipTorqueScale;
+            if (rsState.isOnGround)
+                state->lastGroundedTick = tick;
+            state->boostCharge = rsState.boost;
+            state->boostActive = rsState.isBoosting;
+            state->engineRpm = state->engineOn
+                ? std::max(850.0f, std::min(6800.0f,
+                    glm::length(state->originVelocity) * 180.0f)) : 0.0f;
+            state->distanceFromSpawn =
+                glm::length(state->origin - state->spawnOrigin);
+            const VehicleSpec* spec =
+                VehicleConfigRegistry::instance().find(state->templateId);
+            if (state->localDriver)
+                pollLocalBallCam(*state, static_cast<uint32_t>(tick));
+            if (spec && state->presentationEnabled)
+                updateVehicleEngineAudio(*state, *spec, state->origin, tick);
+            structuredLogger.tryWriteEvent(
+                StructuredCategory::Physics, StructuredLevel::Trace,
+                "vehicle.physics.backend.sampled",
+                "rocketsim:" + std::to_string(state->id) + ":" +
+                    std::to_string(tick),
+                "RocketSim authoritative vehicle state mirror",
+                static_cast<uint32_t>(tick),
+                {{"backend", "rocketsim"}, {"entity_id", state->entityId},
+                 {"vehicle_id", state->id}, {"tick", tick},
+                 {"experiment_id", std::getenv("MIMITA_RL_EXPERIMENT_ID")
+                     ? std::getenv("MIMITA_RL_EXPERIMENT_ID") : "freeplay"},
+                 {"substep", 0}, {"operation_order", 3},
+                 {"operation_sequence",
+                  {"1:map_input", "2:RocketSim::Arena::Step(1)",
+                   "3:sync_state_to_MiMITA"}},
+                 {"branch_backend_selected", true},
+                 {"backend_step_count", 1},
+                 {"duplicate_owner_count", 0},
+                 {"actual_equation",
+                  "state[k+1] = RocketSim::Arena::Step(1) at dt=1/120 s"},
+                 {"reference_operation", "RocketSim::Arena::Step(1)"},
+                 {"tick_rate_hz", 120},
+                 {"rocketsim_dependency_build_id",
+                  MIMITA_ROCKETSIM_CACHE_KEY},
+                 {"causal_parent_event_ids", nlohmann::json::array()},
+                 {"input_state",
+                  {{"throttle", state->throttle}, {"brake", state->brake},
+                   {"steer", state->steer}, {"pitch", state->pitchInput},
+                   {"yaw", state->yawInput}, {"roll", state->rollInput},
+                   {"jump", state->jumpHeld}, {"boost", state->boostInput},
+                   {"powerslide", state->powerslide}}},
+                 {"position_m", {state->origin.x, state->origin.y,
+                                  state->origin.z}},
+                 {"velocity_mps", {state->originVelocity.x,
+                                   state->originVelocity.y,
+                                   state->originVelocity.z}},
+                 {"angular_velocity_radps",
+                  {state->originAngularVelocity.x,
+                   state->originAngularVelocity.y,
+                   state->originAngularVelocity.z}},
+                 {"wheel_mask", state->wheelMask},
+                 {"has_flip", rsState.HasFlipOrJump()},
+                 {"boost", state->boostCharge}},
+                __FILE__, __LINE__, __func__);
+        }
+        if (ball)
+        {
+            const glm::vec3 position(ball->transform[3]);
+            structuredLogger.tryWriteEvent(
+                StructuredCategory::Physics, StructuredLevel::Trace,
+                "vehicle.physics.backend.sampled",
+                "rocketsim:ball:" + std::to_string(ball->id) + ":" +
+                    std::to_string(tick),
+                "RocketSim authoritative ball state mirror",
+                static_cast<uint32_t>(tick),
+                {{"backend", "rocketsim"}, {"entity_id", ball->id},
+                 {"entity_kind", "ball"}, {"tick", tick},
+                 {"experiment_id", std::getenv("MIMITA_RL_EXPERIMENT_ID")
+                     ? std::getenv("MIMITA_RL_EXPERIMENT_ID") : "freeplay"},
+                 {"substep", 0}, {"operation_order", 3},
+                 {"operation_sequence",
+                  {"1:seeded_or_retained_RocketSim_ball_state",
+                   "2:RocketSim::Arena::Step(1)",
+                   "3:sync_state_to_MiMITA"}},
+                 {"backend_step_count", 1},
+                 {"duplicate_owner_count", 0},
+                 {"tick_rate_hz", 120},
+                 {"position_m", {position.x, position.y, position.z}},
+                 {"velocity_mps", {ball->velocity.x, ball->velocity.y,
+                                    ball->velocity.z}},
+                 {"spin_radps", {ball->angularVelocity.x,
+                                 ball->angularVelocity.y,
+                                 ball->angularVelocity.z}},
+                 {"expected_result",
+                  "RocketSim ball state after one fixed Arena::Step"},
+                 {"difference_from_mimita",
+                  "requires paired-backend scenario measurement"}},
+                __FILE__, __LINE__, __func__);
+        }
+        return;
+    }
 
     for (VehicleState& state : mVehicles)
     {

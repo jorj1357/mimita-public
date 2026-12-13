@@ -106,7 +106,10 @@ Rules:
 
 - The hit volume uses the same crouch height scale and socket lift as the
   visible pose.
-- The capsule fallback uses the same crouched height and grounded bottom.
+- The capsule fallback uses the same crouched height and vertical anchor as
+  movement under `R-MOVE-CROUCH-ANCHOR-01` in
+  `docs/specs/movement/movement.md`; mode 2 is center-anchored and mode 3 is
+  top-anchored, so the bottom is raised.
 - A hit volume MUST NOT lag the visible pose by a render frame.
 - A remote actor uses the interpolated pose at the target tick, not the latest
   render pose.

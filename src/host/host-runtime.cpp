@@ -3,6 +3,7 @@
 // not a fallback.
 
 #include "host/host-runtime.h"
+#include "host/host-window-registry.h"
 #include "utils/thread-name.h"
 #include "renderer/renderer.h"
 #include "render/render-gl-mapping.h"
@@ -1589,6 +1590,9 @@ LogCapabilityV1 gLogCapability{
 
 std::chrono::steady_clock::time_point gStartTime = std::chrono::steady_clock::now();
 
+// Rule R-WINDOW-CLOSE-01 budget lives on HostRuntime so the stage measurement
+// and the client process-exit watchdog share one number.
+
 void emitProbeEvent(const char* eventName, const char* reason, std::uint32_t tick,
                     const nlohmann::json& fields) {
     if (!StructuredLogger::instance().shouldLog(StructuredCategory::General,
@@ -2009,13 +2013,54 @@ void HostRuntime::shutdown() {
     if (!started_) {
         return;
     }
+    // Rule R-WINDOW-CLOSE-01: the titlebar X must close the visible window
+    // immediately. The unload below is synchronous and joins generation-owned
+    // workers, so a visible window would stop pumping messages and Windows
+    // would gray it out as "Not Responding". Hide it first (context stays
+    // valid for the remaining teardown) and measure every stage against a
+    // falsifiable budget.
+    using ShutdownClock = std::chrono::steady_clock;
+    const auto shutdownStart = ShutdownClock::now();
+    const auto elapsedMs = [&shutdownStart] {
+        return static_cast<std::int64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                ShutdownClock::now() - shutdownStart).count());
+    };
+    auto mark = shutdownStart;
+    const auto lap = [&](const char* stage) {
+        const auto now = ShutdownClock::now();
+        const auto stageMs = static_cast<std::int64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                now - mark).count());
+        mark = now;
+        emitProbeEvent("game.host.shutdown.stage", "bounded shutdown stage", 0,
+                       nlohmann::json{{"stage", stage},
+                                      {"stage_ms", stageMs},
+                                      {"total_ms", elapsedMs()}});
+    };
+
+    if (gRenderDevice && gRenderDevice->window) {
+        // Release the desktop cursor before the window leaves the screen so a
+        // locked cursor cannot be trapped for the duration of the unload.
+        // Cursor mode itself stays owned by InputRouter (host-window-capability
+        // decision log 2026-12-09); this is the packaged resident clip release.
+        mimita::host::releaseResidentCursorClip();
+        glfwHideWindow(gRenderDevice->window);
+        glfwPollEvents();
+    }
+    lap("window-hidden");
+
     stopReadyWatcher();
+    lap("ready-watcher");
     probeEnabled_.store(false, std::memory_order_release);
     barrier_.beginQuiesce(QuiesceMode::Shutdown);
     barrier_.finishQuiesce(2000);
+    lap("quiesce");
     loader_.unloadActive();
+    lap("unload-generation");
     clearLogRotationPolicy();
     barrier_.shutdown();
+    lap("barrier");
     clearEntityAdapter();
     clearWorldAdapter();
     clearTransportAdapter();
@@ -2027,9 +2072,20 @@ void HostRuntime::shutdown() {
         }
         resources_.clear();
     }
+    lap("release-resources");
     started_ = false;
     emitProbeEvent("game.host.probe.stopped", "generation unloaded", 0,
                    nlohmann::json::object());
+    const std::int64_t totalMs = elapsedMs();
+    emitProbeEvent("game.host.shutdown.completed", "bounded shutdown finished",
+                   0, nlohmann::json{{"total_ms", totalMs},
+                                     {"budget_ms", HostRuntime::shutdownBudgetMs}});
+    if (totalMs > HostRuntime::shutdownBudgetMs) {
+        emitProbeEvent("game.host.shutdown.timeout",
+                       "shutdown exceeded its budget", 0,
+                       nlohmann::json{{"total_ms", totalMs},
+                                      {"budget_ms", HostRuntime::shutdownBudgetMs}});
+    }
 }
 
 bool HostRuntime::ownsGameFrame() const {

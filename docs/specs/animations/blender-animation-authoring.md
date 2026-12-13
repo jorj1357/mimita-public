@@ -7,8 +7,10 @@ marker-based Melee timing; this document describes the authoring contract.
 
 ## Goal and ownership
 
-Blender is the authoring tool for poses and clip-local timing. MiMITA imports
-those authored clips into the versioned, general animation format defined in
+Blender is a supported authoring tool for poses and clip-local timing. The
+in-game animation editor is also a complete authoring path for clips and
+SSBM-style sword moves; neither route owns a separate runtime format. MiMITA
+imports Blender-authored clips into the versioned, general animation format defined in
 [`animations.md`](animations.md). The game keeps one shared animation format
 and playback owner for players, NPCs, and future animatable objects. Consumers
 may attach domain meaning to markers, but they do not create parallel clip
@@ -25,9 +27,12 @@ which the server/client consider the move active.
 ## Audience and scope boundary
 
 Audience: Blender animators, MiMITA animation/runtime implementers, and people
-reviewing exported assets. This document owns the proposed exporter workflow
-and Blender-to-file contract. `animations.md` owns the runtime clip schema and
-playback; `avatar-editor.md` owns the rig, normalization, and pivot contract.
+reviewing exported assets. This document owns the Blender exporter workflow
+and Blender-to-file contract. The in-game timeline, phase, and attached
+hit-volume authoring path is specified in
+[`animation-editor.md`](animation-editor.md). Both authoring paths produce the
+same runtime format. `animations.md` owns the runtime clip schema and playback;
+`avatar-editor.md` owns the rig, normalization, and pivot contract.
 
 The standalone interactive exporter is
 [`../../../tools/mimita_animation_exporter.py`](../../../tools/mimita_animation_exporter.py).

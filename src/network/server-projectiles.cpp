@@ -5,6 +5,7 @@
 * Bridges server projectiles into the shared deterministic physics kernel.
 * Rule: R-SERVER-PROJECTILE-01 (per-tick capsule snapshot, chunk wall-decay,
 * pass-through fast-path telemetry).
+* Crouched player capsules also follow docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 * Does NOT implement client prediction, render interpolation, or input capture.
 * Does NOT own weapon definitions, ammo data, or packet schema definitions.
 * Does NOT create a separate local-play projectile simulation path.
@@ -27,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <unordered_map>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
@@ -38,8 +40,10 @@
 #include "combat/weapon-execution.h"
 #include "combat/weapon-types.h"
 #include "entities/actor-body.h"
+#include "config/actor-collision-config.h"
 #include "npc/npc-difficulty-config.h"
 #include "physics/movement/movement-step.h"
+#include "physics/movement/crouch-capsule.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/collision-aabb-tree.h"
 #include "physics/physical-entity.h"
@@ -563,17 +567,58 @@ public:
                 cached.cap.spawnGeneration = player.spawnGeneration;
                 glm::vec3 targetPos = player.pos;
                 getPositionAtTick(player, mTargetTick, targetPos);
-                const float crouchScale =
-                    (player.inputStateFlags & NET_STATE_CROUCHING) != 0
-                        ? std::clamp(animationRuntimeSettings().crouchHeightScale,
-                                     0.1f, 1.0f)
-                        : 1.0f;
-                const float hitHeight = PLAYER_HEIGHT * crouchScale;
-                cached.cap.a = targetPos + glm::vec3(
-                    0.0f, 0.0f, -hitHeight * 0.5f + PLAYER_RADIUS);
-                cached.cap.b = targetPos + glm::vec3(
-                    0.0f, 0.0f, hitHeight * 0.5f - PLAYER_RADIUS);
-                cached.cap.radius = PLAYER_RADIUS;
+                const bool crouching =
+                    (player.inputStateFlags & NET_STATE_CROUCHING) != 0;
+                const float crouchScale = crouching
+                    ? animationRuntimeSettings().crouchHeightScale : 1.0f;
+                const int anchorMode = crouching
+                    ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
+                const ActorCollisionProfile& profile =
+                    ActorCollisionConfig::instance().profileFor(player.actorPresetId);
+                const float actorScale = std::max(player.sizeScale, 0.001f);
+                const float standingHeight = profile.capsuleHeightM * actorScale;
+                const float radius = profile.capsuleRadiusM * actorScale;
+                const Capsule shape = makeCrouchAnchoredCapsule(
+                    targetPos, standingHeight, radius,
+                    crouchScale, anchorMode);
+                cached.cap.a = shape.a;
+                cached.cap.b = shape.b;
+                cached.cap.radius = shape.r;
+                const float bottom = std::min(shape.a.z, shape.b.z) - shape.r;
+                const float top = std::max(shape.a.z, shape.b.z) + shape.r;
+                const float centerZ = (shape.a.z + shape.b.z) * 0.5f;
+                const float expectedAnchorZ = anchorMode == 1
+                    ? targetPos.z - standingHeight * 0.5f
+                    : anchorMode == 2
+                        ? targetPos.z
+                        : targetPos.z + standingHeight * 0.5f;
+                const float actualAnchorZ = anchorMode == 1 ? bottom
+                    : anchorMode == 2 ? centerZ : top;
+                const std::uint64_t signature =
+                    (static_cast<std::uint64_t>(player.spawnGeneration) << 32) |
+                    (static_cast<std::uint64_t>(anchorMode) << 1) |
+                    static_cast<std::uint64_t>(crouching);
+                static thread_local std::unordered_map<std::uint32_t, std::uint64_t>
+                    lastCrouchCapsuleSignature;
+                const auto previous = lastCrouchCapsuleSignature.find(player.id);
+                if (crouching && (previous == lastCrouchCapsuleSignature.end() ||
+                                  previous->second != signature)) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics, StructuredLevel::Important,
+                        "crouch.capsule", "server",
+                        "authoritative projectile crouch capsule anchor",
+                        mTargetTick,
+                        {{"actor_id", player.id},
+                         {"spawn_generation", player.spawnGeneration},
+                         {"crouching", true}, {"authority", "server_projectile"},
+                         {"anchor_mode", anchorMode},
+                         {"capsule_center_z", centerZ},
+                         {"capsule_bottom_z", bottom}, {"capsule_top_z", top},
+                         {"capsule_height_m", (shape.b.z - shape.a.z) + shape.r * 2.0f},
+                         {"anchor_error_m", std::abs(actualAnchorZ - expectedAnchorZ)}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                lastCrouchCapsuleSignature[player.id] = signature;
                 cachedCapsules.push_back(cached);
             }
 
@@ -634,17 +679,22 @@ public:
                 cached.team = player.matchTeam;
                 cached.cap.playerId = player.id;
                 cached.cap.spawnGeneration = player.spawnGeneration;
-                const float crouchScale =
-                    (player.inputStateFlags & NET_STATE_CROUCHING) != 0
-                        ? std::clamp(animationRuntimeSettings().crouchHeightScale,
-                                     0.1f, 1.0f)
-                        : 1.0f;
-                const float hitHeight = PLAYER_HEIGHT * crouchScale;
-                cached.cap.a = player.pos + glm::vec3(
-                    0.0f, 0.0f, -hitHeight * 0.5f + PLAYER_RADIUS);
-                cached.cap.b = player.pos + glm::vec3(
-                    0.0f, 0.0f, hitHeight * 0.5f - PLAYER_RADIUS);
-                cached.cap.radius = PLAYER_RADIUS;
+                const bool crouching =
+                    (player.inputStateFlags & NET_STATE_CROUCHING) != 0;
+                const float crouchScale = crouching
+                    ? animationRuntimeSettings().crouchHeightScale : 1.0f;
+                const int anchorMode = crouching
+                    ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
+                const ActorCollisionProfile& profile =
+                    ActorCollisionConfig::instance().profileFor(player.actorPresetId);
+                const float actorScale = std::max(player.sizeScale, 0.001f);
+                const Capsule shape = makeCrouchAnchoredCapsule(
+                    player.pos, profile.capsuleHeightM * actorScale,
+                    profile.capsuleRadiusM * actorScale,
+                    crouchScale, anchorMode);
+                cached.cap.a = shape.a;
+                cached.cap.b = shape.b;
+                cached.cap.radius = shape.r;
                 appendIfEligible(cached);
             }
             for (const auto& entry : mNpcs)

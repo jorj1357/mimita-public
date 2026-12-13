@@ -19,6 +19,7 @@
 #include "interaction/interaction-system.h"
 #include "luau/luau-script-host.h"
 #include "network/packets.h"
+#include "network/script-sound-codes.h"
 #include "network/schema/packet-rpg-profile.h"
 #include "network/packet-route.h"
 #include "duel/duel-queue.h"
@@ -3426,12 +3427,22 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 reinterpret_cast<const ImpactSoundPacket*>(buffer);
             const glm::vec3 position(sound->position[0], sound->position[1],
                                      sound->position[2]);
-            playSoundAt("world_impact", position, sound->volume);
+            const char* authoredSound = MimitaNet::scriptSoundName(
+                sound->materialId);
+            const char* soundName = authoredSound ? authoredSound
+                                                  : "world_impact";
+            playSoundAt(soundName, position, sound->volume);
             StructuredLogger::instance().writeEvent(
-                StructuredCategory::Physics, StructuredLevel::Important,
-                "impact.surface.sound", std::to_string(sound->eventId),
-                "client played a physical impact sound", ctx.tick,
+                authoredSound ? StructuredCategory::World
+                              : StructuredCategory::Physics,
+                StructuredLevel::Important,
+                authoredSound ? "luau.sound.received" : "impact.surface.sound",
+                std::to_string(sound->eventId),
+                authoredSound ? "client played an authored sound event"
+                              : "client played a physical impact sound",
+                ctx.tick,
                 {{"event_id", sound->eventId},
+                 {"sound", soundName},
                  {"material_id", sound->materialId},
                  {"position", {position.x, position.y, position.z}},
                  {"speed_mps", sound->speedMps},

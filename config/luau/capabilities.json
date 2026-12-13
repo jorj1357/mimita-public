@@ -128,6 +128,37 @@
       "proof_event": "luau.world.part_physics"
     },
     {
+      "name": "part.apply_force",
+      "version": "1",
+      "context": "server",
+      "capability": "part.apply_force",
+      "args": [
+        "part_id: integer",
+        "fx: number",
+        "fy: number",
+        "fz: number"
+      ],
+      "result": "boolean",
+      "owner": "src/luau/luau-script-host.cpp -> PhysicalEntitySystem",
+      "authority": "server-authoritative force; one sampled proof event per second",
+      "failure": "absent part returns false; non-finite force is contained by the physics owner",
+      "proof_event": "luau.world.part_force"
+    },
+    {
+      "name": "part.get_state",
+      "version": "1",
+      "context": "server",
+      "capability": "part.get_state",
+      "args": [
+        "part_id: integer"
+      ],
+      "result": "{id, x, y, z, vx, vy, vz, mass, alive}",
+      "owner": "src/luau/luau-script-host.cpp -> PhysicalEntitySystem",
+      "authority": "read-only",
+      "failure": "returns nothing when the part is absent",
+      "proof_event": "luau.api.call"
+    },
+    {
       "name": "part.impulse",
       "version": "1",
       "context": "server",
@@ -222,6 +253,20 @@
       "proof_event": "luau.world.part_thrown"
     },
     {
+      "name": "actor.get_state",
+      "version": "1",
+      "context": "server",
+      "capability": "actor.get_state",
+      "args": [
+        "actor_id: integer"
+      ],
+      "result": "{id, kind, x, y, z, alive, health, max_health, team, name?}",
+      "owner": "src/luau/luau-script-host.cpp -> ServerPlayer/ServerNpc maps",
+      "authority": "read-only",
+      "failure": "returns nothing when the actor is absent",
+      "proof_event": "luau.api.call"
+    },
+    {
       "name": "actor.apply_damage",
       "version": "1",
       "context": "server",
@@ -252,6 +297,22 @@
       "authority": "local presentation only",
       "failure": "server call is denied and journaled",
       "proof_event": "luau.client.presentation"
+    },
+    {
+      "name": "sound.broadcast",
+      "version": "1",
+      "context": "server",
+      "capability": "sound.broadcast",
+      "args": [
+        "name: string",
+        "position: {x,y,z}",
+        "volume?: number"
+      ],
+      "result": "clients: integer",
+      "owner": "src/luau/luau-script-host.cpp -> ImpactSoundPacket -> AudioManager",
+      "authority": "server sends presentation event; clients own playback",
+      "failure": "unknown sound resolves to no audio; no server-side audio work",
+      "proof_event": "luau.sound.broadcast / luau.sound.received"
     },
     {
       "name": "sound.play",

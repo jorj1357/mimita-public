@@ -11,6 +11,7 @@
   "auto_map_rotation": false,
   "discord_notification": false,
   "host_player_name": "",
+  "luau_project": "survive_the_disasters",
   "client_name": "Survive Core",
   "server_name": "Survive Core",
   "server_bind": "127.0.0.1:0",

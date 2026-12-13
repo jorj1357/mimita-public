@@ -2549,6 +2549,19 @@ generic knockback
 generic replication
 The grenade launcher is simply one configuration that activates those systems.
 
+**Decision confirmed 2026-12-13:** this shared request contract applies to every
+weapon and authored action, including melee swings, SwordSword lunge/move-set
+actions, and NPC attacks selected by Luau. The weapon or move definition is
+request data; it does not select a new packet or per-weapon server handler.
+The server validates the equipped item identity and action tick, then routes
+the request through the existing reusable execution component. Player input and
+NPC Luau actions use the same route. A continuous-contact weapon may also send
+contact samples through the common melee contact-batch path, which is separate
+evidence for physical overlap and uses the shared referee/damage path; it does
+not create a Chainsaw-, Mace-, or SwordSword-specific attack protocol. See
+`docs/specs/networking/networking.md` §45 and
+`docs/specs/weapons/melee/melee-weapons.md`.
+
 # User-reported Godball and HAFS follow-up (2026-10-16)
 
 ## Weapon document map

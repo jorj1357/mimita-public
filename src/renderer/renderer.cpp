@@ -80,6 +80,16 @@ Renderer::Renderer(int w, int h, const char* title) {
             nlohmann::json{{"focused", focused}}, __FILE__, __LINE__,
             __FUNCTION__);
     });
+    // The titlebar X must look like a close, not a frozen window. Hide the
+    // window before the frame loop drains and module shutdown joins workers;
+    // the remaining cleanup runs headless and main.cpp bounds it with a
+    // shutdown watchdog. The window is hidden on the main/GL thread inside
+    // glfwPollEvents, so no thread-crossing Win32 call is involved.
+    // Rule R-WINDOW-CLOSE-01. The close-request and shutdown-stage events are
+    // owned by the frame loop and HostRuntime::shutdown, not by this callback.
+    glfwSetWindowCloseCallback(window, [](GLFWwindow* handle) {
+        glfwHideWindow(handle);
+    });
 
     glfwGetWindowPos(window, &mWindowedX, &mWindowedY);
     mHasWindowedPosition = true;

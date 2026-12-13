@@ -1,4 +1,5 @@
 #include "gamemode/arena-ball.h"
+#include "vehicles/rocketsim-backend.h"
 
 #include <algorithm>
 #include <chrono>
@@ -250,6 +251,7 @@ bool reset(PhysicalEntity& ball, const MapObjectiveConfig& config)
     ball.sleepAnchorValid = false;
     ball.supportGraceTicks = 0;
     ball.lastWallContactTick = -1.0f;
+    RocketSimBackend::instance().resetBallState(ball);
     ball.lastInteractionTick = 0;
     refreshEntityMassProperties(ball);
     return true;
@@ -281,6 +283,7 @@ void setState(PhysicalEntity& ball, const glm::vec3& position,
     ball.sleepAnchorValid = false;
     ball.supportGraceTicks = 0;
     ball.lastWallContactTick = -1.0f;
+    RocketSimBackend::instance().resetBallState(ball);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Physics, StructuredLevel::Important,
         "arena.ball.test.set", std::to_string(ball.networkId),

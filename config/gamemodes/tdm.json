@@ -11,6 +11,7 @@
   ],
   "goal_value": 99999,
   "weapon_set_id": 29,
+  // "force_weapon_set_for_all_actors": true,
   "force_weapon_set_for_all_actors": false,
   "time_limit_seconds": 99999,
   "time_limit_winner_team": "",

@@ -8,6 +8,7 @@
 * projectile, and snapshot code paths stay unchanged.
 * Does NOT render NPCs, spawn hit effects for the host, or own client prediction.
 * Does NOT change packet schemas or the player damage pipeline.
+* Player actor-pair capsules follow docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 */
 
 #include "network/server.h"
@@ -36,6 +37,7 @@
 #include "perf/perf.h"
 #include "npc/npc-avatar.h"
 #include "entities/player.h"
+#include "entities/player-avatar-animations.h"
 #include "world/world.h"
 #include "physics/physical-entity.h"
 #include "map/map-loader-collision.h"
@@ -2150,6 +2152,12 @@ static void resolveServerActorPairCollisions(
         actor.externalImpulse = player.movement.externalImpulse;
         actor.yaw = player.yaw;
         actor.sizeScale = player.sizeScale;
+        const bool crouching =
+            (player.inputStateFlags & NET_STATE_CROUCHING) != 0;
+        actor.heightScale = crouching
+            ? animationRuntimeSettings().crouchHeightScale : 1.0f;
+        actor.crouchAnchorMode = crouching
+            ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
         actor.dead = player.dead;
         actor.staticCollider = player.dead;
         actor.onGround = player.onGround;
@@ -2181,6 +2189,10 @@ static void resolveServerActorPairCollisions(
         actor.externalImpulse = npc.body.externalImpulse;
         actor.yaw = npc.body.yaw;
         actor.sizeScale = npc.body.sizeScale;
+        actor.heightScale = npc.body.crouching
+            ? animationRuntimeSettings().crouchHeightScale : 1.0f;
+        actor.crouchAnchorMode = npc.body.crouching
+            ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
         actor.dead = dead;
         actor.staticCollider = dead;
         actor.onGround = npc.body.ground.onGround;

@@ -5,7 +5,10 @@
 * One path for every actor pairing; no player/NPC/monster special cases.
 * Does NOT own world collision, damage, rendering, or network transport.
 */
+// Crouch anchor geometry owner: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 #include "physics/movement/actor-pair-collision.h"
+// Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
+#include "physics/movement/crouch-capsule.h"
 
 #include <algorithm>
 #include <array>
@@ -28,7 +31,8 @@
 // A zero dead_capsule_length_m means "derive from the standing capsule height".
 Capsule actorPairCapsuleFor(const ActorCollisionProfile& profile,
                             const glm::vec3& pos, float yaw,
-                            float sizeScale, bool dead, float heightScale)
+                            float sizeScale, bool dead, float heightScale,
+                            int crouchAnchorMode)
 {
     const float scale = std::max(sizeScale, 0.001f);
     const float radius = std::max(profile.capsuleRadiusM * scale, 0.01f);
@@ -54,12 +58,9 @@ Capsule actorPairCapsuleFor(const ActorCollisionProfile& profile,
         return cap;
     }
 
-    const float half = height * 0.5f;
-    Capsule cap;
-    cap.r = radius;
-    cap.a = pos - glm::vec3(0.0f, 0.0f, std::max(0.0f, half - radius));
-    cap.b = pos + glm::vec3(0.0f, 0.0f, std::max(0.0f, half - radius));
-    return cap;
+    return makeCrouchAnchoredCapsule(
+        pos, profile.capsuleHeightM * scale, radius, heightScale,
+        crouchAnchorMode);
 }
 
 namespace {
@@ -166,7 +167,8 @@ Capsule makeActorCapsule(const ActorPairCollisionActor& actor,
     if (!actor.profile)
         return Capsule{pos, pos, 0.7f};
     return actorPairCapsuleFor(*actor.profile, pos, actor.yaw,
-                               actor.sizeScale, actor.dead, actor.heightScale);
+                               actor.sizeScale, actor.dead, actor.heightScale,
+                               actor.crouchAnchorMode);
 }
 
 Capsule translated(const Capsule& cap, const glm::vec3& move)

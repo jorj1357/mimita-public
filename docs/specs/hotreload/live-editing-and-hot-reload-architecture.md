@@ -453,3 +453,29 @@ Evidence/context: exact user answers are preserved under `ctx-e6dbd9be56ca`;
 parent architecture issue `issue-495b31431059`; related live-update issue
 `issue-693dc91ad59b`. Permission scope remains explicitly open; no runtime proof
 is claimed by this decision.
+
+### 2026-12-13 — Lua mode files are discoverable and auditable live
+
+Decision: the live-edit target includes adding, editing, and removing Luau mode
+files while the game is running. Valid mode registrations update the live mode
+catalog/menu and can be launched without a native build. Changes validate and
+activate at a safe server tick; invalid additions or edits keep the last-good
+revision, and removals safely unload callbacks and owned state. The change
+history records operation type, normalized project-relative path, old/new
+hashes, operation ID, observed UTC timestamp, persisted UTC timestamp, and text
+line ranges for edits. A filesystem mtime is supplemental metadata, not proof
+of the exact time an editor saved. Reuse project revision/history storage and
+the event journal rather than adding a parallel store.
+
+Rationale: current external Luau reconciliation only matches existing script
+documents, while the native JSON mode registry checks already-loaded files;
+neither provides the requested end-to-end live discovery, menu refresh, and
+durable add/edit/remove trail. The creator needs a loop where adding a mode
+file makes it available in the current session and its history remains
+inspectable.
+
+Evidence/context: user request recorded in `issue-495b31431059` discussion;
+existing external-script path `src/luau/luau-script-host.cpp::checkExternalFiles`;
+native mode registry `src/gamemode/gamemode.cpp::GamemodeRegistry::loadDirectory`
+and `pollReload`. This is a desired contract, not an implementation or runtime
+proof.

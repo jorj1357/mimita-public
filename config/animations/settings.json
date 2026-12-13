@@ -20,6 +20,8 @@
   // Crouch presentation/capsule policy. Height scale is relative to standing;
   // leg sockets lift toward mid-torso by this many metres when crouched.
   "crouchHeightScale": 0.5,
+  // R-MOVE-CROUCH-ANCHOR-01: 1=bottom, 2=center, 3=top vertical anchor.
+  "crouchHitboxAnchorMode": 3,
   "crouchLegSocketLiftM": 0.35,
   // "crouchSocketBlendSeconds": 0.12,
   "crouchSocketBlendSeconds": 0.2,

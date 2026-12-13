@@ -248,7 +248,7 @@ When shield durability reaches zero from a hit or natural exhaustion after 300 h
 
 ## 37. Blender authoring direction
 
-**DECIDED:** Blender is the intended authoring tool for attack and movement poses. Exported orientation may be Euler XYZ degrees or quaternion; the shared animation loader converts either to one normalized quaternion runtime representation, as specified in [`../animations/animations.md`](../animations/animations.md). The exported Blender basis conversion must be explicit and validated against the game rig; implementation must not guess axes. **OPEN:** supported rig profile, action naming, and whether curves are baked to fixed-tick samples or retain interpolation metadata.
+**DECIDED:** Blender is a supported authoring tool for attack and movement poses, and the in-game animation editor must provide a complete authoring path for SSBM-style moves. Both routes produce the shared clip/action format. Exported orientation may be Euler XYZ degrees or quaternion; the shared animation loader converts either to one normalized quaternion runtime representation, as specified in [`../animations/animations.md`](../animations/animations.md). The exported Blender basis conversion must be explicit and validated against the game rig; implementation must not guess axes. **OPEN:** supported rig profile, action naming, and whether curves are baked to fixed-tick samples or retain interpolation metadata.
 
 ## 38. Quaternion pose representation
 
@@ -907,3 +907,35 @@ crouch doesnt work it just snaps back and forht between standing not stnaindg et
 
 
 2026 10 19 1837 - frmo deepseek v4.1 flash "Distinct knee, elbow, up-B, side-B, and down-B clips are still missing"
+
+## 61. Luau-authored NPCs and SwordSword fighter mode (2026-12-13)
+
+**DECIDED: NPC behavior policy is authored in server Luau.** A script calls the
+native C++ capability base for bounded observations and legal actions. C++
+validates and executes the selected move using the shared fixed-tick movement,
+animation, hit-volume, collision, percent, knockback, and replication owners.
+The script selects target, approach/spacing behavior, move identity, timing,
+and action sequencing. This decision supersedes §34's rule that NPC decisions
+live in `config/behavior-profiles.json`/C++; a behavior profile may select the
+script and provide tuning inputs but does not own the decision policy. No
+SSBM-specific or per-character C++ decision branch is added. The shared move
+execution remains usable by players and NPCs.
+
+**DECIDED: SwordSword supports a Mode 3 SSBM-style sword fighter.** The mode
+supports a 3D sword-bearing fighter and move set inspired by Marth, using the
+existing SSBM percent/knockback, tick-based action, cancellation, animation,
+hit-volume, prediction, and referee contracts. The exact fighter asset, move
+list, tuning, and authored clips remain open; inspiration does not require
+copying a particular model or asset. The SwordSword-specific mode matrix is in
+[`../weapons/melee/swordsword.md`](../weapons/melee/swordsword.md).
+
+**DECIDED: In-game animation authoring is a complete route.** Blender remains
+available for import/export, but a creator must be able to author the 3D move
+poses, phase ticks, per-tick attached hit volumes, and return pose entirely in
+MiMITA. The editor previews blade, hit volume, target body volume, and their
+intersection in high contrast. The overlay helps authors see overlap and does
+not change contact authority. See
+[`../animations/animation-editor.md`](../animations/animation-editor.md).
+
+Decision record: user request in `issue-b3d7a9a0efb8`. No implementation or
+runtime acceptance is claimed by this specification update.

@@ -923,6 +923,44 @@ Every capability above remains part of this target independent of issue order.
 
 ## Decision log
 
+### 2026-12-13 — Luau authors NPC behavior over the native C++ base
+
+Decision: NPC decision-making and character-specific behavior are authored in
+server Luau. A script calls the reviewed native C++ capability base to read
+bounded actor/world facts and request legal actions. C++ remains the shared
+mechanism for fixed-tick execution, navigation queries, movement and physics,
+collision, weapon/ammunition/cooldown rules, authoritative contact and damage,
+networking, and rendering/animation evaluation. It validates and applies the
+requested action; it does not choose the NPC's behavior policy.
+
+This applies across modes, not only a Lua-authored mode. A role or actor preset
+selects the script and its permitted capabilities. Behavior edits that fit the
+existing APIs activate through Luau without editing or rebuilding C++. If a
+scenario needs a new engine ability, add one reviewed generic C++ capability
+with an owner, arguments/results, authority and proof event, then call it from
+Luau. Do not add a one-off C++ NPC policy or weapon-specific API. Existing
+behavior profiles may supply tuning data to a script, but they are not a second
+decision-policy owner; Luau selects and sequences actions.
+
+The earlier 2026-12-10 decision that Luau owns NPC policy is confirmed and made
+explicit as the default NPC architecture. The user request is recorded in
+`issue-b3d7a9a0efb8`. This is desired behavior, not a claim that every existing
+NPC policy has migrated or that every required action capability is already
+available.
+
+### 2026-12-13 — One generic attack request carries authored move selection
+
+Decision: player input and Luau NPC policy use the same generic weapon attack
+request and server execution path. The request identifies the equipped weapon
+instance and authored action/move; the server validates it and dispatches the
+declared reusable execution component. SwordSword modes and SSBM move IDs are
+request data, not separate packet types or weapon-specific server paths.
+Continuous physical Mode 1 contact may produce repeated contact evidence
+through the shared melee contact-batch path; that evidence is not a new
+weapon-specific attack-request protocol and never awards damage outside the
+shared authoritative contact/damage owner. Evidence and migration are tracked
+by `issue-b3d7a9a0efb8`.
+
 ### 2026-12-10 — Luau is the mode-behavior language; the VM is swappable
 
 Decision: over time Luau becomes the language C++ calls for *behavior* in every

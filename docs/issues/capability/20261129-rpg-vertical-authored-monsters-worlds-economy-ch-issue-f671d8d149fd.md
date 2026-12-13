@@ -3519,3 +3519,39 @@ A bounded independent review was queued as wake wake-2091c30fce78 after 1987 com
 ### 2026-12-13T15:50:39.020Z — distributed-storage-libtorrent
 
 A bounded independent review was queued as wake wake-cbdd1c0edaad after 1988 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T16:27:50.796Z — rl-diagnostics-report
+
+A bounded independent review was queued as wake wake-06ac71af4578 after 1990 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T16:58:54.597Z — rocketsim-backend-integration
+
+A bounded independent review was queued as wake wake-bdbdb28f7444 after 1991 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T17:21:52.064Z — crouch-hitbox-modes
+
+A bounded independent review was queued as wake wake-b1d0a56efec6 after 1996 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T17:37:19.372Z — live-luau-mode-discovery
+
+A bounded independent review was queued as wake wake-359fb43580a2 after 2004 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T18:11:11.037Z — luau-live-disaster-issue-design
+
+A bounded independent review was queued as wake wake-59480342faf4 after 2012 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T18:26:50.833Z — live-lua-readonly-inventory
+
+A bounded independent review was queued as wake wake-a888e2eb5952 after 2018 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

@@ -92,7 +92,7 @@ bool isSupportedPrimitive(const std::string& type)
     // with a diagnostic instead of silently doing nothing.
     return type == "spawn_physics_body" || type == "spawn_npc" ||
            type == "contact_damage" || type == "fog" ||
-           type == "cleanup";
+           type == "cleanup" || type == "luau_script";
 }
 
 bool parsePrimitive(const json& node, DisasterPrimitiveDef& out,

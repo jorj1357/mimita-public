@@ -91,7 +91,9 @@ class SuiteManifestTests(unittest.TestCase):
     def test_behaviors_are_grouped(self) -> None:
         behaviors = {entry["behavior"] for entry in self.suite["scenarios"]}
         self.assertEqual(behaviors, {"air-control", "ground-and-landing",
-                                     "wall-and-ceiling", "ball", "settling"})
+                                     "wall-and-ceiling", "ball", "settling",
+                                     "camera", "controls", "practice", "rules",
+                                     "performance"})
 
 
 class CollectTests(unittest.TestCase):

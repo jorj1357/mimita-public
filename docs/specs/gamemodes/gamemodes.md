@@ -52,6 +52,7 @@ only when the mode omits a value.
 
 ## Mode specifications
 
+- [NPC Random Weapon TDM](npc-random-weapon-tdm.md)
 - [SSBM](supersmashbrosmelee.md)
 - [General Objective and Round HUD](objective-hud.md)
 - [Bloodtest](bloodtest.md)

@@ -37,3 +37,15 @@ RECOMMENDED (report only; not claimed by this agent)
 4. For the edit-set defect: header-field removals should update every reference (or keep a compatibility member) so a candidate build does not spend 456.9s to surface a one-line missing member.
 
 CONFIDENCE: high on the pinned attempt facts, the failure chain, and the wake record; high that the immediate defect is fixed in source; medium on the preferred policy remedy (budget vs aggregation), which is an owner decision.
+
+## Assignment
+
+### 2026-12-13T17:36:37.381Z — observe-17cb5f
+
+Owner: observe-17cb5f
+
+## Assignment
+
+### 2026-12-13T17:48:25.467Z — observe-17cb5f
+
+Owner: unowned

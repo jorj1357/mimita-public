@@ -2019,6 +2019,25 @@ validated value. `clientSimulationTick` remains the rendered
 server-world tick used for target/world rewind; it must not be repurposed as the
 action clock.
 
+All weapon and authored-move activations use this same generic attack-request
+protocol. The request carries the stable request/item identity and the selected
+action or move identity as data; the server selects a reusable execution path
+from the validated definition. No weapon, melee mode, or NPC receives a
+weapon-specific packet type. Mode 1 repeated physical-contact evidence uses
+the shared melee contact-batch protocol, not a parallel weapon-specific attack
+request.
+
+For SwordSword Mode 2, the client recognizes the second primary-click edge when
+it occurs within 30 validated client action ticks of the first and sends the
+same generic attack request with the selected lunge action identity. The first
+click starts its normal swing immediately; the second request starts the lunge
+at its own validated action tick and replaces the earlier animation/action
+according to the shared interruption rule. Already-confirmed contacts from the
+first action remain valid. The server verifies the tick interval and legal
+move/action identity; client prediction cannot set damage, contact, or impulse
+outside the shared validators. The authored lunge impulse and reach are data on
+the move definition, not packet behavior.
+
 Current implementation facts: `MultiplayerContext::clientSimulationTick`
 already advances from the client's fixed 1/60-second accumulator, but
 `AttackRequestPacket.clientSimulationTick` is stamped from the rendered server

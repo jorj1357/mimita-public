@@ -50,30 +50,41 @@ or runtime ownership; those remain in their existing specifications.
   `docs/specs/movement/movement.md`, and
   `docs/architecture/player-npc-systems/npc-movement.md`.
 
-## Hot NPC ownership (2026-11-09)
+## Luau-owned behavior and native C++ action base (2026-12-13)
 
-NPC behavior and perception are hot subsystem modules. `npc-behavior` owns
-goal/action selection, targeting, combat intent, team coordination, and utility
-policy. `npc-perception` owns FOV/range/LOS gating, memory decay, belief, and
-prediction. The host owns actors, the immutable world/navmesh query mechanism,
-collision and physics application, authoritative validation, and the fixed tick.
+NPC behavior decisions are authored in server Luau. A script calls the shared
+native C++ capability base for bounded actor/world observations and legal
+action requests. Luau owns perception policy (sensing cadence, FOV/range/LOS
+gates, memory and prediction), targets, goals, combat intent, team coordination,
+weapon/move selection, action timing, traversal choice, technique selection,
+and recovery behavior. The C++ base validates and executes requests through
+the shared game owners; it does not decide what the NPC should do.
 
-The host exposes bounded `CAPABILITY_NPC_WORLD` line-of-sight/ray queries and
-plain-data event/action records. The module decides when to sense, which gates
-apply, how memory decays, and what action to request. Editing perception,
-sensing policy, targeting, navigation choice, or combat policy must not relink
-the EXE. A new one-off host call site is a `HOT_RELOAD_BOUNDARY_VIOLATION`.
+C++ owns the authoritative actors and world state, bounded world/navmesh query
+mechanisms, movement and physics execution, collision, weapon/ammunition/
+cooldown legality, authoritative contact/damage/knockback, networking, and the
+fixed tick. The capability registry exposes reusable observations/actions.
+When a scenario needs a new primitive, add one generic reviewed C++ capability
+and call it from Luau; do not add role-, mode-, or weapon-specific behavior
+branches in C++. Editing an existing policy through Luau must not relink the
+EXE. A new one-off host call site that duplicates policy is a
+`HOT_RELOAD_BOUNDARY_VIOLATION`.
 
-## Live numeric tuning and decision ownership (2026-12-03)
+## Live numeric tuning and decision ownership (2026-12-13)
 
-> **Decision logic lives in C++. Every number that logic uses lives in JSON and
-> is hot-reloaded while the process runs. No gameplay-facing numeric literal may
-> appear in an NPC decision branch.**
+> **NPC decision logic and character behavior live in Luau. The native C++ base
+> supplies validated capabilities and executes the selected action.**
 
-This is the permanent contract for NPC behavior. It applies to combat cadence,
-target selection, movement-technique choice, traversal, recovery, and
-navigation. Chat, task prompts, and transient tuning are not the source of
-truth; the JSON field named by this specification is.
+This is the target for all NPC behavior in all modes, not only newly authored
+modes. JSON continues to own profile numbers and physical configuration; Luau
+consumes those values and owns eligibility, ordering, arbitration, sequencing,
+conditions, state transitions, and action selection. Changes to those
+decisions belong in the script/project, not C++ NPC code. Chat and transient
+tuning are not sources of truth; the active script and profile revisions are.
+The preceding 2026-12-03 C++ decision-logic rule and the limited migration
+scope introduced by the 2026-12-13 Random Weapon TDM work are superseded by this
+user decision. Existing C++ policies are migration gaps, not the desired
+architecture.
 
 Definitions:
 
@@ -94,14 +105,27 @@ Definitions:
 | Skill-tier baselines (`idle`, `beginner`, `intermediate`, `advanced`, `elite`, `ultra_elite`) | `config/behavior-profiles.json` under `skill_tiers` |
 | Global fallback numbers used when a profile omits a value | `config/npc-difficulty.json` |
 | Physical movement values (dash impulse, air acceleration, gravity, speed caps, friction) | `config/movement/*.json` |
-| Decision logic | C++ (`npc-behavior` hot module and the shared movement executor) |
+| NPC decision logic and behavior policy | Server Luau script selected by the role/world/mode |
+| Capability checks and authoritative action execution | Native C++ base and existing movement, weapon, contact, damage, and networking owners |
 | Physical execution, collision, authoritative validation, fixed 60 Hz tick | host |
 
-Do not add a parallel NPC tuning file or a mode-specific combat branch. The
-existing `config/behavior-profiles.json` and `config/npc-difficulty.json` are the
-only NPC tuning surfaces. `config/movement/*.json` remains the only owner of
-physical movement values; NPC tuning must reference those values, not duplicate
-them.
+Do not add a parallel NPC tuning file or a mode-specific C++ combat branch. The
+existing `config/behavior-profiles.json` and `config/npc-difficulty.json` are
+the NPC tuning data consumed by Luau. `config/movement/*.json` remains the only
+owner of physical movement values; Luau policy references those values through
+the native capability surface and must not duplicate physical constants.
+
+### Luau migration and legacy profile compatibility
+
+All NPC policies use the selected server Luau script as the decision owner.
+Existing behavior profile precedence remains the source of tuning data:
+explicit actor/mode profile, skill-tier defaults, then global fallback in
+`config/npc-difficulty.json`. Luau reads the resolved values. The C++ host must
+not apply a competing decision from those values. Both script and tuning
+revisions are observable so each choice can be reproduced. The Random Weapon
+TDM contract (`docs/specs/gamemodes/npc-random-weapon-tdm.md`,
+`issue-2b0780a4d20c`) is one application: Luau chooses weapon and hold time;
+C++ validates equip/fire and executes the weapon action.
 
 ### Precedence and live reload
 
@@ -123,23 +147,24 @@ back to a different gameplay behavior.
 
 ### Technique arbitration
 
-Movement-technique selection is decision logic. It belongs to the hot
-`npc-behavior` module, consistent with the ownership rule above:
+Movement-technique selection is Luau decision logic:
 
-- the host supplies bounded eligibility facts: grounded/airborne, ability
-  availability, route state, hazard state, stuck state, target state, slope
-  normal, health, ammo, and cooldowns;
-- the module selects at most one optional technique per decision window from the
-  eligible set using the actor's deterministic `(actorId, tick)` roll and the
-  configured weights/chances;
+- the native host supplies bounded facts: grounded/airborne, ability
+  availability, route, hazard, stuck and target state, slope normal, health,
+  ammo, and cooldowns;
+- the selected Luau policy chooses at most one optional technique per decision
+  window from the eligible set using the actor's deterministic `(actorId,
+  tick)` roll and the configured profile values;
 - required traversal (a gap dash, climb jump, or rocket step needed to reach the
-  goal) is a separate flag and wins over the optional choice;
-- the host applies the chosen technique through the existing shared movement
-  input and collision path.
+  goal) is identified in the facts and takes precedence in Luau policy;
+- Luau requests the chosen technique through the generic action capability;
+  C++ validates and applies it through the existing shared movement and
+  collision path.
 
-The current host-side bhop, slope, and air-strafe branches in `npc.cpp` are a
-transitional boundary gap. New technique work must extend the existing
-`npc-behavior` decision event, not add another one-off host call.
+Existing host-side bhop, slope, air-strafe, rocket-jump, and other decision
+branches are migration gaps. They are not additional policy owners. Every
+behavior change must move its choice into the relevant Luau script and extend
+the existing bounded decision/action evidence, not add another host branch.
 
 ### Enforcement
 
@@ -947,12 +972,13 @@ The repository already has pieces that can be used immediately:
   chance branches are transitional; the target ownership is the hot
   `npc-behavior` technique arbiter described in section 17.
 
-Therefore, designers tune the loadout, starting weapon, fire cadence, weapon
-preferences, movement preset, skill tier, and every technique number through
-`config/behavior-profiles.json` and `config/npc-difficulty.json`. They do not
-author executable movement sequences in JSON. The C++ executor owns the
-sequence; the profile owns the numbers and enable flags. Changing a decision
-still requires the C++ owner, while changing any of its values is live.
+These bullets describe current implementation owners and migration gaps, not
+the target policy boundary. In the target, designers tune profile and physical
+movement data through the existing JSON owners, while server Luau authors the
+sequence, eligibility, selection, and timing. Native C++ validates and
+executes those actions through shared owners. Existing host-side decision
+branches are transitional until their behavior is migrated and proved through
+the script path.
 
 ### What can be configured today
 
@@ -1196,11 +1222,13 @@ a parallel damage path.
   do not create a new damage, movement, or navigation owner. Log decisions as
   `npc.hazard-avoid`.
 
-## 14. NPC tuning cheat sheet (2026-11-01, ownership corrected 2026-12-03)
+## 14. NPC tuning cheat sheet (policy owner corrected 2026-12-13)
 
-Tune existing behavior through data; add or change a decision through the C++
-owner. A new C++ branch is not a tuning surface, and a new parallel tuning file
-is forbidden. The owners are:
+Tune decision values through the profile data consumed by the active Luau
+policy. Change behavior decisions in the Luau script; add a generic C++
+capability only when the native base lacks a required observation or legal
+action. A C++ NPC-policy branch is not an extension surface, and a parallel
+tuning file is forbidden. The owners are:
 
 | What to tune | File | Field |
 |---|---|---|
@@ -2308,14 +2336,17 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
   per route; partial Detour corridors are not authoritative; startup
   connectivity is verified from every spawn to every objective. Context
   `ctx-5d54e980011d`; issue `issue-b18e63894585`.
-- 2026-12-03 — NPC decision logic is C++; all tunable numbers are JSON and
-  live-reloaded. Per-profile values live in `config/behavior-profiles.json`
-  (`skill_tiers` and `techniques`); global fallbacks live in
-  `config/npc-difficulty.json`; physical movement values remain in
-  `config/movement/*.json`. No parallel NPC tuning file. Movement-technique
-  arbitration belongs to the hot `npc-behavior` module. Context
-  `ctx-39fdb05965b5`, `ctx-8e89d8dbabcf`, `ctx-3580499d7481`; issue
-  `issue-efeaa9effcc3`.
+- 2026-12-13 — All NPC behavior decisions are authored in server Luau and call
+  the shared C++ capability base; C++ validates and executes actions but does
+  not choose NPC policy. Existing `behavior-profiles.json` and
+  `npc-difficulty.json` remain tuning data consumed by Luau; physical movement
+  values remain in `config/movement/*.json`. This supersedes the 2026-12-03
+  decision that C++ owns NPC decisions. Context: `issue-b3d7a9a0efb8`.
+- 2026-12-03 — Historical decision: NPC decision logic was assigned to C++
+  with tunable numbers in JSON and movement-technique arbitration in the hot
+  `npc-behavior` module. Superseded 2026-12-13 by the Luau policy contract
+  above. Earlier evidence and implementation work remain historical context;
+  they do not define the desired owner.
 - 2026-12-03 — NPC navigation arrival is 3D: planar tolerance plus vertical
   tolerance, no planar-only `finished`, explicit up/down intent, climb and drop
   steps, and `npc.nav.level-mismatch` evidence. Context

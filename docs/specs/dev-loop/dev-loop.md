@@ -2272,6 +2272,31 @@ Current investigation and 2026-11-17 finding:
 
 ### 19.5 Why a command can be visible but have no gameplay effect
 
+#### Approved agent-build delivery
+
+An approved `agent-build` request is not consumed merely because the
+coordinator records `approved`. The CLI must first reach one authenticated
+root daemon, then the daemon must emit an accepted `dev-loop.control` event
+containing the approved request ID. The coordinator request must transition
+through `queued` and `building`, and the worker attempt ID must be linked back
+to that request. A daemon discovery, identity, authentication, or send failure
+must return a nonzero result with the request ID and actionable failure reason;
+it must never print or report accepted/queued. The approved state is retained
+until the daemon actually accepts it, and the caller must make the remaining
+approved-but-undelivered state visible.
+
+Regression test: `python -m unittest
+devscripts.quality.test_dev_loop_request_delivery -v` verifies that when
+`ensure_running` cannot authenticate a daemon, `agent-build` exits nonzero,
+reports the recovery failure, and does not call the control-send path. A
+successful dispatch requires a separate integration check that matches the
+control event, coordinator request transition, and worker attempt ID. The
+watchdog regression `test_ambiguous_daemon_identity_is_never_terminated` in
+`devscripts/quality/test_dev_loop_watch.py` verifies that ambiguous process
+identity blocks termination and replacement.
+
+### 19.5 Why a command can be visible but have no gameplay effect
+
 Every command must be diagnosed through this exact chain:
 
 ```text

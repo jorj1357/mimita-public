@@ -18,12 +18,12 @@ Bounded events (edge/1 Hz), common envelope.
 
 | Event | When | Fields | Proves |
 |---|---|---|---|
-| `anim.editor.preview.started` | a clip preview begins | `actor`, `avatar`, `clip`, `loop`, `tick` | preview uses the real pose path |
+| `anim.editor.preview.started` | a clip preview begins | `actor`, `avatar`, `clip`, `loop`, `tick`, `move`, `hit_volume_overlay_visible` | preview uses the real pose path and shows the authored attack volume |
 | `anim.editor.preview.stopped` | preview ends/restores | `actor`, `clip`, `reason` | normal animation resumes |
-| `anim.editor.scrubbed` | playhead moves (sampled) | `actor`, `clip`, `tick`, `part` | tick-accurate sampling |
+| `anim.editor.scrubbed` | playhead moves (sampled) | `actor`, `clip`, `tick`, `part`, `move`, `phase`, `hit_volume_transform` | tick-accurate pose and hit-volume sampling |
 | `anim.editor.key.added` / `.deleted` | keyframe edit | `actor`, `clip`, `part`, `tick`, `channel` | keyframes are real authored data |
 | `anim.editor.override.saved` | save succeeds | `avatar`, `clip`, `path`, `part_count`, `content_hash`, `revision` | durable per-avatar override |
-| `anim.editor.phase.saved` | a phase/pose/attachment edit is saved | `action`, `phase`, `tick`, `part`, `content_hash`, `revision` | per-phase pose authoring is durable |
+| `anim.editor.phase.saved` | a phase/pose/attachment/hit-volume edit is saved | `action`, `phase`, `tick`, `part`, `hit_volume_transform`, `content_hash`, `revision` | per-phase pose and hit-volume authoring is durable |
 | `anim.editor.target` | target actor selected | `target` (`local_player`/`avatar_preview`) | the preview actor is explicit |
 | `anim.editor.weapon.saved` | weapon pose save | `weapon`, `state`, `path`, `content_hash` | weapon pose uses the same owner |
 | `anim.editor.reloaded` | saved set reloaded | `avatar`, `clips`, `revision` | hot reload applied |
@@ -32,13 +32,13 @@ Bounded events (edge/1 Hz), common envelope.
 
 | Event | When | Fields | Means |
 |---|---|---|---|
-| `anim.editor.preview_rejected` | selected actor/clip cannot preview | `actor`, `clip`, `reason` | no partial/locked gameplay state |
+| `anim.editor.preview_rejected` | selected actor/clip/hit volume cannot preview | `actor`, `clip`, `reason` | no partial/locked gameplay state |
 | `anim.editor.reload_rejected` | malformed override file | `path`, `reason`, `revision` | last valid override stays |
 | `anim.editor.save.rejected` | validation/conflict | `avatar`, `clip`, `reason`, `revision` | no half-written override |
 | `anim.editor.gameplay_state_changed` | collision/damage/movement/action delta while previewing | `field`, `before`, `after` | **must never fire** |
 | `anim.editor.clip_missing` | requested clip absent | `avatar`, `clip` | explicit fallback, not a silent hold |
 | `anim.editor.part_missing` | requested part absent | `avatar`, `part` | part mapping is invalid |
-| `anim.editor.phase.rejected` | empty/overlap/invalid phase edit | `action`, `phase`, `reason` | phase structure is protected |
+| `anim.editor.phase.rejected` | empty/overlap/invalid phase or hit-volume edit | `action`, `phase`, `reason` | phase structure and attached volume are valid |
 
 ### Accuracy indicators
 
@@ -120,6 +120,34 @@ The editor is the authoring surface for the action phase pose contract in
   damage, hit eligibility, or movement (`anim.editor.gameplay_state_changed`
   must never fire).
 
+### 3D sword-fighter move authoring
+
+The in-game editor is a complete authoring path for Swordsword and other
+SSBM-style attack clips; authors are not required to leave MiMITA for Blender.
+For each move, the editor can create/edit the 3D body and sword poses, phase
+markers, per-tick attached hit-volume position/size, movement impulse data,
+weapon attachment, and the return pose, then preview the result on a visible
+actor and save/reload it through the shared animation/action format. Blender
+import/export remains a compatible alternate authoring path and must round-trip
+to that same format and content revision.
+
+During authoring and preview, draw the sword/blade, active hit volume, target
+body volume, and their overlap in distinct high-contrast colors. Scrubbing the
+timeline updates these overlays at the exact authored tick. The overlay is a
+debug/authoring visualization and never changes contact, damage, or collision.
+The finished Mode 3 presentation must also keep the sword fighter and active
+attack readable against the stage; exact palette and gameplay effect remain
+creator-tunable within the shared rendering owner.
+
+Extend existing evidence rather than adding a second animation event path:
+`anim.editor.preview.started` identifies the selected move and whether its
+volume overlay is visible; `anim.editor.scrubbed` records the move, tick,
+attached hit-volume transform, and phase; `anim.editor.phase.saved` includes
+the action revision/hash and hit-volume edit. A missing/invalid hit volume
+rejects the preview/save and preserves the last valid asset. Human-visible
+acceptance confirms the blade, active volume, target volume, and intersection
+are easy to distinguish while scrubbing and in the Mode 3 match.
+
 ## Save contract
 
 - Save into `config/animations/overrides/<avatar-or-set>.json` by default. The
@@ -187,6 +215,11 @@ scrub, and override-save semantics. The combined spec adds the editor shell,
 selection, gizmos, timeline, and weapon pose.
 
 ## Decision log
+
+- 2026-12-13 — The in-game animation editor must author the complete SSBM-style
+  sword-move loop, including phase timing, per-tick hit-volume attachment, and
+  high-contrast overlap preview; Blender remains an interchangeable import and
+  export path to the same clip format. Context: `issue-b3d7a9a0efb8`.
 
 - 2026-11-29 — Clips, transport, scrub, and override save stay in this document;
   the shell/IK/pose/hitbox GUI is the companion spec. Model/texture/UV authoring

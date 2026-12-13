@@ -128,6 +128,29 @@ class DevLoopWatchTests(unittest.TestCase):
         self.assertIn("preserved", reason)
         terminate.assert_not_called()
 
+    def test_ambiguous_daemon_identity_is_never_terminated(self) -> None:
+        candidates = [
+            {"pid": 123, "command_line": "verified checkout daemon"},
+            {"pid": 124, "command_line": "second matching daemon"},
+        ]
+        with (mock.patch.object(self.watch, "lock_pid", return_value=123),
+              mock.patch.object(self.watch, "pid_alive", return_value=True),
+              mock.patch.object(self.watch, "checkout_dev_loop_processes",
+                                return_value=candidates),
+              mock.patch.object(self.watch, "_status_matches_pid",
+                                return_value=False),
+              mock.patch.object(self.watch, "_write_health_state") as write_state,
+              mock.patch.object(self.watch, "terminate_verified_dev_loop") as terminate,
+              mock.patch.object(self.watch, "do_restart") as restart):
+            failures = self.watch._reconcile_daemon(
+                "npc-navigation", "60", "headless", {}, "", 123, 2)
+
+        self.assertEqual(failures, (123, 3))
+        terminate.assert_not_called()
+        restart.assert_not_called()
+        self.assertEqual(write_state.call_args.args[:3], ("blocked", 123, 3))
+        self.assertIn("ambiguous", write_state.call_args.args[3])
+
     def test_missing_lock_adopts_one_responsive_checkout_daemon(self) -> None:
         candidate = {"pid": 123, "command_line": "verified checkout daemon"}
         with (mock.patch.object(self.watch, "lock_pid", return_value=0),

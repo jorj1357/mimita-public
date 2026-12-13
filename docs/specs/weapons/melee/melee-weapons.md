@@ -159,6 +159,45 @@ A player may also walk directly into an already-held melee weapon and cause cont
 
 ## **Mode 1 — Continuous Physical Contact: No Artificial Melee Cooldown**
 
+### Shared attack request and contact evidence
+
+#### User review priorities (2026-12-13)
+
+The user identifies Mace as the current melee feel baseline and Chainsaw as
+needing a focused rethink. This is a qualitative design input, not measured
+runtime evidence, and it does not establish new damage or cadence values.
+Future Chainsaw work should compare a pinned real-game run against Mace using
+the same target, contact geometry, tick rate, and evidence fields, then collect
+human review of whether the result feels responsive and satisfying. Preserve
+the shared attack-request and contact/damage owners; do not add a Chainsaw-only
+packet or authority path. Context: `issue-b3d7a9a0efb8`.
+
+Every intentional melee action uses the same generic weapon attack request as
+other weapon actions, as specified in `docs/specs/weapons/weapons.md` and
+`docs/specs/networking/networking.md` §45. The request identifies the weapon
+instance and action/move; the server validates it and selects the reusable
+execution component. There is no per-weapon attack packet or handler.
+
+Physical contact remains a separate fact from attack initiation. Mode 1 can
+cause damage when a weapon physically overlaps an actor even without a click,
+so it may submit contact samples using the shared melee contact-batch path.
+Those samples are correlated to an attack request when a request-activated
+action caused them; passive Mode 1 contact has no synthetic attack request.
+Every sample is checked by the same server contact referee and authoritative
+damage owner. Modes 2 and 3 start through the same generic attack request and
+their active-window contacts enter that same shared contact/damage path.
+
+Good evidence: `weapon.attack.local_request` and the matching
+`weapon.attack.result` identify the same request, equipped item, action/move,
+and validated tick; accepted melee contact is followed by the shared confirmed
+damage event for the same request/action and actor identities.
+Bad evidence: a weapon-specific attack packet/handler, an accepted contact with
+no legal request for an action-window mode, or predicted damage that bypasses
+server validation. Accuracy: one terminal result per request, zero duplicated
+authoritative damage, and matching action/contact/request identities. Physical
+Mode 1 passive contact is explicitly excluded from the "must have an attack
+request" predicate but not from contact validation.
+
 This rule applies to **Mode 1**, where the equipped melee weapon physically
 contacts another actor and contact can happen without an attack click. Actor
 damage may occur at most once per victim, per weapon, per 60 Hz simulation

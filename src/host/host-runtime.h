@@ -159,6 +159,12 @@ public:
     bool bootstrapGame(const GameStartupV1& startup);
     bool gameShouldClose() const;
 
+    // Rule R-WINDOW-CLOSE-01: the visible window is hidden at close request and
+    // the whole close must finish within this budget. Measured per shutdown
+    // stage by HostRuntime::shutdown and enforced as a hard process-exit bound
+    // by main.cpp's client shutdown watchdog.
+    static constexpr std::int64_t shutdownBudgetMs = 5000;
+
     // Poll build/game/ready.json (or MIMITA_GAME_READY) and swap a validated
     // candidate generation at a safe boundary. Called from the owning loop.
     void poll();

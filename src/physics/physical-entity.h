@@ -85,6 +85,9 @@ struct PhysicalEntity {
     // never velocity-integrated by advanceKinematics; that would double-advance
     // it on a listen host and overwrite the pre-move pose used for rendering.
     bool ruleDriven = false;
+    // A backend with an independent island owns pose, velocity and contacts for
+    // this entity. The shared MiMITA integration/contact path must skip it.
+    bool externalPhysicsOwned = false;
     // Pose written by the last rule move. A different current pose means another
     // integrator moved the body between rule calls (double-advance evidence).
     glm::vec3 lastRuleMovePosition{0.0f};

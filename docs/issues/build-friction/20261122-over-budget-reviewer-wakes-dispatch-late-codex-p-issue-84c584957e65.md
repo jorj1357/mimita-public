@@ -1189,3 +1189,20 @@ Occurrence 2026-12-09 wait game-dll-build:2026-12-09T06:15:04.083Z (issue-6fc509
 ### 2026-12-09T08:00:43.953Z — build-wait-reviewer
 
 Occurrence 2026-12-09 wait game-dll-build:2026-12-09T07:40:56.213Z (issue-fbc19d03a60a): wake-c0418a678c15 queued exactly once 07:41:57.530Z; codex claimed/launched 07:42:16.534/07:42:16.607Z pid4060 then exited; wake.retry 07:53:27.717Z previous adapter exited trying fallback; opencode claimed/launched 07:58:27.139/07:58:27.177Z pid30040 attempts=2. Queue-to-final-launch 989.6s ~16m30s above <=5min bound; exactly-once queue held, one-launch did not. Underlying attempt game-dll-20261209T074057017982Z-4c4aac succeeded gen1132 308.961s journal (313.41s timing), not a stall. Source .dev/agent-wake/events.jsonl + requests/wake-c0418a678c15.json; dev-loop journal logs/2026-12-09/20261209_065040_01/dev-loop/events.jsonl:436-437. Reviewer build-wait-reviewer.
+
+## Review (evidence)
+
+### 2026-12-13T17:00:52.361Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for the dispatch-latency defect described above, observed today by build-wait-reviewer (read-only; no fix claimed).
+
+Occurrence: over-budget wait game-dll-build:2026-12-13T16:30:55.864Z (issue-63de849ce95f, run 20261213_160221_01).
+- .dev/agent-wake/events.jsonl: wake-9cd27106a5a4 queued 2026-12-13T16:31:56.583Z.
+- Primary adapter codex launched 16:31:58.396Z; its log .dev/agent-wake/logs/2026-12-13T16-31-56.580Z-build-wait-reviewer.log records at 16:32:00.952Z: "failed to refresh available models: ... unknown variant `max`, expected one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`". Same class of failure as the reported model check: the codex adapter is not usable.
+- wake.retry to opencode at 16:35:50.865Z. No wake daemon process was running.
+- The retried request only launched at 16:45:20.990/16:45:21.018Z (opencode, pid 26412), immediately after the next over-budget wait (wake-5c6ae346c01a, queued 16:45:19.006Z) invoked agent-wake.py run --once.
+- Queue-to-launch latency: 13 min 24 s (target in acceptance: <=5 min). One wake.queued, one launch on a healthy adapter, no duplicate launch.
+
+This confirms the unchanged mechanism: a failing primary adapter plus no self-scheduled drain means the fallback waits for an unrelated wake event. Direct observations above; the causal explanation is the previously recorded one, not a new claim.

@@ -50,6 +50,8 @@
 #include "mapeditor/map-editor-projects.h"
 #include "network/multiplayer-context.h"
 #include "network/packets.h"
+#include "network/schema/packet-physical.h"
+#include "network/script-sound-codes.h"
 #include "network/server-gamemode.h"
 #include "network/server.h"
 #include "network/server-npc-admission.h"
@@ -236,6 +238,7 @@ struct Script
     int pendingWaitTicks = 1;
     std::uint64_t wakeTick = 0;
     std::uint64_t activatedMs = 0;
+    std::uint64_t lastForceLogTick = 0;
     bool pendingFirstEffect = false;
 
     std::size_t memoryUsed = 0;
@@ -485,6 +488,7 @@ std::uint32_t activeTick()
 
 LuauScriptHost::RoundPhaseContext gLastRoundPhase;
 std::vector<LuauScriptHost::RoundPhaseContext> gPendingRoundPhases;
+std::uint32_t gScriptSoundSerial = 0;
 
 glm::vec3 playerForward(const MimitaNet::ServerPlayer& player)
 {
@@ -1077,6 +1081,57 @@ std::vector<std::string> fieldStringArray(lua_State* L, int index,
     }
     lua_pop(L, 1);
     return values;
+}
+
+int api_actor_get_state(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "actor.get_state") ||
+        !requireCapability(*script, "actor.get_state"))
+        return 0;
+    const std::uint32_t id = static_cast<std::uint32_t>(
+        luaL_checkinteger(L, 1));
+    Players* players = activePlayers();
+    Npcs* npcs = activeNpcs();
+    if (!players || !npcs)
+        return 0;
+    lua_newtable(L);
+    lua_pushinteger(L, static_cast<lua_Integer>(id));
+    lua_setfield(L, -2, "id");
+    const auto player = players->find(id);
+    if (player != players->end())
+    {
+        const MimitaNet::ServerPlayer& p = player->second;
+        lua_pushstring(L, "player");
+        lua_setfield(L, -2, "kind");
+        lua_pushnumber(L, p.pos.x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, p.pos.y); lua_setfield(L, -2, "y");
+        lua_pushnumber(L, p.pos.z); lua_setfield(L, -2, "z");
+        lua_pushboolean(L, !p.dead);
+        lua_setfield(L, -2, "alive");
+        lua_pushinteger(L, p.health); lua_setfield(L, -2, "health");
+        lua_pushinteger(L, p.maxHealth); lua_setfield(L, -2, "max_health");
+        lua_pushinteger(L, p.matchTeam); lua_setfield(L, -2, "team");
+        return 1;
+    }
+    const auto npc = npcs->find(id);
+    if (npc != npcs->end())
+    {
+        const MimitaNet::ServerNpc& n = npc->second;
+        lua_pushstring(L, "npc");
+        lua_setfield(L, -2, "kind");
+        lua_pushnumber(L, n.pos.x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, n.pos.y); lua_setfield(L, -2, "y");
+        lua_pushnumber(L, n.pos.z); lua_setfield(L, -2, "z");
+        lua_pushboolean(L, n.health > 0);
+        lua_setfield(L, -2, "alive");
+        lua_pushinteger(L, n.health); lua_setfield(L, -2, "health");
+        lua_pushinteger(L, n.health); lua_setfield(L, -2, "max_health");
+        lua_pushinteger(L, n.matchTeam); lua_setfield(L, -2, "team");
+        lua_pushstring(L, n.name.c_str()); lua_setfield(L, -2, "name");
+        return 1;
+    }
+    return 0;
 }
 
 int api_actor_spawn(lua_State* L)
@@ -2087,6 +2142,65 @@ int api_part_impulse(lua_State* L)
     return 1;
 }
 
+int api_part_apply_force(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "part.apply_force") ||
+        !requireCapability(*script, "part.apply_force"))
+        return 0;
+    const std::uint32_t id = static_cast<std::uint32_t>(
+        luaL_checkinteger(L, 1));
+    PhysicalEntity* entity = PhysicalEntitySystem::instance().find(id);
+    if (!entity)
+        return 0;
+    const glm::vec3 force(
+        static_cast<float>(luaL_optnumber(L, 2, 0.0)),
+        static_cast<float>(luaL_optnumber(L, 3, 0.0)),
+        static_cast<float>(luaL_optnumber(L, 4, 0.0)));
+    applyPhysicalEntityImpulse(*entity, force * (1.0f / 60.0f),
+                               physicalEntityCenterOfMassWorld(*entity));
+    // Steering calls this every tick. Keep evidence bounded: one sampled
+    // event per script per second instead of one per body per tick.
+    const std::uint32_t tick = activeTick();
+    if (tick >= script->lastForceLogTick + 60)
+    {
+        script->lastForceLogTick = tick;
+        emitEffect(*script, "luau.world.part_force",
+                   json{{"part_id", id},
+                        {"force", {force.x, force.y, force.z}},
+                        {"tick", tick}});
+    }
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+int api_part_get_state(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "part.get_state") ||
+        !requireCapability(*script, "part.get_state"))
+        return 0;
+    const std::uint32_t id = static_cast<std::uint32_t>(
+        luaL_checkinteger(L, 1));
+    PhysicalEntity* entity = PhysicalEntitySystem::instance().find(id);
+    if (!entity)
+        return 0;
+    const glm::vec3 position(entity->transform[3]);
+    lua_newtable(L);
+    lua_pushinteger(L, static_cast<lua_Integer>(id));
+    lua_setfield(L, -2, "id");
+    lua_pushnumber(L, position.x); lua_setfield(L, -2, "x");
+    lua_pushnumber(L, position.y); lua_setfield(L, -2, "y");
+    lua_pushnumber(L, position.z); lua_setfield(L, -2, "z");
+    lua_pushnumber(L, entity->velocity.x); lua_setfield(L, -2, "vx");
+    lua_pushnumber(L, entity->velocity.y); lua_setfield(L, -2, "vy");
+    lua_pushnumber(L, entity->velocity.z); lua_setfield(L, -2, "vz");
+    lua_pushnumber(L, entity->mass); lua_setfield(L, -2, "mass");
+    lua_pushboolean(L, entity->motion != PhysicalEntityMotion::Static);
+    lua_setfield(L, -2, "alive");
+    return 1;
+}
+
 int api_part_find_nearest(lua_State* L)
 {
     Script* script = t_script;
@@ -3026,6 +3140,60 @@ int api_sound_play(lua_State* L)
     return 0;
 }
 
+int api_sound_broadcast(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "sound.broadcast") ||
+        !requireCapability(*script, "sound.broadcast"))
+        return 0;
+    const char* name = luaL_checkstring(L, 1);
+    const std::uint32_t materialId =
+        MimitaNet::scriptSoundMaterialId(name ? name : "");
+    if (materialId == 0)
+    {
+        emitEffect(*script, "luau.sound.rejected",
+                   json{{"sound", name ? name : ""},
+                        {"reason", "unknown_script_sound"}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    const glm::vec3 position = specPosition(L, 2, glm::vec3(0.0f));
+    const double volume = luaL_optnumber(L, 3, 1.0);
+    Players* players = activePlayers();
+    if (!players)
+        return 0;
+    MimitaNet::ImpactSoundPacket packet{};
+    packet.header.type = MimitaNet::PACKET_IMPACT_SOUND;
+    packet.header.tick = activeTick();
+    packet.eventId = ++gScriptSoundSerial;
+    packet.materialId = materialId;
+    packet.position[0] = position.x;
+    packet.position[1] = position.y;
+    packet.position[2] = position.z;
+    packet.volume = static_cast<float>(volume);
+    const SOCKET sock = activeSocket();
+    std::uint64_t& packetsOut = activePacketsOut();
+    int sent = 0;
+    for (auto& entry : *players)
+    {
+        if (!entry.second.spawned)
+            continue;
+        if (MimitaNet::serverSendToPlayer(sock, entry.second, &packet,
+                                          sizeof(packet)))
+        {
+            ++packetsOut;
+            ++sent;
+        }
+    }
+    emitEffect(*script, "luau.sound.broadcast",
+               json{{"sound", name},
+                    {"position", {position.x, position.y, position.z}},
+                    {"volume", volume},
+                    {"clients", sent}});
+    lua_pushinteger(L, sent);
+    return 1;
+}
+
 int api_on_tick(lua_State* L)
 {
     Script* script = t_script;
@@ -3228,6 +3396,8 @@ void installApi(lua_State* L)
 
     lua_newtable(L);
     installFunction(L, "set_physics", api_part_set_physics);
+    installFunction(L, "get_state", api_part_get_state);
+    installFunction(L, "apply_force", api_part_apply_force);
     installFunction(L, "impulse", api_part_impulse);
     installFunction(L, "find_nearest", api_part_find_nearest);
     installFunction(L, "grab", api_part_grab);
@@ -3238,6 +3408,7 @@ void installApi(lua_State* L)
 
     lua_newtable(L);
     installFunction(L, "apply_damage", api_actor_apply_damage);
+    installFunction(L, "get_state", api_actor_get_state);
     installFunction(L, "spawn", api_actor_spawn);
     installFunction(L, "remove", api_actor_remove);
     installFunction(L, "heal", api_actor_heal);
@@ -3253,6 +3424,7 @@ void installApi(lua_State* L)
 
     lua_newtable(L);
     installFunction(L, "play", api_sound_play);
+    installFunction(L, "broadcast", api_sound_broadcast);
     lua_setfield(L, -2, "sound");
 
     lua_newtable(L);
@@ -3855,6 +4027,12 @@ void pollRuntime(ScriptRuntime& runtime)
         return;
     }
 
+    if (runtime.role == "server" && runtime.projectOverride.empty())
+    {
+        if (const char* envProject = std::getenv("MIMITA_LUAU_PROJECT");
+            envProject && *envProject)
+            runtime.projectOverride = envProject;
+    }
     const std::string projectId = runtime.projectOverride.empty()
         ? currentWorldProjectId() : runtime.projectOverride;
     if (projectId.empty())

@@ -36,6 +36,10 @@ migration. It does not own behavior; each feature spec still owns behavior.
 
 | Event | Meaning |
 |---|---|
+| `vehicle.physics.backend.selected` | One authoritative Rocket League backend was selected for a simulation island; records backend, RocketSim/Bullet revision and cache identity, arena mesh hash, 120 Hz tick rate, and owner entity IDs. |
+| `vehicle.physics.backend.sampled` | Bounded one-second backend health sample; records selected backend, authoritative tick range, car/ball IDs, step count, state hash, and duplicate-owner count. |
+| `vehicle.physics.backend.ownership_conflict` | A tick attempted to let more than one physics backend mutate the same authoritative car or ball; records entity, tick, and both owners. |
+| `vehicle.physics.backend.fallback` | The selected backend could not continue and fallback was attempted; records reason, prior/next backend, entity IDs, and whether a state transfer completed. |
 | `vehicle.fuzz.gate` | One-time per-process record of whether the seeded vehicle fuzz probe is enabled and whether its controlled initial state/profile is available. |
 | `dashboard.cpu_cap.applied` | Windows Job Object hard cap was installed for the dashboard process; includes PID, whole-host percent, and job scope. |
 | `dashboard.cpu_cap.failed` | The dashboard could not apply its process-wide CPU cap and exits before opening Tk; includes failure stage and reason. |

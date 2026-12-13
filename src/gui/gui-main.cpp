@@ -12,6 +12,9 @@
 */
 
 #include "gui-main.h"
+
+#include <shellapi.h>
+#include <ctime>
 #include "game/resident-state-module.h"
 #include "game/transport-session-bridge-module.h"
 #include "game/socket-bridge-module.h"
@@ -177,6 +180,8 @@ static const char* layoutFileForMenu(GuiMenuState state)
         case GUI_MENU_REPLAY:       return "config/gui/replay-menu.json";
         case GUI_MENU_AVATAR_CREATOR: return "config/gui/avatar-creator.json";
         case GUI_MENU_CREATE:         return "config/gui/create-menu.json";
+        case GUI_MENU_CREATE_3D:      return "config/gui/create-3d-menu.json";
+        case GUI_MENU_CREATE_FLOW:    return "config/gui/create-flow-menu.json";
         case GUI_MENU_MY_CREATIONS:   return "config/gui/my-creations-menu.json";
         case GUI_MENU_BOMB_TAG_CONFIG: return "config/gui/bomb-tag-config.json";
         case GUI_MENU_COMPETITIVE:      return "config/gui/competitive-menu.json";
@@ -1412,6 +1417,56 @@ static std::string creatorProjectIdFromName(const std::string& name)
     return id;
 }
 
+static std::string gCreateNamePrefix;
+static std::string gCreateTemplate = "Empty";
+
+static std::string utcProjectPrefix()
+{
+    const std::time_t now = std::time(nullptr);
+    std::tm utc{};
+#ifdef _WIN32
+    gmtime_s(&utc, &now);
+#else
+    gmtime_r(&now, &utc);
+#endif
+    char buffer[40] = {};
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ-", &utc);
+    return buffer;
+}
+
+static std::string uniqueCreatorProjectId(const std::string& suffix)
+{
+    const std::string base = creatorProjectIdFromName(suffix);
+    if (base.empty()) return {};
+    MimitaWorldProject::WorldProjectManifest existing;
+    std::string candidate = base;
+    for (int index = 2; index < 1000; ++index) {
+        if (!MimitaWorldProject::WorldProjectStore::instance().readManifest(
+                candidate, existing, nullptr))
+            return candidate;
+        candidate = base + "-" + std::to_string(index);
+    }
+    return candidate;
+}
+
+static void setCreatePrefix()
+{
+    gCreateNamePrefix = utcProjectPrefix();
+    GuiBindings::instance().set("creator.project_prefix", gCreateNamePrefix);
+    GuiBindings::instance().set("creator.project_suffix", "");
+}
+
+static void drawCreateStatus(GuiLayout& layout)
+{
+    const GuiElement* status = layout.get("statusText");
+    if (status && !gCreateStatus.empty()) {
+        GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+        uiDrawText(gCreateStatus.c_str(), cs.designToScreenX(status->x),
+                   cs.designToScreenY(status->y), status->fontSize,
+                   {0.7f, 0.9f, 1.0f, 1.0f});
+    }
+}
+
 static CreateMenuResult drawCreateMenu(GLFWwindow* win)
 {
     CreateMenuResult result;
@@ -1421,7 +1476,7 @@ static CreateMenuResult drawCreateMenu(GLFWwindow* win)
         const GuiElement* elem = layout.get(id);
         if (!elem || !elem->visible) continue;
         if (elem->type == "panel" || elem->type == "text" ||
-            elem->type == "label" || elem->type == "text_input") {
+            elem->type == "label") {
             drawGuiElement(win, *elem);
             continue;
         }
@@ -1429,21 +1484,98 @@ static CreateMenuResult drawCreateMenu(GLFWwindow* win)
         if (!s.clicked) continue;
         if (id == "backButton") {
             result.goBack = true;
-        } else if (id == "blankMapButton") {
-            const std::string name = GuiBindings::instance().get(
-                "creator.project_name");
-            const std::string projectId = creatorProjectIdFromName(name);
+        } else if (id == "threeDButton") {
+            setCreatePrefix();
+            gCreateStatus.clear();
+            gGuiMenuState = GUI_MENU_CREATE_3D;
+        } else if (id == "videoButton" || id == "audioButton" ||
+                   id == "twoDButton") {
+            gCreateStatus = "this creator is not implemented yet";
+        }
+    }
+    drawCreateStatus(layout);
+    return result;
+}
+
+static void drawCreate3DMenu(GLFWwindow* win)
+{
+    GuiLayout& layout =
+        GuiLayoutManager::instance().getLayout("config/gui/create-3d-menu.json");
+    for (const std::string& id : layout.elementIds()) {
+        const GuiElement* elem = layout.get(id);
+        if (!elem || !elem->visible) continue;
+        if (elem->type == "panel" || elem->type == "text" ||
+            elem->type == "label") {
+            drawGuiElement(win, *elem);
+            continue;
+        }
+        UIButtonState s = drawGuiElement(win, *elem);
+        if (!s.clicked) continue;
+        if (id == "backButton") {
+            gGuiMenuState = GUI_MENU_CREATE;
+        } else if (id == "flowButton" || id == "mapEditorButton" ||
+                   id == "gameMakerButton" || id == "blenderButton" ||
+                   id == "animationButton") {
+            if (gCreateNamePrefix.empty()) setCreatePrefix();
+            gCreateTemplate = "Empty";
+            gCreateStatus = "name the project, then create to start running";
+            gGuiMenuState = GUI_MENU_CREATE_FLOW;
+        }
+    }
+    drawCreateStatus(layout);
+}
+
+static CreateMenuResult drawCreateFlowMenu(GLFWwindow* win)
+{
+    CreateMenuResult result;
+    GuiLayout& layout =
+        GuiLayoutManager::instance().getLayout("config/gui/create-flow-menu.json");
+    if (gCreateNamePrefix.empty()) setCreatePrefix();
+    const std::string suffix =
+        GuiBindings::instance().get("creator.project_suffix");
+    const std::string fullTitle = gCreateNamePrefix + suffix;
+    GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+    for (const std::string& id : layout.elementIds()) {
+        const GuiElement* elem = layout.get(id);
+        if (!elem || !elem->visible) continue;
+        if (elem->type == "panel" || elem->type == "text" ||
+            elem->type == "label") {
+            drawGuiElement(win, *elem);
+            continue;
+        }
+        UIButtonState s = drawGuiElement(win, *elem);
+        if (!s.clicked) continue;
+        if (id == "backButton") {
+            result.goBack = true;
+            gGuiMenuState = GUI_MENU_CREATE_3D;
+        } else if (id == "createButton") {
+            std::string clean =
+                GuiBindings::instance().get("creator.project_suffix");
+            while (!clean.empty() && std::isspace(
+                       static_cast<unsigned char>(clean.back())))
+                clean.pop_back();
+            while (!clean.empty() && std::isspace(
+                       static_cast<unsigned char>(clean.front())))
+                clean.erase(clean.begin());
+            if (clean.empty()) {
+                gCreateStatus = "enter a project name";
+                continue;
+            }
+            const std::string projectId = uniqueCreatorProjectId(clean);
             if (projectId.empty()) {
                 gCreateStatus = "enter a project name";
                 continue;
             }
+            const std::string title = gCreateNamePrefix + clean;
             CreatorProjectResult created;
-            if (!creatorProjectCreate(projectId, name, created)) {
+            if (!creatorProjectCreate(projectId, title, created)) {
                 gCreateStatus = created.error;
                 continue;
             }
             CreatorProjectLaunch launch;
             launch.shouldStart = true;
+            launch.action = "create";
+            launch.playtest = true;
             launch.projectId = created.projectId;
             launch.mapId = created.mapId;
             launch.title = created.title;
@@ -1454,17 +1586,31 @@ static CreateMenuResult drawCreateMenu(GLFWwindow* win)
             launch.floorId = created.floorId;
             launch.spawnId = created.spawnId;
             requestCreatorProjectLaunch(launch);
-            gCreateStatus = "creating " + projectId;
+            gCreateStatus = "creating and running " + title;
             result.startBlank = true;
         }
     }
-    const GuiElement* status = layout.get("statusText");
-    if (status && !gCreateStatus.empty()) {
-        GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
-        uiDrawText(gCreateStatus.c_str(), cs.designToScreenX(status->x),
-                   cs.designToScreenY(status->y), status->fontSize,
+    const GuiElement* prefix = layout.get("prefixText");
+    if (prefix) {
+        uiDrawText(gCreateNamePrefix.c_str(), cs.designToScreenX(prefix->x),
+                   cs.designToScreenY(prefix->y), prefix->fontSize,
                    {0.7f, 0.9f, 1.0f, 1.0f});
     }
+    const GuiElement* preview = layout.get("previewText");
+    if (preview) {
+        uiDrawText(("Display name: " + fullTitle).c_str(),
+                   cs.designToScreenX(preview->x),
+                   cs.designToScreenY(preview->y), preview->fontSize,
+                   {0.62f, 0.78f, 0.9f, 1.0f});
+    }
+    const GuiElement* templateText = layout.get("templateText");
+    if (templateText) {
+        uiDrawText(("Template: " + gCreateTemplate + " (default)").c_str(),
+                   cs.designToScreenX(templateText->x),
+                   cs.designToScreenY(templateText->y),
+                   templateText->fontSize, {0.62f, 0.78f, 0.9f, 1.0f});
+    }
+    drawCreateStatus(layout);
     return result;
 }
 
@@ -1482,6 +1628,14 @@ static int gMyPage = 0;
 static bool gMyActive = false;
 static constexpr int kMyRowsPerPage = 7;
 
+static const MimitaWorldProject::WorldProjectSummary* selectedProjectSummary()
+{
+    for (const auto& project : gMyProjects)
+        if (project.manifest.projectId == gMySelectedProject)
+            return &project;
+    return nullptr;
+}
+
 static void refreshMyCreations()
 {
     gMyProjects.clear();
@@ -1496,6 +1650,9 @@ static void refreshMyCreations()
     const int pages = std::max(1, ((int)gMyProjects.size() +
                                    kMyRowsPerPage - 1) / kMyRowsPerPage);
     gMyPage = std::clamp(gMyPage, 0, pages - 1);
+    if (const auto* selected = selectedProjectSummary())
+        GuiBindings::instance().set("creator.rename_name",
+                                    selected->manifest.title);
     gMyStatus.clear();
 }
 
@@ -1581,6 +1738,44 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
                 }
             }
         }
+        else if (id == "renameButton") {
+            const auto* selected = selectedProjectSummary();
+            if (!selected) {
+                gMyStatus = "select a project";
+            } else {
+                std::string title =
+                    GuiBindings::instance().get("creator.rename_name");
+                if (title.empty()) title = selected->manifest.title;
+                MimitaWorldProject::WorldProjectManifest manifest;
+                std::string error;
+                if (!MimitaWorldProject::WorldProjectStore::instance()
+                         .readManifest(selected->manifest.projectId, manifest,
+                                       &error)) {
+                    gMyStatus = "rename failed: " + error;
+                } else {
+                    manifest.title = title;
+                    manifest.updatedUtc =
+                        MimitaWorldProject::WorldProjectStore::utcNow();
+                    if (!MimitaWorldProject::WorldProjectStore::instance()
+                             .writeManifest(manifest, &error)) {
+                        gMyStatus = "rename failed: " + error;
+                    } else {
+                        gMyStatus = "renamed to " + title;
+                        refreshMyCreations();
+                    }
+                }
+            }
+        }
+        else if (id == "openFolderButton") {
+            const auto* selected = selectedProjectSummary();
+            if (!selected) {
+                gMyStatus = "select a project";
+            } else {
+                ShellExecuteA(nullptr, "open", selected->directory.c_str(),
+                              nullptr, nullptr, SW_SHOWNORMAL);
+                gMyStatus = "opened " + selected->directory;
+            }
+        }
     }
 
     const int pages = std::max(1, ((int)gMyProjects.size() +
@@ -1596,6 +1791,7 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
                      selected ? glm::vec4(0.35f, 0.58f, 0.95f, 1.0f)
                               : glm::vec4(0.17f, 0.22f, 0.3f, 1.0f)).clicked) {
             gMySelectedProject = project.projectId;
+            GuiBindings::instance().set("creator.rename_name", project.title);
             gMyStatus.clear();
         }
         y += 62.0f;
@@ -1605,6 +1801,24 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
     std::snprintf(pageText, sizeof(pageText), "Page %d / %d", gMyPage + 1, pages);
     uiDrawText(pageText, cs.designToScreenX(960.0f), cs.designToScreenY(930.0f),
                0.28f, {0.72f, 0.78f, 0.88f, 1.0f});
+    if (const auto* selected = selectedProjectSummary()) {
+        std::vector<MimitaWorldProject::WorldProjectScriptDocument> scripts;
+        std::string scriptError;
+        MimitaWorldProject::WorldProjectStore::instance().readWorkingScripts(
+            selected->manifest.projectId, scripts, &scriptError);
+        const std::string pathLine = "Path: " + selected->directory;
+        char metaLine[256];
+        std::snprintf(metaLine, sizeof(metaLine),
+                      "Scripts: %zu   Versions: %zu   Updated: %s",
+                      scripts.size(), selected->versionCount,
+                      selected->manifest.updatedUtc.c_str());
+        uiDrawText(pathLine.c_str(), cs.designToScreenX(560.0f),
+                   cs.designToScreenY(712.0f), 0.22f,
+                   {0.62f, 0.76f, 0.9f, 1.0f});
+        uiDrawText(metaLine, cs.designToScreenX(560.0f),
+                   cs.designToScreenY(738.0f), 0.22f,
+                   {0.62f, 0.76f, 0.9f, 1.0f});
+    }
     if (!gMyStatus.empty()) {
         uiDrawText(gMyStatus.c_str(), cs.designToScreenX(560.0f),
                    cs.designToScreenY(170.0f), 0.3f,
@@ -2193,6 +2407,21 @@ void guiMain(GLFWwindow* win, GameState& state)
             {
                 gCreateStatus.clear();
                 gGuiMenuState = GUI_MENU_MAIN;
+            }
+            break;
+        }
+
+        case GUI_MENU_CREATE_3D:
+            drawCreate3DMenu(win);
+            break;
+
+        case GUI_MENU_CREATE_FLOW:
+        {
+            CreateMenuResult r = drawCreateFlowMenu(win);
+            if (r.startBlank)
+            {
+                gGuiMenuState = GUI_MENU_MAIN;
+                state = GAME_PLAYING;
             }
             break;
         }

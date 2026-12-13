@@ -6,8 +6,9 @@ verified against this complete contract.
 ## Purpose
 
 Define how Swordsword looks, animates, contacts actors, deals damage, and works
-for both players and NPCs. Swordsword is an ordinary health-and-damage weapon;
-it is not the Captain Falcon Melee-mode percent/knockback ruleset.
+for both players and NPCs across three selectable combat modes. Modes 1 and 2
+use ordinary health-and-damage rules. Mode 3 uses the existing SSBM-style
+percent/knockback rules when selected by that game mode.
 
 **Audience:** gameplay and networking implementers, animation authors, and
 reviewers validating Swordsword behavior.
@@ -21,10 +22,26 @@ authoritative damage rules remain in [`weapons.md`](weapons.md) and
 [`networking.md`](../networking/networking.md). Shared animation asset and
 playback rules remain in [`animations.md`](../animations/animations.md).
 
-## In-game behavior
+## Decision log
+
+### 2026-12-13 — Preserve Mode 1 and add swing/lunge and SSBM-style modes
+
+Decision: SwordSword has three selectable behavior modes. Mode 1 preserves the
+existing continuous physical-contact behavior. Mode 2 is a click-triggered
+swing with a second-click lunge when the second primary click occurs within 30
+client action ticks. Mode 3 is a 3D SSBM-style sword-fighter move set inspired
+by Marth. All modes use the same generic weapon attack request, shared
+animation/contact systems, and authoritative result path; no mode gets a
+weapon-specific packet or damage owner. The in-game animation editor must be
+able to author and preview the move poses and make blade/hit-volume overlap
+readable. The user request and implementation gaps are tracked by
+`issue-b3d7a9a0efb8`. Exact lunge impulse/reach, Mode 3 move list, selection UI,
+and presentation treatment remain open tuning/authoring decisions.
+
+## Mode 1 — Existing continuous physical contact
 
 - Use the model currently assigned to Swordsword in the active weapon
-  definition. This feature does not require a new model.
+  definition. This mode does not require a new model.
 - The sword is a real, continuously damaging physical weapon. Its visible blade
   and actor-contact shape follow the same weapon transform.
 - Clicking selects an animation. It does not create or enable damage: contact
@@ -35,6 +52,46 @@ playback rules remain in [`animations.md`](../animations/animations.md).
   animation and applies a 2x damage multiplier during its active window.
 - Normal movement and physical responses to world or actor collisions still
   apply. Contact knockback is applied to the target.
+
+## Mode 2 — Click swing and double-click lunge
+
+- A primary click starts a Swordsword slash immediately through the generic
+  weapon attack request. The active hit volume follows the authored sword/arm
+  motion and damages only during its active action window.
+- A second primary click within **30 client action ticks** of the first starts
+  the lunge action through the same generic request. It interrupts/replaces the
+  current slash animation at the second click's action tick, adds a small
+  forward impulse, extends the arm, and moves the sword farther forward so its
+  attack reaches farther.
+- The first slash begins immediately; a lunge does not wait for a delayed
+  single-click confirmation. A contact already confirmed during the first slash
+  remains valid when the second click starts the lunge.
+- The lunge impulse and additional sword reach are authored move data. They
+  must be tuned in the editor/runtime; this spec does not invent numeric values.
+- Client recognition uses the fixed client action clock, not render frames. The
+  server validates the two request ticks and action identity through the common
+  attack path. A script or client cannot grant damage or impulse directly.
+
+## Mode 3 — 3D SSBM-style sword fighter
+
+- SwordSword can be equipped by a dedicated 3D SSBM-style sword-fighter move
+  set inspired by Marth. The mode uses the existing SSBM move/action, movement,
+  percent, knockback, cancellation, hit-confirmation, and replication owners.
+- Each move's authored animation defines the windup, active, recovery, and
+  return timeline; its attached hit volume follows the animated weapon/limb and
+  is checked only in the active window.
+- Player input or a Luau NPC decision selects a move identity. The selected move
+  travels through the same generic weapon attack request and shared contact
+  referee. The move set defines the action; character identity does not create
+  another attack packet, collision path, or damage formula.
+- Mode 3's percentage and knockback results are owned by the SSBM mode. Modes 1
+  and 2 retain their ordinary health rules.
+- The in-game animation editor is a complete authoring path for Mode 3 moves;
+  Blender import/export uses the same clip and phase format as another route.
+
+The exact move list, move timings, cancels, special moves, and fighter asset are
+open for authoring/play review. Do not claim a particular move or character
+asset is implemented from this behavior contract alone.
 
 ## Weapon animations and input
 
@@ -52,18 +109,23 @@ Avatar rigs may use a retarget map to fit a shared weapon clip to their body,
 but avatar identity does not choose a different weapon move set or prevent a
 compatible actor from using Swordsword animations.
 
-| Input | Swordsword animation |
+Mode 1 retains its existing controls. Mode 2 uses primary click for the slash
+and a second primary click within 30 client action ticks for the lunge. Mode 3
+maps its input to the equipped SSBM move set; its controls are owned by the
+SSBM mode, not by a second SwordSword control map.
+
+| Mode 1 input | Existing Swordsword animation |
 |---|---|
 | Left click once | Forward slash + 3 m/s aim-direction impulse |
-| Left click twice within the shared double-click window | Heavy slash, 2x damage while active, no impulse |
+| Left click twice within the existing shared double-click window | Heavy slash, 2x damage while active, no impulse |
 | Right click once | Wide left-to-right sweep |
-| Right click twice within the shared double-click window | Defensive pose, held while RMB remains down |
+| Right click twice within the existing shared double-click window | Defensive pose, held while RMB remains down |
 
-The shared input/action system owns double-click recognition and its configured
-window; Swordsword does not create a competing timer. A second click selects
-the double-click animation and replaces the corresponding single-click
-animation. All Swordsword actions are usable on the ground and in the air by
-default.
+The shared input/action system owns double-click recognition; Swordsword does
+not create a competing timer. In Mode 2, its double-click window is exactly 30
+client action ticks. Mode 1 keeps the existing shared window. Mode 2 and Mode 3
+actions are usable on the ground and in the air unless the selected move defines
+a legal movement restriction.
 
 The defensive pose is a held, front-arc melee block. The sword must physically
 touch the incoming melee contact for the block to succeed. While the pose is
@@ -77,19 +139,22 @@ normal equipped pose. Use the shared animation format and runtime; do not add a
 Swordsword-only animator. Animation playback does not decide whether contact
 damages a target.
 
-## Continuous blade contact
+## Contact geometry by mode
 
-Swordsword contact is always active, including during its idle pose, during
-each attack animation, and when the wielder is running, falling, rotating, or
-being knocked back. There is no attack-active window for damage.
+Mode 1 Swordsword contact is always active, including during its idle pose,
+during each attack animation, and when the wielder is running, falling,
+rotating, or being knocked back. There is no attack-active window for Mode 1
+damage. Modes 2 and 3 use the move's authored active window; windup, recovery,
+idle, and return do not deal attack damage.
 
-Use a capsule along the actual blade, from blade base to blade tip, with the
-configured blade thickness. Sweep the blade between its previous and current
-fixed-tick transforms so fast movement and rotation do not pass through an
-actor between samples. Test contact against the shared physical body shapes of
-players and NPCs. Do not substitute the wielder's root position, an
-owner-centered radius, a hitscan ray, or a temporary attack-only box for blade
-contact.
+Mode 1 uses a capsule along the actual blade, from blade base to blade tip, with
+the configured blade thickness. Sweep the blade between its previous and
+current fixed-tick transforms so fast movement and rotation do not pass through
+an actor between samples. Modes 2 and 3 use the authored move hit volume
+attached to the animated limb/sword and sweep it over the authored active ticks.
+Every mode tests against shared player/NPC body shapes. Do not substitute the
+wielder's root position, an owner-centered radius, a hitscan ray, or a
+weapon-specific damage owner.
 
 Use the shared physical-contact weapon system described in
 [`weapons.md`](weapons.md). The weapon's existing world-collision configuration
@@ -114,15 +179,18 @@ and kill the target. Multiple overlapping body parts must not multiply damage:
 Swordsword applies at most one selected damage sample per target per fixed tick,
 as specified by the shared physical-contact rules.
 
-Damage and target knockback scale with contact force. Contact speed and impact
-angle both contribute: a fast, direct impact deals more damage and knockback
-than a slow, glancing touch. The impact sound follows the same force direction:
-stronger impacts are louder and lower in pitch; weaker impacts are quieter and
-higher in pitch. Use one consistent force result for damage, knockback, and
-sound so their feedback agrees.
+In Modes 1 and 2, damage and target knockback scale with contact force. Contact
+speed and impact angle both contribute: a fast, direct impact deals more damage
+and knockback than a slow, glancing touch. The impact sound follows the same
+force direction: stronger impacts are louder and lower in pitch; weaker
+impacts are quieter and higher in pitch. Use one consistent force result for
+damage, knockback, and sound so their feedback agrees. Mode 3 uses the SSBM
+move's authored percent/knockback result through the SSBM owner.
 
-The heavy double-left action multiplies contact damage by 2x only while its
-active window is open.
+The Mode 1 heavy double-left action multiplies contact damage by 2x only while
+its active window is open. The Mode 2 lunge uses its own authored contact and
+impulse values; the Mode 1 heavy multiplier does not carry into it. Mode 3 uses
+SSBM percent/knockback rules when that mode is active.
 
 When two melee weapon contact shapes meet, both attackers receive an opposing
 impulse based on contact force. The contact plays a spark effect and a random
@@ -138,8 +206,9 @@ The clash tolerance, cooldown, knockback curve, and effect enables are owned by
 `config/collision.json` under `weapon_vs_weapon`; they are not a second copy in
 weapon/action configuration. Actor damage and weapon-to-actor knockback remain
 owned by the weapon/action configuration. The exact weapon damage bounds, pitch
-and volume ranges, and double-click window are tuning values, not settled
-numbers in this spec. Do not invent a second source of truth or treat
+and volume ranges, Mode 1 double-click window, Mode 2 lunge impulse/reach, and
+Mode 3 move values are not settled here. Mode 2's double-click selection window
+is 30 client action ticks. Do not invent a second source of truth or treat
 placeholder values as approved balance.
 
 ## Authority and feedback
@@ -154,26 +223,38 @@ confirmation identifies the attacker, target, weapon, and simulation tick.
 
 The feature is ready for human review only after a real runtime scenario shows:
 
-1. Each of the four actor pairings can damage and kill when game-mode team
+1. In Mode 1, each of the four actor pairings can damage and kill when game-mode team
    rules allow it, with the correct attacker and target credited.
-2. Blade contact damages without an attack press, including contact caused by
+2. In Mode 1, blade contact damages without an attack press, including contact caused by
    the wielder moving into a target and by the target moving into the blade.
-3. Fast, direct contacts produce more damage and knockback, a louder sound,
+3. In Modes 1 and 2, fast, direct contacts produce more damage and knockback, a louder sound,
    and a lower pitch than slow, glancing contacts.
-4. Left single/double and right single/double inputs select the four intended
-   animations. Holding RMB after the double-right input holds the defensive
-   pose; releasing RMB returns to the normal equipped pose and never grants
-   blocking behavior.
-5. Players and NPCs holding the weapon use the same weapon-selected animation
+4. In Mode 1, left single/double and right single/double inputs select the four
+   existing animations. Holding RMB after the double-right input holds the
+   defensive pose; releasing RMB returns to the normal equipped pose and never
+   grants blocking behavior.
+5. In Mode 1, players and NPCs holding the weapon use the same weapon-selected animation
    states, and the visible blade motion matches the swept contact shape.
-6. A single left-click adds 3 m/s of additive aim-direction impulse. The
+6. In Mode 1, a single left-click adds 3 m/s of additive aim-direction impulse. The
    double-left heavy slash adds no impulse and deals 2x contact damage during
    its active window.
-7. Right-click performs a wide sweep and double-right enters a held front-arc
+7. In Mode 1, right-click performs a wide sweep and double-right enters a held front-arc
    block that succeeds only when the sword physically meets the incoming melee
    contact.
 8. Melee-versus-melee contact pushes both actors apart by contact force, plays a
    spark effect, and plays a random metal ricochet sound.
+9. In Mode 2, a single primary click starts the slash immediately; a second
+   click within exactly 30 client action ticks starts the lunge, extends the
+   arm/sword, and applies the authored small forward impulse through shared
+   movement. Requests use the generic weapon attack path, and the server
+   validates their action ticks and shared contact result.
+10. In Mode 3, the sword-fighter move set plays its authored 3D moves through
+    the shared SSBM action/percent path; player and Luau-controlled NPC use the
+    same move and hit validation.
+11. In the in-game editor, the sword pose, phase timing, lunge reach/impulse,
+    and active hit volume can be authored, previewed, saved, and reloaded; a
+    high-contrast overlay makes the blade, active volume, and overlap with the
+    target body easy to see while scrubbing and previewing.
 
 A successful build alone does not prove configuration loading, contact, damage,
 animation visibility, or human acceptance. Record source, build, runtime
@@ -200,8 +281,8 @@ Live runtime proof is still required before claiming acceptance.
 - [`animations.md`](../animations/animations.md): shared clip format, avatar
   compatibility, and playback.
 - [`melee-weapons.md`](melee-weapons.md): the separate Captain Falcon Melee
-  mode move-set system; its percent-based match rules do not define Swordsword
-  damage.
+  mode move-set system and shared Mode 3 rules. Its percent-based match rules
+  apply only when Mode 3 is selected; Modes 1 and 2 use ordinary health.
 
 ## Historical notes
 

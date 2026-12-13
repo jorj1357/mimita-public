@@ -1,4 +1,6 @@
 #include "debug/debug-visuals.h"
+// Debug drawing uses the movement-owned crouch anchor:
+// docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 #include "game/resident-state-module.h"
 
 #include <cstdio>
@@ -11,6 +13,7 @@
 #include "camera.h"
 #include "physics/config.h"
 #include "entities/player.h"
+#include "entities/player-avatar-animations.h"
 #include "renderer/renderer.h"
 #include "world/world.h"
 #include "debug/debug-log.h"
@@ -151,8 +154,11 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
             const auto drawActor = [&](const Player& actor, const std::string& preset,
                                        const glm::vec4& color) {
                 const ActorCollisionProfile& profile = collisionConfig.profileFor(preset);
+                const bool crouching = actor.crouching;
                 const Capsule capsule = actorPairCapsuleFor(
-                    profile, actor.pos, actor.yaw, actor.sizeScale, actor.dead);
+                    profile, actor.pos, actor.yaw, actor.sizeScale, actor.dead,
+                    crouching ? animationRuntimeSettings().crouchHeightScale : 1.0f,
+                    crouching ? animationRuntimeSettings().crouchHitboxAnchorMode : 1);
                 drawCapsuleWire(camera, capsule, color);
             };
 

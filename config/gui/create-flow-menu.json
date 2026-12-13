@@ -1,0 +1,87 @@
+{
+  "format": "mimita-gui-layout",
+  "version": 3,
+  "elements": {
+    "createFlowBg": {
+      "type": "panel",
+      "x": 0, "y": 0, "width": 1920, "height": 1080,
+      "backgroundColor": [0.035, 0.04, 0.052, 1.0]
+    },
+    "createFlowTitle": {
+      "type": "text",
+      "x": 700, "y": 90, "width": 700, "height": 60,
+      "text": "NEW PROJECT",
+      "fontSize": 0.58,
+      "textColor": [0.85, 0.9, 0.95, 1.0]
+    },
+    "nameLabel": {
+      "type": "text",
+      "x": 700, "y": 220, "width": 400, "height": 40,
+      "text": "PROJECT NAME",
+      "fontSize": 0.3,
+      "textColor": [0.7, 0.8, 0.9, 1.0]
+    },
+    "prefixText": {
+      "type": "text",
+      "x": 700, "y": 270, "width": 300, "height": 44,
+      "text": "",
+      "fontSize": 0.3,
+      "textColor": [0.7, 0.9, 1.0, 1.0]
+    },
+    "suffixInput": {
+      "type": "text_input",
+      "x": 1000, "y": 270, "width": 320, "height": 44,
+      "text": "",
+      "binding": "creator.project_suffix",
+      "placeholder": "survivedisasters",
+      "maxLength": 48,
+      "fontSize": 0.3,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.12, 0.15, 0.2, 1.0]
+    },
+    "previewText": {
+      "type": "text",
+      "x": 700, "y": 330, "width": 700, "height": 40,
+      "text": "",
+      "fontSize": 0.24,
+      "textColor": [0.62, 0.78, 0.9, 1.0]
+    },
+    "templateLabel": {
+      "type": "text",
+      "x": 700, "y": 390, "width": 400, "height": 36,
+      "text": "TEMPLATE",
+      "fontSize": 0.28,
+      "textColor": [0.7, 0.8, 0.9, 1.0]
+    },
+    "templateText": {
+      "type": "text",
+      "x": 700, "y": 430, "width": 700, "height": 40,
+      "text": "",
+      "fontSize": 0.28,
+      "textColor": [0.62, 0.78, 0.9, 1.0]
+    },
+    "createButton": {
+      "type": "button",
+      "x": 700, "y": 510, "width": 320, "height": 64,
+      "text": "CREATE AND RUN",
+      "fontSize": 0.36,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.14, 0.62, 0.28, 1.0]
+    },
+    "statusText": {
+      "type": "text",
+      "x": 700, "y": 600, "width": 800, "height": 40,
+      "text": "",
+      "fontSize": 0.26,
+      "textColor": [0.7, 0.9, 1.0, 1.0]
+    },
+    "backButton": {
+      "type": "button",
+      "x": 40, "y": 40, "width": 140, "height": 48,
+      "text": "BACK",
+      "fontSize": 0.36,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.7, 0.2, 0.2, 1.0]
+    }
+  }
+}

@@ -2347,7 +2347,7 @@ void engineTickCamera(Engine& engine, float dt)
                 const bool configDrivenImpactTick = effect.label == "hitfx.impactTick";
                 const auto& impactTickConfig = HitEffects::config().impactTick;
                 if (configDrivenImpactTick && !impactTickConfig.enabled) {
-                    if (HitEffects::isHitFxTraceEnabled()) {
+                    if (isHitFxTraceEnabled()) {
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Rendering, StructuredLevel::Important,
                             "hitfx.impact_tick.decision", "hitfx-impact-tick", "suppressed", (uint32_t)gGlobalTick,
@@ -2369,7 +2369,7 @@ void engineTickCamera(Engine& engine, float dt)
                 impact.label = effect.label;
                 impact.sticky = true;
                 EffectPart* spawned = EffectPartSystem::instance().spawn(impact);
-                if (configDrivenImpactTick && HitEffects::isHitFxTraceEnabled()) {
+                if (configDrivenImpactTick && isHitFxTraceEnabled()) {
                     StructuredLogger::instance().writeEvent(
                         StructuredCategory::Rendering, StructuredLevel::Important,
                         "hitfx.impact_tick.decision", "hitfx-impact-tick", "replay", (uint32_t)gGlobalTick,

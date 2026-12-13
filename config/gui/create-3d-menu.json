@@ -1,0 +1,80 @@
+{
+  "format": "mimita-gui-layout",
+  "version": 3,
+  "elements": {
+    "create3dBg": {
+      "type": "panel",
+      "x": 0, "y": 0, "width": 1920, "height": 1080,
+      "backgroundColor": [0.035, 0.04, 0.052, 1.0]
+    },
+    "create3dTitle": {
+      "type": "text",
+      "x": 700, "y": 80, "width": 600, "height": 60,
+      "text": "3D",
+      "fontSize": 0.6,
+      "textColor": [0.85, 0.9, 0.95, 1.0]
+    },
+    "create3dSubtitle": {
+      "type": "text",
+      "x": 700, "y": 145, "width": 800, "height": 40,
+      "text": "MAP, MODELS, ANIMATION, OR A NEW GAME FLOW",
+      "fontSize": 0.26,
+      "textColor": [0.62, 0.76, 0.9, 1.0]
+    },
+    "mapEditorButton": {
+      "type": "button",
+      "x": 700, "y": 210, "width": 520, "height": 64,
+      "text": "MAP EDITOR",
+      "fontSize": 0.36,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.22, 0.42, 0.62, 1.0]
+    },
+    "gameMakerButton": {
+      "type": "button",
+      "x": 700, "y": 292, "width": 520, "height": 64,
+      "text": "GAME MAKER  (MAP EDITOR)",
+      "fontSize": 0.32,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.22, 0.42, 0.62, 1.0]
+    },
+    "blenderButton": {
+      "type": "button",
+      "x": 700, "y": 374, "width": 520, "height": 64,
+      "text": "BLENDER / MODELS  (PART OF MAP EDITOR)",
+      "fontSize": 0.26,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.22, 0.42, 0.62, 1.0]
+    },
+    "animationButton": {
+      "type": "button",
+      "x": 700, "y": 456, "width": 520, "height": 64,
+      "text": "ANIMATION EDITOR  (PART OF MAP EDITOR)",
+      "fontSize": 0.26,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.22, 0.42, 0.62, 1.0]
+    },
+    "flowButton": {
+      "type": "button",
+      "x": 700, "y": 548, "width": 520, "height": 64,
+      "text": "FLOW  /  NEW PROJECT",
+      "fontSize": 0.34,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.28, 0.4, 0.78, 1.0]
+    },
+    "statusText": {
+      "type": "text",
+      "x": 700, "y": 650, "width": 800, "height": 40,
+      "text": "",
+      "fontSize": 0.26,
+      "textColor": [0.7, 0.9, 1.0, 1.0]
+    },
+    "backButton": {
+      "type": "button",
+      "x": 40, "y": 40, "width": 140, "height": 48,
+      "text": "BACK",
+      "fontSize": 0.36,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.7, 0.2, 0.2, 1.0]
+    }
+  }
+}

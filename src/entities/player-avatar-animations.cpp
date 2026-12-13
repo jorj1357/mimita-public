@@ -1,3 +1,4 @@
+// Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 #include "player-avatar-animations.h"
 
 // Cache repair 2026-11-28: the incremental build skipped this TU while
@@ -275,6 +276,8 @@ void pollAnimationRuntimeSettings()
         next.rootTranslationMode = root.value("rootTranslationMode", next.rootTranslationMode);
         next.animationAdvanceMode = root.value("animationAdvanceMode", next.animationAdvanceMode);
         next.crouchHeightScale = root.value("crouchHeightScale", next.crouchHeightScale);
+        next.crouchHitboxAnchorMode = root.value(
+            "crouchHitboxAnchorMode", next.crouchHitboxAnchorMode);
         next.crouchLegSocketLiftM = root.value("crouchLegSocketLiftM", next.crouchLegSocketLiftM);
         next.crouchSocketBlendSeconds = root.value("crouchSocketBlendSeconds", next.crouchSocketBlendSeconds);
         next.renderPoseInterpolation = root.value("renderPoseInterpolation", next.renderPoseInterpolation);
@@ -320,6 +323,8 @@ void pollAnimationRuntimeSettings()
     if (next.animationAdvanceMode != 1 && next.animationAdvanceMode != 2)
         next.animationAdvanceMode = 2;
     next.crouchHeightScale = std::clamp(next.crouchHeightScale, 0.1f, 1.0f);
+    if (next.crouchHitboxAnchorMode < 1 || next.crouchHitboxAnchorMode > 3)
+        next.crouchHitboxAnchorMode = 3;
     next.crouchLegSocketLiftM = std::clamp(next.crouchLegSocketLiftM, 0.0f, 2.0f);
     next.crouchSocketBlendSeconds = std::clamp(next.crouchSocketBlendSeconds, 0.0f, 2.0f);
     next.armAimFollowResponseSeconds = std::clamp(
@@ -340,6 +345,7 @@ void pollAnimationRuntimeSettings()
         nlohmann::json{{"root_translation_mode", gAnimationSettings.rootTranslationMode},
                        {"animation_advance_mode", gAnimationSettings.animationAdvanceMode},
                        {"crouch_height_scale", gAnimationSettings.crouchHeightScale},
+                       {"crouch_hitbox_anchor_mode", gAnimationSettings.crouchHitboxAnchorMode},
                        {"crouch_leg_socket_lift_m", gAnimationSettings.crouchLegSocketLiftM},
                        {"render_pose_interpolation", gAnimationSettings.renderPoseInterpolation},
                        {"arm_aim_follow_response_seconds", gAnimationSettings.armAimFollowResponseSeconds},

@@ -537,6 +537,30 @@ const std::vector<std::string>& GuiLayout::elementIds() const
         mCachedIds.reserve(mElements.size());
         for (const auto& pair : mElements)
             mCachedIds.push_back(pair.first);
+        // The element store is an unordered_map. Drawing in hash order lets a
+        // full-screen background panel cover a text input or button. Keep
+        // explicit layers authoritative, then draw backgrounds before content
+        // and inputs last. The id is a stable final tie-breaker.
+        auto drawPriority = [](const std::string& type) {
+            if (type == "panel") return 0;
+            if (type == "container") return 1;
+            if (type == "text" || type == "label") return 2;
+            if (type == "button") return 3;
+            if (type == "text_input" || type == "number_input" ||
+                type == "password_input") return 4;
+            return 5;
+        };
+        std::sort(mCachedIds.begin(), mCachedIds.end(),
+                  [this, &drawPriority](const std::string& a,
+                                        const std::string& b) {
+                      const GuiElement& ea = mElements.at(a);
+                      const GuiElement& eb = mElements.at(b);
+                      if (ea.layer != eb.layer) return ea.layer < eb.layer;
+                      const int pa = drawPriority(ea.type);
+                      const int pb = drawPriority(eb.type);
+                      if (pa != pb) return pa < pb;
+                      return a < b;
+                  });
         mIdsCacheDirty = false;
     }
     return mCachedIds;

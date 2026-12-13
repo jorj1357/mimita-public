@@ -639,3 +639,9 @@ Proposal (specific): aggregate wait incidents by (kind, stage, parsed cause) int
 Measurable target (7 days after the change): ≤2 new wait issues per 24h (baseline 22), ≤1 reviewer wake per (kind, stage) per 24h, 100% of new occurrences with a parseable reason, 0 duplicate wait_id issues, and no loss of occurrence evidence (all wait_ids preserved in the rolling issue).
 
 Smallest experiment: 24h trial for game-dll-build/game_build only, grouping in `build_friction.record_wait_incident`; compare new issue count, wake count from `.dev/agent-wake/events.jsonl`, and occurrence counts in the trial issue against this baseline.
+
+## Agent suggestion
+
+### 2026-12-13T18:00:22.903Z — crouch-hitbox-modes
+
+Resource-pressure observation (2026-12-13, UTC sample around 17:50Z, 1 s process sample): root `dev-loop.py --status --no-coord` reported active build request build-request-352766a7e3f7, two build jobs, CPU=100%, RAM=3316.3 MB, policy=auto `host-saturated-aggressive-jobs`; no game server/client was running (`evidence-watch list --json`: processes=[]), so player count=0 and gameplay workload=none. The environment reports 12 logical CPUs (`NUMBER_OF_PROCESSORS=12`). Per-process PID/role/CPU and top competitors are unknown: `Get-CimInstance Win32_Process/Win32_ComputerSystem` was denied and the filtered `Get-Process` sample exposed no compiler/build process. The dev-loop status showed mode=60 as stale run metadata; there was no live journal to confirm a current mode. This is direct evidence of build pressure, but not enough to attribute the aggregate CPU or memory to specific PIDs. Related active build belongs to issue-c260b5d28396; this evidence is linked here because it exposes an observability gap.

@@ -253,7 +253,7 @@ EffectPart* EffectPartSystem::spawnImpactSphereTick(glm::vec3 position, glm::vec
     if (configDriven)
         e.label = "hitfx.impactTick";
     EffectPart* spawned = spawn(e);
-    if (configDriven && HitEffects::isHitFxTraceEnabled()) {
+    if (configDriven && isHitFxTraceEnabled()) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Rendering, StructuredLevel::Important,
             "hitfx.impact_tick.decision", "hitfx-impact-tick", "spawned", (uint32_t)gGlobalTick,
@@ -270,7 +270,7 @@ EffectPart* EffectPartSystem::spawnImpactSphereTick(glm::vec3 position, glm::vec
 EffectPart* EffectPartSystem::spawnImpactSphereTickCfg(glm::vec3 position) {
     const auto& tcfg = HitEffects::config().impactTick;
     if (!tcfg.enabled) {
-        if (HitEffects::isHitFxTraceEnabled()) {
+        if (isHitFxTraceEnabled()) {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Rendering, StructuredLevel::Important,
                 "hitfx.impact_tick.decision", "hitfx-impact-tick", "suppressed", (uint32_t)gGlobalTick,

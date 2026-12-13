@@ -249,3 +249,9 @@ ctx-e2a98978485b gold-baseline candidates reported improved Dec-9: wall landing 
 ### 2026-12-09T20:36:51.716Z — runtime-verification
 
 ctx ctx-e2a98978485b occurrence: user reports wall landing, camera, and flip cancelling are 'much better' on 2026-12-09 and explicitly asks these be frozen as regression/gold behavior before further edits break them. Anchor run 20261209_184824_01 (logs/2026-12-09/20261209_184824_01/server-01/events*.jsonl) is a candidate baseline session; note it still contains wall grounded_wheels=0 on 70% of wall vehicle.state samples, so baseline = current measurable behavior, not 'fixed'.
+
+## Agent suggestion
+
+### 2026-12-13T17:59:28.310Z — rocketsim-backend-integration
+
+Test-run finding: python -m unittest devscripts.quality.test_rl_regression_suite -v initially failed only SuiteManifestTests.test_behaviors_are_grouped; the manifest already contains camera, controls, practice, ules, and performance behavior groups but the test expected only five earlier groups. Updated the expected set to match the checked-in suite. Re-run passed all 15 tests. This changes manifest-test coverage only, not scenario definitions or gameplay.

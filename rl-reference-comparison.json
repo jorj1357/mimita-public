@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-12-13T16:32:17.179Z",
+  "references": [
+    {
+      "name": "RocketSim",
+      "path": "C:/mimita-reference/rocketsim",
+      "revision": "c2baacb8f4b441dd8505e63c2aeb5a1679b60b02",
+      "revision_source": "docs/specs/vehicles/rocket-league-recovery-plan.md; docs/specs/vehicles/bullet-vs-mimita-parity-audit.md",
+      "working_tree_note": "external/rocketsim nested checkout has untracked README.mimita.md and PARITY-PLAN.md; source revision itself pinned."
+    },
+    {
+      "name": "Bullet Physics",
+      "path": "RocketSim vendored Bullet",
+      "revision": "3.24 (as recorded in checked-in parity audit)",
+      "revision_source": "docs/specs/vehicles/bullet-vs-mimita-parity-audit.md",
+      "exact_submodule_commit": "unavailable; submodule command did not complete under current Windows environment."
+    },
+    {
+      "name": "CatSim",
+      "path": null,
+      "revision": null,
+      "availability": "No CatSim checkout or pinned revision found in searched repository/reference roots; behavior comparison unavailable."
+    }
+  ],
+  "comparison": [
+    {
+      "area": "step cadence",
+      "rocketsim": "Car pre-tick/custom Bullet vehicle update in 120 Hz simulation; per audit wheel update at the fixed step.",
+      "mimita": "Vehicle callback 120 Hz; rlParityWheels once per fixed tick.",
+      "difference": "MiMITA custom entity stepping/contact order differs; no equivalent captured substep operation trace."
+    },
+    {
+      "area": "wheel ray samples",
+      "rocketsim": "One ray per wheel.",
+      "mimita": "Three ray samples across wheel width, swept previous-pose samples and +0.20 m wall/ceiling reach are documented in audit.",
+      "difference": "Broader and partially remembered contact classification in MiMITA."
+    },
+    {
+      "area": "suspension",
+      "rocketsim": "btVehicleRL raycast suspension; force along contact normal and Bullet contact solver.",
+      "mimita": "Direct impulses, chassis-axis suspension geometry, custom damping, caps, and near-parallel fallback.",
+      "difference": "Different force direction/application and cap behavior."
+    },
+    {
+      "area": "rigid contacts",
+      "rocketsim": "Persistent manifolds; warm-started sequential impulses, 10 iterations, warm factor .85, restitution threshold .2 BT/s, erp2 .8 (audit).",
+      "mimita": "Shared clustered custom contact solver, quantized impulse cache, 8 iterations; correction/cluster caps and custom position correction (audit).",
+      "difference": "Solver persistence, iterations, contact reduction and correction differ."
+    },
+    {
+      "area": "friction",
+      "rocketsim": "Coulomb friction clamped per solver iteration by accumulated normal impulse; material combine matrix.",
+      "mimita": "Direct wheel-side impulse formulas and custom physical-pair response; powerslide JSON grip fields may not own RL hardcoded curve.",
+      "difference": "Not the same iterative Coulomb solve."
+    },
+    {
+      "area": "ball drag",
+      "rocketsim": "Rocket League ball linear drag coefficient 0.03/s, per source parity audit.",
+      "mimita": "Arena ball comment states 0.03/s and isolates spin decay; discretization/order not verified in requested experiment.",
+      "difference": "Constant matches documented value; numerical trajectory unavailable."
+    },
+    {
+      "area": "car-ball impact",
+      "rocketsim": "Fork extra impulse curve, z scaling, forward scaling, tick-spacing and restitution override; source RocketSim Ball.cpp.",
+      "mimita": "Shared custom pair impulse plus profile extra impulse; audit identifies COM midpoint point, positional correction before separation check, and post-impulse sampling.",
+      "difference": "Impulse lever/order and pair solver differ."
+    },
+    {
+      "area": "powerslide",
+      "rocketsim": "Separate powerslide steering curve plus tire-friction behavior in wheel update.",
+      "mimita": "Profile ground powerslide blend and custom hardcoded curve; profile powerslide gripScale may not be consumed on RL path.",
+      "difference": "Exact 180-degree response needs runtime experiment; absent."
+    },
+    {
+      "area": "special behavior absent in reference",
+      "rocketsim": "No arena containment projection, client prediction/reconciliation, attitude lock, joints, practical CCD, or car sleep per audit.",
+      "mimita": "Contains arena vehicle correction, custom sweep diagnostics/containment, network soft correction, profile-specific safety/state paths.",
+      "difference": "These affect observed result but are not direct RocketSim physics parity."
+    },
+    {
+      "area": "flip reset",
+      "rocketsim": "Reset requires actual ball contact per source audit.",
+      "mimita": "Four wheel-center proximity to ball radius+0.30m according to audit.",
+      "difference": "Proximity can reset without contact; runtime confirmation not run."
+    },
+    {
+      "area": "camera",
+      "rocketsim": "Reference game camera behavior not simulated by RocketSim physics.",
+      "mimita": "Independent camera config/render update.",
+      "difference": "No RocketSim trajectory equivalent; compare visual target-state contract."
+    }
+  ],
+  "limitations": [
+    "Comparison claims above are source-level facts transcribed from checked-in audit and targeted local source excerpts, not a new side-by-side build/run.",
+    "CatSim is unavailable.",
+    "Bullet exact commit not pinned.",
+    "No equivalent runtime traces were produced in this activation."
+  ]
+}

@@ -18,6 +18,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdlib>
 #include <deque>
@@ -486,6 +487,42 @@ void processAgentCommandQueueForDll(const std::string& queuePath,
     deferredLines = std::move(remaining);
 }
 
+// A titlebar close from a fully loaded client used to leave the still-visible
+// window unpumped while HostRuntime::shutdown synchronously unloaded the game
+// DLL (agent-command, file-watch, rebuild and audio workers joined). Windows
+// then painted "Not Responding" on a window whose close the user had already
+// requested. The renderer hides the window on the close request; this watchdog
+// bounds the headless cleanup so the process always exits.
+std::atomic<bool> gClientShutdownComplete{false};
+
+void armClientShutdownWatchdog()
+{
+    // Shared rule R-WINDOW-CLOSE-01 budget: the same number HostRuntime uses to
+    // report a stage overrun also bounds the process, so a hung worker can never
+    // keep a closed client alive invisibly.
+    constexpr int kShutdownDeadlineMs =
+        static_cast<int>(mimita::host::HostRuntime::shutdownBudgetMs);
+    gClientShutdownComplete.store(false, std::memory_order_release);
+    std::thread([kShutdownDeadlineMs] {
+        for (int waitedMs = 0; waitedMs < kShutdownDeadlineMs; waitedMs += 50) {
+            if (gClientShutdownComplete.load(std::memory_order_acquire))
+                return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        if (gClientShutdownComplete.load(std::memory_order_acquire))
+            return;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "game.host.shutdown.watchdog-timeout", "host",
+            "bounded cleanup exceeded its deadline; exiting with the window hidden",
+            0, nlohmann::json{{"deadline_ms", kShutdownDeadlineMs}},
+            __FILE__, __LINE__, __func__);
+        StructuredLogger::instance().flushEvents();
+        std::fflush(nullptr);
+        ::TerminateProcess(::GetCurrentProcess(), 0);
+    }).detach();
+}
+
 } // namespace
 
 // todo sort 6 7 2026 alphabetical
@@ -816,7 +853,21 @@ int main(int argc, char** argv)
                     hostFrameTick);
                 mimita::host::HostRuntime::instance().poll();
             }
+            // Rule R-WINDOW-CLOSE-01: a titlebar X must close the window, never
+            // leave an unresponsive frame on screen. Record the request before
+            // the synchronous unload so the journal proves the cause and the
+            // bounded shutdown stages that follow it.
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "game.client.close-request", "client",
+                "window close requested; hiding window before bounded shutdown",
+                0,
+                {{"source", "window-should-close"},
+                 {"host_frame_tick", hostFrameTick}},
+                __FILE__, __LINE__, __func__);
+            armClientShutdownWatchdog();
             mimita::host::HostRuntime::instance().shutdown();
+            gClientShutdownComplete.store(true, std::memory_order_release);
             return 0;
         }
         mimita::host::HostRuntime::instance().shutdown();

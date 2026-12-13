@@ -1051,6 +1051,10 @@ Crouch is a shared gameplay state, not a melee-only pose:
   blended over `crouchSocketBlendSeconds`.
 - The server and client use the same crouch state and capsule scale for hit
   detection. A crouched actor must not be hit where the standing body used to be.
+- The vertical anchor for crouch height is owned by
+  `R-MOVE-CROUCH-ANCHOR-01` in `docs/specs/movement/movement.md`. The visible
+  pose and its hit volume consume that same sampled mode and geometry; animation
+  code does not calculate a second crouch collider or infer a different anchor.
 
 ## State machine
 

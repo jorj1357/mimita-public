@@ -1,0 +1,4603 @@
+{
+  "schema_version": 1,
+  "suite_id": "rl_gold_baseline_v1",
+  "suite_path": "devscripts/scenarios/suites/rl_gold_baseline_v1.json",
+  "suite_definition": {
+    "schema_version": 1,
+    "id": "rl_gold_baseline_v1",
+    "description": "Rocket League freeplay regression suite. Every listed scenario is an existing rocket_* scenario on rl_arena; the suite groups them by the visible behavior they guard so one command can run, record, and compare them together.",
+    "created_utc": "2026-12-06T23:50:00Z",
+    "map": "rl_arena",
+    "issue": "issue-52c98d955e08",
+    "acceptance": "candidate baseline: a PASS verdict is objective scenario evidence, not human feel acceptance. Human acceptance of the pinned route remains on issue-52c98d955e08.",
+    "scenarios": [
+      {
+        "id": "rocket_airroll_dir_v1",
+        "behavior": "air-control",
+        "guards": "air roll and yaw rotate the way the stick points; no air-control mismatch"
+      },
+      {
+        "id": "rocket_jump_airroll_v1",
+        "behavior": "air-control",
+        "guards": "jump plus air roll keeps a controlled attitude"
+      },
+      {
+        "id": "rocket_input_rotation_v1",
+        "behavior": "air-control",
+        "guards": "pitch, yaw, and roll inputs map to the expected car rotation"
+      },
+      {
+        "id": "rocket_dodge_360_v1",
+        "behavior": "air-control",
+        "guards": "a full dodge completes its rotation without losing the car"
+      },
+      {
+        "id": "rocket_dodge_cancel_v1",
+        "behavior": "air-control",
+        "guards": "dodge cancel slows spin without reversing it or snapping"
+      },
+      {
+        "id": "rocket_boost_smooth_v1",
+        "behavior": "air-control",
+        "guards": "boost acceleration is smooth and does not add stray rotation"
+      },
+      {
+        "id": "rocket_jump_min_v1",
+        "behavior": "air-control",
+        "guards": "a 1-5 tick jump hold stays at the minimum height"
+      },
+      {
+        "id": "rocket_jump_max_v1",
+        "behavior": "air-control",
+        "guards": "a 15+ tick jump hold reaches the full extra delta-v"
+      },
+      {
+        "id": "rocket_ground_tilt_v1",
+        "behavior": "ground-and-landing",
+        "guards": "ground driving keeps a stable supported attitude"
+      },
+      {
+        "id": "rocket_landing_flat_v1",
+        "behavior": "ground-and-landing",
+        "guards": "a wheels-first flat landing settles without rebound"
+      },
+      {
+        "id": "rocket_landing_tilted_v1",
+        "behavior": "ground-and-landing",
+        "guards": "a tilted landing settles onto a legal support face"
+      },
+      {
+        "id": "rocket_no_underground_v1",
+        "behavior": "ground-and-landing",
+        "guards": "the car never ends below the arena floor"
+      },
+      {
+        "id": "rocket_wall_ceiling_v1",
+        "behavior": "wall-and-ceiling",
+        "guards": "wall climb, ceiling contact, and release keep support without penetration or jitter"
+      },
+      {
+        "id": "rocket_wall_climb_speed_v1",
+        "behavior": "wall-and-ceiling",
+        "guards": "a boosted floor-to-wall climb keeps real wheel contact and every adhesion sample requires current wheel contact"
+      },
+      {
+        "id": "rocket_ball_hit_v1",
+        "behavior": "ball",
+        "guards": "a car-to-ball contact is observed and the ball responds"
+      },
+      {
+        "id": "rocket_ball_handoff_v1",
+        "behavior": "ball",
+        "guards": "the client ball tracks the authoritative ball without a divergence hard resync"
+      },
+      {
+        "id": "rocket_dribble_v1",
+        "behavior": "ball",
+        "guards": "a ball on the roof stays with the car without repeated vertical bounces"
+      },
+      {
+        "id": "rocket_ballcam_v1",
+        "behavior": "ball",
+        "guards": "ball camera follows the ball without losing the car"
+      },
+      {
+        "id": "rocket_goal_curve_v1",
+        "behavior": "ball",
+        "guards": "a curved shot into the goal scores without leaving the world"
+      },
+      {
+        "id": "rocket_rigidbody_settle_v1",
+        "behavior": "settling",
+        "guards": "a controlled box and car settle on a face, not an edge"
+      },
+      {
+        "id": "rocket_rigidbody_settle_perturbed_v1",
+        "behavior": "settling",
+        "guards": "a perturbed edge settle recovers to a face"
+      },
+      {
+        "id": "rocket_settle_fuzz_v1",
+        "behavior": "settling",
+        "guards": "seeded random kicks always end in a legal wheel or roof rest"
+      },
+      {
+        "id": "rocket_landing_rear_wheels_v1",
+        "behavior": "ground-and-landing",
+        "guards": "a rear-wheel-first drop settles upright onto four wheels with no rear-wheel-only settle delay"
+      },
+      {
+        "id": "rocket_landing_roof_v1",
+        "behavior": "ground-and-landing",
+        "guards": "an upside-down drop rests on the roof with no automatic righting or edge rest"
+      },
+      {
+        "id": "rocket_camera_rate_v1",
+        "behavior": "camera",
+        "guards": "chase camera relative motion and angular turn stay within the configured budget; an airborne flip pitches the view while roll stays world-locked"
+      },
+      {
+        "id": "rocket_seat_policy_v1",
+        "behavior": "controls",
+        "guards": "RL freeplay disables the press-F prompt by default while keeping manual entry and exit"
+      },
+      {
+        "id": "rocket_air_dribble_v1",
+        "behavior": "practice",
+        "guards": "D-pad down repeats the identical wall air-dribble setup with the ball rolling up the wall and full boost"
+      },
+      {
+        "id": "rocket_goal_early_v1",
+        "behavior": "rules",
+        "guards": "a ball only partly past the goal plane does not score"
+      },
+      {
+        "id": "rocket_goal_full_v1",
+        "behavior": "rules",
+        "guards": "a ball whose whole sphere crossed the goal plane scores once"
+      },
+      {
+        "id": "rocket_ball_moving_perf_v1",
+        "behavior": "performance",
+        "guards": "visible awake-ball frame slices and sphere-world candidate counts are present for attribution"
+      },
+      {
+        "id": "rocket_ball_containment_v1",
+        "behavior": "rules",
+        "guards": "a fast ball fired at every wall stays inside the arena and never triggers an out-of-bounds reset"
+      }
+    ]
+  },
+  "baseline_path": "devscripts/scenarios/baselines/rl_gold_baseline_v1.json",
+  "baseline": {
+    "schema_version": 1,
+    "suite": "rl_gold_baseline_v1",
+    "recorded_utc": "2026-12-06T23:50:38Z",
+    "acceptance": "Candidate gold baseline from a full-suite run on one generation. PASS is objective scenario evidence only; human feel acceptance for the pinned route remains open on issue-52c98d955e08.",
+    "builds": [
+      "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f"
+    ],
+    "generations": [
+      1092
+    ],
+    "results": {
+      "rocket_airroll_dir_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234536",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_jump_airroll_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234549",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_input_rotation_v1": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234604",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_dodge_360_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234618",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_dodge_cancel_v1": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234627",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_boost_smooth_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234643",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_ground_tilt_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234709",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_landing_flat_v1": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234729",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_landing_tilted_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234742",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_no_underground_v1": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234757",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_wall_ceiling_v1": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234817",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_ball_hit_v1": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234847",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_ballcam_v1": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234909",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_goal_curve_v1": {
+        "result": "UNSTABLE",
+        "observed_result": "PASS",
+        "run_id": "20261206_234917",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_rigidbody_settle_v1": {
+        "result": "UNSTABLE",
+        "observed_result": "PASS",
+        "run_id": "20261206_234936",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_rigidbody_settle_perturbed_v1": {
+        "result": "UNSTABLE",
+        "observed_result": "PASS",
+        "run_id": "20261206_234941",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "rocket_settle_fuzz_v1": {
+        "result": "UNSTABLE",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234945",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      }
+    }
+  },
+  "tests": [
+    {
+      "id": "rocket_airroll_dir_v1",
+      "behavior": "air-control",
+      "guards": "air roll and yaw rotate the way the stick points; no air-control mismatch",
+      "definition_path": "devscripts/scenarios/rocket_airroll_dir_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_airroll_dir_v1",
+        "description": "Air roll and yaw direction: the car must rotate the way the stick points. Roll and yaw are measured in separate jumps so neither contaminates the other; meaningful samples must exist, they must agree with the intent, and no mismatch event may be recorded.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 200
+          },
+          {
+            "id": "jump_roll",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 280
+          },
+          {
+            "id": "roll_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0.9"
+            ],
+            "delay_ms_after": 620
+          },
+          {
+            "id": "land_roll",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1600
+          },
+          {
+            "id": "jump_yaw",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 280
+          },
+          {
+            "id": "yaw_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0.9",
+              "0"
+            ],
+            "delay_ms_after": 620
+          },
+          {
+            "id": "stop",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 600
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.attitude",
+            "field": "roll_meaningful",
+            "equals": true,
+            "minimum": 3
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.attitude",
+            "field": "roll_agrees",
+            "equals": true,
+            "minimum": 3
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.attitude",
+            "field": "yaw_meaningful",
+            "equals": true,
+            "minimum": 3
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.attitude",
+            "field": "yaw_agrees",
+            "equals": true,
+            "minimum": 3
+          },
+          {
+            "type": "event_count_at_most",
+            "event": "vehicle.aircontrol.mismatch",
+            "maximum": 0
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Air roll and yaw direction: the car must rotate the way the stick points. Roll and yaw are measured in separate jumps so neither contaminates the other; meaningful samples must exist, they must agree with the intent, and no mismatch event may be recorded."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234536",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_jump_airroll_v1",
+      "behavior": "air-control",
+      "guards": "jump plus air roll keeps a controlled attitude",
+      "definition_path": "devscripts/scenarios/rocket_jump_airroll_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_jump_airroll_v1",
+        "description": "Prove air control end to end: jump, then hold roll while airborne and assert the server applies air-control torque, the car tilts past upright, and angular speed stays inside the 5.5 rad/s Rocket League cap.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 250
+          },
+          {
+            "id": "release_jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 150
+          },
+          {
+            "id": "roll_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0.9"
+            ],
+            "delay_ms_after": 550
+          },
+          {
+            "id": "pitch_back",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "-0.9",
+              "0",
+              "0.9"
+            ],
+            "delay_ms_after": 450
+          },
+          {
+            "id": "stop",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 400
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.jump"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.airroll"
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.state",
+            "field": "air_control",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.state",
+            "field": "airborne",
+            "equals": true
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.state",
+            "field": "roll_input",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.state",
+            "field": "angular_speed",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.state",
+            "field": "angular_speed",
+            "value": 5.5
+          },
+          {
+            "type": "event_field_any_at_most",
+            "event": "vehicle.state",
+            "field": "up_dot_world_up",
+            "value": 0.97
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Prove air control end to end: jump, then hold roll while airborne and assert the server applies air-control torque, the car tilts past upright, and angular speed stays inside the 5.5 rad/s Rocket League cap."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234549",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_input_rotation_v1",
+      "behavior": "air-control",
+      "guards": "pitch, yaw, and roll inputs map to the expected car rotation",
+      "definition_path": "devscripts/scenarios/rocket_input_rotation_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_input_rotation_v1",
+        "description": "Prove rotational intent crosses the wire: a seated driver's pitch/yaw/roll reach the authoritative server, which is the only way a networked car can air roll, dodge, or stall.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "drive",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 800
+          },
+          {
+            "id": "pitch_back",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0.9",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "yaw_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0.8",
+              "0"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "roll_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0.9"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "stop",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 400
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.profile.applied"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.input.local"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.input.server"
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.input.local",
+            "field": "pitch",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.input.local",
+            "field": "yaw",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.input.local",
+            "field": "roll",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.input.server",
+            "field": "pitch",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.input.server",
+            "field": "yaw",
+            "value": 0.5
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.input.server",
+            "field": "roll",
+            "value": 0.5
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Prove rotational intent crosses the wire: a seated driver's pitch/yaw/roll reach the authoritative server, which is the only way a networked car can air roll, dodge, or stall."
+      },
+      "baseline_result": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234604",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_dodge_360_v1",
+      "behavior": "air-control",
+      "guards": "a full dodge completes its rotation without losing the car",
+      "definition_path": "devscripts/scenarios/rocket_dodge_360_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_dodge_360_v1",
+        "description": "A dodge must rotate the car a full 360 degrees in the dodge direction. Jump, then dodge sideways, and assert the finished dodge reports its accumulated rotation.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 200
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 250
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 150
+          },
+          {
+            "id": "dodge_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0.9",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 400
+          },
+          {
+            "id": "release_dodge",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "finished",
+            "wait_for_event": "vehicle.flip",
+            "timeout_seconds": 20
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.dodge"
+          },
+          {
+            "type": "event_field_all_between",
+            "event": "vehicle.flip",
+            "field": "rotation_deg_total",
+            "minimum": 350.0,
+            "maximum": 450.0
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "A dodge must rotate the car a full 360 degrees in the dodge direction. Jump, then dodge sideways, and assert the finished dodge reports its accumulated rotation."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234618",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_dodge_cancel_v1",
+      "behavior": "air-control",
+      "guards": "dodge cancel slows spin without reversing it or snapping",
+      "definition_path": "devscripts/scenarios/rocket_dodge_cancel_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_dodge_cancel_v1",
+        "description": "A dodge must be cancelable by pushing the stick opposite the dodge direction. Jump, dodge right, then reverse the stick: the flip must report cancelled=true and stop short of the full rotation.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 200
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 250
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 150
+          },
+          {
+            "id": "dodge_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0.9",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 160
+          },
+          {
+            "id": "reverse_stick",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "-0.9",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "release_cancel",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "finished",
+            "wait_for_event": "vehicle.flip",
+            "timeout_seconds": 20
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.dodge"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.flip.cancel"
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.flip",
+            "field": "cancelled",
+            "value": true
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.flip",
+            "field": "flip_spin",
+            "value": 1.0
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.flip",
+            "field": "cancelled",
+            "equals": true,
+            "minimum": 1
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "A dodge must be cancelable by pushing the stick opposite the dodge direction. Jump, dodge right, then reverse the stick: the flip must report cancelled=true and stop short of the full rotation."
+      },
+      "baseline_result": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234627",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_boost_smooth_v1",
+      "behavior": "air-control",
+      "guards": "boost acceleration is smooth and does not add stray rotation",
+      "definition_path": "devscripts/scenarios/rocket_boost_smooth_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_boost_smooth_v1",
+        "description": "Steady infinite-boost hard turn near the blue kickoff, away from the centre ball and walls. A 5 s pre-roll settles the turn before the probe. Acceptance is the strict smoothness verdict: every per-second vehicle acceleration <=0.05 m, raw lag <=0.25 m, camera angular acceleration <=2.0 deg, and no raw-normal jitter, penetration, out_of_world or tilted rest.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "reuse_matching_run": true,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "spawn",
+            "command": "va_spawn",
+            "delay_ms_after": 500
+          },
+          {
+            "id": "reset",
+            "command": "va_car_reset",
+            "delay_ms_after": 500
+          },
+          {
+            "id": "pre-roll",
+            "command": "va_boost_hold",
+            "args": [
+              "on",
+              "0.8"
+            ],
+            "delay_ms_after": 5000
+          },
+          {
+            "id": "probe",
+            "command": "jitter_probe",
+            "args": [
+              "6"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "hold",
+            "command": "va_boost_hold",
+            "args": [
+              "on",
+              "0.8"
+            ],
+            "delay_ms_after": 6000
+          },
+          {
+            "id": "release",
+            "command": "va_boost_hold",
+            "args": [
+              "off"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "verdict",
+            "wait_for_event": "jitter.verdict",
+            "timeout_seconds": 20
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "jitter.verdict"
+          },
+          {
+            "type": "event_field_equals",
+            "event": "jitter.verdict",
+            "field": "vehicle.matches",
+            "equals": true
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "jitter.window",
+            "field": "vehicle.accel_max_m",
+            "value": 0.05
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "jitter.window",
+            "field": "vehicle.raw_lag_max_m",
+            "value": 0.25
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "jitter.window",
+            "field": "camera.ang_accel_max_deg",
+            "value": 2.0
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.jitter"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.penetration"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.out_of_world"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.rest.edge"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.boost_hold"
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "boost_input",
+            "equals": 1,
+            "minimum": 30
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.state",
+            "field": "boost_charge",
+            "value": 1.0
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "Steady infinite-boost hard turn near the blue kickoff, away from the centre ball and walls. A 5 s pre-roll settles the turn before the probe. Acceptance is the strict smoothness verdict: every per-second vehicle acceleration <=0.05 m, raw lag <=0.25 m, camera angular acceleration <=2.0 deg, and no raw-normal jitter, penetration, out_of_world or tilted rest."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234643",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_jump_min_v1",
+      "behavior": "air-control",
+      "guards": "a 1-5 tick jump hold stays at the minimum height",
+      "definition_path": "devscripts/scenarios/rocket_jump_min_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_jump_min_v1",
+        "description": "Verify the minimum jump under the deterministic 60 Hz hold model. Hold jump for about 5 client ticks, release, and assert the extra applied delta-v stays at the minimum.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 90
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 1200
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.jump.hold"
+          },
+          {
+            "type": "event_field_any_at_most",
+            "event": "vehicle.jump.hold",
+            "field": "hold_ticks",
+            "value": 6
+          },
+          {
+            "type": "event_field_any_at_most",
+            "event": "vehicle.jump.hold",
+            "field": "extra_applied_mps",
+            "value": 0.05
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "A 5-tick hold produces the immediate minimum jump and no extra ramp impulse."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_jump_max_v1",
+      "behavior": "air-control",
+      "guards": "a 15+ tick jump hold reaches the full extra delta-v",
+      "definition_path": "devscripts/scenarios/rocket_jump_max_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_jump_max_v1",
+        "description": "Verify the maximum jump under the deterministic 60 Hz hold model. Hold jump past 15 client ticks and assert the full extra delta-v is applied and the hold ends at the maximum.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 1200
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.jump.hold"
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.jump.hold",
+            "field": "hold_ticks",
+            "value": 15
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.jump.hold",
+            "field": "extra_applied_mps",
+            "value": 2.5
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "A hold past 15 client ticks applies the full extra delta-v and ends the hold at the maximum."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_ground_tilt_v1",
+      "behavior": "ground-and-landing",
+      "guards": "ground driving keeps a stable supported attitude",
+      "definition_path": "devscripts/scenarios/rocket_ground_tilt_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_ground_tilt_v1",
+        "description": "Full throttle for three seconds then reverse for three seconds. A Rocket League car is rigid on the ground: it may never pitch or roll from weight transfer, so every grounded attitude sample must stay flat.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "drive",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 3000
+          },
+          {
+            "id": "reverse",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 3000
+          },
+          {
+            "id": "stop",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 500
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "tilt_deg",
+            "value": 3.0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "pitch_rate_local",
+            "value": 0.15
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "pitch_rate_local",
+            "value": -0.15
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "roll_rate_local",
+            "value": 0.15
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "roll_rate_local",
+            "value": -0.15
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.state"
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Full throttle for three seconds then reverse for three seconds. A Rocket League car is rigid on the ground: it may never pitch or roll from weight transfer, so every grounded attitude sample must stay flat."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234709",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_landing_flat_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a wheels-first flat landing settles without rebound",
+      "definition_path": "devscripts/scenarios/rocket_landing_flat_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_landing_flat_v1",
+        "description": "Prove a plain jump lands on all four wheels: the landing sample must be upright, all four wheels in contact, and no wheel may be below the surface.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1200
+          },
+          {
+            "id": "landed",
+            "wait_for_event": "vehicle.landing",
+            "timeout_seconds": 20
+          },
+          {
+            "id": "rest",
+            "wait_seconds": 3
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.jump"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.landing"
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.landing",
+            "field": "up_dot_world_up",
+            "value": 0.97
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.landing",
+            "field": "wheel_mask",
+            "value": 15
+          },
+          {
+            "type": "event_count_at_most",
+            "event": "vehicle.penetration",
+            "maximum": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "resting_penetration_m",
+            "value": 0.01
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Prove a plain jump lands on all four wheels: the landing sample must be upright, all four wheels in contact, and no wheel may be below the surface."
+      },
+      "baseline_result": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234729",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_landing_tilted_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a tilted landing settles onto a legal support face",
+      "definition_path": "devscripts/scenarios/rocket_landing_tilted_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_landing_tilted_v1",
+        "description": "Jump and roll the car most of the way onto its side, then land. It must touch down, must never be recorded as resting while tilted, and no wheel may go under the surface.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 200
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 280
+          },
+          {
+            "id": "roll_over",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0.9"
+            ],
+            "delay_ms_after": 620
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "landed",
+            "wait_for_event": "vehicle.landing",
+            "timeout_seconds": 20
+          },
+          {
+            "id": "let_it_tip",
+            "wait_seconds": 4
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.landing"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.landing.edge"
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.landing",
+            "field": "tilt_deg",
+            "value": 20.0
+          },
+          {
+            "type": "event_count_at_most",
+            "event": "vehicle.rest.edge",
+            "maximum": 0
+          },
+          {
+            "type": "event_count_at_most",
+            "event": "vehicle.penetration",
+            "maximum": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.attitude",
+            "where": {
+              "grounded": true
+            },
+            "field": "resting_penetration_m",
+            "value": 0.01
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Jump and roll the car most of the way onto its side, then land. It must touch down, must never be recorded as resting while tilted, and no wheel may go under the surface."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234742",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_no_underground_v1",
+      "behavior": "ground-and-landing",
+      "guards": "the car never ends below the arena floor",
+      "definition_path": "devscripts/scenarios/rocket_no_underground_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_no_underground_v1",
+        "description": "Surface invariant stress test: accelerate, jump, land hard, then drive into the goal frame. No wheel may ever be reported below the surface, so no vehicle.penetration event and every attitude sample must stay within one centimetre.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "clear",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 200
+          },
+          {
+            "id": "build_speed",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 2500
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "landed",
+            "wait_for_event": "vehicle.landing",
+            "timeout_seconds": 20
+          },
+          {
+            "id": "ram",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 2500
+          },
+          {
+            "id": "stop",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 500
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.landing"
+          },
+          {
+            "type": "event_count_at_most",
+            "event": "vehicle.penetration",
+            "maximum": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.attitude",
+            "field": "resting_penetration_m",
+            "value": 0.01
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Surface invariant stress test: accelerate, jump, land hard, then drive into the goal frame. No wheel may ever be reported below the surface, so no vehicle.penetration event and every attitude sample must stay within one centimetre."
+      },
+      "baseline_result": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234757",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_wall_ceiling_v1",
+      "behavior": "wall-and-ceiling",
+      "guards": "wall climb, ceiling contact, and release keep support without penetration or jitter",
+      "definition_path": "devscripts/scenarios/rocket_wall_ceiling_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_wall_ceiling_v1",
+        "description": "Infinite-boost scripted wall run: the car turns toward the long side wall, climbs it, reaches the ceiling, and leaves it. A ~10 degree steering burst is applied every 5-15 seconds (300-900 ticks) so the path is not a circle. Acceptance: at least 5 wall samples, at least 1 ceiling sample, at least 10 airborne samples after the wall, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held throughout.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "visibility": "visible",
+          "reuse_matching_run": true,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "wall-test",
+            "command": "va_wall_test",
+            "delay_ms_after": 1000
+          },
+          {
+            "id": "probe",
+            "command": "jitter_probe",
+            "args": [
+              "18"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "drive",
+            "wait_seconds": 16
+          },
+          {
+            "id": "stop",
+            "command": "va_boost_hold",
+            "args": [
+              "off"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "verdict",
+            "wait_for_event": "jitter.verdict",
+            "timeout_seconds": 30
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "jitter.verdict"
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "surface_kind",
+            "equals": "wall",
+            "minimum": 5
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "surface_kind",
+            "equals": "ceiling",
+            "minimum": 1
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "airborne",
+            "equals": true,
+            "minimum": 10
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.jitter"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.penetration"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.out_of_world"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.rest.edge"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.stick"
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.stick",
+            "field": "wheel_contacts",
+            "value": 1
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "boost_input",
+            "equals": 1,
+            "minimum": 30
+          },
+          {
+            "type": "event_field_last_at_least",
+            "event": "vehicle.state",
+            "field": "boost_charge",
+            "value": 1.0
+          }
+        ],
+        "timeout_seconds": 150,
+        "expected_behavior": "Infinite-boost scripted wall run: the car turns toward the long side wall, climbs it, reaches the ceiling, and leaves it. A ~10 degree steering burst is applied every 5-15 seconds (300-900 ticks) so the path is not a circle. Acceptance: at least 5 wall samples, at least 1 ceiling sample, at least 10 airborne samples after the wall, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held throughout."
+      },
+      "baseline_result": {
+        "result": "FAIL",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234817",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_wall_climb_speed_v1",
+      "behavior": "wall-and-ceiling",
+      "guards": "a boosted floor-to-wall climb keeps real wheel contact and every adhesion sample requires current wheel contact",
+      "definition_path": "devscripts/scenarios/rocket_wall_climb_speed_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_wall_climb_speed_v1",
+        "description": "Boosted head-on floor-to-wall climb on rl_arena, using the working va_wall_test route. This scenario owns rule R-RL-WHEEL-ADHESION-01: every adhesion sample must come from a current real wheel ray contact, and a boosted climb must keep wheel-grounded wall samples. It does not accept contact-loss grace, a remembered wheel normal, or chassis-only adhesion as evidence.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "visibility": "visible",
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "wall-test",
+            "command": "va_wall_test",
+            "delay_ms_after": 1000
+          },
+          {
+            "id": "drive",
+            "wait_seconds": 14
+          },
+          {
+            "id": "stop",
+            "command": "va_boost_hold",
+            "args": [
+              "off"
+            ],
+            "delay_ms_after": 500
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "surface_kind",
+            "equals": "wall",
+            "minimum": 10
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "wall_grounded",
+            "equals": 1,
+            "minimum": 10
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "airborne",
+            "equals": false,
+            "minimum": 10
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "throttle_input",
+            "equals": 1,
+            "minimum": 10
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.stick"
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.stick",
+            "field": "wheel_contacts",
+            "value": 1
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.out_of_world"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.penetration"
+          }
+        ],
+        "timeout_seconds": 150,
+        "expected_behavior": "A boosted car climbs the floor-to-wall curve with real wheel contact: at least 10 wall surface samples, at least 10 of them wheel-grounded and not airborne with throttle held, and every vehicle.stick adhesion row reports wheel_contacts >= 1 (no grace, remembered-normal or chassis-only adhesion). No out-of-world or penetration event. A FAIL on the wheel_contacts or wall_grounded assertion is the open contact defect in issue-3a955ae11568, not a reason to re-add adhesion."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_ball_hit_v1",
+      "behavior": "ball",
+      "guards": "a car-to-ball contact is observed and the ball responds",
+      "definition_path": "devscripts/scenarios/rocket_ball_hit_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_ball_hit_v1",
+        "description": "Measure the car-to-ball impulse and the ball's first second of rolling. One throttled run from the kickoff drives into the spawned ball; the journal records pre/post contact velocities and 10 Hz ball state so the impulse curve and drag can be compared to the Rocket League reference.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "drive_1",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "drive_2",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "drive_3",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "drive_4",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "drive_5",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "coast",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "status",
+            "command": "ball_status",
+            "args": [],
+            "delay_ms_after": 300
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "arena.ball.spawned"
+          },
+          {
+            "type": "event_present",
+            "event": "arena.ball.contact"
+          },
+          {
+            "type": "event_present",
+            "event": "arena.ball.extra_impulse"
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "arena.ball.contact",
+            "field": "tick",
+            "value": 1
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Measure the car-to-ball impulse and the ball's first second of rolling. One throttled run from the kickoff drives into the spawned ball; the journal records pre/post contact velocities and 10 Hz ball state so the impulse curve and drag can be compared to the Rocket League reference."
+      },
+      "baseline_result": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234847",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_ball_handoff_v1",
+      "behavior": "ball",
+      "guards": "the client ball tracks the authoritative ball without a divergence hard resync",
+      "definition_path": "devscripts/scenarios/rocket_ball_handoff_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_ball_handoff_v1",
+        "description": "Measure the client/server arena-ball handoff after the P0 position-only reconciliation change. Launch mode 73 kicks the spawned ball at 12 m/s and the client emits arena.ball.handoff once per second; arena.ball.soft_correct is emitted only when a correction is applied. This scenario tests a moving ball independently of whether the scripted car reaches it.",
+        "launch": {
+          "launch_mode": 73,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "drive_1",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "drive_2",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "drive_3",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "coast",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "status",
+            "command": "ball_status",
+            "args": [],
+            "delay_ms_after": 300
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "arena.ball.spawned"
+          },
+          {
+            "type": "event_present",
+            "event": "arena.ball.handoff"
+          },
+          {
+            "type": "event_present",
+            "event": "physics.ball.world"
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "physics.ball.world",
+            "field": "tested_count",
+            "value": 128
+          },
+          {
+            "type": "event_present",
+            "event": "physics.advance_kinematics"
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "physics.advance_kinematics",
+            "field": "entity_us_per_step",
+            "value": 2000
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "physics.advance_kinematics",
+            "field": "recovery_skipped_no_mesh",
+            "value": 1
+          },
+          {
+            "type": "event_field_any_at_most",
+            "event": "arena.ball.handoff",
+            "field": "error_m",
+            "value": 0.2
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "arena.ball.soft_correct",
+            "field": "visible_step_m",
+            "value": 0.005
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "The client ball tracks the authoritative moving ball without a divergence hard resync. arena.ball.handoff records the aged snapshot error; a normal localhost freeplay run stays under 0.2 m for the kicked-ball flight."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_dribble_v1",
+      "behavior": "ball",
+      "guards": "a ball on the roof stays with the car without repeated vertical bounces",
+      "definition_path": "devscripts/scenarios/rocket_dribble_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_dribble_v1",
+        "description": "Roof-dribble probe. Launch mode 80 places the ball on the car's roof; the car holds still, then drives forward. arena.ball.dribble records relative pose/velocity and vertical bounce count at 10 Hz so the first bounce owner is visible.",
+        "launch": {
+          "launch_mode": 80,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle_ball",
+            "wait_seconds": 3
+          }
+        ],
+        "steps": [
+          {
+            "id": "place_ball",
+            "command": "ball_set",
+            "args": [
+              "-39.80",
+              "0",
+              "1.48",
+              "0",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "hold",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 700
+          },
+          {
+            "id": "drive",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0.5",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 2200
+          },
+          {
+            "id": "coast",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1000
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "arena.ball.spawned"
+          },
+          {
+            "type": "event_present",
+            "event": "arena.ball.dribble"
+          },
+          {
+            "type": "event_present",
+            "event": "physics.ball.pair"
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "physics.ball.pair",
+            "field": "tested_count",
+            "value": 128
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "arena.ball.dribble",
+            "field": "bounce_count",
+            "value": 1
+          },
+          {
+            "type": "event_field_any_between",
+            "event": "arena.ball.dribble",
+            "field": "ball_roof_clearance_m",
+            "minimum": 0.5,
+            "maximum": 1.5
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "The ball starts on the roof and moves with the car without repeated vertical bounces. arena.ball.dribble exposes relative pose, relative velocity, roof clearance, and bounce_count."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_ballcam_v1",
+      "behavior": "ball",
+      "guards": "ball camera follows the ball without losing the car",
+      "definition_path": "devscripts/scenarios/rocket_ballcam_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_ballcam_v1",
+        "description": "Prove ball cam is a local presentation toggle that works while the client owns its car as a server mirror: switch it on and off and assert the journal recorded both states.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "on",
+            "command": "vehicle_ballcam",
+            "args": [
+              "local",
+              "on"
+            ],
+            "delay_ms_after": 400
+          },
+          {
+            "id": "off",
+            "command": "vehicle_ballcam",
+            "args": [
+              "local",
+              "off"
+            ],
+            "delay_ms_after": 400
+          },
+          {
+            "id": "on_again",
+            "command": "vehicle_ballcam",
+            "args": [
+              "local",
+              "on"
+            ],
+            "delay_ms_after": 400
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_count_at_least",
+            "event": "vehicle.ballcam",
+            "minimum": 3
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.ballcam",
+            "field": "on",
+            "equals": true,
+            "minimum": 2
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.ballcam",
+            "field": "on",
+            "equals": false,
+            "minimum": 1
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "Prove ball cam is a local presentation toggle that works while the client owns its car as a server mirror: switch it on and off and assert the journal recorded both states."
+      },
+      "baseline_result": {
+        "result": "PASS",
+        "observed_result": "PASS",
+        "run_id": "20261206_234909",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_goal_curve_v1",
+      "behavior": "ball",
+      "guards": "a curved shot into the goal scores without leaving the world",
+      "definition_path": "devscripts/scenarios/rocket_goal_curve_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_goal_curve_v1",
+        "description": "Infinite-boost drive into the orange goal back. The goal back is a curved profile (floor -> inward bulge -> ceiling), so the car must be able to drive up it instead of stopping on a box corner. Acceptance: at least one goal-interior wall/transition sample, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "reuse_matching_run": true,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "goal-test",
+            "command": "va_goal_test",
+            "delay_ms_after": 1000
+          },
+          {
+            "id": "probe",
+            "command": "jitter_probe",
+            "args": [
+              "8"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "drive",
+            "wait_seconds": 6
+          },
+          {
+            "id": "stop",
+            "command": "va_boost_hold",
+            "args": [
+              "off"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "verdict",
+            "wait_for_event": "jitter.verdict",
+            "timeout_seconds": 20
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "jitter.verdict"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.testrun"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.jitter"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.penetration"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.out_of_world"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.rest.edge"
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.state",
+            "field": "boost_input",
+            "equals": 1,
+            "minimum": 20
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "Infinite-boost drive into the orange goal back. The goal back is a curved profile (floor -> inward bulge -> ceiling), so the car must be able to drive up it instead of stopping on a box corner. Acceptance: at least one goal-interior wall/transition sample, zero penetration/out_of_world/raw-normal jitter/tilted rest, and boost held."
+      },
+      "baseline_result": {
+        "result": "UNSTABLE",
+        "observed_result": "PASS",
+        "run_id": "20261206_234917",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_rigidbody_settle_v1",
+      "behavior": "settling",
+      "guards": "a controlled box and car settle on a face, not an edge",
+      "definition_path": "devscripts/scenarios/rocket_rigidbody_settle_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_rigidbody_settle_v1",
+        "description": "Exercise two wheel-less PhysicalEntity boxes through the shared fixed-step integrator: one edge-biased drop and one flat-face positive control. Bodies use friction 0.3, matching RocketSim car-world (RLConst.h:37). Both must settle with stable face support.",
+        "launch": {
+          "launch_mode": 81,
+          "profile": "vehicle-freeplay",
+          "map": "rl_arena",
+          "run_scope": "isolated",
+          "reuse_matching_run": false
+        },
+        "initial_state": {
+          "kind": "shared_physical_entity_edge_and_flat_control",
+          "bodies": [
+            {
+              "case_id": "edge",
+              "support_surface": "arena_floor",
+              "position_m": [
+                -10.0,
+                0.0,
+                3.0
+              ],
+              "orientation_xyzw": [
+                0.0,
+                0.38268343,
+                0.0,
+                0.92387953
+              ],
+              "linear_velocity_mps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angular_velocity_radps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "half_extents_m": [
+                0.9,
+                0.45,
+                0.25
+              ],
+              "mass_kg": 80.0,
+              "friction": 0.3,
+              "restitution": 0.0,
+              "sleep_required_ticks": 120
+            },
+            {
+              "case_id": "flat",
+              "support_surface": "arena_floor",
+              "position_m": [
+                10.0,
+                0.0,
+                3.0
+              ],
+              "orientation_xyzw": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "linear_velocity_mps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angular_velocity_radps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "half_extents_m": [
+                0.9,
+                0.45,
+                0.25
+              ],
+              "mass_kg": 80.0,
+              "friction": 0.3,
+              "restitution": 0.0,
+              "sleep_required_ticks": 120
+            }
+          ]
+        },
+        "expected_behavior": "Both bodies are simulated by PhysicalEntitySystem without VehicleState, wheels, suspension, or recovery. The edge-biased body and flat-face control settle to sleep on a face; neither sleeps on an edge/corner nor retains motion.",
+        "setup": [
+          {
+            "id": "probe_started",
+            "wait_for_event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "started"
+            },
+            "timeout_seconds": 30
+          }
+        ],
+        "steps": [
+          {
+            "id": "settling_result",
+            "wait_for_event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "timeout_seconds": 30
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "stage",
+            "equals": "complete"
+          },
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "both_sleeping",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "both_face_supported",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "verdict",
+            "equals": "PASS"
+          },
+          {
+            "type": "event_present",
+            "event": "physics.rigidbody.settle"
+          }
+        ],
+        "timeout_seconds": 60,
+        "seed": 0
+      },
+      "baseline_result": {
+        "result": "UNSTABLE",
+        "observed_result": "PASS",
+        "run_id": "20261206_234936",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_rigidbody_settle_perturbed_v1",
+      "behavior": "settling",
+      "guards": "a perturbed edge settle recovers to a face",
+      "definition_path": "devscripts/scenarios/rocket_rigidbody_settle_perturbed_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_rigidbody_settle_perturbed_v1",
+        "description": "Perturbed wheel-less PhysicalEntity edge drop plus flat-face control. The edge body starts just past the exact 45-degree unstable equilibrium with a small roll spin, so a natural rigid body must tip onto a face instead of balancing on the edge. Bodies use friction 0.3, matching RocketSim car-world (RLConst.h:37), not 0.6: at 0.6 the required static friction for a 44-degree edge balance is about 0.584, so the box could legitimately stay on the edge. Both must settle with stable face support.",
+        "launch": {
+          "launch_mode": 81,
+          "profile": "vehicle-freeplay",
+          "map": "rl_arena",
+          "run_scope": "isolated",
+          "reuse_matching_run": false
+        },
+        "initial_state": {
+          "kind": "shared_physical_entity_edge_and_flat_control",
+          "bodies": [
+            {
+              "case_id": "edge",
+              "support_surface": "arena_floor",
+              "position_m": [
+                -10.0,
+                0.0,
+                3.0
+              ],
+              "orientation_xyzw": [
+                0.0,
+                0.40110987,
+                0.0,
+                0.91602318
+              ],
+              "linear_velocity_mps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angular_velocity_radps": [
+                0.0,
+                0.2,
+                0.0
+              ],
+              "half_extents_m": [
+                0.9,
+                0.45,
+                0.25
+              ],
+              "mass_kg": 80.0,
+              "friction": 0.3,
+              "restitution": 0.0,
+              "sleep_required_ticks": 120
+            },
+            {
+              "case_id": "flat",
+              "support_surface": "arena_floor",
+              "position_m": [
+                10.0,
+                0.0,
+                3.0
+              ],
+              "orientation_xyzw": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "linear_velocity_mps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angular_velocity_radps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "half_extents_m": [
+                0.9,
+                0.45,
+                0.25
+              ],
+              "mass_kg": 80.0,
+              "friction": 0.3,
+              "restitution": 0.0,
+              "sleep_required_ticks": 120
+            }
+          ]
+        },
+        "expected_behavior": "Both bodies are simulated by PhysicalEntitySystem without VehicleState, wheels, suspension, or recovery. The perturbed edge body tips onto a stable face and settles; the flat-face control settles on its face. Neither sleeps on an edge/corner nor retains motion.",
+        "setup": [
+          {
+            "id": "probe_started",
+            "wait_for_event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "started"
+            },
+            "timeout_seconds": 30
+          }
+        ],
+        "steps": [
+          {
+            "id": "settling_result",
+            "wait_for_event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "timeout_seconds": 30
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "stage",
+            "equals": "complete"
+          },
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "both_sleeping",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "both_face_supported",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "physics.rigidbody.settle",
+            "where": {
+              "stage": "complete"
+            },
+            "field": "verdict",
+            "equals": "PASS"
+          },
+          {
+            "type": "event_present",
+            "event": "physics.rigidbody.settle"
+          }
+        ],
+        "timeout_seconds": 60,
+        "seed": 0
+      },
+      "baseline_result": {
+        "result": "UNSTABLE",
+        "observed_result": "PASS",
+        "run_id": "20261206_234941",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_settle_fuzz_v1",
+      "behavior": "settling",
+      "guards": "seeded random kicks always end in a legal wheel or roof rest",
+      "definition_path": "devscripts/scenarios/rocket_settle_fuzz_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_settle_fuzz_v1",
+        "description": "Seeded passive settling regression. The explicit position, orientation, linear velocity and angular velocity are the complete initial state; the server is the only verdict owner, and the probe applies no recovery controls. Seed 7 replays the state captured from an observed stable-side failure. A supported rest is classified after 30 consecutive 120 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail, or partial-upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
+        "launch": {
+          "launch_mode": 65,
+          "map": "rl_arena",
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          }
+        ],
+        "steps": [
+          {
+            "id": "probe_gate",
+            "wait_for_event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            },
+            "timeout_seconds": 15
+          },
+          {
+            "id": "first_attempt",
+            "wait_for_event": "vehicle.drop.fuzz",
+            "where": {
+              "attempt_index": 1,
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "timeout_seconds": 10
+          },
+          {
+            "id": "observe",
+            "wait_for_event": "vehicle.fuzz.report",
+            "where": {
+              "attempt_index": 1,
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "timeout_seconds": 180
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            }
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            },
+            "field": "enabled",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            },
+            "field": "seed",
+            "equals": 7
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            },
+            "field": "initial_state_valid",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            },
+            "field": "profile_available",
+            "equals": true
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.fuzz.gate",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative"
+            },
+            "field": "control_mode",
+            "equals": "passive"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.drop.fuzz",
+            "where": {
+              "attempt_index": 1,
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            }
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.drop.fuzz",
+            "where": {
+              "attempt_index": 1,
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "seed",
+            "equals": 7
+          },
+          {
+            "type": "event_field_equals",
+            "event": "vehicle.drop.fuzz",
+            "where": {
+              "attempt_index": 1,
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "controlled_initial_state",
+            "equals": true
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.physics.tick",
+            "where": {
+              "vehicle_id": 1,
+              "simulation_role": "server_authoritative",
+              "fuzz_attempt_index": 1,
+              "fuzz_age_ticks": 0
+            }
+          },
+          {
+            "type": "event_field_last_at_least",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "attempt_index",
+            "value": 1
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "upright_partial_rests",
+            "value": 0
+          },
+          {
+            "type": "event_count_at_most",
+            "event": "vehicle.fuzz.timeout",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "maximum": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "side_rests",
+            "value": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "tilted_rests",
+            "value": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "nose_rests",
+            "value": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "tail_rests",
+            "value": 0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.fuzz.report",
+            "where": {
+              "simulation_role": "server_authoritative",
+              "control_mode": "passive"
+            },
+            "field": "escapes",
+            "value": 0
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "One server-authoritative passive attempt starts from the exact configured position, orientation, linear velocity, and angular velocity with seed 7. The probe applies no randomized recovery inputs, and network client input/pose is ignored while the probe owns the car. A supported rest is classified after 30 consecutive 120 Hz ticks below 0.5 m/s and 0.5 rad/s. Only all-four-wheel or roof rests pass; any stable side, edge, corner, nose, tail, or partial-upright rest fails. An attempt that does not settle within 480 ticks fails as a timeout.",
+        "seed": 7,
+        "initial_state": {
+          "kind": "observed_stable_side_rest",
+          "position_m": [
+            0.6719900965690613,
+            -0.2605322003364563,
+            0.43428152799606323
+          ],
+          "orientation_xyzw": [
+            -0.6331615447998047,
+            -0.2965153455734253,
+            -0.3021647036075592,
+            -0.6479827761650085
+          ],
+          "linear_velocity_mps": [
+            -0.00573155889287591,
+            0.004792735446244478,
+            -0.0004127272986806929
+          ],
+          "angular_velocity_radps": [
+            -0.011056468822062016,
+            -0.013219833374023438,
+            2.818733628373593e-05
+          ]
+        }
+      },
+      "baseline_result": {
+        "result": "UNSTABLE",
+        "observed_result": "FAIL",
+        "run_id": "20261206_234945",
+        "build_id": "2026-12-06T19:03:00.569282Z:932e6f5d13b5e7eb074e3fa18d83c02a8a72de1b80bf014ce6ef738165faed2f",
+        "game_generation": 1092
+      },
+      "latest_result_status": "historical baseline only; recorded 2026-12-06, generation 1092; not a current result"
+    },
+    {
+      "id": "rocket_landing_rear_wheels_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a rear-wheel-first drop settles upright onto four wheels with no rear-wheel-only settle delay",
+      "definition_path": "devscripts/scenarios/rocket_landing_rear_wheels_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_landing_rear_wheels_v1",
+        "description": "Rear-wheel-first landing. The test-only va_pose command drops the seated car from 4 m with the nose 25 degrees up, so the rear wheels contact first. The car must land through ordinary wheel/suspension contact, settle onto all four wheels, and never rest on an edge.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "visibility": "visible",
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "pose",
+            "command": "va_pose",
+            "args": [
+              "0",
+              "0",
+              "4",
+              "0",
+              "-25",
+              "0"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "fall",
+            "wait_seconds": 3
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.pose.test"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.landing"
+          },
+          {
+            "type": "event_field_last_at_least",
+            "event": "vehicle.state",
+            "field": "up_dot_world_up",
+            "value": 0.9
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.rest",
+            "field": "rest_pose",
+            "equals": "wheels",
+            "minimum": 1
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.rest.edge"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.penetration"
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "A rear-wheel-first drop lands on real wheel contact, settles upright onto all four wheels without a rear-wheel-only settle delay, and never ends on an edge or corner. The pose command only places the car; gravity and the shared contact model do the rest."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_landing_roof_v1",
+      "behavior": "ground-and-landing",
+      "guards": "an upside-down drop rests on the roof with no automatic righting or edge rest",
+      "definition_path": "devscripts/scenarios/rocket_landing_roof_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_landing_roof_v1",
+        "description": "Roof-first landing. The test-only va_pose command drops the seated car from 3 m upside down. The car must remain overturned from physical contact (roof rest) with no automatic righting, and never rest on an edge.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "visibility": "visible",
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "pose",
+            "command": "va_pose",
+            "args": [
+              "0",
+              "0",
+              "3",
+              "0",
+              "0",
+              "180"
+            ],
+            "delay_ms_after": 500
+          },
+          {
+            "id": "fall",
+            "wait_seconds": 3
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.pose.test"
+          },
+          {
+            "type": "event_present",
+            "event": "vehicle.landing"
+          },
+          {
+            "type": "event_field_count_at_least",
+            "event": "vehicle.rest",
+            "field": "rest_pose",
+            "equals": "roof",
+            "minimum": 1
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.rest.edge"
+          },
+          {
+            "type": "event_absent",
+            "event": "vehicle.penetration"
+          }
+        ],
+        "timeout_seconds": 120,
+        "expected_behavior": "An upside-down drop lands on the roof and stays overturned from physical contact. No automatic righting fires, and the car never comes to rest on an edge or corner."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_camera_rate_v1",
+      "behavior": "camera",
+      "guards": "chase camera relative motion and angular turn stay within the configured budget; an airborne flip pitches the view while roll stays world-locked",
+      "definition_path": "devscripts/scenarios/rocket_camera_rate_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_camera_rate_v1",
+        "description": "Camera motion-budget probe. The car follows a sustained right turn then a sustained left turn. vehicle.camera.state records linear/relative/angular speed at 10 Hz; the scenario caps relative camera motion and angular turn so the view stays consistent instead of whipping.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "turn_right",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0.7",
+              "0",
+              "0.7",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 4000
+          },
+          {
+            "id": "turn_left",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0.7",
+              "0",
+              "-0.7",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 4000
+          },
+          {
+            "id": "coast",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          },
+          {
+            "id": "jump",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 120
+          },
+          {
+            "id": "jump_release",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 90
+          },
+          {
+            "id": "flip",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0.65",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 260
+          },
+          {
+            "id": "air_coast",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 900
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.camera.state"
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.camera.state",
+            "field": "relative_speed_mps",
+            "value": 8.0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.camera.state",
+            "field": "angular_speed_deg_s",
+            "value": 420.0
+          },
+          {
+            "type": "event_field_any_at_least",
+            "event": "vehicle.camera.state",
+            "field": "air_pitch_abs_deg",
+            "value": 3.0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.camera.state",
+            "field": "surface_up_from_world_up_deg",
+            "value": 5.0
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "The chase camera never exceeds the configured relative-motion and angular budgets during sustained turns. An airborne flip produces non-zero air_pitch_abs_deg (the view pitches with the car) while surface_up stays world-up (no roll). Collision snaps may set collision_budget_bypass=true and remain allowed."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_seat_policy_v1",
+      "behavior": "controls",
+      "guards": "RL freeplay disables the press-F prompt by default while keeping manual entry and exit",
+      "definition_path": "devscripts/scenarios/rocket_seat_policy_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_seat_policy_v1",
+        "description": "Effective seat policy. In Rocket League freeplay the in-world 'press F' prompt must be off by default, while entering and exiting cars stays allowed. The scenario exits, re-enters through the same code path as the F key, and requires the policy event to report prompt off plus a real seat entry.",
+        "launch": {
+          "launch_mode": 60,
+          "map": "rl_arena",
+          "visibility": "visible",
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 1
+          }
+        ],
+        "steps": [
+          {
+            "id": "exit",
+            "command": "vehicle_exit",
+            "args": [],
+            "delay_ms_after": 700
+          },
+          {
+            "id": "enter_attempt",
+            "command": "vehicle_seat_enter",
+            "args": [],
+            "delay_ms_after": 900
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "vehicle.seat.policy"
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.seat.policy",
+            "field": "exit_prompt",
+            "value": 0
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "vehicle.seat.policy",
+            "field": "manual_seat_enter",
+            "value": 1
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "vehicle.seat.policy",
+            "field": "blocked",
+            "value": 0
+          },
+          {
+            "type": "event_count_at_least",
+            "event": "vehicle.seat.entered",
+            "value": 1
+          },
+          {
+            "type": "event_field_count_at_most",
+            "event": "vehicle.prompt.state",
+            "field": "enabled",
+            "equals": true,
+            "maximum": 0
+          },
+          {
+            "type": "event_field_count_at_most",
+            "event": "vehicle.prompt.state",
+            "field": "visible",
+            "equals": true,
+            "maximum": 0
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "The RL profile reports exit_prompt=false and manual_seat_enter=true, the pilot exits and re-enters through the same path as the F key, and a seat entry is recorded. The final vehicle.prompt.state row reports enabled=false and visible=false, so the popup is off by default without disabling car entry/exit."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_air_dribble_v1",
+      "behavior": "practice",
+      "guards": "D-pad down repeats the identical wall air-dribble setup with the ball rolling up the wall and full boost",
+      "definition_path": "devscripts/scenarios/rocket_air_dribble_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_air_dribble_v1",
+        "description": "D-pad-down deterministic wall air-dribble reset. The same command is issued twice; arena.air_dribble.setup must appear twice with the authored ball climb speed, the car on the same wall, and full boost, proving the reset repeats identically instead of drifting.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "setup_1",
+            "command": "vehicle_air_dribble",
+            "args": [],
+            "delay_ms_after": 900
+          },
+          {
+            "id": "status_1",
+            "command": "ball_status",
+            "args": [],
+            "delay_ms_after": 300
+          },
+          {
+            "id": "setup_2",
+            "command": "vehicle_air_dribble",
+            "args": [],
+            "delay_ms_after": 900
+          },
+          {
+            "id": "status_2",
+            "command": "ball_status",
+            "args": [],
+            "delay_ms_after": 300
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_count_at_least",
+            "event": "arena.air_dribble.setup",
+            "value": 2
+          },
+          {
+            "type": "event_field_all_between",
+            "event": "arena.air_dribble.setup",
+            "field": "ball_velocity_z",
+            "min": 4.5,
+            "max": 6.5
+          },
+          {
+            "type": "event_field_all_between",
+            "event": "arena.air_dribble.setup",
+            "field": "car_velocity_z",
+            "min": 4.0,
+            "max": 6.0
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "arena.air_dribble.setup",
+            "field": "boost_charge",
+            "value": 99.0
+          },
+          {
+            "type": "event_field_all_at_most",
+            "event": "arena.air_dribble.setup",
+            "field": "ball_position_y",
+            "value": 39.7
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Two D-pad-down presses produce two identical wall air-dribble setups: the ball rolls up the +Y wall at about 5.5 m/s with matching spin, the car is placed on the same wall at about 5 m/s with full boost, and the values do not drift between presses. The ball still owns its own contact solve after placement."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_goal_early_v1",
+      "behavior": "rules",
+      "guards": "a ball only partly past the goal plane does not score",
+      "definition_path": "devscripts/scenarios/rocket_goal_early_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_goal_early_v1",
+        "description": "Goal volume is not a score volume. The ball is placed inside the goal mouth but only partly past the goal plane (centre 0.6 m in front of the full-crossing depth) and must not score. Complements rocket_goal_full_v1, which places the whole sphere past the plane.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "place_partial",
+            "command": "ball_set",
+            "args": [
+              "-50.6",
+              "0",
+              "3.2",
+              "0",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 2500
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "arena.ball.set"
+          },
+          {
+            "type": "event_absent",
+            "event": "arena.goal.detected"
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "A ball sitting in the goal mouth but not fully past the goal plane does not score: no arena.goal.detected event. The old surface-overlap volume test scored here, ~1.8 m early at the 0.9125 m ball radius."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_goal_full_v1",
+      "behavior": "rules",
+      "guards": "a ball whose whole sphere crossed the goal plane scores once",
+      "definition_path": "devscripts/scenarios/rocket_goal_full_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_goal_full_v1",
+        "description": "Full-sphere goal crossing. The ball centre is placed at the goal centre x, so the whole sphere is past the goal-mouth plane and inside the mouth; arena.goal.detected must fire with full_sphere_crossing=true. Paired with rocket_goal_early_v1, which must not score.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "place_full",
+            "command": "ball_set",
+            "args": [
+              "-51.2",
+              "0",
+              "3.2",
+              "0",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 1500
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "arena.goal.detected"
+          },
+          {
+            "type": "event_field_all_at_least",
+            "event": "arena.goal.detected",
+            "field": "full_sphere_crossing",
+            "value": 1
+          },
+          {
+            "type": "event_field_all_between",
+            "event": "arena.goal.detected",
+            "field": "ball_radius_m",
+            "min": 0.9,
+            "max": 0.92
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "A ball whose whole sphere has crossed the goal-mouth plane scores exactly once, with full_sphere_crossing=true and the ball radius recorded. A ball that is merely near the goal does not score (rocket_goal_early_v1)."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_ball_moving_perf_v1",
+      "behavior": "performance",
+      "guards": "visible awake-ball frame slices and sphere-world candidate counts are present for attribution",
+      "definition_path": "devscripts/scenarios/rocket_ball_moving_perf_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_ball_moving_perf_v1",
+        "description": "Visible ball-moving performance measurement. Launch mode 73 kicks the ball at 12 m/s and the car drives through the same route. performance.frame-slice and PERFORMANCE_SPIKE identify the render/physics owner while the ball is awake; this is a measurement scenario, not a feel acceptance.",
+        "launch": {
+          "launch_mode": 73,
+          "visibility": "visible",
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "drive_1",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0.8",
+              "0",
+              "0.2",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1800
+          },
+          {
+            "id": "drive_2",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0.8",
+              "0",
+              "-0.3",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1800
+          },
+          {
+            "id": "coast",
+            "command": "vehicle_input",
+            "args": [
+              "local",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "delay_ms_after": 1200
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "physics.ball.world"
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Measurement only: a visible client runs with an awake moving ball and records frame slices plus sphere-world candidate/tested counts. No FPS threshold is claimed by this scenario."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    },
+    {
+      "id": "rocket_ball_containment_v1",
+      "behavior": "rules",
+      "guards": "a fast ball fired at every wall stays inside the arena and never triggers an out-of-bounds reset",
+      "definition_path": "devscripts/scenarios/rocket_ball_containment_v1.json",
+      "definition": {
+        "schema_version": 1,
+        "id": "rocket_ball_containment_v1",
+        "description": "Arena containment. From inside the playable field, the ball is fired at each side and end wall (outside the goal mouth) at 40 m/s; it must stay inside the playable arena and must not trigger an out-of-bounds reset. Placements start at x=+/-45 or y=+/-35 so the ball is inside the field bounds, not already inside the outer shell.",
+        "launch": {
+          "launch_mode": 60,
+          "reuse_matching_run": false,
+          "run_scope": "isolated",
+          "profile": "vehicle-freeplay"
+        },
+        "setup": [
+          {
+            "id": "profile",
+            "wait_for_event": "vehicle.profile.applied",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "seated",
+            "wait_for_event": "vehicle.entered",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "ball",
+            "wait_for_event": "arena.ball.spawned",
+            "timeout_seconds": 60
+          },
+          {
+            "id": "settle",
+            "wait_seconds": 2
+          }
+        ],
+        "steps": [
+          {
+            "id": "fire_plus_y",
+            "command": "ball_set",
+            "args": [
+              "0",
+              "35",
+              "3",
+              "0",
+              "40",
+              "0"
+            ],
+            "delay_ms_after": 700
+          },
+          {
+            "id": "fire_minus_y",
+            "command": "ball_set",
+            "args": [
+              "0",
+              "-35",
+              "3",
+              "0",
+              "-40",
+              "0"
+            ],
+            "delay_ms_after": 700
+          },
+          {
+            "id": "fire_plus_x",
+            "command": "ball_set",
+            "args": [
+              "45",
+              "30",
+              "3",
+              "40",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 700
+          },
+          {
+            "id": "fire_minus_x",
+            "command": "ball_set",
+            "args": [
+              "-45",
+              "30",
+              "3",
+              "-40",
+              "0",
+              "0"
+            ],
+            "delay_ms_after": 700
+          },
+          {
+            "id": "status",
+            "command": "ball_status",
+            "args": [],
+            "delay_ms_after": 300
+          }
+        ],
+        "assertions": [
+          {
+            "type": "event_present",
+            "event": "arena.ball.set"
+          },
+          {
+            "type": "event_absent",
+            "event": "arena.ball.reset"
+          }
+        ],
+        "timeout_seconds": 180,
+        "expected_behavior": "Four 40 m/s shots from inside the field (x=+/-45 at y=30, y=+/-35 at x=0) into the side and end walls bounce or stop without leaving the arena. No arena.ball.reset may occur. An earlier version placed the ball at x=58, which is already inside the outer end-wall shell outside the goal mouth; that placement was invalid."
+      },
+      "baseline_result": null,
+      "latest_result_status": "unavailable: suite entry has no result in checked-in candidate baseline"
+    }
+  ],
+  "requested_experiments": [
+    {
+      "id": "E01",
+      "requested_experiment": "Airborne ball, 30 m/s",
+      "closest_existing_scenario_or_method": "ball velocity/drag; no equivalent authored scenario at exact speed",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E02",
+      "requested_experiment": "Rolling ball, 20 m/s, correct initial spin",
+      "closest_existing_scenario_or_method": "rolling friction/spin decay; unavailable",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E03",
+      "requested_experiment": "Sliding ball, 20 m/s, zero spin",
+      "closest_existing_scenario_or_method": "linear drag/friction separation; unavailable",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E04",
+      "requested_experiment": "Maximum-speed car hits stationary ball",
+      "closest_existing_scenario_or_method": "car-ball impulse; rocket_ball_hit_v1 is broader, not exact prescribed initial state",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E05",
+      "requested_experiment": "Airborne car hits stationary ball",
+      "closest_existing_scenario_or_method": "airborne contact; no exact authored scenario found",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E06",
+      "requested_experiment": "Full-throttle floor-to-wall transition",
+      "closest_existing_scenario_or_method": "rocket_wall_climb_speed_v1 exists, but exact full-throttle profile not asserted in authored test definition",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E07",
+      "requested_experiment": "Full-boost floor-to-wall transition",
+      "closest_existing_scenario_or_method": "rocket_wall_climb_speed_v1 is nearest existing case; current run not executed",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E08",
+      "requested_experiment": "Front-wheel-first landing",
+      "closest_existing_scenario_or_method": "no exact front-wheel-first authored scenario found",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E09",
+      "requested_experiment": "Rear-wheel-first landing",
+      "closest_existing_scenario_or_method": "rocket_landing_rear_wheels_v1 exists; historical run 20261209_202037 failed to emit vehicle.landing despite three wheel-rest events; journal not present",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E10",
+      "requested_experiment": "Full-speed 180-degree powerslide",
+      "closest_existing_scenario_or_method": "no exact scenario found; powerslide diagnostics exist in code",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E11",
+      "requested_experiment": "Skyline visual model vs collision geometry",
+      "closest_existing_scenario_or_method": "no exact alignment measurement/assertion found",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E12",
+      "requested_experiment": "Flip consumption and timed expiration",
+      "closest_existing_scenario_or_method": "flip scenarios exist but no exact consumption+expiry paired assertion; historical operation trace unavailable",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    },
+    {
+      "id": "E13",
+      "requested_experiment": "Ball 10m above car, ball-camera enabled",
+      "closest_existing_scenario_or_method": "rocket_ballcam_v1 and rocket_camera_visual_v1 are related but do not establish prescribed 10m geometry",
+      "execution_status": "NOT RUN in this activation",
+      "run_id": null,
+      "build_id": null,
+      "tick_substep": null,
+      "actual_measurements": null,
+      "assertions": [],
+      "earliest_divergence": "unavailable: no pinned run for this prescribed initial state",
+      "reason": "Fresh execution would launch against an unrelated active shared build/resource-pressure window; no source/runtime instrumentation changes permitted."
+    }
+  ],
+  "note": "Definitions/results are copied from repository-authored JSON and the historical baseline. Current execution was not performed; do not read historical baseline as current measurement.",
+  "created_utc": "2026-12-13T16:32:17.179Z"
+}

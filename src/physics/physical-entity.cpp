@@ -1687,7 +1687,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
         const auto entityStart = std::chrono::steady_clock::now();
         for (PhysicalEntity& e : mEntities)
         {
-            if (e.serverDriven || e.ruleDriven ||
+            if (e.serverDriven || e.ruleDriven || e.externalPhysicsOwned ||
                 (authoritativeOnly && !e.serverSimulated) ||
                 ((e.motion != PhysicalEntityMotion::Kinematic &&
                   e.motion != PhysicalEntityMotion::Dynamic) || e.sleeping))
@@ -2726,7 +2726,8 @@ void PhysicalEntitySystem::applyPlayerPush(const Player& player, float dt)
 
     for (PhysicalEntity& e : mEntities)
     {
-        if (e.serverDriven || e.motion != PhysicalEntityMotion::Dynamic ||
+        if (e.serverDriven || e.externalPhysicsOwned ||
+            e.motion != PhysicalEntityMotion::Dynamic ||
             e.mass <= 0.0f)
             continue;
         if (e.lastPlayerPushTick == mSimulationTick)
@@ -2974,7 +2975,7 @@ bool entityCanMove(const PhysicalEntity& e)
     const bool hasCollider = e.shape == PhysicalEntityShape::Sphere
         ? e.halfExtents.x > 0.0f
         : !e.localTriangles.empty();
-    return !e.serverDriven && e.collidesWithActors &&
+    return !e.serverDriven && !e.externalPhysicsOwned && e.collidesWithActors &&
            e.motion != PhysicalEntityMotion::Static && hasCollider;
 }
 
@@ -4075,7 +4076,8 @@ std::vector<EntityActorContact> collectActorEntityContacts(
     {
         if (ignoreEntityId != 0 && e.id == ignoreEntityId)
             continue;
-        if (!e.collidesWithActors || e.localTriangles.empty())
+        if (e.externalPhysicsOwned || !e.collidesWithActors ||
+            e.localTriangles.empty())
             continue;
         // Actor contact must use the pose the body is drawn at. Replicated
         // mirrors are drawn from the interpolated presentation pose, so contact
