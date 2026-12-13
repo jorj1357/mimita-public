@@ -1,6 +1,8 @@
 """Native, compact Tk dashboard for the MiMITA dev-loop daemon."""
 
 # R-DASHBOARD-CPU-01: reduce idle work and bound diagnostic work.
+# R-DASHBOARD-CONTROL-EVIDENCE-01: persist and stream dashboard control transitions.
+# R-DASHBOARD-FONT-01: select MingLiU when Tk exposes it.
 
 from __future__ import annotations
 
@@ -11,10 +13,12 @@ import queue
 import re
 import threading
 import time
+import uuid
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import simpledialog
 from typing import Callable
 
@@ -455,6 +459,12 @@ def _launch_timing_from_journal(events_path: str, request_id: str,
             stages["status"] = "succeeded" if fields.get("result") == "succeeded" else "failed"
             stages["readiness_seconds"] = stage_elapsed
             stages["message"] = str(record.get("reason") or "")
+            stages["run_id"] = str(fields.get("run_id") or record.get("run_id") or "")
+            stages["launch_id"] = str(fields.get("launch_id") or "")
+        elif str(fields.get("result") or "").lower() in ("failed", "error", "timeout"):
+            stages["failure_stage"] = stage_name
+            stages["message"] = str(record.get("reason") or fields.get("message") or "")
+            stages["run_id"] = str(fields.get("run_id") or record.get("run_id") or "")
     return stages
 
 
@@ -1288,7 +1298,6 @@ def run(status_provider: Callable[[], dict],
         app_id_error = ""
 
     font_library = _private_font()
-    family = "MingLiU" if font_library else "Courier New"
     saved_ui_state = _load_ui_state()
     saved_bounds = saved_ui_state.get("window_bounds")
     saved_geometry = str(saved_ui_state.get("geometry") or "")
@@ -1304,6 +1313,11 @@ def run(status_provider: Callable[[], dict],
               or re.fullmatch(r"\d+x\d+[+-]\d+[+-]\d+", saved_geometry)):
         saved_geometry = "880x760"
     root = tk.Tk()
+    available_fonts = tuple(str(name) for name in tkfont.families(root))
+    family = next((name for name in available_fonts
+                   if name.casefold() == "mingliu"), "")
+    if not family:
+        family = "MingLiU" if font_library else "Courier New"
     root.title(title)
     # Keep a normal Windows top-level frame so Win+Arrow and shell snapping work.
     root.overrideredirect(False)
@@ -1314,6 +1328,12 @@ def run(status_provider: Callable[[], dict],
     if os.name == "nt":
         root.after(250, lambda: _recover_disconnected_monitor_position(root))
 
+    dashboard_session_id = (
+        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        + f"-pid{os.getpid()}-{uuid.uuid4().hex[:8]}")
+    dashboard_events_path = (
+        REPO_ROOT / ".dev" / "dashboard-sessions" / dashboard_session_id
+        / "events.jsonl")
     state = {
         "frozen": False,
         "after_id": None,
@@ -1407,8 +1427,16 @@ def run(status_provider: Callable[[], dict],
         "last_coordination_log": 0.0,
         "dashboard_event_queue": queue.Queue(
             maxsize=policy["dashboard_event_queue_capacity"]),
+        "dashboard_control_event_queue": queue.SimpleQueue(),
         "dashboard_event_dropped": 0,
         "dashboard_event_dropped_lock": threading.Lock(),
+        "dashboard_session_id": dashboard_session_id,
+        "dashboard_events_path": str(dashboard_events_path),
+        "dashboard_event_sequence": 0,
+        "dashboard_event_sequence_lock": threading.Lock(),
+        "dashboard_event_persist_error": "",
+        "dashboard_launch_action_ids": {},
+        "dashboard_launch_terminal_logged": set(),
         "coordination_send_status": "",
         "coordination_recipient": "all",
         "scroll_canvases": [],
@@ -1450,9 +1478,18 @@ def run(status_provider: Callable[[], dict],
             "event": event,
             "fields": fields,
             "pid": os.getpid(),
+            "dashboard_session_id": state["dashboard_session_id"],
             "wall_time": datetime.now(timezone.utc).isoformat(
                 timespec="milliseconds").replace("+00:00", "Z"),
         }
+        with state["dashboard_event_sequence_lock"]:
+            state["dashboard_event_sequence"] += 1
+            record["sequence"] = state["dashboard_event_sequence"]
+            if (str(event).startswith("dashboard.control.")
+                    or event in ("dashboard.session.started", "dashboard.session.ended",
+                                 "dashboard.events.persist_failed")):
+                state["dashboard_control_event_queue"].put(record)
+                return
         event_queue = state["dashboard_event_queue"]
         while True:
             try:
@@ -1468,9 +1505,32 @@ def run(status_provider: Callable[[], dict],
 
     def dashboard_event_writer() -> None:
         event_queue = state["dashboard_event_queue"]
+        journal = None
+        try:
+            Path(state["dashboard_events_path"]).parent.mkdir(
+                parents=True, exist_ok=True)
+            journal = open(state["dashboard_events_path"], "a", encoding="utf-8",
+                           newline="\n")
+        except OSError as error:
+            state["dashboard_event_persist_error"] = str(error)
+        try:
+            print(f"[DASHBOARD EVENTS] {state['dashboard_events_path']}", flush=True)
+        except (OSError, ValueError):
+            pass
         while True:
-            record = event_queue.get()
+            try:
+                record = state["dashboard_control_event_queue"].get_nowait()
+            except queue.Empty:
+                try:
+                    record = event_queue.get(timeout=0.1)
+                except queue.Empty:
+                    continue
             if record is None:
+                if journal is not None:
+                    try:
+                        journal.close()
+                    except OSError:
+                        pass
                 return
             with state["dashboard_event_dropped_lock"]:
                 dropped = state["dashboard_event_dropped"]
@@ -1483,17 +1543,56 @@ def run(status_provider: Callable[[], dict],
                                "queue_capacity": policy[
                                    "dashboard_event_queue_capacity"]},
                     "pid": os.getpid(),
+                    "dashboard_session_id": state["dashboard_session_id"],
                     "wall_time": _utc_now_iso(),
                 }
             try:
-                print(json.dumps(record, separators=(",", ":")), flush=True)
+                serialized = json.dumps(record, separators=(",", ":"))
+                print(serialized, flush=True)
+                if (journal is not None and
+                        (str(record.get("event", "")).startswith("dashboard.control.")
+                         or record.get("event") in ("dashboard.session.started",
+                                                     "dashboard.session.ended"))):
+                    journal.write(serialized + "\n")
+                    journal.flush()
                 if dropped:
                     print(json.dumps(dropped_record, separators=(",", ":")), flush=True)
-            except (OSError, TypeError, ValueError):
+            except (OSError, TypeError, ValueError) as error:
+                if journal is not None:
+                    try:
+                        journal.close()
+                    except OSError:
+                        pass
+                    journal = None
+                    state["dashboard_event_persist_error"] = str(error)
+                    persistence_error = {
+                        "category": "DASHBOARD",
+                        "event": "dashboard.events.persist_failed",
+                        "fields": {"dashboard_session_id": state["dashboard_session_id"],
+                                   "path": state["dashboard_events_path"],
+                                   "error": str(error)[:300]},
+                        "pid": os.getpid(),
+                        "wall_time": _utc_now_iso(),
+                    }
+                    try:
+                        print(json.dumps(persistence_error, separators=(",", ":")),
+                              flush=True)
+                    except (OSError, ValueError):
+                        pass
+                    log_dashboard_event("dashboard.events.persist_failed", {
+                        "dashboard_session_id": state["dashboard_session_id"],
+                        "path": state["dashboard_events_path"],
+                        "error": str(error)[:300],
+                    })
                 continue
 
     threading.Thread(target=dashboard_event_writer,
                      name="dashboard-event-writer", daemon=True).start()
+    log_dashboard_event("dashboard.session.started", {
+        "dashboard_session_id": dashboard_session_id,
+        "journal_path": str(dashboard_events_path),
+        "font_family": family,
+    })
     def measure_ui_stage(name: str, operation):
         started = time.perf_counter()
         thread_started = time.thread_time()
@@ -1690,6 +1789,13 @@ def run(status_provider: Callable[[], dict],
             if item is None:
                 return
             action, fields, press_epoch, press_monotonic = item
+            dashboard_action_id = str(fields.get("dashboard_action_id") or "")
+            sent_monotonic = time.monotonic()
+            log_dashboard_event("dashboard.control.sent", {
+                "dashboard_action_id": dashboard_action_id,
+                "action": action,
+                "daemon_pid": (state.get("latest_model") or {}).get("daemon_pid"),
+            })
             response = None
             error = ""
             try:
@@ -1697,8 +1803,39 @@ def run(status_provider: Callable[[], dict],
                     response = control(action, **fields)
             except Exception as exc:  # noqa: BLE001 - surfaced in the status line
                 error = str(exc)
+            elapsed_ms = max(0.0, (time.monotonic() - sent_monotonic) * 1000.0)
+            if error:
+                log_dashboard_event("dashboard.control.failed", {
+                    "dashboard_action_id": dashboard_action_id,
+                    "action": action,
+                    "failure_layer": "rpc_transport",
+                    "reason": error[:500],
+                    "elapsed_ms": round(elapsed_ms, 3),
+                    "daemon_pid": (state.get("latest_model") or {}).get("daemon_pid"),
+                })
+            else:
+                accepted = bool(response.get("accepted")) if isinstance(response, dict) else bool(response)
+                request_id = str(response.get("request_id") or "") if isinstance(response, dict) else ""
+                message = str(response.get("message") or "") if isinstance(response, dict) else ""
+                log_dashboard_event("dashboard.control.acknowledged", {
+                    "dashboard_action_id": dashboard_action_id,
+                    "action": action,
+                    "accepted": accepted,
+                    "request_id": request_id,
+                    "elapsed_ms": round(elapsed_ms, 3),
+                    "message": message[:500],
+                })
+                if not accepted:
+                    log_dashboard_event("dashboard.control.failed", {
+                        "dashboard_action_id": dashboard_action_id,
+                        "action": action,
+                        "failure_layer": "daemon_rejected",
+                        "request_id": request_id,
+                        "reason": message[:500] or "daemon rejected the action",
+                        "elapsed_ms": round(elapsed_ms, 3),
+                    })
             state["control_results"].put(
-                (action, response, error, press_epoch, press_monotonic,
+                (action, dashboard_action_id, response, error, press_epoch, press_monotonic,
                  time.monotonic()))
 
     threading.Thread(target=control_worker, name="dashboard-control",
@@ -1915,6 +2052,10 @@ def run(status_provider: Callable[[], dict],
 
     def close_view():
         state["closing"] = True
+        log_dashboard_event("dashboard.session.ended", {
+            "dashboard_session_id": state["dashboard_session_id"],
+            "journal_path": state["dashboard_events_path"],
+        })
         persist_window_geometry()
         pending = state.get("geometry_save_after")
         if pending:
@@ -2855,14 +2996,18 @@ def run(status_provider: Callable[[], dict],
         "gutter", lambda: update_gutter(first, last)))
     output.bind("<Configure>", lambda _event: update_gutter())
 
+    event_status = label(
+        content, f"Dashboard event journal: {dashboard_events_path.relative_to(REPO_ROOT)}",
+        size=8, color=WHITE)
+    event_status.grid(row=5, column=0, sticky="ew", pady=(3, 0))
     action_status = label(content, "Ready", size=10)
-    action_status.grid(row=5, column=0, sticky="ew", pady=(3, 1))
+    action_status.grid(row=6, column=0, sticky="ew", pady=(1, 1))
     if state.get("window_registration_error"):
         action_status.configure(text=state["window_registration_error"])
     elif state.get("app_id_error"):
         action_status.configure(text="Windows app identity unavailable; taskbar window still enabled")
     controls = tk.Frame(content, bg=BLACK)
-    controls.grid(row=6, column=0, sticky="ew")
+    controls.grid(row=7, column=0, sticky="ew")
     controls.grid_columnconfigure(0, weight=3)
     controls.grid_columnconfigure(1, weight=1)
     controls.grid_columnconfigure(2, weight=1)
@@ -2874,8 +3019,18 @@ def run(status_provider: Callable[[], dict],
                 text="Launch already in progress · duplicate request ignored")
             return
         state["pending_checkout_id"] = str(fields.get("checkout_id") or "main")
+        dashboard_action_id = f"dashboard-action-{uuid.uuid4().hex[:12]}"
+        fields["dashboard_action_id"] = dashboard_action_id
         launch_start = time.monotonic() if action == "build-or-launch" else None
         press_epoch = time.time()
+        log_dashboard_event("dashboard.control.requested", {
+            "dashboard_action_id": dashboard_action_id,
+            "action": action,
+            "checkout_id": state["pending_checkout_id"],
+            "press_utc": datetime.fromtimestamp(press_epoch, timezone.utc).isoformat(
+                timespec="milliseconds").replace("+00:00", "Z"),
+            "launch_mode": fields.get("launch_mode"),
+        })
         if launch_start is not None:
             state["launch_started_monotonic"] = launch_start
             state["launch_started_epoch"] = press_epoch
@@ -3985,7 +4140,7 @@ def run(status_provider: Callable[[], dict],
     def apply_control_results() -> None:
         while True:
             try:
-                (action, response, error, press_epoch,
+                (action, dashboard_action_id, response, error, press_epoch,
                  press_monotonic, completed) = state["control_results"].get_nowait()
             except queue.Empty:
                 return
@@ -4009,6 +4164,8 @@ def run(status_provider: Callable[[], dict],
                 state["pending_request_id"] = request_id
                 if press_monotonic is not None:
                     state["launch_request_id"] = request_id
+                    if request_id:
+                        state["dashboard_launch_action_ids"][request_id] = dashboard_action_id
                 action_status.configure(text=message or (
                     f"{action}: queued · request {request_id}" if request_id
                     else f"{action}: accepted"))
@@ -4111,6 +4268,26 @@ def run(status_provider: Callable[[], dict],
                         launch_text = f"Launch: {ack_text}waiting for client  ·  {elapsed:.2f}s"
                     action_status.configure(text=launch_text)
                 elif state["launch_timing_status"] in ("succeeded", "failed"):
+                    request_id = str(state.get("launch_request_id") or "")
+                    action_id = state["dashboard_launch_action_ids"].get(request_id, "")
+                    if (action_id and request_id
+                            and request_id not in state["dashboard_launch_terminal_logged"]):
+                        terminal_status = state["launch_timing_status"]
+                        log_dashboard_event(
+                            "dashboard.control.completed" if terminal_status == "succeeded"
+                            else "dashboard.control.failed", {
+                                "dashboard_action_id": action_id,
+                                "request_id": request_id,
+                                "action": "build-or-launch",
+                                "failure_layer": str(launch.get("failure_stage") or "launch_pipeline")
+                                    if terminal_status == "failed" else "",
+                                "reason": state["launch_timing_message"][:500],
+                                "launch_id": launch.get("launch_id", ""),
+                                "run_id": launch.get("run_id", ""),
+                                "report_path": launch.get("report_path", ""),
+                                "events_path": events_path,
+                            })
+                        state["dashboard_launch_terminal_logged"].add(request_id)
                     client = state["launch_client_started_elapsed"]
                     ready = state["launch_readiness_elapsed"]
                     ack = state["launch_ack_elapsed"]
@@ -4125,6 +4302,11 @@ def run(status_provider: Callable[[], dict],
                     action_status.configure(text=(
                         f"Launch {state['launch_timing_status']}: {ack_text}{client_text}  ·  "
                         f"{ready_text}{message_text}"))
+
+                persist_error = str(state.get("dashboard_event_persist_error") or "")
+                if persist_error:
+                    event_status.configure(
+                        text=f"EVENT JOURNAL FAILED: {persist_error[:140]}", fg=YELLOW)
 
                 artifact = str(model.get("artifact_id") or "—")
                 latest_hash = str(model.get("sha256") or "—")

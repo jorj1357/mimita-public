@@ -52,6 +52,48 @@ Death ragdolls are shown by default through the global ragdoll-death setting.
 A gamemode may explicitly set `ragdoll_enabled: false` to suppress them; TDM
 explicitly enables them so its mode override cannot turn off the default.
 
+## TDM fast projectile firearms (2026-12-13)
+
+The TDM revolver and shotgun are fast physical projectile weapons. This is a
+mode-scoped behavior: TDM MUST NOT change the behavior of the shared revolver
+or shotgun in other modes.
+
+- Each revolver trigger creates one authoritative projectile using the
+  configured 350 m/s starting speed, existing damage and cadence, and existing
+  projectile simulation/collision owners.
+- Each shotgun trigger creates 15 authoritative pellet projectiles using the
+  configured 400 m/s starting speed, the existing deterministic spread pattern
+  and spread value, and the existing per-pellet damage. Pellet projectiles
+  travel and collide independently; one press is not a 15-ray hitscan attack.
+- The client's immediate prediction and the server's authoritative result use
+  the same resolved TDM weapon definition. Damage, ammo, cadence, and team
+  scoring remain under their existing owners.
+- Other modes continue resolving their own current weapon definitions. No
+  shared global weapon JSON is changed solely to achieve TDM behavior.
+
+Proof must correlate each attack with its projectile spawn, subsequent travel
+and contact, and any resulting damage through stable request/projectile/target
+identity. Expected and observed speed, position over simulation time, pellet
+count, collision, and damage are recorded with units. A no-hit shot must still
+show travel and expiry/world contact as appropriate. A deliberate mutation that
+prevents TDM projectile creation must fail Gate 1, and a control run in a mode
+that still uses hitscan must retain that behavior. Existing weapon attack and
+projectile event owners are reused; if their current event payload cannot prove
+this chain, improve those diagnostics at the owner before claiming proof.
+
+Human acceptance separately checks that both weapons feel like extremely fast
+projectiles in TDM. Numeric speeds are initial config values; the human may
+identify a feel miss, which must be recorded and retuned through the supported
+weapon configuration path before Gate 2 passes.
+
+Decision log — 2026-12-13, issue `issue-0eb35083fb73`: keep TDM projectile
+behavior mode-scoped; preserve the shared firearm definitions for other modes.
+Use the existing configured projectile speeds and shotgun pellet/spread values
+as starting points. Rationale: the user asked for TDM-only behavior, and the
+current TDM weapon set references the same global IDs other modes use. The
+falsifiable check is a pinned TDM run showing traveled pellet/projectile
+entities and damage, plus a non-TDM control retaining hitscan behavior.
+
 ## Team focus-fire and continuous engagement (2026-11-28)
 
 TDM is an elite squad mode. Its intended pressure is continuous: both teams keep

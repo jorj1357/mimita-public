@@ -935,6 +935,33 @@ For a grenade launcher, shotCount = 1 creates one projectile.
 For a sword, shotCount = 1 creates one melee attack volume.
 ________________
 
+## Mode-scoped execution types
+
+Weapon execution type may be selected by the resolved mode weapon definition.
+An override MUST apply consistently to client prediction and server authority
+for the same match, without mutating the global definition used by other
+modes. A mode that switches a hitscan firearm to physical projectiles retains
+its authored damage, cadence, ammo, spread, and pellet count unless that mode's
+contract explicitly changes them. A shotgun's pellets are independent
+projectiles when its resolved mode definition selects projectile execution;
+they are not rays with a projectile visual attached.
+
+For TDM, the desired mode-scoped revolver and shotgun projectile contract is in
+[`../gamemodes/teamdeathmatch.md`](../gamemodes/teamdeathmatch.md#tdm-fast-projectile-firearms).
+That section is authoritative for TDM speeds, pellet count, isolation from
+other modes, and human feel acceptance. Runtime proof must use the shared
+attack/projectile/damage owners and correlate causal events by stable IDs; a
+mode or weapon name alone is not sufficient proof that the projectile path
+executed.
+
+Decision log — 2026-12-13, issue `issue-0eb35083fb73`: allow a mode's resolved
+weapon definition to choose execution type while preserving shared global
+weapon definitions for unaffected modes. Rationale: the user requested
+TDM-only fast projectile behavior for two firearms that other modes share. The
+falsifiable check is a TDM projectile runtime run and a non-TDM hitscan control.
+
+________________
+
 
 Reload 
 Ok so 

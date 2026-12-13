@@ -49,6 +49,47 @@ not today's dependency count. Validate any proposed split by measuring a
 controlled header edit before and after and matching expected versus actual
 rebuilt object sets.
 
+## TU-001: explain the map-editor compile outlier, then test one include
+
+The [build-train investigation](../../issues/improvement/20261210-one-shared-build-train-per-n-agents-edit-conflic-issue-141261659b8e.md)
+reports a 607.4 s **maximum across four samples** for
+`src/mapeditor/map-editor-commands.cpp`. The hotspot report ranks maxima,
+not medians; this is a historical outlier, not a typical compile time or
+evidence that headers caused it. Track header changes under the
+[existing fan-out issue](../../issues/tech-debt/20261123-header-fan-out-split-high-inclusion-headers-npc--issue-196c3045b4cb.md).
+
+1. Use `devscripts/compile-hotspots.py` and the original timing sidecars to
+   find the 607.4 s sample and the other three. Record attempt ID, queue wait,
+   compile elapsed time, cache state, and overlapping CPU/RAM/paging evidence.
+   Unknown fields stay unknown. Do not infer a compiler bug from elapsed time.
+2. Through the root Dev Loop, measure the same source with current GCC flags,
+   PCH policy and job limit. Keep the source snapshot, live workload and
+   cache policy fixed; make sure timed samples really compile the target and
+   aren't cache hits. Use a separate diagnostic attempt to collect the
+   worker's existing GCC `compiler_timing` report. Verify the sealed
+   changed-path list names the target `.cpp`; a missing report is not zero.
+   Record compiler phases, CPU/wall time and memory pressure separately.
+   Try lower concurrency if pressure dominates, or a diagnostic optimization-
+   off comparison if optimization dominates. Neither changes defaults.
+3. If parsing or templates dominate, find one costly dependency actually
+   inherited by this source. Test a single removable include: forward-declare
+   a project type where only its declaration is needed, move the definition
+   include into its implementation, and give callers their own required
+   includes. Do not split `packets.h` or change compiler standards for this
+   pilot. If no safe include is found, record that finding instead.
+4. Alternate at least five baseline/candidate pairs as a screen. Compare
+   median compile time, peak RAM, and save-to-live latency; separately edit
+   the removed dependency in each variant and compare expected versus actual
+   rebuilt objects. Recheck no-op reuse, relevant map-editor tests and matching
+   DLL activation. Keep the change only if the repeatable gain exceeds noise
+   and no required rebuild or runtime behavior regresses. Otherwise revert
+   the one include change and retain the measurements.
+
+For FANOUT-002, summed TU times are the rebuild burden, not the cost of
+parsing a particular header. Report marginal include cost only when measured
+by a controlled comparison. The [Yalla paper](https://users.ece.utexas.edu/~gligoric/papers/AlAwarETAL25Yalla.pdf)
+motivates the technique; its reported maxima are not MiMITA targets.
+
 ## JOBS-001: find the fastest responsive job setting
 
 Test the same fixed workload under the same active game/map/NPC and

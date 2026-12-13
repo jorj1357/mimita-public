@@ -281,6 +281,7 @@ struct HitFxConfig {
     } worldDebris;
 
     struct ImpactTickConfig {
+        bool enabled = true;
         glm::vec3 color{0.1f, 0.5f, 1.0f};
         float radius = 0.15f;
         float lifetime = 0.016f;

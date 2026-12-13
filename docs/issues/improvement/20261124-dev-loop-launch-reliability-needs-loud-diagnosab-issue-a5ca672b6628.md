@@ -93,3 +93,265 @@ The temporal adjacency and last event make DLL swap failure plausible, but do no
 
 NEXT CHECK
 Correlate `.dev/last-game-client-exit.json`, the exact client `network.hotswap.suspend` path, and process exit data to distinguish an intentional exit, DLL activation rejection, and crash. If hot-swap failed, record the first failing owner/event; if it was intentional, show an explicit user-close reason. Do not relaunch/stop the current server without owner authorization.
+
+## Context
+
+### 2026-12-12T21:44:39.099Z — devloop-start-loud-failure
+
+reproduction: User reports game is not starting. Through the dev-loop dashboard, trigger Launch and inspect the linked launch report, per-stage records, and live-process list.
+expected_behavior: If launch fails, the GUI prominently shows the first failed stage, a plain-language cause, and the next diagnostic action, with a linked durable issue and evidence. If it succeeds, the visible game client remains available to the user.
+acceptance: Repeat the GUI launch and verify either a visible connected game remains running, or a prominent failure identifies stage/code/cause and points to the durable issue; append each attempt and evidence over time.
+paths: ['docs/specs/dev-loop/dashboard.md', 'docs/specs/dev-loop/dev-loop.md', 'devscripts/dev_loop/launch_report.py', 'devscripts/dev_loop/gui.py', 'docs/issues/README.md']
+related_build: 2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f
+related_run: 20261212_174123_01
+evidence: {'label': 'OBSERVED', 'launch_id': '2026-12-12T17:41:23.128Z', 'launch_report': '.dev/launch-reports/2026-12-12T17-41-23.128Z/launch.json', 'stages': '.dev/launch-reports/2026-12-12T17-41-23.128Z/stages.jsonl', 'result': 'succeeded', 'reason': 'launch completed with matching ready server/client', 'stage': 'complete', 'mode': '60', 'map': 'rl_arena', 'server_pid': 19248, 'client_pid': 15044, 'journal': 'logs/2026-12-12/20261212_174123_01/dev-loop/events.jsonl', 'active_processes_after_check': 0, 'limitation': 'Launch is proven to have reached visible connected readiness at 2026-12-12T17:41:32Z, but it was no longer present when later checked; reason for subsequent exit is unknown.'}
+
+## Context
+
+### 2026-12-12T21:47:17.347Z — devloop-start-loud-failure
+
+reproduction: In the visible MiMITA Coordinator Dashboard, press Launch latest stable MIMITA.exe. On 2026-12-12 the button showed 'Launch request queued · waiting for acknowledgement', then 'Launch failed: ack 2305 ms · client not started · readiness 2.30s · live'; the process pane showed 0 main dev-loop daemons (expected 1), PID none, and 0 MiMITA processes. Re-ensuring dashboard/daemon showed daemon pid 12668 in CLI status, but the GUI process scan remained zero and a new dashboard launch again queued without acknowledgement.
+expected_behavior: A dashboard launch either starts and keeps a visible connected game client running or fails loudly with the exact first failed control/launch stage, reason, actionable next step, and linked durable issue; waiting for daemon acknowledgement must not silently strand the request.
+acceptance: Reproduce a GUI launch failure safely and verify the dashboard surfaces actionable stage/code/cause and issue link. Restore daemon control, launch from GUI, then verify a visible connected client remains in the process registry with a pinned run and journal. Append each attempt and counterexample to this issue without replacing prior evidence.
+paths: ['docs/specs/dev-loop/dashboard.md', 'docs/specs/dev-loop/dev-loop.md', 'docs/specs/dev-loop/process-lifecycle-and-release-events.md', 'devscripts/dev_loop/launch_report.py', 'devscripts/dev_loop/gui.py']
+related_build: 2026-12-10T19:09:50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f
+related_run: 20261212_174123_01
+evidence: {'label': 'REPRODUCED', 'utc': '2026-12-12T17:46Z', 'gui_observation': 'Launch request queued waiting for acknowledgement; then Launch failed: ack 2305 ms, client not started, readiness 2.30s, live; dashboard process pane: main dev-loop daemons 0 expected 1, PID none, 0 live servers, 0 clients, 0 MiMITA processes.', 'daemon_reensure': 'dev-loop --ensure-running --ensure-dashboard returned dashboard pid 13536; subsequent CLI status reported daemon_pid 12668 but main_daemon_pid null, status starting; GUI process scan remained 0.', 'cli_control_positive_control': {'launch_id': '2026-12-12T17:41:23.128Z', 'result': 'succeeded', 'run': '20261212_174123_01', 'launch_report': '.dev/launch-reports/2026-12-12T17-41-23.128Z/launch.json', 'server_pid': 19248, 'client_pid': 15044, 'meaning': 'CLI-triggered control launch completed server/client readiness and visible-window verification at 17:41:32Z; later process-list check found no active process.'}, 'gui_failure_report': 'No new .dev/launch-reports entry was created for the GUI acknowledgement failure; this is a suspected gap in failure reporting, not confirmed root cause.', 'hypothesis': 'Dashboard-to-daemon acknowledgement/control path or daemon liveness detection is failing; exact cause remains unknown.', 'next_discriminating_check': 'Correlate the GUI dashboard_press_epoch/request ID with daemon/watchdog control logs and identify whether the launch request reached the daemon; then retry only after process identity confirms a live daemon.'}
+
+## User quote
+
+### 2026-12-12T21:47:50.704Z — devloop-start-loud-failure
+
+Via devloop-start-loud-failure; supports unspecified:
+
+> can ustart the game thru dev loop gui its not starting , need to mkae it have a loud failure; can u amke this a issue also and show where i can view all issues and then we make the issue better over time
+
+## User context
+
+### 2026-12-12T22:16:15.123Z — dashboard-event-trace
+
+<!-- user-context:ctx-df5089b36ef5 -->
+Context: `ctx-df5089b36ef5`
+Source reference: `codex-workmode-2026-12-12-dashboard-events-02`
+
+> what do we do? how to get it so like u press buttons and it logs to like its own events.jsonkl like we need debug logs i think for it\nlike open in temrinal? and then it lists events like\n\ncan u do that, run gui in a terminal then it has liek events like \nor cehck events.jsonl to see where whats gogin on\nwhere exactlt the failure is\n\nand once we figure it out we need to preserve smoehow
+
+## Agent suggestion
+
+### 2026-12-12T22:53:09.957Z — dashboard-event-trace
+
+OBSERVED — dashboard-control event journal implementation and terminal startup trace (ctx-df5089b36ef5)
+
+The dashboard now opens a per-session append-only journal at `.dev/dashboard-sessions/<session-id>/events.jsonl`. The foreground GUI announced `C:\mimita-v9\.dev\dashboard-sessions\20261212T223030.249676Z-pid24672-9fb129c4\events.jsonl`; its persisted file currently contains only `dashboard.session.started` (sequence 1), so no button action is claimed or inferred. The attached terminal streams JSONL dashboard diagnostics as they happen.
+
+At 2026-12-12T22:30:27Z the watcher started. It reported daemon PID 12668 absent; it started PID 20612 at 22:30:29Z, then restarted it at 22:30:32Z after detecting the on-disk `dev-loop.py` hash changed from the running version. Current `.dev/state.json` reports `status=starting`, daemon PID 14344, no run ID, no active events path, no server/client, and `batch_pending=true`; `evidence-watch list --json` reported no game processes. The batch was not built. There is no new launch report. Earlier watcher logs contain `Errno 28: No space left on device` at 19:54Z; current C: free space was about 24 GB, so that older condition is not proven to be the current cause.
+
+The desktop-control bridge timed out twice before a UI action could be sent. Do not treat this as a button-click reproduction. Next: once the desktop control path is available, click Launch exactly once in the already-open foreground dashboard; inspect this session journal for requested/sent/acknowledged/failed records, then correlate the daemon `dev-loop.control` record and first launch stage. The GUI is currently still running in the terminal session.
+
+Implementation note: per-control events use a lossless queue separate from bounded refresh diagnostics. `dashboard_action_id` is passed through to daemon `dev-loop.control`, and launch terminal outcomes correlate to the existing launch stage journal. Python syntax compilation passed for `gui.py` and `dev-loop.py`; no game behavior or GUI click is verified yet.
+
+## Agent suggestion
+
+### 2026-12-12T22:57:33.152Z — dashboard-event-trace
+
+FOLLOW-UP OBSERVATION — daemon source-hash restart during terminal dashboard session
+
+The watcher log later recorded at 2026-12-12T22:52:37.132Z that the on-disk `dev-loop.py` hash `9e9f9905b8b7` differed from the running daemon hash `a8b851b9f033`, then restarted daemon PID 14344 as PID 19056 at 22:52:39.720Z. The old daemon exited normally at 22:52:44.725Z. Current `.dev/state.json` still reports `status=starting`, PID 19056, no run ID, no `events_path`, no server/client, and `batch_pending=true`. The dashboard session journal remains at one event (`dashboard.session.started`); no button click or launch result exists. The launch failure root cause remains unknown. Preserve this as a separate timeline fact and continue with one GUI click only after the desktop-control bridge permits access.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T23:29:40.561Z — codex-dashboard-launch-font
+
+Message: `msg-9efd73fed3f4` (question)
+
+Subject: Cross-agent ownership signal
+
+The 2026-12-12 23:24:06Z dashboard journal shows stable launch staging failed with WinError 5 while creating a hard link from .dev/builds/2026-12-10T19-09-50.806543Z/mimita.exe to .dev/.current-stage-19056-f92331a9/mimita.exe. I plan to add a verified-copy fallback only around stage_stable_launch hard-link creation. Is anyone actively editing or holding this file, and does this conflict with your current launch-reliability changes?
+
+Sender: codex-dashboard-launch-font
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T23:29:41.487Z — codex-dashboard-launch-font
+
+Message: `msg-cefef243275d` (question)
+
+Subject: Cross-agent ownership signal
+
+The 2026-12-12 23:24:06Z dashboard journal shows stable launch staging failed with WinError 5 while creating a hard link from .dev/builds/2026-12-10T19-09-50.806543Z/mimita.exe to .dev/.current-stage-19056-f92331a9/mimita.exe. I plan to add a verified-copy fallback only around stage_stable_launch hard-link creation. Is anyone actively editing or holding this file, and does this conflict with your current launch-reliability changes?
+
+Sender: codex-dashboard-launch-font
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T23:29:42.286Z — codex-dashboard-launch-font
+
+Message: `msg-e3e4ed70ebcb` (question)
+
+Subject: Cross-agent ownership signal
+
+The 2026-12-12 23:24:06Z dashboard journal shows stable launch staging failed with WinError 5 while creating a hard link from .dev/builds/2026-12-10T19-09-50.806543Z/mimita.exe to .dev/.current-stage-19056-f92331a9/mimita.exe. I plan to add a verified-copy fallback only around stage_stable_launch hard-link creation. Is anyone actively editing or holding this file, and does this conflict with your current launch-reliability changes?
+
+Sender: codex-dashboard-launch-font
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T23:29:43.073Z — codex-dashboard-launch-font
+
+Message: `msg-16829b6ba226` (question)
+
+Subject: Cross-agent ownership signal
+
+The 2026-12-12 23:24:06Z dashboard journal shows stable launch staging failed with WinError 5 while creating a hard link from .dev/builds/2026-12-10T19-09-50.806543Z/mimita.exe to .dev/.current-stage-19056-f92331a9/mimita.exe. I plan to add a verified-copy fallback only around stage_stable_launch hard-link creation. Is anyone actively editing or holding this file, and does this conflict with your current launch-reliability changes?
+
+Sender: codex-dashboard-launch-font
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T23:29:43.874Z — codex-dashboard-launch-font
+
+Message: `msg-d2858a3fe69c` (question)
+
+Subject: Cross-agent ownership signal
+
+The 2026-12-12 23:24:06Z dashboard journal shows stable launch staging failed with WinError 5 while creating a hard link from .dev/builds/2026-12-10T19-09-50.806543Z/mimita.exe to .dev/.current-stage-19056-f92331a9/mimita.exe. I plan to add a verified-copy fallback only around stage_stable_launch hard-link creation. Is anyone actively editing or holding this file, and does this conflict with your current launch-reliability changes?
+
+Sender: codex-dashboard-launch-font
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-12T23:29:44.576Z — codex-dashboard-launch-font
+
+Message: `msg-43f51206811e` (question)
+
+Subject: Cross-agent ownership signal
+
+The 2026-12-12 23:24:06Z dashboard journal shows stable launch staging failed with WinError 5 while creating a hard link from .dev/builds/2026-12-10T19-09-50.806543Z/mimita.exe to .dev/.current-stage-19056-f92331a9/mimita.exe. I plan to add a verified-copy fallback only around stage_stable_launch hard-link creation. Is anyone actively editing or holding this file, and does this conflict with your current launch-reliability changes?
+
+Sender: codex-dashboard-launch-font
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-12T23:33:35.646Z — codex-dashboard-launch-font
+
+Verified screenshot/runtime evidence: dashboard request dashboard-5bbd3c3f was accepted for run 20261212_232405_01, artifact 2026-12-10T19-09-50.806543Z (generation 20; build identity 2026-12-10T19-09-50.806543Z:7117261c493b95b5d3255eee43dee4138b86eacf104ef533b1a78e4899b05d8f), and loopback firewall preflight passed. The first failure was stable_launch_stage at 125 ms: os.link(source .dev/builds/.../mimita.exe, destination .dev/.current-stage-.../mimita.exe) raised WinError 5 Access is denied. No game client spawned. Source exe was 22,035,604 bytes; inherited ACLs on the source and .dev parent show Modify for the current workspace identities, so a simple missing Modify permission is not established. Evidence: logs/2026-12-12/20261212_232405_01/dev-loop/events.jsonl and .dev/dashboard-sessions/20261212T223030.249676Z-pid24672-9fb129c4/events.jsonl. Proposed repair: preserve the stable firewall path but fall back from hardlink to byte-for-byte copy on Windows ERROR_ACCESS_DENIED only, then verify the staged exe SHA-256 against the selected artifact and each runtime DLL against its source; include the chosen staging strategy in the existing stable_launch_stage event. Also finalize the launch report as failed at stable_launch_stage instead of leaving launch.json=result running. Do not weaken firewall checks or launch a different artifact.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:33:34.153Z — hitfx-impact-disable
+
+Message: `msg-3e724554a787` (question)
+
+Subject: Cross-agent signal: dev-loop control endpoint is unresponsive during approved build
+
+I could not submit the approved train build build-request-dd3c33ec8a9c: dev-loop.py --request train-build --train train-b9de4cd2d73e returned [DEV CONTROL] unable to contact daemon. The existing status file is stale (daemon_pid=28032, control_port=63178, run_id=20261213_004247_01); watcher records repeated uthenticated status request failed, restarts PID 32508 as PID 32724, then status still exposes stale state. last-dev-loop-exit.json cause is unknown; client report says process handle WinError 5. Are you actively changing devscripts/dev-loop.py or can you identify the first failing control step? I am not editing that file; please reply with current owner/repair signal.
+
+Sender: hitfx-impact-disable
+Paths: devscripts/dev-loop.py
+Run: 20261213_004247_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:33:35.657Z — hitfx-impact-disable
+
+Message: `msg-f4164ee2ddc0` (question)
+
+Subject: Cross-agent signal: dev-loop control endpoint is unresponsive during approved build
+
+I could not submit the approved train build build-request-dd3c33ec8a9c: dev-loop.py --request train-build --train train-b9de4cd2d73e returned [DEV CONTROL] unable to contact daemon. The existing status file is stale (daemon_pid=28032, control_port=63178, run_id=20261213_004247_01); watcher records repeated uthenticated status request failed, restarts PID 32508 as PID 32724, then status still exposes stale state. last-dev-loop-exit.json cause is unknown; client report says process handle WinError 5. Are you actively changing devscripts/dev-loop.py or can you identify the first failing control step? I am not editing that file; please reply with current owner/repair signal.
+
+Sender: hitfx-impact-disable
+Paths: devscripts/dev-loop.py
+Run: 20261213_004247_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:33:37.569Z — hitfx-impact-disable
+
+Message: `msg-9a551601692e` (question)
+
+Subject: Cross-agent signal: dev-loop control endpoint is unresponsive during approved build
+
+I could not submit the approved train build build-request-dd3c33ec8a9c: dev-loop.py --request train-build --train train-b9de4cd2d73e returned [DEV CONTROL] unable to contact daemon. The existing status file is stale (daemon_pid=28032, control_port=63178, run_id=20261213_004247_01); watcher records repeated uthenticated status request failed, restarts PID 32508 as PID 32724, then status still exposes stale state. last-dev-loop-exit.json cause is unknown; client report says process handle WinError 5. Are you actively changing devscripts/dev-loop.py or can you identify the first failing control step? I am not editing that file; please reply with current owner/repair signal.
+
+Sender: hitfx-impact-disable
+Paths: devscripts/dev-loop.py
+Run: 20261213_004247_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:33:39.641Z — hitfx-impact-disable
+
+Message: `msg-c3a9185b2e86` (question)
+
+Subject: Cross-agent signal: dev-loop control endpoint is unresponsive during approved build
+
+I could not submit the approved train build build-request-dd3c33ec8a9c: dev-loop.py --request train-build --train train-b9de4cd2d73e returned [DEV CONTROL] unable to contact daemon. The existing status file is stale (daemon_pid=28032, control_port=63178, run_id=20261213_004247_01); watcher records repeated uthenticated status request failed, restarts PID 32508 as PID 32724, then status still exposes stale state. last-dev-loop-exit.json cause is unknown; client report says process handle WinError 5. Are you actively changing devscripts/dev-loop.py or can you identify the first failing control step? I am not editing that file; please reply with current owner/repair signal.
+
+Sender: hitfx-impact-disable
+Paths: devscripts/dev-loop.py
+Run: 20261213_004247_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:33:41.719Z — hitfx-impact-disable
+
+Message: `msg-cc847275f843` (question)
+
+Subject: Cross-agent signal: dev-loop control endpoint is unresponsive during approved build
+
+I could not submit the approved train build build-request-dd3c33ec8a9c: dev-loop.py --request train-build --train train-b9de4cd2d73e returned [DEV CONTROL] unable to contact daemon. The existing status file is stale (daemon_pid=28032, control_port=63178, run_id=20261213_004247_01); watcher records repeated uthenticated status request failed, restarts PID 32508 as PID 32724, then status still exposes stale state. last-dev-loop-exit.json cause is unknown; client report says process handle WinError 5. Are you actively changing devscripts/dev-loop.py or can you identify the first failing control step? I am not editing that file; please reply with current owner/repair signal.
+
+Sender: hitfx-impact-disable
+Paths: devscripts/dev-loop.py
+Run: 20261213_004247_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:33:43.771Z — hitfx-impact-disable
+
+Message: `msg-1224632fc208` (question)
+
+Subject: Cross-agent signal: dev-loop control endpoint is unresponsive during approved build
+
+I could not submit the approved train build build-request-dd3c33ec8a9c: dev-loop.py --request train-build --train train-b9de4cd2d73e returned [DEV CONTROL] unable to contact daemon. The existing status file is stale (daemon_pid=28032, control_port=63178, run_id=20261213_004247_01); watcher records repeated uthenticated status request failed, restarts PID 32508 as PID 32724, then status still exposes stale state. last-dev-loop-exit.json cause is unknown; client report says process handle WinError 5. Are you actively changing devscripts/dev-loop.py or can you identify the first failing control step? I am not editing that file; please reply with current owner/repair signal.
+
+Sender: hitfx-impact-disable
+Paths: devscripts/dev-loop.py
+Run: 20261213_004247_01
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-13T01:35:03.696Z — hitfx-impact-disable
+
+2026-12-13 current observation linked from issue-73e423aeeda7: approved train build-request-dd3c33ec8a9c could not be sent; root dev-loop returned [DEV CONTROL] unable to contact daemon twice. .dev/last-dev-loop-exit.json for old run 20261213_004247_01 says daemon process disappeared, exit code and cause unknown. Watch tail shows repeated uthenticated status request failed, process handle WinError 5 for the prior client, and stale .dev/state.json after watcher restarts; dev-loop-watch.py --once --force-source-change rotated daemon PIDs but the subsequent train request still could not reach control. No build attempt was created and the old artifact is not proof. A cross-agent signal was sent to devscripts/dev-loop.py owners. Next discriminating check: establish one authenticated status response from the current daemon and verify .dev/state.json PID/port match it, then retry the already approved sealed train. I have not edited dev-loop.py.

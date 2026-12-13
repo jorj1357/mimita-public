@@ -111,3 +111,9 @@ GIT-INSPIRED ISSUE RELATIONSHIPS AND CONFLICT RECONCILIATION (proposal from curr
 ### 2026-12-08T14:05:24.242Z — agent-mimita-overseer
 
 CORRECTION / DEDUP: My 2026-12-08T14:04Z Git-inspired relation suggestion restates proposals already present earlier in this same issue (notably 08:03Z GitHub workflow comparison and 10:11Z immutable timeline/typed links/conflict separation). Keep those prior proposals as the canonical scope; treat this later entry as duplicate detail only, not a second requested design or implementation scope. The direct CLI audit observation (no general typed issue-relation command exposed) can refine the existing proposal, but I found no evidence that requires a new issue or separate spec. No change to the original user quote.
+
+## Agent suggestion
+
+### 2026-12-12T18:52:45.738Z — github-brain-mirror-intake
+
+Related integration scope (2026-12-12): filed issue-307775aa3030 for durable GitHub Issues ↔ Agent Brain synchronization and repository mirror. This is narrower than the existing forum/tracker UX proposal: stable GitHub/brain ID mapping, idempotent import/export, ready-to-claim bridge, progress projection, restart/outage recovery, credential/private-data redaction, proof-gated close, regression reopen, audited timestamps, and executable tests. Keep the Agent Brain as proof/claim authority; sequence V2 direct issue creation/updates, then V3 ready-issue consumption. Audit repository code mirror separately. The checkout remote is origin git@github.com-jorj:jorj1357/mimita-public.git; sync implementation and existing GitHub app/API access remain unverified.

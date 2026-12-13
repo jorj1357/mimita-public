@@ -1,3 +1,4 @@
+// Owner spec: docs/specs/effects/effects.md#R-HITFX-IMPACT-TICK-01
 #include "effects/hit-effects.h"
 
 #include <algorithm>
@@ -202,6 +203,7 @@ bool HitEffects::loadConfig(const std::string& path)
 
         if (j.contains("impactTick")) {
             const json& s = j["impactTick"];
+            if (s.contains("enabled")) cfg.impactTick.enabled = s["enabled"];
             if (s.contains("color")) cfg.impactTick.color = readVec3Json(s["color"]);
             if (s.contains("radius")) cfg.impactTick.radius = s["radius"];
             if (s.contains("lifetime")) cfg.impactTick.lifetime = s["lifetime"];

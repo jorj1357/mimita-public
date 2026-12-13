@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+  "working_tree": "pre-existing dirty files present; no production source modified for this investigation",
+  "build_identity": "source-only; no executable or game-DLL build used for fixtures",
+  "runtime_verification": "UNTESTED: no Survive the Disasters runtime scenario executed",
+  "fixture_evidence": "docs/investigations/2026-12-12-scenario-runner-fixtures.json",
+  "source_references": {
+    "assertion_types": "devscripts/dev-loop.py:6451-6465",
+    "validation": "devscripts/dev-loop.py:6509-6560",
+    "event_filter_and_evaluator": "devscripts/dev-loop.py:6900-7090",
+    "journal_assertions_and_finish": "devscripts/dev-loop.py:7728-7753",
+    "canonical_journal_contract": "docs/specs/debug-logging/canonical-jsonl.md:88-105",
+    "scenario_regression_spec": "docs/specs/dev-loop/continuous-evidence-and-regression-loop.md",
+    "scenario_unit_tests": "devscripts/quality/test_dev_loop_scenario_contract.py",
+    "performance_gate": "devscripts/perf-goal-gate.py"
+  },
+  "commands_executed": [
+    {"command": "python devscripts/quality/test_dev_loop_scenario_contract.py", "result": "PASS: 14 tests"},
+    {"command": "python devscripts/perf-goal-gate.py --self-test --json", "result": "PASS: 26 failure mutations rejected"},
+    {"command": "python devscripts/dev-loop.py --scenario-explain --scenario-file devscripts/scenarios/command_proof_smoke_v1.json", "result": "PASS: scenario parsed and explained; no runtime execution"},
+    {"command": "python devscripts/dev-loop.py --scenario-file <scenario.json>", "result": "supported invocation shape; not executed because no pinned Survive run/build was available"}
+  ],
+  "capabilities": [
+    {"id":"C01","capability":"Event presence","status":"SUPPORTED_SYNTHETIC","syntax":{"type":"event_present","event":"fixture.spawn"},"fixtures":["A001 pass when count=1; fail when count=0"],"source":"devscripts/dev-loop.py:6947+"},
+    {"id":"C02","capability":"Event absence","status":"SUPPORTED_SYNTHETIC","syntax":{"type":"event_absent","event":"fixture.error"},"fixtures":["A002 pass when count=0; fail when count=1"],"source":"devscripts/dev-loop.py:6947+"},
+    {"id":"C03","capability":"Exact event field equality","status":"SUPPORTED_SYNTHETIC","syntax":{"type":"event_field_equals","event":"fixture.spawn","field":"actor_id","equals":42},"fixtures":["A003 pass actual=42; fail actual=41"],"source":"devscripts/dev-loop.py:6947+"},
+    {"id":"C04","capability":"Numerical comparison","status":"SUPPORTED_SYNTHETIC","syntax":{"type":"event_field_all_at_least","event":"fixture.rate","field":"hz","value":60},"fixtures":["A004 pass actual=60; fail actual=59.9"],"source":"devscripts/dev-loop.py:6451-6465, 6947+"},
+    {"id":"C05","capability":"Numerical tolerance","status":"SUPPORTED_BY_INTERVAL_ONLY","syntax":{"type":"event_field_all_between","event":"fixture.measurement","field":"error_m","minimum":0.999,"maximum":1.001},"fixtures":["A005 pass actual=1.0004; fail actual=1.002"],"limitation":"No epsilon/tolerance operator or tolerance field is evaluated; encode inclusive numeric bounds."},
+    {"id":"C06","capability":"Exact event count","status":"SUPPORTED_COMPOSITION","syntax":[{"type":"event_count_at_least","event":"fixture.hit","minimum":2},{"type":"event_count_at_most","event":"fixture.hit","maximum":2}],"fixtures":["A006+A007 pass actual=2; fail actual=3"],"source":"devscripts/dev-loop.py:6947+"},
+    {"id":"C07","capability":"Event ordering","status":"UNSUPPORTED","syntax":null,"probe":"event_ordered rejected by _scenario_validate as unknown type"},
+    {"id":"C08","capability":"Matching entity IDs across events","status":"UNSUPPORTED_GENERIC_JOIN","syntax":null,"probe":"cross_event_field_equals rejected; only specialized map_ids_agree and spawn_in_bounds cross-record assertions exist"},
+    {"id":"C09","capability":"Causal relationships between events","status":"UNSUPPORTED","syntax":null,"probe":"causal_relationship rejected by _scenario_validate as unknown type"},
+    {"id":"C10","capability":"Exclude setup events from experiment assertions","status":"PARTIAL_MARKER_FILTER","syntax":{"type":"event_count_at_least","event":"fixture.damage","minimum":1,"where":{"experiment_id":"E1"}},"fixtures":["A008 setup+experiment events pass; setup-only fails"],"limitation":"Only filters fields on matching records. No runner-managed setup/experiment boundary; unmarked setup records cannot be distinguished."},
+    {"id":"C11","capability":"Independent authoritative state observation","status":"PARTIAL_SPECIAL_CASES","syntax":[{"type":"map_ids_agree"},{"type":"spawn_in_bounds"}],"source":"devscripts/dev-loop.py:6947+","limitation":"These compare selected observations; no general authoritative-state query/assertion mechanism found. Runtime event contract requires state-delta evidence."},
+    {"id":"C12","capability":"Persistent assertion execution history","status":"PARTIAL_IMPLEMENTED_NOT_LIVE_VERIFIED","syntax":"scenario.assert events followed by scenario.finished","source":"devscripts/dev-loop.py:7728-7753","limitation":"Emitter persists assertion_index/type/passed/expected/actual; no stable assertion_id or tolerance member. No live run executed in this investigation."},
+    {"id":"C13","capability":"Mutation testing","status":"PARTIAL_SPECIALIZED","command":"python devscripts/perf-goal-gate.py --self-test --json","result":"PASS: 26 performance-gate failure mutations rejected","limitation":"No general scenario assertion mutation runner; no mutation coverage for ordering, identity joins or causal links."},
+    {"id":"C14","capability":"Regression suite execution","status":"PARTIAL_SINGLE_SCENARIO","command":"python devscripts/dev-loop.py --scenario-file <scenario.json>","limitation":"One scenario invocation per run. No general multi-scenario regression manifest/suite identified; dev-loop-matrix.py is a multi-client plan runner, not a generic scenario suite."},
+    {"id":"C15","capability":"Client FPS verification","status":"PREDICATE_SUPPORTED_RUNTIME_UNTESTED","syntax":{"type":"event_field_all_between","event":"performance.benchmark.summary","field":"min_fps","minimum":235,"maximum":240},"fixtures":["A010 pass actual=239.2; fail actual=232"],"source":"src/perf/perf.cpp:136-147; devscripts/scenarios/infinite_streaming_240_continuous_v1.json:31-41","limitation":"No Survive client FPS runtime observation executed. Gate requires scene/run evidence; scenario predicate alone does not prove correct benchmark setup."},
+    {"id":"C16","capability":"Server tick-rate verification","status":"PREDICATE_SUPPORTED_RUNTIME_UNTESTED","syntax":{"type":"event_field_all_between","event":"server.tick.rate","field":"actual_hz","minimum":59.9,"maximum":60.1},"fixtures":["A011 pass actual=60; fail actual=58"],"source":"src/network/server.cpp:741,2131","limitation":"No Survive runtime tick-rate observation executed."}
+  ],
+  "issue_mapping": {"existing_issue":"issue-3100aa7b5807","title":"Issue context completeness and readiness","proposal_appended":true,"recommendation":"Track scenario-runner extensions under this existing work rather than creating a parallel runner; split/assign a focused child task during issue triage."}
+}

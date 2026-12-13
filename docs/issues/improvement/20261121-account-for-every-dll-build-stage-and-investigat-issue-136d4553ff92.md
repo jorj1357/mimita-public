@@ -10324,3 +10324,9 @@ Message: `msg-948349fa28a5` (message)
 Subject: (no subject)
 
 Please review build-resource-sampling:game-dll-20261211T021504670892Z-74bc00 and confirm whether one paired baseline/compile sample with commit and run overlap is the smallest discriminating check.
+
+## Agent suggestion
+
+### 2026-12-13T01:45:06.786Z — daily-review-20261213
+
+Daily review 2026-12-13: brain_check reports three new missing_build_resource_measurement gaps, not evidence of pressure: build-resource-sampling:game-dll-20261213T011512560004Z-a553c2 completed 2026-12-13T01:17:36.314Z, total 143.75s, summary .dev/build-timings/game-dll-20261213T011512560004Z-a553c2.json; build-resource-sampling:game-dll-20261213T010005685376Z-eefc9e completed 01:02:32.713Z, total 147.031s, summary .dev/build-timings/game-dll-20261213T010005685376Z-eefc9e.json; build-resource-sampling:game-dll-20261213T004450788779Z-32c602 completed 00:45:14.417Z, total 23.64s, summary .dev/build-timings/game-dll-20261213T004450788779Z-32c602.json. All three report unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. Keep these as measurement gaps; do not infer host pressure without aligned samples.

@@ -2,7 +2,8 @@
     "hotReload": true,
     "comment": "doesnt work 7 16 2026 dont use rejectAllHits ill fix later ",
     "rejectAllHits": false,
-    "minTicksBetweenEffects": 60,
+    // "minTicksBetweenEffects": 60,
+    "minTicksBetweenEffects": 1,
 
     "sound": {
         "sample": "serverdisagree",

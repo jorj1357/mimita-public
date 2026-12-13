@@ -21,6 +21,7 @@
 #include "network/network-weapons.h"
 #include "network/packets.h"
 #include "network/server-gamemode.h"
+#include "network/server-npc-admission.h"
 #include "npc/npc-behavior.h"
 #include "npc/npc-internal.h"
 #include "physics/movement/actor-pair-collision.h"
@@ -461,11 +462,25 @@ uint32_t spawnNpc(MimitaNet::ServerGamemodeState& state,
     if (!role->startingWeapon.empty())
         npcApplyLoadout(*npc, {role->startingWeapon}, role->startingWeapon);
     finalizeServerNpcSpawn(*npc, ActorSpawnReason::NpcCreate);
-    // finalize may resolve a mode avatar; the role's forced avatar wins.
+    // finalize resolves the mode spawn profile and can overwrite the role.
+    // Re-apply the role identity after the shared boundary so the disaster
+    // actor keeps its authored team/health/avatar/loadout.
+    if (def.team >= 0)
+        npc->body.matchTeam = def.team;
+    else if (role->team >= 0)
+        npc->body.matchTeam = role->team;
+    if (role->health > 0) {
+        npc->body.maxHp = role->health;
+        npc->body.currentHp = role->health;
+    }
     if (!role->avatarName.empty()) {
         npc->avatarName = role->avatarName;
         npc->avatarIsPlaceholder = false;
     }
+    if (!role->startingWeapon.empty())
+        npcApplyLoadout(*npc, {role->startingWeapon}, role->startingWeapon);
+    if (context.npcs)
+        MimitaNet::admitServerNpc(*context.npcs, *npc, "disaster.spawn_npc");
 
     DisasterRuntimeNpc runtime;
     runtime.npcId = id;

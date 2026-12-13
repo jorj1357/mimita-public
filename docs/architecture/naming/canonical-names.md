@@ -41,10 +41,24 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | `dashboard.cpu_cap.failed` | The dashboard could not apply its process-wide CPU cap and exits before opening Tk; includes failure stage and reason. |
 | `dashboard.work.refresh_coalesced` | A newer status refresh intent replaced an older pending status refresh; includes replaced count. |
 | `dashboard.events.dropped_oldest` | The bounded dashboard diagnostic queue discarded oldest diagnostic records; includes dropped count and queue capacity. |
+| `dashboard.session.started` | The dashboard opened a session-scoped event journal; includes dashboard session ID, PID, journal path, and selected `font_family`. |
+| `dashboard.control.requested` | A dashboard user action entered the local control FIFO; includes action ID, action, and checkout ID. |
+| `dashboard.control.sent` | The dashboard began an authenticated daemon call; includes action ID and daemon PID. |
+| `dashboard.control.acknowledged` | The daemon call returned; includes action ID, accepted state, request ID when available, elapsed milliseconds, and response message. |
+| `dashboard.control.completed` | An admitted dashboard launch reached authoritative success; includes action ID, request ID, run/launch identity, and evidence path when available. |
+| `dashboard.control.failed` | A dashboard RPC failed or an admitted launch reached terminal failure; includes action ID, first failed layer, reason, daemon PID, and evidence path when available. |
+| `dashboard.events.persist_failed` | The dashboard could not append a diagnostic event to its own journal; includes session ID, path, and write error. |
+| `dev-loop.launch.stage` | One dev-loop launch pipeline stage; includes stage/result, request/run IDs, selected artifact/build identity, timing, and reason. `stable_launch_stage` also records `staging_strategy`, copied file names/bytes when applicable, and verified `sha256`. |
 | `community.preset.selected` | The community menu resolved a selected server preset; includes preset id, category, map, mode, and weapon-set policy. |
 | `community.preset.launch_requested` | The user invoked launch for the resolved community server preset; includes preset id, category, map, mode, and weapon-set policy. |
 | `community.preset.invalid` | A community server preset could not be resolved or validated; includes preset id and rejection reason. |
 | `community.preset.launch_rejected` | The shared server launch path rejected a resolved community preset; includes preset id and rejection reason. |
+
+### Launch failure codes
+
+| Code | Meaning |
+|---|---|
+| `stable_launch_path_failed` | The selected immutable artifact could not be staged or activated at the firewall-stable launch path. |
 
 ### C++ and files
 

@@ -307,10 +307,44 @@ and first evidence to verified proof. `issue time`, `issue age`, and
 `time report` expose both with the same session and evidence rows. Report them
 alongside build latency; do not use them to close an issue.
 
+## Two issue gates and closeout
+
+Behavior issues that change the player's experience use two separately
+recorded gates:
+
+- **Gate 1 — implementation evidence:** approved build result, pinned runtime
+  evidence from the owning path, assertion results including expected and
+  actual values, required regression results, a negative/mutation control, and
+  performance measurements against the applicable budgets. A passing build or
+  synthetic assertion fixture alone does not pass this gate.
+- **Gate 2 — human acceptance:** a human observes the exact Gate 1 artifact/run
+  and records acceptance or a concrete miss. This is an independent claim from
+  runtime proof. If Gate 2 finds a behavior miss, reopen the relevant
+  requirement and improve either the behavior or its supported live/config
+  tuning path; if Gate 1 missed it, repair the proof oracle before relying on
+  later runs.
+
+Record gate transitions and issue completion as UTC ISO 8601 timestamps in the
+existing issue timeline. Once required gates pass, append a postmortem to the
+issue with friction, failed approaches, lessons, what should change next time,
+and measured elapsed time from idea to each gate. Do not rewrite attempts or
+treat a timestamp, build, or passing suite as acceptance. For tooling or
+documentation issues without human-visible behavior, record why Gate 2 does not
+apply; this does not waive the applicable proof gate.
+
+Gate 1 is a scoped evidence claim, not a probability estimate. The agent must
+list what passed and what remains unknown. A value such as “99.99999%
+implemented” MUST NOT be reported as statistical confidence unless a calibrated
+model and supporting measurements exist.
+
 ## Acceptance
 
 - A behavior task cannot be marked done without verified runtime proof or a
   reasoned exemption.
+- Human-visible behavior work does not close until both Gate 1 evidence and
+  Gate 2 acceptance are recorded, followed by an issue postmortem.
+- Gate timestamps are UTC ISO 8601 and the postmortem records idea-to-gate
+  elapsed time from existing issue timeline records.
 - Every gameplay change reports its proving event and pinned identity separately
   from its visual acceptance.
 - An unresolved visual check is visible as an explicit residual and cannot be

@@ -11,6 +11,7 @@
 */
 
 #include "network/server.h"
+#include "network/server-npc-admission.h"
 #include "network/actor-lifecycle.h"
 #include "network/server-gamemode.h"
 #include "network/server-infinite-collision.h"
@@ -86,6 +87,11 @@ std::vector<EventTypeStat> journalEventTypeStats()
 #endif
 
 namespace MimitaNet {
+
+// NPC ids admitted by a runtime owner (native disaster primitive or Luau
+// actor.spawn). The roster adoption pass must not replace their authored
+// role/team/health/avatar with the mode's team_roster profile.
+static std::unordered_set<uint32_t> gRuntimeOwnedNpcIds;
 
 static std::future<RecastNavMeshCandidate> gNpcRecastPrewarm;
 static std::shared_ptr<World> gNpcRecastPrewarmWorld;
@@ -860,6 +866,11 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
             continue;
         }
         npcIdsAlive.insert(kv.first);
+        // A runtime owner already finalized this body and its role identity.
+        // Skip the mode roster adoption path so team_roster cannot overwrite
+        // the authored team/health/avatar/loadout.
+        if (gRuntimeOwnedNpcIds.count(kv.first))
+            continue;
         if (!alreadySimulated)
         {
             ++newlySimulated;
@@ -1221,6 +1232,76 @@ void finalizeServerNpcSpawn(Npc& npc, ActorSpawnReason reason)
     }
     npc.body.syncLegacyStateToLayers();
     npc.body.updateModelWorldTransforms();
+}
+
+void admitServerNpc(std::unordered_map<uint32_t, ServerNpc>& npcs,
+                    const Npc& npc, const char* source)
+{
+    if (npc.id == 0)
+        return;
+    ServerNpc record;
+    record.entityId = npc.id;
+    record.transformEpoch = npc.transformEpoch;
+    record.name = npc.body.username.empty()
+        ? "NPC " + std::to_string(npc.id)
+        : npc.body.username;
+    record.avatarName = npc.avatarName;
+    record.pos = npc.body.pos;
+    record.vel = npc.body.vel;
+    record.aim = (glm::length(npc.currentFacing) > 0.001f)
+        ? glm::normalize(npc.currentFacing)
+        : glm::vec3(1.0f, 0.0f, 0.0f);
+    record.yaw = npc.body.yaw;
+    record.sizeScale = npc.body.sizeScale;
+    record.health = npc.body.currentHp;
+    record.matchTeam = npc.body.matchTeam;
+    record.onGround = npc.body.ground.hasWorldContact;
+    record.difficulty = npc.difficulty;
+    record.equippedSlot = npc.body.equippedSlot;
+    record.equippedWeaponId = npc.body.equippedWeaponId;
+
+    gRuntimeOwnedNpcIds.insert(npc.id);
+    const auto existing = npcs.find(npc.id);
+    const bool alreadyTracked = existing != npcs.end();
+    if (alreadyTracked)
+    {
+        // The caller may be re-admitting a body that already owns a snapshot
+        // record (for example after finalize or a runtime revision). Keep the
+        // record's history/body/serial state and only refresh identity fields.
+        ServerNpc& current = existing->second;
+        current.transformEpoch = record.transformEpoch;
+        if (current.name.empty()) current.name = record.name;
+        if (current.avatarName.empty()) current.avatarName = record.avatarName;
+        current.pos = record.pos;
+        current.vel = record.vel;
+        current.aim = record.aim;
+        current.yaw = record.yaw;
+        current.sizeScale = record.sizeScale;
+        current.health = record.health;
+        current.matchTeam = record.matchTeam;
+        current.onGround = record.onGround;
+        current.difficulty = record.difficulty;
+        current.equippedSlot = record.equippedSlot;
+        current.equippedWeaponId = record.equippedWeaponId;
+    }
+    else
+    {
+        npcs.emplace(record.entityId, std::move(record));
+    }
+
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "server.npc.admitted", std::to_string(npc.id),
+        "runtime NPC admitted to the authoritative snapshot map", 0,
+        nlohmann::json{{"actor_id", npc.id},
+                       {"name", npc.body.username},
+                       {"team", npc.body.matchTeam},
+                       {"health", npc.body.currentHp},
+                       {"avatar", npc.avatarName},
+                       {"source", source ? source : ""},
+                       {"already_tracked", alreadyTracked},
+                       {"position", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 // Reset a killed server NPC body back to full health at its spawn point so the
@@ -1885,6 +1966,7 @@ static void rebuildServerNpcMap(std::unordered_map<uint32_t, ServerNpc>& npcs,
     }
     for (const auto& oldNpc : npcs) {
         if (npcIdsAlive.find(oldNpc.first) == npcIdsAlive.end()) {
+            gRuntimeOwnedNpcIds.erase(oldNpc.first);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Network, StructuredLevel::Important,
                 "server.npc.lifecycle.trace", std::to_string(oldNpc.first),

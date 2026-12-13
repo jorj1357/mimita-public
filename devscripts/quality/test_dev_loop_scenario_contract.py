@@ -76,7 +76,81 @@ class NumericAssertionTests(unittest.TestCase):
         self.assertEqual(result["actual"]["samples"], 0)
 
 
+class EventTraceAssertionTests(unittest.TestCase):
+    def event(self, name: str, offset: int, fields: dict, path="journal-a"):
+        return {"event": name, "fields": fields, "_journal_ref": {
+            "journal_path": path, "byte_start": offset, "byte_end": offset + 10,
+            "run_id": "run-a", "instance_id": "client-1", "event_id": name,
+            "event": name, "tick": offset,
+        }}
+
+    def evaluate(self, assertion: dict, records: list[dict], boundaries=None):
+        return _module._evaluate_assertions(
+            [assertion], records, "scenario_test", boundaries)
+
+    def test_sequence_passes_with_intervening_event_and_captures_id(self):
+        records = [self.event("shot.created", 1, {"shot_id": "s1"}),
+                   self.event("noise", 2, {}),
+                   self.event("shot.hit", 3, {"shot_id": "s1"})]
+        ok, results = self.evaluate({"id": "R-SHOT", "type": "event_sequence",
+            "events": [{"event": "shot.created", "bind": {"shot": "shot_id"}},
+                       {"event": "shot.hit", "where": {"shot_id": {"capture": "shot"}}}]}, records)
+        self.assertTrue(ok)
+        self.assertEqual(results[0]["assertion_id"], "R-SHOT")
+        self.assertEqual(len(results[0]["matched_event_refs"]), 2)
+
+    def test_sequence_fails_reordered_and_mismatched_ids(self):
+        records = [self.event("shot.hit", 1, {"shot_id": "s1"}),
+                   self.event("shot.created", 2, {"shot_id": "s1"})]
+        ok, _ = self.evaluate({"type": "event_sequence", "events": [
+            {"event": "shot.created", "bind": {"shot": "shot_id"}},
+            {"event": "shot.hit", "where": {"shot_id": {"capture": "shot"}}}]}, records)
+        self.assertFalse(ok)
+        records = [self.event("shot.created", 1, {"shot_id": "s1"}),
+                   self.event("shot.hit", 2, {"shot_id": "s2"})]
+        ok, _ = self.evaluate({"type": "event_sequence", "events": [
+            {"event": "shot.created", "bind": {"shot": "shot_id"}},
+            {"event": "shot.hit", "where": {"shot_id": {"capture": "shot"}}}]}, records)
+        self.assertFalse(ok)
+
+    def test_causal_link_records_both_matching_events(self):
+        records = [self.event("projectile.spawn", 1, {"projectile_id": "p7"}),
+                   self.event("damage.applied", 2, {"source_projectile_id": "p7"})]
+        assertion = {"type": "event_causal_link",
+            "parent": {"event": "projectile.spawn", "field": "projectile_id"},
+            "child": {"event": "damage.applied", "field": "source_projectile_id"}}
+        ok, results = self.evaluate(assertion, records)
+        self.assertTrue(ok)
+        self.assertEqual(len(results[0]["matched_event_refs"]), 2)
+        records[1]["fields"]["source_projectile_id"] = "other"
+        ok, _ = self.evaluate(assertion, records)
+        self.assertFalse(ok)
+
+    def test_experiment_scope_excludes_setup_only_record(self):
+        setup = self.event("shot.hit", 5, {"damage": 50})
+        ok, _ = self.evaluate({"type": "event_present", "event": "shot.hit",
+                               "scope": "experiment"}, [setup], {"journal-a": 10})
+        self.assertFalse(ok)
+
+    def test_tolerance_boundary_passes_and_outside_fails(self):
+        assertion = {"type": "event_field_approx_equals", "event": "aim.sample",
+                     "field": "angle", "value": 1.0, "tolerance": 0.01}
+        ok, results = self.evaluate(assertion,
+                                    [self.event("aim.sample", 1, {"angle": 1.01})])
+        self.assertTrue(ok)
+        self.assertEqual(results[0]["tolerance"], 0.01)
+        ok, _ = self.evaluate(assertion,
+                              [self.event("aim.sample", 1, {"angle": 1.0101})])
+        self.assertFalse(ok)
+
+
 class ScenarioValidationTests(unittest.TestCase):
+    def test_proof_grade_assertion_requires_stable_explicit_id(self) -> None:
+        scenario = {"id": "proof_contract_test", "proof_grade": True,
+                    "assertions": [{"type": "event_present", "event": "x.y"}]}
+        with self.assertRaisesRegex(ValueError, "requires an explicit id"):
+            _module._scenario_validate(scenario, ROOT / "scenario.json")
+
     def test_rocket_scenario_rejects_legacy_ambiguous_type(self) -> None:
         scenario = {
             "id": "rocket_contract_test",

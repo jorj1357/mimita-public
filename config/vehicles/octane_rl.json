@@ -78,10 +78,11 @@
   "renderOffset": [0.0, 0.0, -0.15],
   "renderRotationEuler": [0.0, -90.0, -90.0],
   "renderScale": [2.0, 2.0, 2.0],
-  // "wheelTexture": "assets/textureshq/dark1.png",
-  "wheelTexture": "",
+  "wheelTexture": "assets/textureshq/dark1.png",
+  // "wheelTexture": "",
   "engineSound": "assets/sound/weapon/chainsaw/chainsawidle.wav",
-  "wheelSegments": 20,
+  // "wheelSegments": 20,
+  "wheelSegments": 1,
 
   // Wheel hubs in metres. X forward, Y right, Z up. RocketSim Octane:
   // front radius 0.125 / rest 0.38755, rear radius 0.15 / rest 0.37055.

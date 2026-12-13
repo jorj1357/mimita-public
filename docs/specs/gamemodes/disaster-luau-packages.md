@@ -221,7 +221,42 @@ Acceptance:
 6. A native disaster and the Luau disaster using the same primitives produce
    the same damage/effect events (1:1 template).
 
+## Native round-phase context (2026-12-13)
+
+The native director stays the owner of **when** a round phase starts. A server
+script can read the current phase and register one callback per transition:
+
+```lua
+local round = mimita.game.round()          -- phase, round, disaster_id, tick, duration_ticks, seed
+mimita.game.on_round_phase(function(ctx)   -- intermission | countdown | active | results
+  if ctx.phase == "active" then
+    -- compose the disaster through existing capabilities
+  elseif ctx.phase == "results" then
+    -- clean up script-owned effects
+  end
+end)
+```
+
+The callback runs in the fixed-tick server script phase after the native
+transition was recorded by the gamemode, before replication. A phase is
+delivered at most once per round; native results has more than one edge
+(timeout, zero survivors, last alive) and the host dedupes them. A script
+loaded mid-round can call `game.round()` for the current state but is not given
+a replay of earlier phases. Capability: `game.round` (read-only),
+`game.on_round_phase` (server callback registration). Evidence:
+`luau.round.phase` for the native transition and
+`luau.round.phase.dispatch` for the script-phase delivery.
+
 ## Decision log
+
+- **2026-12-13 — native owns phase timing; Luau reads one phase callback per
+  transition.** Decision: add `game.round` and `game.on_round_phase` to the
+  existing server script phase instead of moving the round timer or selection
+  into Luau. Rationale: the native timer/selection/result/points owners are
+  already proven; the smallest capability that enables Luau-authored disaster
+  composition is read-only phase context plus one callback. The full
+  Luau-owned director (ROUND-01..08) remains a separate decision. Reference:
+  `issue-e3703b9886e9`, `issue-e5c43cd079e3`, context `ctx-460e4a4be66e`.
 
 - **2026-12-10 — one Luau file per disaster; native runtime stays the
   scheduler.** Decision: a disaster's behavior is one `disaster.luau`

@@ -26,3 +26,9 @@ Via dashboard-scroll-refresh; supports unspecified:
 Via dashboard-scroll-refresh; supports unspecified:
 
 > can u look again and ensnrue taht moving the dashboard doenst reset its positon twhatevr window, itjust stuck to wahtever window its on
+
+## Agent suggestion
+
+### 2026-12-12T23:45:07.289Z — codex-dashboard-launch-font
+
+Verified the requested font regression in the dashboard source and on this Windows host: C:\\important\\mingliu-font\\mingliu.ttf exists; AddFontResourceExW returns 0; Tk still lists the installed MingLiU family; current gui.py selected Courier New solely because that private-load result was false. The fix is to enumerate Tk font families after creating the root and use MingLiU when present, then include the selected family in dashboard.session.started so a fresh dashboard session proves the choice. The dashboard font rule and decision are being recorded in docs/specs/dev-loop/dashboard.md; no font was globally installed or replaced.

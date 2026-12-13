@@ -106,7 +106,10 @@
 "reserve_ammo": null,
 "self_impulse_multiplier": 1.0,
 "shooter_knockback": 1.0,
-"shooter_knockback_vertical": 0.01,
+// "shooter_knockback": 20.0,
+// "shooter_knockback": 30.0,
+// "shooter_knockback_vertical": 0.01,
+"shooter_knockback_vertical": 0.25,
 "sound": {
     "shoot": "revolvershoot",
     "reload": "revolverreload",
@@ -119,8 +122,11 @@
 "spread": 0.0,
 "square_spread": null,
 "uses_physics_projectile": false,
-"victim_knockback": 5.0,
+// "victim_knockback": 5.0,
+"victim_knockback": 0.1,
 "victim_knockback_per_damage": 1.0,
+// "victim_knockback_per_damage": 10.0,
+// "victim_knockback_per_damage": 10.0,
 "victim_knockback_vertical_fraction": 0.1,
 "viewmodel": {
     "enabled": true,
@@ -153,5 +159,12 @@
     ]
   },
 "world_impact": null,
+  // "world_impact": {
+  //   "mass_kg": 0.008,
+  //   "density_kg_m3": 11340.0,
+  //   "diameter_m": 0.008,
+  //   "speed_mps": 22260.0,
+  //   "penetration_m": 0.06
+  // },
 "world_impact_profile": "bullet_pistol"
 }

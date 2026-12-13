@@ -1,5 +1,6 @@
 """Bounded launch timeline and diagnostic reports for the dev-loop."""
 
+# R-LAUNCH-STABLE-STAGE-01: classify and finalize stable-path staging failures.
 from __future__ import annotations
 
 import datetime
@@ -35,6 +36,8 @@ def failure_code(stage: str, result: str, reason: str = "") -> str:
     text = (str(reason or "") + " " + name).lower()
     if "launch_exception" in name:
         return "launch_exception"
+    if name in ("stable_launch_stage", "stable_launch_activation"):
+        return "stable_launch_path_failed"
     if "artifact_selection" in name:
         return "no_artifact"
     if "artifact_validation" in name:

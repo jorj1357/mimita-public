@@ -1110,7 +1110,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 13763,
+      "client_line": 13796,
       "client_owner": "game",
       "client_source": "src/network/server-gamemode.cpp",
       "id": 67,
@@ -1118,7 +1118,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 13763,
+      "server_line": 13796,
       "server_owner": "game",
       "server_source": "src/network/server-gamemode.cpp"
     },
@@ -1407,7 +1407,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 179,
+      "server_line": 180,
       "server_owner": "game",
       "server_source": "src/gamemode/disaster-primitives.cpp"
     },
@@ -1424,7 +1424,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 201,
+      "server_line": 202,
       "server_owner": "game",
       "server_source": "src/gamemode/disaster-primitives.cpp"
     },
@@ -1450,7 +1450,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 878,
+      "client_line": 884,
       "client_owner": "game",
       "client_source": "src/luau/luau-script-host.cpp",
       "id": 87,
@@ -1533,5 +1533,5 @@
   ],
   "protocol_version": 55,
   "schema_version": 1,
-  "source_sha256": "19379948f3108916ebee6aeb6b7b3b27c167e047042b18c458eab0f1d3b5c8b6"
+  "source_sha256": "2c18343c87d70c5a45590a8b9855e3f0db8d8e5d2553fa8efba62d02406fe439"
 }

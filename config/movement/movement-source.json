@@ -72,10 +72,9 @@
     // 0 = no air speed gain.
     // 1 = normal implementation gain.
     // 2 = current MiMITA fast preset.
-    "air_speed_gain_multiplier": 2.0,
-    // "air_speed_gain_multiplier": 0.75,
+    // "air_speed_gain_multiplier": 2.0,
     // "air_speed_gain_multiplier": 1.0,
-    // "air_speed_gain_multiplier": 0.5,
+    "air_speed_gain_multiplier": 0.5,
 
     //  the experimental MiMITA directional/input blend.
     //  9 5 2026 its not working super good its supposed t
@@ -211,16 +210,16 @@
     // the same fast MiMITA movement tuning as the "source" preset.
 
     // Shift ground/air dash.
-    // "dash_enabled": true,
-    "dash_enabled": false,
+    "dash_enabled": true,
+    // "dash_enabled": false,
 
     // Q down-dash / slam.
-    // "down_dash_enabled": true,
-    "down_dash_enabled": false,
+    "down_dash_enabled": true,
+    // "down_dash_enabled": false,
 
     // MiMITA freeze ability.
-    // "freeze_enabled": true,
-    "freeze_enabled": false,
+    "freeze_enabled": true,
+    // "freeze_enabled": false,
 
     // Time after a dash during which its boost is protected from ordinary
     // ground friction.
@@ -278,8 +277,6 @@
     //
     // 9999 is intentionally effectively unlimited for normal gameplay.
     "max_external_impulse_speed": 9999.0,
-    // "max_external_impulse_speed": 50.0,
-    // "max_external_impulse_speed": 10.0,
     // "max_external_impulse_speed": 1.0,
     // 2026 11 07 1140 just need a big rebalance for all weapons 
     // bc rocket launcher needs to have that knockback for self for rocket jumping 

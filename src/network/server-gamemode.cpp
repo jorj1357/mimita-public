@@ -3680,6 +3680,24 @@ static void prepareSurviveRound(ServerGamemodeState& d, uint32_t tick)
     }
 }
 
+// Publish the one authoritative round context to the Luau script phase. The
+// native loop remains the owner of phase timing; the host dedupes a phase that
+// more than one native results edge reaches in the same round.
+static void notifyLuauRoundPhase(const ServerGamemodeState& d,
+                                 const char* phase, uint32_t tick)
+{
+    if (!surviveDurationMode(d))
+        return;
+    LuauScriptHost::RoundPhaseContext context;
+    context.phase = phase;
+    context.round = d.surviveDisasterNumber;
+    context.disasterId = d.disaster.disasterId;
+    context.tick = tick;
+    context.durationTicks = d.disaster.durationTicks;
+    context.seed = d.disaster.seed;
+    LuauScriptHost::notifyRoundPhase(context);
+}
+
 static void announceSurviveIntermission(ServerGamemodeState& d,
                                         const std::unordered_map<uint32_t, ServerPlayer>& players,
                                         const std::unordered_map<uint32_t, ServerNpc>& npcs,
@@ -3703,6 +3721,7 @@ static void announceSurviveIntermission(ServerGamemodeState& d,
                        {"humans", humans},
                        {"bots", bots},
                        {"duration_ticks", (uint32_t)std::max(0.0f, d.intermissionSeconds * 60.0f)}});
+    notifyLuauRoundPhase(d, "intermission", tick);
 }
 
 static void announceSurviveCountdown(ServerGamemodeState& d, uint32_t tick)
@@ -3717,6 +3736,7 @@ static void announceSurviveCountdown(ServerGamemodeState& d, uint32_t tick)
         nlohmann::json{{"number", d.surviveDisasterNumber},
                        {"disaster_id", d.disaster.disasterId},
                        {"tick", tick}});
+    notifyLuauRoundPhase(d, "countdown", tick);
 }
 
 // Server-authoritative touch pads. A pad is an authored interaction volume with
@@ -6480,16 +6500,26 @@ void updateActorStates(ServerGamemodeState& d, SOCKET sock,
                 (before == ActorState::Alive || before == ActorState::Respawning) &&
                 (desc.state == ActorState::Dead ||
                  desc.state == ActorState::Spectating)) {
+                nlohmann::json elimination{
+                    {"actor", kv.first},
+                    {"controller", desc.controller == ActorController::Npc ? "npc" : "human"},
+                    {"cause", (d.currentKill.victimId == kv.first &&
+                               !d.currentKill.weaponId.empty())
+                        ? d.currentKill.weaponId : "damage"},
+                    {"tick", tick}};
+                if (d.currentKill.victimId == kv.first)
+                {
+                    elimination["killer"] = d.currentKill.killerId;
+                    elimination["killer_type"] =
+                        d.currentKill.killerEntityType == ENTITY_NPC
+                            ? "npc" : "player";
+                    if (!d.currentKill.weaponId.empty())
+                        elimination["weapon"] = d.currentKill.weaponId;
+                }
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Duel, StructuredLevel::Important,
                     "survive.actor.eliminated", std::to_string(kv.first),
-                    "actor left the survival round", tick,
-                    nlohmann::json{{"actor", kv.first},
-                                   {"controller", desc.controller == ActorController::Npc ? "npc" : "human"},
-                                   {"cause", (d.currentKill.victimId == kv.first &&
-                                              !d.currentKill.weaponId.empty())
-                                       ? d.currentKill.weaponId : "damage"},
-                                   {"tick", tick}});
+                    "actor left the survival round", tick, elimination);
             }
             if (desc.teamId >= 0 && desc.teamId < 2 &&
                 d.teamRespawnSeconds[desc.teamId] >= 0.0f) {
@@ -8286,6 +8316,7 @@ static void resolveSurviveRound(ServerGamemodeState& d, SOCKET sock,
                        {"human_survivors", humanSurvivors},
                        {"bot_survivors", botSurvivors},
                        {"duration_ticks", roundElapsedTicks}});
+    notifyLuauRoundPhase(d, "results", tick);
 
     // Persist the counter at the round boundary as a second line of defence;
     // GO already advanced it so a restart mid-round continues at the next index.
@@ -12116,6 +12147,7 @@ void serverGamemodeTick(SOCKET sock,
                                            {"humans", th},
                                            {"bots", tb},
                                            {"hazard_count", primitiveReport.bodies + primitiveReport.npcs}});
+                        notifyLuauRoundPhase(d, "active", tick);
                         // Persist the started number so a restart mid-round
                         // continues at the next disaster instead of replaying
                         // the same one.
@@ -12302,6 +12334,7 @@ void serverGamemodeTick(SOCKET sock,
                 d.winnerPlayerId = d.disaster.winnerActor;
                 d.winnerTeam = -1;
                 d.phaseTimer = d.resultsSeconds;
+                notifyLuauRoundPhase(d, "results", tick);
                 ++d.stateVersion;
                 broadcastDuelState(sock, d, players, totalPacketsOut);
                 emitGamemodeMatchPersistence(d, tick, players);

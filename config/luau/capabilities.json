@@ -269,6 +269,32 @@
       "proof_event": "luau.client.presentation"
     },
     {
+      "name": "game.round",
+      "version": "1",
+      "context": "server",
+      "capability": "game.round",
+      "args": [],
+      "result": "{phase, round, disaster_id, tick, duration_ticks, seed}",
+      "owner": "src/luau/luau-script-host.cpp -> server gamemode phase",
+      "authority": "read-only, server",
+      "failure": "empty phase before the first native transition",
+      "proof_event": "luau.round.phase"
+    },
+    {
+      "name": "game.on_round_phase",
+      "version": "1",
+      "context": "server",
+      "capability": "game.on_round_phase",
+      "args": [
+        "fn: function(phase_ctx)"
+      ],
+      "result": "none",
+      "owner": "Luau script phase",
+      "authority": "callback registration; native loop owns phase timing",
+      "failure": "runtime error disables only that script",
+      "proof_event": "luau.round.phase.dispatch"
+    },
+    {
       "name": "on_tick",
       "version": "1",
       "context": "server+client",

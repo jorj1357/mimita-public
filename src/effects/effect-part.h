@@ -1,4 +1,5 @@
 // 07 31 2026, 14 50
+// Owner spec: docs/specs/effects/effects.md#R-HITFX-IMPACT-TICK-01
 /* purpose
 * Declares the EffectPart particle/effect pool and the EffectPartSystem spawn API.
 * Owns effect spawn helpers for tracers, muzzle flashes, impacts, debris, and tick spheres.
@@ -171,7 +172,8 @@ public:
                           const glm::vec3& direction = glm::vec3(0.0f),
                           float sizeScale = 1.0f, float lifetimeScale = 1.0f,
                           float alphaScale = 1.0f);
-    EffectPart* spawnImpactSphereTick(glm::vec3 position, glm::vec3 color, float radius = 0.15f);
+    EffectPart* spawnImpactSphereTick(glm::vec3 position, glm::vec3 color, float radius = 0.15f,
+                                      bool configDriven = false);
     // Spawn an impact tick using the configured color/radius from hitfx.json.
     EffectPart* spawnImpactSphereTickCfg(glm::vec3 position);
     EffectPart* spawnDeathEllipsoid(glm::vec3 position, glm::vec3 direction, float length = 8.0f,

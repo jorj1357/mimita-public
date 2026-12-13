@@ -1,4 +1,5 @@
 // 07 31 2026, 14 50
+// Owner spec: docs/specs/effects/effects.md#R-HITFX-IMPACT-TICK-01
 /* purpose
 * Implements the EffectPartSystem spawn helpers and the hot-reload game DLL effect updater.
 * Provides pool-backed effect creation for tracers, muzzle flashes, impacts, and tick spheres.
@@ -108,6 +109,8 @@ MIMITA_GAME_EXPORT bool MIMITA_GAME_CALL GetGameAPI(
 #include <cstring>
 #include <cmath>
 #include <cstdlib>
+
+extern int gGlobalTick;
 
 EffectPart* EffectPartSystem::spawnEntityImpact(
     glm::vec3 position,
@@ -233,7 +236,8 @@ EffectPart* EffectPartSystem::spawnMuzzleFlash(glm::vec3 position, const std::st
     return (spawnVisual && cfg.enabled) ? spawn(e) : nullptr;
 }
 
-EffectPart* EffectPartSystem::spawnImpactSphereTick(glm::vec3 position, glm::vec3 color, float radius) {
+EffectPart* EffectPartSystem::spawnImpactSphereTick(glm::vec3 position, glm::vec3 color,
+                                                    float radius, bool configDriven) {
     const auto& tcfg = HitEffects::config().impactTick;
     EffectPart e;
     e.position = position;
@@ -246,12 +250,38 @@ EffectPart* EffectPartSystem::spawnImpactSphereTick(glm::vec3 position, glm::vec
     e.alpha = 1.0f;
     e.billboardText = false;
     e.sticky = true;
-    return spawn(e);
+    if (configDriven)
+        e.label = "hitfx.impactTick";
+    EffectPart* spawned = spawn(e);
+    if (configDriven && HitEffects::isHitFxTraceEnabled()) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Rendering, StructuredLevel::Important,
+            "hitfx.impact_tick.decision", "hitfx-impact-tick", "spawned", (uint32_t)gGlobalTick,
+            nlohmann::json{{"decision", spawned ? "spawned" : "rejected"},
+                           {"source", "live"}, {"config_enabled", tcfg.enabled},
+                           {"effect_created", spawned != nullptr},
+                           {"position", {position.x, position.y, position.z}},
+                           {"radius", radius}, {"lifetime_seconds", e.maxLifetime}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    return spawned;
 }
 
 EffectPart* EffectPartSystem::spawnImpactSphereTickCfg(glm::vec3 position) {
     const auto& tcfg = HitEffects::config().impactTick;
-    return spawnImpactSphereTick(position, tcfg.color, tcfg.radius);
+    if (!tcfg.enabled) {
+        if (HitEffects::isHitFxTraceEnabled()) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Rendering, StructuredLevel::Important,
+                "hitfx.impact_tick.decision", "hitfx-impact-tick", "suppressed", (uint32_t)gGlobalTick,
+                nlohmann::json{{"decision", "suppressed"}, {"source", "live"},
+                               {"config_enabled", false}, {"effect_created", false},
+                               {"position", {position.x, position.y, position.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        return nullptr;
+    }
+    return spawnImpactSphereTick(position, tcfg.color, tcfg.radius, true);
 }
 
 EffectPart* EffectPartSystem::spawnTracer(glm::vec3 start, glm::vec3 end, const std::string& sourceActorId, float sizeScale, const std::string& weaponId) {

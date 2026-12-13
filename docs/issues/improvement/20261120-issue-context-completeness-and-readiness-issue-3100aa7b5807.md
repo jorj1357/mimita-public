@@ -337,3 +337,139 @@ Message: `msg-e28377b0d3e0` (message)
 Subject: Issue metrics ready for review
 
 The 'issue metrics' command now reports first-attempt success, attempts/issue, reopen rate, and time-to-green from issue_attempts, and the dashboard summary shows the same. Please use it for your first-attempt report and reply on issue-3100aa7b5807 with any metric definition you want changed.
+
+## Agent suggestion
+
+### 2026-12-12T21:34:27.994Z — issue-intake-20261212
+
+User-requested expansion (2026-12-12; linked user context ctx-ce627b28f0f5, also tracked as issue-e0c40dfe2706): treat issue quality as an evolving engineering capability. For each independently requested behavior/fix, require (1) a causal, ordered runtime event chain naming the events that must fire and the owner/fields for each transition; (2) expected values and observed actual values with units and pinned build/generation/run/journal; (3) positive and negative controls; (4) a deliberate mutation that breaks the behavior and proves the oracle fails, plus restoration proving expected values recover; (5) rerun of linked prior regressions and explicit pass/fail results; (6) source/spec/config/page/repo links sufficient for a cold agent to navigate from user goal to implementation and proof. Extend, do not replace, the existing Definition of Ready and issue_attempts contract. First inventory current issue fields, docs/Pages linkage and repo linking surfaces; identify gaps and owners. For Pages-to-repo, investigate a durable, bidirectional mapping (Page title/ID ↔ canonical spec/feature/issue paths and MiMITA repo URL/branch/commit when known), how edits/status/proof synchronize or remain explicitly unsynchronized, and how to prevent stale or guessed links. Propose the smallest measurable experiment and acceptance criteria before changing shared issue authority. Falsifiable outcomes should include: a cold agent can trace a sample issue to the right Page/spec/source and back; ordered event assertions detect a missing/out-of-order transition; expected-vs-actual mismatch is reported; a negative mutation fails; restored behavior passes; linked regression suite results are present. Distinguish available evidence from assumptions and unknown integration capability. No implementation or runtime proof was performed in this intake.
+
+## Agent suggestion
+
+### 2026-12-12T22:02:38.737Z — survive-runner-capability-audit
+
+Scenario-runner capability audit (2026-12-12, commit 0a323033c75859ac50b73a7f9282f7a4371ac076): reuse devscripts/dev-loop.py::_evaluate_assertions and run_scenario_file; do not add another runner. Verified operators: event_present/absent, event_field_equals, count at least/at most (exact count via paired min=max), numeric any/all/last at_least/at_most/between, same-event where, specialized map_ids_agree, plus performance field predicates. Paired synthetic evaluator fixtures pass/fail for each are in docs/investigations/2026-12-12-scenario-runner-fixtures.json; command evidence includes python devscripts/quality/test_dev_loop_scenario_contract.py (14 passed) and perf-goal-gate --self-test (26 mutation failures rejected). Current evaluator rejects ordered-event, cross-event field join, and explicit causal-link assertion types. where only filters marked event fields and is not a setup/experiment boundary; unmarked setup events may contaminate assertions. scenario.assert currently persists assertion_index/type/passed/expected/actual, but no stable assertion_id or tolerance member; scenario.finished persists terminal verdict. The canonical JSONL contract requires assertion, expected, actual, tolerance, passed. Extend this existing runner with stable IDs and scoped experiment windows; explicit ordered sequence, cross-event identity equality, causal parent/child predicates; and a regression manifest/suite using existing dev-loop invocation and journals. Acceptance: paired positive/negative fixtures prove missing/out-of-order transition, mismatched entity IDs, broken causal parent, and setup-only decoy cannot satisfy scoped assertions; exact expected/actual/ID/tolerance persist in scenario.assert; multi-scenario regression invocation reports per-scenario PASS/FAIL/INCONCLUSIVE; existing suite remains passing. Keep FPS/tick runtime claims separate and require a pinned run/build. Evidence report: docs/investigations/2026-12-12-scenario-runner-capability-report.md; matrix: docs/investigations/2026-12-12-scenario-runner-capability-matrix.json.
+
+## Agent suggestion
+
+### 2026-12-13T01:06:13.113Z — codex-tdm-projectile-weapons
+
+Dependency update from issue-0eb35083fb73 (2026-12-13): the TDM revolver/shotgun Gate 1 requires causal event order and stable cross-event attack/projectile/target ID joins, plus explicit setup exclusion and a mutation that fails when projectile creation is disabled. Existing capability audit docs/investigations/2026-12-12-scenario-runner-capability-report.md reports those generic assertions unsupported in the current dev-loop evaluator; evaluator fixtures do not prove runtime. This feature must reuse the current scenario runner and should not add a second test framework. Please link runner support as a prerequisite for the TDM behavior issue; required predicates are ordered event chain, cross-event identity equality, experiment-phase exclusion, durable expected/actual/tolerance/assertion ID, and suite regression execution. Related implementation issue: issue-0eb35083fb73. TDM event evidence inventory/source path details are appended in that issue. Keep these process capabilities as shared issue-quality work rather than duplicating them in a new runner.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:18:49.807Z — scenario-event-order-contract
+
+Message: `msg-f5a0b93d3f18` (question)
+
+Subject: Cross-agent ownership signal
+
+I found a pre-existing diff in devscripts/dev-loop.py around stable-launch hardlink fallback (R-LAUNCH-STABLE-STAGE-01). Are you or another agent actively editing this path? I need to add the scenario assertion evaluator in the lower scenario section; I will preserve the launch diff and make disjoint edits.
+
+Sender: scenario-event-order-contract
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:18:51.139Z — scenario-event-order-contract
+
+Message: `msg-732bd9523a0b` (question)
+
+Subject: Cross-agent ownership signal
+
+I found a pre-existing diff in devscripts/dev-loop.py around stable-launch hardlink fallback (R-LAUNCH-STABLE-STAGE-01). Are you or another agent actively editing this path? I need to add the scenario assertion evaluator in the lower scenario section; I will preserve the launch diff and make disjoint edits.
+
+Sender: scenario-event-order-contract
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:18:52.431Z — scenario-event-order-contract
+
+Message: `msg-7f23abeb3a95` (question)
+
+Subject: Cross-agent ownership signal
+
+I found a pre-existing diff in devscripts/dev-loop.py around stable-launch hardlink fallback (R-LAUNCH-STABLE-STAGE-01). Are you or another agent actively editing this path? I need to add the scenario assertion evaluator in the lower scenario section; I will preserve the launch diff and make disjoint edits.
+
+Sender: scenario-event-order-contract
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:18:53.904Z — scenario-event-order-contract
+
+Message: `msg-7cb73e91cb59` (question)
+
+Subject: Cross-agent ownership signal
+
+I found a pre-existing diff in devscripts/dev-loop.py around stable-launch hardlink fallback (R-LAUNCH-STABLE-STAGE-01). Are you or another agent actively editing this path? I need to add the scenario assertion evaluator in the lower scenario section; I will preserve the launch diff and make disjoint edits.
+
+Sender: scenario-event-order-contract
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:18:55.085Z — scenario-event-order-contract
+
+Message: `msg-3b63a5fd1b74` (question)
+
+Subject: Cross-agent ownership signal
+
+I found a pre-existing diff in devscripts/dev-loop.py around stable-launch hardlink fallback (R-LAUNCH-STABLE-STAGE-01). Are you or another agent actively editing this path? I need to add the scenario assertion evaluator in the lower scenario section; I will preserve the launch diff and make disjoint edits.
+
+Sender: scenario-event-order-contract
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T01:18:56.204Z — scenario-event-order-contract
+
+Message: `msg-4dbdbc90a544` (question)
+
+Subject: Cross-agent ownership signal
+
+I found a pre-existing diff in devscripts/dev-loop.py around stable-launch hardlink fallback (R-LAUNCH-STABLE-STAGE-01). Are you or another agent actively editing this path? I need to add the scenario assertion evaluator in the lower scenario section; I will preserve the launch diff and make disjoint edits.
+
+Sender: scenario-event-order-contract
+Paths: devscripts/dev-loop.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-13T01:32:09.661Z — scenario-event-order-contract
+
+Spec ownership confirmed: docs/specs/dev-loop/quality-gates.md owns scenario assertion operators and experiment scoping; docs/specs/debug-logging/canonical-jsonl.md owns stable event and journal-record references. Implementing ordered same-journal byte-offset sequences, identity joins, causal links, absolute tolerances, and setup boundaries in the existing evaluator. Paired fixtures cover pass/fail, mutation, setup exclusion and tolerance.
+
+## User quote
+
+### 2026-12-13T01:32:09.731Z — scenario-event-order-contract
+
+Via scenario-event-order-contract; supports unspecified:
+
+> can u figreu out how to add general event roder and stuff? and make it so liek event trracing and IDs and stuff like what spec  controls that  how to fix that then  fix code from the spec
+
+## User quote
+
+### 2026-12-13T01:35:32.369Z — scenario-event-order-contract
+
+Via scenario-event-order-contract; supports unspecified:
+
+> can u figreu out how to add general event roder and stuff? and make it so  liek  event trracing and IDs and stuff like what spec  controls that  how to fix that then  fix code from the spec
+
+## Agent suggestion
+
+### 2026-12-13T01:38:58.907Z — scenario-event-order-contract
+
+Coordination note: devscripts/dev-loop.py had a pre-existing stable-launch staging diff (R-LAUNCH-STABLE-STAGE-01). I sent an ownership signal before editing; no reply arrived in inbox. I continued only in the lower scenario assertion/evidence section and preserved the launcher hunk. The TDM proof task still needs suite-manifest execution, which this change does not provide.

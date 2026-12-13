@@ -66,14 +66,14 @@
       0.0
     ],
     "fog_density": 0.07999997586011887,
-    "fog_density_mode": true,
-    "fog_enabled": true,
+    "fog_density_mode": false,
+    "fog_enabled": false,
     "fog_end_m": 130.0,
     "fog_start_m": 10.0,
     "night_intensity": 0.25,
     "present": true,
     "rain_enabled": false,
-    "skybox_enabled": true,
+    "skybox_enabled": false,
     "skybox_folder": "blue",
     "start_hour": 12.0
   },

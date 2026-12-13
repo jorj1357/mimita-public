@@ -37,6 +37,10 @@ mimita.ui = mimita.ui or {}
 function mimita.ui.notify(text) end
 mimita.sound = mimita.sound or {}
 function mimita.sound.play(name, volume?) end
+mimita.game = mimita.game or {}
+function mimita.game.round() end
+mimita.game = mimita.game or {}
+function mimita.game.on_round_phase(fn) end
 function mimita.on_tick(fn) end
 function mimita.on_interact(fn) end
 function mimita.on_attack(fn) end

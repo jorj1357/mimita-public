@@ -99,6 +99,60 @@ edit. The shape is `recon` → `evidence` → `plan`; the full contract is
   begins at the packet's smallest next check. Do not redo the packet's observed
   work; extend it with dated evidence if reality changed.
 
+## Two gates and issue postmortem
+
+For behavior work, keep intent/proof design, implementation proof, human
+acceptance, and the retrospective as separate recorded stages. This is a work
+process over the existing issue and proof records; it does not create another
+issue database or replace the existing issue state machine.
+
+1. **Intent** — write what the user wants in observable terms. The assistant
+   may draft from the request and existing project direction; ask the user only
+   when a decision would materially change scope or behavior.
+2. **Behavior sketch** — translate the intent into game/code concepts. For
+   script-authored behavior, record which rules belong in Luau and which
+   primitives remain native-engine responsibilities.
+3. **Capability inventory** — inspect the current repository HEAD, routed specs,
+   source, configuration, events, tests, and existing run evidence. Label each
+   capability present, partial, absent, or unverified. This is investigation,
+   not an agent implementation assignment.
+4. **Proof design (hold point)** — before code changes, define each requirement's
+   good and bad runtime events, exact expected/actual fields and units, causal
+   ordering and identity links, setup exclusion, independent observation,
+   positive/negative controls, mutation, linked regressions, and performance
+   measurements. Reuse existing scenario runners and event owners. Record
+   missing observability as a prerequisite instead of pretending the oracle is
+   strong. ChatGPT may propose this matrix; the implementation agent must
+   inspect the repository and challenge unsupported assumptions before coding.
+5. **Change plan** — list each source/config/spec path and owner, the relevant
+   functions, current behavior, intended behavior, deletions/additions, and
+   rollback. The plan belongs in the issue or its linked spec, not only chat.
+6. **Implementation** — an agent reads and writes code against the accepted
+   contract. Preserve unrelated working-tree edits.
+7. **Gate 1: automated and runtime proof** — the implementation agent records
+   build and pinned-run identities separately; demonstrates expected and actual
+   values, event presence/absence/order, linked regression results, and a
+   deliberate mutation that makes the relevant assertion fail before restoring
+   the implementation and showing it pass. Performance is measured throughout
+   the work and checked against the relevant budgets. A green build or synthetic
+   fixture alone is not runtime proof. Missing proof keeps the gate open.
+8. **Gate 2: human acceptance** — after Gate 1, the human observes the exact
+   pinned behavior and records accepted/rejected plus any missed detail. A
+   Gate 1 miss is an oracle/coverage gap: improve the proof and repeat Gate 1.
+   A Gate 2 miss is a product/feel gap: record the observation, update the
+   contract or expose supported JSON/Luau tuning, and repeat the affected gates.
+   These diagnoses are hypotheses until the issue evidence supports them.
+9. **Done and retrospective** — only after required gates pass, append the UTC
+   ISO 8601 completion time and a postmortem to the issue: friction, difficult
+   steps, failed approaches, lessons, what to change next time, and measured
+   idea-to-Gate-1/Gate-2 elapsed time. Use the existing issue timeline/time
+   ledger and append-only discussion. Keep the earlier attempts intact.
+
+The desired “99.99999% implemented” standard means unusually strong evidence,
+not a statistical confidence claim. Report exactly which requirements were
+proven, which were human-accepted, and what remains unknown; do not convert a
+passing test suite into a numerical probability without a calibrated model.
+
 ## Aging and time review
 
 `issue report --aged` lists open issues oldest first and marks an issue `stale`

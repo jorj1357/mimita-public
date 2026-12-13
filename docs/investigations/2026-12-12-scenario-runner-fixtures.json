@@ -1,0 +1,499 @@
+{
+  "schema_version": 1,
+  "commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+  "build_identity": "source-only fixture; no EXE/game-DLL build or live runtime used",
+  "run_id": null,
+  "evidence_kind": "synthetic direct evaluation of devscripts/dev-loop.py::_evaluate_assertions; not runtime proof",
+  "evidence_location": "docs/investigations/2026-12-12-scenario-runner-fixtures.json",
+  "fixtures": [
+    {
+      "assertion_id": "A001",
+      "capability": "event presence",
+      "syntax": {
+        "type": "event_present",
+        "event": "fixture.spawn"
+      },
+      "expected_value": {
+        "type": "event_present",
+        "event": "fixture.spawn"
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "count": 1
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "count": 0
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A002",
+      "capability": "event absence",
+      "syntax": {
+        "type": "event_absent",
+        "event": "fixture.error"
+      },
+      "expected_value": {
+        "type": "event_absent",
+        "event": "fixture.error"
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "count": 0
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "count": 1
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A003",
+      "capability": "exact field equality",
+      "syntax": {
+        "type": "event_field_equals",
+        "event": "fixture.spawn",
+        "field": "actor_id",
+        "equals": 42
+      },
+      "expected_value": {
+        "type": "event_field_equals",
+        "event": "fixture.spawn",
+        "field": "actor_id",
+        "equals": 42
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "value": 42
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "value": 41
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A004",
+      "capability": "numeric lower bound",
+      "syntax": {
+        "type": "event_field_all_at_least",
+        "event": "fixture.rate",
+        "field": "hz",
+        "value": 60
+      },
+      "expected_value": {
+        "type": "event_field_all_at_least",
+        "event": "fixture.rate",
+        "field": "hz",
+        "value": 60
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "mode": "all",
+          "bound": "least",
+          "samples": 1,
+          "min": 60.0,
+          "max": 60.0,
+          "values": [
+            60.0
+          ],
+          "first_failure": null,
+          "value": 60.0
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "mode": "all",
+          "bound": "least",
+          "samples": 1,
+          "min": 59.9,
+          "max": 59.9,
+          "values": [
+            59.9
+          ],
+          "first_failure": {
+            "value": 59.9,
+            "tick": null,
+            "wall_time": null,
+            "journal_ref": null
+          },
+          "value": 60.0
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A005",
+      "capability": "numeric tolerance by inclusive interval",
+      "syntax": {
+        "type": "event_field_all_between",
+        "event": "fixture.measurement",
+        "field": "error_m",
+        "minimum": 0.999,
+        "maximum": 1.001
+      },
+      "expected_value": {
+        "type": "event_field_all_between",
+        "event": "fixture.measurement",
+        "field": "error_m",
+        "minimum": 0.999,
+        "maximum": 1.001
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 1,
+          "min": 1.0004,
+          "max": 1.0004,
+          "values": [
+            1.0004
+          ],
+          "first_failure": null,
+          "minimum": 0.999,
+          "maximum": 1.001
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 1,
+          "min": 1.002,
+          "max": 1.002,
+          "values": [
+            1.002
+          ],
+          "first_failure": {
+            "value": 1.002,
+            "tick": null,
+            "wall_time": null,
+            "journal_ref": null
+          },
+          "minimum": 0.999,
+          "maximum": 1.001
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A006+A007",
+      "capability": "exact event count via paired minimum and maximum assertions",
+      "syntax": [
+        {
+          "type": "event_count_at_least",
+          "event": "fixture.hit",
+          "minimum": 2
+        },
+        {
+          "type": "event_count_at_most",
+          "event": "fixture.hit",
+          "maximum": 2
+        }
+      ],
+      "expected_value": 2,
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": [
+          {
+            "type": "event_count_at_least",
+            "passed": true,
+            "expected": {
+              "type": "event_count_at_least",
+              "event": "fixture.hit",
+              "minimum": 2
+            },
+            "actual": {
+              "count": 2,
+              "minimum": 2
+            }
+          },
+          {
+            "type": "event_count_at_most",
+            "passed": true,
+            "expected": {
+              "type": "event_count_at_most",
+              "event": "fixture.hit",
+              "maximum": 2
+            },
+            "actual": {
+              "count": 2,
+              "maximum": 2
+            }
+          }
+        ]
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": [
+          {
+            "type": "event_count_at_least",
+            "passed": true,
+            "expected": {
+              "type": "event_count_at_least",
+              "event": "fixture.hit",
+              "minimum": 2
+            },
+            "actual": {
+              "count": 3,
+              "minimum": 2
+            }
+          },
+          {
+            "type": "event_count_at_most",
+            "passed": false,
+            "expected": {
+              "type": "event_count_at_most",
+              "event": "fixture.hit",
+              "maximum": 2
+            },
+            "actual": {
+              "count": 3,
+              "maximum": 2
+            }
+          }
+        ]
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A008",
+      "capability": "setup-event scoping using where marker",
+      "syntax": {
+        "type": "event_count_at_least",
+        "event": "fixture.damage",
+        "minimum": 1,
+        "where": {
+          "experiment_id": "E1"
+        }
+      },
+      "expected_value": {
+        "type": "event_count_at_least",
+        "event": "fixture.damage",
+        "minimum": 1,
+        "where": {
+          "experiment_id": "E1"
+        }
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "count": 1,
+          "minimum": 1
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "count": 0,
+          "minimum": 1
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A009",
+      "capability": "specialized independent server/client map-state agreement",
+      "syntax": {
+        "type": "map_ids_agree"
+      },
+      "expected_value": {
+        "type": "map_ids_agree"
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "server_map": "maps/arena.glb",
+          "client_required": "arena",
+          "client_loaded": "maps/arena.glb"
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "server_map": "maps/arena.glb",
+          "client_required": "arena",
+          "client_loaded": "maps/other.glb"
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A010",
+      "capability": "client FPS numeric predicate over measurement event",
+      "syntax": {
+        "type": "event_field_all_between",
+        "event": "performance.benchmark.summary",
+        "field": "min_fps",
+        "minimum": 235,
+        "maximum": 240
+      },
+      "expected_value": {
+        "type": "event_field_all_between",
+        "event": "performance.benchmark.summary",
+        "field": "min_fps",
+        "minimum": 235,
+        "maximum": 240
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 1,
+          "min": 239.2,
+          "max": 239.2,
+          "values": [
+            239.2
+          ],
+          "first_failure": null,
+          "minimum": 235.0,
+          "maximum": 240.0
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 1,
+          "min": 232.0,
+          "max": 232.0,
+          "values": [
+            232.0
+          ],
+          "first_failure": {
+            "value": 232.0,
+            "tick": null,
+            "wall_time": null,
+            "journal_ref": null
+          },
+          "minimum": 235.0,
+          "maximum": 240.0
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    },
+    {
+      "assertion_id": "A011",
+      "capability": "server tick-rate numeric predicate over measurement event",
+      "syntax": {
+        "type": "event_field_all_between",
+        "event": "server.tick.rate",
+        "field": "actual_hz",
+        "minimum": 59.9,
+        "maximum": 60.1
+      },
+      "expected_value": {
+        "type": "event_field_all_between",
+        "event": "server.tick.rate",
+        "field": "actual_hz",
+        "minimum": 59.9,
+        "maximum": 60.1
+      },
+      "passing_fixture": {
+        "expected_result": "PASS",
+        "actual_result": "PASS",
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 1,
+          "min": 60.0,
+          "max": 60.0,
+          "values": [
+            60.0
+          ],
+          "first_failure": null,
+          "minimum": 59.9,
+          "maximum": 60.1
+        }
+      },
+      "failing_fixture": {
+        "expected_result": "FAIL",
+        "actual_result": "FAIL",
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 1,
+          "min": 58.0,
+          "max": 58.0,
+          "values": [
+            58.0
+          ],
+          "first_failure": {
+            "value": 58.0,
+            "tick": null,
+            "wall_time": null,
+            "journal_ref": null
+          },
+          "minimum": 59.9,
+          "maximum": 60.1
+        }
+      },
+      "expected_pass_correct": true,
+      "expected_fail_correct": true
+    }
+  ],
+  "unsupported_probes": [
+    {
+      "assertion_id": "U001",
+      "capability": "event_ordered",
+      "result": "REJECTED: runner_capability_unsupported: assertion 0 has unknown type 'event_ordered'"
+    },
+    {
+      "assertion_id": "U002",
+      "capability": "cross_event_field_equals",
+      "result": "REJECTED: runner_capability_unsupported: assertion 0 has unknown type 'cross_event_field_equals'"
+    },
+    {
+      "assertion_id": "U003",
+      "capability": "causal_relationship",
+      "result": "REJECTED: runner_capability_unsupported: assertion 0 has unknown type 'causal_relationship'"
+    }
+  ],
+  "all_expected_results_correct": true
+}

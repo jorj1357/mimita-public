@@ -74,6 +74,7 @@ Every failure has one code:
 no_artifact
 artifact_invalid
 artifact_stale
+stable_launch_path_failed
 launch_config_invalid
 firewall_blocked
 server_spawn_failed
@@ -112,6 +113,56 @@ show that newer source/build is pending. Do not silently wait for a build.
 If no valid artifact exists, show that result and start the explicit build path.
 Build, launch, and test stages remain separate.
 
+### R-LAUNCH-STABLE-STAGE-01 - Keep stable launch staging byte-identical
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Immutable published artifact to stable launch path | dev-loop; `devscripts/dev-loop.py` and `devscripts/dev_loop/launch_report.py` | - | 2026-12-12 |
+
+The launch pipeline first stages the selected published executable and runtime
+DLLs under `.dev`, then activates the stable path used by the existing firewall
+policy. It must not change the selected artifact or weaken that policy. Create
+hardlinks where Windows permits them. If creating a hardlink fails with Windows
+`ERROR_ACCESS_DENIED` (error 5), copy only the affected file into the private
+stage directory and verify byte equality before activation. Other errors remain
+failures. The staged executable must pass the existing executable identity
+check and match the selected artifact SHA-256. The runtime DLLs must remain
+byte-identical to the same published artifact.
+
+**Evidence contract**
+
+- Good: `dev-loop.launch.stage` reports `stable_launch_stage/succeeded`, the
+  selected artifact identity, `staging_strategy` (`hardlink` or
+  `verified_copy_fallback`), and the staged executable SHA-256. A copy fallback
+  reports its file names and total copied bytes.
+- Bad: an access-denied hardlink failure aborts before attempting the verified
+  copy; any staged byte differs from its source; or a failed stage leaves the
+  launch report marked `running` after the request returns.
+- Accuracy: staged executable SHA-256 equals the selected artifact SHA-256;
+  copied files compare byte-for-byte; reported fallback bytes equal the sum of
+  the copied source file sizes.
+- Falsifier: a successful stage has a different artifact hash, a runtime DLL
+  differs from its published source, or a failed stage has no terminal report
+  with `failure_stage=stable_launch_stage` and
+  `failure_code=stable_launch_path_failed`.
+
+**Failure path:** If a copy or verification fails, keep the published artifact
+and existing stable launch path intact, report the exact failure, finalize the
+launch report as failed, and do not start a client with a partial bundle.
+
+## Dashboard pre-launch control failures
+
+A button press is a dashboard control action before it is a game launch. The
+dashboard's own session journal records the action ID and each transport/daemon
+transition. If the authenticated RPC fails or the daemon is unavailable before
+`request_accepted`, report `dashboard.control.failed` with the control layer,
+daemon PID, elapsed acknowledgement time, and exact error. Do not label this as
+`client_spawn_failed`, infer an executable failure, or fabricate a launch
+report. If the daemon received the request, its `dev-loop.control` record and
+the dashboard journal share `dashboard_action_id`; later launch stages match
+through the returned request ID. Preserve the absence of a launch report as
+explicit evidence when failure preceded launch admission.
+
 ## Launch doctor
 
 A rotating launch-doctor role may:
@@ -139,6 +190,8 @@ state, and next probe.
 
 - Every launch has a complete stage timeline.
 - Every failure has a code and first failed stage.
+- Stable bundle staging records its strategy and verifies copied bytes; a failed
+  stage ends with `stable_launch_path_failed` and a terminal launch report.
 - An AI can diagnose without human-provided logs.
 - A pending build does not block the last stable launch.
 - A failed launch creates/updates one issue per signature.
@@ -162,6 +215,26 @@ game startup failures. The executable form is
 check passes); the manual steps remain for the visual and interactive part.
 
 ## Decision log
+
+- 2026-12-12 — Preserve the stable firewall path while falling back from a
+  denied Windows hardlink to a byte-verified copy, and finalize the launch report
+  when stable staging fails. Rationale: the observed launch selected a valid
+  published artifact and passed the firewall preflight, then stopped at
+  `os.link` with WinError 5 before any client started. Falsifiable check: a new
+  GUI launch reports the staging strategy, launches the same artifact after a
+  verified copy fallback, and emits successful client/server runtime evidence;
+  a failed fallback ends with a terminal `stable_launch_path_failed` report.
+  Context: issue `issue-a5ca672b6628`.
+
+- 2026-12-12 — Separate dashboard-to-daemon acknowledgement failures from
+  failures inside the executable launch pipeline. Preserve pre-admission
+  failures in the dashboard session journal; correlate admitted launches to
+  the existing launch timeline. Rationale: the latest dashboard showed
+  “client not started” while the daemon liveness/control path was unhealthy,
+  and no fresh launch report existed. Falsifiable check: a control-RPC fault
+  records a dashboard terminal failure and creates no fake launch stage; a
+  healthy launch correlates to `request_accepted` and a terminal launch stage.
+  Context: `ctx-df5089b36ef5`; issue `issue-a5ca672b6628`.
 
 - 2026-12-06 — Add one dashboard launch check after every GUI test that
   exercises MiMITA. A user-visible launch failed while the dashboard's daemon

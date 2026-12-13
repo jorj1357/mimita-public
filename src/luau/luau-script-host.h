@@ -26,6 +26,23 @@ struct ServerTickContext
     std::uint32_t tick = 0;
 };
 
+// Authoritative round lifecycle context. The native gamemode owns when a phase
+// starts; scripts read it and register one callback per transition.
+struct RoundPhaseContext
+{
+    std::string phase;          // intermission | countdown | active | results
+    std::uint32_t round = 0;    // per-server disaster/round number
+    std::string disasterId;     // selected disaster id, empty when none
+    std::uint64_t tick = 0;     // native transition tick
+    std::uint32_t durationTicks = 0;
+    std::uint64_t seed = 0;
+};
+
+// Queue one native phase transition for the next server script phase. A phase
+// is delivered at most once per round; the latest context stays readable via
+// mimita.game.round().
+void notifyRoundPhase(const RoundPhaseContext& phase);
+
 // Runs the server script phase. Call once per authoritative tick after the
 // gameplay owners have produced their state and before replication.
 void serverTick(const ServerTickContext& context);

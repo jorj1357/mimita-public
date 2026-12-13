@@ -13,6 +13,76 @@ or a second owner for dev-loop state. In-game presentation remains governed by
 `docs/specs/gui/guiv2.md`; the dev-loop daemon and its lifetime remain governed
 by `docs/specs/dev-loop/dev-loop.md`.
 
+### R-DASHBOARD-FONT-01 - Use MingLiU when Tk exposes it
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Dashboard typography | `devscripts/dev_loop/gui.py` | - | 2026-12-12 |
+
+The dashboard may privately register the configured MingLiU font file. After
+creating the Tk root, it checks Tk's available font families. If `MingLiU` is
+available, it uses that family even when private registration returned no new
+font resource. It uses `Courier New` only when Tk does not expose MingLiU. The
+`dashboard.session.started` record includes the actual selected `font_family`.
+
+**Evidence contract**
+
+- Good: `dashboard.session.started` reports `font_family=MingLiU` when Tk's
+  family list contains MingLiU; a fresh dashboard screenshot visibly uses that
+  face.
+- Bad: the session reports `Courier New` while MingLiU is available, or the
+  screenshot is taken from a dashboard process started before the current GUI
+  source.
+- Accuracy: the selected family exactly matches the available family name;
+  one fresh session start produces one matching event.
+- Falsifier: Tk lists MingLiU but the fresh dashboard event or its rendered
+  text uses another family.
+
+### R-DASHBOARD-CONTROL-EVIDENCE-01 - Dashboard controls remain traceable
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Tk dashboard control actions | dev-loop; `devscripts/dev_loop/gui.py`, `devscripts/dev-loop.py` | - | 2026-12-12 |
+
+Before a control enters the local FIFO, the dashboard assigns a unique
+`dashboard_action_id` and appends `dashboard.control.requested`. It records
+`dashboard.control.sent` before the authenticated daemon call, then records
+`dashboard.control.acknowledged` with the transport result and daemon request
+ID when returned. A launch then has exactly one terminal
+`dashboard.control.completed` or `dashboard.control.failed` record correlated
+by action ID, request ID, launch ID, run ID, and report path when those values
+exist. Non-launch actions retain their daemon-side `dev-loop.control` result,
+correlated by the same action ID. A daemon-side `dev-loop.control` record carries
+the action ID whenever it received the request. Acceptance/queueing is not
+launch completion.
+
+The dashboard prints each control record as JSONL to its attached console and
+appends the same record to its session journal:
+`.dev/dashboard-sessions/<dashboard-session-id>/events.jsonl`. The journal
+contains session start/end and control lifecycle records, not periodic refresh
+telemetry. The dashboard prints the journal path at startup. Journals are
+append-only and survive dashboard exit. If persistence fails, the dashboard
+shows the failure and keeps printing diagnostics to the console; it never
+claims the failed record was persisted.
+
+Good events: `dashboard.control.requested`, `dashboard.control.sent`,
+`dashboard.control.acknowledged`, and exactly one terminal event per admitted
+launch.
+Bad events: an accepted action without an acknowledgement, an admitted launch
+without exactly one terminal outcome, a
+terminal launch claim without a matching `dev-loop.launch.stage` result, or an
+unreported journal write failure. Accuracy: every action ID is unique within
+the checkout and appears in both the dashboard record and daemon control
+record whenever the daemon received the request. Falsifier: a dashboard click
+cannot be correlated across its press, RPC outcome, launch stage, and saved
+report, or a control event disappears without an explicit persistence error.
+
+Numbers: existing `dashboard_event_queue_capacity`.
+
+Failure path: an RPC timeout or daemon rejection is a dashboard control
+failure, not a client-start failure. Preserve its action ID, daemon PID,
+transport result, and the absence of a launch report as evidence.
+
 ### R-DASHBOARD-CPU-01 - Natural resource target and bounded dashboard queues
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
@@ -293,6 +363,19 @@ python devscripts/dev-loop.py --ensure-dashboard
   primary work area.
 
 ### Decision log
+
+- 2026-12-12 — Give each dashboard control action a durable, session-scoped
+  JSONL trail and print the same control records to the attached terminal.
+  Carry one action ID into the daemon journal so a button press can be traced
+  even when launch never reaches `request_accepted`. Keep these control records
+  out of the game run journal until the dev-loop accepts the action; retain the
+  canonical launch stages for launch behavior. Rationale: the user wants to
+  press a dashboard button and see the exact first failing step, then preserve
+  it for later issue work. Falsifiable check: one healthy launch and one
+  safely induced daemon/RPC failure each produce ordered requested/sent/
+  acknowledged/terminal records, and a matching daemon record only when the
+  daemon received the request. Context: `ctx-df5089b36ef5`; issue
+  `issue-a5ca672b6628`.
 
 - 2026-12-10 — Use adaptive idle cadence: 5-second UI refresh and 15-second
   status/process polling while idle; return to 1-second UI and 2-second
@@ -722,6 +805,9 @@ launch path; discovery itself does not adopt or relabel an external process.
   next activation or bounded wait.
 - A missing coordination brain shows an unavailable state while build and
   process controls remain usable.
+- Every fresh dashboard session reports its selected font family. When Tk lists
+  MingLiU, the dashboard uses it rather than falling back because private font
+  registration returned zero.
 
 
 ## Single dashboard and explicit terminal relaunch (2026-11-15)
@@ -737,3 +823,13 @@ launch path; discovery itself does not adopt or relabel an external process.
   coordinator dashboard is present and reuse it.
 - Acceptance: repeated `python devscripts/dev-loop.py --command ...` calls leave
   exactly one dashboard and no additional Python/Terminal windows.
+
+## Decision log
+
+- 2026-12-12 — Select MingLiU from Tk's available family list after creating
+  the root window, even when `AddFontResourceExW` returns zero. Rationale: the
+  configured font file exists, but Windows already exposes MingLiU to Tk and
+  the private registration call returns zero; the current conditional therefore
+  incorrectly selects Courier New. Falsifiable check: a fresh dashboard
+  session reports `font_family=MingLiU` and the visible window renders the
+  dashboard text in that face. Context: issue `issue-6772ff949164`.

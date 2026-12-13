@@ -1,0 +1,2097 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-12-12",
+  "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+  "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+  "classification_vocabulary": [
+    "IMPLEMENTATION_EXISTS",
+    "IMPLEMENTATION_PARTIAL",
+    "IMPLEMENTATION_MISSING",
+    "EVENT_EXISTS",
+    "EVENT_PARTIAL",
+    "EVENT_MISSING",
+    "ASSERTION_EXISTS",
+    "ASSERTION_MISSING",
+    "REGRESSION_EXISTS",
+    "REGRESSION_MISSING",
+    "VERIFIED_PASS",
+    "VERIFIED_FAIL",
+    "UNTESTED",
+    "UNKNOWN"
+  ],
+  "profiles": {
+    "STD": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/game/main-menu-command-module.cpp (menu dispatch; exact symbol lines not fully traced)",
+        "src/mapeditor/map-editor-projects.cpp:231-358, 542-607 (open/create/project commands and creation event)",
+        "src/worldproject/world-project-store.cpp:650-669 (createFromMap)"
+      ],
+      "functions": [
+        "Main-menu routing and world-project create/open owners (see source refs; exact function spans need focused follow-up)."
+      ],
+      "path": "input dispatch \u2192 main menu route \u2192 project form/create store \u2192 project/world open. Exact call chain was not fully line-traced in this pass.",
+      "events": "No producer mapped to the proposed `menu.visible`, `creator.categories.observed`, `project.form.opened`, `project.created`, or `world.opened` names was confirmed.",
+      "journal": "No qualifying Survive-the-Disasters creator flow run found. Current run manifests are unrelated; see report.",
+      "scenario": "No requirement-specific STD scenario located.",
+      "commands": [
+        "python devscripts/dev-loop.py --scenario-explain --scenario-file <scenario.json> (when an applicable scenario exists)"
+      ],
+      "historical": "No historical result mapped to these exact contracts.",
+      "missing": "Per-action owner tracing, exact state observations, negative controls and visual/input assertions remain unverified.",
+      "recommend": "Reuse existing menu, world-project and scenario owners; first map the current flows and build a bounded UI scenario before implementation."
+    },
+    "EDIT": {
+      "implementation": "UNKNOWN",
+      "event": "EVENT_MISSING",
+      "refs": [
+        "src/luau/luau-code-editor.cpp:52-58 (editor event helper), 98-149 (undo snapshot and insertion), 212-268 (run/undo/redo), 323+ (openProjectDocument), 461+ (handleKey)"
+      ],
+      "functions": [
+        "No complete focused editor-function map was captured."
+      ],
+      "path": "Specification requires actual dispatched input \u2192 focused widget \u2192 buffer/selection/caret/undo state; not traced end-to-end.",
+      "events": "No matching editor buffer/selection/clipboard/undo/save-reopen event producer was confirmed.",
+      "journal": "No editor-input contract run found.",
+      "scenario": "No EDIT-01..11 scenario found.",
+      "commands": [
+        "No matching executable regression command identified."
+      ],
+      "historical": "No matching historical result located.",
+      "missing": "Capability-level status remains UNKNOWN pending complete search of all editor owners; direct assertions and journals for exact contracts are absent from searched scenarios.",
+      "recommend": "Trace shared input router and each editor consumer first; retain UNKNOWN until a focus/input path is proven or disproven."
+    },
+    "MAP": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/mapeditor/map-editor-projects.cpp:231-358, 395-408 (open/create/activate)",
+        "src/mapeditor/world-edit-commands.cpp (world edit command owner; function-specific path requires follow-up)",
+        "src/worldproject/world-project-store.cpp:650-669 (createFromMap)"
+      ],
+      "functions": [
+        "Map editor/project and world edit owners; no complete function signatures collected."
+      ],
+      "path": "editor action \u2192 map/world edit commands \u2192 authoritative map/entity/config state; exact per-action call paths not line-traced in this pass.",
+      "events": "Generic entity/transform/collision diagnostics exist, but no complete event mapping for MAP-01..07 was verified.",
+      "journal": "No MAP contract scenario run inspected.",
+      "scenario": "No scenario matching MAP-01..07 located.",
+      "commands": [
+        "No focused MAP scenario command identified."
+      ],
+      "historical": "No MAP-01..07 historical result located.",
+      "missing": "Exact entity-count/ID consistency, collider/render agreement, undo, save/reload and anchor/weld assertions remain unmapped.",
+      "recommend": "Reuse map editor, entity, collision and save owners; map existing events before adding instrumentation."
+    },
+    "LUA": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/luau/luau-script-host.cpp:3521-3707 (reloadRuntime/pollRuntime)",
+        "src/luau/luau-script-host.cpp:4116-4133 (runRuntime and luau.script.started)",
+        "src/luau/luau-script-host.cpp:4359, 4412 (server/client runtime poll callsites)"
+      ],
+      "functions": [
+        "Luau script host lifecycle, runtime polling and code-editor owners; exact signatures are in the referenced sources."
+      ],
+      "path": "project/script discovery and edits \u2192 source persistence/hash/validation \u2192 runtime reload/activation \u2192 server callbacks/capabilities; current pass confirms subsystems but not each specified transition.",
+      "events": "Generic Luau/runtime diagnostics exist. No event family proving all stable ID, requested-child-only start, task cancellation, error rollback, authorization, budgets and unload contracts was confirmed.",
+      "journal": "No LUA contract journal located.",
+      "scenario": "Existing nearby scenarios: `devscripts/scenarios/luau_sandbox_remote_project_v1.json`, `luau_sandbox_items_weapons_v1.json`, `luau_sandbox_grab_prompts_v1.json`, `luau_profile_save_load_v1.json`, `luau_rpg_capabilities_v1.json`; they are not proof of LUA-01..10.",
+      "commands": [
+        "python devscripts/dev-loop.py --scenario-explain --scenario-file devscripts/scenarios/luau_sandbox_remote_project_v1.json",
+        "python devscripts/dev-loop.py --scenario-file devscripts/scenarios/luau_sandbox_remote_project_v1.json (not executed)"
+      ],
+      "historical": "No historical results for this page's exact LUA requirements located.",
+      "missing": "Per-contract source-path proof, exact script lifecycle events, child-activation isolation, teardown of callbacks/timers, negative controls and runtime scenarios.",
+      "recommend": "Reuse the existing host/project store and scenarios; audit coverage against each LUA ID, then add only the missing assertions/events."
+    },
+    "CMD": {
+      "implementation": "IMPLEMENTATION_MISSING",
+      "event": "EVENT_MISSING",
+      "refs": [
+        "src/devtools/terminal.cpp and src/devtools/terminal-builtins.cpp (generic dispatch owners; exact currentgame symbol absent in focused search)",
+        "No currentgame implementation match in src/config/devscripts search"
+      ],
+      "functions": [
+        "Generic terminal dispatch exists; no `currentgame`/disaster catalog command owner found in `src`, `config`, or `devscripts` search."
+      ],
+      "path": "command input \u2192 generic terminal command registry/dispatch is present; the specified `currentgame` project identity, help, catalog snapshot and forced stable-ID selection path was not found.",
+      "events": "No currentgame command events/catalog snapshot producer located.",
+      "journal": "No matching currentgame journal records.",
+      "scenario": "No CMD-01..05 scenario found.",
+      "commands": [
+        "No existing command/test path; create focused scenario after implementation is authorized."
+      ],
+      "historical": "No matching historical results found.",
+      "missing": "All five specified command behaviors lack a located dispatcher/acceptance path.",
+      "recommend": "Before adding a handler, inspect generic command registry and Luau authority capability; register generic project-defined commands instead of a disaster-specific native parser."
+    },
+    "ROUND": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/gamemode/disaster-runtime.cpp:16-112 (selection/configuration/begin/duration)",
+        "src/gamemode/disaster-runtime.cpp:152-267 (disasterRuntimeSelfTest)",
+        "src/network/server-gamemode.cpp:3608-3627 (catalog load/select context), 8194 (survive.points.awarded), 12097-12100 (begin hooks), 12198 (tick), 12286 (duration), 12351 (cleanup tick)"
+      ],
+      "functions": [
+        "`disasterRoundSeed(const std::string&, uint32_t)`, `disasterSelect(const ModePack&, uint32_t, const std::string&)`, `disasterConfigure(DisasterState&, const ModePack&, uint32_t, uint32_t, const std::string&)`, `disasterBegin(DisasterState&, const std::vector<uint32_t>&, uint32_t)`, `disasterDurationElapsed(const DisasterState&, uint32_t)`, `disasterRuntimeSelfTest(std::string&)`."
+      ],
+      "path": "server mode setup \u2192 select/configure disaster from deterministic seed/counter \u2192 GO/ACTIVE/results branches in `server-gamemode.cpp` \u2192 primitive begin/tick/end and survivor reward/reset.",
+      "events": "Existing names include `survive.counter.loaded/saved`, `survive.intermission.begin`, `survive.countdown.begin`, `survive.disaster.selected/begin`, `survive.round.end`, `survive.points.awarded`, `survive.tool.unlock`, `disaster.cleanup.done`; payload examples in historic logs include round number, disaster id, actors/humans/bots, duration_ticks, points amount/total, cleanup counts. Proposed page-specific causal IDs/causes are not established.",
+      "journal": "Recent package-load records only. Historical runs 20261203_230922 and 20261204_000503 on gen 1012 documented 37 selections/35 rounds/0 immediate repeats and round completion; current 2026-12-12 live runtime manifests point to Rocket League Free Play, so they do not validate this requirement.",
+      "scenario": "`devscripts/dev-profiles/survive-core.json`, `devscripts/dev-profiles/survive-proof.json`; no dedicated ROUND-01..08 checked-in scenario.",
+      "commands": [
+        "python devscripts/dev-loop.py --profile survive-core --headless (launch/control command; not executed)",
+        "python devscripts/dev-loop.py --scenario-explain --scenario-file <future-survive-scenario.json>"
+      ],
+      "historical": "2026-12-03 changelog `docs/changelog/2026-12-03/20261203_2025-survive-core-first-playable.md`: generation 1012 long-loop and control evidence; not the new parent contract's causal/mutation standard.",
+      "missing": "Four-phase Luau-owned contract vs current native compiled lifecycle, round-by-round client agreement, joins/disconnects, duplicate lifecycle suppression, exact causal edges, negative controls, mutation checks.",
+      "recommend": "Keep generic native authority/selection and primitive hooks; reconcile intended Luau round ownership before authoring an issue or changing behavior."
+    },
+    "RJ": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/gamemode/disaster-primitives.cpp:363-477 (spawnNpc), 788-850 (begin/tick)",
+        "src/network/server-npcs.cpp (shared authoritative NPC spawn/movement owner; exact call trace per RJ requirement remains open)",
+        "config/disasters/survive/jason_fog/config.json"
+      ],
+      "functions": [
+        "`disasterPrimitivesBegin`, `disasterPrimitivesTick`, `disasterPrimitivesEnd`, `disasterPrimitivesReport`; deterministic disaster selectors listed under ROUND."
+      ],
+      "path": "selected package \u2192 spawn_npc primitive \u2192 shared NPC spawn/finalize and behavior owners \u2192 target/movement/combat/damage/death owners.",
+      "events": "Existing package/spawn/damage/contact events provide partial evidence. The exact `actor.state.observed` JSON in the specification is an example only; no corresponding actor-state event was confirmed in live records.",
+      "journal": "Historical gen 1012 log says Jason spawns and moves in run 20261203_223054; recent current journals do not correspond to this mode.",
+      "scenario": "No RJ-01..07 scenario located.",
+      "commands": [
+        "Use survive-core profile and inspect the exact server journal; no dedicated RJ scenario command exists."
+      ],
+      "historical": "Issue/changelog evidence: 20261203_223054 and 20261203_230922; reports a Jason spawn/movement and some primitive behavior, but does not prove all RJ contracts.",
+      "missing": "Preset clone/immutability, all exact loadout and aim error assertions, movement threshold, full projectile-to-damage-to-death identity chain, player/NPC combinations and per-disaster cleanup evidence.",
+      "recommend": "Reuse actor preset/NPC, projectile and shared damage owners; add a bounded real-runtime scenario with predeclared actor/projectile/target IDs and negative target control."
+    },
+    "PHY": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/gamemode/disaster-package.cpp:266-338 (package validation), 431-523 (catalog loading)",
+        "src/gamemode/disaster-primitives.cpp:134-142 (event helper), 233-362 (body spawn), 363-492 (NPC spawn), 565-742 (contact damage), 788-1005 (lifecycle/cleanup), 1040-1108 (self-test)",
+        "src/network/server-damage.cpp (shared damage owner; exact damage formula trace remains per requirement)"
+      ],
+      "functions": [
+        "`disasterPackageValidate(DisasterPackage&, std::string&)`, `disasterPrimitivesSelfTest(std::string&)`, primitive fixed-tick lifecycle/contact owners."
+      ],
+      "path": "package primitive config \u2192 validate budgets \u2192 spawn physical entity via shared physics owner \u2192 contact query \u2192 shared damage/force/cleanup.",
+      "events": "`disaster.primitive.spawn`, `disaster.contact.begin/damage/end`, `disaster.environment.apply`, `disaster.cleanup.done`, `disaster.budget.exceeded`, `disaster.tick_overrun` are implemented producers in disaster primitive code. Sample payload structures include disaster_id, tick, primitive/body/actor identity, configured values, counters and cleanup counts; exact per-event fields require source inspection before implementation tickets.",
+      "journal": "Existing recent package-load records don't exercise bodies/contact. Historical gen 1012 recorded 14 snow spheres and 21 cleanups with 300 bodies/10 NPCs/0 orphans; primitive contact events remained unobserved according to the changelog.",
+      "scenario": "`disasterPrimitivesSelfTest` exists in source but no direct caller/CLI test entry point located. No PHY-01..08 scenario file.",
+      "commands": [
+        "No callable focused test command found for disasterPrimitivesSelfTest; use real survive-core run via root dev-loop after a scenario exists."
+      ],
+      "historical": "`docs/changelog/2026-12-03/20261203_2025-survive-core-first-playable.md` and `20261203_2100-survive-disaster-primitives-runtime.md` document partial runtime evidence and contact gap.",
+      "missing": "Exact physical formula/scale, impulse, material, wall threshold, reset, grab/release, environmental force and ordered catastrophe contracts not evidenced together; no mutation/negative controls.",
+      "recommend": "Reuse existing physical entity/constraint/damage owners and event producers. Map each PHY ID to current numeric source and use bounded tests; avoid new parallel physics formulas."
+    },
+    "SHOP": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/network/server-gamemode.cpp:3775-3822 (touch-pad validation/unlock result)",
+        "src/network/server-gamemode.cpp:8194-8216 (point award/failure path)",
+        "src/gamemode/mode-points.cpp:188-258 (award/unlock ledger)",
+        "src/mapeditor/map-editor-projects.cpp (authored project interactions)"
+      ],
+      "functions": [
+        "`SurviveCounterStore::advance(uint32_t, const std::string&, std::string&)`; shop handling is in server gamemode and authored touch interaction path."
+      ],
+      "path": "authored touch pad \u2192 world interaction trigger \u2192 server validates survival points/ownership \u2192 unlock profile/ledger result \u2192 notification/client observation.",
+      "events": "Historical canonical implementation names are `survive.tool.unlock` with required/result/total; new page proposes inventory observation and per-activation outcomes. No exact SHOP events were found in current journals.",
+      "journal": "Historical run 20261204_000503 documented required=100 unlock then already_owned on repeat; no actual item equip yet per the changelog.",
+      "scenario": "No SHOP-01..04 scenario; adjacent RPG shop scenarios are not equivalent.",
+      "commands": [
+        "No direct SHOP regression command."
+      ],
+      "historical": "20261204_000503 (gen 1012) points\u2192unlock proof; item equip was deferred.",
+      "missing": "Platform/item render ownership, exact item/pad link, inventory grant/equip/use/drop, denial private feedback, repeated-trigger suppression and ownership rejection under runtime.",
+      "recommend": "Reuse touch interactions, mode points, inventory/hotbar and item owners; distinguish a lifetime unlock from granting/equipping a physical item."
+    },
+    "DATA": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/gamemode/mode-points.cpp:60-80 (identity/ledger instance), 102-223 (configure/award/unlock), 259+ (save)",
+        "src/network/server-gamemode.cpp:8194-8216 (award outcome events)",
+        "src/gamemode/survive-counter.cpp:102-177 (counter load/advance)"
+      ],
+      "functions": [
+        "Mode points ledger in `src/gamemode/mode-points.*`; survivor awards called from server round resolution."
+      ],
+      "path": "server authoritative survivor cutoff \u2192 dedupe award tuple \u2192 mode points ledger write \u2192 saved profile/state and client/result notification.",
+      "events": "Existing `survive.points.awarded` / `survive.tool.unlock` differ from proposed `mode.points.awarded` names. Historical run evidence used award_id/player/amount/total/round. No current 2026-12-12 journal record for these.",
+      "journal": "Historical gen 1012 21 awards of 100; totals increased, no duplicate/decrease. Page DATA-02 reconnect persistence specifics were not proven there.",
+      "scenario": "No DATA-01..04 scenario file.",
+      "commands": [
+        "No dedicated DATA scenario command."
+      ],
+      "historical": "`20261203_2025-survive-core-first-playable.md` documents award and counter evidence; `mode-points-ledger.md` remains draft and flags cross-server/identity decisions.",
+      "missing": "Per-player reconnect persistence, authoritative server ledger contract, failure retry, duplicate packet/reconnect controls, award identity/eligible actor matrix and profile observation.",
+      "recommend": "Reuse the single mode-points owner, do not create a parallel currency store; reconcile the proposed `mode.points.*` names to canonical `survive.*` events."
+    },
+    "ENV": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "src/gamemode/disaster-primitives.cpp:194-230 (environment packet/apply event), 933-1005 (end/cleanup)",
+        "src/gamemode/disaster-environment.cpp (client packet override; function signatures need focused line extraction)",
+        "src/network/ (environment packet schema/handler; exact handler lines need follow-up)"
+      ],
+      "functions": [
+        "`DisasterEnvironment::onPacket(const MimitaNet::DisasterEnvironmentPacket&)`, `DisasterEnvironment::update(float)`, `DisasterEnvironment::reset()`."
+      ],
+      "path": "disaster package environment config \u2192 server primitive apply/broadcast \u2192 client environment packet \u2192 render/audio environment state \u2192 cleanup restore/reset.",
+      "events": "Existing `disaster.environment.apply` and primitive cleanup events; page's ambient-color live edit, music, environment-cycle and damage-reset observations are not established.",
+      "journal": "Historical gen 1012 fog apply/clear was recorded; no current run matching Survive mode.",
+      "scenario": "No ENV-01..05 scenario file.",
+      "commands": [
+        "No direct ENV scenario command."
+      ],
+      "historical": "20261203 long loop reports fog applied and restored; other environment properties remain unverified.",
+      "missing": "ambient color live edit without native rebuild; music voice ownership; multi-client parity; next-environment prop/effect cleanup; damage persistence/reset and authorization.",
+      "recommend": "Reuse environment packet/render and audio owners; inspect damage/reset ownership and define which environment fields are authoritative before adding diagnostics."
+    },
+    "GOLD": {
+      "implementation": "IMPLEMENTATION_PARTIAL",
+      "event": "EVENT_PARTIAL",
+      "refs": [
+        "devscripts/dev-loop.py:7496 (scenario event set), 7728-7753 (scenario.assert/scenario.finished emission), 6780-6904 (performance-gate config/hook)",
+        "docs/specs/debug-logging/canonical-jsonl.md:88-105 (scenario evidence event contract)",
+        "docs/specs/dev-loop/continuous-evidence-and-regression-loop.md:99-141, 233-278 (negative controls/mutation and regression loop)"
+      ],
+      "functions": [
+        "Scenario runner emits `scenario.started`, `scenario.step`, `scenario.assert`, `scenario.finished`; dev-loop scenario assertion aggregation and optional perf gate exist."
+      ],
+      "path": "profile/pinned run \u2192 scenario action \u2192 owner state observation \u2192 scenario assertion \u2192 terminal verdict/journals; issue proof registration links verdicts to issue lifecycle.",
+      "events": "Generic scenario events exist; no integrated GOLD-01..08 scenario or page-specific causal parent ID propagation was confirmed.",
+      "journal": "Current 2026-12-12 run manifests are RL Free Play; not valid GOLD evidence. Existing package-load records belong to that unrelated run.",
+      "scenario": "No GOLD end-to-end scenario or suite found.",
+      "commands": [
+        "python devscripts/dev-loop.py --scenario-explain --scenario-file <scenario.json>",
+        "python devscripts/dev-loop.py --scenario-file <scenario.json> (requires active loop; not executed)"
+      ],
+      "historical": "Prior survive core/primitive gen-1012 runs cover slices, not full author\u2192edit\u2192multi-client\u2192publish\u2192reopen GOLD acceptance.",
+      "missing": "A complete event-correlated vertical path, mutation proof, script hot edit on same native build/session, two-client authority parity, durable save/reopen, package manifest publish/load and issue-level regression map.",
+      "recommend": "Compose existing scenario runner, canonical journals, pinned dev-loop runs, Luau and package owners into staged suites; avoid one monolithic test and keep human visual acceptance separate."
+    }
+  },
+  "requirements": [
+    {
+      "id": "STD-001",
+      "desired_behavior": "app.launch \u2192 renderer.ready \u2192 menu.visible",
+      "acceptance": "Main menu actually rendered; input enabled; no crash; exactly one active menu. Missing render or input owner fails.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-002",
+      "desired_behavior": "input.click(Create) \u2192 menu.route.changed \u2192 creator.categories.observed",
+      "acceptance": "Categories include Video, Audio, 2D, 3D, Code; no unintended game launch; visible label bounds do not overlap. Click outside target: no transition.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-003",
+      "desired_behavior": "input.click(3D) \u2192 project.form.opened \u2192 widget.state.observed",
+      "acceptance": "Project name field visible, enabled and focusable; optional description; empty template default; Create button usable. No invisible modal trapping input.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-004",
+      "desired_behavior": "text.edit \u2192 project.create.requested \u2192 project.created \u2192 world.opened",
+      "acceptance": "Unique project ID; name matches submitted value; description blank if omitted; no overwrite of unrelated project. Cancel leaves no new project.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-005",
+      "desired_behavior": "project.created \u2192 template.instantiated \u2192 world.state.observed",
+      "acceptance": "exactly one base block, one spawn point, one default actor in fresh fixture; valid collision; player spawns within proposed 0.1 m of spawn target.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-006",
+      "desired_behavior": "world.opened \u2192 simulation.running \u2192 editor.ready",
+      "acceptance": "simulation progresses; camera and object explorer usable; editing available without stopping simulation.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-007",
+      "desired_behavior": "pause.request \u2192 pause.accepted \u2192 state.snapshot A/B",
+      "acceptance": "simulation tick and authoritative transforms unchanged across observation steps; editor remains responsive; no visual oscillation. Resume advances simulation.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-008",
+      "desired_behavior": "step.request \u2192 tick.completed",
+      "acceptance": "exactly one simulation tick advances while paused; second tick does not advance without another request.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "STD-009",
+      "desired_behavior": "save.request \u2192 project.persisted \u2192 reopen \u2192 world.observed",
+      "acceptance": "stable IDs and authored state restored; no duplicate objects. Invalid save fails without destroying last valid version.",
+      "profile_ref": "STD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-01",
+      "desired_behavior": "focus \u2192 type abc \u2192 buffer.changed",
+      "acceptance": "buffer == abc; caret == 3",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-02",
+      "desired_behavior": "Ctrl+A \u2192 selection.changed",
+      "acceptance": "selection spans entire buffer; text unchanged",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-03",
+      "desired_behavior": "Ctrl+C \u2192 clipboard.written",
+      "acceptance": "clipboard == abc; buffer unchanged",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-04",
+      "desired_behavior": "Ctrl+X \u2192 clipboard.written + buffer.changed",
+      "acceptance": "clipboard == abc; buffer empty; selection collapsed",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-05",
+      "desired_behavior": "Ctrl+V \u2192 buffer.changed",
+      "acceptance": "buffer == abc; caret at end",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-06",
+      "desired_behavior": "select b \u2192 type Z",
+      "acceptance": "buffer == aZc",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-07",
+      "desired_behavior": "Backspace/Delete and arrow keys",
+      "acceptance": "expected character removed; caret and selection valid",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-08",
+      "desired_behavior": "undo \u2192 redo",
+      "acceptance": "exact prior state restored, then exact edited state",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-09",
+      "desired_behavior": "multiline paste, Unicode, newline, save/reopen",
+      "acceptance": "exact supported text round-trips; no truncation or corruption",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-10",
+      "desired_behavior": "switch focus / unfocused shortcut",
+      "acceptance": "only intended widget changes; no accidental deletion or player movement",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "EDIT-11",
+      "desired_behavior": "Escape/cancel, empty clipboard, read-only buffer",
+      "acceptance": "expected focus recovery; rejected edits do not mutate buffer",
+      "profile_ref": "EDIT",
+      "classifications": [
+        "UNKNOWN",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-01",
+      "desired_behavior": "add.block \u2192 entity.created \u2192 world/explorer.observed",
+      "acceptance": "entity count increases by exactly 1; correct type, transform, material and collider; same ID in world and explorer",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-02",
+      "desired_behavior": "select \u2192 Ctrl+C \u2192 Ctrl+V \u2192 entity.created",
+      "acceptance": "exactly one clone; different stable ID; same authored properties; original unchanged",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-03",
+      "desired_behavior": "translate/rotate/scale \u2192 transform.committed",
+      "acceptance": "requested transform matches actual within declared numeric tolerance; collision and render agree",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-04",
+      "desired_behavior": "delete \u2192 entity.removed \u2192 query",
+      "acceptance": "target absent from world, collision and explorer; unrelated entities unchanged; undo restores it",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-05",
+      "desired_behavior": "add slope/roof \u2192 collision.query \u2192 actor traverses",
+      "acceptance": "geometry and collider agree; walkable test slope permits traversal; nonwalkable control rejects traversal",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-06",
+      "desired_behavior": "save house \u2192 reload",
+      "acceptance": "canonical authored geometry and material properties match baseline; no missing walls or roof",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "MAP-07",
+      "desired_behavior": "anchor/unanchor/weld \u2192 physics observation",
+      "acceptance": "anchored transform stays fixed; unanchored falls under gravity; weld maintains configured relative transform within tolerance",
+      "profile_ref": "MAP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-01",
+      "desired_behavior": "explorer.right_click \u2192 add.script \u2192 script.created",
+      "acceptance": "unique stable script ID; project-scoped source persisted; selected file visible in code editor",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-02",
+      "desired_behavior": "editor.edit \u2192 save \u2192 script.validated \u2192 revision.activated",
+      "acceptance": "persisted source matches buffer; new hash; same server session/build; observable new behavior",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-03",
+      "desired_behavior": "rename script \u2192 resolve by stable ID",
+      "acceptance": "reference still resolves; unrelated scripts unchanged. Hash identifies content version, stable ID identifies logical script.",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-04",
+      "desired_behavior": "folder.create \u2192 script.move \u2192 discovery",
+      "acceptance": "folder membership and IDs correct; rename/move do not break ID references",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-05",
+      "desired_behavior": "discover \u2192 activate child by ID \u2192 script.started \u2192 state observed",
+      "acceptance": "only requested inactive script starts; exactly one instance by default; other inactive script has no side effects",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-06",
+      "desired_behavior": "start A + B \u2192 observe \u2192 stop A",
+      "acceptance": "both execute concurrently; A callbacks/timers cease after stop; B continues",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-07",
+      "desired_behavior": "invalid syntax \u2192 reload.rejected",
+      "acceptance": "previous valid revision remains active; no crash; no partial side effects",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-08",
+      "desired_behavior": "unauthorized client activation/path escape \u2192 rejected",
+      "acceptance": "no execution, no external filesystem access, no authoritative mutation",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-09",
+      "desired_behavior": "infinite/over-budget script \u2192 budget enforcement",
+      "acceptance": "offending script isolated; server tick loop and other scripts continue; bounded memory and queues",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "LUA-10",
+      "desired_behavior": "script.unload \u2192 world unload/reopen",
+      "acceptance": "owned callbacks and scheduled tasks released; no ghost executions; correct restart policy",
+      "profile_ref": "LUA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "CMD-01",
+      "desired_behavior": "currentgame \u2192 command.resolved \u2192 output",
+      "acceptance": "exact project identity and author display name correspond to loaded project",
+      "profile_ref": "CMD",
+      "classifications": [
+        "IMPLEMENTATION_MISSING",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "CMD-02",
+      "desired_behavior": "currentgame help \u2192 list",
+      "acceptance": "only supported game-defined commands shown; no native disaster-specific dispatcher required",
+      "profile_ref": "CMD",
+      "classifications": [
+        "IMPLEMENTATION_MISSING",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "CMD-03",
+      "desired_behavior": "currentgame disaster list \u2192 catalog.snapshot",
+      "acceptance": "enabled entries match actual discovered script IDs; names are display labels",
+      "profile_ref": "CMD",
+      "classifications": [
+        "IMPLEMENTATION_MISSING",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "CMD-04",
+      "desired_behavior": "authorized pick 4 \u2192 command.accepted \u2192 next.selection",
+      "acceptance": "selected stable ID equals entry 4 from same catalog revision; normal next round honors selection",
+      "profile_ref": "CMD",
+      "classifications": [
+        "IMPLEMENTATION_MISSING",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "CMD-05",
+      "desired_behavior": "unauthorized pick / invalid index / stale catalog \u2192 rejected",
+      "acceptance": "no selection mutation; reason recorded; no crash",
+      "profile_ref": "CMD",
+      "classifications": [
+        "IMPLEMENTATION_MISSING",
+        "EVENT_MISSING",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-01",
+      "desired_behavior": "world.ready \u2192 intermission.started \u2192 catalog.selected",
+      "acceptance": "valid enabled disaster; no active disaster yet; with \u22652 eligible entries, previous disaster not chosen unless explicit override",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-02",
+      "desired_behavior": "selected \u2192 announcement.rendered \u2192 countdown.3 \u2192 .2 \u2192 .1 \u2192 active.started/GO",
+      "acceptance": "each transition exactly once per round and in order; clients see same selected ID and phase; no disaster damage/spawn before active",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-03",
+      "desired_behavior": "active.started \u2192 child.activation \u2192 effects \u2192 active.ended",
+      "acceptance": "configured duration in ticks; only selected instances execute; no duplicate round transition",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-04",
+      "desired_behavior": "active.ended \u2192 cleanup \u2192 results.computed \u2192 results.rendered",
+      "acceptance": "survivor set equals authoritative alive/eligibility state at cutoff; rewards issued once; dead actors not incorrectly credited",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-05",
+      "desired_behavior": "results.completed \u2192 intermission.started",
+      "acceptance": "next round ID distinct; cleanup complete; no stale callbacks or unintended actors",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-06",
+      "desired_behavior": "force A then B, random seed fixture",
+      "acceptance": "deterministic selection sequence for same catalog/seed; forced selection respects permissions; empty catalog safely waits",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-07",
+      "desired_behavior": "select A+B \u2192 both activate \u2192 cleanup",
+      "acceptance": "exactly selected instances; effects can coexist; stopping one does not stop the other",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ROUND-08",
+      "desired_behavior": "join during active / disconnect / reconnect",
+      "acceptance": "phase, timer and current disaster replicated; documented eligibility rules; no duplicate rewards",
+      "profile_ref": "ROUND",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-01",
+      "desired_behavior": "preset.resolve \u2192 clone \u2192 override \u2192 actor.spawned \u2192 actor.state.observed",
+      "acceptance": "exactly 1 actor owned by this disaster instance; base preset ID Jason; derived preset identity/version recorded; position within proposed 0.1 m of selected spawn at spawn observation; inventory exactly [revolver]; equipped revolver; canonical revolver config matches reference; aim error = base \u00d7 25 under documented units/clamp policy; all unrelated preset fields unchanged; base preset immutable",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-02",
+      "desired_behavior": "target.available \u2192 target.acquired \u2192 movement.intent \u2192 actor.position.observed",
+      "acceptance": "valid reachable target; displacement > proposed 0.5 m over controlled observation interval; not merely movement flag; no teleport or out-of-bounds position",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-03",
+      "desired_behavior": "attack.intent \u2192 weapon.fired \u2192 projectile.created \u2192 collision \u2192 damage.applied \u2192 actor.death",
+      "acceptance": "same actor, weapon, projectile and target IDs throughout; legitimate damage reduces HP; controlled fixture with reachable stationary target demonstrates \u22651 kill using pinned seeds or documented bounded trials; normal rounds may legitimately have zero kills",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-04",
+      "desired_behavior": "announcement \u2192 music.played / environment.applied \u2192 client observations",
+      "acceptance": "intended audio asset and fog preset received; actual playback/render state verified; human checks atmosphere",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-05",
+      "desired_behavior": "active.ended \u2192 actor.removed \u2192 script.stopped \u2192 state.observed",
+      "acceptance": "zero owned live Jason actors, callbacks or timers; no subsequent firing/damage from stopped script; documented policy for already spawned projectiles; unrelated actors unaffected",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-06",
+      "desired_behavior": "edit aim 25\u219210 \u2192 valid revision \u2192 next activation",
+      "acceptance": "new observed effective value 10\u00d7 base; prior revision no longer used under chosen policy; zero C++ builds or server restarts",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "RJ-07",
+      "desired_behavior": "missing preset / invalid loadout \u2192 activation rejected",
+      "acceptance": "clear reason; no malformed actor or crash; round manager recovers",
+      "profile_ref": "RJ",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-01",
+      "desired_behavior": "spawn known volume and density",
+      "acceptance": "mass = density \u00d7 collision volume within tolerance; scale by 2 at constant density yields 8\u00d7 mass; override policy documented",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-02",
+      "desired_behavior": "same impulse on masses m and 2m",
+      "acceptance": "velocity change follows impulse/mass within fixture tolerance; finite values; no unintended tunneling",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-03",
+      "desired_behavior": "drop two materials from fixed height",
+      "acceptance": "contact observed; bounce/friction measurements match configured material behavior within tolerance; no spontaneous energy explosion",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-04",
+      "desired_behavior": "impact wall above/below threshold",
+      "acceptance": "damage/fragment state changes only when criterion met; collision mesh matches destroyed geometry; no duplicate debris IDs",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-05",
+      "desired_behavior": "reset destructible house",
+      "acceptance": "original authored geometry, collider and material snapshot restored; debris removed; reset idempotent",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-06",
+      "desired_behavior": "grab/throw object",
+      "acceptance": "ownership and constraint state observed; release removes constraint; throw impulse matches settings; unauthorized player rejected",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-07",
+      "desired_behavior": "weld, rod, spring, rope",
+      "acceptance": "each constraint preserves its stated property within tolerance; physical rope collision/wrapping and breakage are separate advanced tests; nonphysical rope control does not obstruct actors",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "PHY-08",
+      "desired_behavior": "extreme density/velocity inputs",
+      "acceptance": "accepted values finite and stable or explicitly rejected; no NaN, overflow, server crash or unbounded debris",
+      "profile_ref": "PHY",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "SHOP-01",
+      "desired_behavior": "build platform, display item info, add trigger",
+      "acceptance": "correct item ID/price and visible world text; trigger belongs to pad",
+      "profile_ref": "SHOP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "SHOP-02",
+      "desired_behavior": "eligible actor enters pad \u2192 grant \u2192 inventory.observed",
+      "acceptance": "points \u2265 threshold grants one intended item per activation; points unchanged (source explicitly says do not take points); repeated overlapping ticks do not duplicate grant",
+      "profile_ref": "SHOP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "SHOP-03",
+      "desired_behavior": "insufficient points \u2192 denied \u2192 client.message",
+      "acceptance": "no item granted; only requesting client sees exact shortfall; points unchanged",
+      "profile_ref": "SHOP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "SHOP-04",
+      "desired_behavior": "equip/use/drop toy or tool",
+      "acceptance": "correct inventory, equip state, effect and ownership transitions; invalid ownership denied",
+      "profile_ref": "SHOP",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "DATA-01",
+      "desired_behavior": "survive round \u2192 reward committed \u2192 profile observed",
+      "acceptance": "exact configured points increment once per player/round; causal source ID; no grant for ineligible control",
+      "profile_ref": "DATA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "DATA-02",
+      "desired_behavior": "survive Revolver Jason \u2192 save \u2192 reconnect",
+      "acceptance": "per-disaster survival counter increments once and restores exact value for same account/world lineage",
+      "profile_ref": "DATA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "DATA-03",
+      "desired_behavior": "new device/version \u2192 authorized profile load",
+      "acceptance": "same intended profile restored; other accounts cannot read/write it; migration preserves unrelated fields",
+      "profile_ref": "DATA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "DATA-04",
+      "desired_behavior": "duplicate reward, interrupted save, corrupted revision",
+      "acceptance": "no double reward; recover last valid snapshot; reject invalid data loudly",
+      "profile_ref": "DATA",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ENV-01",
+      "desired_behavior": "apply preset \u2192 authoritative/client state",
+      "acceptance": "exact configured fog, ambient color, gravity and rain fields where supported; clients agree on intended state",
+      "profile_ref": "ENV",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ENV-02",
+      "desired_behavior": "edit ambient color live \u2192 revision \u2192 render observed",
+      "acceptance": "effective property equals edited value; rendered change visible; no C++ rebuild",
+      "profile_ref": "ENV",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ENV-03",
+      "desired_behavior": "play/stop music \u2192 audio state",
+      "acceptance": "intended track starts/stops once; volume and scope correct; no accumulating voices",
+      "profile_ref": "ENV",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ENV-04",
+      "desired_behavior": "select next environment \u2192 world reset/change",
+      "acceptance": "valid different eligible environment when configured; old owned props/effects removed; saved player data retained",
+      "profile_ref": "ENV",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "ENV-05",
+      "desired_behavior": "accumulate damage across N rounds then reset",
+      "acceptance": "damage retained until configured reset boundary; explicit reset restores baseline; vote/admin authorization enforced",
+      "profile_ref": "ENV",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-01",
+      "desired_behavior": "app.launch \u2192 create/open project \u2192 editor ready; foundation contracts pass",
+      "acceptance": "app.launch \u2192 create/open project \u2192 editor ready; foundation contracts pass",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-02",
+      "desired_behavior": "create/edit script \u2192 save \u2192 validate \u2192 activate new revision; source hash new, native build unchanged",
+      "acceptance": "create/edit script \u2192 save \u2192 validate \u2192 activate new revision; source hash new, native build unchanged",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-03",
+      "desired_behavior": "catalog refresh \u2192 new entry observed; unique stable ID; original catalog intact",
+      "acceptance": "catalog refresh \u2192 new entry observed; unique stable ID; original catalog intact",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-04",
+      "desired_behavior": "authorized selection \u2192 countdown \u2192 active \u2192 actual novel behavior; independent world assertions match predeclared intent",
+      "acceptance": "authorized selection \u2192 countdown \u2192 active \u2192 actual novel behavior; independent world assertions match predeclared intent",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-05",
+      "desired_behavior": "second client joins/observes; authoritative outcomes and relevant replicated state agree; no unauthorized server script execution",
+      "acceptance": "second client joins/observes; authoritative outcomes and relevant replicated state agree; no unauthorized server script execution",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-06",
+      "desired_behavior": "live edit one meaningful behavior \u2192 new revision \u2192 observable changed result; same native build and server session",
+      "acceptance": "live edit one meaningful behavior \u2192 new revision \u2192 observable changed result; same native build and server session",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-07",
+      "desired_behavior": "results \u2192 cleanup \u2192 subsequent round \u2192 save/reopen \u2192 repeat; no leaks, duplicate rewards or lost content",
+      "acceptance": "results \u2192 cleanup \u2192 subsequent round \u2192 save/reopen \u2192 repeat; no leaks, duplicate rewards or lost content",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    },
+    {
+      "id": "GOLD-08",
+      "desired_behavior": "publish approved version \u2192 independent client discovers/loads exact manifest hash and plays; optional separate release gate until publishing infrastructure exists",
+      "acceptance": "publish approved version \u2192 independent client discovers/loads exact manifest hash and plays; optional separate release gate until publishing infrastructure exists",
+      "profile_ref": "GOLD",
+      "classifications": [
+        "IMPLEMENTATION_PARTIAL",
+        "EVENT_PARTIAL",
+        "ASSERTION_MISSING",
+        "REGRESSION_MISSING",
+        "UNTESTED"
+      ],
+      "investigated_commit": "0a323033c75859ac50b73a7f9282f7a4371ac076",
+      "working_tree": "dirty before investigation; preserved unrelated tracked/untracked changes. Investigation added only report/matrix/changelog deliverables.",
+      "specification": "https://chatgpt.com/space/page_5111aea2eddc8191b725eb2b63e459a3",
+      "caveat": "The specification marks its event names proposed and requires mapping to existing names. No example event is treated as implemented solely because it appears in the page.",
+      "assertions": "ASSERTION_MISSING",
+      "regression": "REGRESSION_MISSING",
+      "verification": "UNTESTED",
+      "unresolved_decisions": "Causal contract must be reconciled with current canonical JSONL envelope; Luau round ownership conflicts with `disaster-luau-packages.md` (native runtime owns when; Luau owns what) and older `survive-the-disasters.md` (Luau not required for initial core). World/project creation, persistence boundary, points authority, actor inventory grant, damage reset, and package publish scope must use their current owners."
+    }
+  ]
+}

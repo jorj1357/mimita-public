@@ -13,6 +13,7 @@ The loop uses ccache automatically when build_toolchain.py can find it. It
 never kills arbitrary mimita.exe processes; only children that it launched.
 """
 
+# R-LAUNCH-STABLE-STAGE-01: preserve artifact identity through stable-path staging.
 from __future__ import annotations
 
 import argparse
@@ -21,6 +22,8 @@ import builtins
 import colorsys
 import ctypes
 import datetime
+from decimal import Decimal, InvalidOperation
+import filecmp
 from collections import deque
 import hashlib
 import json
@@ -1250,8 +1253,9 @@ def stable_launch_matches(build_exe: Path) -> bool:
         return False
 
 
-def stage_stable_launch(build_exe: Path, expected_sha256: str) -> Path:
-    """Stage hardlinks from one immutable published artifact for stable-path launch."""
+def stage_stable_launch(build_exe: Path,
+                        expected_sha256: str) -> tuple[Path, dict]:
+    """Stage one immutable artifact, copying only hardlink-denied files."""
     source_root = BUILD_ROOT.resolve()
     resolved_exe = build_exe.resolve()
     if not resolved_exe.is_relative_to(source_root):
@@ -1266,18 +1270,44 @@ def stage_stable_launch(build_exe: Path, expected_sha256: str) -> Path:
     DEV_ROOT.mkdir(parents=True, exist_ok=True)
     stage_dir = DEV_ROOT / f".current-stage-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     stage_dir.mkdir()
+    copy_fallback_files: list[str] = []
+    copy_fallback_bytes = 0
+
+    def stage_file(source: Path, destination: Path) -> None:
+        nonlocal copy_fallback_bytes
+        try:
+            os.link(source, destination)
+            return
+        except OSError as error:
+            if os.name != "nt" or getattr(error, "winerror", None) != 5:
+                raise
+        shutil.copyfile(source, destination)
+        if (source.stat().st_size != destination.stat().st_size
+                or not filecmp.cmp(source, destination, shallow=False)):
+            raise RuntimeError(
+                f"stable launch copy failed byte verification: {source.name}"
+            )
+        copy_fallback_files.append(source.name)
+        copy_fallback_bytes += source.stat().st_size
+
     try:
-        os.link(resolved_exe, stage_dir / "mimita.exe")
+        stage_file(resolved_exe, stage_dir / "mimita.exe")
         for name in RUNTIME_DLLS:
             source_dll = resolved_exe.parent / name
             if not source_dll.is_file():
                 raise RuntimeError(f"published artifact is missing runtime DLL: {source_dll}")
-            os.link(source_dll, stage_dir / name)
+            stage_file(source_dll, stage_dir / name)
 
         staged_identity = executable_identity(stage_dir / "mimita.exe")
         if not staged_identity.get("valid") or staged_identity.get("sha256") != expected_sha256:
             raise RuntimeError("stable launch staging failed executable identity verification")
-        return stage_dir
+        return stage_dir, {
+            "staging_strategy": ("verified_copy_fallback" if copy_fallback_files
+                                 else "hardlink"),
+            "copy_fallback_files": copy_fallback_files,
+            "copy_fallback_bytes": copy_fallback_bytes,
+            "sha256": staged_identity.get("sha256", ""),
+        }
     except Exception:
         try:
             if stage_dir.resolve().parent == DEV_ROOT.resolve():
@@ -2413,6 +2443,7 @@ class DevLoop:
         """Append control-plane evidence to the active canonical journal."""
         self.last_control = {
             "request_id": str(request.get("request_id", "")),
+            "dashboard_action_id": str(request.get("dashboard_action_id", "")),
             "action": str(request.get("action", "")),
             "command": str(request.get("command", "")),
             "client_id": str(request.get("client_id", "")),
@@ -2434,6 +2465,7 @@ class DevLoop:
                 "client_id": request.get("client_id", ""),
                 "launch_mode": request.get("launch_mode"),
                 "request_id": request.get("request_id", ""),
+                "dashboard_action_id": request.get("dashboard_action_id", ""),
                 "requested_by": request.get("requested_by", "ai"),
                 "status": status,
                 "message": message,
@@ -5090,15 +5122,30 @@ class DevLoop:
               firewall_result=self.firewall_result)
         stage_started = time.monotonic()
         try:
-            staged_launch = stage_stable_launch(exe, str(identity.get("sha256", "")))
+            staged_launch, staging_evidence = stage_stable_launch(
+                exe, str(identity.get("sha256", "")))
         except (OSError, RuntimeError) as error:
             self.last_message = f"could not stage stable launch path: {error}"
-            stage("stable_launch_stage", "failed", self.last_message, stage_started)
+            stage("stable_launch_stage", "failed", self.last_message,
+                  stage_started, failure_code="stable_launch_path_failed")
+            try:
+                launch_report.finish_launch(
+                    ROOT, self.launch_id or "", "stable_launch_stage", "failed",
+                    self.last_message, create_issue=True, build_id=build_id,
+                    generation=int(identity.get("source_generation", 0) or 0))
+            except Exception as report_error:
+                self.record_runtime_event(
+                    "dev-loop.launch.report-exception",
+                    {"request_id": request_id, "launch_id": self.launch_id,
+                     "exception_type": type(report_error).__name__,
+                     "exception_message": str(report_error)},
+                    "failed to finalize stable launch staging failure report",
+                )
             self.save_state("stable_launch_stage_failed")
             print(f"[DEV] {self.last_message}")
             return False
         stage("stable_launch_stage", "succeeded", "stable launch bundle staged",
-              stage_started, staged_path=str(staged_launch))
+              stage_started, staged_path=str(staged_launch), **staging_evidence)
         # Reject an unsafe launch configuration before stopping the current
         # client. A failed preflight must not turn a launch request into a game
         # shutdown with no replacement.
@@ -6460,6 +6507,8 @@ _SCENARIO_ASSERTION_TYPES = {
     "event_field_all_between",
     "event_field_last_at_least", "event_field_last_at_most",
     "event_field_last_between",
+    "event_sequence", "event_fields_equal", "event_causal_link",
+    "event_field_approx_equals",
     # Kept for non-RL scenarios until they are migrated.
     "event_field_at_least", "event_field_at_most",
 }
@@ -6533,6 +6582,30 @@ def _scenario_validate(value: dict, path: Path) -> None:
                 raise ValueError(
                     f"{scenario_id}: assertion {index} names event {event!r} "
                     "that is not emitted by source")
+        assertion_id = assertion.get("id")
+        if assertion_id is not None and (not isinstance(assertion_id, str) or not assertion_id.strip()):
+            raise ValueError(f"{scenario_id}: assertion {index} id must be a non-empty string")
+        if value.get("proof_grade") is True and assertion_id is None:
+            raise ValueError(
+                f"{scenario_id}: proof-grade assertion {index} requires an explicit id")
+        if assertion.get("scope", "run") not in ("run", "experiment"):
+            raise ValueError(f"{scenario_id}: assertion {index} scope must be run or experiment")
+        if a_type == "event_sequence":
+            clauses = assertion.get("events")
+            if not isinstance(clauses, list) or not clauses or any(
+                    not isinstance(clause, dict) or not clause.get("event") for clause in clauses):
+                raise ValueError(f"{scenario_id}: assertion {index} events need named event entries")
+        if a_type in ("event_fields_equal", "event_causal_link"):
+            sides = ("left", "right") if a_type == "event_fields_equal" else ("child", "parent")
+            for side in sides:
+                selector = assertion.get(side)
+                if not isinstance(selector, dict) or not selector.get("event") or not selector.get("field"):
+                    raise ValueError(f"{scenario_id}: assertion {index} {side} needs event and field")
+        if a_type == "event_field_approx_equals":
+            tolerance = assertion.get("tolerance")
+            if (not isinstance(tolerance, (int, float)) or isinstance(tolerance, bool)
+                    or tolerance < 0):
+                raise ValueError(f"{scenario_id}: assertion {index} needs non-negative tolerance")
     launch = value.get("launch") if isinstance(value.get("launch"), dict) else {}
     _effective_visibility(launch, scenario_id)
     launch_map = str(launch.get("map", "") or "")
@@ -6720,6 +6793,9 @@ class _JournalCursor:
                                 "byte_start": offset - len(line),
                                 "byte_end": offset,
                                 "event_id": value.get("event_id"),
+                                "instance_id": value.get("instance_id"),
+                                "role": value.get("process_role", value.get("role",
+                                                                                value.get("process"))),
                                 "event": value.get("event"),
                                 "run_id": value.get("run_id"),
                                 "tick": value.get("tick"),
@@ -6928,8 +7004,10 @@ def _record_request_id(record: dict) -> str:
 
 
 def _field_path(record: dict, dotted: str):
-    value = record.get("fields", {}) if isinstance(record.get("fields"), dict) else {}
-    for part in dotted.split("."):
+    parts = dotted.split(".")
+    value = record if parts[0] in record else (
+        record.get("fields", {}) if isinstance(record.get("fields"), dict) else {})
+    for part in parts:
         if isinstance(value, dict) and part in value:
             value = value[part]
         else:
@@ -6939,17 +7017,50 @@ def _field_path(record: dict, dotted: str):
 
 def _record_matches_where(record: dict, where: dict) -> bool:
     for field, expected in (where or {}).items():
+        if isinstance(expected, dict) and set(expected) == {"capture"}:
+            continue
         if _field_path(record, field) != expected:
             return False
     return True
 
 
+def _scenario_record_order(record: dict) -> tuple:
+    ref = record.get("_journal_ref") or {}
+    return str(ref.get("journal_path", "")), int(ref.get("byte_start", 0))
+
+
+def _scenario_event_ref(record: dict) -> dict:
+    ref = record.get("_journal_ref") or {}
+    return {key: ref[key] for key in (
+        "run_id", "instance_id", "role", "journal_path", "byte_start",
+        "byte_end", "event_id", "event", "tick") if key in ref}
+
+
+def _resolve_scenario_value(record: dict, field: str, expected, captures: dict) -> bool:
+    if isinstance(expected, dict) and set(expected) == {"capture"}:
+        name = expected["capture"]
+        return name in captures and _field_path(record, field) == captures[name]
+    return _field_path(record, field) == expected
+
+
+def _after_scenario_boundary(record: dict, boundaries: dict) -> bool:
+    ref = record.get("_journal_ref") or {}
+    path = ref.get("journal_path")
+    return path in boundaries and int(ref.get("byte_start", -1)) >= boundaries[path]
+
+
 def _evaluate_assertions(assertions: list[dict], records: list[dict],
-                         scenario_id: str) -> tuple[bool, list[dict]]:
+                         scenario_id: str, experiment_boundaries: dict | None = None
+                         ) -> tuple[bool, list[dict]]:
     results = []
     passed_all = True
     for index, assertion in enumerate(assertions or []):
         a_type = str(assertion.get("type", ""))
+        scope = str(assertion.get("scope", "run"))
+        candidates = records
+        if scope == "experiment":
+            candidates = [record for record in records if _after_scenario_boundary(
+                record, experiment_boundaries or {})]
         where = assertion.get("where") if isinstance(
             assertion.get("where"), dict) else {}
         ok = False
@@ -6957,13 +7068,13 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
         actual = None
         if a_type == "event_present":
             name = str(assertion.get("event", ""))
-            matches = [r for r in records if r.get("event") == name and
+            matches = [r for r in candidates if r.get("event") == name and
                        _record_matches_where(r, where)]
             ok = len(matches) > 0
             actual = {"count": len(matches)}
         elif a_type == "event_absent":
             name = str(assertion.get("event", ""))
-            matches = [r for r in records if r.get("event") == name and
+            matches = [r for r in candidates if r.get("event") == name and
                        _record_matches_where(r, where)]
             ok = len(matches) == 0
             actual = {"count": len(matches)}
@@ -6972,7 +7083,7 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
             field = str(assertion.get("field", ""))
             want = assertion.get("equals")
             actual_found = False
-            for record in records:
+            for record in candidates:
                 if record.get("event") == name and _record_matches_where(
                         record, where):
                     value = _field_path(record, field)
@@ -6985,10 +7096,10 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                         break
         elif a_type == "spawn_in_bounds":
             bounds = None
-            for record in records:
+            for record in candidates:
                 if record.get("event") == "map.server-load-success":
                     bounds = record.get("fields", {})
-            positions = [r for r in records if r.get("event") == "spawn.server-selected"]
+            positions = [r for r in candidates if r.get("event") == "spawn.server-selected"]
             if bounds and positions:
                 lo = bounds.get("bounds_min")
                 hi = bounds.get("bounds_max")
@@ -7003,7 +7114,7 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                 actual = {"in_bounds": valid, "total": len(positions), "bounds": [lo, hi]}
         elif a_type == "map_ids_agree":
             server_map = client_required = client_loaded = None
-            for record in records:
+            for record in candidates:
                 event = record.get("event")
                 if event == "map.server-load-success":
                     path = _field_path(record, "resolved_path") or _field_path(record, "requested_path")
@@ -7028,14 +7139,14 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
         elif a_type == "event_count_at_least":
             name = str(assertion.get("event", ""))
             minimum = int(assertion.get("minimum", 1))
-            count = sum(1 for r in records if r.get("event") == name and
+            count = sum(1 for r in candidates if r.get("event") == name and
                         _record_matches_where(r, where))
             ok = count >= minimum
             actual = {"count": count, "minimum": minimum}
         elif a_type == "event_count_at_most":
             name = str(assertion.get("event", ""))
             maximum = int(assertion.get("maximum", 0))
-            count = sum(1 for r in records if r.get("event") == name and
+            count = sum(1 for r in candidates if r.get("event") == name and
                         _record_matches_where(r, where))
             ok = count <= maximum
             actual = {"count": count, "maximum": maximum}
@@ -7046,7 +7157,7 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
             want = assertion.get("equals")
             minimum = int(assertion.get("minimum", 0))
             maximum = int(assertion.get("maximum", 0))
-            count = sum(1 for r in records
+            count = sum(1 for r in candidates
                         if r.get("event") == name and
                         _record_matches_where(r, where) and
                         _field_path(r, field) == want)
@@ -7058,7 +7169,7 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                 ok = count <= maximum
                 actual = {"count": count, "maximum": maximum,
                           "field": field, "equals": want}
-        elif a_type.startswith("event_field_"):
+        elif a_type.startswith("event_field_") and a_type != "event_field_approx_equals":
             name = str(assertion.get("event", ""))
             field = str(assertion.get("field", ""))
             legacy = a_type in ("event_field_at_least", "event_field_at_most")
@@ -7081,7 +7192,7 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                 actual = {"error": f"invalid numeric assertion {a_type!r}"}
             else:
                 seen = []
-                for record in records:
+                for record in candidates:
                     if record.get("event") != name or not _record_matches_where(
                             record, where):
                         continue
@@ -7140,16 +7251,102 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                         actual["maximum"] = high
                     else:
                         actual["value"] = want
+        elif a_type in ("event_sequence", "event_fields_equal", "event_causal_link",
+                        "event_field_approx_equals"):
+            ordered = sorted(candidates, key=_scenario_record_order)
+            if a_type == "event_sequence":
+                clauses = assertion.get("events", [])
+                captures = {}
+                matched = []
+                previous = None
+                for clause in clauses:
+                    found = None
+                    for record in ordered:
+                        if record.get("event") != clause.get("event"):
+                            continue
+                        position = _scenario_record_order(record)
+                        if previous is not None and (
+                                position[0] != previous[0] or position[1] <= previous[1]):
+                            continue
+                        clause_where = clause.get("where", {})
+                        if not all(_resolve_scenario_value(record, key, val, captures)
+                                   for key, val in clause_where.items()):
+                            continue
+                        binds = clause.get("bind", {})
+                        values = {key: _field_path(record, path)
+                                  for key, path in binds.items()}
+                        if any(value is None for value in values.values()):
+                            continue
+                        found = record
+                        captures.update(values)
+                        break
+                    if found is None:
+                        break
+                    matched.append(found)
+                    previous = _scenario_record_order(found)
+                ok = bool(clauses) and len(matched) == len(clauses)
+                actual = {"matched_count": len(matched), "required_count": len(clauses),
+                          "captures": captures,
+                          "matched_event_refs": [_scenario_event_ref(r) for r in matched]}
+            elif a_type in ("event_fields_equal", "event_causal_link"):
+                left = assertion.get("left", assertion.get("child", {}))
+                right = assertion.get("right", assertion.get("parent", {}))
+                left_matches = [r for r in ordered if r.get("event") == left.get("event")
+                                and _record_matches_where(r, left.get("where", {}))]
+                right_matches = [r for r in ordered if r.get("event") == right.get("event")
+                                 and _record_matches_where(r, right.get("where", {}))]
+                lrecord = left_matches[0] if left_matches else None
+                rrecord = right_matches[0] if right_matches else None
+                lval = _field_path(lrecord, left.get("field", "")) if lrecord else None
+                rval = _field_path(rrecord, right.get("field", "")) if rrecord else None
+                ok = lrecord is not None and rrecord is not None and lval is not None and lval == rval
+                actual = {"left_value": lval, "right_value": rval,
+                          "matched_event_refs": [_scenario_event_ref(r) for r in
+                                                 (lrecord, rrecord) if r is not None]}
+            else:
+                name, field = str(assertion.get("event", "")), str(assertion.get("field", ""))
+                value = assertion.get("value")
+                tolerance = assertion.get("tolerance")
+                matches = [r for r in ordered if r.get("event") == name and
+                           _record_matches_where(r, where)]
+                sample = _field_path(matches[0], field) if matches else None
+                try:
+                    ok = (isinstance(sample, (int, float)) and not isinstance(sample, bool)
+                          and isinstance(value, (int, float)) and not isinstance(value, bool)
+                          and isinstance(tolerance, (int, float)) and not isinstance(tolerance, bool)
+                          and Decimal(str(tolerance)) >= 0
+                          and abs(Decimal(str(sample)) - Decimal(str(value)))
+                          <= Decimal(str(tolerance)))
+                except (InvalidOperation, ValueError):
+                    ok = False
+                actual = {"value": sample, "matched_event_refs":
+                          [_scenario_event_ref(matches[0])] if matches else []}
         else:
             ok = False
             actual = {"error": f"unknown assertion type '{a_type}'"}
         if not ok:
             passed_all = False
+        matched_refs = (actual.get("matched_event_refs", [])
+                        if isinstance(actual, dict) else [])
+        if not matched_refs and assertion.get("event"):
+            selected = [record for record in candidates
+                        if record.get("event") == assertion.get("event") and
+                        _record_matches_where(record, where)]
+            matched_refs = [_scenario_event_ref(record) for record in selected]
         results.append({
+            "assertion_id": str(assertion.get("id") or
+                                f"{scenario_id}:assertion:{index:04d}"),
+            "assertion_id_generated": not bool(assertion.get("id")),
+            "assertion_index": index,
             "type": a_type,
+            "scope": scope,
             "passed": ok,
             "expected": expected,
             "actual": actual,
+            "tolerance": assertion.get("tolerance"),
+            "experiment_boundary": (experiment_boundaries
+                                    if scope == "experiment" else None),
+            "matched_event_refs": matched_refs,
         })
     return passed_all, results
 
@@ -7455,10 +7652,18 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     _append_journal_event(events_path, "scenario.started", {
         "scenario_id": scenario_id,
         "request_id": request_id,
+        "run_id": current.get("run_id"),
+        "assertion_ids": [str(item.get("id") or
+                               f"{scenario_id}:assertion:{index:04d}")
+                           for index, item in enumerate(scenario.get("assertions", []))],
+        "setup_step_count": len(scenario.get("setup", [])),
+        "experiment_step_count": len(scenario.get("steps", [])),
         "step_count": len(steps),
         "build": current.get("running_build"),
+        "journal_paths": journal_paths,
         "client_pids": current.get("client_pids"),
         "map": current.get("map"),
+        "mode": current.get("mode"),
         "weapon_set": desired_set,
     }, "scenario started by control client", request_id)
 
@@ -7507,6 +7712,20 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     for assertion in scenario.get("assertions", []) or []:
         if assertion.get("event"):
             interesting_events.add(str(assertion["event"]))
+        if assertion.get("type") == "event_sequence":
+            interesting_events.update(
+                str(clause.get("event")) for clause in assertion.get("events", [])
+                if isinstance(clause, dict) and clause.get("event"))
+        elif assertion.get("type") == "event_fields_equal":
+            for key in ("left", "right"):
+                selector = assertion.get(key)
+                if isinstance(selector, dict) and selector.get("event"):
+                    interesting_events.add(str(selector["event"]))
+        elif assertion.get("type") == "event_causal_link":
+            for key in ("child", "parent"):
+                selector = assertion.get(key)
+                if isinstance(selector, dict) and selector.get("event"):
+                    interesting_events.add(str(selector["event"]))
         if assertion.get("type") == "spawn_in_bounds":
             interesting_events.update(("map.server-load-success", "spawn.server-selected"))
         elif assertion.get("type") == "map_ids_agree":
@@ -7642,13 +7861,23 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
 
     step_failures: list[dict] = []
     execution_ok = True
+    experiment_boundaries: dict[str, int] | None = None
+    setup_count = len(scenario.get("setup", []))
     for index, step in enumerate(steps):
+        if experiment_boundaries is None and index >= setup_count:
+            pump()
+            experiment_boundaries = {
+                str(Path(path).resolve()): cursor.offsets.get(
+                    str(Path(path).resolve()), 0)
+                for path, cursor in zip(journal_paths, cursors)
+            }
         step_id = str(step.get("id", index))
         if "wait_for_event" in step:
             step_timeout = float(step.get("timeout_seconds", timeout) or timeout)
             ok, record = wait_for_event(step, time.time() + step_timeout)
             _append_journal_event(events_path, "scenario.step", {
                 "scenario_id": scenario_id, "step_id": step_id, "step_index": index,
+                "phase": "setup" if index < setup_count else "experiment",
                 "operation": "wait_for_event",
                 "event": str(step.get("wait_for_event", "")),
                 "where": step.get("where", {}),
@@ -7665,6 +7894,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
             time.sleep(seconds)
             _append_journal_event(events_path, "scenario.step", {
                 "scenario_id": scenario_id, "step_id": step_id, "step_index": index,
+                "phase": "setup" if index < setup_count else "experiment",
                 "operation": "wait_seconds", "seconds": seconds, "result": "waited",
             }, "scenario pacing recorded", f"{request_id}:{index}")
         elif step.get("type") == "input_playback" or step.get("playback"):
@@ -7690,6 +7920,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                             rejected.get("fields", {}), separators=(",", ":")))
             _append_journal_event(events_path, "scenario.step", {
                 "scenario_id": scenario_id, "step_id": step_id, "step_index": index,
+                "phase": "setup" if index < setup_count else "experiment",
                 "operation": "input_playback", "path": path,
                 "result": "executed" if ok else "failed", "detail": detail,
             }, "scenario playback recorded", rid)
@@ -7708,6 +7939,7 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
                 time.sleep(delay)
             _append_journal_event(events_path, "scenario.step", {
                 "scenario_id": scenario_id, "step_id": step_id, "step_index": index,
+                "phase": "setup" if index < setup_count else "experiment",
                 "operation": "command", "command": command_text,
                 "result": "executed" if ok else "failed", "detail": detail,
             }, "scenario command recorded", rid)
@@ -7719,11 +7951,20 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         else:
             _append_journal_event(events_path, "scenario.step", {
                 "scenario_id": scenario_id, "step_id": step_id, "step_index": index,
+                "phase": "setup" if index < setup_count else "experiment",
                 "operation": "noop", "result": "skipped",
             }, "scenario step recorded", f"{request_id}:{index}")
 
+    if experiment_boundaries is None:
+        pump()
+        experiment_boundaries = {
+            str(Path(path).resolve()): cursor.offsets.get(
+                str(Path(path).resolve()), 0)
+            for path, cursor in zip(journal_paths, cursors)
+        }
     pump()
-    passed, results = _evaluate_assertions(scenario.get("assertions", []), records, scenario_id)
+    passed, results = _evaluate_assertions(
+        scenario.get("assertions", []), records, scenario_id, experiment_boundaries)
     for assertion_index, assertion_result in enumerate(results):
         _append_journal_event(events_path, "scenario.assert", {
             "scenario_id": scenario_id,
@@ -7753,9 +7994,14 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         "assertions_evaluated": True,
         "failure_kind": "" if final_passed else ("step" if step_failures else "assertion"),
         "first_failed_step": step_failures[0] if step_failures else None,
+        "first_failed_step_id": (step_failures[0].get("step_id")
+                                  if step_failures else None),
         "first_failed_assertion": first_assert_failure,
+        "first_failed_assertion_id": (first_assert_failure.get("assertion_id")
+                                       if first_assert_failure else None),
         "assertion_count": len(results),
         "events_path": events_path,
+        "journal_paths": journal_paths,
     }, "scenario terminal verdict", request_id)
 
     pump()

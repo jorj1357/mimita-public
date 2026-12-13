@@ -265,6 +265,7 @@ float sVehicleCameraFollowLogTimer = 0.0f;
 #include "audio/audio.h"
 #include "audio/hitmarker-audio.h"
 #include "effects/effect-part.h"
+// Owner spec: docs/specs/effects/effects.md#R-HITFX-IMPACT-TICK-01
 #include "effects/hit-effects.h"
 #include "replay/replay.h"
 #include "replay/replay-camera.h"
@@ -2343,6 +2344,20 @@ void engineTickCamera(Engine& engine, float dt)
                         effect.position.x, effect.position.y, effect.position.z);
                 }
             } else if (effect.type == "impact_tick") {
+                const bool configDrivenImpactTick = effect.label == "hitfx.impactTick";
+                const auto& impactTickConfig = HitEffects::config().impactTick;
+                if (configDrivenImpactTick && !impactTickConfig.enabled) {
+                    if (HitEffects::isHitFxTraceEnabled()) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Rendering, StructuredLevel::Important,
+                            "hitfx.impact_tick.decision", "hitfx-impact-tick", "suppressed", (uint32_t)gGlobalTick,
+                            nlohmann::json{{"decision", "suppressed"}, {"source", "replay"},
+                                           {"config_enabled", false}, {"effect_created", false},
+                                           {"position", {effect.position.x, effect.position.y, effect.position.z}}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                    continue;
+                }
                 EffectPart impact;
                 impact.position = effect.position;
                 impact.color = glm::vec3(effect.color);
@@ -2351,8 +2366,20 @@ void engineTickCamera(Engine& engine, float dt)
                 impact.endScale = effect.endScale.x;
                 impact.maxLifetime = std::max(effect.lifetime, 1.0f / 60.0f);
                 impact.replayType = "impact_tick";
+                impact.label = effect.label;
                 impact.sticky = true;
-                EffectPartSystem::instance().spawn(impact);
+                EffectPart* spawned = EffectPartSystem::instance().spawn(impact);
+                if (configDrivenImpactTick && HitEffects::isHitFxTraceEnabled()) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Rendering, StructuredLevel::Important,
+                        "hitfx.impact_tick.decision", "hitfx-impact-tick", "replay", (uint32_t)gGlobalTick,
+                        nlohmann::json{{"decision", spawned ? "spawned" : "rejected"},
+                                       {"source", "replay"}, {"config_enabled", impactTickConfig.enabled},
+                                       {"effect_created", spawned != nullptr},
+                                       {"position", {effect.position.x, effect.position.y, effect.position.z}},
+                                       {"radius", effect.scale.x}, {"lifetime_seconds", effect.lifetime}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
             } else if (effect.type == "death_ellipsoid") {
                 glm::vec3 dir = glm::length(effect.to - effect.from) > 0.001f
                     ? glm::normalize(effect.to - effect.from)

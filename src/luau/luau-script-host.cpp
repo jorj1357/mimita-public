@@ -44,6 +44,7 @@
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "gamemode/map-config.h"
+#include "gamemode/match-roles.h"
 #include "game/resident-state-module.h"
 #include "impact/impact-system.h"
 #include "mapeditor/map-editor-projects.h"
@@ -51,6 +52,7 @@
 #include "network/packets.h"
 #include "network/server-gamemode.h"
 #include "network/server.h"
+#include "network/server-npc-admission.h"
 #include "notifications/notifications.h"
 #include "npc/npc.h"
 #include "npc/npc-behavior.h"
@@ -220,6 +222,7 @@ struct Script
     std::vector<int> tickFns;
     std::vector<int> interactFns;
     std::vector<int> attackFns;
+    std::vector<int> roundPhaseFns;
     std::vector<int> rewardKillFns;
     std::vector<int> combatHitFns;
     std::vector<int> interactionFns;
@@ -479,6 +482,9 @@ std::uint32_t activeTick()
 {
     return (t_runtime && t_runtime->tick) ? t_runtime->tick->tick : 0;
 }
+
+LuauScriptHost::RoundPhaseContext gLastRoundPhase;
+std::vector<LuauScriptHost::RoundPhaseContext> gPendingRoundPhases;
 
 glm::vec3 playerForward(const MimitaNet::ServerPlayer& player)
 {
@@ -1086,6 +1092,23 @@ int api_actor_spawn(lua_State* L)
         lua_pushinteger(L, 0);
         return 1;
     }
+    // A role is resolved through the same registry native disasters use. The
+    // role owns the derived health/team/avatar/movement/starting loadout; the
+    // caller can still override hp/loadout/weapon explicitly.
+    const std::string roleId =
+        fieldString(L, 1, "role",
+                    fieldString(L, 1, "preset", "")).substr(0, 64);
+    const MatchRoleDefinition* role = roleId.empty()
+        ? nullptr : MatchRoleRegistry::instance().get(roleId);
+    if (!roleId.empty() && !role)
+    {
+        emitEffect(*script, "luau.actor.spawn.rejected",
+                   json{{"name", fieldString(L, 1, "name", "luau_npc")},
+                        {"role", roleId},
+                        {"reason", "unknown_role"}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
     const std::uint32_t id = system->nextNpcId();
     const glm::vec3 position = specPosition(L, 1, glm::vec3(0.0f));
     const std::string name =
@@ -1099,7 +1122,30 @@ int api_actor_spawn(lua_State* L)
         lua_pushinteger(L, 0);
         return 1;
     }
-    const std::string behavior = fieldString(L, 1, "behavior", "").substr(0, 64);
+    if (role)
+    {
+        if (!role->actorPresetId.empty())
+            npc->actorPresetId = role->actorPresetId;
+        if (!role->movementPreset.empty())
+            npc->movementProfileId = role->movementPreset;
+        if (!role->avatarName.empty())
+        {
+            npc->avatarName = role->avatarName;
+            npc->avatarIsPlaceholder = false;
+        }
+        if (role->team >= 0)
+            npc->body.matchTeam = role->team;
+        if (role->health > 0)
+        {
+            npc->body.maxHp = role->health;
+            npc->body.currentHp = role->health;
+        }
+    }
+    const double explicitTeam = fieldNumber(L, 1, "team", -1.0);
+    if (explicitTeam >= 0.0)
+        npc->body.matchTeam = static_cast<int>(explicitTeam);
+    const std::string behavior = fieldString(
+        L, 1, "behavior", role ? role->behaviorProfile : "").substr(0, 64);
     if (!behavior.empty())
     {
         npc->behaviorProfileId = behavior;
@@ -1114,17 +1160,48 @@ int api_actor_spawn(lua_State* L)
     }
     const std::vector<std::string> loadout =
         fieldStringArray(L, 1, "loadout", 16);
-    const std::string starting =
+    std::string starting =
         fieldString(L, 1, "weapon", "").substr(0, 64);
+    if (starting.empty() && loadout.empty() && role &&
+        !role->startingWeapon.empty())
+        starting = role->startingWeapon;
     if (!loadout.empty() || !starting.empty())
         npcApplyLoadout(*npc, loadout, starting);
     MimitaNet::finalizeServerNpcSpawn(*npc,
                                       MimitaNet::ActorSpawnReason::NpcCreate);
+    // finalize resolves the mode spawn profile and can overwrite a runtime
+    // role. Re-apply the role's identity after the shared boundary so a Luau
+    // disaster actor keeps its authored team/health/avatar/loadout.
+    if (role)
+    {
+        if (role->team >= 0)
+            npc->body.matchTeam = role->team;
+        if (role->health > 0)
+        {
+            npc->body.maxHp = role->health;
+            npc->body.currentHp = role->health;
+        }
+        if (!role->avatarName.empty())
+        {
+            npc->avatarName = role->avatarName;
+            npc->avatarIsPlaceholder = false;
+        }
+        if (starting.empty() && loadout.empty() &&
+            !role->startingWeapon.empty())
+            npcApplyLoadout(*npc, {role->startingWeapon},
+                            role->startingWeapon);
+    }
+    if (Npcs* npcs = activeNpcs())
+        MimitaNet::admitServerNpc(*npcs, *npc, "luau.actor.spawn");
     emitEffect(*script, "luau.actor.spawn",
                json{{"actor", id},
                     {"name", name},
+                    {"role", roleId},
                     {"behavior", behavior},
-                    {"hp", hp},
+                    {"team", npc->body.matchTeam},
+                    {"hp", npc->body.currentHp},
+                    {"max_hp", npc->body.maxHp},
+                    {"avatar", npc->avatarName},
                     {"x", position.x}, {"y", position.y}, {"z", position.z}});
     lua_pushinteger(L, static_cast<lua_Integer>(id));
     return 1;
@@ -2988,6 +3065,47 @@ int api_on_attack(lua_State* L)
     return 0;
 }
 
+// ── Round lifecycle context ────────────────────────────────────────────
+// The native gamemode remains the owner of when a round phase starts. These
+// APIs expose that authoritative state to a server script so Luau can compose
+// disaster content without duplicating the timer or selection owner.
+
+int api_game_round(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "game.round") ||
+        !requireCapability(*script, "game.round"))
+        return 0;
+    lua_newtable(L);
+    lua_pushstring(L, gLastRoundPhase.phase.c_str());
+    lua_setfield(L, -2, "phase");
+    lua_pushinteger(L, static_cast<lua_Integer>(gLastRoundPhase.round));
+    lua_setfield(L, -2, "round");
+    lua_pushstring(L, gLastRoundPhase.disasterId.c_str());
+    lua_setfield(L, -2, "disaster_id");
+    lua_pushinteger(L, static_cast<lua_Integer>(gLastRoundPhase.tick));
+    lua_setfield(L, -2, "tick");
+    lua_pushinteger(L, static_cast<lua_Integer>(gLastRoundPhase.durationTicks));
+    lua_setfield(L, -2, "duration_ticks");
+    lua_pushinteger(L, static_cast<lua_Integer>(gLastRoundPhase.seed));
+    lua_setfield(L, -2, "seed");
+    return 1;
+}
+
+int api_game_on_round_phase(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "game.on_round_phase") ||
+        !requireCapability(*script, "game.on_round_phase"))
+        return 0;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->roundPhaseFns.push_back(ref);
+    return 0;
+}
+
 int api_reward_on_kill(lua_State* L)
 {
     Script* script = t_script;
@@ -3142,6 +3260,11 @@ void installApi(lua_State* L)
     installFunction(L, "warn", api_log_warn);
     installFunction(L, "error", api_log_error);
     lua_setfield(L, -2, "log");
+
+    lua_newtable(L);
+    installFunction(L, "round", api_game_round);
+    installFunction(L, "on_round_phase", api_game_on_round_phase);
+    lua_setfield(L, -2, "game");
 
     installFunction(L, "on_tick", api_on_tick);
     installFunction(L, "on_interact", api_on_interact);
@@ -4273,6 +4396,58 @@ void fireGameplayEventCallbacks(ScriptRuntime& runtime)
     }
 }
 
+void dispatchRoundPhases(ScriptRuntime& runtime)
+{
+    if (gPendingRoundPhases.empty())
+        return;
+    const std::vector<LuauScriptHost::RoundPhaseContext> pending =
+        std::move(gPendingRoundPhases);
+    gPendingRoundPhases.clear();
+    for (const auto& phase : pending)
+    {
+        size_t callbacks = 0;
+        for (auto& owned : runtime.scripts)
+        {
+            if (!owned || owned->failed || owned->context == "client" ||
+                owned->roundPhaseFns.empty())
+                continue;
+            for (const int ref : owned->roundPhaseFns)
+            {
+                if (owned->failed)
+                    break;
+                if (callRefWithTable(runtime, *owned, ref,
+                                     [&](lua_State* L) {
+                        lua_pushstring(L, phase.phase.c_str());
+                        lua_setfield(L, -2, "phase");
+                        lua_pushinteger(L,
+                            static_cast<lua_Integer>(phase.round));
+                        lua_setfield(L, -2, "round");
+                        lua_pushstring(L, phase.disasterId.c_str());
+                        lua_setfield(L, -2, "disaster_id");
+                        lua_pushinteger(L,
+                            static_cast<lua_Integer>(phase.tick));
+                        lua_setfield(L, -2, "tick");
+                        lua_pushinteger(L,
+                            static_cast<lua_Integer>(phase.durationTicks));
+                        lua_setfield(L, -2, "duration_ticks");
+                        lua_pushinteger(L,
+                            static_cast<lua_Integer>(phase.seed));
+                        lua_setfield(L, -2, "seed");
+                    }))
+                    ++callbacks;
+            }
+        }
+        emitEvent("luau.round.phase.dispatch", phase.phase.c_str(), {},
+                  json{{"world_id", runtime.projectId},
+                       {"phase", phase.phase},
+                       {"round", phase.round},
+                       {"disaster_id", phase.disasterId},
+                       {"tick", phase.tick},
+                       {"duration_ticks", phase.durationTicks},
+                       {"callbacks", callbacks}});
+    }
+}
+
 void fireServerEvents(ScriptRuntime& runtime)
 {
     Players* players = activePlayers();
@@ -4349,6 +4524,36 @@ void fireServerEvents(ScriptRuntime& runtime)
 
 namespace LuauScriptHost {
 
+void notifyRoundPhase(const RoundPhaseContext& phase)
+{
+    if (phase.phase.empty())
+        return;
+    // One delivery per phase per round. Native code has more than one results
+    // edge (timeout, zero survivors, last alive); the host dedupes them.
+    if (gLastRoundPhase.phase == phase.phase &&
+        gLastRoundPhase.round == phase.round)
+        return;
+    gLastRoundPhase = phase;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Duel, StructuredLevel::Important,
+        "luau.round.phase", phase.phase,
+        "native round phase available to Luau",
+        static_cast<uint32_t>(phase.tick),
+        json{{"phase", phase.phase},
+             {"round", phase.round},
+             {"disaster_id", phase.disasterId},
+             {"tick", phase.tick},
+             {"duration_ticks", phase.durationTicks},
+             {"seed", phase.seed},
+             {"scripts", gServerRuntime.scripts.size()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    if (gServerRuntime.scripts.empty())
+        return;
+    if (gPendingRoundPhases.size() >= 8)
+        gPendingRoundPhases.erase(gPendingRoundPhases.begin());
+    gPendingRoundPhases.push_back(phase);
+}
+
 void serverTick(const ServerTickContext& context)
 {
     t_runtime = &gServerRuntime;
@@ -4378,6 +4583,7 @@ void serverTick(const ServerTickContext& context)
     }
     if (!gServerRuntime.scripts.empty())
     {
+        dispatchRoundPhases(gServerRuntime);
         updateHeldParts(gServerRuntime);
         updateHeldActors(gServerRuntime);
         updateTriggerVolumes(gServerRuntime);

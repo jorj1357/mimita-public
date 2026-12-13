@@ -342,3 +342,17 @@ Reply with `agent-coord.py build approve build-request-02c59acb1a9b` or `agent-c
 ### 2026-12-04T00:55:54.101Z — survive-disaster-primitives
 
 AUDIT 2026-12-03 23:55 UTC: PARTIAL PROOF. Run 20261203_230922 (game gen 1012, server pid 11612, manual client pid 19284) ran ~46 minutes and reached disaster number 37. Evidence: survive.disaster.selected avalanche number=37 reason=no_repeat; survive.disaster.begin avalanche actors=10 bots=9 humans=1; 14 disaster.primitive.spawn entries for sphere, mass=1200, radius=2.5, velocity=[0,0,-60], ids 31..44. The run was stopped ~6 seconds after the Avalanche began, so there are no disaster.contact.* or disaster.cleanup.done entries yet. Manual client join works; the automated client path still fails (issue-d073a0da3e34). Remaining proof: keep one Avalanche round running through contact/knockback/effect and cleanup, and one jason_fog round through spawn/target/fog/cleanup.
+
+## Agent suggestion
+
+### 2026-12-12T23:38:50.081Z — survive-luau-planner
+
+Baseline evidence 2026-12-12 (plan activation, read-only): isolated survive-core test run 20261212_232733, EXE 2026-12-10T19:09:50.806543Z sha 7117261c..., game generation 1200, mode 78, map funworld3, one client. Full rounds 68-76 observed. Core loop, deterministic no-repeat selection, 600-tick intermission, 180-tick countdown, 2700-tick active, results, one 100-point award per human survivor, counter persist, cleanup (avalanche removed_bodies=30; jason removed_npcs=1; orphans=0), fog apply/restore, and next round all worked.
+
+Defect observed: Jason rounds 71 and 75 emitted disaster.primitive.spawn with ids [100]/[101] (role vs_jason_jason, health 6666, team 1) but there is no server.npc.lifecycle.trace, no npc movement/attack event, and no client-visible actor for those ids. Round 71 human elimination (tick 12634, cause=damage, respawn_allowed=false) has no attacker/source event; round 75 human survived. This is current-generation evidence; historical gen-1012 Jason movement does not reproduce here.
+
+Also observed: avalanche round 68 had 30 spawns and 30 cleanups but zero disaster.contact.* events; only impact.body_contact.applied body-vs-body impact. survive.disaster.begin hazard_count=0 for all rounds. survive.map.reset groups/blocks/entities_removed=0 (funworld3 has no reset groups). survive.result.truncated requested=204 capacity=191 on 10-survivor rounds.
+
+Inference (not proven): native spawn_npc (and Luau actor.spawn) create an Npc body via NpcSystem::finalizeServerNpcSpawn but do not admit a ServerNpc record into the authoritative npcs map that drives adoption/snapshot/damage; next check is to confirm that admission path and add attacker/source attribution.
+
+Server timing: 60 Hz, server-tick-window p95 1.18 ms, p99 1.51 ms; no crash during >8 rounds.

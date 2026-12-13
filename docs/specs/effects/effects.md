@@ -1005,3 +1005,69 @@ Generic surface decals, server-authoritative beams, client-side bounded beam
 jitter, and reusable shockwave models are defined in
 [`decals-and-beams.md`](decals-and-beams.md). That contract reuses this effect
 event path and does not create a second effects system.
+
+## Configuration fields must change owned behavior
+
+An editable JSON field is supported only when all of these are true:
+
+1. The active file and exact key are named in this spec or its field inventory.
+2. The loader reads the key with the documented type, units, valid range, and
+   default; invalid values keep the last valid configuration.
+3. A named runtime owner consumes the parsed value on the documented event or
+   reload boundary. A parse-only struct member is not a working setting.
+4. The field description says which game situation invokes the effect and what
+   visible result the value controls. `config/hitfx.json` comments state that
+   trigger, what the field changes, units, and how to disable the effect where
+   the setting is a boolean or an explicit zero is supported.
+5. A positive runtime experiment changes that owned result when the value
+   changes. Unknown, misspelled, wrong-type, or unconsumed fields fail the
+   checker; a successful JSON parse alone is never proof of effectiveness.
+
+Comments in `config/hitfx.json` use the comment-tolerant nlohmann JSON parser
+already used by the runtime (`ignore_comments=true`). Any offline checker must
+use a comment-aware parser with equivalent string handling; stripping `//`
+with a regular expression is invalid. The checker must separately report
+syntax/schema status and field-to-reader-to-runtime-consumer coverage.
+
+### R-HITFX-IMPACT-TICK-01 - Configured weapon impact tick is explicitly disableable
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Config-driven weapon impact tick in live play and replay | `docs/specs/effects/effects.md`; `EffectPartSystem::spawnImpactSphereTickCfg` and replay effect reconstruction | - | 2026-12-13 |
+
+When a weapon impact invokes the config-driven impact tick,
+`config/hitfx.json:impactTick.enabled` explicitly decides whether the tick is
+created. `false` means no live effect object and no replay event is captured.
+`true` means the configured color, radius, and lifetime are used. Replay of a
+tagged config-driven impact tick applies the same enable policy. Directly
+authored impact ticks for explosions, disaster effects, and UI/world indicators
+remain owned by their existing configs and do not inherit this switch.
+
+Numbers: `impactTick.enabled` (`config/hitfx.json`, boolean); `impactTick.radius`
+(`config/hitfx.json`, world units); `impactTick.lifetime` (`config/hitfx.json`,
+seconds).
+
+Good events: with `hitfx_trace 1`, `hitfx.impact_tick.decision` has
+`decision=spawned` after the effect is created and `source=live` or `source=replay`.
+With the setting false, the same event has `decision=suppressed` and the
+corresponding source; no tagged `impact_tick` is created or rendered.
+Bad events: the decision event reports `decision=spawned` while
+`config_enabled=false`, or a tagged impact tick reaches render while disabled.
+
+Falsifier: a controlled weapon hit with `impactTick.enabled=false` creates or
+renders a tagged impact tick, or disabling this setting changes an unrelated
+directly configured impact tick.
+
+This rule does not apply to direct impact ticks authored by other owners. They
+must document their own trigger and configuration rather than reusing
+`impactTick.enabled` accidentally.
+
+## Decision log
+
+- 2026-12-13 — `issue-73e423aeeda7`: a field counts as editable only if its
+  loader, runtime consumer, trigger situation, and observed effect are all
+  documented and checked. The weapon impact tick requires an explicit enabled
+  switch, and live/replay behavior follows that switch only for config-driven
+  ticks. Reason: the user reported that the small sphere remains hard to disable
+  and that some JSON fields appear ineffective. A successful parse or read
+  marker alone cannot establish that a field changes the game.

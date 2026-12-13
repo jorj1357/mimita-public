@@ -3465,3 +3465,57 @@ luau-sandbox-capabilities COMPLETE (slices 1-5 proven): Slice1 items proven gen1
 ### 2026-12-11T03:22:25.596Z — luau-sandbox-capabilities
 
 luau-sandbox-capabilities COMPLETE (slices 1-5 proven): Slice1 items proven gen1196 run 20261211_005955 (task-proof-e987a634272f). Slice2 weapons proven same run (task-proof-b8f37dea6ae2). Slice3 grab proven gen1200 run 20261211_031819 (task-proof-4d35deb2647a). Slice4 prompts proven same run (task-proof-4a60c2f60bc8): snapshot sent/received, luau-remote prompt shown+activated client, server luau.interaction.activate via agent.interact hold. Slice5 remote project proven gen1200 run 20261211_030041 (task-proof-44e80dfacede): client never opened project, received+ran client scripts (effect.spawn). Generations: 1195 first compile, 1196 static-drop fix, 1197 isHost sender fix, 1198 player-relative volumes, 1199 boolean returns, 1200 prompt priority. Changelog docs/changelog/2026-12-10/20261211_0330-luau-sandbox-capabilities.md validated. Open gaps (in spec): thrown-actor landing damage owner, weapon rejoin survival, 256KiB wire cap, approval UX/tamper live proof, server equip->local viewmodel lag until respawn. A-on-1200 rerun blocked by isolated command delivery timeouts x3 (031916/031958/032042); gen1196 PASS stands. World deformation (item6) deferred per handoff.
+
+## Scheduled independent review
+
+### 2026-12-12T18:47:13.580Z — github-brain-mirror-intake
+
+A bounded independent review was queued as wake wake-3a72bf94e1a5 after 1970 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-12T21:34:15.457Z — issue-intake-20261212
+
+A bounded independent review was queued as wake wake-c8584e1123ae after 1972 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-12T22:04:12.326Z — survive-runner-capability-audit
+
+A bounded independent review was queued as wake wake-5496f131ac2e after 1977 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-12T22:55:50.478Z — dashboard-event-trace
+
+A bounded independent review was queued as wake wake-8e25d1c623a0 after 1978 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-12T23:52:49.458Z — codex-dashboard-launch-font
+
+A bounded independent review was queued as wake wake-c518dbe6645d after 1979 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T00:49:50.021Z — animation-jitter-issue
+
+A bounded independent review was queued as wake wake-7df1d38f0e47 after 1980 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T01:39:02.480Z — hitfx-impact-disable
+
+A bounded independent review was queued as wake wake-d9e40cebba81 after 1984 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T13:51:29.388Z — ryuk-header-pilot
+
+A bounded independent review was queued as wake wake-2091c30fce78 after 1987 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T15:50:39.020Z — distributed-storage-libtorrent
+
+A bounded independent review was queued as wake wake-cbdd1c0edaad after 1988 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

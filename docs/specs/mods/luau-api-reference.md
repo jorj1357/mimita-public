@@ -25,6 +25,8 @@ this reference. It does not claim runtime proof.
 | `actor.apply_damage` | server | `MimitaNet::applyActorDamage (shared damage owner)` | server-authoritative; confirmed event broadcast | `luau.world.actor_damaged` |
 | `ui.notify` | client | `NotificationSystem::push` | local presentation only | `luau.client.presentation` |
 | `sound.play` | client | `audio playSound` | local presentation only | `luau.client.presentation` |
+| `game.round` | server | `src/luau/luau-script-host.cpp -> server gamemode phase` | read-only, server | `luau.round.phase` |
+| `game.on_round_phase` | server | `Luau script phase` | callback registration; native loop owns phase timing | `luau.round.phase.dispatch` |
 | `on_tick` | server+client | `Luau script phase` | callback registration | `luau.script.started` |
 | `on_interact` | server | `server input interact edge` | callback registration | `luau.trigger.fired` |
 | `on_attack` | server | `server attack packet edge` | callback registration | `luau.api.call` |
@@ -198,6 +200,20 @@ this reference. It does not claim runtime proof.
 
 - Context: client
 - Failure: unknown id resolves to no audio; server call denied
+
+### `game.round` (v1)
+
+`game.round() -> {phase, round, disaster_id, tick, duration_ticks, seed}`
+
+- Context: server
+- Failure: empty phase before the first native transition
+
+### `game.on_round_phase` (v1)
+
+`game.on_round_phase(fn: function(phase_ctx)) -> none`
+
+- Context: server
+- Failure: runtime error disables only that script
 
 ### `on_tick` (v1)
 
@@ -446,7 +462,7 @@ this reference. It does not claim runtime proof.
 
 ### `item.drop` (v1)
 
-`item.drop(player_id: integer, item_id: string, options?: {position|{x,y,z}, velocity?|{x,y,z}}) -> instance_id: integer (0 when rejected)`
+`item.drop(player_id: integer, item_id: string, options?: {position|{x,y,z}}) -> instance_id: integer (0 when rejected)`
 
 - Context: server
 - Failure: 0 with luau.item.dropped rejected event fields when the item is not owned or the player is invalid

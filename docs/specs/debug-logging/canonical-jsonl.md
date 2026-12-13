@@ -93,10 +93,10 @@ Required event names:
 | `agent.command.applied` | action changed state | request_id, tick, before/after or state delta |
 | `agent.command.failed` | command rejected or timed out | request_id, reason, first missing event |
 | `input.normalized` | any source normalized to an action frame | source, context, action, value, request_id, tick |
-| `scenario.started` | runner began a bounded scenario | scenario_id, steps, assertions, map/mode/weapon set |
-| `scenario.step` | one step executed | scenario_id, step index, command, tick, result |
-| `scenario.assert` | one assertion evaluated | scenario_id, assertion, expected, actual, tolerance, passed |
-| `scenario.finished` | exactly one terminal verdict | scenario_id, passed, failure_kind, first failed step/assertion, assertions_evaluated, journals |
+| `scenario.started` | runner began a bounded scenario | scenario_id, request_id, assertion_ids, setup/experiment step counts, map/mode/weapon set, run/build identity, journal paths |
+| `scenario.step` | one step executed | scenario_id, stable step_id, step index, phase (`setup` or `experiment`), operation, tick, result |
+| `scenario.assert` | one assertion evaluated | scenario_id, stable assertion_id, index, predicate type, scope, expected, actual, tolerance (null for exact), experiment boundary when scoped, passed, matched_event_refs |
+| `scenario.finished` | exactly one terminal verdict | scenario_id, passed, failure_kind, first failed step/assertion ID, assertion count, assertions_evaluated, journals |
 
 Cross-process scenario evidence must identify the server and client journal
 paths separately. A client journal containing server-tagged events is not a
@@ -109,6 +109,30 @@ consumed by the shared owner.
 
 A scenario is not passed unless `assertions_evaluated` is true and every
 required assertion passed.
+
+`matched_event_refs` is an array of references to records in the canonical
+source journals, not copies of their payloads. Each reference contains
+`run_id`, `instance_id`, role when known, resolved `journal_path`,
+`byte_start`, `byte_end`, source `event_id` when the event producer supplied
+one, event name, and tick. The unique per-record reference is the tuple
+`(run_id, instance_id, journal_path, byte_start, byte_end)`. This lets a reader
+open the original event without adding a second event log or inventing an
+event ID for a source record that has none.
+
+Scenario assertion identity and source-event identity are distinct:
+
+- `assertion_id` names the assertion definition and stays stable across runs.
+- `event_id` is optional domain identity emitted by the feature owner.
+- `matched_event_refs` identify the exact journal records that produced the
+  assertion's actual value.
+
+For event ordering within one journal, compare `byte_start` offsets. Do not
+infer an order across process journals from file-read order or wall-clock time.
+Cross-process causal assertions require a shared source-produced identity
+field (for example, a request, projectile, or explicit parent event ID) and
+must retain references to both records. Setup events remain searchable in the
+journal; experiment-scoped assertion results include the cursor boundary used
+to exclude earlier records.
 
 ## 2026-11-14 — Hotness and generation events
 

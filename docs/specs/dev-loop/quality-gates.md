@@ -35,6 +35,93 @@ For behavior changes:
 The specification is the desired behavior. Code is wrong when it disagrees until
 a human changes the specification.
 
+## Scenario assertion and event-trace contract
+
+The existing dev-loop scenario evaluator is the one owner of scenario
+assertions. Extend it in place; do not create a second runner. The JSONL record
+schema and event-reference shape are owned by
+[`../debug-logging/canonical-jsonl.md`](../debug-logging/canonical-jsonl.md).
+
+Every assertion result MUST have a stable `assertion_id`. New proof-grade
+scenario files MUST provide it explicitly. For older files without one, the
+runner derives `scenario_id:assertion:<zero-padded-index>` and records that the
+ID was generated. Reordering assertions with explicit IDs MUST NOT change their
+identity.
+
+The runner MUST support these general predicates:
+
+- `event_sequence`: find an ordered chain of named events in one journal. Its
+  `events` array contains `{ "event": "name", "where": {}, "bind": {} }`
+  clauses. `bind` maps capture names to event field paths; a later `where`
+  value may use `{ "capture": "name" }`.
+  order is determined by canonical journal byte offsets, never by the order
+  that separate journals happened to be read. Each sequence clause may capture
+  a field with `bind` and refer to a prior capture in `where` using
+  `{"capture":"name"}`. Missing events, reversed order, missing capture
+  fields, or mismatched IDs fail.
+- `event_fields_equal`: compare `left` and `right` event selectors, each with
+  `event`, `field`, and optional exact `where` object. It passes only when both sides have
+  matches and the selected identity values agree; the result records the
+  matched record references.
+- `event_causal_link`: require a `child` field to equal a selected `parent`
+  event's identity field. Both selectors have `event`, `field`, and optional
+  exact `where` object. The scenario must name the parent and child event/field paths;
+  no causal link may be inferred from event names or wall-clock proximity.
+- `event_field_approx_equals`: compare `event`/`field` numeric value to `value`
+  using an explicit non-negative absolute `tolerance`; exact equality remains exact when no such
+  predicate is requested.
+
+An assertion may use `scope: "run"` or `scope: "experiment"`. Legacy files
+default to `run`. For experiment scope, the runner MUST snapshot the canonical
+journal cursors after the `setup` section has completed and before the first
+experiment step. Only records whose journal reference begins at or after that
+cursor may satisfy the assertion. Setup records remain in the journal for
+diagnosis but cannot satisfy an experiment-scoped assertion. Where asynchronous
+work may outlive setup, the assertion MUST also correlate the experimental
+request/operation identity; a time delay is not a substitute for identity.
+
+Every `scenario.assert` record MUST persist its stable ID, index, predicate
+type, scope, expected value, actual value, tolerance (null for exact
+predicates), pass/fail result, and references to the exact matched journal
+records. A failure MUST identify the first missing, out-of-order, or mismatched
+predicate and retain the relevant record references. The terminal
+`scenario.finished` record MUST list the assertion count and first failed
+assertion ID. A scenario cannot pass when assertions were not evaluated or when
+any required assertion failed.
+
+### Evaluator acceptance
+
+Paired positive and negative fixtures MUST prove that:
+
+1. an ordered chain passes with allowed intervening events, while missing or
+   reordered events fail;
+2. equal captured request/entity IDs pass, while mismatched IDs fail;
+3. a declared causal parent link passes only for the matching parent identity;
+4. a setup-only event cannot satisfy an experiment-scoped assertion;
+5. numeric values at the tolerance boundary pass and values outside it fail;
+6. every result persists expected, actual, tolerance, stable assertion ID, and
+   exact matched event references;
+7. scenario result records retain their stable assertion identity and matched
+   source-record references.
+
+These fixtures validate evaluator behavior only. Gameplay still requires a
+pinned executable run and owner-produced journal evidence.
+
+## Decision log
+
+- 2026-12-13 — Extend the existing dev-loop scenario evaluator with ordered
+  event traces, explicit cross-record identity joins, causal-link assertions,
+  stable assertion IDs, journal record references, decimal-safe tolerance, and
+  setup/experiment cursor scoping. Keep per-executable JSONL as the source of
+  events and use byte offsets for order within a journal. Chosen because those
+  are the existing authoritative event records and cursors; a second runner or
+  timestamp-based ordering would create duplicate evidence owners and
+  ambiguous ordering. Context: `issue-3100aa7b5807`. Falsifiable check: the
+  focused scenario contract suite must pass paired valid and mutation-invalid
+  cases for order, identity, causality, setup exclusion, tolerance, and record
+  references. Multi-scenario suite execution remains a separate unimplemented
+  capability and is not claimed here.
+
 ## Required repository tooling
 
 All tooling lives under `devscripts/` and is versioned with the code.
